@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "blender": {
+        "type": "local",
+        "command": ["uvx", "mcp-for-blender@2.6.7"],
+        "environment": {
+          "DISABLE_TELEMETRY": "true",
+          "BLENDER_HOST": "127.0.0.1"
+        },
+        "protocol": "legacy"
+      }
+    }
+  }
+}
