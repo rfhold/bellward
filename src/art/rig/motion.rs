@@ -662,7 +662,7 @@ fn walking_has_independent_shoulders_hip_twist_and_flexion() {
             kit: &g.kit,
             at: g.hero.p,
             yaw: 0.,
-            guest: false,
+            player: 0,
             display: false,
             preview: None,
         };

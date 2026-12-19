@@ -8,6 +8,7 @@ pub type Reply = (Order, Option<String>);
 
 #[derive(Serialize, Deserialize)]
 pub struct World {
+    player: KeeperId,
     pub paused: bool,
     pub vote: Vote,
     pub reply: Option<Reply>,
@@ -23,6 +24,7 @@ pub struct World {
 impl World {
     pub fn capture(
         g: &mut Game,
+        player: KeeperId,
         paused: bool,
         vote: Vote,
         reply: Option<Reply>,
@@ -30,6 +32,7 @@ impl World {
     ) -> Self {
         let v = &g.valley;
         Self {
+            player,
             paused,
             vote,
             reply,
@@ -45,8 +48,7 @@ impl World {
                 .collect(),
             chests: v.chests.iter().map(|c| c.full).collect(),
             pots: v.pots.iter().map(|c| c.full).collect(),
-            audio: g
-                .remote_sounds
+            audio: g.remote_sounds[player - 1]
                 .drain(..)
                 .take(64)
                 .filter_map(|(name, weight)| {
@@ -61,6 +63,9 @@ impl World {
     // The receiver keeps its static valley, collision grid and cached routes.
     pub fn apply(&self, old: &mut Game, mut frame: Game, first: bool) -> Result<()> {
         if !valid_frame(&frame)
+            || self.player == 0
+            || self.player > frame.partners.len()
+            || (!first && (self.player != old.player || frame.partners.len() < old.partners.len()))
             || self.audio.len() > 64
             || self
                 .reply
@@ -127,7 +132,7 @@ impl World {
                 frame.sounds.push((name, weight));
             }
         }
-        frame.swap_view();
+        frame.swap_view_to(self.player);
         *old = frame;
         Ok(())
     }
@@ -198,19 +203,23 @@ fn keeper(h: &Hero, k: &Kit) -> bool {
 }
 
 fn valid_frame(g: &Game) -> bool {
-    let Some(a) = &g.ally else {
-        return false;
-    };
+    let count = g.partners.len();
     let site = |s: Site| match s {
         Site::House(i) => i < g.fort.houses.len(),
         Site::Wall(i) => i < 4,
         Site::Keep => true,
     };
-    !g.guest
-        && keeper(&g.hero, &g.kit)
-        && keeper(&a.hero, &a.kit)
-        && g.hero.helping.is_none_or(site)
-        && a.hero.helping.is_none_or(site)
+    g.player == 0
+        && (1..MAX_PLAYERS).contains(&count)
+        && g.partners.iter().enumerate().all(|(i, a)| {
+            a.id == i + 1 && a.notice.len() <= 512 && finite(&[a.notice_left, a.rewind])
+        })
+        && g.keepers().all(|(id, h, kit)| {
+            keeper(h, kit)
+                && h.helping.is_none_or(site)
+                && h.reviving
+                    .is_none_or(|target| target != id && target <= count)
+        })
         && (1..=1_000_000).contains(&g.wave)
         && g.cleared <= g.wave
         && g.incoming <= g.roster.len()
@@ -221,9 +230,7 @@ fn valid_frame(g: &Game) -> bool {
             g.shake,
             g.gate_flash,
             g.notice_left,
-            a.notice_left,
             g.rewind,
-            a.rewind,
         ])
         && g.shake.abs() < 10.
         && g.roster.len() <= 256
@@ -270,7 +277,10 @@ fn valid_frame(g: &Game) -> bool {
         })
         && g.tethers.len() <= 64
         && g.tethers.iter().all(|c| {
-            c.tip.abs().max_element() <= 512. && c.tip.is_finite() && (0. ..=0.32).contains(&c.age)
+            c.owner <= count
+                && c.tip.abs().max_element() <= 512.
+                && c.tip.is_finite()
+                && (0. ..=0.32).contains(&c.age)
         })
         && g.shafts.len() <= 48
         && g.shafts.iter().all(|s| {
@@ -281,7 +291,8 @@ fn valid_frame(g: &Game) -> bool {
         })
         && g.missiles.len() <= 512
         && g.missiles.iter().all(|m| {
-            point(m.from)
+            m.owner <= count
+                && point(m.from)
                 && point(m.target)
                 && (0. ..=1.).contains(&m.stop)
                 && (0. ..=m.stop).contains(&m.t)
@@ -297,7 +308,8 @@ fn valid_frame(g: &Game) -> bool {
         })
         && g.fields.len() <= 512
         && g.fields.iter().all(|f| {
-            point(f.p)
+            f.owner() <= count
+                && point(f.p)
                 && (0. ..=64.).contains(&f.radius)
                 && f.delay.is_finite()
                 && f.left.is_finite()
@@ -315,6 +327,5 @@ fn valid_frame(g: &Game) -> bool {
                 && (-0.11..=f.life).contains(&f.age)
         })
         && g.notice.len() <= 512
-        && a.notice.len() <= 512
         && g.last_raider.len() <= 128
 }

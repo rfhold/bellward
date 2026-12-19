@@ -37,6 +37,13 @@ const PALE: Ink = ink(0xc2d1d2);
 const GREY: Ink = ink(0x9cb1b9);
 const BRASS: Ink = ink(0xffd280);
 const MINT: Ink = ink(0x8ee9d3);
+fn keeper_color(id: crate::game::KeeperId) -> Ink {
+    match id {
+        0 => BRASS,
+        1 => MINT,
+        _ => ink(0xd7b0ff),
+    }
+}
 const ROSE: Ink = ink(0xff9685);
 const BLACK: Ink = ink(0x101920);
 const PANEL: Ink = Ink::from_rgba_premultiplied(15, 25, 34, 238);

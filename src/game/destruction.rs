@@ -3,7 +3,7 @@ use super::*;
 pub(super) struct Blow {
     impact: Impact,
     age: f32,
-    guest: bool,
+    owner: KeeperId,
 }
 
 pub(super) enum Impact {
@@ -34,7 +34,7 @@ impl Game {
         self.blows.push(Blow {
             impact,
             age: -delay,
-            guest: self.guest,
+            owner: self.player,
         });
     }
 
@@ -45,10 +45,7 @@ impl Game {
                 continue;
             }
             let hit = self.blows.swap_remove(i);
-            if hit.guest {
-                self.swap_view();
-            }
-            match hit.impact {
+            self.as_keeper(hit.owner, |g| match hit.impact {
                 Impact::Ground {
                     at,
                     radius,
@@ -56,17 +53,14 @@ impl Game {
                     crater,
                 } => {
                     if crater {
-                        self.impact(at, 2.6);
-                        self.shake = self.shake.max(0.16);
+                        g.impact(at, 2.6);
+                        g.shake = g.shake.max(0.16);
                     }
-                    self.break_cover(at, radius, damage);
+                    g.break_cover(at, radius, damage);
                 }
-                Impact::Pot(i) => self.smash_pot(i),
-                Impact::Keeper(reaction) => self.react(reaction),
-            }
-            if hit.guest {
-                self.swap_view();
-            }
+                Impact::Pot(i) => g.smash_pot(i),
+                Impact::Keeper(reaction) => g.react(reaction),
+            });
         }
     }
 

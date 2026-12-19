@@ -117,7 +117,7 @@ impl Game {
         };
         let inside = |h: &Hero| blocks(h.p) || h.vault > 0. && blocks(h.landing);
         !inside(&self.hero)
-            && !self.ally.as_ref().is_some_and(|a| inside(&a.hero))
+            && !self.partners.iter().any(|a| inside(&a.hero))
             && !self.enemies.iter().any(|e| blocks(e.p))
     }
     pub(super) fn work(&mut self, dt: f32, site: Site) {

@@ -32,9 +32,7 @@ pub(super) fn lights(
     {
         let light = Sky::over(&g);
         sky::lanterns(&g, &view, &light, |p, k| offer(p, Tint::Gold, k));
-        for (h, guest) in
-            std::iter::once((&g.hero, g.guest)).chain(g.ally.iter().map(|a| (&a.hero, !g.guest)))
-        {
+        for (player, h, _) in g.keepers() {
             if light.moon + light.rain > 0. {
                 let p = ground(h.p, h.foot_y(&g.valley) + 2.08);
                 offer(
@@ -55,7 +53,7 @@ pub(super) fn lights(
                     2.4 * energy,
                 );
             }
-            if let Some(grip) = sockets.grips[usize::from(guest)] {
+            if let Some(grip) = sockets.grips[player] {
                 offer(ordnance::point(grip, 0.46), Tint::Gold, h.charge * 0.38);
                 if h.beam > 0. {
                     let end = h.beam_end;
@@ -181,7 +179,7 @@ pub fn draw(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut handle: Local<Option<Handle<Mesh>>>,
-    mut trails: Local<[Trail; 2]>,
+    mut trails: Local<[Trail; MAX_PLAYERS]>,
     lib: Res<Library>,
     g: Res<Game>,
     s: Res<Session>,
@@ -515,18 +513,15 @@ impl Canvas<'_> {
         }
     }
 
-    fn combat(&mut self, sockets: &ordnance::Sockets, trails: &mut [Trail; 2]) {
+    fn combat(&mut self, sockets: &ordnance::Sockets, trails: &mut [Trail; MAX_PLAYERS]) {
         use Strike::*;
-        let h = &self.g.hero;
         let yellow = rgb(0xffeb9b);
         let pale = rgb(0xedffff);
         let mint = rgb(0x4efff1);
         let warning = rgb(0xff3d21);
-        for (keeper, kit, other) in std::iter::once((h, &self.g.kit, false))
-            .chain(self.g.ally.iter().map(|a| (&a.hero, &a.kit, true)))
-        {
+        for (slot, keeper, kit) in self.g.keepers() {
             let weapon = kit.weapon;
-            let slot = usize::from(self.g.guest ^ other);
+            let other = self.g.player != slot;
             let grip = sockets.grips[slot];
             trails[slot].draw(self, keeper, kit, grip, other);
             let pos = keeper.p;
@@ -913,7 +908,7 @@ impl Canvas<'_> {
             let r = f.radius;
             let p = f.p;
             let tint = match f.zone {
-                Zone::Rune | Zone::Pitch if f.hostile_to(self.g.guest) => 0xff563a,
+                Zone::Rune | Zone::Pitch if f.hostile_to(self.g.player) => 0xff563a,
                 Zone::Fire => 0xff5c18,
                 Zone::Silk => 0xffeee9,
                 Zone::Shock => 0x61fbff,
@@ -989,7 +984,7 @@ impl Canvas<'_> {
                 self.danger(
                     m.p(),
                     4.7,
-                    rgb(if m.guest != self.g.guest {
+                    rgb(if m.owner != self.g.player {
                         0xff431c
                     } else {
                         0xffcc5a
@@ -1000,7 +995,7 @@ impl Canvas<'_> {
             }
             if let Shot::Fireball(_) = m.shot {
                 self.fireball(m, sockets);
-                if m.guest != self.g.guest {
+                if m.owner != self.g.player {
                     self.danger(self.g.predicted(m).xz(), 3.86, rgb(0xff4419), m.t);
                 }
                 continue;
@@ -1098,7 +1093,7 @@ impl Canvas<'_> {
                     _ => 1.,
                 };
                 let impact = self.g.predicted(m).xz();
-                if m.guest != self.g.guest
+                if m.owner != self.g.player
                     || matches!(
                         m.shot,
                         Shot::Enemy(..) | Shot::Bomb(_) | Shot::Storm | Shot::Oil

@@ -111,8 +111,8 @@ fn double_jump_redirects_into_one_mana_free_plunge() {
     assert!(g.hero.vault < 0.36 && g.hero.velocity.x > 0.);
     let aim = g.hero.p + Vec2::Y * 3.;
     g.add_partner(Calling::Scholar, Patron::Storm);
-    g.ally.as_mut().unwrap().hero.p = aim + Vec2::X * 3.;
-    let hp = g.ally.as_ref().unwrap().hero.hp;
+    g.partners[0].hero.p = aim + Vec2::X * 3.;
+    let hp = g.partners[0].hero.hp;
     g.hero.mana = 0.;
     g.step(
         DT,
@@ -130,7 +130,7 @@ fn double_jump_redirects_into_one_mana_free_plunge() {
     assert!(g.hero.p.distance(aim) < 0.01);
     assert!(g.hero.slam > 0. && g.hero.touchdown > 0.);
     assert_eq!(g.hero.foot_y(&g.valley), g.valley.floor(aim));
-    assert!(g.ally.as_ref().unwrap().hero.hp < hp - 60.);
+    assert!(g.partners[0].hero.hp < hp - 60.);
     assert_eq!(
         g.fx.iter()
             .filter(|f| matches!(f.effect, Effect::Crater))
@@ -214,7 +214,7 @@ fn charged_sweeps_resolve_damage_then_show_pot_and_partner_impacts_together() {
         g.add_partner(Calling::Veteran, Patron::Storm);
         let aim = START + Vec2::Y * 2.;
         g.valley.pots[0].p = aim + Vec2::X;
-        let other = &mut g.ally.as_mut().unwrap().hero;
+        let other = &mut g.partners[0].hero;
         other.p = aim;
         if lethal {
             other.hp = 1.;
@@ -222,8 +222,8 @@ fn charged_sweeps_resolve_damage_then_show_pot_and_partner_impacts_together() {
         let hp = other.hp;
         g.hero.charge = 1.;
         g.step(DT, Control { aim, ..default() });
-        assert!(g.ally.as_ref().unwrap().hero.hp < hp);
-        assert_eq!(g.ally.as_ref().unwrap().hero.down, lethal);
+        assert!(g.partners[0].hero.hp < hp);
+        assert_eq!(g.partners[0].hero.down, lethal);
         let reaction = |g: &Game| {
             g.sounds
                 .iter()
@@ -234,7 +234,7 @@ fn charged_sweeps_resolve_damage_then_show_pot_and_partner_impacts_together() {
             assert!(g.valley.pots[0].full);
             assert_eq!(reaction(&g), 0);
             assert_eq!(g.shake, 0.);
-            let h = &g.ally.as_ref().unwrap().hero;
+            let h = &g.partners[0].hero;
             assert_eq!(h.visible_hp(), hp);
             assert_eq!(h.recoil(), 0.);
             assert!(!h.collapsed());
@@ -245,7 +245,7 @@ fn charged_sweeps_resolve_damage_then_show_pot_and_partner_impacts_together() {
             g.step(DT, default());
         }
         assert!(!g.valley.pots[0].full);
-        let h = &g.ally.as_ref().unwrap().hero;
+        let h = &g.partners[0].hero;
         assert_eq!(h.visible_hp(), h.hp);
         assert!(h.recoil() > 0.);
         assert_eq!(h.collapsed(), lethal);
@@ -253,7 +253,10 @@ fn charged_sweeps_resolve_damage_then_show_pot_and_partner_impacts_together() {
         assert!(g.effects().any(|f| matches!(f.effect, Effect::Gore)));
         assert!(g.effects().any(|f| matches!(f.effect, Effect::Break)));
         assert_eq!(reaction(&g), 2 + usize::from(lethal));
-        assert_eq!(g.remote_sounds.iter().filter(|s| s.0 == "hurt").count(), 1);
+        assert_eq!(
+            g.remote_sounds[0].iter().filter(|s| s.0 == "hurt").count(),
+            1
+        );
     }
 }
 
@@ -261,7 +264,7 @@ fn charged_sweeps_resolve_damage_then_show_pot_and_partner_impacts_together() {
 fn a_parried_swing_resolves_now_and_rings_at_contact() {
     let mut g = run();
     g.add_partner(Calling::Veteran, Patron::Hearth);
-    let a = &mut g.ally.as_mut().unwrap().hero;
+    let a = &mut g.partners[0].hero;
     a.charge = 1.;
     let aim = a.p;
     g.advance_pair(
@@ -278,13 +281,13 @@ fn a_parried_swing_resolves_now_and_rings_at_contact() {
     );
     assert_eq!(g.hero.hp, g.kit.max_hp());
     assert!(g.hero.riposte > 0.);
-    let a = g.ally.as_ref().unwrap();
+    let a = &g.partners[0];
     assert!(a.hero.hp < a.kit.max_hp());
     assert_eq!(a.hero.recoil(), 0.);
     assert!(!g.sounds.iter().any(|s| s.0 == "block"));
     wait(&mut g, 0.1);
     assert!(g.effects().any(|f| matches!(f.effect, Effect::Parry)));
-    assert!(g.ally.as_ref().unwrap().hero.recoil() > 0.);
+    assert!(g.partners[0].hero.recoil() > 0.);
     assert_eq!(g.sounds.iter().filter(|s| s.0 == "block").count(), 1);
 }
 
@@ -332,8 +335,8 @@ fn fireball_detonates_once_on_the_nearest_body_and_hits_both_sides() {
     g.add_partner(Calling::Veteran, Patron::Hearth);
     let near = START + Vec2::Y * 4.;
     let far = START + Vec2::Y * 12.;
-    g.ally.as_mut().unwrap().hero.p = near + Vec2::X * 2.;
-    let hp = g.ally.as_ref().unwrap().hero.hp;
+    g.partners[0].hero.p = near + Vec2::X * 2.;
+    let hp = g.partners[0].hero.hp;
     for p in [far, near, near - Vec2::X * 2.] {
         foe(&mut g, Family::Troll, p);
         g.enemies.last_mut().unwrap().hp = 200.;
@@ -364,7 +367,7 @@ fn fireball_detonates_once_on_the_nearest_body_and_hits_both_sides() {
     assert_eq!(blast[0].p, impact.xz());
     assert_eq!(g.enemies[2].p, near - Vec2::X * 2.);
     g.invaders(DT);
-    assert!(g.enemies[2].p.x < -2. && g.ally.as_ref().unwrap().hero.hp < hp - 50.);
+    assert!(g.enemies[2].p.x < -2. && g.partners[0].hero.hp < hp - 50.);
     assert!(g.enemies[2].p.x > -2.6 && g.enemies[2].lift() > 0.);
     g.invaders(Enemy::THROW_TIME);
     assert!(g.enemies[2].p.x < -4. && g.enemies[2].lift() == 0.);
@@ -596,17 +599,17 @@ fn high_vault_clears_a_flask_but_a_grounded_target_intercepts_it() {
     g.valley.pots.clear();
     g.add_partner(Calling::Veteran, Patron::Storm);
     let p = START + Vec2::Y * 1.3;
-    g.ally.as_mut().unwrap().hero.p = p;
+    g.partners[0].hero.p = p;
     let aim = START + Vec2::Y * 9.;
     let hit = g.retort_impact(aim, 12.);
     assert!(hit.y < p.y);
-    let h = &mut g.ally.as_mut().unwrap().hero;
+    let h = &mut g.partners[0].hero;
     h.vault = VAULT_TIME * 0.5;
     h.arc_base = g.valley.floor(p);
     assert!(g.retort_impact(aim, 12.).distance(aim) < 0.001);
     g.launch(START, aim, Shot::Glass(33.), 27.);
     g.other(|g| assert!(g.predicted(g.missiles[0]).xz().distance(aim) < 0.001));
-    g.ally.as_mut().unwrap().hero.vault = 0.;
+    g.partners[0].hero.vault = 0.;
     g.projectiles(0.125);
     assert!(g.missiles.is_empty());
     assert!(
@@ -659,18 +662,18 @@ fn breached_walls_check_occupants_and_landing_sites_before_taking_payment() {
         assert!(g.valley.clear(approach, q) && g.valley.openings[side]);
         g.hero.p = approach;
         let money = g.kit.gold;
-        let h = &mut g.ally.as_mut().unwrap().hero;
+        let h = &mut g.partners[0].hero;
         h.p = START;
         h.vault = 0.23;
         h.landing = q;
         let site = Site::Wall(side);
         g.work(1., site);
         assert_eq!(g.kit.gold, money);
-        let h = &mut g.ally.as_mut().unwrap().hero;
+        let h = &mut g.partners[0].hero;
         h.vault = 0.;
         h.p = q;
         assert!(!g.can_rebuild(site));
-        g.ally.as_mut().unwrap().hero.p = START;
+        g.partners[0].hero.p = START;
         foe(&mut g, Family::Goblin, q);
         assert!(!g.can_rebuild(site));
         g.enemies.clear();
@@ -743,7 +746,7 @@ fn rubble_keeps_services_available_and_chests_pay_out_once_per_wave() {
     assert!(paid > gold);
     g.break_cover(chest, 1., 25.);
     assert_eq!(g.kit.gold, paid);
-    assert_eq!(g.ally.as_ref().unwrap().kit.gold, paid);
+    assert_eq!(g.partners[0].kit.gold, paid);
     g.restore();
     assert!(g.valley.chests[0].full && !g.fort.smashed[0]);
     assert!(g.valley.walkable(SHOP));

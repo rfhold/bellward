@@ -34,7 +34,7 @@ fn either_keeper_can_parry_or_dodge_on_the_frame_of_contact() {
             let mut g = run();
             g.add_partner(Calling::Veteran, Patron::Hearth);
             let p = g.hero.p;
-            let q = g.ally.as_ref().unwrap().hero.p;
+            let q = g.partners[0].hero.p;
             let attack = Control {
                 attack: true,
                 aim: if guest_defends { q } else { p },
@@ -52,7 +52,7 @@ fn either_keeper_can_parry_or_dodge_on_the_frame_of_contact() {
                 (defend, attack)
             };
             g.advance_pair(0.01, first, second);
-            let a = &g.ally.as_ref().unwrap().hero;
+            let a = &g.partners[0].hero;
             let (attacker, defender) = if guest_defends {
                 (&g.hero, a)
             } else {
@@ -65,10 +65,68 @@ fn either_keeper_can_parry_or_dodge_on_the_frame_of_contact() {
 }
 
 #[test]
+fn third_keeper_can_hit_and_revive_a_teammate() {
+    let mut g = run();
+    g.add_partner(Calling::Scholar, Patron::Storm);
+    g.add_partner(Calling::Veteran, Patron::Hearth);
+    let target = g.partners[0].hero.p;
+    g.partners[1].hero.p = target + Vec2::X * 1.6;
+    g.partners[0].hero.hp = 1.;
+    g.advance(
+        0.12,
+        [
+            default(),
+            default(),
+            Control {
+                beam: true,
+                aim: target,
+                ..default()
+            },
+        ],
+    );
+    assert!(g.partners[0].hero.down);
+    assert_eq!(g.hero.hp, g.kit.max_hp());
+    assert_eq!(g.partners[1].hero.hp, g.partners[1].kit.max_hp());
+    assert!(g.partners[1].hero.beam > 0.);
+    for _ in 0..84 {
+        g.advance(
+            1. / 60.,
+            [
+                default(),
+                default(),
+                Control {
+                    assist: true,
+                    ..default()
+                },
+            ],
+        );
+    }
+    assert!(!g.partners[0].hero.down);
+    assert!(g.partners[0].hero.invulnerable > 2.);
+    assert_eq!(g.fort.saved, 1);
+
+    // Clearing a wave revives both teammates and rewards every keeper.
+    g.partners[0].hero.hp = 0.;
+    g.partners[1].hero.hp = 0.;
+    g.phase = Phase::Siege;
+    g.incoming = g.roster.len();
+    let mut gold = [0; MAX_PLAYERS];
+    for (id, _, kit) in g.keepers() {
+        gold[id] = kit.gold;
+    }
+    g.advance(1. / 60., [default(); MAX_PLAYERS]);
+    assert_eq!(g.phase, Phase::Restore);
+    for (id, hero, kit) in g.keepers() {
+        assert!(!hero.down && hero.hp > 0.);
+        assert_eq!(kit.gold, gold[id] + 13);
+    }
+}
+
+#[test]
 fn full_friendly_damage_guard_and_both_revives() {
     let mut g = run();
     g.add_partner(Calling::Scholar, Patron::Storm);
-    let aim = g.ally.as_ref().unwrap().hero.p;
+    let aim = g.partners[0].hero.p;
     let attack = Control {
         aim,
         attack: true,
@@ -76,7 +134,7 @@ fn full_friendly_damage_guard_and_both_revives() {
     };
     let expected = g.damage(Item::Sword) * 60. / (60. + 2. * 2.6);
     g.advance_pair(0.01, attack, default());
-    let a = g.ally.as_ref().unwrap();
+    let a = &g.partners[0];
     assert!((a.kit.max_hp() - a.hero.hp - expected).abs() < 0.01);
     let hp = a.hero.hp;
     g.advance_pair(
@@ -97,7 +155,7 @@ fn full_friendly_damage_guard_and_both_revives() {
             ..default()
         },
     );
-    assert!((hp - g.ally.as_ref().unwrap().hero.hp - expected * 0.5).abs() < 0.01);
+    assert!((hp - g.partners[0].hero.hp - expected * 0.5).abs() < 0.01);
     g.advance_pair(
         1.5,
         Control {
@@ -108,7 +166,7 @@ fn full_friendly_damage_guard_and_both_revives() {
         default(),
     );
     g.advance_pair(0.05, Control { aim, ..default() }, default());
-    assert!(g.ally.as_ref().unwrap().hero.down);
+    assert!(g.partners[0].hero.down);
     let assist = Control {
         assist: true,
         ..default()
@@ -119,7 +177,7 @@ fn full_friendly_damage_guard_and_both_revives() {
     assert_eq!(g.hero.revive, 0.);
     g.advance_pair(1.4, assist, default());
     assert_eq!(g.fort.saved, 1);
-    assert!(g.ally.as_ref().unwrap().hero.invulnerable > 2.);
+    assert!(g.partners[0].hero.invulnerable > 2.);
     g.hero.hp = 0.;
     g.advance_pair(0.05, default(), default());
     assert!(g.hero.down);
@@ -141,7 +199,7 @@ fn full_friendly_damage_guard_and_both_revives() {
     assert_eq!(g.fort.saved, 2);
     assert!(!g.hero.down && g.hero.hp > 0.);
     g.hero.hp = 0.;
-    g.ally.as_mut().unwrap().hero.hp = 0.;
+    g.partners[0].hero.hp = 0.;
     g.advance_pair(0.05, default(), default());
     assert_eq!(g.phase, Phase::Fallen);
 }
@@ -156,16 +214,16 @@ fn both_players_risk_chains_projectiles_and_lingering_seals() {
         if guest {
             g.swap_view();
         }
-        let p = g.ally.as_ref().unwrap().hero.p;
+        let p = g.partners[0].hero.p;
         g.lightning(q, 2);
-        let ally = g.ally.as_ref().unwrap();
+        let ally = &g.partners[0];
         assert!(ally.hero.hp < ally.kit.max_hp());
         assert_eq!(g.hero.hp, g.kit.max_hp());
         assert!(
             g.fx.iter()
                 .any(|f| matches!(f.effect, Effect::Chain) && f.end == p)
         );
-        g.ally.as_mut().unwrap().hero.invulnerable = 0.;
+        g.partners[0].hero.invulnerable = 0.;
         g.field(Zone::Rune, START, 4., 2.);
         g.launch(g.hero.p, p, Shot::Glass(32.), 2.);
         if guest {
@@ -173,7 +231,7 @@ fn both_players_risk_chains_projectiles_and_lingering_seals() {
         }
         g.environment(0.01);
         let values = |g: &Game| {
-            let a = &g.ally.as_ref().unwrap().hero;
+            let a = &g.partners[0].hero;
             if guest {
                 (a.hp, g.hero.hp, g.hero.slowed)
             } else {
@@ -496,7 +554,7 @@ fn both_must_wait_and_both_must_be_safe_to_accelerate() {
     let t = g.time;
     g.advance_pair(0.1, waiting, waiting);
     assert!(g.hastening && (g.time - t - 0.5).abs() < 0.001);
-    g.ally.as_mut().unwrap().hero.p = g.enemies[0].p + Vec2::X * 20.;
+    g.partners[0].hero.p = g.enemies[0].p + Vec2::X * 20.;
     g.advance_pair(0.1, waiting, waiting);
     assert!(!g.hastening);
 }
@@ -515,14 +573,14 @@ fn shared_loot_reports_duplicates_per_keeper() {
     };
     g.collect(drop);
     assert!(g.notice.contains("scrapped"));
-    assert!(g.ally.as_ref().unwrap().notice.contains(Item::Sword.name()));
+    assert!(g.partners[0].notice.contains(Item::Sword.name()));
     g.loot.push(Drop {
         item: Some(Item::Wand),
         ..drop
     });
     g.restore();
     assert!(g.notice.contains(Item::Wand.name()));
-    assert!(g.ally.as_ref().unwrap().notice.contains("salvage"));
+    assert!(g.partners[0].notice.contains("salvage"));
 }
 
 #[test]
@@ -959,7 +1017,7 @@ fn a_moving_keeper_can_intercept_or_vault_an_arrow() {
         g.add_partner(Calling::Scholar, Patron::Hearth);
         g.hero.p = START - Vec2::X * 2.;
         let p = START + Vec2::Y * 2.;
-        let ally = g.ally.as_mut().unwrap();
+        let ally = &mut g.partners[0];
         let hp = ally.hero.hp;
         ally.hero.p = p + Vec2::X * 1.6;
         g.launch(
@@ -970,13 +1028,13 @@ fn a_moving_keeper_can_intercept_or_vault_an_arrow() {
         );
         g.projectiles(0.025);
         assert_eq!(g.missiles.len(), 1);
-        let ally = g.ally.as_mut().unwrap();
+        let ally = &mut g.partners[0];
         ally.hero.p = p;
         if vault {
             ally.hero.vault = VAULT_TIME / 2.;
         }
         g.projectiles(0.21);
         assert_eq!(!g.missiles.is_empty(), vault);
-        assert_eq!(g.ally.as_ref().unwrap().hero.hp == hp, vault);
+        assert_eq!(g.partners[0].hero.hp == hp, vault);
     }
 }

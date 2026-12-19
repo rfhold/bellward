@@ -2,9 +2,12 @@ use super::*;
 use std::mem::swap;
 
 pub const REVIVE_TIME: f32 = 1.35;
+pub const MAX_PLAYERS: usize = Calling::ALL.len();
+pub type KeeperId = usize;
 
 #[derive(Serialize, Deserialize)]
 pub struct Partner {
+    pub id: KeeperId,
     pub hero: Hero,
     pub kit: Kit,
     pub notice: String,
@@ -52,9 +55,11 @@ impl Control {
 impl Game {
     pub fn add_partner(&mut self, calling: Calling, patron: Patron) {
         let kit = Kit::new(calling, patron);
+        let id = self.partners.len() + 1;
         let mut hero = Hero::new(&kit);
-        hero.p += Vec2::X * 1.9;
-        self.ally = Some(Partner {
+        hero.p = Self::spawn_point(id);
+        self.partners.push(Partner {
+            id,
             hero,
             kit,
             notice: String::new(),
@@ -65,27 +70,65 @@ impl Game {
     }
 
     // Every keeper uses the same combat and inventory rules in their own perspective.
-    pub fn swap_view(&mut self) {
-        if let Some(a) = &mut self.ally {
+    pub fn swap_view_to(&mut self, id: KeeperId) {
+        if let Some(a) = self.partners.iter_mut().find(|a| a.id == id) {
             swap(&mut self.hero, &mut a.hero);
             swap(&mut self.kit, &mut a.kit);
             swap(&mut self.notice, &mut a.notice);
             swap(&mut self.notice_left, &mut a.notice_left);
             swap(&mut self.rewind, &mut a.rewind);
-            self.guest = !self.guest;
+            swap(&mut self.player, &mut a.id);
         }
     }
-    pub fn other(&mut self, f: impl FnOnce(&mut Self)) {
-        if self.ally.is_some() {
-            self.swap_view();
+    #[cfg(test)]
+    pub fn swap_view(&mut self) {
+        if let Some(a) = self.partners.first() {
+            self.swap_view_to(a.id);
+        }
+    }
+    pub fn as_keeper(&mut self, id: KeeperId, f: impl FnOnce(&mut Self)) {
+        let before = self.player;
+        if id == before || self.partners.iter().any(|a| a.id == id) {
+            self.swap_view_to(id);
             f(self);
-            self.swap_view();
+            self.swap_view_to(before);
         }
     }
-    pub fn advance_pair(&mut self, dt: f32, mut first: Control, mut second: Control) {
+    pub fn other(&mut self, mut f: impl FnMut(&mut Self)) {
+        for i in 0..self.partners.len() {
+            self.as_keeper(self.partners[i].id, &mut f);
+        }
+    }
+    pub fn keepers(&self) -> impl Iterator<Item = (KeeperId, &Hero, &Kit)> {
+        std::iter::once((self.player, &self.hero, &self.kit))
+            .chain(self.partners.iter().map(|a| (a.id, &a.hero, &a.kit)))
+    }
+    pub fn keeper(&self, id: KeeperId) -> Option<&Hero> {
+        self.keepers().find(|(i, _, _)| *i == id).map(|(_, h, _)| h)
+    }
+    pub(super) fn spawn_point(id: KeeperId) -> Vec2 {
+        let offset = id.div_ceil(2) as f32 * 1.9;
+        START
+            + Vec2::X
+                * if id.is_multiple_of(2) {
+                    -offset
+                } else {
+                    offset
+                }
+    }
+    #[cfg(test)]
+    pub fn advance_pair(&mut self, dt: f32, first: Control, second: Control) {
+        let mut controls = [Control::default(); MAX_PLAYERS];
+        controls[self.player] = first;
+        if let Some(a) = self.partners.first() {
+            controls[a.id] = second;
+        }
+        self.advance(dt, controls);
+    }
+    pub fn advance(&mut self, dt: f32, mut controls: [Control; MAX_PLAYERS]) {
         let steps = (dt * 60.).ceil().max(1.) as usize;
         self.hastening = false;
-        let speed = if first.waiting() && (self.ally.is_none() || second.waiting()) {
+        let speed = if self.keepers().all(|(id, _, _)| controls[id].waiting()) {
             5
         } else {
             1
@@ -97,20 +140,32 @@ impl Game {
                 }
                 self.hastening = true;
             }
-            self.tick(dt / steps as f32, first, second);
-            first.clear_edges();
-            second.clear_edges();
+            self.tick(dt / steps as f32, &controls);
+            controls.iter_mut().for_each(Control::clear_edges);
         }
     }
     pub fn everyone_down(&self) -> bool {
-        self.hero.hp <= 0. && self.ally.as_ref().is_none_or(|p| p.hero.hp <= 0.)
+        self.keepers().all(|(_, h, _)| h.hp <= 0.)
     }
     pub fn can_revive(&self) -> bool {
-        self.ally.as_ref().is_some_and(|a| {
-            a.hero.hp <= 0.
-                && a.hero.p.distance(self.hero.p) <= 3.2
-                && self.valley.clear(self.hero.p, a.hero.p)
-        })
+        self.revive_target().is_some()
+    }
+    pub(super) fn revive_target(&self) -> Option<KeeperId> {
+        self.partners
+            .iter()
+            .filter(|a| {
+                a.hero.hp <= 0.
+                    && a.hero.p.distance(self.hero.p) <= 3.2
+                    && self.valley.clear(self.hero.p, a.hero.p)
+            })
+            .min_by(|a, b| {
+                a.hero
+                    .p
+                    .distance_squared(self.hero.p)
+                    .total_cmp(&b.hero.p.distance_squared(self.hero.p))
+                    .then(a.id.cmp(&b.id))
+            })
+            .map(|a| a.id)
     }
     pub(super) fn check_down(&mut self) {
         if self.hero.hp > 0. || self.hero.down {
@@ -126,6 +181,7 @@ impl Game {
         self.hero.walk = Vec2::ZERO;
         self.hero.work = 0.;
         self.hero.revive = 0.;
+        self.hero.reviving = None;
         self.hero.taunt = 0.;
         self.hero.dash = 0.;
         if self.hero.collapsed() {
@@ -135,7 +191,7 @@ impl Game {
     pub(super) fn show_down(&mut self) {
         self.fx
             .push(Fx::new(Effect::Gore, self.hero.p, Tint::Blood, 1.85, 11.));
-        if self.ally.is_some() {
+        if !self.partners.is_empty() {
             self.sound("down");
         }
     }
@@ -157,19 +213,25 @@ impl Game {
         } else {
             None
         };
-        if target != Some(Assistance::Revive) {
+        let revive = match target {
+            Some(Assistance::Revive(id)) => Some(id),
+            _ => None,
+        };
+        if self.hero.reviving != revive {
             self.hero.revive = 0.;
+            self.hero.reviving = revive;
         }
         if !matches!(target, Some(Assistance::Repair(_))) {
             self.hero.helping = None;
             self.hero.work = 0.;
         }
         match target {
-            Some(Assistance::Revive) => {
+            Some(Assistance::Revive(id)) => {
                 self.hero.revive += dt;
                 if self.hero.revive >= REVIVE_TIME {
-                    self.other(Self::raise);
+                    self.as_keeper(id, Self::raise);
                     self.hero.revive = 0.;
+                    self.hero.reviving = None;
                     self.fort.saved += 1;
                 }
             }
@@ -183,22 +245,38 @@ impl Game {
         self.hero.casting = 0.2;
         true
     }
-    pub(super) fn friendly(&mut self, damage: f32, origin: Vec2, rune: Option<Item>) {
-        self.friendly_after(damage, origin, rune, 0.);
+    pub(super) fn friendly(&mut self, id: KeeperId, damage: f32, origin: Vec2, rune: Option<Item>) {
+        self.friendly_after(id, damage, origin, rune, 0.);
     }
     pub(super) fn friendly_after(
         &mut self,
+        id: KeeperId,
         damage: f32,
         origin: Vec2,
         rune: Option<Item>,
         delay: f32,
     ) {
-        self.other(|g| {
+        self.as_keeper(id, |g| {
             let amount = damage + if rune == Some(Item::Ember) { 10. } else { 0. };
             if g.hurt_after(amount, Some(origin), delay) && delay == 0. {
                 g.say("Friendly fire");
             }
         });
+    }
+    pub(super) fn friendly_where(
+        &mut self,
+        damage: f32,
+        origin: Vec2,
+        rune: Option<Item>,
+        delay: f32,
+        hit: impl Fn(&Hero, &Valley) -> bool,
+    ) {
+        for i in 0..self.partners.len() {
+            let a = &self.partners[i];
+            if hit(&a.hero, &self.valley) {
+                self.friendly_after(a.id, damage, origin, rune, delay);
+            }
+        }
     }
     pub fn order(&mut self, cmd: Order) -> Result<(), &'static str> {
         use Order::*;
@@ -218,7 +296,7 @@ impl Game {
             }
             Interact => {
                 if let Some(i) = self.closest()
-                    && (self.ally.is_none() || i != Interaction::Bell)
+                    && (self.partners.is_empty() || i != Interaction::Bell)
                 {
                     self.interact(i);
                 }

@@ -5,7 +5,7 @@ impl Game {
         if let Some(f) = self
             .fields
             .iter_mut()
-            .find(|f| f.zone == zone && f.owner == self.guest && f.p.distance(p) < 0.65)
+            .find(|f| f.zone == zone && f.owner == self.player && f.p.distance(p) < 0.65)
         {
             f.left = f.left.max(life);
             f.radius = f.radius.max(radius);
@@ -19,7 +19,7 @@ impl Game {
             left: life + delay,
             delay,
             tick: 0.,
-            owner: self.guest,
+            owner: self.player,
             quick: zone == Zone::Rune && self.kit.rank(Skill::Enchanting) == 3,
         });
     }
@@ -88,13 +88,11 @@ impl Game {
             self.grove_tick += 0.25;
             self.spread();
         }
-        let mut hurt = [0_f32; 2];
-        let keepers = [
-            Some(&mut self.hero),
-            self.ally.as_mut().map(|a| &mut a.hero),
-        ];
-        let mut keepers = keepers.into_iter().flatten().collect::<Vec<_>>();
-        for h in &mut keepers {
+        let mut hurt = [0_f32; MAX_PLAYERS];
+        let mut keepers = std::iter::once((self.player, &mut self.hero))
+            .chain(self.partners.iter_mut().map(|a| (a.id, &mut a.hero)))
+            .collect::<Vec<_>>();
+        for (_, h) in &mut keepers {
             h.silenced = false;
             h.slowed = false;
         }
@@ -110,11 +108,11 @@ impl Game {
             if tick {
                 f.tick += if f.quick { 0.24 } else { 0.48 };
             }
-            for (j, h) in keepers.iter_mut().enumerate() {
+            for &mut (j, ref mut h) in &mut keepers {
                 if h.vault > 0. || !f.contains(&self.valley, h.p) {
                     continue;
                 }
-                let hostile = f.hostile_to(j == 1);
+                let hostile = f.hostile_to(j);
                 match f.zone {
                     Zone::Silk | Zone::Ice => h.slowed = true,
                     Zone::Silence => h.silenced = true,
@@ -156,13 +154,12 @@ impl Game {
                 self.hit(i, damage, stun, None);
             }
         }
-        if hurt[0] > 0. {
-            self.hurt(hurt[0], None);
-        }
-        if hurt[1] > 0. {
-            self.other(|g| {
-                g.hurt(hurt[1], None);
-            });
+        for (id, damage) in hurt.into_iter().enumerate() {
+            if damage > 0. {
+                self.as_keeper(id, |g| {
+                    g.hurt(damage, None);
+                });
+            }
         }
         self.fields.retain(|f| f.left > 0.);
     }

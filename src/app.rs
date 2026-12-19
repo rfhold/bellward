@@ -327,7 +327,7 @@ pub fn drive(
         }
     }
     if bell {
-        if game.ally.is_some() {
+        if !game.partners.is_empty() {
             session.lan.toggle(&game);
         } else {
             game.ring();
@@ -361,10 +361,12 @@ pub fn drive(
         sustain: SKILL_KEYS.map(|i| opts.pressed(&keys, i)),
         use_item: BELT_KEYS.map(|i| opts.hit(&keys, i)),
     };
-    if game.ally.is_some() {
+    if !game.partners.is_empty() {
         session.lan.local = control;
     } else {
-        game.advance_pair(dt, control, default());
+        let mut controls = [Control::default(); crate::game::MAX_PLAYERS];
+        controls[0] = control;
+        game.advance(dt, controls);
     }
     if session.marker.is_some_and(|p| p.distance(game.hero.p) < 2.) {
         session.marker = None;

@@ -78,7 +78,7 @@ pub enum Interaction {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Assistance {
-    Revive,
+    Revive(KeeperId),
     Repair(Site),
 }
 
@@ -102,13 +102,16 @@ pub struct Field {
     pub left: f32,
     pub delay: f32,
     tick: f32,
-    owner: bool,
+    owner: KeeperId,
     quick: bool,
 }
 impl Field {
-    pub fn hostile_to(&self, guest: bool) -> bool {
+    pub fn owner(&self) -> KeeperId {
+        self.owner
+    }
+    pub fn hostile_to(&self, player: KeeperId) -> bool {
         match self.zone {
-            Zone::Pitch | Zone::Rune => self.owner != guest,
+            Zone::Pitch | Zone::Rune => self.owner != player,
             Zone::Shelter => false,
             _ => true,
         }
@@ -255,7 +258,7 @@ pub struct Missile {
     pub rise: f32,
     pub stop: f32,
     rune: Option<Item>,
-    pub guest: bool,
+    pub owner: KeeperId,
 }
 impl Missile {
     pub fn p(self) -> Vec2 {
@@ -284,7 +287,7 @@ impl Missile {
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub struct Tether {
-    pub guest: bool,
+    pub owner: KeeperId,
     pub enemy: Option<u32>,
     pub tip: Vec3,
     pub age: f32,
@@ -368,6 +371,7 @@ pub struct Hero {
     pub helping: Option<Site>,
     pub work: f32,
     pub revive: f32,
+    pub reviving: Option<KeeperId>,
     pub down: bool,
     pub dash: f32,
     pub dash_cd: f32,
@@ -442,6 +446,7 @@ impl Hero {
             helping: None,
             work: 0.,
             revive: 0.,
+            reviving: None,
             down: false,
             dash: 0.,
             dash_cd: 0.,
@@ -464,8 +469,8 @@ pub struct Game {
     pub valley: Valley,
     pub kit: Kit,
     pub hero: Hero,
-    pub ally: Option<Partner>,
-    pub guest: bool,
+    pub partners: Vec<Partner>,
+    pub player: KeeperId,
     pub fort: Fort,
     pub gate: f32,
     pub phase: Phase,
@@ -492,7 +497,7 @@ pub struct Game {
     #[serde(skip)]
     pub sounds: Vec<(&'static str, f32)>,
     #[serde(skip)]
-    pub remote_sounds: Vec<(&'static str, f32)>,
+    pub remote_sounds: [Vec<(&'static str, f32)>; MAX_PLAYERS - 1],
     pub notice: String,
     pub notice_left: f32,
     pub kills: u32,
@@ -529,8 +534,8 @@ impl Game {
             valley,
             kit,
             hero,
-            ally: None,
-            guest: false,
+            partners: vec![],
+            player: 0,
             fort,
             gate: MAX_GATE,
             phase: Phase::Prepare,
@@ -553,7 +558,7 @@ impl Game {
             fields: vec![],
             fx: vec![],
             sounds: vec![],
-            remote_sounds: vec![],
+            remote_sounds: default(),
             notice: String::new(),
             notice_left: 0.,
             kills: 0,
@@ -570,21 +575,22 @@ impl Game {
     }
     fn next_wave(&mut self) {
         self.roster = muster(self.valley.seed, self.wave);
-        if self.ally.is_some() {
-            let extras: Vec<_> = self
-                .roster
+        let base = self.roster.len();
+        for i in 0..self.partners.len() {
+            let extras: Vec<_> = self.roster[..base]
                 .iter()
                 .copied()
                 .filter(|a| !a.boss)
                 .step_by(2)
+                .take(base.div_ceil(2) / (i + 1))
                 .map(|mut a| {
-                    a.at += 0.51;
+                    a.at += 0.51 * (i + 1) as f32;
                     a
                 })
                 .collect();
             self.roster.extend(extras);
-            self.roster.sort_by(|a, b| a.at.total_cmp(&b.at));
         }
+        self.roster.sort_by(|a, b| a.at.total_cmp(&b.at));
         self.incoming = 0;
         self.lanes.clear();
         for a in &self.roster {
@@ -603,24 +609,26 @@ impl Game {
     }
     pub fn sound(&mut self, name: &'static str) {
         self.sounds.push((name, 1.));
-        if self.ally.is_some() && self.remote_sounds.len() < 64 {
-            self.remote_sounds.push((name, 1.));
+        for id in 1..=self.partners.len() {
+            self.sound_for(id, name, 1.);
+        }
+    }
+    fn sound_for(&mut self, id: KeeperId, name: &'static str, volume: f32) {
+        let cues = if id == 0 {
+            &mut self.sounds
+        } else {
+            &mut self.remote_sounds[id - 1]
+        };
+        if id == 0 || cues.len() < 64 {
+            cues.push((name, volume));
         }
     }
     pub fn nearby(&mut self, p: Vec2, name: &'static str) {
-        let other = self.ally.as_ref().map_or(self.hero.p, |a| a.hero.p);
-        let (host, guest) = if self.guest {
-            (other, self.hero.p)
-        } else {
-            (self.hero.p, other)
-        };
-        let vol = (1. - host.distance(p) / 27.).clamp(0., 1.);
-        if vol > 0.05 {
-            self.sounds.push((name, vol));
-        }
-        let vol = (1. - guest.distance(p) / 27.).clamp(0., 1.);
-        if self.ally.is_some() && vol > 0.05 && self.remote_sounds.len() < 64 {
-            self.remote_sounds.push((name, vol));
+        for id in 0..=self.partners.len() {
+            let vol = (1. - self.keeper(id).unwrap().p.distance(p) / 27.).clamp(0., 1.);
+            if vol > 0.05 {
+                self.sound_for(id, name, vol);
+            }
         }
     }
     pub fn voice(&self) -> (&'static str, &'static str, f32) {
@@ -655,7 +663,7 @@ impl Game {
         self.phase == Phase::Siege
             && !self.enemies.is_empty()
             && safe(&self.hero)
-            && self.ally.as_ref().is_none_or(|a| safe(&a.hero))
+            && self.partners.iter().all(|a| safe(&a.hero))
             && self.missiles.is_empty()
             && self
                 .enemies
@@ -681,11 +689,7 @@ impl Game {
             self.say("Recall is safe between waves");
             return;
         }
-        self.hero.p = if self.guest {
-            START + Vec2::X * 1.9
-        } else {
-            START
-        };
+        self.hero.p = Self::spawn_point(self.player);
         self.hero.stop_motion();
         self.hero.charge = 0.;
         self.hero.dash = 0.;
@@ -698,8 +702,8 @@ impl Game {
         if self.hero.hp <= 0. || self.hero.vault > 0. {
             return None;
         }
-        if self.can_revive() {
-            return Some(Assistance::Revive);
+        if let Some(id) = self.revive_target() {
+            return Some(Assistance::Revive(id));
         }
         self.repair_site().map(Assistance::Repair)
     }
@@ -828,7 +832,7 @@ impl Game {
             }
         };
         award(&mut self.kit);
-        if let Some(other) = &mut self.ally {
+        for other in &mut self.partners {
             award(&mut other.kit);
         }
     }
@@ -837,11 +841,12 @@ impl Game {
             let l = &mut self.loot[i];
             advance_age(&mut l.age, dt);
             let mut d = self.hero.p - l.p;
-            if let Some(a) = &self.ally
-                && a.hero.hp > 0.
-                && (self.hero.hp <= 0. || a.hero.p.distance(l.p) < d.length())
-            {
-                d = a.hero.p - l.p;
+            let mut alive = self.hero.hp > 0.;
+            for a in &self.partners {
+                if a.hero.hp > 0. && (!alive || a.hero.p.distance(l.p) < d.length()) {
+                    d = a.hero.p - l.p;
+                    alive = true;
+                }
             }
             if l.age >= 0.25 && d.length() < 3.5 {
                 l.p += d.normalize_or_zero() * dt * 10.;
@@ -889,18 +894,22 @@ impl Game {
         }
         let tally = |k: &Kit| (k.gold, k.pieces.len(), k.salvage);
         let before = tally(&self.kit);
-        let partner = self.ally.as_ref().map(|a| tally(&a.kit));
+        let partners: Vec<_> = self
+            .partners
+            .iter()
+            .map(|a| (a.id, tally(&a.kit)))
+            .collect();
         while let Some(drop) = self.loot.pop() {
             self.store(drop);
         }
         let reward = 12 + self.wave.min(24);
         self.kit.gold += reward;
-        if let Some(a) = &mut self.ally {
+        for a in &mut self.partners {
             a.kit.gold += reward;
         }
         self.show_rewards(before);
-        if let Some(earned) = partner {
-            self.other(|g| g.show_rewards(earned));
+        for (id, earned) in partners {
+            self.as_keeper(id, |g| g.show_rewards(earned));
         }
         self.fx
             .push(Fx::new(Effect::Ring, GATE, Tint::Gold, 42., 2.5));
@@ -934,19 +943,21 @@ impl Game {
     }
     #[cfg(test)]
     fn step(&mut self, dt: f32, input: Control) {
-        self.tick(dt, input, Control::default());
+        let mut controls = [Control::default(); MAX_PLAYERS];
+        controls[self.player] = input;
+        self.tick(dt, &controls);
     }
     pub fn effects(&self) -> impl DoubleEndedIterator<Item = &Fx> {
         self.fx.iter().filter(|f| f.age >= 0.)
     }
-    fn tick(&mut self, dt: f32, input: Control, second: Control) {
+    fn tick(&mut self, dt: f32, controls: &[Control; MAX_PLAYERS]) {
         if self.phase == Phase::Fallen {
             return;
         }
         self.time += dt;
         self.elapsed += dt;
         self.fort.age(dt);
-        if let Some(a) = &mut self.ally {
+        for a in &mut self.partners {
             decrease(&mut a.notice_left, dt);
             decrease(&mut a.rewind, dt);
         }
@@ -1022,15 +1033,15 @@ impl Game {
             }
         }
         self.environment(dt);
-        // Resolve both guards and dodges before either keeper can strike.
-        let host_can_act = self.move_keeper(dt, input);
-        let mut guest_can_act = false;
-        self.other(|g| guest_can_act = g.move_keeper(dt, second));
-        if host_can_act {
-            self.actions(dt, input);
+        // Resolve guards and dodges before any keeper can strike.
+        let mut can_act = [false; MAX_PLAYERS];
+        for (id, allowed) in can_act.iter_mut().enumerate().take(self.partners.len() + 1) {
+            self.as_keeper(id, |g| *allowed = g.move_keeper(dt, controls[id]));
         }
-        if guest_can_act {
-            self.other(|g| g.actions(dt, second));
+        for (id, allowed) in can_act.into_iter().enumerate() {
+            if allowed {
+                self.as_keeper(id, |g| g.actions(dt, controls[id]));
+            }
         }
         self.projectiles(dt);
         self.invaders(dt);
@@ -1136,10 +1147,10 @@ impl Game {
             if self.kit.patron == Patron::Ferry {
                 self.hero.mana = (self.hero.mana + 7.).min(self.kit.max_mana());
             }
-            if let Some(a) = &mut self.ally
-                && a.kit.patron == Patron::Ferry
-            {
-                a.hero.mana = (a.hero.mana + 7.).min(a.kit.max_mana());
+            for a in &mut self.partners {
+                if a.kit.patron == Patron::Ferry {
+                    a.hero.mana = (a.hero.mana + 7.).min(a.kit.max_mana());
+                }
             }
             if e.alt {
                 match e.family {

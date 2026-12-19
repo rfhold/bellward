@@ -5,7 +5,7 @@ mod ragdoll;
 use super::*;
 use crate::{
     app::Screen,
-    game::{Effect, Fallen, Hero, SWING_TIME, Stroke, VAULT_TIME, roof},
+    game::{Effect, Fallen, Hero, KeeperId, MAX_PLAYERS, SWING_TIME, Stroke, VAULT_TIME, roof},
     gear::{Item, Kit, Slot},
     siege::Enemy,
     valley::ground,
@@ -35,7 +35,7 @@ pub(super) struct Outfits {
     rigs: HashMap<&'static str, (Skeleton, Handle<SkinnedMeshInverseBindposes>)>,
     bodies: HashMap<&'static str, Handle<Mesh>>,
     wings: HashMap<&'static str, Handle<Mesh>>,
-    silhouettes: [Handle<Silhouette>; 2],
+    silhouettes: [Handle<Silhouette>; MAX_PLAYERS],
 }
 
 pub(super) fn setup(
@@ -48,6 +48,7 @@ pub(super) fn setup(
         silhouettes: [
             LinearRgba::rgb(1.5, 0.68, 0.19),
             LinearRgba::rgb(0.19, 1.16, 1.38),
+            LinearRgba::rgb(1.05, 0.45, 1.5),
         ]
         .map(|color| silhouettes.add(Silhouette { color })),
         ..default()
@@ -113,6 +114,9 @@ pub(super) fn setup(
     actor!("keeper_guest", "keeper");
     actor!("scholar_guest", "scholar");
     actor!("apothecary_guest", "apothecary");
+    actor!("keeper_violet", "keeper");
+    actor!("scholar_violet", "scholar");
+    actor!("apothecary_violet", "apothecary");
     commands.insert_resource(wardrobe);
 }
 
@@ -122,7 +126,7 @@ enum Actor<'a> {
         kit: &'a Kit,
         at: Vec2,
         yaw: f32,
-        guest: bool,
+        player: KeeperId,
         display: bool,
         preview: Option<Item>,
     },
@@ -133,9 +137,9 @@ enum Actor<'a> {
 impl Actor<'_> {
     fn id(&self) -> u64 {
         match self {
-            Self::Keeper { guest, .. } => u64::from(*guest),
-            Self::Mob(e) => 2 + u64::from(e.id),
-            Self::Body(b) => 2 + u64::from(b.id),
+            Self::Keeper { player, .. } => *player as u64,
+            Self::Mob(e) => MAX_PLAYERS as u64 + u64::from(e.id),
+            Self::Body(b) => MAX_PLAYERS as u64 + u64::from(b.id),
         }
     }
     fn outfit(&self) -> [Option<&'static str>; 4] {
@@ -143,7 +147,7 @@ impl Actor<'_> {
         models[0] = Some(match self {
             Self::Keeper {
                 kit,
-                guest,
+                player,
                 preview,
                 ..
             } => {
@@ -156,10 +160,13 @@ impl Actor<'_> {
                 models[1] = outfit(Slot::Suit, Some(kit.armour));
                 models[2] = outfit(Slot::Weapon, Some(kit.weapon));
                 models[3] = outfit(Slot::Guard, kit.shield);
-                if *guest {
-                    ["keeper_guest", "apothecary_guest", "scholar_guest"][kit.calling as usize]
-                } else {
-                    kit.calling.model()
+                match player {
+                    1 => {
+                        ["keeper_guest", "apothecary_guest", "scholar_guest"][kit.calling as usize]
+                    }
+                    2 => ["keeper_violet", "apothecary_violet", "scholar_violet"]
+                        [kit.calling as usize],
+                    _ => kit.calling.model(),
                 }
             }
             Self::Mob(e) => e.family.model(e.alt),
@@ -461,7 +468,7 @@ pub(super) fn draw(
         h: &g.hero,
         kit: &g.kit,
         at: s.keeper_position(&g),
-        guest: g.guest,
+        player: g.player,
         display: preview || title,
         preview: s.preview,
         yaw: if preview {
@@ -473,14 +480,16 @@ pub(super) fn draw(
         },
     }];
     if !preview {
-        if let Some(a) = &g.ally
-            && (view.visible(a.hero.p) || a.hero.down)
+        for a in g
+            .partners
+            .iter()
+            .filter(|a| view.visible(a.hero.p) || a.hero.down)
         {
             actors.push(Actor::Keeper {
                 h: &a.hero,
                 kit: &a.kit,
                 at: a.hero.p,
-                guest: !g.guest,
+                player: a.id,
                 display: false,
                 preview: None,
                 yaw: facing(&a.hero),
@@ -495,14 +504,14 @@ pub(super) fn draw(
         actors.extend(
             g.fallen
                 .iter()
-                .filter(|b| view.visible(b.p) || cast.puppets.contains_key(&(u64::from(b.id) + 2)))
+                .filter(|b| view.visible(b.p) || cast.puppets.contains_key(&Actor::Body(b).id()))
                 .map(Actor::Body),
         );
     }
     sockets.bows.clear();
     sockets.feet.clear();
     sockets.jaws.clear();
-    sockets.grips = [None; 2];
+    sockets.grips = [None; MAX_PLAYERS];
     for actor in actors {
         let models = actor.outfit();
         let name = models[0].unwrap();
@@ -519,9 +528,9 @@ pub(super) fn draw(
         let shadow = match actor {
             Actor::Keeper {
                 display: false,
-                guest,
+                player,
                 ..
-            } => Some(&wardrobe.silhouettes[usize::from(guest)]),
+            } => Some(&wardrobe.silhouettes[player]),
             _ => None,
         };
         puppet.dress(

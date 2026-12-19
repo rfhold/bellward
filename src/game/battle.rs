@@ -77,8 +77,8 @@ impl Game {
             h.charge = 0.;
             h.brake = 0.;
             h.velocity = Vec2::ZERO;
-            if self.guest {
-                self.remote_sounds.push(("dodge", 1.));
+            if self.player != 0 {
+                self.remote_sounds[self.player - 1].push(("dodge", 1.));
             } else {
                 self.sounds.push(("dodge", 1.));
             }
@@ -116,8 +116,8 @@ impl Game {
             h.brake_dir = h.velocity.normalize();
             h.brake = 0.28;
             let water = self.valley.water(h.p);
-            let local = if self.guest {
-                &mut self.remote_sounds
+            let local = if self.player != 0 {
+                &mut self.remote_sounds[self.player - 1]
             } else {
                 &mut self.sounds
             };
@@ -166,8 +166,8 @@ impl Game {
         if h.walk != Vec2::ZERO && h.foot == 0. && h.dash == 0. {
             let wet = self.valley.water(h.p);
             h.foot = if sprint { 0.18 } else { 0.23 };
-            let local = if self.guest {
-                &mut self.remote_sounds
+            let local = if self.player != 0 {
+                &mut self.remote_sounds[self.player - 1]
             } else {
                 &mut self.sounds
             };
@@ -205,8 +205,8 @@ impl Game {
             h.charge = 0.;
         } else if input.power && h.weapon_cd == 0. {
             if h.charge == 0. {
-                let local = if self.guest {
-                    &mut self.remote_sounds
+                let local = if self.player != 0 {
+                    &mut self.remote_sounds[self.player - 1]
                 } else {
                     &mut self.sounds
                 };
@@ -391,13 +391,9 @@ impl Game {
                 && (all || v.length() < 0.75 || v.normalize_or_zero().dot(d) > 0.12)
         };
         let mut connected = false;
-        if self
-            .ally
-            .as_ref()
-            .is_some_and(|a| within(a.hero.p, 0.46) && self.valley.clear(p, a.hero.p))
-        {
-            self.friendly_after(damage, p, self.kit.rune(), stroke.contact());
-        }
+        self.friendly_where(damage, p, self.kit.rune(), stroke.contact(), |h, v| {
+            within(h.p, 0.46) && v.clear(p, h.p)
+        });
         for i in 0..self.enemies.len() {
             let e = &self.enemies[i];
             if e.hp > 0. && within(e.p, e.radius()) && self.valley.clear(p, e.p) {
@@ -634,19 +630,21 @@ impl Game {
                 self.hit(i, 68., if rank == 3 { 0.8 } else { 0. }, None);
             }
         }
-        let mut ally = self
-            .ally
-            .as_ref()
+        let mut allies: Vec<_> = self
+            .partners
+            .iter()
             .filter(|a| a.hero.hp > 0.)
-            .map(|a| a.hero.p);
+            .map(|a| (a.id, a.hero.p))
+            .collect();
         let mut last = struck.first().map(|&i| self.enemies[i].p);
-        if let Some(p) = ally
-            && p.distance(q) <= 3.36
-        {
-            self.friendly(68., q, None);
-            ally = None;
+        allies.retain(|&(id, p)| {
+            if p.distance(q) > 3.36 {
+                return true;
+            }
+            self.friendly(id, 68., q, None);
             last.get_or_insert(p);
-        }
+            false
+        });
         let Some(mut from) = last else {
             return;
         };
@@ -659,12 +657,17 @@ impl Game {
                 .map(|(i, e)| (e.p.distance(from), i))
                 .filter(|&(d, _)| d <= 6.5)
                 .min_by(|a, b| a.0.total_cmp(&b.0));
-            let next = if let Some(p) = ally
-                && p.distance(from) <= 6.5
-                && enemy.is_none_or(|(d, _)| p.distance(from) < d)
+            let ally = allies
+                .iter()
+                .enumerate()
+                .map(|(i, (_, p))| (p.distance(from), i))
+                .filter(|&(d, _)| d <= 6.5)
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let next = if let Some((distance, i)) = ally
+                && enemy.is_none_or(|(d, _)| distance < d)
             {
-                ally = None;
-                self.friendly(53., from, None);
+                let (id, p) = allies.remove(i);
+                self.friendly(id, 53., from, None);
                 p
             } else if let Some((_, i)) = enemy {
                 struck.push(i);

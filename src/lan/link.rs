@@ -1,4 +1,4 @@
-use super::{PORT, Result, private};
+use super::{PORT, Result, lan_address};
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
     io::{ErrorKind, Read, Write},
@@ -7,14 +7,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-const VERSION: &[u8; 4] = b"BW04";
+const VERSION: &[u8; 4] = b"BW05";
 const LIMIT: usize = 256 * 1024;
 
 pub type Dial = JoinHandle<Result<Link>>;
 
 pub fn dial(ip: Ipv4Addr) -> Result<Dial> {
-    if !private(ip) {
-        return Err("Enter a private IPv4 address");
+    if !lan_address(ip) {
+        return Err("Enter a LAN or Tailscale IPv4 address");
     }
     std::thread::Builder::new()
         .name("lan-join".into())
@@ -126,13 +126,13 @@ fn header(data: &[u8], max: usize) -> Result<usize> {
 #[cfg(test)]
 #[test]
 fn envelope_limits_and_version() {
-    assert_eq!(header(b"BW04\x1a\0\0\0", 32), Ok(26));
+    assert_eq!(header(b"BW05\x1a\0\0\0", 32), Ok(26));
     for invalid in [
-        b"BW04".as_slice(),
-        b"BW03\x01\0\0\0",
-        b"BW04\0\0\0\0",
-        b"BW04\x21\0\0\0",
-        b"BW04\xff\xff\xff\xff",
+        b"BW05".as_slice(),
+        b"BW04\x01\0\0\0",
+        b"BW05\0\0\0\0",
+        b"BW05\x21\0\0\0",
+        b"BW05\xff\xff\xff\xff",
     ] {
         assert!(header(invalid, 32).is_err());
     }

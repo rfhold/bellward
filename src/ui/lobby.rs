@@ -63,7 +63,10 @@ pub(super) fn show(c: &Canvas, s: &mut Session, g: &Game) {
         L,
         17.,
         PALE,
-        "Two keepers. Full friendly fire. Either player can pause.",
+        format!(
+            "Up to {} keepers. Full friendly fire. Anyone can pause.",
+            crate::game::MAX_PLAYERS
+        ),
     );
     c.line(x, y + 97., x + 518., y + 97., 1., fade(GREY, 75));
     let submit = c.hit(Enter) || c.hit(NumpadEnter);
@@ -104,7 +107,7 @@ pub(super) fn show(c: &Canvas, s: &mut Session, g: &Game) {
                 c.prose(x,y+271.,503.,17.,PALE,if ip.is_loopback(){
                     "This computer only. For another computer, choose the address of your local network."
                 }else{
-                    "Choose the address on your shared network. Give your partner the address and the code on the next screen."
+                    "Choose your LAN or Tailscale IPv4 address. Give your teammates the address and invite code."
                 });
                 if (c.button([x, y + 371., 518., 49.], "Open a watch    ·    Enter", true)
                     || submit)
@@ -171,7 +174,7 @@ pub(super) fn show(c: &Canvas, s: &mut Session, g: &Game) {
             c.bold(x, y + 242., L, 25., PAPER, n.addresses[n.selected]);
             c.text(x, y + 281., L, 15., BRASS, "INVITE CODE");
             code(c, x, y + 300., &n.code, false);
-            c.prose(x,y+376.,518.,17.,PALE,"On the other computer, open LAN co-op, choose Join and enter these details. The watch starts when your partner connects.");
+            c.prose(x,y+376.,518.,17.,PALE,"Guests choose Join and enter these details. Once the first guest joins, wait for the rest before you start wave one.");
         }
         Status::Joining => c.bold(x, y + 240., L, 22., MINT, format!("Joining {}…", n.address)),
         Status::Playing => return,

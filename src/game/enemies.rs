@@ -207,13 +207,9 @@ impl Game {
                 self.hero.invulnerable = 0.24;
                 let radius = if bell { 5.5 } else { 3. };
                 let damage = if bell { 32. } else { 13. };
-                if self
-                    .ally
-                    .as_ref()
-                    .is_some_and(|a| a.hero.p.distance(p) <= radius + 0.46)
-                {
-                    self.friendly_after(damage, p, None, delay);
-                }
+                self.friendly_where(damage, p, None, delay, |h, _| {
+                    h.p.distance(p) <= radius + 0.46
+                });
                 for i in 0..self.enemies.len() {
                     if self.enemies[i].p.distance(p) <= radius {
                         self.hit(i, damage, 1.25, None);
@@ -381,7 +377,7 @@ impl Game {
             let gate_dist = e.p.distance(objective);
             let score = |h: &Hero| e.p.distance(h.p) - if h.taunt > 0. { 16. } else { 0. };
             let hero = std::iter::once(&self.hero)
-                .chain(self.ally.iter().map(|a| &a.hero))
+                .chain(self.partners.iter().map(|a| &a.hero))
                 .filter(|h| h.hp > 0.)
                 .min_by(|a, b| score(a).total_cmp(&score(b)));
             let h = hero.map_or(objective, |h| h.p);

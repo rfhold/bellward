@@ -50,15 +50,17 @@ impl Geometry {
         .with_inserted_indices(Indices::U32(self.indices))
     }
 
-    pub fn gltf(mesh: gltf::Mesh, blob: &[u8], guest: bool) -> Self {
+    pub fn gltf(mesh: gltf::Mesh, blob: &[u8], palette: usize) -> Self {
         let mut out = Self::default();
         for primitive in mesh.primitives() {
             let reader = primitive.reader(|_| Some(blob));
             let base = out.points.len() as u32;
             let material = primitive.material();
-            let paint = match (guest, material.name()) {
-                (true, Some("741832")) => rgb(0x17476b),
-                (true, Some("dd2228")) => rgb(0x12b4b3),
+            let paint = match (palette, material.name()) {
+                (1, Some("741832")) => rgb(0x17476b),
+                (1, Some("dd2228")) => rgb(0x12b4b3),
+                (2, Some("741832")) => rgb(0x422968),
+                (2, Some("dd2228")) => rgb(0xaa66e2),
                 _ => material.pbr_metallic_roughness().base_color_factor(),
             };
             out.points.extend(reader.read_positions().unwrap());

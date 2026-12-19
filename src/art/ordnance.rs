@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    game::{Missile, Shot},
+    game::{KeeperId, MAX_PLAYERS, Missile, Shot},
     gear::Item,
     siege::Strike,
     valley::ground,
@@ -295,7 +295,7 @@ pub(super) struct Bow {
 pub(super) struct Sockets {
     pub feet: Vec<Vec3>,
     pub jaws: HashMap<u32, Vec3>,
-    pub grips: [Option<Transform>; 2],
+    pub grips: [Option<Transform>; MAX_PLAYERS],
     pub bows: Vec<Bow>,
 }
 
@@ -304,20 +304,16 @@ pub(super) fn point(weapon: Transform, length: f32) -> Vec3 {
 }
 
 impl Sockets {
-    fn reel(&self, g: &Game, guest: bool) -> Vec3 {
-        let h = if guest == g.guest {
-            &g.hero
-        } else {
-            g.ally.as_ref().map_or(&g.hero, |a| &a.hero)
-        };
-        self.grips[guest as usize].map_or_else(
+    fn reel(&self, g: &Game, player: KeeperId) -> Vec3 {
+        let h = g.keeper(player).unwrap_or(&g.hero);
+        self.grips[player].map_or_else(
             || g.valley.at(h.p) + ground(h.face * 0.46 + h.face.perp() * 0.32, 1.08),
             |grip| point(grip, 0.84),
         )
     }
     pub fn shot(&self, m: Missile, t: f32) -> Vec3 {
         let source = m.at(0.);
-        let hand = self.grips[m.guest as usize];
+        let hand = self.grips[m.owner];
         let origin = match m.shot {
             Shot::Arrow(..) | Shot::Enemy(Strike::Arrow, ..) => {
                 let hostile = matches!(m.shot, Shot::Enemy(..));
@@ -386,13 +382,7 @@ pub(super) fn draw(
     if preview {
         return;
     }
-    let user = |guest: bool| {
-        if guest == g.guest {
-            &g.hero
-        } else {
-            g.ally.as_ref().map_or(&g.hero, |a| &a.hero)
-        }
-    };
+    let user = |player| g.keeper(player).unwrap_or(&g.hero);
     for s in &g.shafts {
         if view.visible(s.tip.xz()) {
             pose(
@@ -414,9 +404,9 @@ pub(super) fn draw(
                 pose("barb", orient(at, dir).with_scale(vec3(0.73, 0.73, 0.87)))
             }
             Shot::Bolt(Item::Tidefork, _) => {
-                let h = user(m.guest);
+                let h = user(m.owner);
                 if at.xz().distance(h.p) < 28. {
-                    chain(g, sockets.reel(g, m.guest), at, false, &mut pose);
+                    chain(g, sockets.reel(g, m.owner), at, false, &mut pose);
                 }
                 pose("hook", orient(at, dir));
             }
@@ -437,11 +427,11 @@ pub(super) fn draw(
         }
     }
     for c in &g.tethers {
-        let h = user(c.guest);
+        let h = user(c.owner);
         if !view.visible(c.tip.xz()) && !view.visible(h.p) {
             continue;
         }
-        let base = sockets.reel(g, c.guest);
+        let base = sockets.reel(g, c.owner);
         let t = if c.enemy.is_some() {
             0.
         } else {

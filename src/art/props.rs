@@ -212,7 +212,7 @@ impl Scene<'_> {
         };
         blocked(self.keeper)
             || (!self.preview
-                && (self.g.ally.as_ref().is_some_and(|a| blocked(a.hero.p))
+                && (self.g.partners.iter().any(|a| blocked(a.hero.p))
                     || self.g.enemies.iter().any(|e| blocked(e.p) && e.climb < 1.)))
     }
     fn castle(&mut self, base: Transform, faded: bool) {

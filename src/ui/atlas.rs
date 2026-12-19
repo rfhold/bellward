@@ -191,12 +191,12 @@ impl Atlas {
             c.ring(p.x, p.y, radius, 2., BRASS);
         }
         let player = to(g.hero.p);
-        if let Some(a) = &g.ally {
+        for a in &g.partners {
             let p = to(a.hero.p);
             let down = a.hero.collapsed();
             let size = if down { r * 1.42 } else { r };
             c.diamond(p.x, p.y, size + 2., BLACK);
-            c.diamond(p.x, p.y, size, MINT);
+            c.diamond(p.x, p.y, size, keeper_color(a.id));
             if down {
                 c.line(p.x - size * 0.51, p.y, p.x + size * 0.51, p.y, 2., BLACK);
                 c.line(p.x, p.y - size * 0.51, p.x, p.y + size * 0.51, 2., BLACK);
@@ -327,9 +327,16 @@ pub(super) fn full(c: &Canvas, s: &mut Session, g: &Game, map: &mut Atlas) {
             format!("{:.0} m", p.distance(g.hero.p)),
         );
     }
-    if g.ally.is_some() {
-        c.diamond(left + 10., y + 462., 8., MINT);
-        c.text(left + 34., y + 462., L, 17., PALE, "Partner");
+    if !g.partners.is_empty() {
+        for (i, a) in g.partners.iter().enumerate() {
+            c.diamond(
+                left + 10. + i as f32 * 18.,
+                y + 462.,
+                7.,
+                keeper_color(a.id),
+            );
+        }
+        c.text(left + 52., y + 462., L, 17., PALE, "Teammates");
     }
     for (i, &hp) in g.fort.walls.iter().enumerate() {
         let u = left + (i % 2) as f32 * 131.;

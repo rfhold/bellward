@@ -175,7 +175,7 @@ impl Action {
             (Alchemy, true) => "Hold to spray a moving cone of flame. Costs 4 mana per burst.",
             (Arcane, true) => "Teleport through obstacles up to 12 m. Leave a slowing seal.",
             (Enchanting, true) => "Detonate a frost wave around you and every active seal.",
-            (Defence, true) => "Draw foes to you for 4 s and brace both keepers against damage.",
+            (Defence, true) => "Draw foes to you for 4 s and brace all keepers against damage.",
             (Devotion, true) => {
                 "Restore health at the cursor. Raise a fallen keeper from up to 15 m away."
             }

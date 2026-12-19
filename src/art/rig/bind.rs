@@ -484,7 +484,11 @@ pub(super) fn load(
         let mut geom = Geometry::gltf(
             node.mesh().unwrap(),
             blob,
-            name.ends_with("_guest") && n == "cape",
+            match n {
+                "cape" if name.ends_with("_guest") => 1,
+                "cape" if name.ends_with("_violet") => 2,
+                _ => 0,
+            },
         );
         let m = Mat4::from_cols_array_2d(&node.transform().matrix());
         let normal = m.inverse().transpose();

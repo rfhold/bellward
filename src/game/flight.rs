@@ -2,7 +2,7 @@ use super::*;
 
 #[derive(Clone, Copy)]
 enum Contact {
-    Keeper(bool),
+    Keeper(KeeperId),
     Mob(usize),
     Pot(usize),
     Scenery,
@@ -169,7 +169,7 @@ impl Game {
             target,
             shot,
             rune,
-            guest: self.guest,
+            owner: self.player,
             t: 0.,
             stop: 1.,
             duration: (len / speed).max(0.085),
@@ -214,19 +214,15 @@ impl Game {
             let mut m = self.missiles[i];
             let prev = m.t;
             m.t = (m.t + dt / m.duration).min(m.stop);
-            if m.guest {
-                self.swap_view();
-            }
             let contact = self.contact(m, prev);
-            if let Some((t, target)) = contact {
-                m.t = t;
-                self.strike_projectile(m, target);
-            } else if m.t >= m.stop {
-                self.finish_shot(m);
-            }
-            if m.guest {
-                self.swap_view();
-            }
+            self.as_keeper(m.owner, |g| {
+                if let Some((t, target)) = contact {
+                    m.t = t;
+                    g.strike_projectile(m, target);
+                } else if m.t >= m.stop {
+                    g.finish_shot(m);
+                }
+            });
             if contact.is_some() || m.t >= m.stop {
                 self.missiles.swap_remove(i);
             } else {
@@ -268,13 +264,10 @@ impl Game {
                     );
                 }
             };
-            if hostile || self.guest != m.guest {
-                keeper(&self.hero, false);
-            }
-            if (hostile || self.guest == m.guest)
-                && let Some(a) = &self.ally
-            {
-                keeper(&a.hero, true);
+            for (id, hero, _) in self.keepers() {
+                if hostile || id != m.owner {
+                    keeper(hero, id);
+                }
             }
             if !hostile {
                 for (i, e) in self.enemies.iter().enumerate() {
@@ -350,12 +343,10 @@ impl Game {
         }
         match m.shot {
             Shot::Enemy(_, damage, _) => {
-                if matches!(target, Contact::Keeper(true)) {
-                    self.other(|g| {
+                if let Contact::Keeper(id) = target {
+                    self.as_keeper(id, |g| {
                         g.hurt(damage, Some(m.from));
                     });
-                } else {
-                    self.hurt(damage, Some(m.from));
                 }
             }
             Shot::Arrow(damage, root) => match target {
@@ -365,7 +356,7 @@ impl Game {
                     }
                     self.hit(i, damage, 0., m.rune);
                 }
-                Contact::Keeper(_) => self.friendly(damage, m.from, m.rune),
+                Contact::Keeper(id) => self.friendly(id, damage, m.from, m.rune),
                 Contact::Scenery => self.fx.push(
                     Fx::new(Effect::Splinters, p, Tint::Gold, 0.48, 0.34)
                         .raised(m.at(m.t).y - self.valley.floor(p)),
@@ -384,14 +375,13 @@ impl Game {
                         self.heal(3.)
                     }
                 }
-                if matches!(target, Contact::Keeper(_)) {
-                    self.friendly(damage, m.from, m.rune);
-                } else if self
-                    .ally
-                    .as_ref()
-                    .is_some_and(|a| a.hero.p.distance(p) < radius + 0.46)
-                {
-                    self.friendly(damage * 0.64, m.from, m.rune);
+                for i in 0..self.partners.len() {
+                    let a = &self.partners[i];
+                    if matches!(target, Contact::Keeper(id) if id == a.id) {
+                        self.friendly(a.id, damage, m.from, m.rune);
+                    } else if a.hero.p.distance(p) < radius + 0.46 {
+                        self.friendly(a.id, damage * 0.64, m.from, m.rune);
+                    }
                 }
                 for i in 0..self.enemies.len() {
                     let e = &self.enemies[i];
@@ -415,7 +405,7 @@ impl Game {
                         _ => m.at(m.t),
                     };
                     self.tethers.push(Tether {
-                        guest: m.guest,
+                        owner: m.owner,
                         enemy,
                         tip,
                         age: 0.,
@@ -477,10 +467,7 @@ impl Game {
         let mut ray = if self.valley.bridge(aim)
             && p.distance(aim) <= 26.
             && self.enemy_at(aim).is_none()
-            && !self
-                .ally
-                .as_ref()
-                .is_some_and(|a| a.hero.p.distance(aim) < 0.8)
+            && !self.partners.iter().any(|a| a.hero.p.distance(aim) < 0.8)
         {
             self.trajectory(p, aim, shot, 1., Some(self.valley.at(aim) + Vec3::Y * 0.08))
         } else {
@@ -518,9 +505,9 @@ impl Game {
                 self.hit(i, damage, 0., ray.rune);
                 self.enemies[i].hp <= 0.
             }
-            Some((_, Contact::Keeper(_))) => {
-                self.friendly(damage, p, ray.rune);
-                self.ally.as_ref().is_some_and(|a| a.hero.hp <= 0.)
+            Some((_, Contact::Keeper(id))) => {
+                self.friendly(id, damage, p, ray.rune);
+                self.keeper(id).is_some_and(|h| h.hp <= 0.)
             }
             Some((_, Contact::Pot(i))) => {
                 self.smash_pot(i);
@@ -583,7 +570,7 @@ impl Game {
             Shot::Bolt(weapon, damage) => {
                 if weapon == Item::Tidefork {
                     self.tethers.push(Tether {
-                        guest: m.guest,
+                        owner: m.owner,
                         enemy: None,
                         tip,
                         age: 0.,
@@ -603,11 +590,7 @@ impl Game {
     fn reel(&mut self, dt: f32) {
         for i in (0..self.tethers.len()).rev() {
             let mut c = self.tethers[i];
-            let owner = if c.guest {
-                self.ally.as_ref().map(|a| &a.hero)
-            } else {
-                Some(&self.hero)
-            };
+            let owner = self.keeper(c.owner);
             let Some(owner) = owner.filter(|h| h.hp > 0. && h.p.distance(c.tip.xz()) < 27.) else {
                 self.tethers.swap_remove(i);
                 continue;

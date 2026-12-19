@@ -168,8 +168,11 @@ pub(super) fn pause(c: &Canvas, s: &mut Session, g: &mut Game) -> bool {
             401.,
             18.,
             PALE,
-            if g.ally.is_some() {"Leaving ends this watch for both keepers. Your records and this valley stay available."}
-            else {"Your keeper loses all gear and skills. Your record and this valley stay available."},
+            if !g.partners.is_empty() {
+                "Leaving ends this watch for everyone. Your records and this valley stay available."
+            } else {
+                "Your keeper loses all gear and skills. Your record and this valley stay available."
+            },
         );
         if c.button([x, y + 138., 187., 43.], "Keep watch", true) {
             s.close();
@@ -205,7 +208,7 @@ pub(super) fn pause(c: &Canvas, s: &mut Session, g: &mut Game) -> bool {
         for (i, (name, value)) in [
             ("Repelled", g.cleared),
             ("Slain", g.kills),
-            if g.ally.is_some() {
+            if !g.partners.is_empty() {
                 ("Revives", g.fort.saved)
             } else {
                 ("Best watch", s.opts.best)
@@ -218,11 +221,11 @@ pub(super) fn pause(c: &Canvas, s: &mut Session, g: &mut Game) -> bool {
             c.bold(dx, y + 205., C, 27., BRASS, value);
             c.text(dx, y + 234., C, 16., GREY, name);
         }
-        if g.ally.is_some() {
+        if !g.partners.is_empty() {
             let vote = if s.lan.voting() {
-                "Waiting for partner   ·   Cancel with Enter"
+                "Waiting for team   ·   Cancel with Enter"
             } else if s.lan.partner_ready() {
-                "Partner ready   ·   Retry with Enter"
+                "Team ready   ·   Retry with Enter"
             } else {
                 "Vote to retry together    ·    Enter"
             };

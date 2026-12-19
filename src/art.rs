@@ -79,7 +79,7 @@ fn load_model(name: &str, bytes: &[u8], meshes: &mut Assets<Mesh>) -> Vec<Part> 
                 rotation: Quat::from_array(rot),
                 scale: scale.into(),
             };
-            let geometry = Geometry::gltf(node.mesh().unwrap(), data, false);
+            let geometry = Geometry::gltf(node.mesh().unwrap(), data, 0);
             Part {
                 name: node.name().unwrap().to_string(),
                 pivot,

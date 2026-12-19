@@ -23,8 +23,11 @@ type Result<T> = std::result::Result<T, &'static str>;
 type Vote = Option<(u32, u32, Phase)>;
 type Hello = (u32, Calling, Patron);
 
-fn private(ip: Ipv4Addr) -> bool {
-    ip.is_private() || ip.is_loopback() || ip.is_link_local()
+fn lan_address(ip: Ipv4Addr) -> bool {
+    let [first, second, ..] = ip.octets();
+    // Tailscale assigns IPv4 addresses from the shared 100.64.0.0/10 range.
+    let shared = first == 100 && (64..128).contains(&second);
+    ip.is_private() || ip.is_loopback() || ip.is_link_local() || shared
 }
 
 #[derive(Serialize, Deserialize)]
@@ -75,10 +78,10 @@ pub struct Lan {
     server: Option<TcpListener>,
     dial: Option<Dial>,
     link: Option<Link>,
+    handshake: Option<Link>,
+    peers: Vec<Peer>,
     guest: bool,
     failures: u8,
-    remote: Control,
-    held: Control,
     pending: Control,
     vote: Vote,
     peer_vote: Vote,
@@ -89,13 +92,56 @@ pub struct Lan {
     blocked: f32,
 }
 
+struct Peer {
+    link: Link,
+    remote: Control,
+    held: Control,
+    paused: bool,
+    vote: Vote,
+    reply: Option<Reply>,
+    blocked: f32,
+}
+
+impl Peer {
+    fn new(link: Link) -> Self {
+        Self {
+            link,
+            remote: Control::default(),
+            held: Control::default(),
+            paused: true,
+            vote: None,
+            reply: None,
+            blocked: 0.,
+        }
+    }
+}
+
+fn service(link: &mut Link, blocked: &mut f32, dt: f32) -> Result<()> {
+    if link.silent() > Duration::from_secs(9) {
+        return Err("Keeper timed out");
+    }
+    if link.flush()? {
+        *blocked = 0.;
+    } else {
+        *blocked += dt;
+        if *blocked > 5. {
+            return Err("Keeper stopped receiving");
+        }
+    }
+    Ok(())
+}
+
+fn stalled(link: &Link, blocked: f32) -> bool {
+    link.silent() > Duration::from_millis(350) || blocked > 0.35
+}
+
 impl Lan {
     pub fn setup() -> Self {
         let mut addresses = if_addrs::get_if_addrs()
             .unwrap_or_default()
             .into_iter()
             .filter_map(|interface| match interface.ip() {
-                IpAddr::V4(ip) if private(ip) && !ip.is_loopback() => Some(ip),
+                IpAddr::V4(ip) if lan_address(ip) && !ip.is_loopback() => Some(ip),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -112,8 +158,8 @@ impl Lan {
             .addresses
             .get(self.selected)
             .ok_or("No local address")?;
-        if !private(ip) {
-            return Err("Choose a private IPv4 address");
+        if !lan_address(ip) {
+            return Err("Choose a LAN or Tailscale IPv4 address");
         }
         let server = TcpListener::bind((ip, PORT))
             .map_err(|_| "Cannot host here · check address and port")?;
@@ -150,6 +196,13 @@ impl Lan {
     pub fn partner_ready(&self) -> bool {
         self.peer_vote.is_some()
     }
+    pub fn invite(&self) -> Option<(Ipv4Addr, &str)> {
+        if self.server.is_some() && !self.code.is_empty() {
+            Some((self.addresses[self.selected], &self.code))
+        } else {
+            None
+        }
+    }
     fn turn(&self, g: &Game) -> Vote {
         matches!(g.phase, Phase::Prepare | Phase::Fallen).then_some((self.round, g.wave, g.phase))
     }
@@ -182,36 +235,49 @@ impl Lan {
         self.receive_state(g, true)
     }
     fn listen(&mut self, g: &mut Game) -> Result<()> {
-        if self.link.is_none() {
+        if self.handshake.is_none() {
             match self.server.as_ref().unwrap().accept() {
-                Ok((stream, addr)) if matches!(addr.ip(),IpAddr::V4(ip) if private(ip)) => {
-                    self.link = Some(Link::new(stream)?)
+                Ok((stream, addr)) if matches!(addr.ip(),IpAddr::V4(ip) if lan_address(ip)) => {
+                    self.handshake = Some(Link::new(stream)?)
                 }
                 Ok(_) => return Ok(()),
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
                 Err(_) => return Err("Cannot accept connections"),
             }
         }
-        let link = self.link.as_mut().unwrap();
+        let link = self.handshake.as_mut().unwrap();
         match link.read::<Hello>(32) {
             Ok(None) if link.silent() < Duration::from_secs(4) => return Ok(()),
             Ok(Some((code, calling, patron))) if self.code.parse() == Ok(code) => {
-                self.server = None;
+                self.peers.push(Peer::new(self.handshake.take().unwrap()));
                 self.status = Status::Playing;
-                self.code.clear();
-                self.peer_paused = true;
                 g.add_partner(calling, patron);
+                self.failures = 0;
+                self.message.clear();
+                if self.peers.len() == MAX_PLAYERS - 1 {
+                    self.close_invite();
+                }
                 return Ok(());
             }
             _ => {}
         }
-        self.link = None;
+        self.handshake = None;
         self.message = "Invite rejected · still waiting".into();
         self.failures += 1;
         if self.failures >= 6 {
-            return Err("Too many failed attempts · host again");
+            if self.peers.is_empty() {
+                return Err("Too many failed attempts · host again");
+            }
+            self.close_invite();
+            self.message = "Invite closed after six failed attempts".into();
         }
         Ok(())
+    }
+    fn close_invite(&mut self) {
+        self.server = None;
+        self.handshake = None;
+        self.code.clear();
+        self.message.clear();
     }
     fn receive_state(&mut self, g: &mut Game, mut first: bool) -> Result<()> {
         let link = self.link.as_mut().unwrap();
@@ -236,15 +302,14 @@ impl Lan {
         }
         Ok(())
     }
-    fn receive_input(&mut self, g: &mut Game) -> Result<()> {
-        let link = self.link.as_mut().unwrap();
+    fn receive_input(peer: &mut Peer, g: &mut Game, id: KeeperId, round: u32) -> Result<()> {
         let mut batch = Control {
-            attack: self.held.attack,
+            attack: peer.held.attack,
             ..Control::default()
         };
         let mut received = false;
         for _ in 0..12 {
-            let Some(input) = link.read::<Input>(256)? else {
+            let Some(input) = peer.link.read::<Input>(256)? else {
                 break;
             };
             let c = input.control;
@@ -255,39 +320,29 @@ impl Lan {
             {
                 return Err("Invalid partner controls");
             }
-            if input.round != self.round {
+            if input.round != round {
                 continue;
             }
-            self.peer_paused = input.paused;
-            self.peer_vote = input.vote;
+            peer.paused = input.paused;
+            peer.vote = input.vote;
             accumulate(&mut batch, c);
-            self.held = c;
-            self.held.clear_edges();
+            peer.held = c;
+            peer.held.clear_edges();
             received = true;
             if let Some(cmd) = input.order {
-                g.other(|g| {
+                g.as_keeper(id, |g| {
                     let err = g.order(cmd).err().map(String::from);
-                    self.reply = Some((cmd, err));
+                    peer.reply = Some((cmd, err));
                 });
             }
         }
-        self.remote = if received { batch } else { self.held };
-        self.remote.attack |= self.remote.attack_pressed;
+        peer.remote = if received { batch } else { peer.held };
+        peer.remote.attack |= peer.remote.attack_pressed;
         Ok(())
     }
     fn tick(&mut self, g: &mut Game, paused: bool, dt: f32) -> Result<()> {
         if let Some(stream) = &mut self.link {
-            if stream.silent() > Duration::from_secs(9) {
-                return Err("Partner timed out");
-            }
-            if stream.flush()? {
-                self.blocked = 0.;
-            } else {
-                self.blocked += dt;
-                if self.blocked > 5. {
-                    return Err("Partner stopped receiving");
-                }
-            }
+            service(stream, &mut self.blocked, dt)?;
         }
         match self.status {
             Status::Setup => return Ok(()),
@@ -297,18 +352,28 @@ impl Lan {
         }
         if self.guest {
             self.receive_state(g, false)?;
+            self.stalled = stalled(self.link.as_ref().unwrap(), self.blocked);
         } else {
-            self.receive_input(g)?;
+            if self.server.is_some() {
+                self.listen(g)?;
+            }
+            self.stalled = false;
+            for (i, peer) in self.peers.iter_mut().enumerate() {
+                service(&mut peer.link, &mut peer.blocked, dt)?;
+                Self::receive_input(peer, g, i + 1, self.round)?;
+                self.stalled |= stalled(&peer.link, peer.blocked);
+            }
+            self.peer_paused = self.peers.iter().any(|p| p.paused);
         }
         let turn = self.turn(g);
         if self.vote != turn {
             self.vote = None;
         }
-        if self.peer_vote != turn {
+        if !self.guest {
+            self.peer_vote = turn.filter(|turn| self.peers.iter().all(|p| p.vote == Some(*turn)));
+        } else if self.peer_vote != turn {
             self.peer_vote = None;
         }
-        self.stalled = self.link.as_ref().unwrap().silent() > Duration::from_millis(350)
-            || self.blocked > 0.35;
         let waiting = paused || self.peer_paused || self.stalled;
         if self.guest {
             if waiting {
@@ -319,38 +384,52 @@ impl Lan {
                 accumulate(&mut self.pending, self.local);
             }
         } else if waiting {
-            self.remote = Control::default();
+            for peer in &mut self.peers {
+                peer.remote = Control::default();
+            }
         } else {
             if self.vote.is_some() && self.peer_vote.is_some() && self.vote == self.peer_vote {
                 if g.phase == Phase::Fallen {
-                    let second = &g.ally.as_ref().unwrap().kit;
                     let mut fresh = Game::new(g.valley.seed, g.kit.calling, g.kit.patron);
-                    fresh.add_partner(second.calling, second.patron);
+                    for a in &g.partners {
+                        fresh.add_partner(a.kit.calling, a.kit.patron);
+                    }
                     *g = fresh;
                     self.round = self.round.wrapping_add(1);
-                    self.remote = Control::default();
-                    self.held = Control::default();
-                } else if g.hero.hp > 0. && g.ally.as_ref().is_some_and(|a| a.hero.hp > 0.) {
+                    for peer in &mut self.peers {
+                        peer.remote = Control::default();
+                        peer.held = Control::default();
+                        peer.vote = None;
+                    }
+                } else if g.keepers().all(|(_, h, _)| h.hp > 0.) {
+                    self.close_invite();
                     g.ring();
                 }
                 self.vote = None;
                 self.peer_vote = None;
             }
             if g.phase != Phase::Fallen {
-                g.advance_pair(dt, self.local, self.remote);
+                let mut controls = [Control::default(); MAX_PLAYERS];
+                controls[0] = self.local;
+                for (i, peer) in self.peers.iter().enumerate() {
+                    controls[i + 1] = peer.remote;
+                }
+                g.advance(dt, controls);
             }
         }
         self.interval -= dt;
-        if self.blocked > 0. || self.interval > 0. && self.queue.is_empty() && self.reply.is_none()
+        if self.blocked > 0.
+            || self.interval > 0.
+                && self.queue.is_empty()
+                && self.peers.iter().all(|peer| peer.reply.is_none())
         {
             return Ok(());
         }
         self.interval = (self.interval + 1. / 60.).max(0.);
-        let link = self.link.as_mut().unwrap();
         if self.guest {
             let control = std::mem::take(&mut self.pending);
             self.pending.attack = control.attack;
-            link.send(&Input {
+            self.link.as_mut().unwrap().send(&Input {
                 control,
                 paused: paused || self.stalled,
                 vote: self.vote,
@@ -358,14 +437,19 @@ impl Lan {
                 round: self.round,
             })?;
         } else {
-            let world = World::capture(
-                g,
-                paused || self.stalled,
-                self.vote,
-                self.reply.take(),
-                self.round,
-            );
-            link.send(&(world, &*g))?;
+            for i in 0..self.peers.len() {
+                if self.peers[i].blocked > 0. {
+                    continue;
+                }
+                let others = self.peers.iter().enumerate().filter(|(j, _)| *j != i);
+                let paused = paused || self.stalled || others.clone().any(|(_, p)| p.paused);
+                let vote = self
+                    .vote
+                    .filter(|v| others.clone().all(|(_, p)| p.vote == Some(*v)));
+                let peer = &mut self.peers[i];
+                let world = World::capture(g, i + 1, paused, vote, peer.reply.take(), self.round);
+                peer.link.send(&(world, &*g))?;
+            }
         }
         Ok(())
     }
@@ -373,7 +457,7 @@ impl Lan {
 
 impl Session {
     pub fn order(&mut self, g: &mut Game, cmd: Order) {
-        if g.guest {
+        if g.player != 0 {
             if self.lan.queue.len() < 8 {
                 self.lan.queue.push_back(cmd);
             }
@@ -445,7 +529,7 @@ pub fn update(mut session: ResMut<Session>, mut g: ResMut<Game>, time: Res<Time>
     if before != Status::Playing || (s.screen == Screen::Defeat && g.phase != Phase::Fallen) {
         s.start(&mut g);
     }
-    if g.guest
+    if g.player != 0
         && let Some(reply) = s.lan.reply.take()
     {
         s.feedback_for(reply);

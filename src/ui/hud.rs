@@ -38,13 +38,14 @@ pub(super) fn play(c: &Canvas, s: &Session, g: &Game, view: &View, map: &mut atl
     if g.hero.velocity.length() < 5. {
         let tap = g.closest().map(|action| match action {
             Interaction::Shop => "Trade",
-            Interaction::Bell if g.ally.is_some() => "Toggle readiness",
+            Interaction::Bell if !g.partners.is_empty() => "Toggle readiness",
             Interaction::Bell => "Ring bell",
             Interaction::Chest(_) => "Open chest",
             Interaction::Pot(_) => "Break pot",
         });
-        let hold = g.assistance().filter(|action| {
-            *action != Assistance::Revive || g.ally.as_ref().is_some_and(|a| a.hero.collapsed())
+        let hold = g.assistance().filter(|action| match action {
+            Assistance::Revive(id) => g.keeper(*id).is_some_and(Hero::collapsed),
+            Assistance::Repair(_) => true,
         });
         if tap.is_some() || hold.is_some() {
             let mut name = s.opts.key(12);
@@ -56,7 +57,7 @@ pub(super) fn play(c: &Canvas, s: &Session, g: &Game, view: &View, map: &mut atl
                 }
             }
             match hold {
-                Some(Assistance::Revive) => name += "    Hold to revive",
+                Some(Assistance::Revive(_)) => name += "    Hold to revive",
                 Some(Assistance::Repair(site)) => {
                     let cost = if g.kit.salvage > 0 {
                         "1 salvage"
@@ -67,12 +68,12 @@ pub(super) fn play(c: &Canvas, s: &Session, g: &Game, view: &View, map: &mut atl
                 }
                 None => (),
             }
-            let p = if g.phase == Phase::Prepare || hold == Some(Assistance::Revive) {
+            let p = if g.phase == Phase::Prepare || matches!(hold, Some(Assistance::Revive(_))) {
                 let p = c.project(view, g.valley.at(g.hero.p)) + Vec2::Y * 48.;
                 c.tag(p.x, p.y, 17., BRASS, name);
                 p
             } else {
-                let y = if g.ally.is_some() { 220. } else { 186. };
+                let y = 186. + 34. * g.partners.len() as f32;
                 let text = c.p.layout_no_wrap(name, c.font(15., "bold"), BRASS);
                 let width = text.size().x / c.scale + 44.;
                 c.gradient([0., y - 14., width, 28.], BACK, fade(BLACK, 151));
@@ -115,25 +116,29 @@ pub(super) fn play(c: &Canvas, s: &Session, g: &Game, view: &View, map: &mut atl
     if s.lan.stalled {
         c.tag(x, c.h * 0.37, 19., BRASS, "Waiting for connection…");
     } else if s.lan.peer_paused {
-        c.tag(x, c.h * 0.37, 19., PAPER, "Partner paused the watch");
-    } else if g.hero.collapsed()
-        && let Some(a) = &g.ally
-    {
+        c.tag(x, c.h * 0.37, 19., PAPER, "A teammate paused the watch");
+    } else if g.hero.collapsed() && !g.partners.is_empty() {
+        let progress = g
+            .partners
+            .iter()
+            .filter(|a| a.hero.reviving == Some(g.player))
+            .map(|a| a.hero.revive)
+            .fold(0., f32::max);
         c.tag(
             x,
             c.h * 0.42,
             19.,
             ROSE,
-            if a.hero.revive > 0. {
+            if progress > 0. {
                 "Being revived"
             } else {
-                "Down   ·   Waiting for your partner"
+                "Down   ·   Waiting for a teammate"
             },
         );
-        if a.hero.revive > 0. {
+        if progress > 0. {
             c.bar(
                 [x - 100., c.h * 0.42 + 21., 200., 6.],
-                a.hero.revive / REVIVE_TIME,
+                progress / REVIVE_TIME,
                 MINT,
             );
         }
@@ -251,20 +256,22 @@ fn vitals(c: &Canvas, s: &Session, g: &Game) {
     } else {
         c.text(245., v, R, 15., PALE, "K   Skills");
     }
-    if let Some(a) = &g.ally {
-        c.gradient([0., 132., 278., 32.], BACK, fade(BLACK, 141));
-        c.bold(24., 148., L, 15., MINT, a.kit.calling.name());
+    for (i, a) in g.partners.iter().enumerate() {
+        let y = 148. + i as f32 * 34.;
+        let color = keeper_color(a.id);
+        c.gradient([0., y - 16., 278., 32.], BACK, fade(BLACK, 141));
+        c.bold(24., y, L, 15., color, a.kit.calling.name());
         if a.hero.collapsed() {
-            c.bold(244., 148., R, 15., ROSE, "Down");
+            c.bold(244., y, R, 15., ROSE, "Down");
         } else {
             c.bar(
-                [132., 144., 112., 8.],
+                [132., y - 4., 112., 8.],
                 a.hero.visible_hp() / a.kit.max_hp(),
-                MINT,
+                color,
             );
         }
     }
-    let row = if g.ally.is_some() { 184. } else { 150. };
+    let row = 150. + 34. * g.partners.len() as f32;
     if h.recoil() > 0.1 {
         c.frame(
             [0., 0., c.w, c.h],
@@ -345,20 +352,35 @@ fn watch(c: &Canvas, s: &Session, g: &Game) {
             c.line(u, 70., u + 63., 70., 1.6, HP);
         }
     }
-    if g.phase == Phase::Prepare && g.ally.is_some() {
+    if g.phase == Phase::Prepare && !g.partners.is_empty() {
         let key = s.opts.key(13);
         let text = if g.hero.collapsed() {
             "Awaiting revival".into()
-        } else if g.ally.as_ref().is_some_and(|p| p.hero.collapsed()) {
-            "Revive your partner first".into()
+        } else if g.partners.iter().any(|p| p.hero.collapsed()) {
+            "Revive your teammates first".into()
         } else if s.lan.voting() {
-            format!("Ready   ·   Waiting for partner   ·   {key} to cancel")
+            format!("Ready   ·   Waiting for teammates   ·   {key} to cancel")
         } else if s.lan.partner_ready() {
-            format!("Partner ready   ·   {key} to begin")
+            format!("Team ready   ·   {key} to begin")
         } else {
             format!("{key}    Ready up together")
         };
         c.tag(x, 109., 16., MINT, text);
+        if let Some((ip, code)) = s.lan.invite() {
+            c.tag(
+                x,
+                135.,
+                15.,
+                BRASS,
+                format!(
+                    "{}/{} keepers   ·   Invite: {ip}   ·   {code}",
+                    g.partners.len() + 1,
+                    crate::game::MAX_PLAYERS
+                ),
+            );
+        } else if g.wave == 1 && !s.lan.message.is_empty() {
+            c.tag(x, 135., 15., ROSE, &s.lan.message);
+        }
     } else if g.phase == Phase::Prepare {
         c.tag(
             x,
@@ -376,8 +398,8 @@ fn watch(c: &Canvas, s: &Session, g: &Game) {
                 109.,
                 16.,
                 BRASS,
-                if g.ally.is_some() {
-                    format!("Both hold {} to speed up the approach", s.opts.key(13))
+                if !g.partners.is_empty() {
+                    format!("Everyone hold {} to speed up the approach", s.opts.key(13))
                 } else {
                     format!("Hold {} to speed up the approach", s.opts.key(13))
                 },
@@ -620,7 +642,8 @@ fn actors(c: &Canvas, s: &Session, g: &Game, view: &View) {
     if let Some(p) = s.marker {
         pointer(c, project(p, 0.), p.distance(g.hero.p), MINT, "", tip_space);
     }
-    if let Some(a) = &g.ally {
+    for a in &g.partners {
+        let color = keeper_color(a.id);
         let down = a.hero.collapsed();
         let p = c.project(
             view,
@@ -639,7 +662,7 @@ fn actors(c: &Canvas, s: &Session, g: &Game, view: &View) {
                 c,
                 p,
                 d,
-                if down { BRASS } else { MP },
+                if down { BRASS } else { color },
                 if down { "Revive  " } else { "Ally  " },
                 tip_space + 40.,
             );
@@ -649,10 +672,10 @@ fn actors(c: &Canvas, s: &Session, g: &Game, view: &View) {
             c.bar(
                 [p.x - 24., p.y, 48., 5.],
                 a.hero.visible_hp() / a.kit.max_hp(),
-                MINT,
+                color,
             );
             c.diamond(p.x, p.y - 11., 6., BLACK);
-            c.diamond(p.x, p.y - 11., 4., MINT);
+            c.diamond(p.x, p.y - 11., 4., color);
         }
     }
     if let Some(enemy) = g.enemies.iter().min_by(|a, b| {

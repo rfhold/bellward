@@ -9,13 +9,9 @@ impl Game {
         from: Vec2,
         rune: Option<Item>,
     ) {
-        if self
-            .ally
-            .as_ref()
-            .is_some_and(|a| a.hero.p.distance(at) <= radius + 0.46)
-        {
-            self.friendly(amount, from, rune);
-        }
+        self.friendly_where(amount, from, rune, 0., |h, _| {
+            h.p.distance(at) <= radius + 0.46
+        });
     }
 
     pub(super) fn landing_point(&self, dir: Vec2, length: f32, vault: bool) -> Option<Vec2> {
@@ -46,9 +42,7 @@ impl Game {
                     let closest = p + d * (v - p).dot(d).clamp(0., len);
                     closest.distance(v) < 1.16 + r || q.distance(v) < 2.85 + r
                 };
-                if self.ally.as_ref().is_some_and(|a| inside(a.hero.p, 0.46)) {
-                    self.friendly(64., p, self.kit.rune());
-                }
+                self.friendly_where(64., p, self.kit.rune(), 0., |h, _| inside(h.p, 0.46));
                 for i in 0..self.enemies.len() {
                     let e = &self.enemies[i];
                     if inside(e.p, e.radius()) {
@@ -73,13 +67,9 @@ impl Game {
                     let z = v.dot(d);
                     z >= 0. && v.length() < 9. + r && v.perp_dot(d).abs() < z * 0.36 + 0.45 + r
                 };
-                if self
-                    .ally
-                    .as_ref()
-                    .is_some_and(|a| inside(a.hero.p, 0.46) && self.valley.clear(p, a.hero.p))
-                {
-                    self.friendly(22., p, None);
-                }
+                self.friendly_where(22., p, None, 0., |h, v| {
+                    inside(h.p, 0.46) && v.clear(p, h.p)
+                });
                 for i in 0..self.enemies.len() {
                     let e = &self.enemies[i];
                     if inside(e.p, e.radius()) && self.valley.clear(p, e.p) {
@@ -119,9 +109,7 @@ impl Game {
                         .map(|z| z.p),
                 );
                 let near = |q: Vec2, r: f32| points.iter().any(|a| a.distance(q) <= 5.2 + r);
-                if self.ally.as_ref().is_some_and(|a| near(a.hero.p, 0.46)) {
-                    self.friendly(78., p, None);
-                }
+                self.friendly_where(78., p, None, 0., |h, _| near(h.p, 0.46));
                 for i in 0..self.enemies.len() {
                     let e = &self.enemies[i];
                     if near(e.p, e.radius()) {

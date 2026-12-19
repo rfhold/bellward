@@ -1,6 +1,6 @@
 # Bellward
 
-Defend a castle alone or with a partner on your local network. Double jump over a raider. Cast a fireball in midair. Dive back into the crowd. A blast can open a path through a cliff or knock a hole in your own wall.
+Defend a castle alone or with up to two teammates on your local network. Double jump over a raider. Cast a fireball in midair. Dive back into the crowd. A blast can open a path through a cliff or knock a hole in your own wall.
 
 Each wave starts with a voice that breaks the ward. Raiders attack four walls and the houses along their routes. The watch ends when the keep falls or no keeper stands.
 
@@ -23,7 +23,7 @@ The first build compiles Bevy. Later launches reuse that build. The executable i
 Bellward supports Linux and 64-bit Windows. Both versions use a keyboard and mouse. You can play without an audio device. The game captions the voice.
 
 - **Linux:** Extract the `.tar.gz`. Run `./bellward` from the extracted directory. The x86-64 build uses glibc 2.39 or later, ALSA, Wayland or X11, and a Vulkan graphics driver. A source build needs recent stable Rust, Cargo, a C toolchain, `pkg-config`, ALSA, Wayland and xkbcommon development files.
-- **Arch Linux:** Install the x86-64 package with `sudo pacman -U bellward-0.1.0-1-x86_64.pkg.tar.zst`. Run `bellward`.
+- **Arch Linux:** Install the x86-64 package with `sudo pacman -U bellward-0.2.0-1-x86_64.pkg.tar.zst`. Run `bellward`.
 - **Windows:** Extract the ZIP. Open `Bellward.exe`. Use 64-bit Windows 10 or 11 with a current DirectX 12 or Vulkan graphics driver. The game saves settings and your best wave in `%LOCALAPPDATA%\bellward`.
 
 ### Your first watch
@@ -38,21 +38,23 @@ Bellward supports Linux and 64-bit Windows. Both versions use a keyboard and mou
 
 After the last kill, the ward returns, loose loot goes into your pack and empty chests refill. Damage to structures and terrain persists.
 
-### Two-player LAN co-op
+### LAN co-op
 
-Use the same build on both computers. Each player chooses a keeper and patron at the title. Both press **L**.
+Use v0.2.0 on every computer. LAN co-op supports up to three players, one slot for each playable keeper in the roster. Everyone chooses a keeper and patron at the title, then presses **L**.
 
-1. **Host:** Press **H**. Use left/right to select your private IPv4 address on the shared network. Press **Enter**. Give your partner that address and the six-digit invite code.
+1. **Host:** Press **H**. Use left/right to select your LAN or Tailscale IPv4 address. Press **Enter**. Give each guest that address and the same six-digit invite code.
 2. **Guest:** Press **J**. Type the host address. Press **Tab**. Type the invite code. Press **Enter** to join the host’s valley.
-3. **Both:** Press **B** when ready for each wave. For a faster approach, both players hold **B** while idle. Either player can pause the watch. After defeat, both press **Enter** to retry.
+3. **Everyone:** Wait for your whole team to arrive before you start wave one. Press **B** when ready for each wave. For a faster approach, everyone holds **B** while idle. Any player can pause the watch. After defeat, everyone presses **Enter** to retry.
 
-The host wears red, the guest teal. When a large enemy blocks the view, an amber or teal silhouette marks each keeper. Both keepers receive loot. Each spends their own gold, salvage and skill points.
+The host wears red, the first guest teal and the second violet. Matching silhouettes help you spot the keepers behind large enemies. Everyone receives loot and spends their own gold, salvage and skill points.
 
-**Full friendly fire applies even between waves.** Armour, guard, parries and dodges still work. Stay out of your partner’s line of fire and dive radius. Lightning can jump from enemies to your partner. A powder keg can down both of you.
+**Full friendly fire applies even between waves.** Armour, guard, parries and dodges still work. Stay out of your teammates’ lines of fire and dive radius. Lightning can jump from enemies to teammates. A powder keg can down the whole team.
 
-To revive a partner, stand within 3.2 metres with a clear path. Hold **F** for 1.35 seconds. Damage interrupts the rescue. **Grace** at Devotion 2 revives a partner at the cursor from up to 15 metres away. A revive restores 55% health and grants 2.4 seconds of protection. If one keeper clears the wave alone, the ward revives the other.
+To revive a teammate, stand within 3.2 metres with a clear path. Hold **F** for 1.35 seconds to revive the nearest downed teammate. Damage interrupts the rescue. **Grace** at Devotion 2 revives a teammate at the cursor from up to 15 metres away. A revive restores 55% health and grants 2.4 seconds of protection. When the team clears a wave, the ward revives every downed keeper.
 
-Use a trusted LAN. The game sends the code and game traffic without encryption. The host listens on TCP **38246** at the selected address. `127.0.0.1` works only on the same computer. If a connection fails, check the host firewall and Wi-Fi client isolation. Keep the port private. A brief network interruption pauses the fight. A disconnect or either player’s departure ends the shared run.
+Use a trusted LAN. The game sends the code and game traffic without encryption. The host listens on TCP **38246** at the selected address until the party fills, wave one starts, or six consecutive join attempts fail. `127.0.0.1` works only on the same computer. If a connection fails, check the host firewall and Wi-Fi client isolation. Keep the port private. A brief network interruption pauses the fight. A disconnect or any player’s departure ends the shared run.
+
+**Tailscale:** Connect each device to Tailscale. Select the host's IPv4 address from `tailscale ip -4` or the Tailscale app. Enter that numeric address on the guest. The tailnet policy and host firewall need to allow TCP **38246** from the guest to the host. No router port forward is required.
 
 ## Default controls
 
@@ -98,7 +100,7 @@ Each keeper starts with three actions and two skill points. A new action takes t
 | Alchemy | Pitch traps enemies. | Hold Spray for a cone of fire. Aim with the mouse. |
 | Arcane | Bolt chains through nearby targets. | Blink crosses obstacles and leaves a seal. |
 | Enchanting | Seal slows and wounds targets. | Nova hits around you and every active seal. |
-| Defence | Bash interrupts attacks. | Rally draws enemies and protects both keepers. |
+| Defence | Bash interrupts attacks. | Rally draws enemies and protects all keepers. |
 | Devotion | Prayer calls on your patron. | Grace heals or revives at the cursor. |
 
 The veteran starts with Lunge on **R**, the apothecary with Spray and the scholar with Blink. Rank 3 improves the first action in each skill.
@@ -139,7 +141,7 @@ The tests run without a display. LAN tests use local loopback sockets. `--includ
 
 [Bevy](src/art.rs) loads the Blender meshes and [builds weighted skeletons](src/art/rig/bind.rs). The [pose solver](src/art/rig/motion/stance.rs) coordinates the hips, spine, shoulders and limbs. A [ragdoll](src/art/rig/ragdoll.rs) takes over on a fall. Each client draws its own [weapon trails](src/art/effects/action.rs) and [chain links](src/art/ordnance.rs). It also simulates [debris](src/art/rubble.rs) and applies the [weather](src/art/weather.rs) and [HDR effects](src/art/lens.wgsl).
 
-The [LAN host](src/lan.rs) simulates both keepers, [jumps and dives](src/game/aerial.rs), [projectile impacts](src/game/flight.rs) and [destruction](src/game/destruction.rs). The guest sends controls and menu choices. Both games generate the same valley from the host seed. [Snapshots](src/lan/world.rs) update the guest’s actors, inventory, terrain damage and effects. Both players need the same build with protocol `BW04`.
+The [LAN host](src/lan.rs) simulates all keepers, [jumps and dives](src/game/aerial.rs), [projectile impacts](src/game/flight.rs) and [destruction](src/game/destruction.rs). Guests send controls and menu choices. All games generate the same valley from the host seed. [Snapshots](src/lan/world.rs) update each guest’s actors, inventory, terrain damage and effects. This build uses protocol `BW05`; it cannot join a v0.1.0 game.
 
 The source tree includes the exported assets. To regenerate them, run these commands from the repository root. Each command overwrites its own exports. The Blender scripts clear their scene, so use separate background processes as shown.
 
