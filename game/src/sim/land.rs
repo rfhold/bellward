@@ -1,5 +1,5 @@
 use super::{Actor, Body, DT, Effect, Kind::*, Spell::*, play::Action, ward_hit};
-use glam::{Vec2, Vec3, vec2, vec3};
+use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
 
 pub(crate) const POND: Vec2 = vec2(1., -6.);
 const RADII: Vec2 = vec2(4.65, 3.55);
@@ -24,6 +24,14 @@ fn fraction(at: Vec2) -> f32 {
 
 pub fn depth(at: Vec2) -> f32 {
     ((1. - fraction(at)) * 3.4).clamp(0., 2.)
+}
+
+/// The items a log and a stone become when taken.
+const CHUNKS: [&str; 2] = ["U05", "U06"];
+/// Whether an item is a log, or a stone, or neither.
+pub(crate) fn chunk_kind(item: u8) -> Option<bool> {
+    let id = super::items::ITEMS[usize::from(item)].id;
+    CHUNKS.iter().position(|c| *c == id).map(|i| i == 0)
 }
 
 #[derive(Debug, Clone)]
@@ -143,6 +151,15 @@ impl Drop {
 pub(crate) const LANDING: u16 = 55;
 pub(crate) const BREAKUP: u16 = LANDING + 12;
 pub(crate) const IGNITION: f32 = 0.56;
+/// Damage to the 100 health of trees and rocks at level 1, wood first.
+pub(crate) const BEAM_WEAR: [f32; 2] = [100. / 240., 100. / 480.];
+pub(crate) const ORB_WEAR: [f32; 2] = [25., 12.5];
+pub(crate) const NOVA_ORBS: f32 = 2.;
+/// One swing of the right tool at tier 1.
+pub(crate) const TOOL_WEAR: f32 = 18.;
+/// Seconds a burning tree stands, once it burns fully.
+const BURN_TIME: f32 = 12.;
+const ROCK_HEATING: f32 = 0.075;
 pub(crate) const ROCK_CONTACT: f32 = 0.74;
 // Each cut removes the material beyond dot(out, local.xz) + slope * y = offset.
 pub(crate) const CUT_PLANES: [(f32, f32); 3] = [(0.46, 0.95), (0.25, 0.55), (0.64, 0.22)];
@@ -247,6 +264,36 @@ impl Land {
             .is_some_and(|d| (1..LANDING).contains(&d.fall))
     }
 
+    /// The closest log or stone on the ground within reach.
+    pub(crate) fn nearest(&self, at: Vec2) -> Option<(usize, f32)> {
+        self.drops
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.at.y < 0.7)
+            .map(|(i, d)| (i, d.at.xz().distance(at)))
+            .filter(|(_, d)| *d <= super::items::PICKUP_REACH)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+    /// Its catalog item and place.
+    pub(crate) fn chunk(&self, i: usize) -> (u8, Vec2) {
+        let d = &self.drops[i];
+        let id = CHUNKS[usize::from(!d.wood)];
+        (super::items::index(id).unwrap(), d.at.xz())
+    }
+    pub(crate) fn pick(&mut self, i: usize) {
+        self.drops.remove(i);
+    }
+    /// Let a log or stone fall from hand height.
+    pub(crate) fn lay(&mut self, wood: bool, at: Vec2) {
+        self.drops.push(Drop {
+            at: vec3(at.x, 0.45, at.y),
+            wood,
+            heat: 0.,
+            angle: at.x * 7. + at.y * 3.,
+            velocity: Vec3::ZERO,
+            spin: 0.,
+        });
+    }
     pub fn populate(&mut self, actors: &mut Vec<Actor>, mut seed: u32) {
         self.drops.clear();
         self.damage.clear();
@@ -313,11 +360,12 @@ impl Land {
             (a.kind, tool),
             (Body::Post, Action::Axe) | (Body::Rock, Action::Pick)
         );
-        let melt = !wood && matches!(tool, Action::Cast(Fire | Inferno | Spark | Beam));
-        if !(harvest
-            || melt
-            || wood && matches!(tool, Action::Cast(Beam | Orb | Nova | Wall | Shield | Dome)))
-        {
+        // Fire makes stone glow but never wears it down.
+        if !wood && matches!(tool, Action::Cast(Fire | Inferno | Spark | Beam)) {
+            damage.heat = (damage.heat + amount * ROCK_HEATING).min(1.);
+            a.heat = damage.heat;
+        }
+        if !(harvest || matches!(tool, Action::Cast(Beam | Orb | Nova))) {
             return;
         }
         let before = a.hp;
@@ -330,10 +378,6 @@ impl Land {
                 damage.fall = 1;
             }
             return;
-        }
-        if melt {
-            damage.heat = (damage.heat + amount * 0.075).min(1.);
-            a.heat = damage.heat;
         }
         for (i, threshold) in [78., 46., 18., 0.].into_iter().enumerate() {
             if before <= threshold || a.hp > threshold {
@@ -369,7 +413,7 @@ impl Land {
             }
             if a.kind == Body::Post && a.hp > 0. && damage.heat >= IGNITION {
                 damage.heat = (damage.heat + DT * 0.36).min(1.);
-                let burn = DT * (14. + 17. * damage.heat);
+                let burn = DT * 100. / BURN_TIME * (0.45 + 0.55 * damage.heat);
                 damage.charred = (damage.charred + burn * 0.01).min(1.);
                 actors[id].hp = (a.hp - burn).max(0.);
                 if actors[id].hp == 0. {
@@ -407,6 +451,7 @@ impl Land {
                 }
                 let delta = a.at - fx.a;
                 let dir = delta.normalize_or(fx.b);
+                let stone = usize::from(a.kind == Body::Rock);
                 let (spell, amount) = match fx.kind {
                     Ray(Beam)
                         if fx.direct == Some(id)
@@ -415,7 +460,7 @@ impl Land {
                             && fx.b.distance(a.at)
                                 <= a.radius() + super::girth(fx.stack, 0.) + 0.001 =>
                     {
-                        (Beam, if a.kind == Body::Post { 5. } else { 1.3 })
+                        (Beam, BEAM_WEAR[stone])
                     }
                     Ray(Fire) if fx.direct == Some(id) => (Fire, 1.65 * fx.power),
                     Ray(Ice) if fx.direct == Some(id) && fx.arrived() => {
@@ -432,7 +477,7 @@ impl Land {
                             s,
                             match s {
                                 Inferno => 45. + 60. * fx.charge,
-                                Orb => 100.,
+                                Orb => ORB_WEAR[stone],
                                 _ => 36.,
                             },
                         )
@@ -440,7 +485,7 @@ impl Land {
                     Wave(Nova)
                         if tick >= fx.born && crossed(fx, delta.length(), delta.length()) =>
                     {
-                        (Nova, 100.)
+                        (Nova, NOVA_ORBS * ORB_WEAR[stone])
                     }
                     _ => continue,
                 };
@@ -512,8 +557,8 @@ mod tests {
             let mut actors = [Actor::new(Vec2::ZERO, Vec2::X, kind)];
             land.hit(&mut actors, 0, wrong, Vec2::X, 100.);
             assert_eq!(actors[0].hp, 100.);
-            for _ in 0..4 {
-                land.hit(&mut actors, 0, right, Vec2::X, 36.);
+            for _ in 0..6 {
+                land.hit(&mut actors, 0, right, Vec2::X, TOOL_WEAR);
             }
             assert_eq!(actors[0].hp, 0.);
             assert_eq!(land.drops.len(), if kind == Body::Rock { 4 } else { 0 });
@@ -590,12 +635,12 @@ mod tests {
         land.step(&mut actors, &[beam], 0);
         assert_eq!(actors[0].hp, 100.);
         beam.b = actors[0].at;
-        for tick in 1..=24 {
+        for tick in 1..=241 {
             land.step(&mut actors, &[beam], tick);
         }
         assert_eq!(actors[0].hp, 0.);
         assert!(land.drops.is_empty());
-        for tick in 25..130 {
+        for tick in 242..350 {
             land.step(&mut actors, &[beam], tick);
         }
         assert_eq!(land.drops.len(), 3);
@@ -603,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn shields_spare_trees_and_fire_melts_rock() {
+    fn shields_spare_trees_and_fire_only_heats_rock() {
         let mut land = Land::default();
         let mut actors = [
             Actor::new(Vec2::X * 1.2, Vec2::X, Body::Post),
@@ -613,17 +658,18 @@ mod tests {
         let ward = Effect::new(Ward(Shield), 0, Vec2::ZERO, Vec2::X, 1.);
         let mut fire = Effect::new(Ray(Fire), 0, Vec2::ZERO, actors[2].at, DT);
         fire.direct = Some(2);
-        for t in 1..65 {
+        for t in 1..1200 {
             land.step(&mut actors, &[ward, fire], t);
         }
-        assert_eq!(actors.map(|a| a.hp), [100., 100., 0.]);
-        assert_eq!(land.drops.len(), 4);
-        assert!(land.drops.iter().all(|d| !d.wood && d.heat > 0.));
-        assert!(land.damage[2].cuts.iter().all(|n| n.y < 0.));
-        for t in 65..240 {
+        for spell in [Spark, Inferno] {
+            land.hit(&mut actors, 2, Action::Cast(spell), Vec2::X, 500.);
+        }
+        assert_eq!(actors.map(|a| a.hp), [100.; 3]);
+        assert!(land.drops.is_empty() && actors[2].heat > 0.9);
+        for t in 1200..1400 {
             land.step(&mut actors, &[], t);
         }
-        assert!(land.drops.iter().all(|d| !d.wood && d.heat == 0.));
+        assert_eq!(actors[2].heat, 0.);
     }
 
     #[test]
@@ -654,7 +700,7 @@ mod tests {
         land.step(&mut actors, &[], 82);
         assert_eq!(actors[0].hp, cooled);
         land.hit(&mut actors, 0, Action::Cast(Spark), Vec2::Y, 36.);
-        for t in 83..400 {
+        for t in 83..1000 {
             land.step(&mut actors, &[], t);
         }
         assert_eq!(actors[0].hp, 0.);

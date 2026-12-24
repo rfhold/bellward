@@ -24,6 +24,7 @@ use std::time::Duration;
 mod figures;
 mod grounds;
 mod lineup;
+mod rules_demo;
 mod ui;
 
 const INK: Handle<Shader> = uuid_handle!("02e9ecd1-bc03-4e26-802c-828f21963f37");

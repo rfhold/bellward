@@ -29,6 +29,10 @@ pub enum Spot {
     Worn(usize),
     /// A place in `Gear::pack`.
     Packed(usize),
+    /// Runes of one element.
+    Rune(usize),
+    /// A page of the held book.
+    Leaf(usize),
     /// One of the five element keys.
     Key(usize),
     /// One of the seven elements.
@@ -67,8 +71,10 @@ impl Menu {
 pub struct View<'a> {
     pub size: Vec2,
     pub screen: Option<Screen>,
-    /// Kinds of item in the pack.
+    /// Places used in the pack.
     pub pack: usize,
+    /// Pages the held book has room for.
+    pub leaves: usize,
     pub chips: usize,
     pub menu: Option<&'a Menu>,
     pub tip: bool,
@@ -79,7 +85,7 @@ pub const WORN: [usize; 12] = [
     MAIN, OFF, AMMO, RING, RING2, NECKLACE, HEAD, CHEST, HANDS, LEGS, FEET, CAPE,
 ];
 const COLUMNS: usize = 7;
-pub const PACK_PLACES: usize = COLUMNS * 6;
+pub const PACK_PLACES: usize = PACK_SLOTS;
 /// Every slot of the bar is this wide and high.
 const SLOT: f32 = 40.;
 const PAD: f32 = 6.;
@@ -98,22 +104,29 @@ pub fn console(size: Vec2) -> Rect {
     let (w, h) = CONSOLE.into();
     Rect::new(((size.x - w) * 0.5).round(), size.y - h, w, h)
 }
-/// The side panel above its tabs. The pack shows the rows in use and one more.
-pub fn panel(size: Vec2, screen: Screen, pack: usize) -> Rect {
+/// The side panel above its tabs.
+pub fn panel(size: Vec2, screen: Screen, leaves: usize) -> Rect {
     let (w, h) = match screen {
-        Screen::Pack => (
-            SIDE,
-            TITLE + places(pack) as f32 / COLUMNS as f32 * 37. + 7.,
-        ),
+        Screen::Pack => (SIDE, TITLE + pack_rows(leaves) as f32 * 37. + 13.),
         Screen::Worn => (SIDE, 172.),
         Screen::Elements => (SIDE, 236.),
         Screen::Help => (410., 366.),
     };
     Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
 }
-/// Places the pack shows.
-pub fn places(pack: usize) -> usize {
-    ((pack.div_ceil(COLUMNS) + 1) * COLUMNS).min(PACK_PLACES)
+/// Rows of the pack, of the runes and of the held book.
+fn pack_rows(leaves: usize) -> usize {
+    PACK_PLACES / COLUMNS + 1 + leaves.div_ceil(COLUMNS)
+}
+/// A rune count under the pack.
+pub fn rune(panel: Rect, element: usize) -> Rect {
+    let r = place(panel, PACK_PLACES + element);
+    Rect { y: r.y + 3., ..r }
+}
+/// A page under the runes.
+pub fn leaf(panel: Rect, i: usize) -> Rect {
+    let r = place(panel, PACK_PLACES + COLUMNS + i);
+    Rect { y: r.y + 6., ..r }
 }
 pub fn strip(size: Vec2) -> Rect {
     Rect::new(size.x - SIDE, size.y - TABS, SIDE, TABS)
@@ -166,11 +179,13 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
         all.push((Spot::Menu, r));
     }
     if let Some(screen) = v.screen {
-        let b = panel(v.size, screen, v.pack);
+        let b = panel(v.size, screen, v.leaves);
         let (x, y) = (b.x + 4., b.y + TITLE + 4.);
         match screen {
             Screen::Pack => {
                 all.extend((0..v.pack.min(PACK_PLACES)).map(|i| (Spot::Packed(i), place(b, i))));
+                all.extend((0..COLUMNS).map(|i| (Spot::Rune(i), rune(b, i))));
+                all.extend((0..v.leaves).map(|i| (Spot::Leaf(i), leaf(b, i))));
             }
             Screen::Worn => {
                 for (i, slot) in WORN.into_iter().enumerate() {
@@ -243,6 +258,7 @@ mod tests {
             size: Page::size(ratio),
             screen,
             pack: PACK_PLACES,
+            leaves: 8,
             chips: 4,
             menu: None,
             tip: true,
@@ -286,8 +302,6 @@ mod tests {
                 }
             }
         }
-        let kinds = ITEMS.iter().filter(|i| i.slot == Slot::Pack).count();
-        assert!(kinds <= PACK_PLACES);
         let mut worn = WORN.to_vec();
         worn.sort();
         assert!(worn.into_iter().eq(0..Gear::default().worn.len()));

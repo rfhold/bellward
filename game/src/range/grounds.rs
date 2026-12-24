@@ -7,9 +7,10 @@ use crate::ui::{
 use bellward_effects::sim::{
     Action,
     Action::*,
-    DT, Deed, Gear, MAX_STACK, Pad, Server, Spell,
+    DT, Deed, Event, Gear, MAX_STACK, Pad, Refusal, Server, Spell,
     Spell::*,
-    items::{BLINK_RING, ITEMS, MAIN, OFF, Pick as Choice, RINGS},
+    items::{BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, Shelf, Slot, book_limit},
+    rules::BLINK_TICKS,
 };
 
 pub const KEEPERS: [&str; 6] = [
@@ -18,7 +19,7 @@ pub const KEEPERS: [&str; 6] = [
     "Drover",
     "Ferryman",
     "Ratcatcher",
-    "Hearth Keeper",
+    "Hearth Tender",
 ];
 pub const DRILLS: [&str; 10] = [
     "Rest", "Beam", "Orb", "Wind", "Guard", "Inferno", "Sword", "Ice", "Fire", "Heal",
@@ -64,16 +65,31 @@ pub const CAST_INPUTS: [&str; 3] = ["Left", "Right", "Space"];
 pub const FORMS: [[Spell; 3]; BASES.len()] = [
     [Beam, Orb, Nova],
     [Fire, Spark, Inferno],
-    [Chain, Strike, Burst],
+    [Chain, Burst, Strike],
     [Shield, Wall, Dome],
-    [Link, Revive, Mend],
-    [Push, Vortex, Gust],
-    [Ice, Lance, Flash],
+    [Link, Mend, Revive],
+    [Push, Gust, Vortex],
+    [Ice, Flash, Lance],
 ];
 const DEFAULT: [usize; 5] = [0, 1, 6, 4, 5];
 /// Seconds the line of keys stays after the start.
 const TIP: f32 = 30.;
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/grounds-bases.json");
+
+/// What the log says when something is refused.
+pub fn reason(why: Refusal) -> String {
+    match why {
+        Refusal::Runes(e) => format!("Not enough {} runes", BASES[e].to_lowercase()),
+        Refusal::Page(s) => format!("No {} page in your book", label(Cast(s))),
+        Refusal::Guard => "Your guard is broken. Catch your breath".into(),
+        Refusal::Tired => "Too tired to roll".into(),
+        Refusal::PackFull => "Your pack is full".into(),
+        Refusal::BookFull => "No room in that book".into(),
+        Refusal::SelfCast(e) => format!("{} does nothing on yourself", BASES[e]),
+        Refusal::Needless(4) => "Your health is already full".into(),
+        Refusal::Needless(_) => "You are dry and warm".into(),
+    }
+}
 
 fn valid(slots: &[usize; 5]) -> bool {
     slots
@@ -107,6 +123,8 @@ pub struct Session {
     pub stack: u8,
     /// Runes spent on the cast in progress.
     pub power: u8,
+    /// Runes of a cast on oneself.
+    stack_used: u8,
     pub active: Option<(usize, Action)>,
     /// The open tab of the side panel.
     pub screen: Option<Screen>,
@@ -151,6 +169,7 @@ impl Default for Session {
             queued: None,
             stack: 1,
             power: 1,
+            stack_used: 1,
             active: None,
             screen: None,
             hover: None,
@@ -271,6 +290,17 @@ impl Session {
     /// Write what the simulation says about items into the log.
     pub fn listen(&mut self, g: &Range) {
         let f = &g.server.snapshot().play.as_ref().unwrap().fighters[0];
+        for &event in &f.events {
+            let text = match event {
+                Event::Refused(why) => reason(why),
+                Event::RanOut(e) => format!("You ran out of {} runes", BASES[e].to_lowercase()),
+                Event::Crumbled(page) => {
+                    format!("Your {} crumbles", ITEMS[usize::from(page)].name)
+                }
+                Event::GuardBroke => "Your guard breaks".into(),
+            };
+            self.tell(&text);
+        }
         let last = self.noted;
         self.noted = f.notice.map(|n| n.age);
         let Some(n) = f.notice.filter(|n| last.is_none_or(|age| n.age <= age)) else {
@@ -297,6 +327,7 @@ impl Session {
             size,
             screen: self.screen,
             pack: f.gear.pack.len(),
+            leaves: f.gear.held_limit(),
             chips: crate::ui::chips(s, f).len(),
             menu: self.menu.as_ref(),
             tip: self.tip > 0.,
@@ -346,10 +377,31 @@ impl Session {
     pub fn list(&mut self, g: &Range, spot: Spot, at: Vec2) {
         let gear = &g.server.snapshot().play.as_ref().unwrap().fighters[0].gear;
         self.menu = match spot {
-            Spot::Packed(i) => gear.pack.get(i).map(|&(item, _)| {
-                let mut deeds = vec![("Drop", Choice::DropPack(item))];
+            Spot::Packed(i) => gear.pack.get(i).map(|thing| {
+                let item = thing.item;
+                let info = thing.info();
+                let mut deeds = vec![];
                 if is_potion(item) {
-                    deeds.insert(0, ("Drink", Choice::Drink(item)));
+                    deeds.push(("Drink", Choice::Drink(item)));
+                }
+                if info.slot != Slot::Pack {
+                    deeds.push(("Wear", Choice::Wear(i)));
+                }
+                if info.kind == Kind::Page {
+                    let books = (0..gear.pack.len())
+                        .filter(|&b| gear.pack[b].pages.len() < book_limit(gear.pack[b].item));
+                    let held = (gear.held_limit() > 0).then_some(Shelf::Held);
+                    if let Some(into) = held.or(books.map(Shelf::Packed).next()) {
+                        deeds.push(("Bind", Choice::Shelve { place: i, into }));
+                    }
+                }
+                if !thing.pages.is_empty() {
+                    let from = Shelf::Packed(i);
+                    deeds.push(("Take a page from", Choice::Unshelve { from, page: 0 }));
+                }
+                deeds.push(("Drop", Choice::DropPack(i)));
+                if thing.count > 1 {
+                    deeds.push(("Drop all", Choice::DropStack(i)));
                 }
                 Menu { at, item, deeds }
             }),
@@ -363,7 +415,10 @@ impl Session {
                 gear.worn[slot].map(|item| Menu {
                     at,
                     item,
-                    deeds: vec![("Drop", Choice::DropWorn(slot))],
+                    deeds: vec![
+                        ("Pack", Choice::Stow(slot)),
+                        ("Drop", Choice::DropWorn(slot)),
+                    ],
                 })
             }
             _ => None,
@@ -394,9 +449,14 @@ impl Session {
         }
         let gear = &g.server.snapshot().play.as_ref().unwrap().fighters[0].gear;
         match spot {
-            Spot::Packed(i) if !right && gear.pack.get(i).is_some_and(|p| is_potion(p.0)) => {
-                self.act(g, Choice::Drink(gear.pack[i].0));
+            Spot::Packed(i) if !right && gear.pack.get(i).is_some_and(|t| is_potion(t.item)) => {
+                self.act(g, Choice::Drink(gear.pack[i].item));
             }
+            Spot::Leaf(page) if page < gear.book.len() => {
+                let from = Shelf::Held;
+                self.act(g, Choice::Unshelve { from, page });
+            }
+            Spot::Rune(e) if right => self.act(g, Choice::DropRunes(e)),
             Spot::Packed(_) | Spot::Worn(_) => self.list(g, spot, at),
             _ if right => {}
             Spot::Tab(to) => self.toggle(to),
@@ -424,7 +484,7 @@ impl Session {
         pad.action = match self.drill {
             1 if (28..105).contains(&t) => Some(Cast(Beam)),
             2 if (25..113).contains(&t) => Some(Cast(Orb)),
-            3 if t == 30 => Some(Cast(Push)),
+            3 if (30..90).contains(&t) => Some(Cast(Push)),
             4 => Some(Cast(Shield)),
             5 if (25..77).contains(&t) => Some(Cast(Inferno)),
             6 if aim.distance(s.actors[1].at) < 1.8 => Some(Sword),
@@ -440,7 +500,11 @@ impl Session {
             .take()
             .or_else(|| self.active.map(|(_, action)| action));
         let cam = &g.frame.cam;
-        pad.power = self.power;
+        pad.power = if pad.own.is_some() {
+            self.stack_used
+        } else {
+            self.power
+        };
         pad.aim = cam.mouse(g.cursor, 1.);
         let gesture = g.server.snapshot().play.as_ref().unwrap().fighters[0].gesture;
         let strike = pad.action == Some(Cast(Strike))
@@ -456,7 +520,8 @@ impl Session {
         let state = g.server.snapshot();
         let fighter = &state.play.as_ref().unwrap().fighters[0];
         if fighter.roll > 0
-            || fighter.blink_cd == 78
+            || fighter.blink_cd == BLINK_TICKS
+            || fighter.stagger > 0
             || fighter.doll.is_some()
             || fighter.frozen > 0.
             || state.actors[0].hp <= 0.
@@ -468,6 +533,7 @@ impl Session {
         self.pad.pickup = false;
         self.pad.drop = false;
         self.pad.quaff = false;
+        self.pad.own = None;
         self.pad.pick = None;
         self.listen(g);
         g.frame.cam.update(LIVE, g.server.snapshot());
@@ -487,6 +553,10 @@ impl Session {
     /// Scripted input for captures. `Beam*3` casts with three runes.
     pub fn study(&mut self, g: &mut Range, name: &str, t: u32) {
         self.scripted = true;
+        // Only scenes about the rules pay for their spells.
+        if t == 0 {
+            g.server.endless(0, !name.starts_with("rule-"));
+        }
         // `by/5/2/line/K03` moves a line-up of Keepers to that spot.
         if let Some(spec) = name.strip_prefix("by/") {
             let mut parts = spec.splitn(3, '/');
@@ -500,7 +570,10 @@ impl Session {
             }
             return;
         }
-        if demo::scene(self, g, name, t) || crate::lineup::scene(g, name, t) {
+        if crate::rules_demo::scene(self, g, name, t)
+            || demo::scene(self, g, name, t)
+            || crate::lineup::scene(g, name, t)
+        {
             return;
         }
         let (name, power) = name
@@ -893,6 +966,15 @@ pub fn input(
                 p.tell("Queue an element first: 1 to 5");
             }
         }
+        if mouse.just_pressed(MouseButton::Middle) {
+            if let Some(slot) = p.queued {
+                p.pad.own = Some(p.slots[slot]);
+                p.stack_used = p.stack;
+                p.clear();
+            } else {
+                p.tell("Queue an element first: 1 to 5");
+            }
+        }
         for (n, key) in [KeyX, KeyC].into_iter().enumerate() {
             if !pressed(key) {
                 continue;
@@ -922,7 +1004,12 @@ pub fn input(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bellward_effects::sim::{BOOK, Fighter, Kind::*, items};
+    use bellward_effects::sim::{
+        BOOK, Fighter,
+        Kind::*,
+        items,
+        rules::{START_RUNES, rune_cost},
+    };
 
     fn controls() -> App {
         let mut app = App::new();
@@ -935,7 +1022,13 @@ mod tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<AccumulatedMouseScroll>()
             .init_resource::<Time>()
-            .add_systems(Startup, start)
+            .add_systems(
+                Startup,
+                (start, |mut game: ResMut<Game>| {
+                    game.0.server = Server::sandbox(35);
+                })
+                    .chain(),
+            )
             .add_systems(
                 Update,
                 (
@@ -968,7 +1061,7 @@ mod tests {
         }
         let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
         mouse.clear();
-        for b in [MouseButton::Left, MouseButton::Right] {
+        for b in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
             if buttons.contains(&b) {
                 mouse.press(b)
             } else {
@@ -1194,11 +1287,11 @@ mod tests {
         for (base, expected) in [
             [Beam, Orb, Nova],
             [Fire, Spark, Inferno],
-            [Chain, Strike, Burst],
+            [Chain, Burst, Strike],
             [Shield, Wall, Dome],
-            [Link, Revive, Mend],
-            [Push, Vortex, Gust],
-            [Ice, Lance, Flash],
+            [Link, Mend, Revive],
+            [Push, Gust, Vortex],
+            [Ice, Flash, Lance],
         ]
         .into_iter()
         .enumerate()
@@ -1220,7 +1313,7 @@ mod tests {
                 tick(&mut app, keys, buttons);
                 assert!(app.world().resource::<Session>().queued.is_none());
                 let mut appeared = false;
-                for age in 1..=21 {
+                for age in 1..=60 {
                     let s = game(&app).server.snapshot();
                     if age <= 10 {
                         assert_eq!(
@@ -1241,6 +1334,151 @@ mod tests {
                 assert!(appeared, "no effect from {} / {spell:?}", BASES[base]);
             }
         }
+    }
+
+    /// The training grounds with their costs, and a book with every page in hand.
+    fn paying(slots: [usize; 5]) -> App {
+        let mut app = controls();
+        tick(&mut app, &[], &[]);
+        app.world_mut().resource_mut::<Session>().slots = slots;
+        let server = &mut app.world_mut().resource_mut::<Game>().0.server;
+        *server = Server::grounds(35);
+        let gear = &mut server.stage().1.fighters[0].gear;
+        gear.equip(items::index("G02").unwrap());
+        gear.book = items::PAGES.map(|(id, _)| items::Page::new(id)).to_vec();
+        app
+    }
+    fn logged(app: &App, text: &str) -> bool {
+        session(app).log.iter().any(|(line, _)| line == text)
+    }
+    #[test]
+    fn every_form_plays_at_every_level_through_the_keys_and_pays() {
+        use MouseButton::*;
+        for base in 0..BASES.len() {
+            for (input, &spell) in FORMS[base].iter().enumerate() {
+                for level in 1..=3 {
+                    let mut app = paying(std::array::from_fn(|i| (base + i) % 7));
+                    for _ in 0..level {
+                        tick(&mut app, &[KeyCode::Digit1], &[]);
+                        tick(&mut app, &[], &[]);
+                    }
+                    let mut most = 0;
+                    for t in 0..170 {
+                        let (keys, buttons): (&[KeyCode], &[MouseButton]) = match input {
+                            _ if t >= 80 => (&[], &[]),
+                            0 => (&[], &[Left]),
+                            1 => (&[], &[Right]),
+                            _ => (&[KeyCode::Space], &[]),
+                        };
+                        tick(&mut app, keys, buttons);
+                        let fx = &game(&app).server.snapshot().effects;
+                        let mine = fx.iter().filter(|e| {
+                            e.owner == 0
+                                && matches!(e.kind, Shot(s) | Ray(s) | Wave(s) | Ward(s) | Hit(s) if s == spell)
+                        });
+                        most = mine.map(|e| e.stack).fold(most, u8::max);
+                    }
+                    assert_eq!(most, level, "{spell:?}");
+                    let spent = 100 - me(&app).gear.runes()[base];
+                    let cost = rune_cost(level);
+                    assert!(
+                        spent >= cost && spent % cost == 0,
+                        "{spell:?} {level}: {spent}"
+                    );
+                    if let Some(page) = spell.page() {
+                        let page = me(&app).gear.book.iter().find(|p| p.item == page);
+                        let fresh = items::PAGES
+                            .iter()
+                            .find(|p| Some(p.1) > page.map(|p| p.uses));
+                        assert!(fresh.is_some());
+                    }
+                    assert!(session(&app).log.is_empty(), "{:?}", session(&app).log);
+                }
+            }
+        }
+    }
+    #[test]
+    fn middle_mouse_casts_the_queued_element_on_oneself() {
+        use KeyCode::*;
+        use MouseButton::Middle;
+        let mut app = paying([1, 4, 0, 5, 2]);
+        tick(&mut app, &[], &[Middle]);
+        assert!(logged(&app, "Queue an element first: 1 to 5"));
+        let stage = |app: &mut App, hp| {
+            let g = &mut app.world_mut().resource_mut::<Game>().0;
+            g.server.stage().0[0].hp = hp;
+        };
+        stage(&mut app, 20.);
+        for keys in [&[Digit2][..], &[], &[Digit2], &[]] {
+            tick(&mut app, keys, &[]);
+        }
+        tick(&mut app, &[], &[Middle]);
+        assert_eq!(game(&app).server.snapshot().actors[0].hp, 60.);
+        assert_eq!(me(&app).gear.runes()[4], 97);
+        assert!(session(&app).queued.is_none());
+        for (key, line) in [
+            (Digit3, "Arcane does nothing on yourself"),
+            (Digit1, "You are dry and warm"),
+        ] {
+            for _ in 0..30 {
+                tick(&mut app, &[], &[]);
+            }
+            tick(&mut app, &[key], &[]);
+            tick(&mut app, &[], &[Middle]);
+            assert!(logged(&app, line), "{line}");
+        }
+        assert_eq!(me(&app).gear.runes()[0], 100);
+    }
+    #[test]
+    fn refusals_reach_the_log_and_pages_move_by_clicks() {
+        use KeyCode::*;
+        use MouseButton::*;
+        let mut app = paying([1, 4, 0, 5, 2]);
+        let set = |app: &mut App, f: fn(&mut Gear)| {
+            let g = &mut app.world_mut().resource_mut::<Game>().0;
+            f(&mut g.server.stage().1.fighters[0].gear);
+        };
+        set(&mut app, |g| g.pack[0].runes[1] = 0);
+        tick(&mut app, &[Digit1], &[]);
+        tick(&mut app, &[], &[Left]);
+        assert!(logged(&app, "Not enough fire runes"));
+        set(&mut app, |g| {
+            g.pack[0].runes[1] = 50;
+            g.book.remove(0);
+        });
+        tick(&mut app, &[Digit1], &[]);
+        tick(&mut app, &[Space], &[]);
+        assert!(logged(&app, "No Inferno page in your book"));
+        tick(&mut app, &[KeyI], &[]);
+        point_at(&mut app, Spot::Leaf(0));
+        tick(&mut app, &[], &[Left]);
+        tick(&mut app, &[], &[]);
+        assert_eq!((me(&app).gear.book.len(), me(&app).gear.pack.len()), (4, 2));
+        point_at(&mut app, Spot::Packed(1));
+        tick(&mut app, &[], &[Left]);
+        tick(&mut app, &[], &[]);
+        point_at(&mut app, Spot::Deed(0));
+        tick(&mut app, &[], &[Left]);
+        tick(&mut app, &[], &[]);
+        assert_eq!((me(&app).gear.book.len(), me(&app).gear.pack.len()), (5, 1));
+        point_at(&mut app, Spot::Rune(3));
+        tick(&mut app, &[], &[Right]);
+        tick(&mut app, &[], &[]);
+        assert_eq!(me(&app).gear.runes()[3], 75);
+        // A full pack leaves the item on the ground.
+        set(&mut app, |g| {
+            while g.pack.len() < items::PACK_SLOTS {
+                g.pack.push(items::Thing::new(items::index("U05").unwrap()));
+            }
+        });
+        let gem = items::index("W01").unwrap();
+        app.world_mut()
+            .resource_mut::<Game>()
+            .0
+            .server
+            .stand_on(gem);
+        tick(&mut app, &[KeyF], &[]);
+        assert!(logged(&app, "Your pack is full"));
     }
 
     #[test]
@@ -1326,7 +1564,8 @@ mod tests {
         tick(&mut app, &[], &[]);
         tick(&mut app, &[KeyF], &[]);
         tick(&mut app, &[KeyR], &[]);
-        assert_eq!(worn(&app), Gear::default());
+        let kit = worn(&app);
+        assert!(kit.worn.iter().all(Option::is_none) && kit.runes() == [START_RUNES; 7]);
         let s = game(&app).server.snapshot();
         assert_eq!(s.play.as_ref().unwrap().items, start);
         assert_eq!(s.actors[0].at, Vec2::ZERO);
@@ -1365,7 +1604,6 @@ mod tests {
     #[test]
     fn tapped_strike_targets_the_same_visible_guard_as_a_hold() {
         use KeyCode::*;
-        use MouseButton::Right;
         let strike = |held: bool| {
             let mut app = controls();
             let mut session = app.world_mut().resource_mut::<Session>();
@@ -1386,9 +1624,9 @@ mod tests {
             let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
             let cursor = (uv + Vec2::ONE) * 0.5 * window.size();
             window.set_cursor_position(Some(cursor));
-            tick(&mut app, &[], &[Right]);
+            tick(&mut app, &[Space], &[]);
             for _ in 0..3 {
-                tick(&mut app, &[], if held { &[Right] } else { &[] });
+                tick(&mut app, if held { &[Space] } else { &[] }, &[]);
             }
             let hit = game(&app)
                 .server
@@ -1415,7 +1653,7 @@ mod tests {
                 let slots: Vec<_> = [base].into_iter().chain(others.take(4)).collect();
                 app.world_mut().resource_mut::<Session>().slots = slots.try_into().unwrap();
                 tick(&mut app, &[], &[]);
-                let mut twin = Server::grounds(35);
+                let mut twin = Server::sandbox(35);
                 twin.choose_keeper(0);
                 let step = |app: &mut App, twin: &mut Server, keys: &[KeyCode], held: bool| {
                     let g = game(app);
@@ -1543,7 +1781,7 @@ mod tests {
                 let mut app = ready(gear, 0);
                 tick(&mut app, &[shift, KeyA], &[]);
                 tick(&mut app, &[shift, KeyA, key], &[]);
-                assert_eq!(me(&app).blink_cd, 78);
+                assert_eq!(me(&app).blink_cd, BLINK_TICKS);
             }
             for ctrl in [ControlLeft, ControlRight] {
                 let mut app = ready(&[], 0);
@@ -1632,7 +1870,7 @@ mod tests {
                 tick(&mut app, &[], &[]);
             }
             tick(&mut app, &[KeyX], &[]);
-            assert_eq!(me(&app).blink_cd, 78);
+            assert_eq!(me(&app).blink_cd, BLINK_TICKS);
             assert!(session(&app).screen.is_some());
 
             // Opening and closing it does not touch a held charge.
@@ -1752,7 +1990,7 @@ mod tests {
         let slot = |app: &App, id| {
             let item = items::index(id).unwrap();
             let pack = &me(app).gear.pack;
-            Spot::Packed(pack.iter().position(|(i, _)| *i == item).unwrap())
+            Spot::Packed(pack.iter().position(|t| t.item == item).unwrap())
         };
         let spot = slot(&app, "T02");
         click(&mut app, spot, Left);

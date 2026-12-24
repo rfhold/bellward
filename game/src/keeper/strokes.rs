@@ -940,7 +940,7 @@ fn bow(h: Hand, time: f32, caped: bool) -> Act {
 pub(crate) fn act(f: &Fighter, time: f32) -> Act {
     use Action::*;
     use Spell::*;
-    let h = f.gesture;
+    let h = f.gesture.posed();
     let Some(action) = h.action else {
         return Act::default();
     };
@@ -1056,6 +1056,7 @@ pub(crate) fn act(f: &Fighter, time: f32) -> Act {
 #[cfg(feature = "native")]
 pub(crate) fn flat_palms(h: Hand) -> f32 {
     use Spell::*;
+    let h = h.posed();
     let Some(Action::Cast(spell)) = h.action else {
         return 0.;
     };

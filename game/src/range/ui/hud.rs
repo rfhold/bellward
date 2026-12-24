@@ -4,11 +4,10 @@ use crate::grounds::{DRILLS, KEEPERS, Session};
 use bellward_effects::{
     Range,
     sim::{
-        Action::{self, Cast},
         Cue, CueKind, Fighter, MAX_STACK, Snapshot,
-        Spell::Inferno,
         items::{self, ITEMS, Kind, RINGS},
-        play::nearest,
+        play::Find,
+        rules::{self, BLINK_TICKS, STAMINA},
     },
 };
 use bevy::math::{Vec2, Vec3};
@@ -17,8 +16,6 @@ use bevy::math::{Vec2, Vec3};
 pub const TONES: [u32; 7] = [
     0xc07ad6, 0xe57f35, 0x7f8ff0, 0xd9a63f, 0x78b856, 0xb9cdbb, 0x6fbfe4,
 ];
-const ROLL: f32 = 42.;
-const BLINK: f32 = 78.;
 
 pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let s = g.server.snapshot();
@@ -57,11 +54,11 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
 
     let hp = s.actors[0].hp.max(0.);
     let r = at(Spot::Health);
-    if let Some(t) = holding(p, s, f) {
+    if let Some(t) = holding(f) {
         let tone = if t > 0.99 { CREAM } else { MUTED };
         o.meter(Rect::new(r.x, r.y - 4., r.w, 3.), t, tone);
     }
-    let bar = Rect { h: 13., ..r };
+    let bar = Rect { h: 11., ..r };
     o.meter(bar, m.trail * 0.01, 0xcdb99c);
     let part = |t: f32| Rect {
         w: bar.w * t * 0.01,
@@ -77,16 +74,22 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
         o.edge(bar, 0., 1., BAD, 1.);
     }
     let tone = if low { BAD } else { CREAM };
-    let number = format!("{:.0}", hp.ceil());
-    o.rimmed(bar.middle().x, bar.y + 11., &number, SMALL, tone);
+    let health = format!("{:.0}", hp.ceil());
+    o.rimmed(bar.middle().x, bar.y + 10., &health, SMALL, tone);
 
-    let line = Rect::new(r.x, r.y + 15., r.w, 3.);
-    let ready = f.roll_cd == 0;
-    let part = 1. - f.roll_cd as f32 / ROLL;
-    o.meter(line, part, if ready { 0x8a9a6c } else { 0x6b655c });
+    let line = Rect::new(r.x, r.y + 12., r.w, 9.);
+    let ready = !f.broken && !f.tired && f.stamina >= rules::ROLL_COST;
+    o.meter(
+        line,
+        f.stamina / STAMINA,
+        if ready { 0x8a9a6c } else { BAD },
+    );
+    let stamina = format!("{:.0}", f.stamina.floor());
+    o.rimmed(line.middle().x, line.y + 9., &stamina, SMALL, CREAM);
     let flash = fading(m.ready[0], 0.35);
     if flash > 0. {
-        o.fill(line, 0., CREAM, flash * 0.6);
+        let w = line.w * f.stamina / STAMINA;
+        o.fill(Rect { w, ..line }, 0., CREAM, flash * 0.6);
     }
 
     for (i, &base) in p.slots.iter().enumerate() {
@@ -94,7 +97,9 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
         let r = at(spot);
         o.slot(r, Some(Icon::element(base)), p.hover == Some(spot));
         o.rim_text(r.x + 4., r.y + 13., &(i + 1).to_string(), SMALL, CREAM);
-        if p.queued == Some(i) {
+        if p.queued != Some(i) {
+            number(o, r, f.gear.runes()[base]);
+        } else {
             o.chosen(r);
             for n in 0..MAX_STACK {
                 let c = Vec2::new(r.x + r.w * 0.5 + (f32::from(n) - 1.) * 11., r.y + r.h - 8.);
@@ -108,21 +113,12 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
     belongings(o, p, s, f, m, all);
 }
 /// How far a held charge or draw is.
-fn holding(p: &Session, s: &Snapshot, f: &Fighter) -> Option<f32> {
-    let (_, action) = p.active?;
-    if f.gesture.action != Some(action) || f.gesture.release > 0 {
-        return None;
-    }
-    match action {
-        Cast(Inferno) => Some(s.actors[0].charge),
-        Action::Bow => Some(f.draw),
-        _ => None,
-    }
+fn holding(f: &Fighter) -> Option<f32> {
+    f.progress()
 }
-/// Seconds left of a cooldown. Quickness doubles its speed.
-pub fn seconds(ticks: u32, f: &Fighter) -> String {
-    let rate = if f.haste > 0 { 120. } else { 60. };
-    format!("{:.1}", ticks as f32 / rate)
+/// Seconds left of a cooldown.
+pub fn seconds(ticks: u32) -> String {
+    format!("{:.1}", ticks as f32 / 60.)
 }
 /// A rune: a stone with the shape of its element.
 fn orb(o: &mut Page, at: Vec2, r: f32, base: usize, a: f32) {
@@ -163,15 +159,9 @@ fn belongings(
         }
         let mut tone = MUTED;
         if blinks && f.blink_cd > 0 {
-            o.sweep(r, f.blink_cd as f32 / BLINK);
+            o.sweep(r, f.blink_cd as f32 / BLINK_TICKS as f32);
             let mid = r.middle();
-            o.rimmed(
-                mid.x + 1.,
-                mid.y + 8.,
-                &seconds(f.blink_cd, f),
-                SMALL,
-                CREAM,
-            );
+            o.rimmed(mid.x + 1., mid.y + 8., &seconds(f.blink_cd), SMALL, CREAM);
         } else if blinks {
             tone = CREAM;
             let flash = fading(m.ready[1], 0.35);
@@ -251,13 +241,25 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
     }
-    let Some(i) = nearest(&play.items, s.actors[0].at) else {
+    let Some(find) = play.within_reach(s.actors[0].at) else {
         return;
     };
-    let lying = &play.items[i];
-    let item = &ITEMS[usize::from(lying.item)];
-    let change = facts::change(&f.gear, lying.item);
+    let (index, place) = play.found(find);
+    let item = &ITEMS[usize::from(index)];
+    let change = facts::change(&f.gear, index);
     let mut lines = vec![change.place];
+    if let Find::Item(i) = find {
+        let thing = &play.items[i].thing;
+        if thing.count > 1 {
+            lines.push(format!("A pile of {}", thing.count));
+        }
+        if thing.uses > 0 {
+            lines.push(format!("{} uses left", thing.uses));
+        }
+        if !thing.pages.is_empty() {
+            lines.push(format!("{} pages inside", thing.pages.len()));
+        }
+    }
     if item.id == items::BLINK_RING {
         lines.push("Blinks toward the cursor".into());
     }
@@ -273,11 +275,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     let w = (Page::width(item.name, SMALL) + 24. + mark).max(widest) + 16.;
     let h = 25. + 15. * lines.len() as f32;
     let size = Vec2::new(o.w, o.h);
-    let at = project(
-        &g.frame.uniforms,
-        size,
-        Vec3::new(lying.at.x, 0., lying.at.y),
-    );
+    let at = project(&g.frame.uniforms, size, Vec3::new(place.x, 0., place.y));
     let x = at.x + 0.62 * o.w / g.frame.cam.width;
     let r = Rect::new(x.min(o.w - w - 4.), (at.y - h * 0.4).round(), w, h);
     o.panel(r);

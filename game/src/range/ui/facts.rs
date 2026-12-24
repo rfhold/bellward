@@ -42,14 +42,14 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
         all.push((("wet", "Wet"), None));
     }
     if f.haste > 0 {
-        let quick = "Quick: roll and blink recover twice as fast";
+        let quick = "Quick: stamina returns twice as fast";
         all.push((("boots", quick), Some(f.haste.div_ceil(60))));
     }
     all
 }
 /// The potion Q would drink, or the one it would offer at full health.
 pub fn potion(s: &Snapshot, f: &Fighter) -> Option<u8> {
-    let any = || (f.gear.pack.iter().map(|(i, _)| *i)).find(|&i| is_potion(i));
+    let any = || (f.gear.pack.iter().map(|t| t.item)).find(|&i| is_potion(i));
     f.next_potion(s.actors[0].hp).or_else(any)
 }
 pub fn is_potion(item: u8) -> bool {
@@ -119,10 +119,21 @@ pub fn about(gear: &Gear, index: u8) -> String {
         Kind::Ring if item.id == BLINK_RING => "Blink toward the cursor.".into(),
         Kind::Ring => "This ring has no power yet.".into(),
         Kind::Potion if item.id == "T01" => "Restores 45 health.".into(),
-        Kind::Potion => {
-            "Roll and blink are ready at once and recover twice as fast for 15 s.".into()
+        Kind::Potion => "Fills your stamina, which returns twice as fast for 15 s.".into(),
+        Kind::Book if item.slot == Slot::Pack => {
+            format!("Stores {} pages. It cannot be held.", book_limit(index))
         }
-        Kind::Cape | Kind::Necklace | Kind::Book => "Worn for looks. It has no effect yet.".into(),
+        Kind::Book => format!(
+            "Holds {} pages. Page spells need it in your hand.",
+            book_limit(index)
+        ),
+        Kind::Bag => "Keeps all your runes in one place.".into(),
+        Kind::Rune => "Spells of its element cost 1, 3 or 7.".into(),
+        Kind::Page => {
+            let spell = item.name.trim_end_matches(" page");
+            format!("Lets you cast {spell} from the book in your hand.")
+        }
+        Kind::Cape | Kind::Necklace => "Worn for looks. It has no effect yet.".into(),
         _ => "It has no use yet.".into(),
     }
 }

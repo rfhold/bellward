@@ -281,7 +281,7 @@ mod tests {
     use crate::{sim::Server, stance};
 
     fn scene(at: Vec2) -> (Physics, [Fighter; 1], [Vec3; 17]) {
-        let s = Server::grounds(35);
+        let s = Server::sandbox(35);
         let mut a = s.snapshot().actors[0];
         a.at = at;
         let mut f = Fighter {
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn falls_come_to_rest_lying_open() {
         for k in 0..12 {
-            let s = Server::grounds(35);
+            let s = Server::sandbox(35);
             let mut a = s.snapshot().actors[0];
             a.at = Vec2::new(0., 9.);
             a.stride = k as f32;

@@ -32,6 +32,7 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | G01 | Quill book | Off |
 | G02 | Herbal | Off |
 | G03 | Clasped book | Off |
+| G04 | Travel book | Pack |
 | H01 | Oak buckler | Off |
 | H02 | Ironbound shield | Off |
 | H03 | Steel shield | Off |
@@ -92,6 +93,9 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | R03 | Ice rune | Binding |
 | R04 | Life rune | Binding |
 | R05 | Wind rune | Binding |
+| R06 | Storm rune | Pack |
+| R07 | Ward rune | Pack |
+| R08 | Rune bag | Pack |
 | S01 | Gate teleport tablet | Binding |
 | S02 | Bridge teleport tablet | Binding |
 | S03 | Tower teleport tablet | Binding |
@@ -118,3 +122,9 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | W03 | Sapphire | Gem |
 | W04 | Emerald | Gem |
 | W05 | Amethyst | Gem |
+| X01 | Inferno page | Pack |
+| X02 | Strike page | Pack |
+| X03 | Dome page | Pack |
+| X04 | Revive page | Pack |
+| X05 | Vortex page | Pack |
+| X06 | Lance page | Pack |

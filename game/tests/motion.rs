@@ -26,8 +26,11 @@ fn actions() -> Vec<(Action, &'static str)> {
     all
 }
 fn server(gear: &str) -> Server {
-    let mut s = Server::grounds(35);
-    s.stage().0[0].at = vec2(0., 9.);
+    let mut s = Server::sandbox(35);
+    let actors = s.stage().0;
+    // Nothing to walk into.
+    actors.retain(|a| a.kind == Body::Person);
+    actors[0].at = vec2(0., 9.);
     for id in gear.split('+').filter(|id| !id.is_empty()) {
         s.equip(0, id);
     }

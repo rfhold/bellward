@@ -9,11 +9,13 @@ pub mod land;
 mod motion;
 pub(crate) use motion::cadence;
 pub mod play;
+pub mod rules;
 pub use arrow::{Arrow, Rest};
 pub(crate) use flame::Parcel;
 pub use items::{Gear, Item, Loose};
 use play::BLOCK_SPELL;
 pub use play::{Action, Cue, CueKind, Deed, Fighter, Hand, Notice, Pad, Play, Tether};
+pub use rules::{Event, Refusal};
 pub const DT: f32 = 1. / 60.;
 pub const DURATION: u32 = 210;
 pub(crate) const BEAM_WINDUP: u32 = 18;
@@ -245,7 +247,7 @@ pub enum Kind {
 use Kind::*;
 /// Rune power by stack: damage and healing, real hit size, and knockback.
 pub const MIGHT: [f32; 3] = [1., 1.6, 2.4];
-pub const SIZE: [f32; 3] = [1., 1.7, 2.5];
+pub const SIZE: [f32; 3] = [1., 1.35, 1.7];
 pub const FORCE: [f32; 3] = [1., 1.25, 1.5];
 pub const MAX_STACK: u8 = 3;
 /// Half the width of a Keeper, the reference for how far a wider ray reaches.
@@ -292,6 +294,14 @@ pub struct Effect {
     pub(crate) ward_normal: Option<Vec2>,
     pub(crate) born: u32,
     pub(crate) struck: Option<(usize, u32)>,
+    /// The shield has paid for this contact.
+    pub(crate) counted: bool,
+    /// 0 at full strength, 1 for the weaker part of a held area spell.
+    pub(crate) wane: f32,
+    /// Share of the push of a gathered wind.
+    pub(crate) thrust: f32,
+    /// Its caster held it past a tap.
+    pub(crate) held: bool,
 }
 impl Effect {
     fn new(kind: Kind, owner: usize, a: Vec2, b: Vec2, life: f32) -> Self {
@@ -320,6 +330,10 @@ impl Effect {
             ward_normal: None,
             born: 0,
             struck: None,
+            counted: false,
+            wane: 0.,
+            thrust: 1.,
+            held: false,
         }
     }
     fn stacked(mut self, stack: u8) -> Self {
@@ -327,13 +341,13 @@ impl Effect {
         self
     }
     pub fn might(self) -> f32 {
-        might(self.stack)
+        might(self.stack) * (1. - self.wane * (1. - rules::ECHO_MIGHT))
     }
     pub fn size(self) -> f32 {
-        size(self.stack)
+        size(self.stack) * (1. - self.wane * (1. - rules::ECHO_SIZE))
     }
     pub(crate) fn force(self) -> f32 {
-        rank(FORCE, self.stack)
+        rank(FORCE, self.stack) * self.thrust * (1. - self.wane * (1. - rules::ECHO_MIGHT))
     }
     pub fn progress(self) -> f32 {
         (self.age / self.life).clamp(0., 1.)
@@ -350,6 +364,21 @@ impl Effect {
         let eye = Vec2::from_angle(self.age * 5.4).rotate(self.b) * (0.32 * (1. - dist).max(0.));
         let radial = (delta - eye) / dist.max(0.42);
         (radial.perp() * 0.75 - radial * 0.64) * (1. - (dist / r).powi(3)) * fade
+    }
+    /// Hold a wall, dome or whirl for as long as its caster does.
+    /// `by` is what the caster sustains and for how many ticks.
+    fn sustain(&mut self, by: Option<(Spell, u32)>, spell: Spell) {
+        let end = self.life - rules::FADE;
+        if let Some((_, ticks)) = by.filter(|b| b.0 == spell) {
+            self.held |= ticks > rules::TAP_TICKS;
+            self.age = self.age.min(end - DT);
+            if spell == Vortex && self.age > 0.5 * end {
+                self.wane = (self.wane + 2. * DT).min(1.);
+            }
+        } else if self.held {
+            self.age = self.age.max(end);
+            self.held = false;
+        }
     }
     fn advance_front(&mut self) {
         if matches!(self.kind, Ray(Ice | Push | Link)) {
@@ -993,7 +1022,20 @@ impl Server {
                     .filter(|v| matches!(v.kind, Ray(Ice | Link))),
             );
         }
+        let sustained: Vec<_> = state.play.as_ref().map_or(vec![], |play| {
+            let fighters = play.fighters.iter().zip(pads.iter().flatten());
+            fighters
+                .map(|(f, pad)| {
+                    f.sustains()
+                        .filter(|s| pad.action == Some(Action::Cast(*s)))
+                        .map(|s| (s, f.gesture.age - f.gesture.due))
+                })
+                .collect()
+        });
         state.effects.retain_mut(|v| {
+            if let Ward(s @ (Wall | Dome)) | Wave(s @ Vortex) = v.kind {
+                v.sustain(sustained.get(v.owner).copied().flatten(), s);
+            }
             if matches!(v.kind, Ward(Shield)) {
                 let held = pads.as_ref().map_or_else(
                     || {
@@ -1171,6 +1213,10 @@ impl Server {
         self.state.record_lightning();
     }
     fn cast(&mut self, i: usize, c: Command, charge: f32, hand: usize, stack: u8) {
+        self.cast_part(i, c, charge, hand, stack, 0.);
+    }
+    /// `wane` is 1 for the weaker waves of a held area spell.
+    fn cast_part(&mut self, i: usize, c: Command, charge: f32, hand: usize, stack: u8, wane: f32) {
         let p = self.state.actors[i];
         let d = p.dir;
         let s = c.spell;
@@ -1272,6 +1318,7 @@ impl Server {
                     },
                 );
                 wave.stack = stack;
+                wave.wane = wane;
                 wave.born = self.state.tick;
                 fx.push(wave);
             }
@@ -1306,8 +1353,14 @@ impl Server {
                     .play
                     .as_ref()
                     .and_then(|play| play.fighters.get(i)?.tether);
+                let thrust = if playing && s == Push {
+                    rules::PUSH_TAP + (1. - rules::PUSH_TAP) * charge
+                } else {
+                    1.
+                };
                 let mut len = match s {
-                    Ice | Push => 8.85,
+                    Push => 8.85 * thrust,
+                    Ice => 8.85,
                     Beam => beam_distance(self.triggers[i].ticks),
                     _ => 12.,
                 };
@@ -1395,6 +1448,7 @@ impl Server {
                         },
                     );
                     ray.stack = stack;
+                    ray.thrust = thrust;
                     if target.is_none() && ward.is_none() {
                         ray.power = 0.8
                     }
@@ -1571,6 +1625,7 @@ impl Server {
                 true
             }
         });
+        let mut blows = vec![];
         for mut v in shots {
             let Shot(s) = v.kind else { continue };
             let mut step = match s {
@@ -1624,6 +1679,11 @@ impl Server {
             v.a += v.b * step;
             v.flight += step;
             if let Some((n, j, born)) = blocked {
+                blows.push(rules::Blow {
+                    owner: j,
+                    born,
+                    damage: s.blow(v.charge) * v.might(),
+                });
                 let mut contact = if s == Orb {
                     Effect::new(OrbWard, j, v.a, v.b, 0.35)
                 } else {
@@ -1706,6 +1766,9 @@ impl Server {
                 self.state.effects.push(v)
             }
         }
+        if let Some(play) = &mut self.state.play {
+            play.blows.extend(blows);
+        }
     }
     fn intercept_novas(&mut self) {
         let state = &mut self.state;
@@ -1773,6 +1836,17 @@ impl Server {
                 }) {
                     cut.far = far;
                 } else {
+                    let new = |c: &NovaCut| {
+                        c.matches(wave) && c.ward.born == ward.born && c.ward.owner == ward.owner
+                    };
+                    if let Some(play) = state.play.as_mut().filter(|_| !state.cover.iter().any(new))
+                    {
+                        play.blows.push(rules::Blow {
+                            owner: ward.owner,
+                            born: ward.born,
+                            damage: Nova.blow(0.) * wave.might(),
+                        });
+                    }
                     state.cover.push(NovaCut {
                         wave,
                         ward,
@@ -1833,7 +1907,9 @@ impl Server {
                 Wave(Nova) if v.age >= NOVA_TRAVEL + DT => continue,
                 Wave(Burst) if self.state.tick - v.born != BURST_TICKS => continue,
                 Wave(Revive)
-                    if self.state.play.is_some() && self.state.tick - v.born != REVIVE_TICKS =>
+                    if self.state.play.is_some()
+                        && v.wane == 0.
+                        && self.state.tick - v.born != REVIVE_TICKS =>
                 {
                     continue;
                 }
@@ -1920,7 +1996,7 @@ impl Server {
                         | Link
                         | Mend
                         | Revive
-                ) && self.state.effects.iter().any(|w| match w.kind {
+                ) && let Some(w) = self.state.effects.iter().find(|w| match w.kind {
                     Ward(Shield) if spell == Strike => w.owner == j,
                     Ward(Dome) if spell == Strike => p.at.distance(w.a) <= w.radius(),
                     Ward(_)
@@ -1928,11 +2004,22 @@ impl Server {
                             && dist > 0.0001
                             && w.owner != v.owner =>
                     {
-                        ward_hit(pos, (p.at - pos).normalize_or_zero(), *w)
+                        ward_hit(pos, (p.at - pos).normalize_or_zero(), **w)
                             .is_some_and(|(t, _)| t <= dist)
                     }
                     _ => false,
                 }) {
+                    // A burst has no contact of its own, so its shield is told here.
+                    if w.owner == j
+                        && matches!(spell, Burst | Gust)
+                        && let Some(play) = &mut self.state.play
+                    {
+                        play.blows.push(rules::Blow {
+                            owner: j,
+                            born: w.born,
+                            damage: spell.blow(0.) * v.might(),
+                        });
+                    }
                     continue;
                 }
                 if spell == Nova
@@ -1948,7 +2035,7 @@ impl Server {
                 }
                 if p.kind == Body::Person {
                     match spell {
-                        Revive if self.state.play.is_some() => {
+                        Revive if self.state.play.is_some() && v.wane == 0. => {
                             if p.hp <= 0. {
                                 result = "Revived";
                                 p.hp = (50. * v.might()).min(100.);
@@ -1964,14 +2051,19 @@ impl Server {
                         }
                         Mend | Revive | Link => {
                             if p.hp <= 0. {
-                                if spell != Revive || v.age < 0.78 {
+                                if spell != Revive || v.age < 0.78 || v.wane > 0. {
                                     continue;
                                 }
                                 result = "Revived";
                                 p.hp = (50. * v.might()).min(100.);
                             }
                             p.heal_glow(v.stack, self.state.tick);
-                            p.hp = (p.hp + DT * 45. * v.might()).min(100.);
+                            let part = if spell == Revive && v.wane > 0. {
+                                rules::REVIVE_ECHO
+                            } else {
+                                1.
+                            };
+                            p.hp = (p.hp + DT * 45. * v.might() * part).min(100.);
                             p.heat = 0.;
                             p.chill = 0.;
                             continue;
@@ -2015,17 +2107,9 @@ impl Server {
                         0.7 * (1. - (dist / r.max(0.001)).powi(2)).max(0.)
                     };
                     let damage = match spell {
-                        Beam => 22. * DT,
-                        Fire => 16. * DT * v.power * falloff,
-                        Orb => 9. * falloff,
-                        Inferno => (18. + 38. * v.charge) * falloff,
-                        Spark => 17. * falloff,
-                        Lance => 16.,
-                        Strike => 35. * falloff,
-                        Nova => 25.,
-                        Chain => 12. * DT,
-                        Burst => 22.,
-                        _ => 0.,
+                        Fire => spell.blow(0.) * v.power * falloff,
+                        Orb | Inferno | Spark | Strike => spell.blow(v.charge) * falloff,
+                        _ => spell.blow(0.),
                     } * v.might();
                     if damage > 0. && matches!(spell, Spark | Inferno | Orb | Strike) {
                         let push = match spell {
@@ -2052,8 +2136,10 @@ impl Server {
                     let mut damage = damage;
                     if let Some(play) = self.state.play.as_mut() {
                         if damage > 0. && play.fighters[j].guards(p, v.a) {
+                            play.parry(j, p, damage * BLOCK_SPELL);
                             damage *= 1. - BLOCK_SPELL;
                         }
+                        play.fighters[j].hurt |= damage > 0.;
                         play.contact(j, p, spell, v, damage);
                     }
                     p.hp = (p.hp - damage).max(if j == 0 && self.state.play.is_none() {
@@ -2094,7 +2180,11 @@ impl Server {
                             continue;
                         }
                         self.state.effects[idx].affected |= bit;
-                        p.chill = 1.8 * v.might();
+                        p.chill = if spell == Lance {
+                            rules::lance_chill(v.stack)
+                        } else {
+                            1.8 * v.might()
+                        };
                         p.heat = 0.;
                     }
                     _ => {}
@@ -2110,7 +2200,7 @@ impl Server {
 
 #[test]
 fn revive_reaches_its_boundary_but_no_farther() {
-    let mut server = Server::grounds(35);
+    let mut server = Server::sandbox(35);
     server.cast(0, Command::idle(Revive, Vec2::X), 0., 0, 1);
     for _ in 1..REVIVE_TICKS {
         server.play_step([Pad::default(); 2]);

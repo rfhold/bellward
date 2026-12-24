@@ -1,8 +1,8 @@
 use crate::{
     draw::*,
     sim::{
-        DT, Snapshot,
-        play::{Action, Cue, CueKind},
+        DT, Snapshot, Spell,
+        play::{Action, Cue, CueKind, Fighter},
     },
     spells::beam::{GOLD, PINK, smooth},
     spells::magic::FROST,
@@ -10,6 +10,16 @@ use crate::{
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
+/// One tone per element, in the order of `items::RUNES`.
+const TONES: [Vec3; 7] = [
+    vec3(1.3, 0.55, 1.35),
+    vec3(1.6, 0.62, 0.2),
+    vec3(0.65, 0.75, 1.6),
+    vec3(1.5, 1.05, 0.36),
+    vec3(0.5, 1.35, 0.5),
+    vec3(0.95, 1.15, 1.),
+    vec3(0.5, 1.05, 1.5),
+];
 const WATER: Vec3 = vec3(0.34, 0.84, 1.02);
 
 impl Frame {
@@ -17,6 +27,9 @@ impl Frame {
         let Some(play) = &state.play else { return };
         for (p, body) in state.actors.iter().zip(&play.fighters) {
             let foot = pos(p.at, 0.05);
+            if body.doll.is_none() && p.hp > 0. {
+                self.gathering(body, foot, state.tick);
+            }
             if body.roll > 0 {
                 let t = (body.roll as f32 / 25.).min(1.);
                 let d = pos(body.roll_dir, 0.);
@@ -66,6 +79,10 @@ impl Frame {
                 }
                 CueKind::Slash(tool) => self.swipe(cue, tool),
                 CueKind::Block if age < 14. => self.clang(cue, seed),
+                CueKind::Break if age < 30. => self.shatter(cue, seed),
+                CueKind::Own(element, level) if age < 34. => {
+                    self.own(cue, state, usize::from(element), level);
+                }
                 CueKind::Hit if cue.impact_age < 11 => self.strike_sparks(cue, seed),
                 CueKind::Rise(power) => self.heal_rise(cue, state, power),
                 CueKind::Drip => {
@@ -146,6 +163,81 @@ impl Frame {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Motes drawn in while a cast builds, and a slow ring under a held area spell.
+    fn gathering(&mut self, body: &Fighter, foot: Vec3, tick: u32) {
+        let Some(Action::Cast(spell)) = body.gesture.action else {
+            return;
+        };
+        let tint = TONES[spell.element()];
+        let time = tick as f32 * DT;
+        let level = f32::from(body.gesture.power.clamp(1, 3));
+        if let Some(q) = body.progress().filter(|_| spell != Spell::Inferno) {
+            let wind = spell.element() == 5;
+            let reach = if wind { 1.15 } else { 0.62 } * (0.8 + 0.2 * level);
+            let high = if wind { 0.55 } else { 1.12 };
+            for i in 0..if wind { 14 } else { 8 } {
+                let u = (time * (1.1 + 0.5 * q) + rand(i + 3)).fract();
+                let turn = rand(i) * TAU + time * 2.6 + u * 2.2;
+                let d = pos(circle(turn), 0.);
+                let r = reach * (1. - 0.82 * u);
+                let at = foot + d * r + UP * (high * (0.35 + rand(i + 9)) + 0.25 * u);
+                let a = (u * PI).sin() * (0.3 + 0.7 * q);
+                if wind {
+                    self.flare(at, d.cross(UP) * 0.3, 0.018 + 0.006 * level, tint.extend(a));
+                } else {
+                    self.mote(at, 0.014 + 0.006 * level, tint, 0.8 * a);
+                }
+            }
+            if wind {
+                self.fog(foot + UP * 0.3, 0.3 + 0.35 * q, tint * 0.8, 0.22 * q, 7);
+            }
+        }
+        if body.sustains().is_some() && spell.area() && spell != Spell::Vortex {
+            let r = 0.95 + 0.12 * level;
+            let beat = 0.5 + 0.2 * (time * 4.).sin();
+            for k in 0..2 {
+                let phase = time * 1.7 + k as f32 * PI;
+                self.strip(24, tint.extend(beat), 11., phase, |u| {
+                    let d = pos(circle(phase + u * 2.2), 0.);
+                    let lift = UP * (0.06 + 0.1 * u);
+                    (foot + d * r + lift, d * 0.07 * (u * PI).sin())
+                });
+            }
+        }
+    }
+    /// A guard bursts into shards.
+    fn shatter(&mut self, cue: Cue, seed: usize) {
+        let t = cue.age as f32 / 30.;
+        let a = 1. - smooth(t);
+        let out = pos((cue.end - cue.at).normalize_or_zero(), 0.);
+        let p = pos(cue.at, 1.) + out * 0.7;
+        let tint = TONES[3];
+        self.halo(p, 0.9 * (1. - t), tint.extend(0.8 * a));
+        for i in 0..26 {
+            let k = seed + i * 17;
+            let angle = rand(k) * TAU;
+            let side = self.cam.right * angle.cos() + self.cam.up * angle.sin();
+            let d = side * (0.4 + rand(k + 2)) + out * 0.7;
+            let q = p + side * 0.35 + d * (1.1 * smooth(t * 1.3)) - UP * (1.3 * t * t);
+            self.flare(q, d * 0.12, 0.05 * (0.5 + rand(k + 5)), tint.extend(a));
+        }
+    }
+    /// An element rises around its caster.
+    fn own(&mut self, cue: Cue, state: &Snapshot, element: usize, level: u8) {
+        let t = cue.age as f32 / 34.;
+        let a = (t * PI).sin();
+        let foot = pos(state.actors[cue.owner].at, 0.05);
+        let tint = TONES[element];
+        self.halo(foot + UP * 0.9, 0.8, tint.extend(0.3 * a));
+        for i in 0..8 + 6 * usize::from(level) {
+            let u = (t * 1.3 - 0.3 * rand(i)).clamp(0., 1.);
+            let d = pos(circle(rand(i + 4) * TAU + u * 3.6), 0.);
+            let at = foot + d * (0.55 - 0.15 * u) + UP * (1.9 * u);
+            let fade = (u * PI).sin();
+            self.flare(at, d.cross(UP) * 0.13 + UP * 0.1, 0.028, tint.extend(fade));
         }
     }
 

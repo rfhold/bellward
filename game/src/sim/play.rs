@@ -1,8 +1,9 @@
 use super::{
     arrow::{self, Arrow},
     doll::Doll,
-    items::{self, Gear, Loose, MAIN, OFF},
+    items::{self, Gear, Loose, MAIN, OFF, Thing},
     land::{Land, depth},
+    rules::{self, Blow, Event, Refusal},
     *,
 };
 use crate::{draw::pos, stance};
@@ -35,7 +36,7 @@ struct Melee {
 /// Share of a spell's damage that a raised shield stops from the front.
 pub const BLOCK_SPELL: f32 = 0.5;
 const BLOCK_ARC: f32 = 0.4;
-/// Health potion healing, and how long a Stamina potion doubles recovery.
+/// Health potion healing, and how long a Stamina potion doubles the return of stamina.
 pub const POTION_HEAL: f32 = 45.;
 pub const HASTE_TICKS: u32 = 900;
 pub const PICKUP_TICKS: u32 = 22;
@@ -80,8 +81,35 @@ pub struct Hand {
     pub power: u8,
     /// The bow let its arrow go, instead of being lowered.
     pub loosed: bool,
+    /// Age at which a cast takes effect. `GATHERING` while a Push is held.
+    pub due: u32,
+    /// How full a Push was when it was let go.
+    pub gather: f32,
+    /// Ticks until a held spell pays again.
+    pub bill: u32,
 }
+const GATHERING: u32 = u32::MAX;
 impl Hand {
+    /// The same hand with the age its pose has. A slow cast waits drawn back until just
+    /// before the shot, and a held area spell keeps its arms out.
+    pub(crate) fn posed(mut self) -> Self {
+        let Some(action @ Action::Cast(spell)) = self.action else {
+            return self;
+        };
+        if self.due == 0 || action.channel() {
+            return self;
+        }
+        let ready = action.delay();
+        if self.due != GATHERING && self.age + ready > self.due + 2 {
+            self.age = self.age + ready - self.due;
+            if spell.lasting() && self.age > ready + 3 {
+                self.age = ready + 3;
+            }
+        } else {
+            self.age = self.age.min(2);
+        }
+        self
+    }
     /// Arm that leads the action: 0 left, 1 right.
     pub fn lead(self) -> usize {
         match self.action {
@@ -140,9 +168,31 @@ pub struct Fighter {
     pub draw: f32,
     /// Counts up to `PICKUP_TICKS` while reaching for an item.
     pub reaching: u32,
-    /// Ticks left of doubled roll and blink recovery.
+    /// Ticks left of doubled stamina return.
     pub haste: u32,
     pub notice: Option<Notice>,
+    /// 0 to `rules::STAMINA`.
+    pub stamina: f32,
+    /// Seconds until stamina returns.
+    pub winded: f32,
+    /// Tick of a dash, 0 when none.
+    pub dash: u32,
+    /// The guard gave way and needs `rules::SECOND_WIND` first.
+    pub broken: bool,
+    /// Ticks left of the stagger after a broken guard.
+    pub stagger: u32,
+    /// Sprinted to zero. Needs `rules::SECOND_WIND` first.
+    pub tired: bool,
+    /// Never runs out of runes or pages.
+    pub endless: bool,
+    /// What happened in the last tick.
+    pub events: Vec<Event>,
+    /// A refused wish, until it is let go.
+    pub(crate) denied: Option<Action>,
+    pub(crate) toll: u32,
+    /// A spell hurt this body in this tick, even if healing hides it.
+    pub(crate) hurt: bool,
+    pub(crate) self_cd: u32,
 }
 /// The one Keeper a held Heal follows, and how long they have been out of reach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,6 +209,10 @@ pub enum CueKind {
     Hit,
     /// A raised shield stopped a hit: `at` is the contact, `end` its source.
     Block,
+    /// A guard gave way.
+    Break,
+    /// An element cast on oneself, with its level.
+    Own(u8, u8),
     Splash,
     Drip,
     Shock,
@@ -190,6 +244,16 @@ pub struct Play {
     /// Items lying on the ground.
     pub items: Vec<Loose>,
     pub arrows: Vec<Arrow>,
+    /// Hits that shields stopped in this tick.
+    pub(crate) blows: Vec<Blow>,
+}
+/// Something on the ground within reach.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Find {
+    /// In `Play::items`.
+    Item(usize),
+    /// A fallen log or a loose stone, by place in the list of the land.
+    Chunk(usize),
 }
 
 /// The closest loose item within reach.
@@ -201,6 +265,43 @@ pub fn nearest(items: &[Loose], at: Vec2) -> Option<usize> {
         .filter(|(_, d)| *d <= items::PICKUP_REACH)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
+}
+impl Play {
+    /// The closest thing that can be taken from here.
+    pub fn within_reach(&self, at: Vec2) -> Option<Find> {
+        let item = nearest(&self.items, at).map(|i| (Find::Item(i), self.items[i].at.distance(at)));
+        let chunk = self.land.nearest(at).map(|(i, d)| (Find::Chunk(i), d));
+        item.into_iter()
+            .chain(chunk)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(find, _)| find)
+    }
+    /// Catalog index and place of something within reach.
+    pub fn found(&self, find: Find) -> (u8, Vec2) {
+        match find {
+            Find::Item(i) => (self.items[i].item, self.items[i].at),
+            Find::Chunk(i) => self.land.chunk(i),
+        }
+    }
+    /// Where the logs and stones on the ground lie.
+    pub fn chunks(&self) -> impl Iterator<Item = Vec2> + '_ {
+        self.land.drops.iter().map(|d| vec2(d.at.x, d.at.z))
+    }
+    /// Lay something down. Logs and stones look as they did when they fell.
+    pub(crate) fn lay(&mut self, thing: Thing, at: Vec2, actors: &[Actor]) {
+        if let Some(wood) = land::chunk_kind(thing.item) {
+            self.land.lay(wood, at);
+        } else {
+            items::settle(&mut self.items, thing, at, actors);
+        }
+    }
+    /// A carried shield stopped this much damage.
+    pub(crate) fn parry(&mut self, id: usize, p: &Actor, damage: f32) {
+        if self.fighters[id].strain(damage) {
+            self.cues
+                .push(Cue::new(CueKind::Break, id, p.at, p.at + p.dir));
+        }
+    }
 }
 /// A weapon hit, reduced by armor.
 pub(super) fn wound(p: &mut Actor, f: &Fighter, damage: f32, push: Vec2) {
@@ -226,6 +327,8 @@ pub struct Pad {
     pub pickup: bool,
     pub drop: bool,
     pub quaff: bool,
+    /// Cast this element on yourself, at the level in `power`.
+    pub own: Option<usize>,
     /// An item chosen in the pack screen.
     pub pick: Option<items::Pick>,
 }
@@ -314,8 +417,7 @@ impl Fighter {
             p.heal_glow(1, tick);
         } else {
             self.haste = HASTE_TICKS;
-            self.roll_cd = 0;
-            self.blink_cd = 0;
+            self.stamina = rules::STAMINA;
         }
         self.tell(Deed::Drank, item);
     }
@@ -337,7 +439,7 @@ impl Fighter {
             None => live,
         }
     }
-    fn cancel(&mut self) {
+    pub(super) fn cancel(&mut self) {
         self.gesture.release = self.gesture.release.max(1);
     }
 }
@@ -412,13 +514,108 @@ impl Play {
         };
         let (force, lift) = (force * v.force(), lift * v.force());
         if f.doll.is_some()
-            || matches!(spell, Push | Gust)
+            || matches!(spell, Push | Gust) && v.wane == 0.
             || force > 390.
             || p.hp <= damage * v.might()
         {
             f.impulse += pos(dir * force, lift);
             p.velocity = Vec2::ZERO;
         }
+    }
+}
+
+/// A cast that takes effect in this tick.
+struct Order {
+    id: usize,
+    cmd: Command,
+    /// Fire gathered in an Inferno, or wind in a Push.
+    charge: f32,
+    hand: usize,
+    stack: u8,
+    /// A weaker wave of a held area spell.
+    echo: bool,
+}
+impl Order {
+    fn new(id: usize, cmd: Command, hand: usize, stack: u8) -> Self {
+        Self {
+            id,
+            cmd,
+            charge: 0.,
+            hand,
+            stack,
+            echo: false,
+        }
+    }
+}
+
+impl Play {
+    /// Take, drop, wear, sort and drink. True if the hands were busy with it.
+    fn handle(&mut self, id: usize, pad: &Pad, actors: &mut [Actor], tick: u32) -> bool {
+        let p = actors[id];
+        let ahead = p.at + (pad.aim - p.at).normalize_or(p.dir) * 0.8;
+        let mut busy = false;
+        if pad.pickup
+            && let Some(find) = self.within_reach(p.at)
+        {
+            let (item, at) = self.found(find);
+            let thing = match find {
+                Find::Item(i) => self.items[i].thing.clone(),
+                Find::Chunk(_) => Thing::new(item),
+            };
+            let f = &mut self.fighters[id];
+            if let Ok(old) = f.gear.take(thing) {
+                f.tell(Deed::Took, item);
+                f.reaching = 1;
+                busy = true;
+                match find {
+                    Find::Item(i) => drop(self.items.remove(i)),
+                    Find::Chunk(i) => self.land.pick(i),
+                }
+                for old in old {
+                    self.lay(old, at, actors);
+                }
+            } else {
+                f.events.push(Event::Refused(Refusal::PackFull));
+            }
+        } else if pad.drop
+            && let Some(old) = self.fighters[id].gear.drop_held()
+        {
+            self.fighters[id].tell(Deed::Dropped, old.item);
+            self.lay(old, ahead, actors);
+            busy = true;
+        }
+        let f = &mut self.fighters[id];
+        if let Some(pick) = pad.pick {
+            if let items::Pick::Drink(item) = pick {
+                f.drink(&mut actors[id], item, tick + 1);
+            } else if let Some(old) = f.gear.drop_pick(pick) {
+                f.tell(Deed::Dropped, old.item);
+                self.lay(old, ahead, actors);
+                busy = true;
+            } else if let Some(rest) = f.gear.arrange(pick) {
+                busy |= matches!(pick, items::Pick::Stow(_) | items::Pick::Wear(_));
+                for old in rest {
+                    self.fighters[id].tell(Deed::Dropped, old.item);
+                    self.lay(old, ahead, actors);
+                }
+            } else {
+                let why = if matches!(pick, items::Pick::Shelve { .. }) {
+                    Refusal::BookFull
+                } else {
+                    Refusal::PackFull
+                };
+                f.events.push(Event::Refused(why));
+            }
+        }
+        let f = &mut self.fighters[id];
+        if pad.quaff {
+            // The step below advances the clock before anyone sees this.
+            f.quaff(&mut actors[id], tick + 1);
+        }
+        if busy {
+            f.cancel();
+        }
+        busy
     }
 }
 
@@ -468,7 +665,8 @@ impl Server {
     pub fn cancel_drill(&mut self) {
         self.state.play.as_mut().unwrap().fighters[1].cancel();
     }
-    pub fn grounds(seed: u32) -> Self {
+    /// The training grounds without costs: nobody runs out of runes or pages.
+    pub fn sandbox(seed: u32) -> Self {
         let mut server = Self::new(LIVE);
         let s = &mut server.state;
         s.effects.clear();
@@ -494,6 +692,8 @@ impl Server {
                 previous_at: at,
                 keeper: i,
                 depth: depth(at),
+                stamina: rules::STAMINA,
+                endless: true,
                 ..Default::default()
             });
             if let Some(outfit) = i.checked_sub(1).map(|i| items::OUTFITS[i]) {
@@ -511,7 +711,16 @@ impl Server {
 
     pub fn play_step(&mut self, mut pads: [Pad; 2]) {
         let s = &mut self.state;
-        let play = s.play.as_mut().expect("play_step needs Server::grounds");
+        let play = s
+            .play
+            .as_mut()
+            .expect("play_step needs the training grounds");
+        play.blows.clear();
+        for f in &mut play.fighters {
+            f.events.clear();
+            f.hurt = false;
+            f.breathe();
+        }
         play.cues.retain_mut(|c| {
             c.age += 1;
             c.elapsed = c.elapsed.saturating_add(1);
@@ -539,9 +748,8 @@ impl Server {
             let f = &mut play.fighters[id];
             f.tether = tether;
             f.haste = f.haste.saturating_sub(1);
-            let rate = if f.haste > 0 { 2 } else { 1 };
-            f.blink_cd = f.blink_cd.saturating_sub(rate);
-            f.roll_cd = f.roll_cd.saturating_sub(rate);
+            f.blink_cd = f.blink_cd.saturating_sub(1);
+            f.roll_cd = f.roll_cd.saturating_sub(1);
             if let Some(n) = &mut f.notice {
                 n.age += 1;
             }
@@ -556,7 +764,36 @@ impl Server {
             if f.roll != 0 {
                 f.roll = (f.roll + 1) % 26;
             }
-            let enabled = p.hp > 0. && f.doll.is_none() && f.frozen == 0.;
+            if f.denied != pad.action {
+                f.denied = None;
+            }
+            let guard = matches!(pad.action, Some(Action::Block | Action::Cast(Shield)));
+            if guard && f.broken && f.denied.is_none() {
+                // Holding on through the break is not a new wish.
+                if f.stagger == 0 && f.gesture.action != pad.action {
+                    f.refuse(pad.action, Refusal::Guard);
+                } else {
+                    f.denied = pad.action;
+                }
+            }
+            if f.denied.is_some() || f.stagger > 0 {
+                pad.action = None;
+            }
+            if let Some(element) = pad.own
+                && p.hp > 0.
+                && f.doll.is_none()
+                && f.self_cd == 0
+            {
+                let level = pad.power.clamp(1, MAX_STACK);
+                match f.self_cast(&mut s.actors[id], element, level, s.tick + 1) {
+                    Ok(()) => {
+                        play.cues
+                            .push(Cue::new(CueKind::Own(element as u8, level), id, p.at, p.at))
+                    }
+                    Err(why) => f.events.push(Event::Refused(why)),
+                }
+            }
+            let enabled = p.hp > 0. && f.doll.is_none() && f.frozen == 0. && f.stagger == 0;
             let aim = (pad.aim - p.at).normalize_or(p.dir);
             if enabled && pad.ring.is_some_and(|n| f.gear.blinks(n)) && f.blink_cd == 0 {
                 let dist = p.at.distance(pad.ground).clamp(0.7, 5.2);
@@ -574,7 +811,7 @@ impl Server {
                         s.actors[id].at = to;
                         f.previous_at = to;
                         play.cues.push(Cue::new(CueKind::Blink, id, p.at, to));
-                        f.blink_cd = 78;
+                        f.blink_cd = rules::BLINK_TICKS;
                         f.roll = 0;
                         f.start_pose = None;
                         f.recovery = 0;
@@ -583,52 +820,30 @@ impl Server {
                     }
                 }
             } else if enabled && pad.roll && f.roll_cd == 0 && f.depth < 1.1 {
-                f.roll = 1;
-                f.roll_cd = 42;
-                f.roll_dir = pad.movement.normalize_or(aim);
-                f.cancel();
-            }
-            if enabled && f.roll == 0 && f.depth < 1.1 {
-                let at = s.actors[id].at;
-                if pad.pickup
-                    && let Some(i) = nearest(&play.items, at)
-                {
-                    let found = play.items.remove(i);
-                    for old in f.gear.equip(found.item) {
-                        items::settle(&mut play.items, old, found.at, &s.actors);
-                    }
-                    f.tell(Deed::Took, found.item);
-                    f.reaching = 1;
+                if !f.exert(rules::ROLL_COST) {
+                    f.events.push(Event::Refused(Refusal::Tired));
+                } else {
+                    f.roll = 1;
+                    f.roll_cd = rules::ROLL_GAP;
+                    f.roll_dir = pad.movement.normalize_or(aim);
                     f.cancel();
-                    pad.action = None;
-                } else if pad.drop
-                    && let Some(old) = f.gear.drop_held()
-                {
-                    items::settle(&mut play.items, old, at + aim * 0.8, &s.actors);
-                    f.tell(Deed::Dropped, old);
-                    f.cancel();
-                    pad.action = None;
-                }
-                if let Some(old) = pad.pick.and_then(|pick| f.gear.drop_pick(pick)) {
-                    items::settle(&mut play.items, old, at + aim * 0.8, &s.actors);
-                    f.tell(Deed::Dropped, old);
-                    f.cancel();
-                    pad.action = None;
-                }
-                // The step below advances the clock before anyone sees this.
-                if pad.quaff {
-                    f.quaff(&mut s.actors[id], s.tick + 1);
-                } else if let Some(items::Pick::Drink(item)) = pad.pick {
-                    f.drink(&mut s.actors[id], item, s.tick + 1);
                 }
             }
-            if !enabled || f.roll != 0 || f.blink_cd == 78 {
+            if enabled
+                && f.roll == 0
+                && f.depth < 1.1
+                && play.handle(id, &pad, &mut s.actors, s.tick)
+            {
+                pad.action = None;
+            }
+            let f = &mut play.fighters[id];
+            if !enabled || f.roll != 0 || f.blink_cd == rules::BLINK_TICKS {
                 f.reaching = 0;
                 pad.action = None;
                 pad.movement = Vec2::ZERO;
                 f.cancel();
                 s.actors[id].locomotion = Vec2::ZERO;
-                if f.doll.is_some() || f.blink_cd == 78 {
+                if f.doll.is_some() || f.blink_cd == rules::BLINK_TICKS {
                     s.actors[id].velocity = Vec2::ZERO;
                 }
             }
@@ -692,21 +907,37 @@ impl Server {
                 _ => None,
             };
             let steady = pad.action.is_some_and(Action::held);
+            let laden = f.laden();
             let moving = pad.movement.clamp_length_max(1.)
                 * (1. - 0.54 * f.depth.min(1.))
-                * if steady { 0.55 } else { 1. };
+                * if steady { 0.55 } else { 1. }
+                * if laden { rules::HOLD_PACE } else { 1. }
+                * if f.stagger > 0 {
+                    rules::STAGGER_PACE
+                } else {
+                    1.
+                };
+            let wish = pad.sprint
+                && f.depth < 0.6
+                && !steady
+                && !laden
+                && enabled
+                && f.roll == 0
+                && moving != Vec2::ZERO;
+            let sprint = wish && f.run();
             let spell = stance.unwrap_or(Beam);
             commands[id] = Command {
                 movement: moving,
                 aim: pad.aim,
                 spell,
                 pressed: stance.is_some(),
-                sprint: pad.sprint && f.depth < 0.6 && !steady,
+                sprint,
             };
         }
         self.tick_range(commands[0], Some(commands[1]), Some(pads));
         self.fly();
         self.aftermath(&before);
+        self.settle_blows(&before);
         let s = &mut self.state;
         let fighters = &mut s.play.as_mut().unwrap().fighters;
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
@@ -733,6 +964,7 @@ impl Server {
             f.draw = 0.;
             f.aim = (pad.aim - p.at).normalize_or(p.dir);
             let request = pad.action;
+            let free = f.endless;
             let tr = &mut self.triggers[i];
             let hand = &mut f.gesture;
             let cd = &mut f.cooldown;
@@ -741,15 +973,23 @@ impl Server {
             cmd.pressed = true;
             let mut start = request != hand.action || !live || pad.off != hand.off;
             if live && start && hand.action == Some(Action::Cast(Inferno)) {
-                cmd.spell = Inferno;
-                casts.push((
-                    i,
-                    cmd,
-                    (hand.age as f32 / CHARGE_TICKS as f32).min(1.),
-                    0,
-                    hand.power,
-                ));
-                *cd = 11;
+                match f.gear.settle(Inferno, hand.power, free, &mut f.events) {
+                    Ok(()) => {
+                        cmd.spell = Inferno;
+                        casts.push(Order {
+                            charge: (hand.age as f32 / CHARGE_TICKS as f32).min(1.),
+                            ..Order::new(i, cmd, 0, hand.power)
+                        });
+                        *cd = 11;
+                    }
+                    Err(why) => f.events.push(Event::Refused(why)),
+                }
+            }
+            if live && start && hand.due == GATHERING {
+                // Two more ticks for the arms to come forward.
+                hand.gather = (hand.age as f32 / rules::PUSH_TICKS as f32).min(1.);
+                hand.due = hand.age.max(2) + 2;
+                *cd = hand.due - hand.age + 13;
             }
             if live
                 && request.is_none()
@@ -763,7 +1003,7 @@ impl Server {
             let pending = live
                 && hand
                     .action
-                    .is_some_and(|a| hand.age < a.delay() && !a.channel());
+                    .is_some_and(|a| hand.age < hand.due.max(a.delay()) && !a.channel());
             if request.is_none() && !pending || start && *cd > 0 && !pending {
                 hand.release = hand.release.saturating_add(1);
                 if hand.release > 16 {
@@ -794,6 +1034,18 @@ impl Server {
             {
                 start = true
             }
+            if start && let Action::Cast(spell) = action {
+                let level = pad.power.clamp(1, MAX_STACK);
+                if !free && let Err(why) = f.gear.affords(spell, level) {
+                    f.events.push(Event::Refused(why));
+                    f.denied = Some(action);
+                    if live {
+                        hand.release = 1;
+                    }
+                    *tr = Trigger::default();
+                    continue;
+                }
+            }
             if start {
                 let repeat = hand.action == request && hand.off == pad.off;
                 *hand = Hand {
@@ -801,10 +1053,20 @@ impl Server {
                     off: pad.off,
                     step: if repeat { hand.step ^ 1 } else { 0 },
                     power: pad.power.clamp(1, MAX_STACK),
+                    due: match action {
+                        Action::Cast(Push) => GATHERING,
+                        Action::Cast(spell) => rules::cast_ticks(spell, pad.power),
+                        _ => 0,
+                    },
                     ..Default::default()
                 };
                 *tr = Trigger::default();
-                *cd = action.interval();
+                *cd = match action {
+                    Action::Cast(Push) => 0,
+                    Action::Cast(Orb | Spark | Lance) => hand.due + rules::CAST_REST,
+                    Action::Cast(Gust) => hand.due + 13,
+                    _ => action.interval(),
+                };
             }
             hand.age += 1;
             let age = hand.age;
@@ -815,16 +1077,59 @@ impl Server {
                     p.charge = (age as f32 / CHARGE_TICKS as f32).min(1.);
                     continue;
                 }
-                if age == action.delay()
-                    || age > action.delay() && action.channel() && spell != Shield
-                {
+                let due = hand.due;
+                if age < due {
+                    continue;
+                }
+                let held = request == Some(action);
+                if age > due && !held {
+                    continue;
+                }
+                let period = if spell.stream() {
+                    rules::STREAM_TICKS
+                } else {
+                    rules::UPKEEP_TICKS
+                };
+                hand.bill = hand.bill.saturating_sub(1);
+                if age == due || hand.bill == 0 && (spell.stream() || spell.lasting()) {
+                    hand.bill = period;
+                    let paid = if age == due {
+                        f.gear.settle(spell, hand.power, free, &mut f.events)
+                    } else if free
+                        || f.gear
+                            .spend_runes(spell.element(), rules::rune_cost(hand.power))
+                    {
+                        Ok(())
+                    } else {
+                        Err(Refusal::Runes(spell.element()))
+                    };
+                    if let Err(why) = paid {
+                        f.events.push(match why {
+                            Refusal::Runes(e) if age > due => Event::RanOut(e),
+                            _ => Event::Refused(why),
+                        });
+                        f.denied = Some(action);
+                        hand.release = 1;
+                        *tr = Trigger::default();
+                        continue;
+                    }
+                }
+                let echo = spell.area()
+                    && spell != Vortex
+                    && age > due
+                    && (age - due).is_multiple_of(rules::ECHO_TICKS);
+                if age == due || spell.stream() || echo {
                     cmd.spell = spell;
                     if matches!(spell, Wall | Strike | Vortex) {
                         cmd.aim = pad.ground
                     }
                     tr.ticks += 1;
                     tr.active = Some(spell);
-                    casts.push((i, cmd, 0., action.lead(), hand.power));
+                    casts.push(Order {
+                        charge: hand.gather,
+                        echo,
+                        ..Order::new(i, cmd, action.lead(), hand.power)
+                    });
                 }
             } else if action == Action::Bow {
                 f.draw = arrow::draw(age);
@@ -832,14 +1137,15 @@ impl Server {
                 swings.push((i, *hand))
             }
         }
-        casts.sort_by_key(|(_, c, ..)| !matches!(c.spell, Shield | Wall | Dome));
-        for (i, c, charge, hand, stack) in casts {
-            let p = self.state.actors[i];
-            if c.spell != Shield {
-                self.state.actors[i].dir = (c.aim - p.at).normalize_or(p.dir);
+        casts.sort_by_key(|o| !o.cmd.spell.shield());
+        for o in casts {
+            let p = self.state.actors[o.id];
+            if o.cmd.spell != Shield {
+                self.state.actors[o.id].dir = (o.cmd.aim - p.at).normalize_or(p.dir);
             }
-            self.cast(i, c, charge, hand, stack);
-            self.state.actors[i].dir = p.dir;
+            let wane = f32::from(u8::from(o.echo));
+            self.cast_part(o.id, o.cmd, o.charge, o.hand, o.stack, wane);
+            self.state.actors[o.id].dir = p.dir;
         }
         for (id, hand) in swings {
             self.swing(id, hand)
@@ -892,16 +1198,22 @@ impl Server {
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
         for (j, dist) in targets {
             let d = (s.actors[j].at - p.at).normalize_or(p.dir);
-            if s.effects.iter().any(|w| {
+            if let Some(w) = s.effects.iter().find(|w| {
                 matches!(w.kind, Ward(_))
                     && w.owner != id
-                    && ward_hit(p.at, d, *w).is_some_and(|(t, _)| t < dist)
+                    && ward_hit(p.at, d, **w).is_some_and(|(t, _)| t < dist)
             }) {
+                play.blows.push(Blow {
+                    owner: w.owner,
+                    born: w.born,
+                    damage: hit.damage * scale,
+                });
                 continue;
             }
             if s.actors[j].kind != Body::Person {
                 let hp = s.actors[j].hp;
-                play.land.hit(&mut s.actors, j, a, d, 36. * scale);
+                play.land
+                    .hit(&mut s.actors, j, a, d, land::TOOL_WEAR * scale);
                 if s.actors[j].hp < hp {
                     cue.end = s.actors[j].at - d * s.actors[j].radius() * 0.81;
                     play.cues.push(cue);
@@ -916,6 +1228,7 @@ impl Server {
                 let contact = q.at - d * 0.45;
                 q.velocity += d * hit.push * 0.4;
                 play.cues.push(Cue::new(CueKind::Block, j, contact, p.at));
+                play.parry(j, &s.actors[j], hit.damage * scale);
                 break;
             }
             wound(
@@ -1193,824 +1506,4 @@ impl Action {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn heal(aim: Vec2) -> Pad {
-        Pad {
-            aim,
-            ground: aim,
-            action: Some(Action::Cast(Link)),
-            ..Default::default()
-        }
-    }
-    fn run(s: &mut Server, pad: Pad, n: usize) {
-        for _ in 0..n {
-            s.play_step([pad, Pad::default()]);
-        }
-    }
-    fn tether(s: &Server) -> Option<Tether> {
-        s.state.play.as_ref().unwrap().fighters[0].tether
-    }
-    fn heal_ray(s: &Server) -> Option<Effect> {
-        let fx = &s.state.effects;
-        fx.iter().copied().find(|v| v.kind == Ray(Link))
-    }
-
-    #[test]
-    fn held_heal_passes_other_keepers_but_not_solid_things() {
-        let mut s = Server::grounds(35);
-        let aim = s.state.actors[2].at;
-        run(&mut s, heal(aim), 24);
-        let state = &mut s.state;
-        let between = state.actors[0].at.lerp(aim, 0.5);
-        state.actors[1].at = between;
-        run(&mut s, heal(aim), 4);
-        assert_eq!(heal_ray(&s).unwrap().direct, Some(2));
-        // The same obstruction as a post stops the healing, then the lock.
-        s.state.actors[1].kind = Body::Post;
-        run(&mut s, heal(aim), 10);
-        assert_ne!(heal_ray(&s).unwrap().direct, Some(2));
-        assert!(tether(&s).is_some());
-        run(&mut s, heal(aim), 16);
-        assert!(tether(&s).is_none());
-    }
-    #[test]
-    fn held_heal_lets_go_when_interrupted_or_the_target_falls_or_leaves() {
-        for case in 0..3 {
-            let mut s = Server::grounds(35);
-            let aim = s.state.actors[2].at;
-            let held = heal(aim);
-            run(&mut s, held, 24);
-            let away = heal(-aim);
-            match case {
-                0 => run(&mut s, Pad { roll: true, ..away }, 2),
-                1 => {
-                    s.state.actors[2].hp = 0.;
-                    run(&mut s, away, 1)
-                }
-                _ => {
-                    s.state.actors[2].at = aim.normalize() * 20.;
-                    run(&mut s, away, 22)
-                }
-            }
-            assert_ne!(tether(&s).map(|t| t.target), Some(2), "case {case}");
-        }
-    }
-
-    const FORMS: [Spell; 21] = [
-        Beam, Orb, Nova, Fire, Spark, Inferno, Chain, Strike, Burst, Shield, Wall, Dome, Link,
-        Revive, Mend, Push, Vortex, Gust, Ice, Lance, Flash,
-    ];
-    /// Cast at Keeper 1, standing at `at`, with everyone and everything else far away.
-    /// Returns the change in health and the top speed or chill it causes.
-    fn trial(spell: Spell, power: u8, at: Vec2, down: bool) -> [f32; 2] {
-        let mut s = Server::grounds(35);
-        for (i, a) in s.state.actors.iter_mut().enumerate().skip(1) {
-            a.at = vec2(-20., 20.) - vec2(0., i as f32 * 0.6);
-            if a.kind != Body::Person {
-                a.hp = 0.;
-            }
-        }
-        let heals = matches!(spell, Link | Mend);
-        let target = &mut s.state.actors[1];
-        target.at = at;
-        target.hp = if down {
-            0.
-        } else if heals {
-            1.
-        } else {
-            1000.
-        };
-        let start = target.hp;
-        let aim = if matches!(spell, Strike | Vortex | Inferno) {
-            vec2(4., 0.)
-        } else {
-            vec2(10., 0.)
-        };
-        let held = Action::Cast(spell).channel();
-        let mut strongest = 0_f32;
-        let mut last = at;
-        for t in 0..75 {
-            let on = if held { t < 60 } else { t == 0 };
-            let pad = Pad {
-                aim,
-                ground: aim,
-                power,
-                action: on.then_some(Action::Cast(spell)),
-                ..Default::default()
-            };
-            s.play_step([pad, Pad::default()]);
-            let a = &s.state.actors[1];
-            let doll = s.state.play.as_ref().unwrap().fighters[1].doll.is_some();
-            strongest = strongest.max(match spell {
-                Ice | Flash => a.chill,
-                // Launch speed: how far a ragdoll then tumbles is not repeatable enough.
-                _ => a.at.distance(last) / DT + if doll { 0.01 } else { 0. },
-            });
-            last = a.at;
-        }
-        [(s.state.actors[1].hp - start).abs(), strongest]
-    }
-    /// How far from the line, centre or caster the form still takes effect.
-    fn reach(spell: Spell, power: u8) -> f32 {
-        let radial = matches!(spell, Nova | Burst | Mend | Revive | Gust | Flash);
-        // Casts leave from one hand, so a line needs both sides measured.
-        let side = |sign: f32| {
-            let mut best = 0.;
-            let wide = radial || matches!(spell, Strike | Vortex | Inferno);
-            let step = if wide { 0.05 } else { 0.02 };
-            // Far enough to see the edge of a Nova with three runes.
-            for i in 1..if radial { 240 } else { 150 } {
-                let d = i as f32 * step;
-                let at = if radial {
-                    vec2(0.7 + d, 0.)
-                } else if matches!(spell, Strike | Vortex | Inferno) {
-                    vec2(4., d * sign)
-                } else {
-                    vec2(3., d * sign)
-                };
-                let [health, push] = trial(spell, power, at, spell == Revive);
-                // A fallen Keeper always moves, so only its health counts.
-                if health > 0.0001 || spell != Revive && push > 0.0001 {
-                    best = if radial { 0.7 + d } else { d };
-                }
-            }
-            best
-        };
-        if radial {
-            side(1.)
-        } else {
-            side(1.) + side(-1.)
-        }
-    }
-    #[test]
-    fn strong_shots_leave_the_hand_past_bodies_beside_the_caster() {
-        for spell in [Spark, Inferno, Orb, Lance] {
-            for power in 1..=3 {
-                for beside in [vec2(0., 1.35), vec2(-1., 0.9), vec2(0.4, -1.4)] {
-                    let mut s = Server::grounds(35);
-                    for (i, a) in s.state.actors.iter_mut().enumerate().skip(1) {
-                        a.at = vec2(-20., 20.) - vec2(0., i as f32 * 0.6);
-                    }
-                    s.state.actors[1].at = beside;
-                    let mut far = 0_f32;
-                    for t in 0..60 {
-                        let pad = Pad {
-                            aim: vec2(10., 0.),
-                            ground: vec2(10., 0.),
-                            power,
-                            action: (t == 0).then_some(Action::Cast(spell)),
-                            ..Default::default()
-                        };
-                        s.play_step([pad, Pad::default()]);
-                        for v in s.state.effects.iter().filter(|v| v.kind == Shot(spell)) {
-                            far = far.max(v.flight);
-                        }
-                    }
-                    assert!(far > 5., "{spell:?} {power} {beside}: {far}");
-                }
-            }
-        }
-    }
-    #[test]
-    fn strong_rays_open_up_past_bodies_beside_the_caster() {
-        for spell in [Beam, Ice, Push] {
-            for power in 1..=3 {
-                for beside in [vec2(0., 1.35), vec2(-1., 0.9), vec2(0.2, -1.4)] {
-                    let mut s = Server::grounds(35);
-                    for (i, a) in s.state.actors.iter_mut().enumerate().skip(1) {
-                        a.at = vec2(-20., 20.) - vec2(0., i as f32 * 0.6);
-                    }
-                    s.state.actors[1].at = beside;
-                    let pad = Pad {
-                        aim: vec2(10., 0.),
-                        ground: vec2(10., 0.),
-                        power,
-                        action: Some(Action::Cast(spell)),
-                        ..Default::default()
-                    };
-                    run(&mut s, pad, 30);
-                    let a = s.state.actors[1];
-                    let moved = a.at.distance(beside);
-                    assert!(
-                        a.hp == 100. && a.chill == 0. && moved < 0.01,
-                        "{spell:?} {power} {beside}: {a:?}"
-                    );
-                }
-            }
-        }
-    }
-    #[test]
-    fn raising_a_ward_leaves_trees_standing() {
-        for spell in [Shield, Wall, Dome] {
-            for power in 1..=3 {
-                let mut s = Server::grounds(35);
-                let tree = s
-                    .state
-                    .actors
-                    .iter()
-                    .position(|a| a.kind == Body::Post)
-                    .unwrap();
-                // Put the ward's edge through the trunk.
-                let edge = match spell {
-                    Shield => GUARD_REACH * size(power),
-                    Dome => 2.55 * size(power),
-                    _ => 4.,
-                };
-                s.state.actors[tree].at = s.state.actors[0].at + Vec2::X * edge;
-                let ground = s.state.actors[tree].at;
-                let pad = Pad {
-                    aim: ground,
-                    ground,
-                    power,
-                    action: Some(Action::Cast(spell)),
-                    ..Default::default()
-                };
-                let mut raised = false;
-                for _ in 0..90 {
-                    s.play_step([pad, Pad::default()]);
-                    raised |= s.state.effects.iter().any(|v| v.kind == Ward(spell));
-                }
-                assert!(raised);
-                assert_eq!(s.state.actors[tree].hp, 100., "{spell:?} {power}");
-            }
-        }
-    }
-    #[test]
-    fn a_burning_body_remembers_the_power_of_its_fire() {
-        for spell in [Fire, Spark, Inferno] {
-            for power in 1..=3 {
-                let mut s = Server::grounds(35);
-                let aim = s.state.actors[1].at;
-                let mut seen = false;
-                for t in 0..140 {
-                    let pad = Pad {
-                        aim,
-                        ground: aim,
-                        power,
-                        action: (t < 20).then_some(Action::Cast(spell)),
-                        ..Default::default()
-                    };
-                    s.play_step([pad, Pad::default()]);
-                    let a = &s.state.actors[1];
-                    seen |= a.heat > 0.;
-                    assert_eq!(a.heat_power, if a.heat > 0. { power } else { 0 });
-                }
-                assert!(seen && s.state.actors[1].heat == 0., "{spell:?} {power}");
-            }
-        }
-    }
-    #[test]
-    fn stacked_runes_strengthen_and_widen_every_form() {
-        for spell in FORMS {
-            if matches!(spell, Shield | Wall | Dome) {
-                let ward = [1, 2, 3].map(|power| {
-                    let mut s = Server::grounds(35);
-                    let pad = Pad {
-                        aim: vec2(3., 0.),
-                        ground: vec2(3., 0.),
-                        power,
-                        action: Some(Action::Cast(spell)),
-                        ..Default::default()
-                    };
-                    run(&mut s, pad, 6);
-                    let mut fx = s.state.effects.iter();
-                    *fx.find(|v| v.kind == Ward(spell)).unwrap()
-                });
-                for i in 0..3 {
-                    assert!((ward[i].radius() / ward[0].radius() - SIZE[i]).abs() < 0.001);
-                    if spell != Shield {
-                        assert!((ward[i].life / ward[0].life - MIGHT[i]).abs() < 0.001);
-                    }
-                }
-                continue;
-            }
-            let near = if spell == Strike {
-                vec2(4., 0.)
-            } else if matches!(spell, Vortex | Inferno) {
-                vec2(4., 0.6)
-            } else {
-                vec2(3., 0.)
-            };
-            let effect = [1, 2, 3].map(|p| trial(spell, p, near, spell == Revive));
-            let reach = [1, 2, 3].map(|p| reach(spell, p));
-            println!("{spell:?} {effect:?} {reach:?}");
-            let value = |i: usize| match spell {
-                Push | Vortex | Gust | Ice | Flash => effect[i][1],
-                _ => effect[i][0],
-            };
-            assert!(value(1) > value(0) * 1.1, "{spell:?} {effect:?}");
-            assert!(value(2) > value(1) * 1.05, "{spell:?} {effect:?}");
-            for i in 1..3 {
-                let ratio = reach[i] / reach[0];
-                assert!((ratio / SIZE[i] - 1.).abs() < 0.13, "{spell:?} {reach:?}");
-            }
-        }
-    }
-    #[test]
-    fn a_strong_guard_returns_shots_with_its_own_power() {
-        let mut s = Server::grounds(35);
-        let aim = s.state.actors[1].at;
-        for t in 0..16 {
-            let shot = Pad {
-                aim,
-                action: (t == 2).then_some(Action::Cast(Orb)),
-                ..Default::default()
-            };
-            let guard = Pad {
-                action: Some(Action::Cast(Shield)),
-                power: 3,
-                ..Default::default()
-            };
-            s.play_step([shot, guard]);
-        }
-        let hp = s.state.actors[0].hp;
-        assert!((hp - (100. - 9. * MIGHT[2])).abs() < 0.01, "{hp}");
-    }
-    /// Player at the origin facing Keeper 1, `gap` away, with nothing else near.
-    fn duel(gap: f32, gear: &[&str]) -> Server {
-        let mut s = Server::grounds(35);
-        for (i, a) in s.state.actors.iter_mut().enumerate().skip(1) {
-            a.at = vec2(-20., 20.) - vec2(0., i as f32 * 0.6);
-        }
-        s.state.actors[1].at = Vec2::X * gap;
-        s.state.play.as_mut().unwrap().fighters[1].gear = Gear::default();
-        for id in gear {
-            s.equip(0, id);
-        }
-        s
-    }
-    fn act(action: Action) -> Pad {
-        Pad {
-            aim: Vec2::X * 5.,
-            ground: Vec2::X * 5.,
-            action: Some(action),
-            ..Default::default()
-        }
-    }
-    fn hurt(s: &Server) -> f32 {
-        100. - s.state.actors[1].hp
-    }
-    fn fighter(s: &Server) -> &Fighter {
-        &s.state.play.as_ref().unwrap().fighters[0]
-    }
-
-    #[test]
-    fn bow_draw_sets_speed_and_damage_and_arrows_hit_keepers() {
-        let mut last = (0., 0.);
-        for hold in [14, 24, 60] {
-            let mut s = duel(5., &["C01", "D01"]);
-            run(&mut s, act(Action::Bow), hold);
-            assert!(s.state.play.as_ref().unwrap().arrows.is_empty());
-            let draw = fighter(&s).draw;
-            run(
-                &mut s,
-                Pad {
-                    action: None,
-                    ..act(Action::Bow)
-                },
-                1,
-            );
-            let speed = s.state.play.as_ref().unwrap().arrows[0].velocity.length();
-            assert_eq!(fighter(&s).draw, 0.);
-            run(&mut s, Pad::default(), 60);
-            assert!(speed > last.0 && hurt(&s) > last.1, "{hold} {draw} {speed}");
-            last = (speed, hurt(&s));
-        }
-        assert!((last.1 - 28.).abs() < 0.01);
-        // Better bows and heads hit harder; armor softens it a little.
-        let shot = |gear: &[&str], armor: &[&str]| {
-            let mut s = duel(5., gear);
-            for id in armor {
-                s.equip(1, id);
-            }
-            run(&mut s, act(Action::Bow), 60);
-            run(
-                &mut s,
-                Pad {
-                    action: None,
-                    ..act(Action::Bow)
-                },
-                60,
-            );
-            hurt(&s)
-        };
-        assert!(shot(&["C03", "D05"], &[]) > last.1 * 1.5);
-        let armored = shot(&["C01", "D01"], &["J05", "K05", "L05"]);
-        assert!(armored < last.1 && armored > last.1 * 0.66);
-    }
-    #[test]
-    fn arrows_fall_and_stick_in_ground_trees_and_rocks() {
-        for (kind, x) in [(None, 0.), (Some(Body::Post), 5.), (Some(Body::Rock), 5.)] {
-            let mut s = duel(-9., &["C01", "D02"]);
-            let id = 6;
-            if let Some(kind) = kind {
-                s.state.actors[id].kind = kind;
-                s.state.actors[id].at = Vec2::X * x;
-            }
-            run(&mut s, act(Action::Bow), 60);
-            run(
-                &mut s,
-                Pad {
-                    action: None,
-                    ..act(Action::Bow)
-                },
-                1,
-            );
-            let rise = |s: &Server| s.state.play.as_ref().unwrap().arrows[0].velocity.y;
-            let first = rise(&s);
-            run(&mut s, Pad::default(), 6);
-            assert!(rise(&s) < first - 0.9);
-            run(&mut s, Pad::default(), 90);
-            let arrow = s.state.play.as_ref().unwrap().arrows[0];
-            match kind {
-                None => {
-                    assert_eq!(arrow.rest, Some(arrow::Rest::Ground));
-                    assert!(arrow.at.y < 0.05 && arrow.at.x > 5., "{arrow:?}");
-                }
-                Some(_) => {
-                    assert_eq!(arrow.rest, Some(arrow::Rest::Body(id)));
-                    // The trunk is thinner than the circle Keepers walk around.
-                    let r = if kind == Some(Body::Post) { 0.27 } else { 0.91 };
-                    assert!((x - arrow.at.x - r).abs() < 0.12, "{arrow:?}");
-                }
-            }
-            run(&mut s, Pad::default(), 30);
-            assert_eq!(s.state.play.as_ref().unwrap().arrows[0].at, arrow.at);
-        }
-    }
-    #[test]
-    fn roll_swap_knockdown_and_missing_arrows_cancel_a_draw() {
-        let idle = Pad::default();
-        for case in 0..4 {
-            let mut s = duel(5., if case == 3 { &["C01"] } else { &["C01", "D01"] });
-            let hold = act(Action::Bow);
-            run(&mut s, hold, 30);
-            assert_eq!(fighter(&s).draw > 0., case != 3);
-            match case {
-                0 => run(&mut s, Pad { roll: true, ..hold }, 1),
-                1 => {
-                    let item = Loose {
-                        item: 0,
-                        at: Vec2::ZERO,
-                    };
-                    s.state.play.as_mut().unwrap().items.push(item);
-                    run(
-                        &mut s,
-                        Pad {
-                            pickup: true,
-                            ..hold
-                        },
-                        1,
-                    );
-                }
-                2 => {
-                    s.state.play.as_mut().unwrap().fighters[0].impulse = Vec3::X * 200.;
-                    run(&mut s, hold, 1);
-                }
-                _ => {}
-            }
-            run(&mut s, idle, 30);
-            assert_eq!(fighter(&s).draw, 0.);
-            assert!(s.state.play.as_ref().unwrap().arrows.is_empty(), "{case}");
-            assert_eq!(hurt(&s), 0.);
-        }
-    }
-    #[test]
-    fn knives_alternate_thrust_and_slash_in_either_hand() {
-        for (gear, off, lead) in [
-            (&["B01"][..], false, 1),
-            (&["A01", "B01"][..], true, 0),
-            (&["B01", "B01"][..], false, 1),
-            (&["B01", "B01"][..], true, 0),
-        ] {
-            let mut s = duel(1.3, gear);
-            let stab = Pad {
-                off,
-                ..act(Action::Knife)
-            };
-            run(&mut s, stab, 4);
-            assert_eq!(hurt(&s), 14.);
-            assert_eq!(
-                (fighter(&s).gesture.lead(), fighter(&s).gesture.step),
-                (lead, 0)
-            );
-            s.state.actors[1].at = Vec2::X * 1.2;
-            run(&mut s, stab, 11);
-            assert_eq!(hurt(&s), 28.);
-            assert_eq!(
-                (fighter(&s).gesture.lead(), fighter(&s).gesture.step),
-                (lead, 1)
-            );
-            run(&mut s, stab, 9);
-            assert_eq!(fighter(&s).gesture.step, 0);
-        }
-    }
-    #[test]
-    fn melee_follows_the_equipped_item_and_its_tier() {
-        for (gear, action, damage) in [
-            (&[][..], Action::Punch, 5.),
-            (&["A01"][..], Action::Sword, 24.),
-            (&["A05"][..], Action::Sword, 24. * 1.6),
-            (&["E01"][..], Action::Staff, 18.),
-            (&["F01"][..], Action::Wand, 8.),
-            (&["I01"][..], Action::Axe, 19.),
-        ] {
-            let mut s = duel(1.2, gear);
-            assert_eq!(fighter(&s).gear.action(0), Some(action));
-            run(&mut s, act(action), 1);
-            run(&mut s, Pad::default(), 24);
-            assert!((hurt(&s) - damage).abs() < 0.001, "{action:?} {}", hurt(&s));
-            // The simulation refuses a weapon nobody holds.
-            let mut s = duel(1.2, &[]);
-            run(&mut s, act(action), 24);
-            assert_eq!(hurt(&s) > 0., action == Action::Punch);
-        }
-    }
-    #[test]
-    fn a_shield_blocks_the_front_only() {
-        for facing in [Vec2::NEG_X, Vec2::X] {
-            for attack in [Action::Sword, Action::Bow, Action::Cast(Orb)] {
-                let bow = attack == Action::Bow;
-                let gear: &[&str] = if bow { &["C01", "D01"] } else { &["A01"] };
-                let mut s = duel(if bow { 5. } else { 1.4 }, gear);
-                s.equip(1, "H02");
-                let mut guard = act(Action::Block);
-                guard.aim = s.state.actors[1].at + facing * 5.;
-                for t in 0..90 {
-                    let on = t > 6 && if bow { t < 50 } else { t < 10 };
-                    let mut pad = act(attack);
-                    pad.action = on.then_some(attack);
-                    s.play_step([pad, guard]);
-                }
-                let full = match attack {
-                    Action::Cast(_) => 9.,
-                    Action::Sword => 24.,
-                    _ => hurt(&s).max(20.),
-                };
-                let expected = match (facing == Vec2::NEG_X, attack) {
-                    (true, Action::Cast(_)) => full * (1. - BLOCK_SPELL),
-                    (true, _) => 0.,
-                    _ => full,
-                };
-                assert!((hurt(&s) - expected).abs() < 0.01, "{attack:?} {facing}");
-            }
-        }
-    }
-    #[test]
-    fn every_item_can_be_reached_and_taken_on_any_seed() {
-        for seed in [0, 7, 35, 36, 99, 1234] {
-            let s = Server::grounds(seed);
-            let play = s.state.play.as_ref().unwrap();
-            assert_eq!(play.items.len(), items::ITEMS.len());
-            assert!(fighter(&s).gear == Gear::default());
-            for l in &play.items {
-                assert!(items::clear(l.at, &s.state.actors), "{seed} {l:?}");
-                // Standing room at the item itself, clear of trunks and stone.
-                assert!(
-                    s.state.actors.iter().skip(1).all(|a| {
-                        a.at.distance(l.at) >= a.radius() + s.state.actors[0].radius()
-                    })
-                );
-            }
-        }
-        let mut s = Server::grounds(35);
-        for (n, l) in items::layout().into_iter().enumerate() {
-            s.state.actors[0].at = l.at;
-            run(
-                &mut s,
-                Pad {
-                    pickup: true,
-                    ..Default::default()
-                },
-                1,
-            );
-            let play = s.state.play.as_ref().unwrap();
-            let gear = &play.fighters[0].gear;
-            let worn = gear.worn.contains(&Some(l.item));
-            assert!(worn || gear.count(l.item) == 1, "{n} {l:?}");
-            for (i, a) in play.items.iter().enumerate() {
-                assert!(
-                    play.items[..i]
-                        .iter()
-                        .all(|b| b.at.distance(a.at) >= items::ITEM_GAP)
-                );
-            }
-        }
-    }
-    #[test]
-    fn swaps_drops_and_potions() {
-        let mut s = duel(9., &["A01", "H01"]);
-        let ground = |s: &Server, id: &str| {
-            let item = items::index(id).unwrap();
-            let play = s.state.play.as_ref().unwrap();
-            play.items.iter().filter(|l| l.item == item).count()
-        };
-        s.state.play.as_mut().unwrap().items.clear();
-        let bow = Loose {
-            item: items::index("C02").unwrap(),
-            at: Vec2::X * 0.5,
-        };
-        s.state.play.as_mut().unwrap().items.push(bow);
-        run(
-            &mut s,
-            Pad {
-                pickup: true,
-                ..Default::default()
-            },
-            1,
-        );
-        assert!(fighter(&s).gear.two_handed() && fighter(&s).reaching > 0);
-        assert_eq!(fighter(&s).notice.unwrap().item, bow.item);
-        assert_eq!(
-            [ground(&s, "A01"), ground(&s, "H01"), ground(&s, "C02")],
-            [1, 1, 0]
-        );
-        run(
-            &mut s,
-            Pad {
-                drop: true,
-                ..Default::default()
-            },
-            1,
-        );
-        assert_eq!(fighter(&s).gear, Gear::default());
-        assert_eq!(ground(&s, "C02"), 1);
-
-        for id in ["T01", "T02"] {
-            s.equip(0, id);
-        }
-        s.state.actors[0].hp = 30.;
-        s.state.play.as_mut().unwrap().fighters[0].blink_cd = 70;
-        let sip = Pad {
-            quaff: true,
-            ..Default::default()
-        };
-        run(&mut s, sip, 1);
-        assert_eq!(s.state.actors[0].hp, 30. + POTION_HEAL);
-        assert_eq!(fighter(&s).haste, 0);
-        run(&mut s, sip, 1);
-        assert!(fighter(&s).haste > 0 && fighter(&s).blink_cd == 0);
-        assert!(fighter(&s).gear.pack.is_empty());
-        run(&mut s, sip, 1);
-        assert_eq!(s.state.actors[0].hp, 30. + POTION_HEAL);
-    }
-
-    #[test]
-    fn chosen_items_are_dropped_or_drunk() {
-        use items::{CHEST, FEET, MAIN, Pick};
-        let index = |id: &str| items::index(id).unwrap();
-        let mut s = duel(9., &["C01", "D01", "K03", "R01", "R01", "T01", "T02"]);
-        s.state.play.as_mut().unwrap().items.clear();
-        let pick = |s: &mut Server, pick| {
-            let pad = Pad {
-                pick: Some(pick),
-                ..Default::default()
-            };
-            run(s, pad, 1);
-            let play = s.state.play.as_ref().unwrap();
-            play.items.iter().map(|l| l.item).collect::<Vec<_>>()
-        };
-        assert_eq!(pick(&mut s, Pick::DropWorn(CHEST)), [index("K03")]);
-        assert!(fighter(&s).gear.item(CHEST).is_none());
-        assert_eq!(fighter(&s).notice.unwrap().item, index("K03"));
-        // An empty or unknown slot does nothing.
-        assert_eq!(pick(&mut s, Pick::DropWorn(FEET)).len(), 1);
-        assert_eq!(pick(&mut s, Pick::DropWorn(99)).len(), 1);
-        // A two-handed item leaves both hands, from either slot.
-        assert_eq!(pick(&mut s, Pick::DropWorn(items::OFF))[1], index("C01"));
-        assert!(fighter(&s).gear.worn[MAIN].is_none());
-        assert_eq!(pick(&mut s, Pick::DropPack(index("R01")))[2], index("R01"));
-        assert_eq!(fighter(&s).gear.count(index("R01")), 1);
-        assert_eq!(pick(&mut s, Pick::DropPack(index("K03"))).len(), 3);
-        // Health potions are kept at full health. Only potions can be drunk.
-        for id in ["T01", "R01", "D01"] {
-            pick(&mut s, Pick::Drink(index(id)));
-        }
-        assert_eq!(fighter(&s).gear.pack.len(), 3);
-        s.state.actors[0].hp = 30.;
-        pick(&mut s, Pick::Drink(index("T02")));
-        assert!(fighter(&s).haste > 0 && s.state.actors[0].hp == 30.);
-        pick(&mut s, Pick::Drink(index("T01")));
-        assert_eq!(s.state.actors[0].hp, 30. + POTION_HEAL);
-        assert_eq!(fighter(&s).gear.pack, [(index("R01"), 1)]);
-    }
-    #[test]
-    fn only_the_worn_blink_ring_blinks_from_its_own_slot() {
-        let press = |s: &mut Server, ring| {
-            let from = s.state.actors[0].at;
-            let pad = Pad {
-                ring: Some(ring),
-                ground: from + Vec2::Y * 3.,
-                ..Default::default()
-            };
-            run(s, pad, 1);
-            s.state.actors[0].at.distance(from) > 1.
-        };
-        for (rings, works) in [
-            (&[] as &[&str], [false, false]),
-            (&["P01", "P02"], [false, false]),
-            (&["P08"], [true, false]),
-            (&["P08", "P01"], [true, false]),
-            (&["P01", "P08"], [false, true]),
-        ] {
-            for (ring, works) in works.into_iter().enumerate() {
-                let mut s = duel(9., rings);
-                assert_eq!(press(&mut s, ring), works, "{rings:?} {ring}");
-                assert_eq!(fighter(&s).blink_cd, if works { 78 } else { 0 });
-            }
-            assert!(!press(&mut duel(9., rings), 2));
-        }
-        // Both slots share one recovery, so moving the ring does not help.
-        let mut s = duel(9., &["P08"]);
-        assert!(press(&mut s, 0));
-        let gear = &mut s.state.play.as_mut().unwrap().fighters[0].gear;
-        gear.worn[items::RING2] = gear.worn[items::RING].take();
-        assert!(!press(&mut s, 1));
-        run(&mut s, Pad::default(), 77);
-        assert!(press(&mut s, 1));
-    }
-
-    #[test]
-    fn a_rise_carries_the_power_of_its_revive() {
-        for power in 1..=3 {
-            let mut s = duel(1.5, &[]);
-            s.state.actors[1].hp = 0.;
-            let mut seen = vec![];
-            for t in 0..90 {
-                let mut pad = act(Action::Cast(Revive));
-                pad.action = pad.action.filter(|_| t == 0);
-                pad.power = power;
-                s.play_step([pad, Pad::default()]);
-                let play = s.state.play.as_ref().unwrap();
-                seen.extend(play.cues.iter().filter_map(|c| match c.kind {
-                    CueKind::Rise(n) if c.age == 0 => Some((c.owner, n)),
-                    _ => None,
-                }));
-                if !seen.is_empty() {
-                    let a = &s.state.actors[1];
-                    assert_eq!((a.heal_power, a.heal_start), (power, s.state.tick));
-                    break;
-                }
-            }
-            assert_eq!(seen, [(1, power)]);
-        }
-    }
-    #[test]
-    fn heals_record_power_and_start_until_the_glow_fades() {
-        let glow = |s: &Server, id: usize| {
-            let a = &s.state.actors[id];
-            (a.heal > 0., a.heal_power, a.heal_start)
-        };
-        for spell in [Link, Mend] {
-            let mut s = duel(1.5, &[]);
-            s.state.actors[1].hp = 1.;
-            let mut start = 0;
-            let mut held = 0;
-            for t in 0..100 {
-                let mut pad = act(Action::Cast(spell));
-                pad.action = pad.action.filter(|_| spell == Link || t == 0);
-                pad.power = 2;
-                s.play_step([pad, Pad::default()]);
-                let (on, power, since) = glow(&s, 1);
-                if on {
-                    if start == 0 {
-                        start = s.state.tick;
-                    }
-                    held += 1;
-                    assert_eq!((power, since), (2, start), "{spell:?} {t}");
-                }
-            }
-            assert!(start > 0 && held > 45, "{spell:?} {held}");
-            run(&mut s, Pad::default(), 120);
-            assert_eq!(glow(&s, 1), (false, 0, start));
-            // A heal after the glow has gone starts again, with its own power.
-            let mut pad = act(Action::Cast(spell));
-            pad.power = 3;
-            for _ in 0..60 {
-                s.play_step([pad, Pad::default()]);
-                if glow(&s, 1).0 {
-                    break;
-                }
-            }
-            assert_eq!(glow(&s, 1), (true, 3, s.state.tick), "{spell:?}");
-        }
-
-        let mut s = duel(9., &["T01", "T01"]);
-        s.state.actors[0].hp = 5.;
-        let sip = Pad {
-            quaff: true,
-            ..Default::default()
-        };
-        run(&mut s, sip, 1);
-        let start = s.state.tick;
-        assert_eq!(glow(&s, 0), (true, 1, start));
-        run(&mut s, Pad::default(), 10);
-        run(&mut s, sip, 1);
-        assert_eq!(glow(&s, 0), (true, 1, start));
-        assert_eq!(s.state.actors[0].hp, 5. + 2. * POTION_HEAL);
-        run(&mut s, Pad::default(), 40);
-        assert_eq!(glow(&s, 0), (false, 0, start));
-    }
-}
+mod tests;

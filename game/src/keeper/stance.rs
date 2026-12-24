@@ -162,9 +162,11 @@ impl Fighter {
                 self.slip = None;
             }
         }
-        let Some(old) =
-            old.filter(|_| self.doll.is_none() && self.frozen == 0. && self.blink_cd != 78)
-        else {
+        let Some(old) = old.filter(|_| {
+            self.doll.is_none()
+                && self.frozen == 0.
+                && self.blink_cd != crate::sim::rules::BLINK_TICKS
+        }) else {
             self.slip = None;
             return;
         };

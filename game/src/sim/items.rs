@@ -45,6 +45,9 @@ pub enum Kind {
     Ring,
     Necklace,
     Rune,
+    /// Holds every kind of rune in one place of the pack.
+    Bag,
+    Page,
     Tablet,
     Potion,
     Material,
@@ -72,7 +75,7 @@ const fn item(id: &'static str, name: &'static str, slot: Slot, kind: Kind, tier
 }
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 114] = [
+pub const ITEMS: [Item; 124] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -101,6 +104,7 @@ pub const ITEMS: [Item; 114] = [
     item("G01", "Quill book", Slot::Off, Kind::Book, 1),
     item("G02", "Herbal", Slot::Off, Kind::Book, 1),
     item("G03", "Clasped book", Slot::Off, Kind::Book, 1),
+    item("G04", "Travel book", Slot::Pack, Kind::Book, 1),
     item("H01", "Oak buckler", Slot::Off, Kind::Shield, 1),
     item("H02", "Ironbound shield", Slot::Off, Kind::Shield, 2),
     item("H03", "Steel shield", Slot::Off, Kind::Shield, 3),
@@ -161,6 +165,9 @@ pub const ITEMS: [Item; 114] = [
     item("R03", "Ice rune", Slot::Pack, Kind::Rune, 1),
     item("R04", "Life rune", Slot::Pack, Kind::Rune, 1),
     item("R05", "Wind rune", Slot::Pack, Kind::Rune, 1),
+    item("R06", "Storm rune", Slot::Pack, Kind::Rune, 1),
+    item("R07", "Ward rune", Slot::Pack, Kind::Rune, 1),
+    item("R08", "Rune bag", Slot::Pack, Kind::Bag, 1),
     item("S01", "Gate teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S02", "Bridge teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S03", "Tower teleport tablet", Slot::Pack, Kind::Tablet, 1),
@@ -187,6 +194,12 @@ pub const ITEMS: [Item; 114] = [
     item("W03", "Sapphire", Slot::Pack, Kind::Gem, 1),
     item("W04", "Emerald", Slot::Pack, Kind::Gem, 1),
     item("W05", "Amethyst", Slot::Pack, Kind::Gem, 1),
+    item("X01", "Inferno page", Slot::Pack, Kind::Page, 1),
+    item("X02", "Strike page", Slot::Pack, Kind::Page, 1),
+    item("X03", "Dome page", Slot::Pack, Kind::Page, 1),
+    item("X04", "Revive page", Slot::Pack, Kind::Page, 1),
+    item("X05", "Vortex page", Slot::Pack, Kind::Page, 1),
+    item("X06", "Lance page", Slot::Pack, Kind::Page, 1),
 ];
 
 /// Catalog index of an item ID.
@@ -225,12 +238,87 @@ pub const RINGS: [usize; 2] = [RING, RING2];
 /// The ring that lets its wearer blink.
 pub const BLINK_RING: &str = "P08";
 
+/// Places in the pack.
+pub const PACK_SLOTS: usize = 28;
+/// Runes that lie in one pile, and that leave the bag at once.
+pub const RUNE_PILE: u16 = 25;
+/// Rune items in the order of the elements: Arcane, Fire, Storm, Ward, Life, Wind, Ice.
+pub const RUNES: [&str; 7] = ["R01", "R02", "R06", "R07", "R04", "R05", "R03"];
+pub const RUNE_BAG: &str = "R08";
+/// Pages with the uses of a fresh one.
+pub const PAGES: [(&str, u8); 6] = [
+    ("X01", 5),
+    ("X02", 8),
+    ("X03", 6),
+    ("X04", 3),
+    ("X05", 8),
+    ("X06", 12),
+];
+/// Pages a book has room for.
+pub const BOOKS: [(&str, usize); 4] = [("G01", 4), ("G02", 6), ("G03", 8), ("G04", 24)];
+
+/// Element of a rune item, in the order of `RUNES`.
+pub fn element(item: u8) -> Option<usize> {
+    let id = ITEMS[usize::from(item)].id;
+    RUNES.iter().position(|r| *r == id)
+}
+/// Pages an item has room for. 0 for anything but a book.
+pub fn book_limit(item: u8) -> usize {
+    let id = ITEMS[usize::from(item)].id;
+    BOOKS.iter().find(|b| b.0 == id).map_or(0, |b| b.1)
+}
+fn fresh_uses(item: u8) -> u8 {
+    let id = ITEMS[usize::from(item)].id;
+    PAGES.iter().find(|p| p.0 == id).map_or(0, |p| p.1)
+}
+
+/// A spell page and the uses left on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub item: u8,
+    pub uses: u8,
+}
+impl Page {
+    pub fn new(id: &str) -> Self {
+        let item = index(id).expect("unknown page");
+        let uses = fresh_uses(item);
+        Self { item, uses }
+    }
+}
+/// One item or stack with all it contains. It takes one place in the pack.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Thing {
+    pub item: u8,
+    pub count: u16,
+    /// Uses left of a page.
+    pub uses: u8,
+    /// Pages in a book.
+    pub pages: Vec<Page>,
+    /// Runes in a bag, by element.
+    pub runes: [u16; 7],
+}
+impl Thing {
+    pub fn new(item: u8) -> Self {
+        Self {
+            item,
+            count: 1,
+            uses: fresh_uses(item),
+            ..Self::default()
+        }
+    }
+    pub fn info(&self) -> &'static Item {
+        &ITEMS[usize::from(self.item)]
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     /// Catalog index per worn slot. A two-handed item appears in both hands.
     pub worn: [Option<u8>; 12],
-    /// Catalog index and count.
-    pub pack: Vec<(u8, u16)>,
+    /// One entry per place, at most `PACK_SLOTS`.
+    pub pack: Vec<Thing>,
+    /// Pages of the book in the off hand.
+    pub book: Vec<Page>,
 }
 impl Gear {
     pub fn item(&self, slot: usize) -> Option<&'static Item> {
@@ -284,45 +372,165 @@ impl Gear {
             .sum::<f32>()
             * 0.01
     }
+    /// How many of an item the pack holds. Runes in a bag count too.
     pub fn count(&self, item: u8) -> u16 {
+        if let Some(e) = element(item) {
+            return self.runes()[e];
+        }
         self.pack
             .iter()
-            .find(|(i, _)| *i == item)
-            .map_or(0, |(_, n)| *n)
+            .filter(|t| t.item == item)
+            .fold(0, |n, t| n.saturating_add(t.count))
     }
-    pub(crate) fn spend(&mut self, item: u8) -> bool {
-        let Some(at) = self.pack.iter().position(|(i, _)| *i == item) else {
-            return false;
-        };
-        self.pack[at].1 -= 1;
-        if self.pack[at].1 == 0 {
-            self.pack.remove(at);
+    /// All carried runes by element, in the order of `RUNES`.
+    pub fn runes(&self) -> [u16; 7] {
+        let mut all = [0_u16; 7];
+        for t in &self.pack {
+            for (sum, n) in all.iter_mut().zip(t.runes) {
+                *sum = sum.saturating_add(n);
+            }
+            if let Some(e) = element(t.item) {
+                all[e] = all[e].saturating_add(t.count);
+            }
         }
+        all
+    }
+    /// Take runes out of the bags first, then from loose stacks. All or nothing.
+    pub(crate) fn spend_runes(&mut self, element: usize, count: u16) -> bool {
+        if self.runes()[element] < count {
+            return false;
+        }
+        let mut left = count;
+        for t in &mut self.pack {
+            let n = t.runes[element].min(left);
+            t.runes[element] -= n;
+            left -= n;
+        }
+        let loose = index(RUNES[element]).unwrap();
+        for t in self.pack.iter_mut().filter(|t| t.item == loose) {
+            let n = t.count.min(left);
+            t.count -= n;
+            left -= n;
+        }
+        self.pack.retain(|t| t.count > 0);
         true
     }
-    fn lift(&mut self, slot: usize) -> Option<u8> {
+    pub(crate) fn spend(&mut self, item: u8) -> bool {
+        if let Some(e) = element(item) {
+            return self.spend_runes(e, 1);
+        }
+        let Some(at) = self.pack.iter().position(|t| t.item == item) else {
+            return false;
+        };
+        self.split(at, 1);
+        true
+    }
+    /// Lift some of a stack out of its place.
+    fn split(&mut self, place: usize, count: u16) -> Thing {
+        if self.pack[place].count > count {
+            self.pack[place].count -= count;
+            return Thing {
+                count,
+                ..Thing::new(self.pack[place].item)
+            };
+        }
+        self.pack.remove(place)
+    }
+    /// The most worn page of this kind in the held book.
+    pub(crate) fn page(&self, item: u8) -> Option<usize> {
+        let all = self.book.iter().enumerate().filter(|(_, p)| p.item == item);
+        all.min_by_key(|(_, p)| p.uses).map(|(i, _)| i)
+    }
+    /// Pages the book in the off hand has room for. 0 without a book.
+    pub fn held_limit(&self) -> usize {
+        self.worn[OFF].map_or(0, book_limit)
+    }
+    fn shelf(&mut self, shelf: Shelf) -> Option<(&mut Vec<Page>, usize)> {
+        match shelf {
+            Shelf::Held => {
+                let limit = self.held_limit();
+                (limit > 0).then_some((&mut self.book, limit))
+            }
+            Shelf::Packed(i) => {
+                let t = self.pack.get_mut(i)?;
+                let limit = book_limit(t.item);
+                (limit > 0).then_some((&mut t.pages, limit))
+            }
+        }
+    }
+    /// Put something in the pack. Returns it if there is no room.
+    pub fn stow(&mut self, thing: Thing) -> Result<(), Thing> {
+        let kind = thing.info().kind;
+        let rune = element(thing.item);
+        if let Some(e) = rune
+            && let Some(bag) = self.pack.iter_mut().find(|t| t.info().kind == Kind::Bag)
+        {
+            bag.runes[e] = bag.runes[e].saturating_add(thing.count);
+            return Ok(());
+        }
+        if matches!(kind, Kind::Rune | Kind::Potion)
+            && let Some(stack) = self.pack.iter_mut().find(|t| t.item == thing.item)
+        {
+            stack.count = stack.count.saturating_add(thing.count);
+            return Ok(());
+        }
+        let page = Page {
+            item: thing.item,
+            uses: thing.uses,
+        };
+        if kind == Kind::Page && self.book.len() < self.held_limit() {
+            self.book.push(page);
+            return Ok(());
+        }
+        let mut thing = thing;
+        if kind == Kind::Bag {
+            // A bag gathers the loose runes, which may free the place it needs.
+            for t in &self.pack {
+                if let Some(e) = element(t.item) {
+                    thing.runes[e] = thing.runes[e].saturating_add(t.count);
+                }
+            }
+            let loose = |t: &Thing| element(t.item).is_some();
+            if self.pack.len() < PACK_SLOTS || self.pack.iter().any(loose) {
+                self.pack.retain(|t| !loose(t));
+                self.pack.push(thing);
+                return Ok(());
+            }
+            return Err(thing);
+        }
+        if self.pack.len() >= PACK_SLOTS {
+            return Err(thing);
+        }
+        self.pack.push(thing);
+        Ok(())
+    }
+    fn lift(&mut self, slot: usize) -> Option<Thing> {
         if slot <= OFF && self.two_handed() {
             self.worn[OFF] = None;
-            return self.worn[MAIN].take();
+            return self.worn[MAIN].take().map(Thing::new);
         }
-        self.worn[slot].take()
+        let mut thing = Thing::new(self.worn[slot].take()?);
+        if slot == OFF {
+            thing.pages = std::mem::take(&mut self.book);
+        }
+        Some(thing)
     }
-    /// Put an item on or in the pack. Returns whatever it displaced.
+    /// Put a fresh item on or in the pack. Returns whatever it displaced.
     pub fn equip(&mut self, index: u8) -> Vec<u8> {
-        let slot = match ITEMS[usize::from(index)].slot {
-            Slot::Pack => {
-                match self.pack.iter_mut().find(|(i, _)| *i == index) {
-                    Some((_, n)) => *n = n.saturating_add(1),
-                    None => self.pack.push((index, 1)),
-                }
-                return vec![];
-            }
+        let old = self.take(Thing::new(index)).unwrap_or_default();
+        old.into_iter().map(|t| t.item).collect()
+    }
+    /// Put something on or in the pack. Returns what it displaced, or itself if the pack is full.
+    pub fn take(&mut self, thing: Thing) -> Result<Vec<Thing>, Thing> {
+        let index = thing.item;
+        let slot = match thing.info().slot {
+            Slot::Pack => return self.stow(thing).map(|()| vec![]),
             Slot::Both => {
                 let old = [MAIN, OFF].into_iter().filter_map(|s| self.lift(s));
                 let old = old.collect();
                 self.worn[MAIN] = Some(index);
                 self.worn[OFF] = Some(index);
-                return old;
+                return Ok(old);
             }
             Slot::Either if self.worn[MAIN].is_none() || self.two_handed() => MAIN,
             Slot::Either | Slot::Off => OFF,
@@ -340,18 +548,91 @@ impl Gear {
         };
         let old = self.lift(slot);
         self.worn[slot] = Some(index);
-        old.into_iter().collect()
+        if slot == OFF {
+            self.book = thing.pages;
+        }
+        Ok(old.into_iter().collect())
     }
     /// Let go of one chosen item, worn or packed.
-    pub(crate) fn drop_pick(&mut self, pick: Pick) -> Option<u8> {
+    pub(crate) fn drop_pick(&mut self, pick: Pick) -> Option<Thing> {
         match pick {
             Pick::DropWorn(slot) if slot < self.worn.len() => self.lift(slot),
-            Pick::DropPack(item) => self.spend(item).then_some(item),
+            Pick::DropPack(place) if place < self.pack.len() => Some(self.split(place, 1)),
+            Pick::DropStack(place) if place < self.pack.len() => Some(self.pack.remove(place)),
+            Pick::DropRunes(e) if e < RUNES.len() => {
+                let count = self.runes()[e].min(RUNE_PILE);
+                (count > 0 && self.spend_runes(e, count)).then(|| Thing {
+                    count,
+                    ..Thing::new(index(RUNES[e]).unwrap())
+                })
+            }
             _ => None,
         }
     }
+    /// Move something between body, pack and books. Returns what no longer has a place,
+    /// or None if there is no room and nothing moved.
+    pub(crate) fn arrange(&mut self, pick: Pick) -> Option<Vec<Thing>> {
+        match pick {
+            Pick::Stow(slot) if slot < self.worn.len() && self.worn[slot].is_some() => {
+                if self.pack.len() >= PACK_SLOTS {
+                    return None;
+                }
+                let thing = self.lift(slot).unwrap();
+                self.stow(thing)
+                    .err()
+                    .map_or(Some(vec![]), |t| Some(vec![t]))
+            }
+            Pick::Wear(place)
+                if self
+                    .pack
+                    .get(place)
+                    .is_some_and(|t| t.info().slot != Slot::Pack) =>
+            {
+                let thing = self.pack.remove(place);
+                let old = self.take(thing).unwrap_or_default();
+                Some(old.into_iter().filter_map(|t| self.stow(t).err()).collect())
+            }
+            Pick::Shelve { place, into } => {
+                let t = self.pack.get(place)?;
+                if t.info().kind != Kind::Page {
+                    return Some(vec![]);
+                }
+                let page = Page {
+                    item: t.item,
+                    uses: t.uses,
+                };
+                let (pages, limit) = self.shelf(into)?;
+                if pages.len() >= limit {
+                    return None;
+                }
+                pages.push(page);
+                self.pack.remove(place);
+                Some(vec![])
+            }
+            Pick::Unshelve { from, page } => {
+                let full = self.pack.len() >= PACK_SLOTS;
+                let Some((pages, _)) = self.shelf(from) else {
+                    return Some(vec![]);
+                };
+                if page >= pages.len() {
+                    return Some(vec![]);
+                }
+                if full {
+                    return None;
+                }
+                let page = pages.remove(page);
+                // Straight into the pack: `stow` would put it back in the held book.
+                self.pack.push(Thing {
+                    uses: page.uses,
+                    ..Thing::new(page.item)
+                });
+                Some(vec![])
+            }
+            _ => Some(vec![]),
+        }
+    }
     /// Let go of the main hand item, or the off hand item if the main hand is empty.
-    pub fn drop_held(&mut self) -> Option<u8> {
+    pub fn drop_held(&mut self) -> Option<Thing> {
         self.lift(MAIN).or_else(|| self.lift(OFF))
     }
 }
@@ -361,27 +642,51 @@ impl Gear {
 pub enum Pick {
     /// Drop from a `Gear::worn` slot.
     DropWorn(usize),
-    /// Drop one of a counted catalog item.
-    DropPack(u8),
+    /// Drop one item from a place in the pack.
+    DropPack(usize),
+    /// Drop the whole stack from a place in the pack.
+    DropStack(usize),
+    /// Drop up to `RUNE_PILE` runes of one element, from bags or stacks.
+    DropRunes(usize),
     /// Drink one of a counted catalog item.
     Drink(u8),
+    /// Put a worn item in the pack.
+    Stow(usize),
+    /// Put on an item from a place in the pack.
+    Wear(usize),
+    /// Put the page at a place in the pack into a book.
+    Shelve { place: usize, into: Shelf },
+    /// Take a page out of a book into the pack.
+    Unshelve { from: Shelf, page: usize },
+}
+/// A book: the one in the off hand, or one at a place in the pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shelf {
+    Held,
+    Packed(usize),
 }
 
 /// A loose item lying on the ground.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Loose {
-    pub item: u8,
+    pub thing: Thing,
     pub at: Vec2,
+}
+impl std::ops::Deref for Loose {
+    type Target = Thing;
+    fn deref(&self) -> &Thing {
+        &self.thing
+    }
 }
 pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID letter, first position and spacing of each group.
-const ROWS: [(&str, Vec2, f32); 23] = [
+const ROWS: [(&str, Vec2, f32); 24] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
-    ("G", vec2(3.75, 3.2), 0.65),
+    ("G", vec2(3.05, 3.36), 0.65),
     ("I", vec2(5.9, 3.05), 0.85),
     ("E", vec2(-6.3, 4.42), 0.7),
     ("C", vec2(-3.3, 4.4), 0.8),
@@ -401,10 +706,16 @@ const ROWS: [(&str, Vec2, f32); 23] = [
     ("U", vec2(-2.8, 8.7), 0.75),
     ("V", vec2(1.9, 8.7), 0.62),
     ("W", vec2(-6.3, 9.4), 0.62),
+    ("X", vec2(-2.8, 9.4), 0.75),
 ];
 
 /// Where the blink ring lies: by itself, a few steps from the start.
 pub(crate) const BLINK_RING_AT: Vec2 = vec2(0.9, 1.7);
+
+/// The filled Herbal lies by itself on the other side of the start.
+const FIRST_BOOK: &str = "G02";
+pub(crate) const FIRST_BOOK_AT: Vec2 = vec2(-0.9, 1.75);
+const FIRST_PAGES: [&str; 4] = ["X01", "X02", "X04", "X06"];
 
 /// Every item once, grouped by kind south of the start.
 pub fn layout() -> Vec<Loose> {
@@ -415,13 +726,23 @@ pub fn layout() -> Vec<Loose> {
                 .filter(move |&i| ITEMS[i].id.starts_with(letter))
                 .enumerate()
                 .map(move |(n, i)| Loose {
-                    item: i as u8,
+                    thing: Thing {
+                        count: if ITEMS[i].kind == Kind::Rune {
+                            RUNE_PILE
+                        } else {
+                            1
+                        },
+                        ..Thing::new(i as u8)
+                    },
                     at: start + Vec2::X * (gap * n as f32),
                 })
         })
         .collect();
     all.sort_by_key(|l| l.item);
     all[usize::from(index(BLINK_RING).unwrap())].at = BLINK_RING_AT;
+    let book = &mut all[usize::from(index(FIRST_BOOK).unwrap())];
+    book.at = FIRST_BOOK_AT;
+    book.thing.pages = FIRST_PAGES.map(Page::new).to_vec();
     all
 }
 
@@ -434,12 +755,12 @@ pub(crate) fn clear(at: Vec2, actors: &[Actor]) -> bool {
 }
 
 /// The closest free spot to `at`, so dropped items never pile up.
-pub(crate) fn settle(items: &mut Vec<Loose>, item: u8, at: Vec2, actors: &[Actor]) {
+pub(crate) fn settle(items: &mut Vec<Loose>, thing: Thing, at: Vec2, actors: &[Actor]) {
     let spot = (0..400)
         .map(|i| at + Vec2::from_angle(i as f32 * 2.4) * (0.17 * (i as f32).sqrt()))
         .find(|&p| clear(p, actors) && items.iter().all(|l| l.at.distance(p) >= ITEM_GAP))
         .unwrap_or(at);
-    items.push(Loose { item, at: spot });
+    items.push(Loose { thing, at: spot });
 }
 
 /// Starting equipment of the five other Keepers.
@@ -495,7 +816,7 @@ mod tests {
         g.equip(index("B01").unwrap());
         assert_eq!(hands(&g), [Some("B01"), None]);
         let mut g = gear(&["E01"]);
-        assert_eq!(g.drop_held(), index("E01"));
+        assert_eq!(g.drop_held().map(|t| t.item), index("E01"));
         assert_eq!(hands(&g), [None, None]);
     }
     #[test]
@@ -512,11 +833,11 @@ mod tests {
         );
         assert_eq!(g.equip(id("P02")), [id("P01")]);
         assert_eq!(rings(&g), [Some("P02"), Some("P08")]);
-        assert_eq!(g.drop_pick(Pick::DropWorn(RING)), Some(id("P02")));
+        assert_eq!(g.drop_pick(Pick::DropWorn(RING)).unwrap().item, id("P02"));
         assert_eq!(rings(&g), [None, Some("P08")]);
         g.equip(id("P03"));
         assert_eq!(rings(&g), [Some("P03"), Some("P08")]);
-        assert_eq!(g.drop_pick(Pick::DropWorn(RING2)), Some(id("P08")));
+        assert_eq!(g.drop_pick(Pick::DropWorn(RING2)).unwrap().item, id("P08"));
         assert_eq!(rings(&g), [Some("P03"), None]);
         assert!(!g.blinks(0) && !g.blinks(1));
         // The other rings do nothing yet.

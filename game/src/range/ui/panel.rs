@@ -1,19 +1,14 @@
 //! The docked side panel with its tabs, the right-click list and tooltips.
-use super::{
-    atlas::Icon,
-    facts,
-    hud::{number, seconds},
-    layout::*,
-    page::*,
-};
+use super::{atlas::Icon, facts, hud::number, layout::*, page::*};
 use crate::grounds::{BASES, CAST_INPUTS, FORMS, Session, label};
 use bellward_effects::{
     Range,
     sim::{
         Action::Cast,
         Gear,
-        items::{self, ITEMS, MAIN, OFF, RINGS},
-        play::nearest,
+        items::{self, ITEMS, MAIN, OFF, RINGS, RUNES, Thing},
+        play::Find,
+        rules::rune_cost,
     },
 };
 use bevy::math::Vec2;
@@ -23,7 +18,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
     let gear = &g.server.snapshot().play.as_ref().unwrap().fighters[0].gear;
     let size = Vec2::new(o.w, o.h);
     if let Some(screen) = p.screen {
-        let b = panel(size, screen, gear.pack.len());
+        let b = panel(size, screen, gear.held_limit());
         o.panel(b);
         let name = SCREENS.into_iter().find(|s| s.0 == screen).unwrap().1;
         o.title(b, name);
@@ -65,19 +60,38 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
 }
 
 fn pack(o: &mut Page, p: &Session, gear: &Gear, b: Rect) {
-    let count: u32 = gear.pack.iter().map(|(_, n)| u32::from(*n)).sum();
-    if count > 0 {
-        o.right(b.x + b.w - 7., b.y + 15.5, &count.to_string(), SMALL, MUTED);
-    }
-    for i in 0..places(gear.pack.len()) {
+    let used = format!("{} of {PACK_PLACES}", gear.pack.len());
+    o.right(b.x + b.w - 7., b.y + 15.5, &used, SMALL, MUTED);
+    for i in 0..PACK_PLACES {
         let r = place(b, i);
         let held = gear.pack.get(i);
         o.cell(r, held.is_some() && p.hover == Some(Spot::Packed(i)));
-        if let Some(&(item, n)) = held {
-            o.icon(Icon::item(item), r.middle(), 32., 1.);
-            if n > 1 {
+        if let Some(t) = held {
+            o.icon(Icon::item(t.item), r.middle(), 32., 1.);
+            let n = match t.info().kind {
+                items::Kind::Page => t.uses.into(),
+                items::Kind::Book => t.pages.len() as u16,
+                _ if t.count > 1 => t.count,
+                _ => 0,
+            };
+            if n > 0 {
                 number(o, r, n);
             }
+        }
+    }
+    for (e, n) in gear.runes().into_iter().enumerate() {
+        let r = rune(b, e);
+        o.cell(r, p.hover == Some(Spot::Rune(e)));
+        let icon = Icon::item(items::index(RUNES[e]).unwrap());
+        o.icon(icon, r.middle(), 28., if n > 0 { 1. } else { 0.35 });
+        number(o, r, n);
+    }
+    for i in 0..gear.held_limit() {
+        let r = leaf(b, i);
+        o.cell(r, i < gear.book.len() && p.hover == Some(Spot::Leaf(i)));
+        if let Some(page) = gear.book.get(i) {
+            o.icon(Icon::item(page.item), r.middle(), 30., 1.);
+            number(o, r, page.uses.into());
         }
     }
 }
@@ -179,6 +193,7 @@ const HELP: [&[(&str, &str)]; 4] = [
         ("Left", "Spell 1 or main hand"),
         ("Right", "Spell 2 or off hand"),
         ("Space", "Spell 3"),
+        ("Middle", "Cast on yourself"),
         ("Backspace", "Clear the queue"),
     ],
     &[
@@ -190,7 +205,7 @@ const HELP: [&[(&str, &str)]; 4] = [
         ("Tab", "Elements"),
     ],
     &[
-        ("K", "Change Keeper"),
+        ("K", "Change character"),
         ("J", "Change the drill"),
         ("R", "Start again"),
         ("N", "New layout"),
@@ -253,6 +268,17 @@ impl Note {
 fn item_note(gear: &Gear, index: u8) -> Note {
     Note::new(ITEMS[usize::from(index)].name).say(facts::about(gear, index))
 }
+/// What is inside a book or a bag, and how worn a page is.
+fn contents(mut note: Note, thing: &Thing) -> Note {
+    if thing.uses > 0 {
+        note = note.say(format!("{} uses left", thing.uses));
+    }
+    for page in &thing.pages {
+        let name = ITEMS[usize::from(page.item)].name;
+        note = note.say(format!("{name}: {} uses", page.uses));
+    }
+    note
+}
 fn slot_note(gear: &Gear, slot: usize) -> Note {
     match gear.worn[slot] {
         Some(item) => item_note(gear, item),
@@ -286,7 +312,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 note = note.act("Click for actions");
             }
             // The item underfoot, if it would go in this slot.
-            if let Some(i) = nearest(&play.items, s.actors[0].at) {
+            if let Some(Find::Item(i)) = play.within_reach(s.actors[0].at) {
                 let item = play.items[i].item;
                 let mut after = gear.clone();
                 after.equip(item);
@@ -303,8 +329,9 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             note
         }
         Spot::Packed(i) => {
-            let item = gear.pack.get(i)?.0;
-            let note = item_note(gear, item);
+            let thing = gear.pack.get(i)?;
+            let item = thing.item;
+            let note = contents(item_note(gear, item), thing);
             if facts::is_potion(item) {
                 note.act("Click to drink")
             } else {
@@ -324,17 +351,27 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
         }
         Spot::Chip(i) => Note::new(facts::chips(s, f).get(i)?.0.1),
         Spot::Health => {
-            let roll = match f.roll_cd {
-                0 => "Roll is ready".into(),
-                left => format!("Roll in {} s", seconds(left, f)),
-            };
+            let stamina = format!("Stamina {:.0} of 100", f.stamina.floor());
             let hp = s.actors[0].hp.max(0.).ceil();
             Note::new(format!("Health {hp:.0} of 100"))
-                .say(roll)
-                .act("Ctrl: roll")
+                .say(stamina)
+                .act("Ctrl: roll, costs 30")
+        }
+        Spot::Rune(e) => Note::new(ITEMS[usize::from(items::index(RUNES[e])?)].name)
+            .say(format!("You have {}", gear.runes()[e]))
+            .act("Right click: drop 25"),
+        Spot::Leaf(i) => {
+            let page = gear.book.get(i)?;
+            item_note(gear, page.item)
+                .say(format!("{} uses left", page.uses))
+                .act("Click to take it out")
         }
         Spot::Element(i) => {
-            spells(p.slots[i]).act(format!("Key {}: queue, again for up to 3 runes", i + 1))
+            let left = gear.runes()[p.slots[i]];
+            let costs = [1, 2, 3].map(|n| rune_cost(n).to_string()).join(", ");
+            spells(p.slots[i])
+                .say(format!("{left} runes. Levels cost {costs}"))
+                .act(format!("Key {}: queue, again for up to 3 runes", i + 1))
         }
         Spot::Ring(n) => slot_note(gear, RINGS[n]).act(format!("Key: {}", facts::RING_KEYS[n])),
         Spot::Potion => match facts::potion(s, f) {
@@ -355,9 +392,9 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
         _ => return None,
     })
 }
-fn view_pack(g: &Range) -> usize {
+fn leaves(g: &Range) -> usize {
     let play = g.server.snapshot().play.as_ref().unwrap();
-    play.fighters[0].gear.pack.len()
+    play.fighters[0].gear.held_limit()
 }
 /// The tooltip of whatever the mouse is on.
 pub fn note(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
@@ -384,9 +421,7 @@ pub fn note(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
         Spot::ZoomIn | Spot::ZoomOut => (r.x - w - 4., r.y),
         Spot::Tab(_) if p.screen.is_none() => (o.w - w, r.y - h - 3.),
         _ if r.x > c.x + c.w => {
-            let b = p
-                .screen
-                .map_or(strip(size), |s| panel(size, s, view_pack(g)));
+            let b = p.screen.map_or(strip(size), |s| panel(size, s, leaves(g)));
             let x = b.x - w - 3.;
             // Stay off the bar.
             let low = if x < c.x + c.w { c.y - h - 3. } else { r.y };

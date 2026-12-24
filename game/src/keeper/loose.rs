@@ -12,8 +12,9 @@ use glam::{EulerRot, Mat4, Quat, Vec3, vec3, vec4};
 use std::{f32::consts::FRAC_PI_2, sync::OnceLock};
 
 fn rune(item: &Item) -> u32 {
-    [0xff96dc, 0xff995f, 0x87efff, 0x78f3b4, 0xe3ebc8]
-        [usize::from(item.id.as_bytes()[2] - b'1') % 5]
+    [
+        0xff96dc, 0xff995f, 0x87efff, 0x78f3b4, 0xe3ebc8, 0x9fb0ff, 0xf2cf74,
+    ][usize::from(item.id.as_bytes()[2] - b'1') % 7]
 }
 /// The twinkle of a ring, from its gem or metal.
 fn ring_tint(item: &Item) -> Vec3 {
@@ -114,17 +115,18 @@ pub fn arrow_place(tip: Vec3, dir: Vec3) -> Mat4 {
 impl Frame {
     pub(crate) fn loose_items(&mut self, play: &Play) {
         let near = play.fighters.first().filter(|f| f.doll.is_none());
-        let target = near.and_then(|_| crate::sim::play::nearest(&play.items, self.cam.center));
-        for (i, l) in play.items.iter().enumerate() {
+        let target = near.and_then(|_| play.within_reach(self.cam.center));
+        if let Some(find) = target {
+            let at = pos(play.found(find).1, 0.);
+            let beat = 0.75 + 0.25 * (self.time * 5.).sin();
+            self.ring(at + UP * 0.03, 0.36, 0.022, vec4(1.5, 1.1, 0.45, beat), 2.);
+            self.halo(at + UP * 0.1, 0.5, vec4(1., 0.7, 0.25, 0.25 * beat));
+        }
+        for l in &play.items {
             if !self.shows(l.at, 1.1, 0.6) {
                 continue;
             }
             let at = pos(l.at, 0.);
-            if target == Some(i) {
-                let beat = 0.75 + 0.25 * (self.time * 5.).sin();
-                self.ring(at + UP * 0.03, 0.36, 0.022, vec4(1.5, 1.1, 0.45, beat), 2.);
-                self.halo(at + UP * 0.1, 0.5, vec4(1., 0.7, 0.25, 0.25 * beat));
-            }
             let index = usize::from(l.item);
             let item = &ITEMS[index];
             let copies = lying(index);

@@ -186,7 +186,10 @@ fn act(g: &mut Range, spec: &str, t: u32) {
             if t == 7 {
                 let at = g.server.snapshot().actors[0].at + heading * 0.3;
                 let item = items::index("A02").unwrap();
-                g.server.stage().1.items.push(items::Loose { item, at });
+                g.server.stage().1.items.push(items::Loose {
+                    thing: items::Thing::new(item),
+                    at,
+                });
             }
             p.pickup = t == 8;
         }

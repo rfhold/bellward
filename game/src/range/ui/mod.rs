@@ -125,7 +125,7 @@ pub struct Motion {
     hp: f32,
     hit: f32,
     cooling: [bool; 2],
-    /// Roll and blink became ready.
+    /// Second wind came back, and blink became ready.
     ready: [f32; 2],
     /// Metres from the middle of the map to its rim.
     reach: f32,
@@ -170,7 +170,10 @@ impl Motion {
         } else {
             self.trail
         };
-        for (i, cd) in [f.roll_cd, f.blink_cd].into_iter().enumerate() {
+        for (i, cd) in [u32::from(f.broken || f.tired), f.blink_cd]
+            .into_iter()
+            .enumerate()
+        {
             self.ready[i] += dt;
             if self.cooling[i] && cd == 0 {
                 self.ready[i] = 0.;

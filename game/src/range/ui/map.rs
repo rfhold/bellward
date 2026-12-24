@@ -175,7 +175,7 @@ mod tests {
     }
     #[test]
     fn a_felled_tree_and_a_taken_item_leave_the_map() {
-        let mut server = Server::grounds(35);
+        let mut server = Server::sandbox(35);
         let count = |server: &Server, mark: Mark| {
             let s = server.snapshot();
             let all = marks(s, &cam(0.3, s), 21.);
@@ -216,7 +216,7 @@ mod tests {
     }
     #[test]
     fn map_directions_match_the_screen_at_every_turn() {
-        let server = Server::grounds(35);
+        let server = Server::sandbox(35);
         let s = server.snapshot();
         for yaw in [0., 0.7, 1.9, -2.4, 4.] {
             let cam = cam(yaw, s);

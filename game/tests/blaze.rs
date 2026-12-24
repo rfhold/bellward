@@ -14,7 +14,7 @@ fn drill(
     power: u8,
 ) -> Vec<(usize, usize, u64)> {
     let mut g = Range::default();
-    g.server = Server::grounds(35);
+    g.server = Server::sandbox(35);
     let mut out = vec![];
     for t in 0..ticks {
         let aim = g.server.snapshot().actors[target].at;
@@ -99,7 +99,7 @@ fn drawn_blast_reaches_the_simulated_radius_at_each_power() {
     for spell in [Spark, Inferno] {
         for power in 1..=3 {
             let mut g = Range::default();
-            g.server = Server::grounds(35);
+            g.server = Server::sandbox(35);
             let mut fire = 0f32;
             let mut seen = 0;
             for t in 0..95 {
@@ -143,5 +143,5 @@ fn drawn_blast_reaches_the_simulated_radius_at_each_power() {
             assert!((0.8..1.1).contains(&fire), "{spell:?} {power}: {fire}");
         }
     }
-    assert_eq!([1, 2, 3].map(size), [1., 1.7, 2.5]);
+    assert_eq!([1, 2, 3].map(size), [1., 1.35, 1.7]);
 }

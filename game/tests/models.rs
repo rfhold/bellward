@@ -323,7 +323,7 @@ fn shows(set: &BTreeSet<Shape>, id: &str) -> bool {
 }
 #[test]
 fn pickup_drop_and_swap_change_what_is_drawn() {
-    let mut s = Server::grounds(35);
+    let mut s = Server::sandbox(35);
     let body = |wear| Shape::Body {
         keeper: 0,
         region: Region::Torso,
@@ -380,7 +380,7 @@ fn pickup_drop_and_swap_change_what_is_drawn() {
 
 #[test]
 fn a_drawn_string_meets_the_hand_and_the_arrow_rests_on_it() {
-    let mut s = Server::grounds(35);
+    let mut s = Server::sandbox(35);
     for id in ["C01", "D03"] {
         s.equip(0, id);
     }

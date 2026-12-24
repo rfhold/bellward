@@ -153,6 +153,11 @@ impl Server {
                         a.at += step * (t / run);
                         a.velocity = vec3(out.x, 1.2, out.y);
                         a.spent = true;
+                        play.blows.push(super::rules::Blow {
+                            owner: w.owner,
+                            born: w.born,
+                            damage: a.damage,
+                        });
                         return true;
                     }
                 }
@@ -190,6 +195,7 @@ impl Server {
                 play.cues.push(Cue::new(CueKind::Block, j, a.at.xz(), from));
                 a.velocity = vec3(-flat.x * 2.2, 1.6, -flat.y * 2.2);
                 a.spent = true;
+                play.parry(j, &s.actors[j], a.damage);
                 return true;
             }
             super::play::wound(&mut s.actors[j], &play.fighters[j], a.damage, flat * 1.6);

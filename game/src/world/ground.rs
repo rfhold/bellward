@@ -100,17 +100,18 @@ fn rows() -> (Vec2, Vec2) {
     static ROWS: OnceLock<(Vec2, Vec2)> = OnceLock::new();
     *ROWS.get_or_init(|| {
         let mut all = items::layout();
-        // The blink ring has its own clearing.
-        all.retain(|l| l.at != items::BLINK_RING_AT);
+        // The blink ring and the first book have their own clearings.
+        all.retain(|l| ![items::BLINK_RING_AT, items::FIRST_BOOK_AT].contains(&l.at));
         let low = all.iter().map(|l| l.at).reduce(Vec2::min).unwrap();
         let high = all.iter().map(|l| l.at).reduce(Vec2::max).unwrap();
         (low - 0.55, high + 0.55)
     })
 }
 /// Open ground: the start, the spot where the blink ring lies, and the way to the rows.
-const CLEARINGS: [(Vec2, f32); 3] = [
+const CLEARINGS: [(Vec2, f32); 4] = [
     (Vec2::ZERO, 1.9),
     (items::BLINK_RING_AT, 1.1),
+    (items::FIRST_BOOK_AT, 1.1),
     (vec2(-0.4, 2.4), 1.1),
 ];
 /// Zero or less where nothing may grow, then the distance to that open ground.
