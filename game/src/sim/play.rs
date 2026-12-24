@@ -1080,6 +1080,7 @@ impl Server {
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
             f.settle(was, old, a, s.tick);
         }
+        s.follow();
     }
 
     pub(super) fn actions(&mut self, pads: [Pad; 2]) {

@@ -19,11 +19,19 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
 fn count(a: f32, b: f32, t: f32) -> f32 {
     if b < a { b } else { mix(a, b, t) }
 }
+/// A swept stream moves its far end a long way in one tick.
+const SWEEP: f32 = 5.;
+
 fn effect(old: &Effect, new: &mut Effect, t: f32) {
-    if old.a.distance(new.a) < JUMP {
+    let jump = match new.kind {
+        Ray(Beam | Ice) | Tail(Beam | Ice) => SWEEP,
+        _ => JUMP,
+    };
+    if old.a.distance(new.a) < jump {
         new.a = old.a.lerp(new.a, t);
+        new.way = turn(old.way, new.way, t);
     }
-    if old.b.distance(new.b) < JUMP {
+    if old.b.distance(new.b) < jump {
         new.b = old.b.lerp(new.b, t);
     }
     new.age = count(old.age, new.age, t);
@@ -31,6 +39,38 @@ fn effect(old: &Effect, new: &mut Effect, t: f32) {
     if (new.height - old.height).abs() < JUMP {
         new.height = mix(old.height, new.height, t);
     }
+}
+
+/// The line of a stream on its way. Places keep their order from the hand outward, so each one
+/// comes from the place the same flight away a tick before.
+fn flow(old: Option<&Flow>, new: &mut Flow, t: f32) {
+    new.loose = (new.loose - 1. + t).max(0.);
+    let Some(old) = old else {
+        // Just thrown: it comes out of the hand.
+        let hand = new.points[0];
+        for p in &mut new.points {
+            p.at = hand.at.lerp(p.at, t);
+            p.run *= t;
+        }
+        new.ray.b = new.points[new.points.len() - 1].at;
+        return;
+    };
+    // The part next to the hand is gone once the hand has let go.
+    let skip = usize::from(old.held && !new.held);
+    let far = old.points.len() - 1;
+    let last = new.points.len() - 1;
+    for (i, p) in new.points.iter_mut().enumerate() {
+        let k = if i == last { far } else { (i + skip).min(far) };
+        let q = old.points[k];
+        if q.at.distance(p.at) < SWEEP {
+            p.at = q.at.lerp(p.at, t);
+            p.run = mix(q.run, p.run, t);
+            p.born = mix(q.born, p.born, t);
+        }
+    }
+    new.ray.a = new.points[0].at;
+    new.ray.b = new.points[last].at;
+    new.ray.way = turn(old.ray.way, new.ray.way, t);
 }
 
 impl Snapshot {
@@ -95,7 +135,30 @@ impl Snapshot {
             if let Some(old) = old.fire_history.iter().find(|p| key(p) == key(new)) {
                 effect(&old.ray, &mut new.ray, t);
                 new.dir = turn(old.dir, new.dir, t);
+            } else if new.ray.a.distance(new.ray.b) < JUMP {
+                new.ray.b = new.ray.a.lerp(new.ray.b, t);
+                new.ray.flight *= t;
             }
+        }
+        for new in &mut s.flows {
+            let key = |f: &Flow| (f.source, f.spell, f.hand, f.stack, f.turned);
+            // Of several loose pieces the one that starts nearest is the same one.
+            let old = old
+                .flows
+                .iter()
+                .filter(|f| key(f) == key(new) && (f.held || !new.held))
+                .min_by(|p, q| {
+                    let far = |f: &Flow| f.points[0].at.distance_squared(new.points[0].at);
+                    far(p).total_cmp(&far(q))
+                });
+            if old.is_some() || new.held {
+                flow(old, new, t);
+            }
+        }
+        for new in &mut s.grains {
+            let key = |g: &Grain| (g.owner, g.spell, g.born);
+            let from = old.grains.iter().find(|g| key(g) == key(new));
+            new.age = mix(from.map_or(0., |g| g.age), new.age, t);
         }
         for new in &mut shown.arrows {
             let from = |a: &&arrow::Arrow| {
@@ -241,5 +304,84 @@ mod tests {
         s.play_step([Pad::default(); 2]);
         let m = drops(&s.snapshot().since(&old, 0.5).unwrap());
         assert_eq!((m[0], m[1]), (b[1], b[2]));
+    }
+
+    /// Drawn steps of a stream swung at an even pace, for displays that do not show 60 pictures.
+    /// Beam and breath: the way of their middle and end. Fire: the way of each portion.
+    #[test]
+    fn swung_streams_move_evenly_between_ticks() {
+        for hz in [50., 75., 144., 165.] {
+            for spell in [Beam, Ice, Fire] {
+                let mut s = Server::grounds(35);
+                let (actors, play) = s.stage();
+                actors.truncate(6);
+                play.items.clear();
+                for (i, a) in actors.iter_mut().enumerate() {
+                    a.at = vec2(-26., 10. + i as f32);
+                }
+                actors[0].at = vec2(-0.6, 0.6);
+                let mut turn = 0f32;
+                let mut old = s.snapshot().clone();
+                let (mut lag, mut time, mut last) = (0., 0., vec![]);
+                let (mut worst, mut raw, mut n) = (0f32, 0f32, 0);
+                let mut plain = vec![];
+                while time < 1.6 {
+                    lag += 1. / hz;
+                    time += 1. / hz;
+                    while lag >= DT {
+                        lag -= DT;
+                        turn += 1.9 * DT;
+                        let aim = vec2(-0.6, 0.6) + Vec2::from_angle(turn) * 8.;
+                        old = step(
+                            &mut s,
+                            Pad {
+                                aim,
+                                ground: aim,
+                                action: Some(Action::Cast(spell)),
+                                power: 3,
+                                ..Pad::default()
+                            },
+                        );
+                    }
+                    let shown = s.snapshot().since(&old, lag / DT);
+                    let places = |s: &Snapshot| -> Vec<(u32, Vec2)> {
+                        if spell == Fire {
+                            let fire = s.fire_history.iter().filter(|f| f.stopped.is_none());
+                            return fire.map(|f| (f.ray.born, f.ray.b)).collect();
+                        }
+                        let f = s.flows.iter().find(|f| f.spell == spell && f.held);
+                        f.map_or(vec![], |f| vec![(0, f.at(0.5)), (1, f.at(1.))])
+                    };
+                    let now = places(shown.as_ref().unwrap_or(s.snapshot()));
+                    let still = places(s.snapshot());
+                    if time > 1.1 {
+                        let mut error =
+                            |now: &[(u32, Vec2)], last: &[(u32, Vec2)], out: &mut f32| {
+                                for (key, at) in now {
+                                    let Some((_, from)) = last.iter().find(|p| p.0 == *key) else {
+                                        continue;
+                                    };
+                                    let pace = match (spell, key) {
+                                        (Fire, _) => 0.58 * 60.,
+                                        _ => 1.9 * at.distance(vec2(-0.6, 0.6)),
+                                    };
+                                    *out = out.max((at.distance(*from) * hz / pace - 1.).abs());
+                                    n += 1;
+                                }
+                            };
+                        error(&now, &last, &mut worst);
+                        error(&still, &plain, &mut raw);
+                    }
+                    last = now;
+                    plain = still;
+                }
+                println!(
+                    "{hz} Hz {spell:?}: {:.1}% (whole ticks {:.0}%)",
+                    worst * 100.,
+                    raw * 100.
+                );
+                assert!(n > 40 && worst < 0.08, "{hz} {spell:?} {worst}");
+            }
+        }
     }
 }

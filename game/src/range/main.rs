@@ -21,6 +21,7 @@ use bevy::{
     winit::WinitPlugin,
 };
 use std::time::Duration;
+mod casts;
 mod course;
 mod figures;
 mod grounds;

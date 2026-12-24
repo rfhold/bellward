@@ -1,45 +1,53 @@
 //! Fire. This file reads the snapshot; `blaze.rs` draws each flame.
 use crate::{
     draw::*,
-    sim::{Body, DT, Kind::*, Parcel, Snapshot, Spell::*, girth, size},
+    sim::{Body, DT, Kind::*, Lull, Parcel, Snapshot, Spell::*, girth, size},
     spells::beam::smooth,
 };
-use glam::{Vec2, Vec3, vec3, vec4};
+use glam::{FloatExt, Vec2, Vec3, vec3, vec4};
 use std::f32::consts::{PI, TAU};
 
 const HEAT: Vec3 = vec3(1.49, 0.34, 0.018);
 
-/// An unbroken run of travelling fire. `at` measures flight distance from the hand.
-pub(crate) struct Jet {
-    points: Vec<(Vec3, f32, f32)>,
-    pub start: f32,
-    pub end: f32,
-    /// Ticks since the caster last fed the stream.
-    pub since: f32,
+/// One portion of a fire stream. It keeps the path on which it left the hand.
+pub(crate) struct Flame {
+    pub at: Vec3,
+    pub dir: Vec3,
+    /// Distance flown.
+    pub run: f32,
+    /// Half width of the spreading fire here.
+    pub wide: f32,
+    /// Seconds since it burned out in open air, 0 while it flies.
+    pub spent: f32,
+    pub key: usize,
     /// Rune power, 1 to 3.
     pub power: u8,
+    /// How much fire this portion holds, 0 to 1. Neighbours share it, so fire flies in clumps.
+    pub vigor: f32,
+    /// How fast the aim swung as it left the hand, 0 to 1.
+    pub swing: f32,
+    /// Toward the fire thrown just after this portion. Swung tongues trail back along it.
+    pub tail: Vec3,
 }
-impl Jet {
-    /// Centre, half width and direction at a flight distance.
-    pub fn at(&self, d: f32) -> (Vec3, f32, Vec3) {
-        let i = self
-            .points
-            .windows(2)
-            .position(|w| d <= w[1].2)
-            .unwrap_or(self.points.len() - 2);
-        let (a, b) = (self.points[i], self.points[i + 1]);
-        let f = ((d - a.2) / (b.2 - a.2).max(0.001)).clamp(0., 1.);
-        let before = self.points[i.saturating_sub(1)].0;
-        let after = self.points[(i + 2).min(self.points.len() - 1)].0;
-        (
-            a.0.lerp(b.0, f),
-            a.1 + (b.1 - a.1) * f,
-            (after - before).normalize_or(Vec3::X),
-        )
+
+impl Flame {
+    /// How well strong fire hangs together in a sweep: 0 for one rune, 1 for three.
+    pub fn bond(&self) -> f32 {
+        0.5 * f32::from(self.power.saturating_sub(1))
     }
-    pub fn length(&self) -> f32 {
-        self.end - self.start
+    /// Swung fire is thrown in uneven clumps. Between them there is little or nothing.
+    pub fn full(&self) -> f32 {
+        let fill = self.vigor + 0.05 * self.power as f32 + 0.14 * self.bond() - 0.17;
+        1. - self.swing * (1. - smooth(fill / 0.26))
     }
+}
+
+/// Slow uneven noise over the ticks at which fire is thrown.
+fn clump(born: u32, owner: usize) -> f32 {
+    let x = born as f32 / 4.3 + owner as f32 * 31.;
+    let i = x as usize % 4096;
+    let wave = rand(i * 7 + 3).lerp(rand(i * 7 + 10), smooth(x.fract()));
+    0.75 * wave + 0.25 * rand(born as usize % 8192 * 5 + 1)
 }
 
 /// Where a stopped parcel struck.
@@ -107,53 +115,88 @@ impl Frame {
     pub(crate) fn across(&self, axis: Vec3) -> Vec3 {
         self.cam.eye.cross(axis).normalize_or(self.cam.right)
     }
-    fn jets(&self, state: &Snapshot, owner: usize) -> Vec<Jet> {
-        let mut jets: Vec<Jet> = vec![];
-        let mut last: Option<(u32, Vec3, Vec2, u8)> = None;
-        for f in state
+    /// Every portion in the air or just burned out, oldest first.
+    fn flames(&self, state: &Snapshot, owner: usize) -> Vec<Flame> {
+        let turn = |f: &Parcel| {
+            let near = state
+                .fire_history
+                .iter()
+                .filter(|g| g.ray.owner == owner && g.ray.born.abs_diff(f.ray.born) == 1);
+            near.map(|g| g.dir.angle_to(f.dir).abs()).fold(0., f32::max)
+        };
+        let tail = |f: &Parcel| {
+            let next = state
+                .fire_history
+                .iter()
+                .find(|g| g.ray.owner == owner && g.ray.born == f.ray.born + 4);
+            next.map_or(pos(f.dir, 0.) * -0.6, |g| pos(g.ray.b - f.ray.b, 0.))
+                .clamp_length_max(2.3)
+        };
+        state
             .fire_history
             .iter()
-            .rev()
-            .filter(|f| f.ray.owner == owner && f.stopped.is_none_or(|t| t == state.tick))
-        {
-            let v = f.ray;
-            let end = pos(v.b, parcel_height(f));
-            let width = (0.1 + v.flight.min(6.) * 0.115)
-                * v.size()
-                * if f.fanned.is_some() { 1.28 } else { 1. };
-            let joined = last.is_some_and(|(tick, p, d, power)| {
-                v.stack == power
-                    && v.born + 1 == tick
-                    && end.distance(p) < 1.25
-                    && d.dot(f.dir) > 0.985
-            });
-            if !joined {
-                let fresh = v.born == state.tick && state.play.is_some();
-                let back = (v.b - v.a).length().min(1.04);
-                let first = if fresh {
-                    (self.hands[owner][v.hand], width, 0.)
-                } else {
-                    (
-                        end - pos(f.dir, 0.) * back,
-                        width * 0.7,
-                        (v.flight - back).max(0.),
-                    )
-                };
-                jets.push(Jet {
-                    points: vec![first],
-                    start: first.2,
-                    end: first.2,
-                    since: (state.tick - v.born) as f32,
+            .filter(|f| f.ray.owner == owner && !f.quenched)
+            .filter(|f| f.stopped.is_none() || f.target.is_none() && f.surface.is_none())
+            .map(|f| {
+                let v = f.ray;
+                let mut at = pos(v.b, parcel_height(f));
+                if state.play.is_some() {
+                    // Fire starts in the palm and joins its straight path after a step.
+                    let palm = self.hands[owner][v.hand] - pos(v.a, 1.3);
+                    let near = 1. - smooth(v.flight / 1.6);
+                    at += palm.clamp_length_max(0.5) * near;
+                }
+                // Portions fly unevenly, so a swung stream tears instead of forming a rope.
+                let key = v.born as usize % 8192 * 97 + owner * 41;
+                let far = smooth((v.flight - 1.5) / 6.);
+                at += pos(f.dir, 0.) * ((rand(key + 70) - 0.6) * 1.1 * far);
+                let vigor = clump(v.born, owner);
+                Flame {
+                    at,
+                    dir: pos(f.dir, 0.),
+                    run: v.flight,
+                    wide: (0.06 + 0.04 * (v.size() - 1.) * smooth(v.flight / 1.5) + v.flight * 0.1)
+                        * (1. + ((0.86 + 0.9 * vigor) * v.size().powf(-0.5) - 1.) * far)
+                        * v.size().powf(0.88)
+                        * if f.fanned.is_some() { 1.28 } else { 1. },
+                    spent: f.stopped.map_or(0., |t| self.ticks(state.tick - t) * DT),
+                    key,
                     power: v.stack,
-                });
-            }
-            let jet = jets.last_mut().unwrap();
-            jet.points.push((end, width, v.flight.max(jet.end + 0.001)));
-            jet.end = v.flight.max(jet.end + 0.001);
-            last = Some((v.born, end, f.dir, v.stack));
+                    vigor,
+                    swing: smooth((turn(f) - 0.03) / 0.09),
+                    tail: tail(f),
+                }
+            })
+            .collect()
+    }
+
+    /// A Bolt that builds up in the casting hand and becomes the shot, or falls apart there.
+    pub(crate) fn bolt_in_hand(&mut self, l: &Lull, t: f32, gone: f32) {
+        let q = (t / (l.full.max(1) as f32 * DT)).min(1.);
+        let power = l.stack.clamp(1, 3);
+        // The place the shot starts from, as in `Server::cast_part`.
+        let muzzle = pos(l.at + l.dir * 0.68 + l.dir.perp() * 0.145, 1.23);
+        let palm = if l.ended.is_some() {
+            l.palm
+        } else {
+            self.hands[l.owner][1]
+        };
+        // Beside the hand and away from the head, so the face stays free.
+        let out = pos(l.dir.perp(), 0.) * 0.7 + pos(l.dir, 0.) * 0.5 - UP * 0.5;
+        let near = palm + out * (0.12 + 0.3 * shot_radius(false, 0., 0., power) * q);
+        let p = near.lerp(muzzle, smooth((q - 0.6) / 0.4));
+        let r = shot_radius(false, 0., 0., power);
+        let left = 1. - smooth(gone / 0.25);
+        // The glow of one rune would be lost on the lit ground.
+        let lift = if power == 1 { 0.45 * (1. - q) } else { 0. };
+        let c = HEAT * ((0.25 + 0.9 * q + lift) * smooth(q * 5.) * left);
+        self.fire_glow(l.at, flat(p), c, 1.0 + (0.35 + 0.8 * r) * (0.4 + 0.6 * q));
+        let key = l.start as usize % 4096 * 13 + l.owner * 101;
+        if l.ended.is_some() {
+            self.blaze_drop(p, r, q, gone, key);
+        } else {
+            self.blaze_hand(p, r, q, power, l.dir, key);
         }
-        jets.retain(|j| j.length() > 0.05);
-        jets
     }
 
     fn charging(&mut self, state: &Snapshot, i: usize) {
@@ -171,7 +214,8 @@ impl Frame {
             .map_or(1, |play| play.fighters[i].gesture.power);
         let r = (0.1 + 0.44 * q.sqrt()) * size(stack);
         self.fire_glow(actor.at, flat(p), HEAT * (0.42 + q), 1.4 + r);
-        self.blaze_charge(p, r, q, stack);
+        let away = (flat(p) - actor.at).normalize_or(actor.dir);
+        self.blaze_charge(p, r, q, stack, away);
     }
 
     fn tongue(&mut self, arc: [Vec3; 3], width: f32, heat: f32, life: f32, key: usize) {
@@ -292,13 +336,12 @@ impl Frame {
             let mut landings = vec![];
             // Oldest first, so fresh fire paints over the fading pieces.
             for f in state.fire_history.iter().filter(|f| f.ray.owner == owner) {
-                let Some(stop) = f.stopped.filter(|_| !f.quenched) else {
+                let landed = f.surface.is_some() || f.target.is_some();
+                let Some(stop) = f.stopped.filter(|_| !f.quenched && landed) else {
                     continue;
                 };
-                let age = (state.tick - stop) as f32 * DT;
-                if f.surface.is_some() || f.target.is_some() {
-                    hot = Some((f.ray.b, age));
-                }
+                let age = self.ticks(state.tick - stop) * DT;
+                hot = Some((f.ray.b, age));
                 let order = f.ray.born as usize;
                 let mut at = pos(f.ray.b, parcel_height(f));
                 let mut target = f.target;
@@ -334,11 +377,17 @@ impl Frame {
                 self.fire_glow(at, at, c, 2.3);
             }
             self.blaze_landings(&landings);
-            for jet in self.jets(state, owner) {
-                let (a, b) = (jet.at(jet.start).0, jet.at(jet.end).0);
-                self.fire_glow(flat(a), flat(b), HEAT * 0.52, 1.85);
-                self.blaze_jet(&jet, owner);
+            let flames = self.flames(state, owner);
+            // Three lights follow the fire round a bend.
+            for third in 0..3 {
+                let part = |f: &&Flame| f.spent == 0. && ((f.run / 2.95) as usize).min(2) == third;
+                let mut some = flames.iter().filter(part);
+                if let Some(a) = some.next() {
+                    let b = some.next_back().unwrap_or(a);
+                    self.fire_glow(flat(a.at), flat(b.at), HEAT * 0.4, 1.85);
+                }
             }
+            self.blaze_stream(&flames);
         }
         for &v in &state.effects {
             match v.kind {

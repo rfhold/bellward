@@ -17,11 +17,12 @@ pub(crate) fn smooth(x: f32) -> f32 {
 }
 
 fn rays(state: &Snapshot) -> impl DoubleEndedIterator<Item = Effect> + '_ {
-    state
-        .effects
-        .iter()
-        .copied()
-        .filter(|v| matches!(v.kind, Kind::Ray(Spell::Beam) | Kind::BeamTail))
+    state.effects.iter().copied().filter(|v| {
+        matches!(
+            v.kind,
+            Kind::Ray(Spell::Beam) | Kind::Tail(Spell::Beam) | Kind::BeamTail
+        )
+    })
 }
 
 pub(crate) fn hits_rock(ray: Effect, actor: &Actor) -> bool {
@@ -85,7 +86,10 @@ impl Frame {
         for v in state.effects.iter().copied() {
             if !matches!(
                 v.kind,
-                Kind::Ray(Spell::Beam) | Kind::BeamTail | Kind::Hit(Spell::Orb)
+                Kind::Ray(Spell::Beam)
+                    | Kind::Tail(Spell::Beam)
+                    | Kind::BeamTail
+                    | Kind::Hit(Spell::Orb)
             ) || !hits_rock(v, &rock)
             {
                 continue;
@@ -115,11 +119,16 @@ impl Frame {
 
     pub(crate) fn arcane(&mut self, state: &Snapshot) {
         for &(tick, ray) in &state.beam_history {
-            let dt = (state.tick - tick) as f32 * DT;
+            let dt = self.ticks(state.tick - tick) * DT;
             let seed = tick as usize * 19 + ray.source * 5 + ray.owner * 11;
             let fraction = rand(seed + 35);
             let height = if ray.height > 0. { ray.height } else { 1.31 };
-            let center = pos(ray.a, 1.31).lerp(pos(ray.b, height), fraction);
+            let center = if state.play.is_some() {
+                let reach = ray.a.distance(ray.shed) / ray.a.distance(ray.b).max(0.01);
+                pos(ray.shed, 1.31 + (height - 1.31) * reach.min(1.))
+            } else {
+                pos(ray.a, 1.31).lerp(pos(ray.b, height), fraction)
+            };
             let offset = pos(
                 circle(TAU * rand(seed + 37)) * 0.31,
                 (rand(seed + 81) - 0.5) * 0.62,
@@ -160,7 +169,11 @@ impl Frame {
                 self.ember(p, PINK, i + 531, elapsed, 0.15);
             }
         }
-        for v in rays(state) {
+        if state.play.is_some() {
+            self.plasma(state);
+        }
+        // Thrown plasma follows its own path; a beam turned by a guard stays straight.
+        for v in rays(state).filter(|v| state.play.is_none() || v.owner != v.source) {
             let mark = self.mark();
             self.beam_ray(state, v);
             let end = pos(v.b, if v.height > 0. { v.height } else { 1.29 });
@@ -169,7 +182,7 @@ impl Frame {
     }
 
     fn beam_ray(&mut self, state: &Snapshot, v: Effect) {
-        let age = v.beam_ticks as f32 / 60.;
+        let age = self.ticks(v.beam_ticks) / 60.;
         let release = v.age * BEAM_COOLING;
         let clock = age + release;
         let t = clock + 0.048 * (1. - (-clock * 18.).exp()) + 0.019 * (clock * 8.7).sin();
@@ -214,7 +227,7 @@ impl Frame {
         let scale = width * (1. + 0.12 * surge + 0.033 * (17. * t).sin() + 0.018 * (29. * t).sin());
         let throb = (0.5 + 0.5 * (t * 11.2 - 4.2).cos()).powi(5);
         let b = end;
-        if matches!(v.kind, Kind::Ray(Spell::Beam)) {
+        if matches!(v.kind, Kind::Ray(Spell::Beam) | Kind::Tail(Spell::Beam)) {
             let light = scale;
             self.glow(v.a, flat(b), PINK * light * 0.81, 1.42);
             if hit {
@@ -252,6 +265,35 @@ impl Frame {
             }
             return;
         }
+        self.beam_contact(
+            state, v, end, dir, side, scale, surge, throb, impact, release,
+        );
+    }
+
+    /// Where a beam meets a body or ward.
+    pub(crate) fn beam_contact(
+        &mut self,
+        state: &Snapshot,
+        v: Effect,
+        end: Vec3,
+        dir: Vec3,
+        side: Vec3,
+        scale: f32,
+        surge: f32,
+        throb: f32,
+        impact: f32,
+        release: f32,
+    ) {
+        let rock = if state.play.is_some() {
+            v.direct
+                .map(|j| &state.actors[j])
+                .filter(|p| p.kind == Body::Rock)
+        } else {
+            state.actors.iter().find(|p| hits_rock(v, p))
+        };
+        let keeper = state.play.is_some()
+            && v.direct
+                .is_some_and(|i| state.actors[i].kind == Body::Person);
         let elapsed = impact + release;
         let normal = match (rock, v.ward_normal) {
             (Some(_), _) if state.play.is_some() => -dir,
@@ -354,7 +396,7 @@ impl Frame {
         }
     }
 
-    fn beam_star(&mut self, center: Vec3, radius: f32, alpha: f32) {
+    pub(crate) fn beam_star(&mut self, center: Vec3, radius: f32, alpha: f32) {
         if alpha <= 0. {
             return;
         }

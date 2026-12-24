@@ -4,7 +4,7 @@ use bellward_effects::{
     Range, Vertex,
     sim::{Action::Cast, Kind::*, LIVE, Pad, Server, Spell, Spell::*, size},
 };
-use glam::{Vec2, Vec3};
+use glam::Vec2;
 
 fn drill(
     spell: Spell,
@@ -69,28 +69,12 @@ fn fire_paints_valid_repeatable_geometry() {
     }
 }
 
-/// Ground position and radius of every lobe that still burns.
-fn lobes(fx: &[Vertex]) -> Vec<(Vec2, f32)> {
-    let hot: Vec<_> = fx
-        .iter()
-        .filter(|v| v.ink[2] == 101. && v.color[0] > 0.8 && v.color[2] < 0.5)
-        .collect();
-    hot.chunks_exact(6)
-        .map(|quad| {
-            // The first and third corners of a card are opposite.
-            let far = |a: usize| {
-                (0..6).max_by(|&i, &j| {
-                    let d = |k: usize| {
-                        Vec3::from(quad[a].position).distance(Vec3::from(quad[k].position))
-                    };
-                    d(i).total_cmp(&d(j))
-                })
-            };
-            let mid =
-                (Vec3::from(quad[0].position) + Vec3::from(quad[far(0).unwrap()].position)) / 2.;
-            (Vec2::new(mid.x, mid.z), quad[0].color[1])
-        })
-        .collect()
+/// How far the tips of long tongues lie from `at` on the ground.
+fn tips(fx: &[Vertex], at: Vec2) -> f32 {
+    fx.iter()
+        .filter(|v| v.ink[2] == 108. && v.ink[0] == 1. && v.color[0] > 0.8)
+        .map(|v| Vec2::new(v.position[0], v.position[2]).distance(at))
+        .fold(0., f32::max)
 }
 
 /// The ground mark and the fire itself must show the area that the simulation burns.
@@ -127,8 +111,9 @@ fn drawn_blast_reaches_the_simulated_radius_at_each_power() {
                         mark = mark.max(out);
                     }
                 }
-                for (centre, r) in lobes(&g.frame.fx) {
-                    fire = fire.max((centre.distance(at) + r) / radius);
+                if v.age > 0.12 {
+                    // By now the tail of the shot has gone out, so only the blast has tongues.
+                    fire = fire.max(tips(&g.frame.fx, at) / radius);
                 }
                 if mark > 0. {
                     seen += 1;

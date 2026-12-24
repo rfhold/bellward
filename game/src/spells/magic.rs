@@ -1,6 +1,6 @@
 use crate::{
     draw::*,
-    sim::{Body, DT, Effect, Kind::*, Snapshot, Spell::*},
+    sim::{Body, Effect, Kind::*, Snapshot, Spell::*},
     spells::beam::{PINK, smooth},
 };
 use glam::{Vec3, vec3, vec4};
@@ -18,7 +18,7 @@ pub(crate) fn stream_contact(v: Effect) -> bool {
 pub(crate) fn stream_end(v: Effect) -> Vec3 {
     let height = if v.height > 0. && (v.arrived() || v.quenched) {
         v.height
-    } else if matches!(v.kind, Ray(Ice)) {
+    } else if matches!(v.kind, Ray(Ice) | Tail(Ice)) {
         0.94
     } else {
         1.16
@@ -32,10 +32,10 @@ impl Frame {
             for &v in &state.stream_history {
                 if v.kind == Ray(Link) {
                     self.heal_drift(v, state);
-                    continue;
                 }
-                self.stream_drift(v, state.tick.saturating_sub(v.born));
             }
+            self.breath(state);
+            self.lulls(state);
         }
         for &v in &state.effects {
             match v.kind {
@@ -47,16 +47,15 @@ impl Frame {
         for &v in &state.effects {
             match v.kind {
                 Wave(Burst) => self.lightning_burst(v, state),
-                Wave(Vortex) => self.vortex(v),
+                Wave(Vortex) if state.play.is_none() => self.vortex(v),
                 Shot(Lance) | Hit(Lance) => self.lance(v),
                 Wave(Nova) => self.nova(v, state),
-                Wave(Gust) if state.play.is_some() => self.wind(v),
-                Ray(Push) if state.play.is_some() => self.along(v, |f| f.wind(v)),
+                Wave(Gust) if state.play.is_some() => self.gust_ring(v),
+                Ray(Push) if state.play.is_some() => self.push_front(v),
                 Wave(Mend | Revive) if state.play.is_some() => self.heal_wave(v, state),
                 Wave(Gust | Flash | Mend | Revive) => self.mist_wave(v),
                 Ray(Push) => self.gust(v),
                 Ray(Ice | Link) if state.play.is_none() => self.stream(v),
-                Ray(Ice) => self.along(v, |f| f.snow_jet(v)),
                 Ray(Link) => self.heal_beam(v, state),
                 _ => {}
             }
@@ -283,131 +282,6 @@ impl Frame {
                     )
                 },
             );
-        }
-    }
-
-    fn snow_jet(&mut self, v: Effect) {
-        let start = self.hands[v.owner][v.hand];
-        let axis = stream_end(v) - start;
-        let run = axis.length();
-        let dir = axis.normalize_or_zero();
-        let side = self.cam.eye.cross(dir).normalize_or(self.cam.right);
-        let time = self.time + v.owner as f32 * 0.43;
-        let contact = stream_contact(v);
-        self.glow(flat(start), v.b, FROST * 0.32, 1.26);
-        self.halo(start, 0.41, FROST.extend(0.93));
-        self.flare(
-            start,
-            dir * run.min(1.36),
-            0.066,
-            vec4(1.19, 1.85, 2.4, 0.94),
-        );
-        self.strip(14, FROST.extend(0.52), 40., 0., |u| {
-            let d = run.min(2.76) * u;
-            let width = 0.17 + d * (0.18 + 0.055 * (d * 7. - time * 19.).sin());
-            (start + dir * d, side * width * smooth((1. - u) * 3.))
-        });
-        // Keep particle travel independent of the changing aim distance.
-        for j in 0..54 {
-            let k = j * 67;
-            let speed = 8.6 + 5.2 * rand(k);
-            let d = (time * speed + rand(k + 3) * 10.) % 10.;
-            if d >= run {
-                continue;
-            }
-            let u = d / run;
-            let roll = rand(k + 4) * TAU + d * 1.4;
-            let w = 0.075 + d * 0.16 / (1. + d * 0.108);
-            let shift = 1.54 * (rand(k + 2) - 0.5) + 0.37 * roll.sin();
-            let p = start + axis * u + side * (w * shift) - UP * (w * 0.17 * roll.cos());
-            let tail = if contact || v.quenched { 0.24 } else { 1.52 };
-            let a = smooth(u * 14.) * smooth((run - d) / tail);
-            let r = w * (0.76 + rand(k + 5) * 0.58);
-            let along = dir + side * (0.12 * shift + 0.13 * roll.cos());
-            self.card(
-                p,
-                along * (0.27 + r * 1.37).min(run - d + 0.13),
-                side * (r * 1.12),
-                vec4(0.39, 0.78, 1.09, 0.45 * a),
-                39.,
-                rand(k + 1) * 47.,
-            );
-            if j % 3 == 0 {
-                let span = (0.25 + rand(k + 8) * 0.47).min(d);
-                self.flare(p, -along * span, 0.023, vec4(0.72, 1.54, 2.1, a * 0.71));
-            } else {
-                let shard = start + axis * u + side * (w * shift * 0.55);
-                self.crystal(shard, along * (0.042 + rand(k + 9) * 0.108), a);
-            }
-        }
-        if contact {
-            let p = stream_end(v) + dir * if v.direct.is_some() { 0.13 } else { 0. };
-            self.halo(p, 0.62, FROST.extend(1.08));
-            let normal = v.ward_normal.map_or(-dir, |n| pos(n, 0.));
-            for j in 0..6 {
-                let phase = (time * 4.1 + rand(j + 47)).fract();
-                let kick = normal * (0.12 + 0.24 * rand(j)) + side * (rand(j + 4) - 0.5);
-                let a = (phase * PI).sin();
-                let out = kick * (phase * 0.89) + UP * (phase * (0.61 - phase));
-                self.crystal(p + out, kick * 0.18, a);
-                if j % 2 == 0 {
-                    self.fog(p + out * 0.71, 0.21 + phase * 0.31, FROST, 0.51 * a, j);
-                }
-            }
-        }
-    }
-
-    fn crystal(&mut self, p: Vec3, tip: Vec3, alpha: f32) {
-        let n = self.cam.eye.cross(tip) * 0.27;
-        let tail = p - tip * 0.59;
-        self.tri([tail, p + n, p + tip], vec4(1.32, 1.78, 1.94, alpha));
-        self.tri([tail, p - n, p + tip], vec4(0.16, 0.62, 1.22, alpha));
-    }
-
-    fn stream_drift(&mut self, v: Effect, ticks: u32) {
-        let t = ticks as f32 * DT;
-        let fade = smooth(1. - ticks as f32 / 20.);
-        if fade <= 0. {
-            return;
-        }
-        let k = v.born as usize + 541 * v.owner;
-        let end = stream_end(v);
-        let start = pos(v.a, 1.31);
-        let axis = end - start;
-        let dir = axis.normalize_or_zero();
-        let side = self.cam.eye.cross(dir).normalize_or(self.cam.right);
-        let u = 0.24 + 0.68 * rand(k + 2);
-        let drift = side * (rand(k + 7) - 0.5);
-        let p = start + axis * u;
-        let run = axis.length();
-        let distance = (run * (1. - u)).min(t * 3.9);
-        let w = (0.11 + u * run * 0.057).min(0.44);
-        let q = p + dir * distance + drift * (w + t * 1.3) - UP * (t * 0.93);
-        let mist = smooth(1. - t / 0.235);
-        if mist > 0. {
-            let span = (0.31 + 1.86 * w + t).min(run * 0.48);
-            self.card(
-                q - dir * span * 0.39,
-                (dir + drift * 0.47) * span,
-                side * (w * 0.66 + t * 0.68),
-                FROST.extend(0.23 * mist),
-                39.,
-                rand(k) * 47.,
-            );
-        }
-        if stream_contact(v) {
-            let normal = v.ward_normal.map_or(-dir, |n| pos(n, 0.));
-            let tangent = normal.cross(UP);
-            let kick = normal * (0.51 + rand(k + 8) * 2.4)
-                + tangent * (rand(k + 4) - 0.5) * 7.9
-                + UP * (rand(k + 11) * 6.6 - 1.6);
-            let chip = end + kick * t - UP * (7.8 * t * t);
-            let angle = rand(k + 5) * TAU + t * 9.;
-            let tip = self.cam.right * angle.cos() + self.cam.up * angle.sin();
-            self.crystal(chip, tip * (0.043 + rand(k + 1) * 0.112), fade);
-            if v.born.is_multiple_of(2) {
-                self.fog(chip, 0.22 + t * 0.57, FROST, fade * 0.36, k + 62);
-            }
         }
     }
 

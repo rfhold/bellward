@@ -14,7 +14,10 @@ struct Surface {
 fn vertex(@location(0) p: vec3f, @location(1) c: vec4f, @location(2) ink: vec4f) -> Surface {
     let v = vec4f(p, 1.);
     let clip = vec4f(dot(scene.row[0], v), dot(scene.row[1], v), dot(scene.row[2], v), 1.);
-    return Surface(clip, p, c, ink);
+    var color = c;
+    if i32(ink.z+0.5)==106 { color = vec4f(lamplight(p), c.a); }
+    if i32(ink.z+0.5)==114 { color = vec4f(c.rgb*(vec3f(0.33,0.40,0.52)+lamplight(p)*0.95), c.a); }
+    return Surface(clip, p, color, ink);
 }
 
 fn spill(p: vec3f) -> vec3f {
@@ -292,7 +295,128 @@ fn haze(p:vec3f, layer:f32, density:f32, time:f32) -> vec4f {
     let shape=smoothstep(0.48,0.56,n)*0.62+smoothstep(0.59,0.67,n)*0.38;
     return vec4f(AIR*1.25+KEY*0.03+spill(p)*0.14,density*shape*clear);
 }
+// Freezing breath, lit like the boulders: grey moonlight from above, warm beside a lantern.
+// Kinds: 105 frost on the ground, 106 mist, 107 chips.
+fn lamplight(p:vec3f) -> vec3f {
+    let near=pool(spill(p));
+    let level=dot(near,vec3f(0.3,0.5,0.2));
+    // Warm beside a lantern, but never brighter than the painted ground can carry.
+    return mix(near,vec3f(level),0.20)*0.80/(1.+1.5*level);
+}
+fn moonlight(tone:f32, open:f32) -> vec3f {
+    let moon=KEY*tone*mix(0.62,1.,open)*1.05+FILL*1.25;
+    return vec3f(0.80,0.98,1.20)*dot(moon,vec3f(0.3,0.5,0.2));
+}
+fn chilled(p:vec3f, albedo:vec3f, tone:f32) -> vec3f {
+    return albedo*(moonlight(tone,lit(p.xz-SUN.xz/SUN.y*p.y))+lamplight(p));
+}
+// Loose small uneven facets, not dots.
+fn grit(g:vec2f) -> f32 {
+    let cell=floor(g);
+    let nick=vec2f(grain(cell),grain(cell+31.7));
+    let e=g-cell-0.28-0.44*nick;
+    let size=0.05+0.23*nick.x*nick.y;
+    let facet=max(abs(e.x*0.8+e.y*(nick.y-0.2)),abs(e.y*0.9-e.x*nick.x*0.8));
+    return smoothstep(size,size*0.55,facet)*step(0.45,fract(nick.x*7.3+nick.y*3.1));
+}
+fn rime(k:i32, p:vec3f, uv:vec2f, c:vec4f, offset:f32, time:f32) -> vec4f {
+    let r=length(uv);
+    if k==107 { return vec4f(chilled(p,c.rgb,0.9)+c.rgb*0.16,c.a); }
+    if k==105 {
+        // The paint lies still in the world, so neighbouring patches grow into one.
+        let q=askew(p.xz);
+        let broad=brush(q*0.95+3.);
+        let mid=brush(q*2.3+broad*1.5+8.);
+        let cover=c.a*smoothstep(0.95,0.,r+0.6*(broad-0.5)+0.85*(mid-0.5));
+        let bits=max(grit(q*9.+broad*2.),0.8*grit(q.yx*14.+mid*2.+5.));
+        let grown=smoothstep(0.26,1.20,cover+0.42*broad+0.30*mid+0.05)*smoothstep(0.,0.45,cover)*smoothstep(1.,0.8,r);
+        let tone=0.45+0.35*smoothstep(0.36,0.60,broad)+0.22*smoothstep(0.48,0.70,mid);
+        let albedo=mix(vec3f(0.24,0.44,0.68),vec3f(0.72,0.94,1.12),tone-0.25);
+        let crisp=bits*smoothstep(0.05,0.35,cover);
+        return vec4f(chilled(p,mix(albedo,vec3f(1.1,1.3,1.4),crisp),tone+0.3*crisp),max(grown*(0.26+0.22*tone),0.62*crisp*min(1.,grown*3.)));
+    }
+    // Mist lies in many layers, so its lamplight comes from the corners: the vertex stage puts it in c.
+    if r>=1. {return vec4f(0.);}
+    let q=uv*1.55+vec2f(offset,offset*0.37-time*0.22);
+    let a=brush(q)-0.5;
+    let b=brush(q*2.1+vec2f(a*1.6,time*0.25))-0.5;
+    let lump=a*0.75+b*0.4;
+    let body=band(r+lump*0.62,0.22,1.)*band(r,0.62,1.);
+    if c.a*body<0.006 {return vec4f(0.);}
+    // Lit from above, dark below, with soft painted steps between the tones.
+    let face=0.70*uv.y+0.85*lump+0.05;
+    let mid=smoothstep(-0.42,-0.05,face);
+    let top=smoothstep(0.16,0.50,face);
+    // Snow carried in the breath: small pale grains, thicker where the lumps are lit.
+    let snow=grit(uv*7.5+offset*1.9-vec2f(time*0.5,0.))*(0.3+0.7*mid);
+    let cold=mix(mix(vec3f(0.07,0.21,0.47),vec3f(0.30,0.66,0.98),mid),vec3f(0.98,1.28,1.45),top);
+    let albedo=mix(cold,vec3f(1.25,1.50,1.62),0.80*snow);
+    let ground=smoothstep(0.015,0.33,p.y);
+    // The fraction of the seed is the tone.
+    let col=albedo*fract(offset)*(moonlight(0.45+0.35*mid+0.45*top,0.7)+c.rgb+0.075);
+    return vec4f(col,c.a*body*ground*(1.+0.7*snow));
+}
 // End of Lantern dusk.
+
+// Moving air. It shows by the dust, spray and leaves it carries, and stays see-through.
+// Kinds: 111 turning mass, 112 torn streak, 113 pressed front, 114 rolling dust (lit in the vertex stage).
+fn air(k:i32, p:vec3f, x:f32, y:f32, c:vec4f, offset:f32) -> vec4f {
+    let ground=smoothstep(0.,0.16,p.y);
+    if k==114 {
+        let uv=vec2f(x*2.-1.,y);
+        let r=length(uv);
+        if r>=1. {return vec4f(0.);}
+        let q=uv*1.35+vec2f(offset,offset*0.37);
+        let a=brush(q)-0.5;
+        let b=brush(q*2.3+vec2f(a*1.5,7.))-0.5;
+        let d=brush(q*5.3+vec2f(b*1.3,3.))-0.5;
+        let lump=a*0.7+b*0.42+d*0.2;
+        let body=band(r+lump*0.85,0.30,0.92)*band(r,0.62,1.);
+        // Lit from above in soft painted steps, dark and thin below.
+        let face=0.55*y+0.95*lump;
+        let mid=smoothstep(-0.32,0.02,face);
+        let top=smoothstep(0.12,0.42,face);
+        return vec4f(c.rgb*(0.40+0.50*mid+0.62*top),c.a*body*(0.62+0.38*mid)*ground);
+    }
+    let light=vec3f(0.36,0.43,0.55)+min(spill(p),vec3f(0.6))*1.1;
+    if k==111 {
+        let uv=vec2f(x*2.-1.,y);
+        let r=length(uv);
+        if r>=1. {return vec4f(0.);}
+        // The paint is wound up toward the middle.
+        let turn=1.7*log(r+0.30);
+        let q=vec2f(uv.x*cos(turn)-uv.y*sin(turn),uv.x*sin(turn)+uv.y*cos(turn));
+        let broad=brush(q*2.3+offset);
+        let fine=brush(q*5.1+offset*1.7+broad);
+        let arm=0.62*broad+0.38*fine;
+        let dense=smoothstep(0.30,0.78,arm+0.10*(1.-r));
+        let top=smoothstep(0.54,0.72,arm);
+        let body=band(r+0.9*(broad-0.5)+0.3*(fine-0.5),0.25,0.95)*band(r,0.6,1.);
+        return vec4f(c.rgb*light*(0.80+0.45*top),c.a*body*(0.22+0.78*dense));
+    }
+    if k==112 {
+        let n=0.6*brush(vec2f(x*4.+offset,y*1.3+offset))+0.4*brush(vec2f(x*11.+offset,y*3.1));
+        let end=min(x*3.4,(1.-x)*2.6);
+        let d=abs(y)+0.75*(n-0.5);
+        let body=band(d,-0.15,0.92)*band(abs(y),0.45,1.);
+        let tear=smoothstep(0.,1.1,end-0.5*(1.-n));
+        return vec4f(c.rgb*light*(0.80+0.40*smoothstep(0.40,0.70,n)),c.a*body*tear*smoothstep(0.,0.05,p.y));
+    }
+    // 113: dense along its leading edge at y 1, torn open behind it.
+    let along=x*2.-1.;
+    let n=0.55*brush(vec2f(x*7.+offset,y*1.6+offset))+0.45*brush(vec2f(x*19.+offset,y*2.7));
+    let back=(y+1.)*0.5;
+    let edge=0.76+0.24*brush(vec2f(x*5.+offset,offset))+0.10*(n-0.5);
+    let press=smoothstep(edge,edge-0.11,back);
+    // A pressed lip in front, a hollow behind it, and ribs torn out of that.
+    let gap=edge-back;
+    let lip=1.-smoothstep(0.05,0.24,gap+0.10*(n-0.5));
+    let rib=smoothstep(0.42,0.60,0.62*brush(vec2f(x*13.+offset,y*0.9+offset))+0.38*n);
+    let fade=smoothstep(0.02,0.75,back+0.35*(n-0.5));
+    let dense=max(lip*(0.72+0.28*n),fade*(0.16+0.66*rib));
+    let side=1.-smoothstep(0.55,1.,abs(along)+0.35*(n-0.5));
+    return vec4f(c.rgb*light*(0.62+0.42*rib+0.62*lip*smoothstep(0.35,0.6,n)),c.a*press*dense*side);
+}
 
 fn laser(x:f32, y:f32, t:f32, alpha:f32) -> vec4f {
     let trail = x*14.-t*12.;
@@ -632,6 +756,73 @@ fn tones(t:f32) -> vec3f {
     col=mix(col,vec3f(1.56,0.62,0.066),smoothstep(2.5-w,2.5+w,t));
     return mix(col,vec3f(2.10,1.50,0.66),smoothstep(3.5-w,3.5+w,t));
 }
+// The whole body of a blast in one card: a few masses melted together and torn by gaps.
+// c is progress, reach in metres, the angle of a ward's normal (9 without a ward) and of the flight.
+// `tones` without the steps, so heat runs on evenly inside a mass.
+fn embers(t:f32) -> vec3f {
+    var col=mix(vec3f(0.060,0.040,0.050),vec3f(0.40,0.040,0.012),saturate(t));
+    col=mix(col,vec3f(1.05,0.190,0.020),smoothstep(0.7,2.1,t));
+    col=mix(col,vec3f(1.52,0.52,0.052),smoothstep(1.6,3.2,t));
+    return mix(col,vec3f(2.05,1.36,0.52),smoothstep(2.9,4.,t));
+}
+// `heavy` rises into a leaning column that comes apart from below.
+fn blast(uv:vec2f,c:vec4f,seed:f32,heavy:bool) -> vec4f {
+    let t=c.r;
+    let q=select(uv*1.6,uv*vec2f(1.6,2.1)+vec2f(0.,0.55),heavy);
+    let e=1.-exp(select(-7.,-5.,heavy)*t);
+    let lean=select(-0.30,0.30,fract(seed)>0.5);
+    let far=length(q);
+    let way=q/max(far,0.001);
+    let warded=c.b<8.;
+    let wall=vec2f(cos(c.b),sin(c.b));
+    // The paint swells with the fire and streams outward and up.
+    let fine=(1.5+0.35*c.g)*mix(1.7,1.,e);
+    let flow=q*fine-vec2f(0.,1.5*t);
+    let n=turb(vec3f(flow,seed+1.3*t))-0.5;
+    let m=turb(vec3f(flow.yx*1.9+n*2.2,seed*1.7-1.8*t))-0.5;
+    let lick=turb(vec3f(way*2.6,far*0.8-1.7*e+seed))-0.5;
+    let w=q+vec2f(n,m)*0.62;
+    var sum=0.;
+    let count=select(6,9,heavy);
+    for(var i=0;i<count;i++){
+        let j=f32(i);
+        let a=vec3f(grain(vec2f(j,seed*13.)),grain(vec2f(j+9.,seed*17.)),grain(vec2f(j+21.,seed*7.)));
+        let turn=j*2.399+a.x*1.1+seed;
+        var g=vec2f(cos(turn),sin(turn));
+        if warded { g-=wall*min(dot(wall,g),0.)*2.; }
+        let big=select(0.17+0.15*a.y,0.46+0.08*a.y,i<2);
+        let out=select(0.52+0.22*a.y,0.16+0.14*a.y,i<2)*e;
+        var mid=vec2f(g.x,g.y*0.74)*out+vec2f(0.,0.42*a.z*e+t*t*(0.25+0.6*a.z));
+        if heavy {
+            let up=(0.25+0.75*a.z)*(0.50*e+0.85*t);
+            mid=vec2f(g.x,g.y*0.74)*out*(1.-0.45*a.z*t)+vec2f(lean*up*up,up-0.12);
+        }
+        sum+=exp(-7.*(length(w-mid)-big*(0.45+0.65*e)));
+    }
+    var body=min(log(sum+0.00001)/7.,0.5);
+    if warded { body-=1.4*smoothstep(0.02,-0.30,dot(q-vec2f(0.,0.12),wall)+0.4*n); }
+    // Every place cools and tears at its own time, so nothing fades as a whole.
+    let local=t+0.75*n+0.30*m+select(0.,0.55*t*smoothstep(0.75,-0.35,q.y+0.6*n),heavy);
+    let worn=smoothstep(0.24,1.12,local);
+    // Dark streaks run outward with the fire.
+    let bent=normalize(q+0.55*vec2f(m,n)+vec2f(0.001,0.24));
+    let streak=(turb(vec3f(bent*(1.9+0.3*c.g)+n*1.3,far*1.7-2.3*e-t+seed*2.3))-0.5)*smoothstep(0.12,0.65,far);
+    let gap=smoothstep(0.02,0.26,-0.9*m-0.6*n-0.02+0.20*worn);
+    var h=body+0.55*n+0.30*m+1.3*lick*smoothstep(0.25,0.9,far)*e+0.10*smoothstep(1.9,1.3,c.g)-0.95*worn-0.34*gap*smoothstep(0.08,0.4,t);
+    // It opens round whoever it struck, just past the contact.
+    let who=(q*c.g-vec2f(0.5*cos(c.a),0.37*sin(c.a)+0.6-0.13*c.g))/vec2f(0.50,0.80);
+    h-=select(1.,0.,warded)*0.62*smoothstep(1.7,0.2,length(who)+3.*n)*smoothstep(0.10,0.28,t);
+    // Hot and deep in the middle of a mass, darker toward its edge.
+    let deep=1.-exp(-3.4*max(h,0.));
+    let hot=1.25+2.3*deep-3.1*max(local-0.10,0.)+3.8*m+2.4*n+2.6*streak-1.9*gap;
+    let hit=smoothstep(0.10,0.03,t)*smoothstep(select(0.50,0.34,heavy),0.05,far+0.5*m);
+    let heat=clamp(hot+select(2.2,1.5,heavy)*hit,0.,3.9);
+    let ash=smoothstep(-0.25,0.3,n+m+0.35*q.y);
+    let live=smoothstep(0.2,1.7,heat);
+    let col=mix(embers(heat),vec3f(0.118,0.088,0.106),ash*smoothstep(1.0,0.25,heat));
+    let thick=mix(0.60-0.35*t,0.96,live);
+    return vec4f(col,smoothstep(0.,mix(0.50,0.24,live),h)*thick*smoothstep(1.,0.86,max(abs(uv.x),abs(uv.y))));
+}
 fn fire(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,texel:f32) -> vec4f {
     let uv=vec2f(x*2.-1.,y);
     if k==100 {
@@ -680,9 +871,19 @@ fn fire(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,texel:f32) -> vec4
         let t=min(c.r-1.3*x+n*1.8,1.05+2.5*h+n*1.4);
         return vec4f(tones(t),0.9*smoothstep(0.,0.5,h)*(1.-0.45*x)*smoothstep(0.,0.06,w)*smoothstep(1.,0.75,abs(y)));
     }
-    if k==103 {
-        let w=pow(max(4.*x*(1.-x),0.),0.4);
-        return vec4f(c.rgb,c.a*w*exp2(-5.*y*y)*smoothstep(1.,0.8,abs(y)));
+    if k==108 {
+        // A long tongue, root to tip: c is heat, half width, length, wear.
+        let a=x*c.b;
+        let run=time*(2.2+0.12*offset)+offset;
+        let n=turb(vec3f(a*1.15-run,y*(0.55+1.1*c.g)+offset,time*0.5+offset))-0.5;
+        let streak=turb(vec3f(a*0.8-run*0.8+n,y*(1.5+2.2*c.g)+n*1.6,offset*1.7))-0.5;
+        let w=smoothstep(0.,0.2,x)*pow(max(1.-x,0.),0.72)*0.86;
+        let v=abs(y+0.26*x*sin(a*2.3-time*5.+offset));
+        let h=w-v+n*(0.35+1.3*x)-c.a*(0.35+1.1*(streak+0.5));
+        // Rents run along the flame and widen toward the tip.
+        let rent=smoothstep(0.06,0.26,streak-0.16+0.22*x);
+        let t=c.r-1.15*x+1.2*(w-v)-0.35+n*2.2+streak*2.4-1.1*rent;
+        return vec4f(tones(clamp(t,0.7,3.9)),0.95*smoothstep(0.,0.30,h)*(1.-0.55*rent*x)*smoothstep(1.,0.86,abs(y)));
     }
     // Soot feathers into the ground around it.
     let st=p.xz*1.3+vec2f(c.b*0.3,c.b*0.17);
@@ -706,7 +907,10 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     let time = scene.row[3].x;
     // Derivatives must be taken before any branch on the kind.
     let texel=length(dpdx(p));
-    if k >= 100 && k <= 104 { return fire(k,p,x,y,c,offset,time,texel); }
+    if k==109 || k==110 { return blast(vec2f(x*2.-1.,y),c,offset,k==110); }
+    if k==105 || k==106 || k==107 { return rime(k,p,vec2f(x*2.-1.,y),c,offset,time); }
+    if k>=111 && k<=114 { return air(k,p,x,y,c,offset); }
+    if (k >= 100 && k <= 104) || k==108 { return fire(k,p,x,y,c,offset,time,texel); }
     let beat = scene.row[3].y;
     let uv = vec2f(x*2.-1., y);
     let r = length(uv);

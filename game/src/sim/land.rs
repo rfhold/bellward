@@ -454,7 +454,7 @@ impl Land {
                 let dir = delta.normalize_or(fx.b);
                 let stone = usize::from(a.kind == Body::Rock);
                 let (spell, amount) = match fx.kind {
-                    Ray(Beam)
+                    Ray(Beam) | Tail(Beam)
                         if fx.direct == Some(id)
                             && fx.power >= 1.
                             && fx.arrived()
@@ -463,8 +463,8 @@ impl Land {
                     {
                         (Beam, BEAM_WEAR[stone])
                     }
-                    Ray(Fire) if fx.direct == Some(id) => (Fire, 1.65 * fx.power),
-                    Ray(Ice) if fx.direct == Some(id) && fx.arrived() => {
+                    Ray(Fire) | Tail(Fire) if fx.direct == Some(id) => (Fire, 1.65 * fx.power),
+                    Ray(Ice) | Tail(Ice) if fx.direct == Some(id) && fx.arrived() => {
                         self.damage[id].heat = 0.;
                         actors[id].heat = 0.;
                         continue;

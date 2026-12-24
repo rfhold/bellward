@@ -387,7 +387,7 @@ impl Server {
                 continue;
             };
             let spell = match v.kind {
-                Ray(s) => s,
+                Ray(s) | Tail(s) => s,
                 Hit(Strike) => Strike,
                 _ => continue,
             };
@@ -396,7 +396,7 @@ impl Server {
             play.blows.push(Blow {
                 owner,
                 born,
-                damage: spell.blow(0.) * v.might(),
+                damage: spell.blow(0.) * v.share * v.might(),
             });
         }
         let blows = std::mem::take(&mut play.blows);

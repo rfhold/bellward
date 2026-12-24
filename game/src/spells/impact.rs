@@ -1,6 +1,11 @@
 use crate::{
     draw::*,
-    sim::{Effect, Kind::Ray, Snapshot, Spell::*},
+    sim::{
+        Effect,
+        Kind::{Ray, Tail},
+        Snapshot,
+        Spell::*,
+    },
     spells::beam::{PINK, smooth},
     spells::magic::{FROST, MINT},
 };
@@ -8,17 +13,18 @@ use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
 pub(crate) fn entry(ray: Effect) -> Vec3 {
-    let depth = if ray.kind == Ray(Beam) { 0.18 } else { 0. };
-    pos(
-        ray.b + (ray.b - ray.a).normalize_or_zero() * depth,
-        ray.height.max(0.12),
-    )
+    let depth = if matches!(ray.kind, Ray(Beam) | Tail(Beam)) {
+        0.18
+    } else {
+        0.
+    };
+    pos(ray.b + ray.heading() * depth, ray.height.max(0.12))
 }
 
 impl Frame {
     pub(crate) fn keeper_impact(&mut self, state: &Snapshot, id: usize, joints: &[Vec3; 17]) {
         let contact = |e: &&Effect| {
-            matches!(e.kind, Ray(Beam | Link | Ice))
+            matches!(e.kind, Ray(Beam | Link | Ice) | Tail(Beam | Ice))
                 && e.direct == Some(id)
                 && e.arrived()
                 && !e.quenched
@@ -39,7 +45,7 @@ impl Frame {
             return;
         }
         let (tint, intensity) = match ray.kind {
-            Ray(Beam) => (PINK, 1.18),
+            Ray(Beam) | Tail(Beam) => (PINK, 1.18),
             Ray(Link) => (MINT, 0.87),
             _ => (FROST, 0.66),
         };
@@ -50,7 +56,7 @@ impl Frame {
         self.keeper_light[id] = tint.extend(intensity * fade).to_array();
         let chest = joints[2].lerp(joints[3], 0.24);
         let up = (joints[3] - joints[0]).normalize_or(UP);
-        let dir = pos((ray.b - ray.a).normalize_or_zero(), 0.);
+        let dir = pos(ray.heading(), 0.);
         let across = up.cross(dir).normalize_or(self.cam.right);
         let forward = across.cross(up).normalize_or(dir);
         let origin = entry(ray);
@@ -61,7 +67,7 @@ impl Frame {
             0.96,
             tint.extend(0.29 * energy),
         );
-        if matches!(ray.kind, Ray(Ice)) {
+        if matches!(ray.kind, Ray(Ice) | Tail(Ice)) {
             for j in 0..11 {
                 let t = (time * (0.97 + rand(j) * 1.36) + rand(j + 6)).fract();
                 let lift = (rand(j + 7) - 0.72) * 1.37;

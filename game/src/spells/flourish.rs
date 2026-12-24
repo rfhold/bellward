@@ -191,28 +191,27 @@ impl Frame {
         let tint = TONES[spell.element()];
         let time = self.ticks(tick) * DT;
         let level = f32::from(body.gesture.power.clamp(1, 3));
-        if let Some(q) = body.progress().filter(|_| spell != Spell::Inferno) {
-            let wind = spell.element() == 5;
-            let reach = if wind { 1.15 } else { 0.62 } * (0.8 + 0.2 * level);
-            let high = if wind { 0.55 } else { 1.12 };
-            for i in 0..if wind { 14 } else { 8 } {
+        if let Some(q) = body.progress().filter(|_| {
+            !matches!(
+                spell,
+                Spell::Inferno | Spell::Spark | Spell::Push | Spell::Gust
+            )
+        }) {
+            let reach = 0.62 * (0.8 + 0.2 * level);
+            for i in 0..8 {
                 let u = (time * (1.1 + 0.5 * q) + rand(i + 3)).fract();
                 let turn = rand(i) * TAU + time * 2.6 + u * 2.2;
                 let d = pos(circle(turn), 0.);
                 let r = reach * (1. - 0.82 * u);
-                let at = foot + d * r + UP * (high * (0.35 + rand(i + 9)) + 0.25 * u);
+                let at = foot + d * r + UP * (1.12 * (0.35 + rand(i + 9)) + 0.25 * u);
                 let a = (u * PI).sin() * (0.3 + 0.7 * q);
-                if wind {
-                    self.flare(at, d.cross(UP) * 0.3, 0.018 + 0.006 * level, tint.extend(a));
-                } else {
-                    self.mote(at, 0.014 + 0.006 * level, tint, 0.8 * a);
-                }
-            }
-            if wind {
-                self.fog(foot + UP * 0.3, 0.3 + 0.35 * q, tint * 0.8, 0.22 * q, 7);
+                self.mote(at, 0.014 + 0.006 * level, tint, 0.8 * a);
             }
         }
-        if body.sustains().is_some() && spell.area() && spell != Spell::Vortex {
+        if body.sustains().is_some()
+            && spell.area()
+            && !matches!(spell, Spell::Vortex | Spell::Gust)
+        {
             let r = 0.95 + 0.12 * level;
             let beat = 0.5 + 0.2 * (time * 4.).sin();
             for k in 0..2 {

@@ -91,9 +91,11 @@ impl Parcel {
         &mut self,
         actors: &[Actor],
         effects: &mut [Effect],
+        flows: &[Flow],
         tick: u32,
         land: Option<&land::Land>,
-    ) {
+    ) -> Option<(usize, Vec2, Vec2)> {
+        let mut doused = None;
         let v = &mut self.ray;
         if self.fanned.is_some() {
             self.dir = (self.dir + self.drift).normalize_or(self.dir);
@@ -102,17 +104,25 @@ impl Parcel {
         let from = v.b;
         let mut run = STEP.min(REACH - v.flight);
         let mut normal = None;
+        // The flame widens as it flies, and what it touches grows with it.
         for (j, q) in actors.iter().enumerate() {
+            // It burns right on the face of a rock.
+            let pad = if land.is_some() && q.kind != Body::Rock {
+                flow::flame_pad(v.flight)
+            } else {
+                0.
+            };
             if j != v.owner
                 && q.hp > 0.
+                && (land.is_none() || (q.at - from).dot(self.dir) - q.radius() <= REACH - v.flight)
                 && let Some(t) = land::wide_ray(
                     land,
                     j,
                     q,
                     from,
                     self.dir,
-                    q.radius(),
-                    girth(v.stack, 0.).min(v.flight),
+                    q.radius() + pad,
+                    girth(v.stack, pad).min(v.flight),
                     v.flight,
                 )
                 && t <= run
@@ -135,19 +145,28 @@ impl Parcel {
         }
         let end = from + self.dir * run;
         for g in effects {
-            if !matches!(g.kind, Ray(Ice | Push)) || land.is_some() && g.owner == v.owner {
+            if !matches!(g.kind, Ray(Ice | Push) | Tail(Ice))
+                || land.is_some() && g.owner == v.owner
+            {
                 continue;
             }
-            let counter = land.is_some() && matches!(g.kind, Ray(Ice));
+            let counter = land.is_some() && matches!(g.kind, Ray(Ice) | Tail(Ice));
             let at = if counter {
-                meeting(v.a, end, g.a, g.b, 0.56).filter(|p| (*p - from).dot(self.dir) >= -0.001)
+                let line = flows
+                    .iter()
+                    .find(|f| f.spell == Ice && f.source == g.owner && f.points[0].at == g.a);
+                match line {
+                    Some(f) if f.bend() >= 0.12 => f.meet(from, end, 0.56),
+                    _ => meeting(v.a, end, g.a, g.b, 0.56),
+                }
+                .filter(|p| (*p - from).dot(self.dir) >= -0.001)
             } else {
                 crossing(from, end, g.a, g.b)
             };
             if run > 0.0001
                 && let Some(at) = at
             {
-                if matches!(g.kind, Ray(Ice)) {
+                if matches!(g.kind, Ray(Ice) | Tail(Ice)) {
                     self.quenched = true;
                     self.target = None;
                     self.surface = None;
@@ -155,6 +174,7 @@ impl Parcel {
                     run = (at - from).dot(self.dir).clamp(0., run);
                     if self.active {
                         if counter {
+                            doused = Some((g.owner, g.a, at));
                             g.stop_at(at, 1.12);
                             v.stop_at(at, 1.12);
                         } else {
@@ -196,14 +216,17 @@ impl Parcel {
         } else {
             0.8
         };
+        doused
     }
 }
 impl Server {
     pub(super) fn advance_fire(&mut self) {
         let s = &mut self.state;
         let tick = s.tick;
+        let playing = s.play.is_some();
+        let mut doused = vec![];
         s.fire_history
-            .retain(|f| f.stopped.is_none_or(|t| tick - t < 37));
+            .retain(|f| f.stopped.is_none_or(|t| tick - t < 42));
         for (i, tr) in self.triggers.iter_mut().enumerate() {
             let held = tr.active == Some(Fire);
             let mut first = None;
@@ -211,19 +234,23 @@ impl Server {
             let mut wind = None;
             let mut landed = None;
             let mut barrier = None;
+            // In the training grounds every flame burns what it touches, one per body and tick.
+            let mut burned: Vec<(Contact, Effect)> = vec![];
             for f in s
                 .fire_history
                 .iter_mut()
                 .filter(|f| f.ray.owner == i && f.stopped.is_none())
             {
                 f.active &= held;
-                f.advance(
+                let met = f.advance(
                     &s.actors,
                     &mut s.effects,
+                    &s.flows,
                     tick,
                     s.play.as_ref().map(|p| &p.land),
                 );
-                if !f.active {
+                doused.extend(met);
+                if !f.active && !playing {
                     continue;
                 }
                 first.get_or_insert(f.ray);
@@ -244,6 +271,10 @@ impl Server {
                         Some((prev, count)) if prev == c => count + 1,
                         _ => 1,
                     };
+                    f.ray.direct = if slot == 1 { None } else { f.target };
+                    if playing && !burned.iter().any(|b| b.0 == c) {
+                        burned.push((c, f.ray));
+                    }
                     if slot == 1 {
                         barrier = Some((c, f.ray));
                     } else if landed.is_none()
@@ -254,13 +285,21 @@ impl Server {
                     }
                 }
             }
-            if !held {
+            if playing {
+                for (_, ray) in &mut burned {
+                    if !held {
+                        ray.kind = Tail(Fire);
+                    }
+                    s.effects.push(*ray);
+                }
+            }
+            if !held && !playing {
                 continue;
             }
             // Multiple portions may arrive together. Apply at most one damage tick per caster.
             tr.contacts[0] = landed.map(|(c, v)| (c, v.contact_ticks));
             tr.contacts[1] = barrier.map(|(c, v)| (c, v.contact_ticks));
-            if let Some((_, ray)) = barrier {
+            if let Some((_, ray)) = barrier.filter(|_| !playing) {
                 s.effects.push(ray);
             }
             if let Some(v) = steam {
@@ -280,13 +319,23 @@ impl Server {
             } else if let Some(at) = wind {
                 s.effects.push(Effect::new(Flare, i, at, Vec2::X, DT));
             }
-            if let Some(ray) = landed
+            let landed = landed.filter(|_| !playing);
+            if playing && (!burned.is_empty() || !held && steam.is_none()) {
+                continue;
+            }
+            if let Some(mut ray) = landed
                 .map(|(_, v)| v)
                 .or(steam)
                 .or(first.filter(|_| barrier.is_none()))
             {
+                if !held {
+                    ray.kind = Tail(Fire);
+                }
                 s.effects.push(ray);
             }
+        }
+        for (owner, a, at) in doused {
+            flow::quench(s, owner, a, at);
         }
     }
 }

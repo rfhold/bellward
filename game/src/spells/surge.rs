@@ -4,8 +4,9 @@ use crate::{
     sim::{Effect, Kind::*, Snapshot, Spell, Spell::*},
     spells::beam::{GOLD, PINK, smooth},
     spells::magic::FROST,
+    spells::stream::{Path, airway},
 };
-use glam::{Vec3, vec3};
+use glam::{Vec3, Vec4, vec3};
 use std::f32::consts::{PI, TAU};
 
 /// Fire and healing have none: they build their own layers.
@@ -49,11 +50,7 @@ impl Frame {
             Ray(_) => pos(v.a, 1.31),
             _ => end - pos(v.b, 0.) * v.flight,
         };
-        if v.kind == Ray(Ice) {
-            self.fan(mark, start, end, v.size());
-        } else {
-            self.swell(mark, start, end, v.size());
-        }
+        self.swell(mark, start, end, v.size());
     }
     /// Draw a burst, then grow it evenly around its centre.
     pub(crate) fn around(&mut self, v: Effect, draw: impl FnOnce(&mut Self)) {
@@ -74,8 +71,14 @@ impl Frame {
                 Ray(Chain | Push) => {}
                 // These clear fast; nothing may linger in the middle.
                 Wave(Nova | Burst) => {}
+                // Wind carries more dust instead.
+                Wave(Gust | Vortex) if state.play.is_some() => {}
                 Ward(Dome) => self.rims(v, c, 1),
-                Ray(_) => self.coil(v, c, extra),
+                Ray(Beam | Ice) | Tail(_) if state.play.is_some() => {}
+                Ray(_) => {
+                    let ends = vec![pos(v.a, 1.31), pos(v.b, height(v))];
+                    self.coil(&Path::new(ends), v.size(), c.extend(1.), extra);
+                }
                 Shot(_) if v.flight > 1.8 => self.escort(v, c, extra),
                 Hit(_) if v.power > 0. => self.shards(v, c, extra),
                 Wave(_) => self.halos(v, c, extra),
@@ -83,37 +86,76 @@ impl Frame {
                 _ => {}
             }
         }
+        for f in state
+            .flows
+            .iter()
+            .filter(|f| f.stack > 1 && f.spell == Beam)
+        {
+            let Some(c) = tint(f.spell) else { continue };
+            let left = if f.held {
+                1.
+            } else {
+                smooth(1. - f.loose / 9.)
+            };
+            let end = pos(f.ray.b, height(f.ray));
+            let path = airway(self, f, end);
+            self.coil(
+                &path,
+                f.ray.size(),
+                c.extend(left),
+                usize::from(f.stack) - 1,
+            );
+        }
     }
 
     /// Ribbons wound around a channel, two for each extra rune.
-    fn coil(&mut self, v: Effect, c: Vec3, extra: usize) {
-        let (a, b) = (pos(v.a, 1.31), pos(v.b, height(v)));
-        let run = a.distance(b);
-        if run < 0.6 {
+    fn coil(&mut self, path: &Path, size: f32, tint: Vec4, extra: usize) {
+        let run = path.length();
+        if run < 0.6 || tint.w <= 0. {
             return;
         }
-        let dir = (b - a) / run;
-        let side = dir.cross(UP).normalize_or(self.cam.right);
-        let over = side.cross(dir);
+        let c = tint.truncate();
         let t = self.time;
-        let r = 0.23 * v.size();
+        let r = 0.23 * size;
         let turn = |d: f32, phase: f32| {
+            let dir = path.dir(d);
+            let side = dir.cross(UP).normalize_or(self.cam.right);
+            let over = side.cross(dir);
             let q = d * 1.9 - t * 13. + phase;
             (side * q.cos() + over * q.sin()) * r * smooth(d * 1.4) * smooth((run - d) * 1.6)
         };
+        let mut ribbons = vec![];
+        let n = (run * 9.).clamp(16., 90.) as usize;
         for i in 0..extra * 2 {
             let phase = i as f32 * TAU / (extra * 2) as f32;
-            let ribbon = self.cam.eye.cross(dir).normalize_or(self.cam.up);
-            let n = (run * 9.).clamp(16., 90.) as usize;
-            self.strip(n, c.extend(0.62), 40., phase, |u| {
+            let line: Vec<_> = (0..=n)
+                .map(|j| {
+                    let d = j as f32 / n as f32 * run;
+                    let ribbon = self.cam.eye.cross(path.dir(d)).normalize_or(self.cam.up);
+                    (path.at(d) + turn(d, phase), ribbon * 0.1)
+                })
+                .collect();
+            ribbons.push((phase, line));
+        }
+        let sparks: Vec<_> = (0..extra * 7)
+            .map(|i| {
+                let u = (t * (1.5 + rand(i)) + rand(i + 9)).fract();
                 let d = u * run;
-                (a + dir * d + turn(d, phase), ribbon * 0.1)
+                (path.at(d) + turn(d, i as f32) * 1.5, path.dir(d), u)
+            })
+            .collect();
+        for (phase, line) in ribbons {
+            self.strip(n, c.extend(0.62 * tint.w), 40., phase, |u| {
+                line[(u * n as f32).round() as usize]
             });
         }
-        for i in 0..extra * 7 {
-            let u = (t * (1.5 + rand(i)) + rand(i + 9)).fract();
-            let q = a + dir * (u * run) + turn(u * run, i as f32) * 1.5;
-            self.flare(q, -dir * 0.32, 0.022, (c * 1.5).extend((u * PI).sin()));
+        for (q, dir, u) in sparks {
+            self.flare(
+                q,
+                -dir * 0.32,
+                0.022,
+                (c * 1.5).extend((u * PI).sin() * tint.w),
+            );
         }
     }
 

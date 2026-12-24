@@ -5,15 +5,19 @@ pub mod arrow;
 mod blend;
 pub mod doll;
 mod flame;
+pub mod flow;
 pub mod items;
 pub mod land;
+mod lull;
 mod motion;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
 pub mod rules;
 pub use arrow::{Arrow, Rest};
 pub(crate) use flame::Parcel;
+pub(crate) use flow::{End, Flow, Frost, Grain};
 pub use items::{Gear, Item, Loose};
+pub(crate) use lull::{Lull, Stage};
 use play::BLOCK_SPELL;
 pub use play::{Action, Cue, CueKind, Deed, Fighter, Hand, Notice, Pad, Play, Tether};
 pub use rules::{Event, Refusal};
@@ -231,6 +235,8 @@ impl Command {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
     Ray(Spell),
+    /// Thrown matter that has left the hand and still flies.
+    Tail(Spell),
     BeamTail,
     Hit(Spell),
     Shot(Spell),
@@ -290,7 +296,7 @@ pub struct Effect {
     pub(crate) hop: usize,
     pub(crate) flight: f32,
     pub(crate) source: usize,
-    original_end: Vec2,
+    pub(crate) original_end: Vec2,
     pub(crate) quenched: bool,
     pub(crate) ward_normal: Option<Vec2>,
     pub(crate) born: u32,
@@ -303,6 +309,12 @@ pub struct Effect {
     pub(crate) thrust: f32,
     /// Its caster held it past a tap.
     pub(crate) held: bool,
+    /// Direction at the end of a bent stream. Zero for straight ones.
+    pub(crate) way: Vec2,
+    /// A random place on a stream, for embers.
+    pub(crate) shed: Vec2,
+    /// Share of the full damage. Loose plasma arrives thinner.
+    share: f32,
 }
 impl Effect {
     fn new(kind: Kind, owner: usize, a: Vec2, b: Vec2, life: f32) -> Self {
@@ -335,6 +347,9 @@ impl Effect {
             wane: 0.,
             thrust: 1.,
             held: false,
+            way: Vec2::ZERO,
+            shed: a.midpoint(b),
+            share: 1.,
         }
     }
     fn stacked(mut self, stack: u8) -> Self {
@@ -349,6 +364,10 @@ impl Effect {
     }
     pub(crate) fn force(self) -> f32 {
         rank(FORCE, self.stack) * self.thrust * (1. - self.wane * (1. - rules::ECHO_MIGHT))
+    }
+    /// Direction in which it meets what it hits.
+    pub(crate) fn heading(self) -> Vec2 {
+        self.way.normalize_or((self.b - self.a).normalize_or_zero())
     }
     pub fn progress(self) -> f32 {
         (self.age / self.life).clamp(0., 1.)
@@ -471,6 +490,11 @@ pub struct Snapshot {
     pub(crate) stream_history: Vec<Effect>,
     pub(crate) discharges: Vec<Discharge>,
     pub(crate) fire_history: Vec<Parcel>,
+    pub(crate) grains: Vec<Grain>,
+    pub(crate) flows: Vec<Flow>,
+    pub(crate) frost: Vec<Frost>,
+    /// Spells being gathered or held on, and what is left of them. Only for drawing.
+    pub(crate) lulls: Vec<Lull>,
     pub(crate) cover: Vec<NovaCut>,
     pub reaction: &'static str,
 }
@@ -536,7 +560,7 @@ impl NovaCut {
         (t >= self.near && t <= self.far).then_some(t)
     }
 }
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Contact {
     Actor(usize),
     Ward(usize, Spell),
@@ -558,6 +582,8 @@ pub struct Server {
     triggers: [Trigger; 2],
     scene: usize,
     last_reaction: u32,
+    /// Flight time of beam plasma in ticks.
+    plasma: f32,
 }
 
 fn ray_disk(a: Vec2, d: Vec2, c: Vec2, r: f32) -> Option<f32> {
@@ -801,12 +827,17 @@ impl Server {
                 stream_history: vec![],
                 discharges: vec![],
                 fire_history: vec![],
+                grains: vec![],
+                flows: vec![],
+                frost: vec![],
+                lulls: vec![],
                 cover: vec![],
                 reaction: "",
             },
             triggers: [Trigger::default(); 2],
             physics: None,
             last_reaction: 0,
+            plasma: flow::PLASMA_FLIGHT,
         }
     }
     pub fn snapshot(&self) -> &Snapshot {
@@ -1013,7 +1044,7 @@ impl Server {
             state
                 .effects
                 .iter()
-                .filter(|ray| matches!(ray.kind, Ray(Beam)))
+                .filter(|ray| matches!(ray.kind, Ray(Beam) | Tail(Beam)))
                 .map(|ray| (state.tick - 1, *ray)),
         );
         if pads.is_some() {
@@ -1023,7 +1054,7 @@ impl Server {
                     .effects
                     .iter()
                     .copied()
-                    .filter(|v| matches!(v.kind, Ray(Ice | Link))),
+                    .filter(|v| matches!(v.kind, Ray(Ice | Link) | Tail(Ice))),
             );
         }
         let sustained: Vec<_> = state.play.as_ref().map_or(vec![], |play| {
@@ -1059,22 +1090,17 @@ impl Server {
                 v.age = 0.;
                 v.life = 0.29;
             }
+            // Rebuilt every tick.
+            if pads.is_some() && matches!(v.kind, Ray(Beam | Ice | Link) | Tail(_)) {
+                return false;
+            }
             if matches!(v.kind, Ray(Beam)) {
                 // A reflected ray belongs to the defender but follows the original trigger.
                 let cmd = orders[v.source];
-                if pads
-                    .as_ref()
-                    .map_or(!cmd.pressed || cmd.spell != Beam, |pads| {
-                        pads[v.source].action != Some(Action::Cast(Beam))
-                    })
-                    || state.actors[v.source].hp <= 0.
-                {
+                if !cmd.pressed || cmd.spell != Beam || state.actors[v.source].hp <= 0. {
                     v.kind = BeamTail;
                     v.life = 0.68 / BEAM_COOLING;
                 }
-            }
-            if pads.is_some() && matches!(v.kind, Ray(Ice | Link)) {
-                return false;
             }
             v.age += DT;
             v.advance_front();
@@ -1208,7 +1234,7 @@ impl Server {
         }
         self.intercept_fronts();
         if pads.is_some() {
-            self.intercept_beams();
+            self.advance_flows();
         }
         self.advance_fire();
         self.advance_shots();
@@ -1345,6 +1371,7 @@ impl Server {
                 }
                 fx.push(bolt);
             }
+            Beam | Ice if playing => self.throw(i, s, hand, stack, a),
             _ => {
                 let previous = std::mem::take(&mut self.triggers[i].contacts);
                 let mut start = a;
@@ -1584,38 +1611,6 @@ impl Server {
                 ray.ward_normal = Some(n);
                 ray.direct = None;
                 ray.height = 0.;
-            }
-        }
-    }
-    fn intercept_beams(&mut self) {
-        let fx = &mut self.state.effects;
-        for i in 0..fx.len() {
-            let left = fx[i];
-            if !matches!(left.kind, Ray(Beam)) {
-                continue;
-            }
-            for j in 0..fx.len() {
-                let right = fx[j];
-                let Ray(other @ (Beam | Link)) = right.kind else {
-                    continue;
-                };
-                if left.source == right.source {
-                    continue;
-                }
-                if let Some(at) = meeting(left.a, left.b, right.a, right.b, 0.14) {
-                    fx[i].stop_at(at, 1.25);
-                    fx[j].stop_at(at, 1.25);
-                    let mut contact = Effect::new(
-                        Clash(other),
-                        left.owner,
-                        at,
-                        (right.a - at).normalize_or(Vec2::X),
-                        DT,
-                    );
-                    contact.born = self.state.tick;
-                    fx.push(contact);
-                    return;
-                }
             }
         }
     }
@@ -1887,8 +1882,8 @@ impl Server {
                     result = "Ward contact";
                     continue;
                 }
-                Ray(Beam) if v.power < 1. => continue,
-                Ray(Fire) if v.contact_ticks == 0 => continue,
+                Ray(Beam) | Tail(Beam) if v.power < 1. => continue,
+                Ray(Fire) | Tail(Fire) if v.contact_ticks == 0 => continue,
                 Ray(Push) if self.state.play.is_some() => {
                     let distance = v.a.distance(v.b);
                     if distance <= v.flight {
@@ -1896,7 +1891,7 @@ impl Server {
                     }
                     (Push, distance, v.a)
                 }
-                Ray(s) if v.arrived() && !v.quenched => {
+                Ray(s) | Tail(s) if v.arrived() && !v.quenched => {
                     if let Some(normal) = v.ward_normal {
                         extra.push(Effect::new(Ricochet, v.owner, v.b, normal, DT));
                         result = "Ward contact";
@@ -1951,7 +1946,10 @@ impl Server {
                 }
                 let dist = p.at.distance(pos);
                 let aimed = self.state.play.is_some()
-                    && matches!(v.kind, Ray(Link | Ice | Beam) | Hit(Lance));
+                    && matches!(
+                        v.kind,
+                        Ray(Link | Ice | Beam) | Tail(Ice | Beam) | Hit(Lance)
+                    );
                 if self.state.play.is_some() && spell == Push {
                     let dir = (v.b - v.a).normalize_or_zero();
                     let delta = p.at - v.a;
@@ -1980,6 +1978,17 @@ impl Server {
                     }
                 } else if aimed && v.direct != Some(j)
                     || !aimed && dist > r + if p.kind == Body::Rock { 0.65 } else { 0. }
+                {
+                    continue;
+                }
+                // The splash of one flame adds nothing to a body another flame already burns.
+                if spell == Fire
+                    && v.direct != Some(j)
+                    && self.state.effects.iter().any(|w| {
+                        w.owner == v.owner
+                            && w.direct == Some(j)
+                            && matches!(w.kind, Ray(Fire) | Tail(Fire))
+                    })
                 {
                     continue;
                 }
@@ -2111,6 +2120,7 @@ impl Server {
                         0.7 * (1. - (dist / r.max(0.001)).powi(2)).max(0.)
                     };
                     let damage = match spell {
+                        Beam => spell.blow(0.) * v.share,
                         Fire => spell.blow(0.) * v.power * falloff,
                         Orb | Inferno | Spark | Strike => spell.blow(v.charge) * falloff,
                         _ => spell.blow(0.),

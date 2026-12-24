@@ -60,7 +60,9 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 
 * Aim Ice, Fire and Beam directly at your target. Sweep across a Keeper to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
 * Fire a Lance to strike one target. It freezes a wet Keeper and reflects off Guard. Frost spreads around you.
-* Push sends wind forward. Vortex pulls nearby Keepers and loose materials around the point you choose. Gust knocks back anyone its expanding edge reaches.
+* Push gathers wind while you hold it and goes off on release. A longer hold sends it farther. Gust gathers, bursts, then blows a weaker steady wind for as long as you hold it.
+* Vortex pulls nearby Keepers and loose materials around the point you choose. The first burst of Gust knocks back anyone its edge reaches.
+* When you let go of a beam, fire or ice stream, the part in the air flies on and still hits. It costs no runes.
 * Hold Inferno to brace and charge for up to 0.85 seconds, then release to fire. Guard plants your feet and locks your shield direction.
 * A sprint costs 12 stamina a second, a dash 15 and a roll 30. An empty bar ends the sprint. Let go of Shift and wait for 25 points before the next one.
 * A dash is shorter than a roll and does not protect you. A roll or dash cuts a cast short, and the cast then costs nothing.
@@ -168,7 +170,7 @@ The [wall](http://127.0.0.1:46240/#shield-wall) and [dome](http://127.0.0.1:4624
 
 ## Capture the native game
 
-Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty.
+Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty. `src/range/lineup.rs` and `src/range/casts.rs` list scenes for streams, shots and gathered or held casts, such as `swing/Ice*3` and `cast/Push*3%full`.
 
 ```sh
 RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
@@ -196,6 +198,6 @@ Send each client the last accepted input number and the authoritative state. Inc
 
 The training grounds are lit as lantern dusk: a cool moon, warm lanterns and clear water. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. Nothing is planted on the item rows or near the start. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives Keepers and items the same light. The other browser scenes keep their own backdrop.
 
-`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds: twined strands, brushed wisps around the healed Keeper, and ground rings whose bright edge marks the real reach. It sizes them from the rune power in the snapshot, so they skip the extras in `src/spells/surge.rs`. The shader adds color bands, highlights and light spill. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
+`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds: twined strands, brushed wisps around the healed Keeper, and ground rings whose bright edge marks the real reach. It sizes them from the rune power in the snapshot, so they skip the extras in `src/spells/surge.rs`. The shader adds color bands, highlights and light spill. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
 
 Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests.

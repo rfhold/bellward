@@ -66,7 +66,7 @@ fn contact(v: Effect, state: &Snapshot) -> Option<Impact> {
     let key = (v.owner, v.born);
     for hit in state.effects.iter().rev().filter(|s| s.struck == Some(key)) {
         let (at, age, sustained) = match hit.kind {
-            Ray(s) if hit.arrived() => (
+            Ray(s) | Tail(s) if hit.arrived() => (
                 hit.b,
                 hit.contact_ticks as f32 * DT,
                 matches!(s, Beam | Fire | Chain),
@@ -81,7 +81,7 @@ fn contact(v: Effect, state: &Snapshot) -> Option<Impact> {
             sustained,
             nova: false,
             sky: matches!(hit.kind, Hit(Strike)),
-            fire: matches!(hit.kind, Ray(Fire) | Hit(Spark | Inferno)),
+            fire: matches!(hit.kind, Ray(Fire) | Tail(Fire) | Hit(Spark | Inferno)),
         });
     }
     for cut in state.cover.iter().rev() {

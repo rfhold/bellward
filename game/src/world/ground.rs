@@ -331,7 +331,7 @@ impl Frame {
     /// Bend plants in the wind and leave out any that would cover an item.
     pub(crate) fn grow(&mut self, state: &Snapshot, sprigs: &[Sprig]) {
         let Some(play) = &state.play else { return };
-        let still = state.effects.is_empty();
+        let still = state.effects.is_empty() && state.lulls.is_empty();
         for s in sprigs {
             if play
                 .items
@@ -343,7 +343,9 @@ impl Frame {
             let wind = if still || s.wind == 0. {
                 Vec2::ZERO
             } else {
-                state.airflow(s.at) + crate::spells::healing::breeze(state, s.at)
+                state.airflow(s.at)
+                    + crate::spells::healing::breeze(state, s.at)
+                    + crate::spells::air::draft(state, s.at)
             };
             let sway = (self.time * 1.7 + s.at.x + s.at.y * 1.7).sin() * 0.10;
             let shift = wind * 1.5 + Vec2::X * sway;

@@ -291,6 +291,8 @@ fn one_spell_has_startup_sustain_and_immediate_release() {
     run(&mut s, p, 60);
     assert!(hp(&s, 1) < 80.);
     p.action = Some(Cast(Ice));
+    // The plasma already in the air still arrives.
+    run(&mut s, p, 15);
     let h = hp(&s, 1);
     run(&mut s, p, 45);
     assert_eq!(hp(&s, 1), h);
@@ -1246,8 +1248,9 @@ fn only_a_channel_that_reaches_the_keeper_wraps_their_pose() {
         assert!(intensity > 0.5, "{spell:?} made no contact");
         assert_eq!(light(&s, 0), 0.);
         run(&mut s, Pad::default(), 6);
-        assert!(light(&s, 1) > 0. && light(&s, 1) < intensity);
-        run(&mut s, Pad::default(), 6);
+        assert!(light(&s, 1) > 0. && light(&s, 1) <= intensity);
+        // What is still in the air arrives before the light goes out.
+        run(&mut s, Pad::default(), 24);
         assert_eq!(light(&s, 1), 0.);
 
         let mut s = Server::sandbox(35);

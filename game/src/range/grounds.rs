@@ -950,6 +950,7 @@ impl Session {
             || demo::scene(self, g, name, t)
             || crate::lineup::scene(g, name, t)
             || crate::course::scene(g, name, t)
+            || crate::casts::scene(g, name, t)
         {
             return;
         }

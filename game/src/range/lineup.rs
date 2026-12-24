@@ -6,11 +6,17 @@
 //! `rows/-3.5/4` looks at the items around that spot.
 //! `act/3/K03+O02+A03/Sword*2%walk` plays real input: Keeper 3 in that gear strikes from tick 8 on,
 //! here with two runes and while walking. See `act` for the other names.
+//! `swing/Beam*2` holds a stream and swings it on a fixed script, then lets go. `%tap` taps it,
+//! `%roll` rolls out of it, `%light` and `%heavy` change the weight of the beam, `%hit` knocks the caster over,
+//! `%dash` dashes out of it, `%out` lets it run out of runes,
+//! `%still`, `%down` and `%stone` hold it for close looks, `%foe` holds it on a Keeper before letting go.
+//! `shot/Bolt*3%ward` throws Bolt or Inferno at a Keeper, here behind a raised guard.
+//! `%stop` rolls out of the cast at three quarters.
 //! From the left: Ratcatcher, Hearth Keeper, Reed Cutter, Potter, Drover, Ferryman.
 use crate::grounds::{FORMS, label};
 use bellward_effects::{
     LANTERNS, Range,
-    sim::{Action, Action::*, Hand, Pad, Spell, items},
+    sim::{Action, Action::*, Body, Hand, Pad, Spell, flow, items, rules},
 };
 use bevy::math::Vec2;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -238,7 +244,150 @@ fn act(g: &mut Range, spec: &str, t: u32) {
     };
     g.server.play_step([p, away]);
 }
+/// Ticks at which the swing script lets go.
+const LET_GO: u32 = 361;
+/// Hold still 1 s, sweep 90 degrees in 1.2 s, 180 degrees in 0.35 s, left and right twice,
+/// sweep while walking, then let go.
+fn swing(g: &mut Range, spec: &str, t: u32) {
+    use std::f32::consts::{PI, TAU};
+    let (spec, mode) = spec.split_once('%').unwrap_or((spec, ""));
+    let (name, power) = spec
+        .split_once('*')
+        .map_or((spec, 1), |(n, p)| (n, p.parse().unwrap()));
+    let weight = match mode {
+        "light" => Some(flow::PLASMA_LIGHT),
+        "heavy" => Some(flow::PLASMA_HEAVY),
+        _ => None,
+    };
+    if t == 0 {
+        if let Some(ticks) = weight {
+            g.server.weigh_plasma(ticks);
+        }
+        let (actors, play) = g.server.stage();
+        if mode != "stone" {
+            actors.truncate(6);
+        }
+        play.items.clear();
+        for (i, a) in actors
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, a)| a.kind != Body::Rock)
+        {
+            a.at = Vec2::new(16., 10. + i as f32);
+            a.hp = 100.;
+        }
+        actors[0].at = Vec2::new(-0.6, 0.6);
+        actors[1].at = Vec2::new(4.4, 3.1);
+        if mode == "stone" {
+            actors[0].at = Vec2::new(-2.2, -0.9);
+            let rock = actors.iter_mut().find(|a| a.kind == Body::Rock).unwrap();
+            rock.at = Vec2::new(2.2, -0.2);
+        }
+        if mode == "down" {
+            actors[1].at = Vec2::new(16., 12.);
+        }
+        if mode == "foe" {
+            actors[1].at = Vec2::new(4.9, -0.4);
+        }
+        if mode == "out" {
+            // Enough for one payment.
+            let f = &mut play.fighters[0];
+            f.endless = false;
+            f.gear.equip(items::index("G02").unwrap());
+            for place in &mut f.gear.pack {
+                place.runes = place.runes.map(|_| u16::from(power * power + 1) * 2 / 3);
+            }
+        }
+    }
+    let part = |from: u32, len: u32| ((t.max(from) - from) as f32 / len as f32).min(1.);
+    let (start, end) = match mode {
+        "tap" => (8, 18),
+        "roll" | "dash" | "hit" => (8, 52),
+        "foe" => (8, 68),
+        "still" => (8, 90),
+        _ => (8, LET_GO),
+    };
+    let mut p = Pad {
+        power,
+        ..Pad::default()
+    };
+    let mut angle = -0.2;
+    if mode.is_empty() || weight.is_some() {
+        angle += PI * 0.5 * part(68, 72) + PI * part(160, 21) + 2.2 * part(271, 75);
+        angle += 0.9 * (2. * TAU * part(211, 60)).sin();
+        p.movement = Vec2::X * f32::from((271..346).contains(&t));
+    }
+    if mode == "down" {
+        angle = 1.37;
+    }
+    if mode == "stone" {
+        angle += 0.1 - 0.4 * part(60, 60);
+    }
+    p.roll = mode == "roll" && t == end;
+    p.sprint = mode == "dash" && t == end;
+    p.movement += Vec2::Y * f32::from(p.roll || p.sprint);
+    p.action = action(name).filter(|_| (start..end).contains(&t));
+    p.aim = g.server.snapshot().actors[0].at + Vec2::from_angle(angle) * 8.;
+    p.ground = p.aim;
+    let away = Pad {
+        aim: Vec2::new(30., 11.),
+        ..Pad::default()
+    };
+    if mode == "hit" && t == end {
+        g.server.shove(0, bevy::math::Vec3::new(-3., 3., 1.));
+    }
+    g.server.play_step([p, away]);
+}
+/// One Bolt, or an Inferno charged to the full, at a Keeper 4.6 m away.
+fn shot(g: &mut Range, spec: &str, t: u32) {
+    let (spec, mode) = spec.split_once('%').unwrap_or((spec, ""));
+    let (name, power) = spec
+        .split_once('*')
+        .map_or((spec, 1), |(n, p)| (n, p.parse().unwrap()));
+    let (me, foe) = (Vec2::new(-2.6, 0.9), Vec2::new(2., 0.4));
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        actors.truncate(6);
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = Vec2::new(16., 10. + i as f32);
+            a.hp = 100.;
+        }
+        actors[0].at = me;
+        actors[1].at = foe;
+    }
+    let cast = rules::CAST_TICKS[usize::from(power) - 1];
+    let hold = match (name, mode) {
+        ("Inferno", _) => 8..98,
+        (_, "stop") => 8..8 + cast * 3 / 4,
+        _ => 8..9 + cast,
+    };
+    let p = Pad {
+        power,
+        aim: foe,
+        ground: foe,
+        action: action(name).filter(|_| hold.contains(&t)),
+        roll: mode == "stop" && t == hold.end,
+        movement: Vec2::Y * f32::from(mode == "stop" && t == hold.end),
+        ..Pad::default()
+    };
+    let rival = Pad {
+        aim: me,
+        ground: me,
+        action: (mode == "ward").then_some(Cast(Spell::Shield)),
+        ..Pad::default()
+    };
+    g.server.play_step([p, rival]);
+}
 pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
+    if let Some(spec) = name.strip_prefix("shot/") {
+        shot(g, spec, t);
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("swing/") {
+        swing(g, spec, t);
+        return true;
+    }
     if let Some(spec) = name.strip_prefix("act/") {
         act(g, spec, t);
         return true;

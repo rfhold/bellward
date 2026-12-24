@@ -314,27 +314,10 @@ impl Frame {
             out.y = out.y.max(p.y.min(0.012));
             v.position = out.to_array();
         }
-        for i in lights..self.lights {
-            self.uniforms[5 + i * 2][3] *= s;
-        }
+        self.widen_lights(lights, s);
     }
-    /// `swell` around a line, opening up from the hand over the first stretch.
-    pub(crate) fn fan(&mut self, (fx, lights): (usize, usize), a: Vec3, b: Vec3, s: f32) {
-        if s == 1. {
-            return;
-        }
-        let run = a.distance(b).max(0.001);
-        let dir = (b - a) / run;
-        for v in &mut self.fx[fx..] {
-            let p = Vec3::from_array(v.position);
-            let d = (p - a).dot(dir).clamp(0., run);
-            let q = a + dir * d;
-            let grow = 1. + (s - 1.) * (0.2 + 0.8 * crate::spells::beam::smooth(d / 1.7));
-            let mut out = q + (p - q) * grow;
-            out.y = out.y.max(p.y.min(0.012));
-            v.position = out.to_array();
-        }
-        for i in lights..self.lights {
+    pub(crate) fn widen_lights(&mut self, since: usize, s: f32) {
+        for i in since..self.lights {
             self.uniforms[5 + i * 2][3] *= s;
         }
     }

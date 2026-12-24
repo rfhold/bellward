@@ -936,3 +936,92 @@ fn a_page_moves_from_book_to_book_with_a_full_pack() {
     assert_eq!(pick(&mut s, rebind(into, 0, from)), full);
     assert_eq!(books(&s), before);
 }
+
+/// Whatever stops a stream, its matter flies on as a tail that thins out and costs nothing.
+/// Streams cost no stamina: an exhausted caster keeps one up.
+#[test]
+fn every_end_of_a_stream_leaves_a_free_tail() {
+    let cases = [
+        "let go",
+        "runes",
+        "roll",
+        "dash",
+        "blink",
+        "knockdown",
+        "guard",
+        "frozen",
+        "stamina",
+    ];
+    for spell in [Beam, Fire, Ice] {
+        for why in cases {
+            // Fire counts as a tail while it burns somebody.
+            let mut s = yard(if spell == Fire { 5. } else { -9. });
+            s.stage().0[1].hp = 100.;
+            s.equip(0, "P08");
+            let stun = |s: &mut Server| {
+                // What a breaking guard does to its owner.
+                s.cancel_hand(0);
+                let f = &mut s.stage().1.fighters[0];
+                (f.broken, f.stagger, f.stamina) = (true, STAGGER_TICKS, 0.);
+            };
+            if why == "runes" {
+                set(&mut s, spell, RUNE_COST[1]);
+            }
+            let hold = cast(spell, 2);
+            run(&mut s, hold, 55);
+            let mut next = hold;
+            match why {
+                "let go" => next = off(hold),
+                "roll" => next.roll = true,
+                "dash" => (next.sprint, next.movement) = (true, Vec2::Y),
+                "blink" => {
+                    next.ring = Some(0);
+                    next.ground = s.snapshot().actors[0].at + Vec2::Y * 3.;
+                }
+                "knockdown" => s.shove(0, glam::Vec3::X * 300.),
+                "guard" => stun(&mut s),
+                "frozen" => s.stage().1.fighters[0].frozen = 1.,
+                "stamina" => s.stage().1.fighters[0].stamina = 0.,
+                _ => {}
+            }
+            let matter = |s: &Server, kind| -> f32 {
+                let fx = s.snapshot().effects.iter();
+                fx.filter(|e| e.kind == kind && e.owner == 0)
+                    .map(|e| e.a.distance(e.b))
+                    .sum()
+            };
+            let mut full = matter(&s, Ray(spell));
+            let mut ended = None;
+            let mut lengths = vec![];
+            for t in 0..90 {
+                run(&mut s, if ended.is_some() { off(hold) } else { next }, 1);
+                (next.roll, next.ring, next.sprint) = (false, None, false);
+                if ended.is_none() {
+                    if count(&s, Ray(spell)) == 0 {
+                        ended = Some((t, left(&s, spell)));
+                    } else {
+                        full = matter(&s, Ray(spell));
+                    }
+                }
+                if ended.is_some() {
+                    lengths.push(matter(&s, Tail(spell)));
+                }
+            }
+            println!("{spell:?} {why}: ended {ended:?}, {full:.1} m, then {lengths:.1?}");
+            if why == "stamina" {
+                assert_eq!(ended, None);
+                continue;
+            }
+            let (_, runes) = ended.unwrap_or_else(|| panic!("{spell:?} {why} goes on"));
+            assert_eq!(left(&s, spell), runes, "{spell:?} {why}");
+            let flying = lengths.iter().filter(|l| **l > 0.).count();
+            assert!(flying >= 6, "{spell:?} {why}: {flying} ticks");
+            assert_eq!(lengths.last(), Some(&0.));
+            if spell != Fire {
+                // Nothing is switched off: nearly all of it is still there a tick later.
+                let cut = ["guard", "frozen"].contains(&why);
+                assert!(cut || lengths[0] > 0.8 * full, "{spell:?} {why}");
+            }
+        }
+    }
+}
