@@ -7,7 +7,7 @@ use crate::ui::{
 use bellward_effects::sim::{
     Action,
     Action::*,
-    DT, Deed, Event, Gear, MAX_STACK, Pad, Refusal, Server, Spell,
+    DT, Deed, Event, Gear, MAX_STACK, Pad, Refusal, Server, Snapshot, Spell,
     Spell::*,
     items::{BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, Shelf, Slot, book_limit},
     rules::BLINK_TICKS,
@@ -149,6 +149,10 @@ pub struct Session {
     /// A capture script steps the world and the UI at a fixed rate.
     pub scripted: bool,
     elapsed: f32,
+    /// The tick before the newest one, to draw the way between them.
+    before: Option<Snapshot>,
+    /// The direction key pressed last on each axis.
+    latest: [i32; 2],
     pad: Pad,
     tap: Option<Action>,
     /// Inputs that must be let go before they act again.
@@ -186,6 +190,8 @@ impl Default for Session {
             damage_only: false,
             scripted: false,
             elapsed: 0.,
+            before: None,
+            latest: [0; 2],
             pad: default(),
             tap: None,
             wait: [false; 3],
@@ -230,6 +236,8 @@ impl Session {
         g.server.choose_keeper(self.keeper);
         self.pad = default();
         self.elapsed = 0.;
+        self.before = None;
+        g.shown = None;
         self.tap = None;
         self.active = None;
         self.queued = None;
@@ -516,10 +524,13 @@ impl Session {
         };
         pad.movement = cam.walk(pad.movement);
         let other = self.rival(g);
+        self.before = Some(g.server.snapshot().clone());
         g.server.play_step([pad, other]);
         let state = g.server.snapshot();
         let fighter = &state.play.as_ref().unwrap().fighters[0];
-        if fighter.roll > 0
+        // An action held before a roll or dash ends with it. One pressed during it goes on after.
+        if fighter.roll == 1
+            || fighter.dash == 1
             || fighter.blink_cd == BLINK_TICKS
             || fighter.stagger > 0
             || fighter.doll.is_some()
@@ -548,11 +559,24 @@ impl Session {
                 self.elapsed -= DT;
             }
         }
-        g.frame.paint(g.server.snapshot());
+        let new = g.server.snapshot();
+        let old = self.before.as_ref();
+        g.shown = old.and_then(|old| new.since(old, self.elapsed / DT));
+        if let Some(shown) = &g.shown {
+            g.frame.cam.update(LIVE, shown);
+        }
+        g.frame.paint(g.shown.as_ref().unwrap_or(new));
+    }
+    /// Inputs held down, for tests.
+    #[cfg(test)]
+    pub fn hold(&mut self, pad: Pad) {
+        self.pad = pad;
+        self.active = pad.action.map(|action| (0, action));
     }
     /// Scripted input for captures. `Beam*3` casts with three runes.
     pub fn study(&mut self, g: &mut Range, name: &str, t: u32) {
         self.scripted = true;
+        self.before = None;
         // Only scenes about the rules pay for their spells.
         if t == 0 {
             g.server.endless(0, !name.starts_with("rule-"));
@@ -573,6 +597,7 @@ impl Session {
         if crate::rules_demo::scene(self, g, name, t)
             || demo::scene(self, g, name, t)
             || crate::lineup::scene(g, name, t)
+            || crate::course::scene(g, name, t)
         {
             return;
         }
@@ -846,6 +871,14 @@ pub fn input(
     let p = &mut *session;
     let pressed = |key| keys.just_pressed(key);
     let axis = |a, b| i32::from(keys.pressed(a)) - i32::from(keys.pressed(b));
+    // Of two opposite keys the one pressed last counts, so a quick change never stands still.
+    for (n, (a, b)) in [(KeyD, KeyA), (KeyS, KeyW)].into_iter().enumerate() {
+        p.latest[n] = match (keys.just_pressed(a), keys.just_pressed(b)) {
+            (true, false) => 1,
+            (false, true) => -1,
+            _ => p.latest[n],
+        };
+    }
     let buttons = [MouseButton::Left, MouseButton::Right];
     // Left, Right and Space, in the order of `CAST_INPUTS`.
     let held = [
@@ -989,7 +1022,11 @@ pub fn input(
             }
         }
     }
-    p.pad.movement = Vec2::new(axis(KeyD, KeyA) as f32, axis(KeyS, KeyW) as f32);
+    let way = |n: usize, a, b| {
+        let both = keys.pressed(a) && keys.pressed(b);
+        (if both { p.latest[n] } else { axis(a, b) }) as f32
+    };
+    p.pad.movement = Vec2::new(way(0, KeyD, KeyA), way(1, KeyS, KeyW));
     p.pad.sprint = keys.pressed(ShiftLeft) || keys.pressed(ShiftRight);
     p.pad.roll |= pressed(ControlLeft) || pressed(ControlRight);
     p.pad.pickup |= pressed(KeyF);
@@ -2050,5 +2087,26 @@ mod tests {
         click(&mut app, Spot::Tip, Left);
         assert_eq!(session(&app).tip, 0.);
         assert!(game(&app).playing);
+    }
+
+    #[test]
+    fn of_two_opposite_keys_the_last_one_counts() {
+        let mut app = controls();
+        app.update();
+        let mut way = |key, down| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.clear();
+            if down {
+                keys.press(key)
+            } else {
+                keys.release(key)
+            }
+            app.update();
+            app.world().resource::<Session>().pad.movement.x
+        };
+        assert_eq!(way(KeyCode::KeyD, true), 1.);
+        assert_eq!(way(KeyCode::KeyA, true), -1.);
+        assert_eq!(way(KeyCode::KeyA, false), 1.);
+        assert_eq!(way(KeyCode::KeyD, false), 0.);
     }
 }

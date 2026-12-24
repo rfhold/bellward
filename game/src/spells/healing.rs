@@ -601,7 +601,7 @@ impl Frame {
         for c in state.play.iter().flat_map(|p| &p.cues) {
             // A revived Keeper keeps their gold until it thins out.
             if matches!(c.kind, CueKind::Rise(_)) && c.owner == id {
-                amount *= smooth((c.age as f32 * DT - 0.55) / 0.36);
+                amount *= smooth((self.ticks(c.age) * DT - 0.55) / 0.36);
             }
         }
         if amount <= 0.01 {
@@ -841,7 +841,7 @@ impl Frame {
 
     /// The moment a revived Keeper stands.
     pub(crate) fn heal_rise(&mut self, cue: Cue, state: &Snapshot, power: u8) {
-        let t = cue.age as f32 * DT;
+        let t = self.ticks(cue.age) * DT;
         let fade = smooth((0.95 - t) / 0.5);
         let Some(body) = Body::of(state, cue.owner).filter(|_| fade > 0.) else {
             return;

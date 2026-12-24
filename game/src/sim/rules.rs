@@ -269,7 +269,7 @@ impl Fighter {
     pub fn ring_cooldown(&self, slot: usize) -> Option<(u32, u32)> {
         self.gear
             .blinks(slot)
-            .then_some((self.blink_cd, BLINK_TICKS))
+            .then(|| (self.gear.rests[slot], BLINK_TICKS))
     }
     /// Whether this form can be cast at this level now, and why not.
     pub fn can_cast(&self, spell: Spell, level: u8) -> Result<(), Refusal> {

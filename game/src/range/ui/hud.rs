@@ -18,7 +18,7 @@ pub const TONES: [u32; 7] = [
 ];
 
 pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
-    let s = g.server.snapshot();
+    let s = g.view();
     let f = &s.play.as_ref().unwrap().fighters[0];
     if !p.damage_only {
         foes(o, p, g);
@@ -209,7 +209,7 @@ pub fn number(o: &mut Page, r: Rect, n: u16) {
 /// The queued runes on the side of the Keeper that faces away from the aim.
 fn runes_by_the_keeper(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let Some(slot) = p.queued else { return };
-    let me = &g.server.snapshot().actors[0];
+    let me = &g.view().actors[0];
     let size = Vec2::new(o.w, o.h);
     let body = project(&g.frame.uniforms, size, Vec3::new(me.at.x, 0.95, me.at.y));
     let metre = o.w / g.frame.cam.width;
@@ -236,7 +236,7 @@ fn runes_by_the_keeper(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
 
 /// The item underfoot, in a label beside it.
 fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
-    let s = g.server.snapshot();
+    let s = g.view();
     let play = s.play.as_ref().unwrap();
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
@@ -353,7 +353,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
 
 /// Health of the other Keepers when hurt or under the cursor.
 fn foes(o: &mut Page, p: &Session, g: &Range) {
-    let s = g.server.snapshot();
+    let s = g.view();
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
     let cursor = g.frame.cam.mouse(g.cursor, 0.9);
@@ -395,7 +395,7 @@ fn foes(o: &mut Page, p: &Session, g: &Range) {
 }
 
 fn damage(o: &mut Page, g: &Range) {
-    let s = g.server.snapshot();
+    let s = g.view();
     for c in &s.play.as_ref().unwrap().cues {
         if matches!(c.kind, CueKind::Hit) && c.age < 48 && c.amount > 0. {
             splat(o, g, c);
@@ -403,7 +403,7 @@ fn damage(o: &mut Page, g: &Range) {
     }
 }
 fn splat(o: &mut Page, g: &Range, c: &Cue) {
-    let s = g.server.snapshot();
+    let s = g.view();
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
     let onto = |p: Vec3| project(&g.frame.uniforms, size, p);

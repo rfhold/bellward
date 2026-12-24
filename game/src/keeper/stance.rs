@@ -6,9 +6,9 @@
 use crate::{
     keeper::strokes::{Act, act, ease},
     sim::{
-        Actor, cadence,
+        Actor, DASH_TICKS, ROLL_TICKS, cadence,
         items::{CAPE, CHEST, ITEMS, Kind, MAIN, OFF},
-        play::{Action, CHOP_CONTACT, CHOP_PERIOD, Deed, Fighter, PICKUP_TICKS},
+        play::{Action, CHOP_CONTACT, CHOP_PERIOD, Deed, Fighter, PICKUP_TICKS, VEER},
     },
 };
 use glam::{Quat, Vec2, Vec3, vec3};
@@ -111,9 +111,10 @@ pub(crate) struct Moment {
     off: bool,
     step: u8,
     age: u32,
-    rolling: bool,
+    bursting: bool,
     walking: bool,
     dir: Vec2,
+    pace: Vec2,
 }
 impl Moment {
     pub fn of(a: &Actor, f: &Fighter) -> Self {
@@ -123,14 +124,15 @@ impl Moment {
             off: h.off,
             step: h.step,
             age: h.age,
-            rolling: f.roll != 0,
+            bursting: f.bursting(),
             walking: walking(a, f),
             dir: a.dir,
+            pace: a.locomotion,
         }
     }
 }
 fn walking(a: &Actor, f: &Fighter) -> bool {
-    a.speed > 0.12 && f.roll == 0 && f.depth < 1.42
+    a.speed > 0.12 && f.depth < 1.42
 }
 /// A turn to the right-hand side of `Quat`: positive brings the left side forward.
 fn turned(v: Vec3, angle: f32) -> Vec3 {
@@ -145,6 +147,10 @@ fn local(dir: Vec2, d: Vec2) -> Vec3 {
     vec3(-d.dot(forward.perp()), 0., d.dot(forward))
 }
 const PIVOT: u32 = 13;
+/// Least height of the feet in a dash.
+const HOP: f32 = 0.05;
+/// Change of pace in one tick that leans the body fully.
+const SURGE: f32 = 1.2;
 
 impl Fighter {
     /// The pose this tick, before it is bent into limbs. None while something else holds the body.
@@ -155,14 +161,32 @@ impl Fighter {
     pub(crate) fn settle(&mut self, was: Moment, old: Option<Plan>, a: &Actor, tick: u32) {
         let now = Moment::of(a, self);
         let d = local(now.dir, was.dir);
-        self.follow(a, -(-d.x).atan2(d.z));
+        let turn = -(-d.x).atan2(d.z);
+        self.follow(a, turn);
+        let spin = if self.veer && !self.bursting() {
+            (turn.abs() / VEER).min(1.)
+        } else {
+            0.
+        };
+        self.spin += (spin - self.spin) * if spin > self.spin { 0.7 } else { 0.3 };
+        // A lean into the start, against the stop. Rolls and dashes have their own.
+        let gain = if self.bursting() || was.bursting {
+            Vec2::ZERO
+        } else {
+            ((now.pace - was.pace) / SURGE).clamp_length_max(1.)
+        };
+        self.surge += (gain - self.surge) * if gain == Vec2::ZERO { 0.14 } else { 0.3 };
         if let Some(s) = &mut self.slip {
             s.age += 1;
+            // Feet stay where they are in the world while the body turns over them.
+            for foot in &mut s.from[FOOT..] {
+                *foot = turned(*foot, turn);
+            }
             if s.age >= s.len.max(10) {
                 self.slip = None;
             }
         }
-        let Some(old) = old.filter(|_| {
+        let Some(mut old) = old.filter(|_| {
             self.doll.is_none()
                 && self.frozen == 0.
                 && self.blink_cd != crate::sim::rules::BLINK_TICKS
@@ -176,11 +200,17 @@ impl Fighter {
                 || now.step != was.step
                 || now.age < was.age);
         let ended = now.action.is_none() && was.action.is_some();
-        if !(begun || ended || now.rolling != was.rolling || now.walking != was.walking) {
+        // The stride changes sides when the way turns round.
+        let back = now.pace.dot(was.pace) < 0.5 * now.pace.length() * was.pace.length();
+        let reversed = back && now.walking && was.walking;
+        if !(begun || ended || reversed || now.walking != was.walking) {
             return;
         }
         self.slip = None;
         let new = plan(a, self, tick);
+        for foot in &mut old[FOOT..] {
+            *foot = turned(*foot, turn);
+        }
         let len = match now.action {
             // The offset is gone by the tick that counts.
             Some(action) if begun => action.delay().saturating_sub(1).clamp(2, 7),
@@ -287,6 +317,14 @@ fn tread(phase: f32, speed: f32, ahead: f32) -> (f32, f32) {
     )
 }
 
+fn busy_hands(f: &Fighter) -> f32 {
+    f32::from(f.gesture.action.is_some())
+}
+/// Share of the low dash pose, 0 to 1.
+fn dashing(f: &Fighter) -> f32 {
+    let u = f.dash as f32 / DASH_TICKS as f32;
+    ease(-0.2, 0.2, u) * (1. - ease(0.62, 1., u)) * f32::from(f.dash > 0)
+}
 /// Room between a carried item and the cloth around the legs.
 fn carry(f: &Fighter, slot: usize) -> Vec3 {
     let worn = |slot: usize| f.gear.worn[slot].map(|i| ITEMS[usize::from(i)]);
@@ -353,6 +391,7 @@ pub(crate) fn plan(actor: &Actor, body: &Fighter, tick: u32) -> Plan {
     let sway = (time * 0.83 * breathing).sin() * heft * still * (1. - swim);
     let movement = actor.locomotion.normalize_or_zero();
     let travel = vec3(movement.dot(left), 0., movement.dot(forward));
+    let surge = local(forward, body.surge) * (1. - swim) * (1. - 0.6 * busy_hands(body));
     let step = actor.stride.sin();
     let caped = body.gear.worn[CAPE].is_some();
 
@@ -391,11 +430,13 @@ pub(crate) fn plan(actor: &Actor, body: &Fighter, tick: u32) -> Plan {
             act.lean[1] - sway * 0.02 + pace * (actor.stride - 0.5).sin() * 0.025,
             1.,
             0.035 + 0.012 * breath + act.lean[0] - hit * 0.36 + stoop * 1.05 - sip * 0.1,
-        );
+        )
+        + surge * 0.3;
+    hips.y -= 0.05 * surge.length();
     let roll = if body.roll == 0 {
         0.
     } else {
-        (body.roll - 1) as f32 / 24.
+        (body.roll - 1) as f32 / (ROLL_TICKS - 1) as f32
     };
     let tuck = ease(0., 0.27, roll) * (1. - ease(0.73, 1., roll));
     let up = lean
@@ -528,7 +569,34 @@ pub(crate) fn plan(actor: &Actor, body: &Fighter, tick: u32) -> Plan {
             p[POLE + slot] = p[POLE + slot].lerp((mid - root) * 3., c.weight);
         }
     }
+    let dash = dashing(body) * (1. - swim);
+    if dash > 0. {
+        lunge(&mut p, local(forward, body.roll_dir), dash);
+    }
     p
+}
+/// One long low stride along `way`, arms swept back.
+fn lunge(p: &mut Plan, way: Vec3, t: f32) {
+    p[HIPS] = p[HIPS].lerp(vec3(0., 0.66, 0.) + way * 0.06, t);
+    p[UP] = p[UP]
+        .normalize()
+        .lerp((way * 0.85 + Vec3::Y).normalize(), t);
+    p[TURN].z -= 0.3 * t * way.z;
+    let front = usize::from(way.x < -0.3);
+    for slot in 0..2 {
+        let s = if slot == 0 { 1. } else { -1. };
+        let beside = vec3(s * 0.09, 0., 0.);
+        let beside = beside - way * (beside.dot(way) * 0.6);
+        let foot = if slot == front {
+            way * 0.47 + Vec3::Y * 0.17
+        } else {
+            way * -0.52 + Vec3::Y * 0.27
+        };
+        p[FOOT + slot] = p[FOOT + slot].lerp(beside + foot, t);
+        let hand = vec3(s * 0.2, -0.36, 0.06) - way * 0.26;
+        p[WRIST + slot] = p[WRIST + slot].lerp(hand, t);
+        p[POLE + slot] = p[POLE + slot].lerp(vec3(s * 0.6, 0.2, 0.) - way, t);
+    }
 }
 /// Body and feet behind an axe or a pick.
 fn chopping(act: &mut Act, c: &Chop) {
@@ -552,9 +620,8 @@ fn chopping(act: &mut Act, c: &Chop) {
     act.lift[front] = 0.2 * (on * (1. - on) + off * (1. - off));
 }
 
-fn settled(a: &Actor, f: &Fighter, tick: u32) -> Plan {
-    let mut p = plan(a, f, tick);
-    let Some(slip) = f.slip else { return p };
+/// What is left of the pose before a change.
+fn carry_over(p: &mut Plan, slip: Slip, f: &Fighter) {
     let age = slip.age as f32;
     let k = 1. - ease(0., slip.len as f32, age);
     for (q, from) in p.iter_mut().zip(slip.from).take(FOOT) {
@@ -573,11 +640,28 @@ fn settled(a: &Actor, f: &Fighter, tick: u32) -> Plan {
         p[FOOT + slot] += from * (1. - u)
             + Vec3::Y * (0.24 * u * (1. - u) * (Vec2::new(from.x, from.z).length() * 6.).min(1.));
     }
+}
+fn settled(a: &Actor, f: &Fighter, tick: u32) -> Plan {
+    let mut p = plan(a, f, tick);
+    if let Some(slip) = f.slip {
+        carry_over(&mut p, slip, f);
+    }
+    for foot in &mut p[FOOT..] {
+        foot.y += 0.055 * f.spin;
+    }
+    p[HIPS].y += 0.02 * f.spin;
+    if f.dash > 0 {
+        // Both feet keep off the ground until the landing.
+        let u = f.dash as f32 / DASH_TICKS as f32;
+        let hop = 0.1 + HOP * (1. - ease(0.8, 1., u));
+        for foot in &mut p[FOOT..] {
+            foot.y = foot.y.max(hop);
+        }
+    }
     p
 }
 
 /// Pitch of the head, positive down.
-#[cfg(feature = "native")]
 pub(crate) fn plan_nod(a: &Actor, f: &Fighter, tick: u32) -> f32 {
     settled(a, f, tick)[TURN].z
 }
@@ -592,7 +676,7 @@ pub fn pose(actor: &Actor, body: &Fighter, tick: u32) -> [Vec3; 17] {
     let roll = if body.roll == 0 {
         0.
     } else {
-        (body.roll - 1) as f32 / 24.
+        (body.roll - 1) as f32 / (ROLL_TICKS - 1) as f32
     };
     let tuck = ease(0., 0.27, roll) * (1. - ease(0.73, 1., roll));
     let mut joints = [Vec3::ZERO; 17];

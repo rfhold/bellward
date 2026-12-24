@@ -1065,7 +1065,7 @@ fn gust_only_hits_the_expanding_edge() {
     s.play_step([cast(initial, Cast(Gust)), jump(6.2)]);
     run(&mut s, Pad::default(), 111);
     assert!(body(&s, 1).doll.is_none());
-    s.stage().1.fighters[1].blink_cd = 0;
+    s.stage().1.fighters[1].gear.rests = [0; 2];
     s.play_step([Pad::default(), jump(2.4)]);
     assert!(target(&s, 1).length() < 3.);
     run(&mut s, Pad::default(), 10);
@@ -1077,12 +1077,12 @@ fn gust_catches_a_walker_crossing_the_front_between_steps() {
     let mut s = Server::sandbox(35);
     let initial = target(&s, 1);
     run(&mut s, cast(initial, Cast(Gust)), 1);
-    run(&mut s, Pad::default(), 35);
+    run(&mut s, Pad::default(), 36);
     let walk = Pad {
         movement: -initial.normalize(),
         ..Default::default()
     };
-    for _ in 0..19 {
+    for _ in 0..18 {
         s.play_step([Pad::default(), walk]);
     }
     let front = s

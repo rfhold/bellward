@@ -345,7 +345,10 @@ impl Frame {
                 down,
                 head: f.doll.as_ref().map(|d| d.head),
                 gaze: (live && f.roll == 0).then(|| {
-                    let nod = stance::plan_nod(a, f, (self.time * 60.).round() as u32);
+                    let tick = (self.time * 60.).round() as u32;
+                    let nod = f
+                        .shown
+                        .map_or_else(|| stance::plan_nod(a, f, tick), |s| s.1);
                     (face, nod, if down { 0.5 } else { 0.72 } * up)
                 }),
                 feet: (live && !down && up >= 1.).then_some(feet),

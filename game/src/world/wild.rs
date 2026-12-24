@@ -124,7 +124,11 @@ impl Frame {
             a.flinch,
             damage.heat,
             damage.charred,
-            f32::from(damage.fall),
+            if damage.fall > 0 {
+                self.ticks(damage.fall.into())
+            } else {
+                0.
+            },
             view,
             c.x,
             c.y,

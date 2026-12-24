@@ -296,6 +296,8 @@ pub struct Thing {
     pub pages: Vec<Page>,
     /// Runes in a bag, by element.
     pub runes: [u16; 7],
+    /// Ticks until the power of a ring works again.
+    pub rest: u32,
 }
 impl Thing {
     pub fn new(item: u8) -> Self {
@@ -319,8 +321,17 @@ pub struct Gear {
     pub pack: Vec<Thing>,
     /// Pages of the book in the off hand.
     pub book: Vec<Page>,
+    /// Ticks until each worn ring works again, by ring slot.
+    pub rests: [u32; 2],
 }
 impl Gear {
+    /// One tick of rest for every ring, worn or packed.
+    pub(crate) fn rest(&mut self) {
+        let packed = self.pack.iter_mut().map(|t| &mut t.rest);
+        for rest in self.rests.iter_mut().chain(packed) {
+            *rest = rest.saturating_sub(1);
+        }
+    }
     pub fn item(&self, slot: usize) -> Option<&'static Item> {
         self.worn[slot].map(|i| &ITEMS[usize::from(i)])
     }
@@ -513,6 +524,9 @@ impl Gear {
         if slot == OFF {
             thing.pages = std::mem::take(&mut self.book);
         }
+        if let Some(ring) = RINGS.iter().position(|&r| r == slot) {
+            thing.rest = std::mem::take(&mut self.rests[ring]);
+        }
         Some(thing)
     }
     /// Put a fresh item on or in the pack. Returns whatever it displaced.
@@ -550,6 +564,9 @@ impl Gear {
         self.worn[slot] = Some(index);
         if slot == OFF {
             self.book = thing.pages;
+        }
+        if let Some(ring) = RINGS.iter().position(|&r| r == slot) {
+            self.rests[ring] = thing.rest;
         }
         Ok(old.into_iter().collect())
     }

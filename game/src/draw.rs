@@ -211,6 +211,8 @@ pub struct Frame {
     pub uniforms: [[f32; 4]; 28],
     pub cam: Camera,
     pub time: f32,
+    /// How far this picture lies before its tick, 0 to 1.
+    pub(crate) lag: f32,
     lights: usize,
     /// Width multiplier for lightning, so strong bolts thicken without wider zigzags.
     pub(crate) bulk: f32,
@@ -224,6 +226,10 @@ pub struct Frame {
     pub figures: crate::dress::Figures,
 }
 impl Frame {
+    /// A count of ticks as this picture shows it.
+    pub(crate) fn ticks(&self, count: u32) -> f32 {
+        (count as f32 - self.lag).max(0.)
+    }
     pub fn paint(&mut self, state: &Snapshot) {
         self.solid.clear();
         self.fx.clear();
@@ -233,7 +239,8 @@ impl Frame {
         self.bulk = 1.;
         self.hands.resize(state.actors.len(), [Vec3::ZERO; 2]);
         self.keeper_light.fill([0.; 4]);
-        self.time = state.tick as f32 / 60.;
+        self.lag = state.lag;
+        self.time = (state.tick as f32 - state.lag) / 60.;
         self.arcane_study = state.arcane_study;
         self.grounds = state.play.is_some();
         let cam = self.cam;

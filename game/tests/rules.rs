@@ -685,7 +685,11 @@ fn rolling_and_sprinting_cost_stamina_that_comes_back() {
     run(&mut s, sprint, 40);
     assert!(s.snapshot().actors[0].speed < 1.1);
     run(&mut s, sprint, 90);
-    assert!(!me(&s).tired && s.snapshot().actors[0].speed > 1.3);
+    // The points are back, but the key has to come up first.
+    assert!(!me(&s).tired && s.snapshot().actors[0].speed < 1.1);
+    run(&mut s, Pad::default(), 1);
+    run(&mut s, sprint, 12);
+    assert!(s.snapshot().actors[0].speed > 1.3);
     assert!(s.stage().1.fighters[0].exert(DASH_COST));
 }
 #[test]

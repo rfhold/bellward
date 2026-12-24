@@ -743,13 +743,23 @@ fn only_the_worn_blink_ring_blinks_from_its_own_slot() {
         }
         assert!(!press(&mut duel(9., rings), 2));
     }
-    // Both slots share one recovery, so moving the ring does not help.
+    // Changing slots does not refresh a ring.
     let mut s = duel(9., &["P08"]);
     assert!(press(&mut s, 0));
-    let gear = &mut s.state.play.as_mut().unwrap().fighters[0].gear;
-    gear.worn[items::RING2] = gear.worn[items::RING].take();
+    let arrange = |s: &mut Server, pick| {
+        let pad = Pad {
+            pick: Some(pick),
+            ..Default::default()
+        };
+        run(s, pad, 1);
+    };
+    arrange(&mut s, items::Pick::Stow(items::RING));
+    s.equip(0, "P01");
+    arrange(&mut s, items::Pick::Wear(0));
+    assert_eq!(fighter(&s).gear.item(items::RING2).unwrap().id, "P08");
     assert!(!press(&mut s, 1));
-    run(&mut s, Pad::default(), rules::BLINK_TICKS as usize - 1);
+    run(&mut s, Pad::default(), rules::BLINK_TICKS as usize - 5);
+    assert!(!press(&mut s, 1));
     assert!(press(&mut s, 1));
 }
 

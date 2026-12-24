@@ -147,6 +147,8 @@ pub struct Fighter {
     pub doll: Option<Doll>,
     pub down_ticks: u32,
     pub recovery: u32,
+    /// Ticks until the ring used last works again. The full count marks the tick of a blink.
+    /// `ring_cooldown` tells each ring apart.
     pub blink_cd: u32,
     pub roll_cd: u32,
     pub keeper: usize,
@@ -193,7 +195,40 @@ pub struct Fighter {
     /// A spell hurt this body in this tick, even if healing hides it.
     pub(crate) hurt: bool,
     pub(crate) self_cd: u32,
+    pub(crate) sprinting: bool,
+    /// The bar ran empty. The sprint key has to come up first.
+    pub(crate) spent: bool,
+    /// Ticks the sprint key has been down.
+    pub(crate) shift: u32,
+    /// Speed at the start of a roll and the speed it runs out into.
+    pub(crate) enter: f32,
+    pub(crate) leave: f32,
+    /// Ticks for which an early roll or dash is still remembered.
+    pub(crate) soon: [u32; 2],
+    /// Action pressed during a roll or dash, and the one that was already down when it began.
+    pub(crate) later: Option<Later>,
+    pub(crate) stale: Option<Action>,
+    /// The body still turns back from the way it ran.
+    pub(crate) veer: bool,
+    /// Smoothed change of pace, 1 at the full rate. The body leans with it.
+    pub(crate) surge: Vec2,
+    /// How fast free hands turn the body, 0 to 1. The feet hop along.
+    pub(crate) spin: f32,
+    /// Joints and pitch of the head between two ticks. Only in pictures.
+    pub(crate) shown: Option<([Vec3; 17], f32)>,
 }
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Later {
+    action: Action,
+    off: bool,
+    power: u8,
+}
+/// Longest press of the sprint key that counts as a dash: 0.18 seconds.
+pub const DASH_TAP: u32 = 11;
+/// How early a roll or dash can be pressed: 0.2 seconds.
+const EARLY: u32 = 12;
+/// Turn of the body into and out of a sprint, radians per tick.
+pub(crate) const VEER: f32 = 0.3;
 /// The one Keeper a held Heal follows, and how long they have been out of reach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tether {
@@ -205,6 +240,8 @@ pub const HEAL_REACH: f32 = 12.;
 #[derive(Clone, Copy, Debug)]
 pub enum CueKind {
     Blink,
+    /// The start of a dash. `end` is its direction.
+    Dash,
     Slash(Action),
     Hit,
     /// A raised shield stopped a hit: `at` is the contact, `end` its source.
@@ -424,7 +461,25 @@ impl Fighter {
     pub fn evading(&self) -> bool {
         (3..=19).contains(&self.roll)
     }
+    /// In a roll or a dash.
+    pub fn bursting(&self) -> bool {
+        self.roll != 0 || self.dash != 0
+    }
+    /// Velocity of a roll or a dash.
+    pub(super) fn burst(&self) -> Option<Vec2> {
+        let speed = if self.roll != 0 {
+            motion::roll_speed(self.roll, self.enter, self.leave)
+        } else if self.dash != 0 {
+            motion::dash_speed(self.dash, self.leave)
+        } else {
+            return None;
+        };
+        Some(self.roll_dir * speed)
+    }
     pub fn joints(&self, p: &Actor, tick: u32) -> [Vec3; 17] {
+        if let Some((joints, _)) = self.shown {
+            return joints;
+        }
         if let Some(doll) = &self.doll {
             return doll.joints;
         }
@@ -438,6 +493,22 @@ impl Fighter {
             Some(rest) => stance::rise(&rest, &live, self.risen()),
             None => live,
         }
+    }
+    fn begin_burst(&mut self, p: &Actor, pad: &Pad, aim: Vec2) {
+        self.roll_dir = pad.movement.normalize_or(aim);
+        self.enter = p.locomotion.dot(self.roll_dir).max(motion::ROLL_PUSH);
+        self.leave = motion::pace(Command {
+            sprint: pad.sprint,
+            ..Command::idle(Beam, Vec2::ZERO)
+        }) * pad.movement.length().min(1.);
+        self.stale = pad.action;
+        self.later = None;
+        let h = self.gesture;
+        if h.release == 0 && matches!(h.action, Some(Action::Cast(_))) && h.age < h.due {
+            // Nothing left the hand and nothing was paid, so nothing has to rest.
+            self.cooldown = 0;
+        }
+        self.cancel();
     }
     pub(super) fn cancel(&mut self) {
         self.gesture.release = self.gesture.release.max(1);
@@ -720,6 +791,10 @@ impl Server {
             f.events.clear();
             f.hurt = false;
             f.breathe();
+            f.gear.rest();
+        }
+        for l in &mut play.items {
+            l.thing.rest = l.thing.rest.saturating_sub(1);
         }
         play.cues.retain_mut(|c| {
             c.age += 1;
@@ -762,7 +837,25 @@ impl Server {
             f.cooldown = f.cooldown.saturating_sub(1);
             let p = s.actors[id];
             if f.roll != 0 {
-                f.roll = (f.roll + 1) % 26;
+                f.roll = (f.roll + 1) % (ROLL_TICKS + 1);
+            }
+            if f.dash != 0 {
+                f.dash = (f.dash + 1) % (DASH_TICKS + 1);
+            }
+            let tapped = !pad.sprint && (1..=DASH_TAP).contains(&f.shift);
+            f.shift = if pad.sprint { f.shift + 1 } else { 0 };
+            for (soon, pressed) in f.soon.iter_mut().zip([pad.roll, tapped]) {
+                *soon = if pressed { EARLY + 1 } else { *soon }.saturating_sub(1);
+            }
+            if pad.action.is_some() && !f.bursting() {
+                f.later = None;
+            }
+            if !f.bursting()
+                && f.cooldown == 0
+                && let Some(later) = f.later.take()
+            {
+                pad.action = Some(later.action);
+                (pad.off, pad.power) = (later.off, later.power);
             }
             if f.denied != pad.action {
                 f.denied = None;
@@ -794,8 +887,14 @@ impl Server {
                 }
             }
             let enabled = p.hp > 0. && f.doll.is_none() && f.frozen == 0. && f.stagger == 0;
+            if !enabled {
+                (f.dash, f.soon, f.later) = (0, [0; 2], None);
+            }
             let aim = (pad.aim - p.at).normalize_or(p.dir);
-            if enabled && pad.ring.is_some_and(|n| f.gear.blinks(n)) && f.blink_cd == 0 {
+            let ring = pad
+                .ring
+                .filter(|&n| f.gear.blinks(n) && f.gear.rests[n] == 0);
+            if enabled && let Some(ring) = ring {
                 let dist = p.at.distance(pad.ground).clamp(0.7, 5.2);
                 let dir = (pad.ground - p.at).normalize_or(aim);
                 for k in (1..=24).rev() {
@@ -812,32 +911,60 @@ impl Server {
                         f.previous_at = to;
                         play.cues.push(Cue::new(CueKind::Blink, id, p.at, to));
                         f.blink_cd = rules::BLINK_TICKS;
-                        f.roll = 0;
+                        f.gear.rests[ring] = rules::BLINK_TICKS;
+                        (f.roll, f.dash, f.soon) = (0, 0, [0; 2]);
                         f.start_pose = None;
                         f.recovery = 0;
                         f.cancel();
                         break;
                     }
                 }
-            } else if enabled && pad.roll && f.roll_cd == 0 && f.depth < 1.1 {
+            } else if enabled && f.soon[0] > 0 && f.roll_cd == 0 && f.depth < 1.1 {
+                f.soon = [0; 2];
                 if !f.exert(rules::ROLL_COST) {
                     f.events.push(Event::Refused(Refusal::Tired));
                 } else {
                     f.roll = 1;
+                    f.dash = 0;
                     f.roll_cd = rules::ROLL_GAP;
-                    f.roll_dir = pad.movement.normalize_or(aim);
-                    f.cancel();
+                    f.begin_burst(&p, pad, aim);
+                }
+            } else if enabled && f.soon[1] > 0 && !f.bursting() && f.depth < 0.6 {
+                f.soon[1] = 0;
+                if !f.exert(rules::DASH_COST) {
+                    f.events.push(Event::Refused(Refusal::Tired));
+                } else {
+                    f.dash = 1;
+                    f.begin_burst(&p, pad, aim);
+                    play.cues
+                        .push(Cue::new(CueKind::Dash, id, p.at, f.roll_dir));
                 }
             }
             if enabled
-                && f.roll == 0
+                && !f.bursting()
                 && f.depth < 1.1
                 && play.handle(id, &pad, &mut s.actors, s.tick)
             {
                 pad.action = None;
             }
             let f = &mut play.fighters[id];
-            if !enabled || f.roll != 0 || f.blink_cd == rules::BLINK_TICKS {
+            if f.bursting() {
+                // A new press waits for the end. One that was down before does not count.
+                if pad.action != f.stale {
+                    f.stale = None;
+                    if let Some(action) = pad.action {
+                        f.later = Some(Later {
+                            action,
+                            off: pad.off,
+                            power: pad.power,
+                        });
+                    }
+                }
+                f.reaching = 0;
+                pad.action = None;
+                f.cancel();
+            }
+            if !enabled || f.blink_cd == rules::BLINK_TICKS {
                 f.reaching = 0;
                 pad.action = None;
                 pad.movement = Vec2::ZERO;
@@ -917,21 +1044,28 @@ impl Server {
                 } else {
                     1.
                 };
-            let wish = pad.sprint
-                && f.depth < 0.6
-                && !steady
-                && !laden
-                && enabled
-                && f.roll == 0
-                && moving != Vec2::ZERO;
-            let sprint = wish && f.run();
+            let wish =
+                pad.sprint && f.depth < 0.6 && !steady && !laden && enabled && moving != Vec2::ZERO;
+            f.spent &= pad.sprint;
+            f.sprinting = wish && !f.spent && !f.tired;
+            if f.bursting() {
+                // The end of a roll follows what the player wants by then.
+                let pace = motion::pace(Command {
+                    sprint: f.sprinting,
+                    ..Command::idle(Beam, Vec2::ZERO)
+                });
+                let want = moving.length() * pace;
+                f.leave += (want - f.leave).clamp(-0.6, 0.6);
+            } else if f.sprinting && !f.run() {
+                (f.sprinting, f.spent) = (false, true);
+            }
             let spell = stance.unwrap_or(Beam);
             commands[id] = Command {
                 movement: moving,
                 aim: pad.aim,
                 spell,
                 pressed: stance.is_some(),
-                sprint,
+                sprint: f.sprinting,
             };
         }
         self.tick_range(commands[0], Some(commands[1]), Some(pads));
@@ -957,8 +1091,28 @@ impl Server {
             let planted = f.gesture.action == Some(Action::Cast(Shield))
                 && f.gesture.release == 0
                 && pad.action == f.gesture.action;
-            if !planted && f.doll.is_none() && f.frozen == 0. && p.hp > 0. && f.roll == 0 {
-                p.dir = (pad.aim - p.at).normalize_or(p.dir);
+            if f.bursting() {
+                f.veer = true;
+            } else if !planted && f.doll.is_none() && f.frozen == 0. && p.hp > 0. {
+                let aim = (pad.aim - p.at).normalize_or(p.dir);
+                let idle = pad.action.is_none() && f.gesture.action.is_none();
+                let run = f.sprinting && idle;
+                f.veer = (f.veer || run) && idle;
+                if f.veer {
+                    // Free hands turn with the run. An action turns back to the aim at once.
+                    let goal = if run {
+                        pad.movement.normalize_or(aim)
+                    } else {
+                        aim
+                    };
+                    let turn = p.dir.angle_to(goal);
+                    p.dir = Vec2::from_angle(turn.clamp(-VEER, VEER))
+                        .rotate(p.dir)
+                        .normalize();
+                    f.veer = run || turn.abs() > VEER;
+                } else {
+                    p.dir = aim;
+                }
             }
             p.charge = 0.;
             f.draw = 0.;
@@ -1273,7 +1427,7 @@ impl Server {
             if f.frozen > 0. {
                 if f.ice_pose.is_none() && f.doll.is_none() {
                     f.ice_pose = Some(f.joints(p, s.tick).map(|q| q - pos(p.at, 0.)));
-                    f.roll = 0;
+                    (f.roll, f.dash) = (0, 0);
                 }
                 f.frozen = (f.frozen - DT).max(0.);
                 if f.frozen == 0. {
@@ -1385,7 +1539,7 @@ impl Server {
                     ),
                 ));
                 f.down_ticks = 0;
-                f.roll = 0;
+                (f.roll, f.dash) = (0, 0);
                 f.start_pose = None;
                 f.ice_pose = None;
                 f.recovery = 0;

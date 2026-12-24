@@ -1,6 +1,6 @@
 use crate::{
     Frame,
-    sim::{BOOK, Command, DT, DURATION, HERO, Server, Spell},
+    sim::{BOOK, Command, DT, DURATION, HERO, Server, Snapshot, Spell},
 };
 use glam::Vec2;
 
@@ -17,6 +17,8 @@ pub struct Range {
     pub movement: Vec2,
     pub pressed: bool,
     pub sprint: bool,
+    /// The state drawn last when it lay between two ticks.
+    pub shown: Option<Snapshot>,
     remainder: f32,
     click: bool,
 }
@@ -34,6 +36,7 @@ impl Default for Range {
             movement: Vec2::ZERO,
             pressed: false,
             sprint: false,
+            shown: None,
             remainder: 0.,
             click: false,
         };
@@ -62,6 +65,10 @@ impl Range {
                 self.server.demo_step()
             }
         }
+    }
+    /// What the picture shows: the newest tick, or a moment just before it.
+    pub fn view(&self) -> &Snapshot {
+        self.shown.as_ref().unwrap_or(self.server.snapshot())
     }
     pub fn fire(&mut self, down: bool) {
         if down && !self.pressed {

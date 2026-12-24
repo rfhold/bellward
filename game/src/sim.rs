@@ -2,12 +2,13 @@
 use Spell::*;
 use glam::{Vec2, vec2};
 pub mod arrow;
+mod blend;
 pub mod doll;
 mod flame;
 pub mod items;
 pub mod land;
 mod motion;
-pub(crate) use motion::cadence;
+pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
 pub mod rules;
 pub use arrow::{Arrow, Rest};
@@ -460,6 +461,8 @@ impl Effect {
 pub struct Snapshot {
     pub play: Option<Play>,
     pub tick: u32,
+    /// How far a picture between two ticks lies before `tick`, 0 to 1.
+    pub(crate) lag: f32,
     pub(crate) beam_study: bool,
     pub(crate) arcane_study: bool,
     pub actors: Vec<Actor>,
@@ -789,6 +792,7 @@ impl Server {
             state: Snapshot {
                 play: None,
                 tick: 0,
+                lag: 0.,
                 beam_study: scene == 0,
                 arcane_study: true,
                 actors: people,

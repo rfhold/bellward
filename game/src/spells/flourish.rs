@@ -31,7 +31,7 @@ impl Frame {
                 self.gathering(body, foot, state.tick);
             }
             if body.roll > 0 {
-                let t = (body.roll as f32 / 25.).min(1.);
+                let t = (self.ticks(body.roll) / 25.).min(1.);
                 let d = pos(body.roll_dir, 0.);
                 let tint = if body.depth > 0. {
                     WATER
@@ -48,7 +48,7 @@ impl Frame {
             }
         }
         for &cue in &play.cues {
-            let age = cue.age as f32;
+            let age = self.ticks(cue.age);
             let seed = cue.owner * 107 + cue.hand * 13;
             let at = pos(cue.at, 0.09);
             match cue.kind {
@@ -119,6 +119,23 @@ impl Frame {
                         }
                     }
                 }
+                CueKind::Dash if age < 26. => {
+                    // Dust stays where the foot pushed off and thins out along the way.
+                    let d = pos(cue.end, 0.);
+                    let wet = crate::sim::land::depth(cue.at) > 0.;
+                    let tint = if wet { WATER } else { rgb(0xe8c38d) };
+                    for i in 0..9 {
+                        let u = i as f32 / 8.;
+                        let t = (age - u * 8.) / 17.;
+                        if !(0. ..1.).contains(&t) {
+                            continue;
+                        }
+                        let side = d.cross(UP) * (rand(seed + i) - 0.5) * 0.34;
+                        let p = at + d * (u * 1.35) + side * (1. + t) + UP * 0.2 * t;
+                        let a = smooth(t * 8.) * (1. - smooth(t)) * (1. - 0.45 * u);
+                        self.fog(p, 0.15 + 0.2 * t, tint, a * 0.5, i);
+                    }
+                }
                 CueKind::Splash if age < 23. => {
                     let t = age / 23.;
                     let push = pos(cue.end - cue.at, 0.).clamp_length_max(0.9);
@@ -172,7 +189,7 @@ impl Frame {
             return;
         };
         let tint = TONES[spell.element()];
-        let time = tick as f32 * DT;
+        let time = self.ticks(tick) * DT;
         let level = f32::from(body.gesture.power.clamp(1, 3));
         if let Some(q) = body.progress().filter(|_| spell != Spell::Inferno) {
             let wind = spell.element() == 5;
@@ -210,7 +227,7 @@ impl Frame {
     }
     /// A guard bursts into shards.
     fn shatter(&mut self, cue: Cue, seed: usize) {
-        let t = cue.age as f32 / 30.;
+        let t = self.ticks(cue.age) / 30.;
         let a = 1. - smooth(t);
         let out = pos((cue.end - cue.at).normalize_or_zero(), 0.);
         let p = pos(cue.at, 1.) + out * 0.7;
@@ -227,7 +244,7 @@ impl Frame {
     }
     /// An element rises around its caster.
     fn own(&mut self, cue: Cue, state: &Snapshot, element: usize, level: u8) {
-        let t = cue.age as f32 / 34.;
+        let t = self.ticks(cue.age) / 34.;
         let a = (t * PI).sin();
         let foot = pos(state.actors[cue.owner].at, 0.05);
         let tint = TONES[element];
@@ -243,7 +260,7 @@ impl Frame {
 
     fn swipe(&mut self, cue: Cue, tool: Action) {
         if tool.tool() {
-            let t = cue.age as f32 / 21.;
+            let t = self.ticks(cue.age) / 21.;
             if t >= 1. {
                 return;
             }
@@ -290,7 +307,7 @@ impl Frame {
             Action::Axe | Action::Pick => (12., 1.29, 0.14),
             Action::Cast(_) => return,
         };
-        let t = cue.age as f32 / life;
+        let t = self.ticks(cue.age) / life;
         if t >= 1. {
             return;
         }
@@ -320,7 +337,7 @@ impl Frame {
     }
 
     fn thrust(&mut self, cue: Cue) {
-        let t = cue.age as f32 / 6.;
+        let t = self.ticks(cue.age) / 6.;
         if t >= 1. {
             return;
         }
@@ -338,7 +355,7 @@ impl Frame {
     }
 
     fn clang(&mut self, cue: Cue, seed: usize) {
-        let t = cue.age as f32 / 14.;
+        let t = self.ticks(cue.age) / 14.;
         let a = 1. - smooth(t);
         let out = pos((cue.end - cue.at).normalize_or_zero(), 0.);
         let p = pos(cue.at, 1.1) + out * 0.12;
@@ -354,7 +371,7 @@ impl Frame {
     }
 
     fn strike_sparks(&mut self, cue: Cue, seed: usize) {
-        let t = cue.impact_age as f32 / 11.;
+        let t = self.ticks(cue.impact_age) / 11.;
         let tint = vec3(1.33, 0.62, 0.19);
         let strength = (cue.amount / 25.).clamp(0.24, 1.);
         let a = strength * (1. - smooth(t));

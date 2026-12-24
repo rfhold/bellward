@@ -16,11 +16,12 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 
 | Control | Action |
 | --- | --- |
-| WASD / Shift | Move relative to the camera / hold to sprint |
+| WASD | Move relative to the camera. Of two opposite keys, the last one pressed counts. |
+| Shift | Hold to sprint. Tap to dash in the walking direction, or toward the cursor when standing. |
 | 1–5 / Backspace | Queue an element, or add a rune to it / clear the queue |
 | Left click / right click / Space | Cast the first / second / third spell of the queued element. With none queued, the clicks use the main hand / off hand item and Space does nothing. |
 | X / C | Use the ring in the first / second ring slot |
-| Ctrl | Roll in the movement direction |
+| Ctrl | Roll in the movement direction, or toward the cursor when standing |
 | F / G | Take the nearest item / drop the main hand item |
 | Q | Drink a potion |
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab. |
@@ -58,6 +59,10 @@ The game saves your five slots to `target/grounds-bases.json`. Leaving the windo
 * Fire a Lance to strike one target. It freezes a wet Keeper and reflects off Guard. Frost spreads around you.
 * Push sends wind forward. Vortex pulls nearby Keepers and loose materials around the point you choose. Gust knocks back anyone its expanding edge reaches.
 * Hold Inferno to brace and charge for up to 0.85 seconds, then release to fire. Guard plants your feet and locks your shield direction.
+* A sprint costs 12 stamina a second, a dash 15 and a roll 30. An empty bar ends the sprint. Let go of Shift and wait for 25 points before the next one.
+* A dash is shorter than a roll and does not protect you. A roll or dash cuts a cast short, and the cast then costs nothing.
+* Press Ctrl up to 0.2 seconds early and the roll starts as soon as it can. Press an action during a roll or dash and it starts at the end.
+* With free hands you turn toward your running direction. Any action turns you back to the cursor.
 * Roll under beams, small orbs and swords. Knives can still hit you, and wind can knock you down. Blink and roll cancel a charge.
 * Aim Heal at the wounded Keeper left of the pond and hold. It locks onto the first Keeper it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living Keepers over time. Revive raises fallen Keepers within 4.1 metres at half health after a short delay. Extra runes extend its reach and restore more health.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.

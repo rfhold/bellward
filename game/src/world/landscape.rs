@@ -205,8 +205,9 @@ impl Frame {
         let habit = rand(key + 191);
         let scale = 0.86 + rand(key) * 0.28 + 0.18 * habit;
         let spread = 1.1 + rand(key + 39) * 0.23 - 0.45 * habit;
-        let t = (damage.fall as f32 / LANDING as f32).min(1.);
-        let bounce = damage.fall.saturating_sub(LANDING) as f32;
+        let fall = self.ticks(damage.fall.into());
+        let t = (fall / LANDING as f32).min(1.);
+        let bounce = (fall - LANDING as f32).max(0.);
         let angle = 1.53 * t * t * (0.61 + 0.39 * t)
             - 0.067 * (bounce * 0.43).sin().abs() * (-0.14 * bounce).exp();
         let turn = Quat::from_axis_angle(UP.cross(pos(a.dir, 0.)).normalize_or(Vec3::Z), angle);
@@ -315,7 +316,7 @@ impl Frame {
     }
 
     fn pine_debris(&mut self, a: Actor, key: usize, age: u16, charred: f32) {
-        let time = age as f32 / 60.;
+        let time = self.ticks(age.into()) / 60.;
         let needles = rgb(0x36584c).lerp(rgb(0x2e2422), charred);
         for i in 0..8 {
             let k = key + i * 47;

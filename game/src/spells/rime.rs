@@ -20,7 +20,7 @@ impl Frame {
             if matches!(cue.kind, CueKind::Thaw) {
                 self.shed_ice(
                     pos(cue.at, 0.),
-                    cue.age as f32 * DT,
+                    self.ticks(cue.age) * DT,
                     seed,
                     fighter.start_pose.as_ref(),
                 );
@@ -34,7 +34,7 @@ impl Frame {
             .iter()
             .rev()
             .find(|c| c.owner == id && matches!(c.kind, CueKind::Freeze))
-            .map_or(1.25 - frozen, |c| c.age as f32 * DT);
+            .map_or(1.25 - frozen, |c| self.ticks(c.age) * DT);
         let crack = smooth(1. - frozen / 0.27);
         let across = (joints[14] - joints[8]).normalize_or(Vec3::X);
         // Each band follows one bone. The mantle stops below the chin.

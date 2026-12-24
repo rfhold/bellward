@@ -88,7 +88,7 @@ pub fn marks(s: &Snapshot, cam: &Camera, reach: f32) -> Vec<(Mark, Vec2)> {
 pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let size = Vec2::new(o.w, o.h);
     let (c, r) = layout::map(size);
-    let s = g.server.snapshot();
+    let s = g.view();
     let cam = &g.frame.cam;
     let me = &s.actors[0];
     // The zoom glides between steps.
