@@ -1,0 +1,322 @@
+//! Where every part of the UI is. Input and drawing share this.
+use super::page::{Page, Rect, SMALL};
+use crate::grounds::BASES;
+use bellward_effects::sim::items::*;
+use bevy::math::Vec2;
+
+/// The tabs of the side panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    Pack,
+    Worn,
+    Elements,
+    Help,
+}
+/// Tab, name, key and glyph.
+pub const SCREENS: [(Screen, &str, &str, &str); 4] = [
+    (Screen::Pack, "Pack", "I", "bag"),
+    (Screen::Worn, "Worn", "", "armor"),
+    (Screen::Elements, "Elements", "Tab", "wheel"),
+    (Screen::Help, "Help", "H", "help"),
+];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// A line of the right-click list, and the list around it.
+    Deed(usize),
+    Menu,
+    Tab(Screen),
+    /// A `Gear::worn` slot.
+    Worn(usize),
+    /// A place in `Gear::pack`.
+    Packed(usize),
+    /// One of the five element keys.
+    Key(usize),
+    /// One of the seven elements.
+    Base(usize),
+    Defaults,
+    Panel,
+    /// A status effect over the bar.
+    Chip(usize),
+    /// Health with the roll line under it.
+    Health,
+    Element(usize),
+    Ring(usize),
+    Potion,
+    Ammo,
+    Console,
+    ZoomIn,
+    ZoomOut,
+    Map,
+    Tip,
+}
+/// The right-click list of one item.
+#[derive(Clone, Debug)]
+pub struct Menu {
+    pub at: Vec2,
+    pub item: u8,
+    pub deeds: Vec<(&'static str, Pick)>,
+}
+impl Menu {
+    pub fn line(&self, i: usize) -> String {
+        let name = ITEMS[usize::from(self.item)].name;
+        format!("{} {name}", self.deeds[i].0)
+    }
+}
+/// What decides which parts there are.
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    pub size: Vec2,
+    pub screen: Option<Screen>,
+    /// Kinds of item in the pack.
+    pub pack: usize,
+    pub chips: usize,
+    pub menu: Option<&'a Menu>,
+    pub tip: bool,
+}
+
+/// The worn slots, row by row: what the hands use, then clothes.
+pub const WORN: [usize; 12] = [
+    MAIN, OFF, AMMO, RING, RING2, NECKLACE, HEAD, CHEST, HANDS, LEGS, FEET, CAPE,
+];
+const COLUMNS: usize = 7;
+pub const PACK_PLACES: usize = COLUMNS * 6;
+/// Every slot of the bar is this wide and high.
+const SLOT: f32 = 40.;
+const PAD: f32 = 6.;
+/// Space between groups of slots.
+const GROUP: f32 = 10.;
+const CONSOLE: Vec2 = Vec2::new(9. * SLOT + 6. + 2. * GROUP + 2. * PAD, 74.);
+const SIDE: f32 = 266.;
+const TABS: f32 = 28.;
+/// Height of the title line of a panel.
+pub const TITLE: f32 = 22.;
+/// Radius of the map without its rim, and width of the rim.
+pub const MAP: f32 = 86.;
+pub const RIM: f32 = 2.5;
+
+pub fn console(size: Vec2) -> Rect {
+    let (w, h) = CONSOLE.into();
+    Rect::new(((size.x - w) * 0.5).round(), size.y - h, w, h)
+}
+/// The side panel above its tabs. The pack shows the rows in use and one more.
+pub fn panel(size: Vec2, screen: Screen, pack: usize) -> Rect {
+    let (w, h) = match screen {
+        Screen::Pack => (
+            SIDE,
+            TITLE + places(pack) as f32 / COLUMNS as f32 * 37. + 7.,
+        ),
+        Screen::Worn => (SIDE, 172.),
+        Screen::Elements => (SIDE, 236.),
+        Screen::Help => (410., 366.),
+    };
+    Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
+}
+/// Places the pack shows.
+pub fn places(pack: usize) -> usize {
+    ((pack.div_ceil(COLUMNS) + 1) * COLUMNS).min(PACK_PLACES)
+}
+pub fn strip(size: Vec2) -> Rect {
+    Rect::new(size.x - SIDE, size.y - TABS, SIDE, TABS)
+}
+/// A place in the pack grid.
+pub fn place(panel: Rect, i: usize) -> Rect {
+    let (x, y) = ((i % COLUMNS) as f32, (i / COLUMNS) as f32);
+    Rect::new(
+        panel.x + 4. + x * 37.,
+        panel.y + TITLE + 3. + y * 37.,
+        36.,
+        36.,
+    )
+}
+/// Middle of the map.
+pub fn map(size: Vec2) -> (Vec2, f32) {
+    let out = MAP + RIM + 8.;
+    (Vec2::new(size.x - out, out), MAP)
+}
+pub fn zoom_button(size: Vec2, closer: bool) -> Rect {
+    let (c, r) = map(size);
+    let turn = if closer { 2.61 } else { 2.40 };
+    let q = c + Vec2::from_angle(turn) * (r + RIM + 12.);
+    Rect::new(q.x.round(), q.y.round(), 0., 0.).grow(8.)
+}
+pub fn tip(size: Vec2) -> Rect {
+    let w = 632.;
+    Rect::new(((size.x - w) * 0.5).round(), 0., w, 28.)
+}
+/// The right-click list, kept on the page.
+pub fn menu(size: Vec2, menu: &Menu) -> Rect {
+    let lines = (0..menu.deeds.len()).map(|i| Page::width(&menu.line(i), SMALL));
+    let (w, h) = (
+        lines.fold(80., f32::max) + 18.,
+        menu.deeds.len() as f32 * 21. + 6.,
+    );
+    let at = menu.at.min(size - Vec2::new(w, h));
+    Rect::new(at.x, at.y, w, h)
+}
+
+/// Every part, the topmost first.
+pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
+    let mut all = vec![];
+    if let Some(list) = v.menu {
+        let r = menu(v.size, list);
+        for i in 0..list.deeds.len() {
+            let line = Rect::new(r.x + 3., r.y + 3. + i as f32 * 21., r.w - 6., 21.);
+            all.push((Spot::Deed(i), line));
+        }
+        all.push((Spot::Menu, r));
+    }
+    if let Some(screen) = v.screen {
+        let b = panel(v.size, screen, v.pack);
+        let (x, y) = (b.x + 4., b.y + TITLE + 4.);
+        match screen {
+            Screen::Pack => {
+                all.extend((0..v.pack.min(PACK_PLACES)).map(|i| (Spot::Packed(i), place(b, i))));
+            }
+            Screen::Worn => {
+                for (i, slot) in WORN.into_iter().enumerate() {
+                    let at = Vec2::new((i % 6) as f32, (i / 6) as f32) * 43.;
+                    all.push((Spot::Worn(slot), Rect::new(x + at.x, y + at.y, 42., 42.)));
+                }
+            }
+            Screen::Elements => {
+                for i in 0..5 {
+                    let r = Rect::new(x + i as f32 * 41., y, SLOT, SLOT);
+                    all.push((Spot::Key(i), r));
+                }
+                for i in 0..BASES.len() {
+                    let r = Rect::new(b.x + 1., y + 61. + i as f32 * 21., b.w - 2., 21.);
+                    all.push((Spot::Base(i), r));
+                }
+                all.push((Spot::Defaults, Rect::new(b.x + b.w - 66., b.y, 66., TITLE)));
+            }
+            Screen::Help => {}
+        }
+        all.push((Spot::Panel, b));
+    }
+    let s = strip(v.size);
+    for (i, (to, ..)) in SCREENS.into_iter().enumerate() {
+        let r = Rect::new(s.x + i as f32 * s.w / 4., s.y, s.w / 4., s.h);
+        all.push((Spot::Tab(to), r));
+    }
+    let c = console(v.size);
+    for i in 0..v.chips {
+        let r = Rect::new(c.x + i as f32 * 25., c.y - 27., 24., 24.);
+        all.push((Spot::Chip(i), r));
+    }
+    let bar = Rect::new(c.x + PAD, c.y + 6., c.w - 2. * PAD, 18.);
+    all.push((Spot::Health, bar));
+    let mut x = bar.x;
+    for (i, spot) in (0..5)
+        .map(Spot::Element)
+        .chain([Spot::Ring(0), Spot::Ring(1), Spot::Potion, Spot::Ammo])
+        .enumerate()
+    {
+        all.push((spot, Rect::new(x, c.y + 28., SLOT, SLOT)));
+        x += SLOT + if i == 4 || i == 6 { GROUP } else { 1. };
+    }
+    all.push((Spot::Console, c));
+    all.push((Spot::ZoomIn, zoom_button(v.size, true)));
+    all.push((Spot::ZoomOut, zoom_button(v.size, false)));
+    let (m, r) = map(v.size);
+    all.push((Spot::Map, Rect::new(m.x, m.y, 0., 0.).grow(r + RIM)));
+    if v.tip {
+        all.push((Spot::Tip, tip(v.size)));
+    }
+    all
+}
+pub fn find(all: &[(Spot, Rect)], spot: Spot) -> Rect {
+    all.iter().find(|(s, _)| *s == spot).unwrap().1
+}
+/// The part under a point. The map is round.
+pub fn hit(v: &View, at: Vec2) -> Option<Spot> {
+    let inside = |(spot, r): &(Spot, Rect)| {
+        r.holds(at) && (*spot != Spot::Map || at.distance(r.middle()) < r.w * 0.5)
+    };
+    spots(v).into_iter().find(inside).map(|(s, _)| s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn view(ratio: f32, screen: Option<Screen>) -> View<'static> {
+        View {
+            size: Page::size(ratio),
+            screen,
+            pack: PACK_PLACES,
+            chips: 4,
+            menu: None,
+            tip: true,
+        }
+    }
+    #[test]
+    fn spots_fit_the_page_and_never_overlap() {
+        let frames = [Spot::Panel, Spot::Console, Spot::Map];
+        for ratio in [4. / 3., 1.6, 16. / 9., 21. / 9.] {
+            for screen in [
+                None,
+                Some(Screen::Pack),
+                Some(Screen::Worn),
+                Some(Screen::Elements),
+                Some(Screen::Help),
+            ] {
+                let v = view(ratio, screen);
+                let all = spots(&v);
+                for (i, (spot, r)) in all.iter().enumerate() {
+                    let end = Vec2::new(r.x + r.w, r.y + r.h);
+                    assert!(r.x >= 0. && r.y >= 0., "{spot:?}");
+                    assert!(
+                        end.x <= v.size.x + 0.01 && end.y <= v.size.y + 0.01,
+                        "{spot:?}"
+                    );
+                    if frames.contains(spot) {
+                        continue;
+                    }
+                    assert_eq!(hit(&v, r.middle()), Some(*spot));
+                    for (other, q) in all[..i].iter().filter(|(s, _)| !frames.contains(s)) {
+                        let apart = r.x >= q.x + q.w - 0.01
+                            || q.x >= r.x + r.w - 0.01
+                            || r.y >= q.y + q.h - 0.01
+                            || q.y >= r.y + r.h - 0.01;
+                        let zoom = [Spot::ZoomIn, Spot::ZoomOut];
+                        assert!(
+                            apart || zoom.contains(spot) && zoom.contains(other),
+                            "{spot:?} {other:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let kinds = ITEMS.iter().filter(|i| i.slot == Slot::Pack).count();
+        assert!(kinds <= PACK_PLACES);
+        let mut worn = WORN.to_vec();
+        worn.sort();
+        assert!(worn.into_iter().eq(0..Gear::default().worn.len()));
+    }
+    /// The limits of the brief at 1280x720.
+    #[test]
+    fn the_closed_ui_is_small() {
+        let size = Vec2::new(1280., 720.);
+        let c = console(size);
+        assert!(c.w <= 660. && c.h <= 76.);
+        let s = strip(size);
+        let round = std::f32::consts::PI * (MAP + RIM).powi(2);
+        let share = (c.w * c.h + s.w * s.h + round) / (size.x * size.y);
+        assert!(share < 0.12, "{share}");
+        println!("closed UI covers {:.1}%", share * 100.);
+    }
+    #[test]
+    fn the_list_stays_on_the_page_and_covers_what_is_under_it() {
+        let mut v = view(16. / 9., Some(Screen::Pack));
+        let list = Menu {
+            at: v.size,
+            item: 0,
+            deeds: vec![("Drink", Pick::Drink(0)), ("Drop", Pick::DropPack(0))],
+        };
+        v.menu = Some(&list);
+        for (i, (spot, r)) in spots(&v)[..2].iter().enumerate() {
+            assert_eq!(*spot, Spot::Deed(i));
+            assert!(r.x + r.w <= v.size.x && r.y + r.h <= v.size.y);
+            assert_eq!(hit(&v, r.middle()), Some(*spot));
+        }
+    }
+}

@@ -1,0 +1,522 @@
+//! The painted world of the training grounds: turf, path, planting, haze and shadows.
+//! `pond.rs` holds the water and `wild.rs` the pines and boulders. Shading lives in the
+//! "Lantern dusk" block of web/ink.wgsl (kinds 140-146). Only the grounds use any of it.
+use crate::{
+    draw::*,
+    sim::{Body, Snapshot, items, land::depth},
+    spells::beam::smooth,
+};
+use glam::{Vec2, Vec3, vec2, vec3};
+use std::{collections::HashMap, sync::OnceLock};
+
+/// Everything that is built once and redrawn until its source changes.
+#[derive(Default)]
+pub(crate) struct World {
+    plots: HashMap<(i32, i32), Vec<Sprig>>,
+    pub(crate) pond: Option<(Vec<Vertex>, Vec<Sprig>)>,
+    pub(crate) stands: HashMap<usize, crate::world::wild::Stand>,
+    pub(crate) shapes: crate::world::wild::Shapes,
+    /// Shadows of loose items by catalog index, with where they lay.
+    #[cfg(feature = "native")]
+    pub(crate) items: HashMap<u8, (Vec2, Vec<Vertex>)>,
+}
+
+/// One plant, stone family or fallen leaf. Leaves (kind 146) carry how far they lean in ink.x.
+pub(crate) struct Sprig {
+    pub at: Vec2,
+    /// How far it can cover a loose item.
+    pub reach: f32,
+    /// Share of the wind it feels. Weed under water feels none.
+    pub wind: f32,
+    pub solid: Vec<Vertex>,
+}
+
+pub(crate) struct Palette {
+    /// Toward the moon. Repeated as SUN in ink.wgsl and in figure.wesl.
+    pub sun: Vec3,
+    /// Lantern strength and reach.
+    pub lantern: [f32; 2],
+    pub grass: [u32; 3],
+    pub reed: [u32; 2],
+    pub weed: [u32; 2],
+    pub leaf: [u32; 4],
+    pub petal: u32,
+    pub stone: u32,
+    pub ripple: u32,
+    /// Height and density of the haze sheet.
+    pub haze: (f32, f32),
+}
+pub(crate) static PALETTE: Palette = Palette {
+    sun: vec3(0.420, 0.840, 0.344),
+    lantern: [2.1, 1.22],
+    grass: [0x37505a, 0x4f6a5c, 0x8b8f72],
+    reed: [0x4b5a5c, 0x9a8f66],
+    weed: [0x2c4a58, 0x567a66],
+    leaf: [0xa86a3c, 0x8a4c35, 0x7a6650, 0x5c3b34],
+    petal: 0xf0d3c0,
+    stone: 0x857f8c,
+    ripple: 0xb9c6ff,
+    haze: (0.45, 0.17),
+};
+
+// Ports of grain(), brush() and wear() in ink.wgsl, so planting follows the painted ground.
+fn grain(p: Vec2) -> f32 {
+    let q = (vec3(p.x, p.y, p.x) * vec3(0.1031, 0.103, 0.0973)).map(|v| v - v.floor());
+    let q = q + q.dot(vec3(q.y, q.z, q.x) + 33.33);
+    let v = (q.x + q.y) * q.z;
+    v - v.floor()
+}
+fn noise(p: Vec2) -> f32 {
+    let cell = p.floor();
+    let f = p - cell;
+    let f = f * f * (3. - 2. * f);
+    let row = |y: f32| {
+        let a = grain(cell + vec2(0., y));
+        a + (grain(cell + vec2(1., y)) - a) * f.x
+    };
+    let (a, b) = (row(0.), row(1.));
+    a + (b - a) * f.y
+}
+/// Distance from the pond centre over the shoreline distance.
+pub(crate) fn outside_tarn(p: Vec2) -> f32 {
+    use crate::sim::land::{POND, contour};
+    // contour() stretches angles by its radii, so undo that first.
+    let q = (p - POND) / vec2(4.65, 3.55);
+    p.distance(POND) / contour(q.to_angle(), 1.).distance(POND)
+}
+/// Below 0.7 is trodden dirt, above 1 is turf.
+pub fn wear(p: Vec2) -> f32 {
+    let track = p.y - 0.24 - 0.64 * (p.x * 0.64).sin() + 0.21 * p.x;
+    track.abs() + 0.52 * (noise(p * 0.83 + 4.) - 0.5)
+}
+
+/// Ground shift of a shadow per unit of height.
+pub(crate) fn shadow_slope() -> Vec2 {
+    -flat(PALETTE.sun) / PALETTE.sun.y
+}
+
+/// Where the item rows lie, with room to walk round them.
+fn rows() -> (Vec2, Vec2) {
+    static ROWS: OnceLock<(Vec2, Vec2)> = OnceLock::new();
+    *ROWS.get_or_init(|| {
+        let mut all = items::layout();
+        // The blink ring has its own clearing.
+        all.retain(|l| l.at != items::BLINK_RING_AT);
+        let low = all.iter().map(|l| l.at).reduce(Vec2::min).unwrap();
+        let high = all.iter().map(|l| l.at).reduce(Vec2::max).unwrap();
+        (low - 0.55, high + 0.55)
+    })
+}
+/// Open ground: the start, the spot where the blink ring lies, and the way to the rows.
+const CLEARINGS: [(Vec2, f32); 3] = [
+    (Vec2::ZERO, 1.9),
+    (items::BLINK_RING_AT, 1.1),
+    (vec2(-0.4, 2.4), 1.1),
+];
+/// Zero or less where nothing may grow, then the distance to that open ground.
+fn wild(p: Vec2) -> f32 {
+    let (low, high) = rows();
+    let out = (low - p).max(p - high);
+    let rows = out.max(Vec2::ZERO).length() + out.max_element().min(0.);
+    CLEARINGS
+        .into_iter()
+        .fold(rows, |d, (at, r)| d.min(p.distance(at) - r))
+}
+
+const BED_LIFT: f32 = 0.03;
+impl Frame {
+    pub(crate) fn faces_light(&self, [a, b, c]: [Vec3; 3]) -> bool {
+        (b - a).cross(c - a).dot(UP - pos(shadow_slope(), 0.)) > 0.
+    }
+    /// Shadows land on the grass or carry on down to the pond bed.
+    pub(crate) fn cast(v: Vec3) -> Vec3 {
+        let dir = shadow_slope();
+        let mut at = flat(v) + dir * v.y.max(0.);
+        let mut water = depth(at);
+        if water <= 0. {
+            return pos(at, 0.007);
+        }
+        for _ in 0..3 {
+            at = flat(v) + dir * (v.y + water).max(0.);
+            water = depth(at);
+        }
+        if water <= 0. {
+            return pos(at, 0.007);
+        }
+        pos(at, BED_LIFT - water)
+    }
+
+    /// A leaf triangle. `lean` is how far each corner moves in a full wind.
+    pub(crate) fn sheet(&mut self, p: [Vec3; 3], c: [Vec3; 3], lean: [f32; 3]) {
+        for i in 0..3 {
+            self.solid
+                .push(Vertex::new(p[i], c[i].extend(1.), 146., lean[i], 0., 0.));
+        }
+    }
+    /// A leaf folded along its spine: one lit side, one shaded side.
+    pub(crate) fn frond(&mut self, [root, mid, tip]: [Vec3; 3], width: f32, c: Vec3, lean: f32) {
+        let w = (tip - root).cross(UP).normalize_or(Vec3::X) * width;
+        let low = c * 0.34;
+        let half = lean * 0.4;
+        let spine = mid + w * 0.12;
+        let base = [0., half, half];
+        self.sheet([root, mid - w, spine], [low, c * 0.66, c * 0.66], base);
+        self.sheet([root, mid + w, spine], [low, c, c], base);
+        let top = [half, lean, half];
+        self.sheet([mid - w, tip, spine], [c * 0.66, c * 0.8, c * 0.66], top);
+        self.sheet([mid + w, tip, spine], [c, c * 1.25, c], top);
+    }
+    /// A low stone with a flat cap. `base.y` may lie under water.
+    pub(crate) fn cobble(&mut self, base: Vec3, size: f32, height: f32, key: usize, tint: Vec3) {
+        let n = 5 + key % 3;
+        let turn = circle(rand(key) * 6.28);
+        let ring = |k: usize| {
+            let k = k % n;
+            let d = circle(k as f32 * std::f32::consts::TAU / n as f32) * vec2(1., 0.72);
+            let d = turn.rotate(d) * size * (0.80 + 0.36 * rand(key + k * 7));
+            (
+                base + pos(d, -0.03),
+                base + pos(
+                    d * (0.58 + 0.2 * rand(key + k * 5)),
+                    height * (0.82 + 0.3 * rand(key + k)),
+                ),
+            )
+        };
+        let cap = base + UP * height * 1.04;
+        for k in 0..n {
+            let ((a, b), (c, d)) = (ring(k), ring(k + 1));
+            for face in [[a, b, c], [c, b, d], [b, cap, d]] {
+                let tone = tint * (0.86 + 0.22 * rand(key + k * 11));
+                self.solid
+                    .extend(face.map(|v| Vertex::new(v, tone.extend(1.), 1., 0.5, 0., 0.)));
+            }
+            if height > 0.08 {
+                self.shadow([a, b, d]);
+                if size > 0.12 {
+                    self.shadow([a, d, c]);
+                }
+            }
+        }
+    }
+    /// Turf that swells round roots and boulders, inside their own footprint.
+    pub(crate) fn skirt(&mut self, at: Vec2, reach: f32, height: f32, key: usize) {
+        let ring = |k: usize, t: f32, y: f32| {
+            let k = k % 9;
+            let r = reach * t * (0.80 + 0.36 * rand(key + k * 13));
+            pos(
+                at + circle(k as f32 * std::f32::consts::TAU / 9. + key as f32) * r,
+                y,
+            )
+        };
+        for k in 0..9 {
+            let [a, b] = [k, k + 1].map(|k| ring(k, 1., -0.008));
+            let [c, d] = [k, k + 1].map(|k| ring(k, 0.5, height * (0.7 + 0.5 * rand(key + k % 9))));
+            let e = pos(at, height);
+            for face in [[a, c, b], [b, c, d], [c, e, d]] {
+                self.solid.extend(face.map(|v| {
+                    let dirt = 0.55 * (v.y / height).clamp(0., 1.);
+                    Vertex::new(v, Vec3::ONE.extend(1.), 145., dirt, 0., 0.)
+                }));
+            }
+        }
+    }
+    fn tuft(&mut self, at: Vec2, size: f32, count: usize, key: usize) {
+        let look = &PALETTE;
+        let shade = rgb(look.grass[0]).lerp(rgb(look.grass[1]), rand(key + 3));
+        for j in 0..count {
+            let k = key + j * 19;
+            let d = pos(circle(j as f32 * 2.4 + rand(k)), 0.);
+            let root = pos(at, -0.005) + d * size * 0.34 * rand(k + 5);
+            let length = size * (0.62 + 0.6 * rand(k + 7));
+            let lean = d * (0.26 + 0.26 * rand(k + 2));
+            let mid = root + (UP * 0.62 + lean * 0.36) * length;
+            let tip = root + (UP * 0.86 + lean * 1.12) * length;
+            let c = shade.lerp(rgb(look.grass[2]), 0.55 * rand(k + 9).powi(2));
+            let w = d.cross(UP) * (length * 0.095);
+            let bend = [0., 0.36 * length, 1.12 * length];
+            self.sheet([root, mid - w, tip], [c * 0.30, c * 0.64, c * 0.82], bend);
+            self.sheet([root, mid + w, tip], [c * 0.34, c, c * 1.22], bend);
+        }
+    }
+    fn fern(&mut self, at: Vec2, size: f32, key: usize) {
+        let look = &PALETTE;
+        for j in 0..7 {
+            let k = key + j * 31;
+            let d = pos(circle(j as f32 * 0.9 + rand(k) * 0.5 + key as f32), 0.);
+            let side = d.cross(UP);
+            let long = size * (0.75 + 0.45 * rand(k + 1));
+            let c = rgb(look.grass[1]).lerp(rgb(look.grass[2]), 0.45 * rand(k + 2));
+            let spine =
+                |t: f32| pos(at, 0.) + d * long * t + UP * long * (0.62 * t - 0.60 * t * t) * 1.5;
+            for s in 0..4 {
+                let t = 0.22 + s as f32 * 0.2;
+                let w = long * 0.20 * (1.12 - t);
+                let (a, b) = (spine(t - 0.1), spine(t + 0.1));
+                for sign in [-1., 1.] {
+                    let tip = spine(t + 0.16) + side * w * sign - UP * w * 0.3;
+                    let c = c * if sign > 0. { 1. } else { 0.62 } * (0.55 + 0.6 * t);
+                    let bend = [t - 0.1, t + 0.1, t + 0.16].map(|t| t * long * 0.6);
+                    self.sheet([a, b, tip], [c * 0.8, c, c * 1.15], bend);
+                }
+            }
+        }
+    }
+    /// A loose group of pale flowers on thin stems.
+    fn flowers(&mut self, at: Vec2, key: usize) {
+        let c = rgb(PALETTE.petal);
+        for n in 0..6 {
+            let k = key + n * 9;
+            let root = at + circle(n as f32 * 2.4) * 0.30 * rand(k).sqrt();
+            let tall = 0.14 + 0.14 * rand(k + 1);
+            let head = pos(root, tall);
+            let w = Vec3::X * 0.011;
+            let bend = tall * 0.7;
+            self.sheet(
+                [pos(root, 0.) - w, pos(root, 0.) + w, head],
+                [rgb(PALETTE.grass[1]) * 0.7; 3],
+                [0., 0., bend],
+            );
+            for h in 0..5 {
+                let d = pos(circle(h as f32 * 1.256 + n as f32), 0.) * 0.05;
+                let side = head + d.cross(UP) * 0.6 + d * 0.4;
+                self.sheet(
+                    [head, head + d + UP * 0.02, side],
+                    [c * 0.8, c, c],
+                    [bend; 3],
+                );
+            }
+        }
+    }
+    /// Keep what `paint` draws as one plant.
+    pub(crate) fn sprig(
+        &mut self,
+        at: Vec2,
+        reach: f32,
+        wind: f32,
+        paint: impl FnOnce(&mut Self),
+    ) -> Sprig {
+        let first = self.solid.len();
+        paint(self);
+        Sprig {
+            at,
+            reach,
+            wind,
+            solid: self.solid.split_off(first),
+        }
+    }
+    /// Small plants at the foot of a tree or boulder.
+    pub(crate) fn footing(&mut self, at: Vec2, kind: Body, i: usize) -> Vec<Sprig> {
+        let reach = if kind == Body::Post { 0.86 } else { 1.3 };
+        let mut out = vec![];
+        for j in 0..2 {
+            let k = i * 97 + j;
+            let p = at + circle(rand(k) * 6.28) * (reach * 0.66 + 0.1);
+            if wild(p) <= 0. {
+                continue;
+            }
+            if rand(k + 4) < 0.5 {
+                out.push(self.sprig(p, 0.2, 1., |f| f.tuft(p, 0.22, 6, k)));
+            } else if kind == Body::Post {
+                out.push(self.sprig(p, 0.25, 1., |f| f.fern(p, 0.26, k)));
+            }
+        }
+        out
+    }
+
+    /// Bend plants in the wind and leave out any that would cover an item.
+    pub(crate) fn grow(&mut self, state: &Snapshot, sprigs: &[Sprig]) {
+        let Some(play) = &state.play else { return };
+        let still = state.effects.is_empty();
+        for s in sprigs {
+            if play
+                .items
+                .iter()
+                .any(|l| l.at.distance_squared(s.at) < (s.reach + 0.3).powi(2))
+            {
+                continue;
+            }
+            let wind = if still || s.wind == 0. {
+                Vec2::ZERO
+            } else {
+                state.airflow(s.at) + crate::spells::healing::breeze(state, s.at)
+            };
+            let sway = (self.time * 1.7 + s.at.x + s.at.y * 1.7).sin() * 0.10;
+            let shift = wind * 1.5 + Vec2::X * sway;
+            let low = 1. - 0.6 * wind.length().min(1.);
+            self.solid.extend(s.solid.iter().map(|v| {
+                let mut v = *v;
+                if v.ink[2] == 146. {
+                    v.position[0] += shift.x * v.ink[0];
+                    v.position[2] += shift.y * v.ink[0];
+                    if v.position[1] > 0. {
+                        v.position[1] *= low;
+                    }
+                }
+                v
+            }));
+        }
+    }
+
+    pub(crate) fn ground(&mut self, state: &Snapshot, extent: i32) {
+        let focus = self.cam.center;
+        let far = extent as f32 + 1.;
+        let quad = [(-far, -far), (far, -far), (far, far), (-far, far)]
+            .map(|(x, z)| pos(focus + vec2(x, z), 0.));
+        self.face([quad[0], quad[1], quad[2]], Vec3::ONE, 0.);
+        self.face([quad[0], quad[2], quad[3]], Vec3::ONE, 0.);
+        let (right, forward) = (flat(self.cam.right), flat(self.cam.eye).normalize());
+        let half = self.cam.width * 0.5;
+        let deep = half / (self.cam.ratio * self.cam.eye.y);
+        let mut plots = std::mem::take(&mut self.world.plots);
+        for i in -extent..=extent {
+            for j in -extent..=extent {
+                let id = (i + focus.x.floor() as i32, j + focus.y.floor() as i32);
+                let cell = vec2(id.0 as f32, id.1 as f32);
+                let d = cell + 0.5 - focus;
+                if d.dot(right).abs() > half + 1. || d.dot(forward).abs() > deep + 1. {
+                    continue;
+                }
+                let plot = plots.entry(id).or_insert_with(|| self.plant(cell));
+                self.grow(state, plot);
+            }
+        }
+        self.world.plots = plots;
+    }
+
+    /// The planting of one square metre.
+    fn plant(&mut self, cell: Vec2) -> Vec<Sprig> {
+        let look = &PALETTE;
+        let mut out = vec![];
+        let key = ((cell.x as i32 + 100) * 237 + cell.y as i32 + 100) as usize * 7;
+        let at = |k: usize| cell + vec2(rand(key + k), rand(key + k + 900));
+        let dry = |p: Vec2| outside_tarn(p) > 1.11;
+        // Deliberate clumps, tall in the middle and low at the rim, with bare turf between.
+        let heart = cell + 0.25 + 0.5 * vec2(rand(key), rand(key + 1));
+        let lush = noise(cell * 0.31 + 11.);
+        let edge = smooth(wild(heart) / 1.4);
+        if rand(key + 2) < (lush - 0.42) * 1.3 * edge {
+            let radius = 0.26 + 0.42 * lush;
+            let count = 5 + (lush * 7.) as usize;
+            for n in 0..count {
+                let k = key + n * 3 + 10;
+                let u = (n as f32 / count as f32).sqrt();
+                let p = heart + circle(n as f32 * 2.4 + rand(k)) * u * radius;
+                if dry(p) && wear(p) > 1.02 && wild(p) > 0.2 {
+                    let size = (0.46 - 0.23 * u) * (0.8 + 0.4 * rand(k + 1));
+                    let blades = 8 - (u * 3.) as usize;
+                    out.push(self.sprig(p, size * 0.6, 1., |f| f.tuft(p, size, blades, k)));
+                }
+            }
+            let p = heart + circle(rand(key + 411) * 6.28) * (radius + 0.25);
+            if rand(key + 410) < 0.3 && dry(p) && wear(p) > 1.2 && wild(p) > 0.4 {
+                out.push(self.sprig(p, 0.35, 1., |f| f.fern(p, 0.34, key)));
+            }
+        }
+        // Turf overhangs the cut edge of the path here and there.
+        for n in 0..2 {
+            let p = at(n * 11);
+            if (1.0..1.2).contains(&wear(p)) && dry(p) && wild(p) > 0.2 && rand(key + n + 40) < 0.6
+            {
+                let size = 0.14 + 0.05 * rand(key + n + 50);
+                out.push(self.sprig(p, size * 0.6, 1., |f| f.tuft(p, size, 6, key + n * 3)));
+            }
+        }
+        // Stones lie in small families: one large, two at its foot.
+        let p = at(200);
+        let stone = rgb(look.stone);
+        if rand(key + 70) < 0.02 + 0.08 * edge
+            && dry(p)
+            && wild(p) > 0.45
+            && (0.74..1.5).contains(&wear(p))
+        {
+            out.push(self.sprig(p, 0.42, 0., |f| {
+                for n in 0..3 {
+                    let size = [0.17, 0.09, 0.06][n] * (0.8 + 0.5 * rand(key + n + 71));
+                    let q = p + circle(rand(key + 74) * 6.28 + n as f32) * [0., 0.21, 0.25][n];
+                    f.cobble(pos(q, 0.), size, size * 0.6, key + n, stone);
+                }
+            }));
+        }
+        // Flush flagstones: tone and edge only, nothing to trip on.
+        let p = at(217);
+        if wear(p) < 0.46 && wild(p) > 0.4 && rand(key + 72) < 0.10 {
+            let size = 0.18 + 0.15 * rand(key + 73);
+            out.push(self.sprig(p, size, 0., |f| {
+                f.cobble(pos(p, 0.), size, 0.004, key, stone * 0.72)
+            }));
+        }
+        let p = at(430);
+        if dry(p) && wild(p) > 0.1 && rand(key + 420) < 0.12 + 0.24 * edge {
+            out.push(self.sprig(p, 0.08, 0., |f| {
+                let d = pos(circle(rand(key) * 6.28), 0.) * (0.045 + 0.035 * rand(key + 440));
+                let w = d.cross(UP) * 0.5;
+                let p = pos(p, 0.012);
+                let c = rgb(look.leaf[key % 4]);
+                f.sheet([p - d, p + w, p + d], [c; 3], [0.; 3]);
+                f.sheet([p - d, p - w + UP * 0.015, p + d], [c * 0.55; 3], [0.; 3]);
+            }));
+        }
+        let p = at(501);
+        if rand(key + 500) < 0.065 * edge && dry(p) && wear(p) > 1.1 && wild(p) > 0.4 {
+            out.push(self.sprig(p, 0.35, 1., |f| f.flowers(p, key + 510)));
+        }
+        out
+    }
+
+    /// A thin sheet of haze, and moths round the lanterns.
+    pub(crate) fn air(&mut self) {
+        let time = self.time;
+        let focus = self.cam.center;
+        let far = self.cam.width * 1.1;
+        let (height, density) = PALETTE.haze;
+        let at = |x: f32, z: f32| {
+            let p = pos(focus + vec2(x, z) * far, height);
+            Vertex::new(p, Vec3::ONE.extend(density), 142., 0., 0., 0.)
+        };
+        let [a, b, c, d] = [at(-1., -1.), at(1., -1.), at(1., 1.), at(-1., 1.)];
+        self.fx.extend([a, b, c, a, c, d]);
+        for (i, at) in crate::world::field::LANTERNS.into_iter().enumerate() {
+            for j in 0..3 {
+                let k = i * 7 + j;
+                let s = time * (1.5 + 0.7 * rand(k)) + j as f32 * 2.1;
+                let r = 0.30 + 0.12 * (s * 1.7).sin();
+                let p = pos(
+                    at + circle(s) * r,
+                    0.78 + 0.16 * (s * 2.3).sin() + 0.1 * j as f32,
+                );
+                let wing = (time * 14. + k as f32).sin() * 0.030;
+                let d = pos(circle(s + 1.5), 0.) * 0.028;
+                let w = d.cross(UP) * 1.4;
+                let c = color(0xffd9a0, 0.9);
+                self.tri([p - d, p + d, p + w + UP * wing], c);
+                self.tri(
+                    [p - d, p + d, p - w + UP * wing],
+                    c * glam::vec4(0.6, 0.6, 0.6, 1.),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn nothing_grows_on_the_item_rows_the_start_or_an_item() {
+    let mut f = Frame::default();
+    f.grounds = true;
+    let items = items::layout();
+    let mut count = [0; 2];
+    for x in -20..20 {
+        for z in -20..20 {
+            for s in f.plant(vec2(x as f32, z as f32)) {
+                let rows = s.at.x > -6.3 && s.at.x < 6.75 && s.at.y > 2.85 && s.at.y < 9.4;
+                assert!(!rows, "{}", s.at);
+                assert!(s.at.length() > 1.5 && s.at.distance(vec2(0.9, 1.7)) > 1.);
+                for v in &s.solid {
+                    let p = vec2(v.position[0], v.position[2]);
+                    assert!(items.iter().all(|l| l.at.distance(p) > 0.25), "{p}");
+                }
+                count[usize::from(s.wind > 0.)] += 1;
+            }
+        }
+    }
+    assert!(count[0] > 50 && count[1] > 300, "{count:?}");
+}

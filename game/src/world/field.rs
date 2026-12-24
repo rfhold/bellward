@@ -1,0 +1,474 @@
+use crate::{
+    draw::*,
+    sim::{Actor, BEAM_WINDUP, Body, Kind, Snapshot, Spell::*},
+};
+use glam::{Vec2, Vec3, vec2, vec3};
+use std::f32::consts::TAU;
+
+pub const LANTERNS: [Vec2; 4] = [
+    vec2(-4.51, -2.65),
+    vec2(5.34, 1.04),
+    vec2(-7.62, 3.74),
+    vec2(8.05, -4.18),
+];
+
+impl Frame {
+    pub fn field(&mut self, state: &Snapshot) {
+        let focus = self.cam.center;
+        let limit = self
+            .cam
+            .width
+            .hypot(self.cam.width / self.cam.ratio / self.cam.eye.y)
+            * 0.55
+            + 1.7;
+        let extent = limit.ceil() as i32;
+        if let Some(play) = &state.play {
+            self.ground(state, extent);
+            self.landscape(state);
+            self.lanterns();
+            self.air();
+            #[cfg(feature = "native")]
+            {
+                self.loose_items(play);
+                self.arrows(play);
+            }
+            for (i, f) in play.fighters.iter().enumerate() {
+                let a = &state.actors[i];
+                let joints = f.joints(a, state.tick);
+                self.equipment(i, &joints, f, a);
+                #[cfg(feature = "native")]
+                self.dress(i, &joints, f, a);
+                self.burning_keeper(state, i, &joints);
+                self.rime(state, i, &joints);
+                self.keeper_impact(state, i, &joints);
+            }
+            return;
+        }
+        let forward = flat(self.cam.eye).normalize();
+        let half_width = self.cam.width * 0.5;
+        let half_depth = half_width / (self.cam.ratio * self.cam.eye.y);
+        let grid = |i: i32, j: i32| {
+            let key = ((i + 100) * 237 + j + 100) as usize;
+            vec3(
+                i as f32 + rand(key) * 0.68,
+                0.,
+                j as f32 + rand(key + 722) * 0.68,
+            )
+        };
+        for i in -extent..=extent {
+            for j in -extent..=extent {
+                let x = i + focus.x.floor() as i32;
+                let z = j + focus.y.floor() as i32;
+                let delta = vec2(x as f32 + 0.8, z as f32 + 0.8) - focus;
+                if delta.dot(flat(self.cam.right)).abs() > half_width + 2.
+                    || delta.dot(forward).abs() > half_depth + 3.
+                {
+                    continue;
+                }
+                let a = grid(x, z);
+                let b = grid(x + 1, z);
+                let c = grid(x + 1, z + 1);
+                let d = grid(x, z + 1);
+                let key = ((x + 100) * 237 + z + 100) as usize;
+                let base = rgb(0x757e33) * (0.86 + rand(key + 321) * 0.14);
+                let faces = if rand(key) < 0.5 {
+                    [[a, b, c], [a, c, d]]
+                } else {
+                    [[a, b, d], [d, b, c]]
+                };
+                for (idx, p) in faces.into_iter().enumerate() {
+                    self.face(p, base * (0.88 + rand(key * 3 + idx) * 0.23), 0.);
+                }
+                if rand(key + 217) < 0.39 && flat(a).length() > 1.5 {
+                    let size = 0.09 + rand(key) * 0.21;
+                    let wind = state.airflow(flat(a));
+                    let bend = pos(wind, 0.) * (1.6 + 0.39 * (self.time * 27. + key as f32).sin());
+                    for m in 0..9 {
+                        let dir = pos(circle(m as f32 * 2.4), 0.);
+                        let foot = a + dir * size * rand(key + m) * 0.76;
+                        let tip = foot
+                            + (UP * (1. - wind.length() * 0.72) + dir * 0.82 + bend)
+                                * size
+                                * (0.36 + rand(key + 55 * m));
+                        let w = dir.cross(UP) * size * 0.188;
+                        let middle = foot + dir * 0.035;
+                        self.face([foot - w, middle, tip], rgb(0x485922), 1.);
+                        self.face(
+                            [foot + w, middle, tip],
+                            rgb(0xb4bc43) * (0.5 + rand(key + 13 * m) * 0.63),
+                            1.,
+                        );
+                        self.shadow([foot - w, foot + w, tip]);
+                    }
+                }
+                if rand(key + 129) > 0.956 && flat(a).length() > 3.3 {
+                    self.rock(flat(a), 0.08 + 0.21 * rand(key), key, rgb(0xa59682))
+                }
+            }
+        }
+        for (j, (x, z, r)) in [
+            (-5.4, -2.9, 1.),
+            (5.45, 4.25, 1.13),
+            (-5.4, 4.42, 0.85),
+            (5.3, -3.8, 0.86),
+            (-6.3, -1.7, 0.7),
+            (6.8, 1.7, 0.6),
+            (-2., -5.8, 1.2),
+            (1.3, 5.6, 1.),
+            (-7., 5., 1.15),
+            (6.6, -5., 1.18),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut p = vec2(x, z);
+            if state.arcane_study && state.actors.len() == 1 && p.length() < 7.2 {
+                p = p.normalize() * 7.2;
+            }
+            let clearance = if state.arcane_study { 2.97 } else { 1.5 };
+            if state.effects.iter().any(|w| {
+                matches!(w.kind, Kind::Ward(Dome))
+                    && w.born == 0
+                    && w.a.distance(p) < w.radius() + 1.2
+            }) {
+                continue;
+            }
+            if state.actors.iter().any(|a| a.at.distance(p) < clearance) {
+                continue;
+            }
+            self.log(
+                pos(p, 0.),
+                pos(p, r * 1.5),
+                0.18 * r,
+                0.11 * r,
+                rgb(0x74503c),
+            );
+            for row in 0..3 {
+                let y = 0.65 + row as f32 * 0.55;
+                let width = r * (1.34 - 0.29 * row as f32);
+                let peak = pos(p, (y + 1.48) * r);
+                let point = |k: usize| {
+                    let a = (k % 16) as f32 * TAU / 16. + j as f32 + row as f32 * 0.55;
+                    let size = if k.is_multiple_of(2) { 1. } else { 0.62 };
+                    pos(p + circle(a) * width * size, (y - size * 0.27) * r)
+                };
+                for k in 0..16 {
+                    let a = point(k);
+                    let b = point(k + 1);
+                    let n = (peak - a).cross(b - a).normalize_or_zero();
+                    let base = rgb([0x355635, 0x507434, 0x719335][row]);
+                    let face = [a, b, peak];
+                    self.face(face, base * sun(n) * (0.8 + rand(k + j) * 0.38), 1.);
+                    self.shadow(face);
+                }
+            }
+        }
+        for (i, p) in state.actors.iter().copied().enumerate() {
+            match p.kind {
+                Body::Rock => {
+                    let stone = rgb(0x928789).lerp(rgb(0x9ed8fe), p.chill.min(1.) * 0.7);
+                    let first = self.solid.len();
+                    self.rock(p.at, 1.13, 55, stone);
+                    self.arcane_fractures(state, p, first);
+                    for j in 0..6 {
+                        self.rock(
+                            p.at + circle(1.65 * j as f32) * (0.83 + rand(j) * 0.53),
+                            0.09 + 0.22 * rand(j + 2),
+                            13 * j,
+                            stone,
+                        )
+                    }
+                }
+                Body::Post => {
+                    self.log(pos(p.at, 0.), pos(p.at, 1.23), 0.285, 0.23, rgb(0x684535));
+                    for h in [0.32, 1.] {
+                        self.log(
+                            pos(p.at, h),
+                            pos(p.at, h + 0.14),
+                            0.285,
+                            0.278,
+                            rgb(0xa09983),
+                        );
+                    }
+                }
+                Body::Person => {
+                    let mut actor = p;
+                    if state.beam_study && state.tick <= BEAM_WINDUP {
+                        let reach = (state.tick as f32 / 14.).min(1.);
+                        actor.pose = reach * reach * (3. - 2. * reach);
+                    }
+                    let shot = state
+                        .effects
+                        .iter()
+                        .rev()
+                        .find(|v| matches!(v.kind, Kind::OrbLaunch) && v.owner == i);
+                    let recoil = if state.beam_study {
+                        let dt = (self.time - (BEAM_WINDUP + 3) as f32 / 60.).max(0.);
+                        (dt * 24.).sin() * (-dt * 9.).exp() * 0.21
+                    } else if matches!(p.casting, Spark | Inferno | Fire) {
+                        state
+                            .effects
+                            .iter()
+                            .rev()
+                            .find(|v| {
+                                v.owner == i
+                                    && matches!(v.kind,Kind::Shot(s)|Kind::Ray(s) if s==p.casting)
+                            })
+                            .map_or(0., |v| {
+                                if p.casting == Fire {
+                                    0.063 + 0.018 * (self.time * 17.).sin()
+                                } else {
+                                    (v.age * 22.).sin()
+                                        * (-v.age * 9.).exp()
+                                        * if p.casting == Inferno { 0.43 } else { 0.21 }
+                                }
+                            })
+                    } else if p.casting == Orb {
+                        shot.map_or(0., |v| (v.age * 30.).sin() * (-v.age * 11.).exp() * 0.28)
+                    } else if p.casting == Shield {
+                        0.12 * crate::spells::ward::brace(i, state)
+                    } else {
+                        0.
+                    };
+                    self.mannequin(actor, i, recoil)
+                }
+            }
+        }
+    }
+    fn lanterns(&mut self) {
+        let [power, reach] = crate::world::ground::PALETTE.lantern;
+        for (i, at) in LANTERNS.into_iter().enumerate() {
+            if self.cam.center.distance(at) > self.cam.width + 3. {
+                continue;
+            }
+            let p = pos(at, 0.);
+            let t = self.time + i as f32;
+            let flicker = 1. + 0.031 * (t * 6.).sin() + 0.02 * (t * 13.1).sin();
+            let flame = vec3(1.48, 0.56, 0.133) * flicker;
+            let iron = rgb(0x423530);
+            self.log(p, p + UP * 0.46, 0.162, 0.084, rgb(0x57412e));
+            let lamp = p + UP * 0.63;
+            for (y, r, s) in [
+                (-0.21, 0.107, 0.175),
+                (-0.15, 0.176, 0.135),
+                (0.14, 0.192, 0.128),
+                (0.20, 0.128, 0.034),
+            ] {
+                self.log(lamp + UP * y, lamp + UP * (y + 0.062), r, s, iron);
+            }
+            for j in 0..4 {
+                let side = pos(circle(j as f32 * TAU / 4.), 0.) * 0.134;
+                let post = lamp + side;
+                let q = lamp + side.cross(UP);
+                self.log(post - UP * 0.14, post + UP * 0.16, 0.016, 0.016, iron);
+                self.face(
+                    [post - UP * 0.125, q - UP * 0.125, post + UP * 0.14],
+                    flame * 1.4,
+                    42.,
+                );
+                self.face(
+                    [post + UP * 0.14, q - UP * 0.125, q + UP * 0.14],
+                    flame * 1.4,
+                    42.,
+                );
+            }
+            self.halo(lamp + self.cam.eye * 0.19, 0.9, flame.extend(0.38));
+            // What it sheds is paler than the flame, so clay and stone do not turn orange.
+            let shed = vec3(1.16, 0.62, 0.27) * flicker;
+            self.glow(at, at, shed * 0.78 * power, 2.25 * reach);
+            for j in 0..7 {
+                let f = (self.time * 0.3 + rand(j + i * 7)).fract();
+                let q = lamp
+                    + pos(
+                        circle(f * 6. + j as f32 * 3.) * (0.28 + rand(j) * 0.63),
+                        f * 1.2,
+                    );
+                self.halo(q, 0.045, flame.extend(0.75 * (f * TAU * 0.5).sin()));
+            }
+        }
+    }
+    pub(crate) fn rock(&mut self, p: Vec2, r: f32, seed: usize, c: Vec3) {
+        let point = |j: usize, row: usize| {
+            let k = j % 8;
+            let a = TAU * k as f32 / 8. + seed as f32 + row as f32 * 0.24;
+            let s = rand(seed + k * 47 + row * 17);
+            let scale = [1., 0.89, 0.51][row] * (0.82 + s * 0.24);
+            pos(
+                p + circle(a) * r * scale + Vec2::X * r * row as f32 * 0.07,
+                r * [-0.015, 0.37 + s * 0.4, 0.95 + s * 0.31][row],
+            )
+        };
+        for j in 0..8 {
+            for row in 0..3 {
+                let a = point(j, row);
+                let b = point(j + 1, row);
+                let (d, e) = if row == 2 {
+                    let cap = pos(p, r * 1.32);
+                    (cap, cap)
+                } else {
+                    (point(j, row + 1), point(j + 1, row + 1))
+                };
+                for face in [[a, d, b], [b, d, e]] {
+                    let [a, b, d] = face;
+                    let n = (b - a).cross(d - a).normalize_or_zero();
+                    self.face(
+                        face,
+                        c * self.sun(n) * (0.85 + rand(j + row + seed) * 0.27),
+                        1.,
+                    );
+                    self.shadow(face)
+                }
+            }
+        }
+    }
+    pub(crate) fn log(&mut self, a: Vec3, b: Vec3, r: f32, s: f32, c: Vec3) {
+        let dir = (b - a).normalize_or(UP);
+        let right = dir.any_orthonormal_vector();
+        let forward = dir.cross(right);
+        let unit = |j: usize| {
+            let t = TAU * (j % 8) as f32 / 8.;
+            right * t.cos() + forward * t.sin()
+        };
+        for j in 0..8 {
+            let n = unit(j);
+            let m = unit(j + 1);
+            let [a0, a1, b0, b1] = [a + n * r, a + m * r, b + n * s, b + m * s];
+            let shade = c * self
+                .sun(((m + n) * 0.5 + dir * (r - s) / a.distance(b).max(0.01)).normalize_or_zero());
+            for f in [[a0, b0, b1], [a0, b1, a1]] {
+                self.face(f, shade, 1.);
+                self.shadow(f);
+            }
+            self.face([a, a0, a1], c * self.sun(-dir), 1.);
+            self.face([b, b0, b1], c * self.sun(dir), 1.);
+        }
+    }
+    fn mannequin(&mut self, p: Actor, i: usize, kick: f32) {
+        let forward = pos(p.dir, 0.);
+        let right = forward.cross(UP);
+        let pitch = p.down * 1.57;
+        let up = UP * pitch.cos() + forward * pitch.sin();
+        let f = forward * pitch.cos() - UP * pitch.sin();
+        let origin = pos(p.at, 0.21 * p.down) - forward * p.down * 0.87;
+        let pose = p.pose;
+        let breathe = (self.time * 3.3 + i as f32).sin() * 0.016;
+        let brace = if p.casting == Shield {
+            0.035 * pose + kick
+        } else if p.casting == Nova {
+            0.18 * pose * pose
+        } else {
+            0.
+        };
+        let running = ((p.speed - 1.) * 1.5).clamp(0., 1.);
+        let travel = pos(p.locomotion.normalize_or_zero(), 0.);
+        let bob = p.stride.sin().abs() * p.speed * 0.065 + breathe
+            - brace
+            - running * 0.085
+            - p.charge * 0.097;
+        let hit = (p.flinch / 0.15 * std::f32::consts::PI).sin().max(0.);
+        let hip = origin + up * (0.88 + bob) - f * kick * 0.4;
+        let shoulders = hip
+            + up * 0.54
+            + travel * (0.04 * p.speed + 0.14 * running)
+            + f * (0.16 * pose - 0.047 * hit - kick - 0.25 * p.charge)
+            + right * (hit * 0.019 * (i as f32 * 2.4).sin());
+        let head = shoulders + up * 0.27 + f * (0.03 - 0.022 * hit);
+        let shade = |v| rgb(v).lerp(rgb(0x83c7fe), 0.48 * p.chill.min(1.));
+        let cloth = shade([0xe79d28, 0xad4732, 0x397995, 0x878356][i % 4]);
+        let skin = shade([0xd78f64, 0xae7056, 0xf0bc88, 0x9b5c45][i % 4]);
+        let dark = shade(0x482b29);
+        self.log(hip - up * 0.24, hip + up * 0.13, 0.33, 0.225, cloth * 0.89);
+        self.log(hip, shoulders, 0.215, 0.29, cloth);
+        self.log(hip + up * 0.064, hip + up * 0.153, 0.253, 0.25, dark);
+        self.log(shoulders, head, 0.13, 0.123, skin);
+        self.log(head - up * 0.14, head + up * 0.09, 0.147, 0.193, skin);
+        self.log(
+            head + up * 0.042 - f * 0.033,
+            head + up * 0.18,
+            0.223,
+            0.144,
+            shade(0x49292a),
+        );
+        self.log(
+            head + up * 0.177 - f * 0.033,
+            head + up * 0.214,
+            0.145,
+            0.08,
+            shade(0x61352a),
+        );
+        self.log(
+            head - f * 0.13 - up * 0.077,
+            head - f * 0.11 + up * 0.085,
+            0.143,
+            0.164,
+            shade(0x49292a),
+        );
+        for side in [-1., 1.] {
+            let axis = side * right;
+            let leg = hip + axis * 0.133;
+            let step = side * (p.stride.sin() * p.speed.min(1.32) * 0.36);
+            let ankle = origin
+                + axis * (0.205 + 0.08 * pose)
+                + up * (0.14 + (side * p.stride.cos()).max(0.) * p.speed * 0.25)
+                + f * side * (0.09 + 0.26 * pose * (1. - p.speed.min(1.)))
+                + travel * step;
+            let knee = leg.lerp(ankle, 0.52) + f * 0.096;
+            self.log(leg, knee, 0.136, 0.093, shade(0x594038));
+            self.log(knee, ankle, 0.092, 0.071, shade(0x765343));
+            self.log(ankle - up * 0.084, ankle + up * 0.18, 0.105, 0.12, dark);
+            self.log(
+                ankle - up * 0.052 - f * 0.04,
+                ankle - up * 0.056 + f * 0.205,
+                0.105,
+                0.088,
+                dark,
+            );
+            let shoulder = shoulders + axis * 0.233 - up * 0.028;
+            let both = matches!(
+                p.casting,
+                Fire | Shield | Mend | Revive | Dome | Nova | Burst | Inferno
+            );
+            let reach = if side > 0. || both { pose } else { 0. };
+            let target = if p.charge > 0. {
+                origin
+                    + up * (1.3 + p.charge * 0.16)
+                    + f * (0.71 - 0.24 * p.charge)
+                    + axis * (0.19 + 0.26 * p.charge)
+            } else if matches!(p.casting, Nova | Burst) {
+                shoulder + axis * 0.46 - up * 0.38 + f * 0.23
+            } else if p.casting.radial() {
+                shoulder + axis * 0.48 + up * 0.52
+            } else {
+                let wrist = if matches!(p.casting, Orb | Spark | Inferno) {
+                    (up - f * 0.62) * kick
+                } else {
+                    Vec3::ZERO
+                };
+                origin
+                    + wrist
+                    + up * 1.34
+                    + f * 0.766
+                    + axis
+                        * if p.casting == Fire {
+                            0.095
+                        } else if both {
+                            0.21
+                        } else {
+                            0.048
+                        }
+            };
+            let idle = shoulder + axis * (0.135 + pose * 0.21)
+                - up * (0.63 - pose * 0.29)
+                - f * (step + pose * 0.68);
+            let hand = idle.lerp(target, reach);
+            let elbow = shoulder.lerp(hand, 0.51) + axis * (0.05 + reach * 0.056)
+                - f * (0.1 - reach * 0.08)
+                - up * reach * 0.08;
+            self.log(shoulder, elbow, 0.13, 0.107, cloth);
+            self.log(elbow, hand, 0.084, 0.054, skin);
+            let palm = hand + (hand - elbow).normalize_or_zero() * 0.117;
+            self.hands[i][usize::from(side > 0.)] = palm;
+            self.log(hand, palm, 0.075, 0.055, skin);
+        }
+    }
+}

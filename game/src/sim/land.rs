@@ -1,0 +1,664 @@
+use super::{Actor, Body, DT, Effect, Kind::*, Spell::*, play::Action, ward_hit};
+use glam::{Vec2, Vec3, vec2, vec3};
+
+pub(crate) const POND: Vec2 = vec2(1., -6.);
+const RADII: Vec2 = vec2(4.65, 3.55);
+
+fn shore(angle: f32) -> f32 {
+    1. + 0.085 * (3. * angle + 0.6).sin()
+        + 0.055 * (5. * angle).cos()
+        + 0.025 * (9. * angle + 1.).sin()
+}
+
+pub(crate) fn contour(angle: f32, scale: f32) -> Vec2 {
+    POND + Vec2::from_angle(angle) * RADII * (shore(angle) * scale)
+}
+
+fn fraction(at: Vec2) -> f32 {
+    let p = (at - POND) / RADII;
+    if p.length_squared() > 2. {
+        return 2.;
+    }
+    p.length() / shore(p.to_angle())
+}
+
+pub fn depth(at: Vec2) -> f32 {
+    ((1. - fraction(at)) * 3.4).clamp(0., 2.)
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Drop {
+    pub at: Vec3,
+    pub wood: bool,
+    pub heat: f32,
+    pub angle: f32,
+    velocity: Vec3,
+    spin: f32,
+}
+
+impl Drop {
+    fn collide(&mut self, other: &mut Self) {
+        let delta = other.at - self.at;
+        let gap = if self.wood { 0.29 } else { 0.18 } + if other.wood { 0.29 } else { 0.18 };
+        if delta.length_squared() >= gap * gap {
+            return;
+        }
+        let normal = vec3(delta.x, 0., delta.z).normalize_or(Vec3::X);
+        let correction = normal * (0.5 * (gap - delta.length()));
+        self.at -= correction;
+        other.at += correction;
+        let impulse = normal * (0.65 * (self.velocity - other.velocity).dot(normal).max(0.));
+        self.velocity -= impulse;
+        other.velocity += impulse;
+    }
+
+    fn step(&mut self, actors: &[Actor], effects: &[Effect]) {
+        let mut p = vec2(self.at.x, self.at.z);
+        let mut v = vec2(self.velocity.x, self.velocity.z);
+        let r = if self.wood { 0.145 } else { 0.18 };
+        for &fx in effects {
+            let delta = p - fx.a;
+            let dist = delta.length();
+            let outward = delta.normalize_or_zero();
+            let kick = match fx.kind {
+                Hit(Orb | Inferno | Spark | Strike)
+                    if fx.age == 0. && fx.power > 0. && fx.struck.is_none() =>
+                {
+                    outward * 5. * (1. - dist / fx.radius()).max(0.)
+                }
+                Wave(Gust | Nova) if crossed(fx, dist, dist) => outward * 4. * fx.force(),
+                Wave(Vortex) => {
+                    let flow = fx.circulation(p);
+                    v += flow * (22. * DT);
+                    self.spin += flow.length() * 9. * DT;
+                    continue;
+                }
+                Ray(Push) if fx.age < 0.4 => {
+                    let axis = (fx.b - fx.a).normalize_or_zero();
+                    let along = delta.dot(axis);
+                    if along <= fx.flight
+                        || along > fx.a.distance(fx.b)
+                        || delta.perp_dot(axis).abs() > 0.62 * fx.size()
+                    {
+                        continue;
+                    }
+                    axis * 5. * fx.force()
+                }
+                _ => continue,
+            };
+            v += kick;
+            self.velocity.y += 0.4 * kick.length();
+        }
+        p += v.clamp_length_max(12.) * DT;
+        for a in actors {
+            if a.hp <= 0. || self.at.y > 1.6 && a.kind != Body::Post {
+                continue;
+            }
+            let delta = p - a.at;
+            let gap = a.radius() + r;
+            if delta.length_squared() < gap * gap {
+                let n = delta.normalize_or(Vec2::X);
+                p = a.at + n * gap;
+                let approach = (a.velocity - v).dot(n).max(0.);
+                v += n * (1.3 * approach);
+                self.spin += n.perp_dot(v) * 0.6;
+            }
+        }
+        let edge = 21. - r;
+        let bounded = p.clamp(Vec2::splat(-edge), Vec2::splat(edge));
+        if bounded.x != p.x {
+            v.x *= -0.38;
+        }
+        if bounded.y != p.y {
+            v.y *= -0.38;
+        }
+        let water = depth(bounded);
+        let submerged = ((water.min(r - self.at.y)) / (2. * r)).clamp(0., 1.);
+        self.heat = (self.heat - DT * (0.53 + 8. * submerged)).max(0.);
+        self.velocity.y += DT
+            * (if self.wood {
+                19. * submerged
+            } else {
+                4. * submerged
+            } - 9.81);
+        self.velocity.y *= 1. - submerged * 0.23;
+        v *= 1. - submerged * 0.15;
+        self.at = vec3(bounded.x, self.at.y + self.velocity.y * DT, bounded.y);
+        if self.at.y <= r - water {
+            self.at.y = r - water;
+            self.velocity.y = if self.velocity.y < -0.65 {
+                -0.33 * self.velocity.y
+            } else {
+                0.
+            };
+            v *= 0.84;
+            self.spin *= 0.86;
+        }
+        self.angle += self.spin * DT;
+        self.spin *= 0.99 - submerged * 0.16;
+        self.velocity = vec3(v.x, self.velocity.y, v.y);
+    }
+}
+
+pub(crate) const LANDING: u16 = 55;
+pub(crate) const BREAKUP: u16 = LANDING + 12;
+pub(crate) const IGNITION: f32 = 0.56;
+pub(crate) const ROCK_CONTACT: f32 = 0.74;
+// Each cut removes the material beyond dot(out, local.xz) + slope * y = offset.
+pub(crate) const CUT_PLANES: [(f32, f32); 3] = [(0.46, 0.95), (0.25, 0.55), (0.64, 0.22)];
+
+#[derive(Default, Clone, Copy, Debug)]
+pub(crate) struct Damage {
+    pub heat: f32,
+    pub charred: f32,
+    pub fall: u16,
+    logs: usize,
+    pub cuts: [Vec2; 3],
+}
+
+#[derive(Default, Clone, Debug)]
+pub struct Land {
+    pub(crate) drops: Vec<Drop>,
+    pub(crate) damage: Vec<Damage>,
+}
+
+pub(super) fn ray_actor(
+    land: Option<&Land>,
+    id: usize,
+    actor: &Actor,
+    from: Vec2,
+    dir: Vec2,
+    radius: f32,
+) -> Option<f32> {
+    let mut near = super::ray_disk(from, dir, actor.at, radius)?;
+    let Some(damage) = land.and_then(|l| l.damage.get(id)) else {
+        return Some(near);
+    };
+    if actor.kind != Body::Rock || damage.cuts[0] == Vec2::ZERO {
+        return Some(near);
+    }
+    let local = from - actor.at;
+    let mut far = -local.dot(dir)
+        + (radius * radius - local.perp_dot(dir).powi(2))
+            .max(0.)
+            .sqrt();
+    for (n, (slope, offset)) in damage.cuts.into_iter().zip(CUT_PLANES) {
+        if n == Vec2::ZERO {
+            break;
+        }
+        let along = dir.dot(n);
+        let padding = (radius - actor.radius()).max(0.);
+        let left = offset + padding - slope * ROCK_CONTACT - local.dot(n);
+        if along < -0.00001 {
+            near = near.max(left / along);
+        } else if along > 0.00001 {
+            far = far.min(left / along);
+        } else if left < 0. {
+            return None;
+        }
+    }
+    (near <= far).then_some(near)
+}
+
+/// `ray_actor` for a ray widened by `extra`. A graze ends beside the body it touches.
+/// The extra width opens up with distance, so it clears bodies next to the caster.
+pub(super) fn wide_ray(
+    land: Option<&Land>,
+    id: usize,
+    actor: &Actor,
+    from: Vec2,
+    dir: Vec2,
+    radius: f32,
+    extra: f32,
+    travelled: f32,
+) -> Option<f32> {
+    if let Some(t) = ray_actor(land, id, actor, from, dir, radius) {
+        return Some(t);
+    }
+    if extra <= 0. {
+        return None;
+    }
+    let along = (actor.at - from).dot(dir);
+    if along <= 0. {
+        return None;
+    }
+    ray_actor(
+        land,
+        id,
+        actor,
+        from,
+        dir,
+        radius + extra.min(along + travelled),
+    )?;
+    Some(along)
+}
+
+pub(super) fn crossed(fx: Effect, previous_distance: f32, distance: f32) -> bool {
+    let mut prev = fx;
+    prev.age = (fx.age - DT).max(0.);
+    let (before, now) = (prev.radius(), fx.radius());
+    distance <= now && (fx.age == 0. || now > before && previous_distance > before)
+}
+
+impl Land {
+    pub(super) fn falling(&self, id: usize) -> bool {
+        self.damage
+            .get(id)
+            .is_some_and(|d| (1..LANDING).contains(&d.fall))
+    }
+
+    pub fn populate(&mut self, actors: &mut Vec<Actor>, mut seed: u32) {
+        self.drops.clear();
+        self.damage.clear();
+        let mut roll = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) as f32 / 16777216.
+        };
+        let mut place = |at: Vec2, kind, clearance| {
+            if actors.len() >= 63
+                || fraction(at) < 1.27
+                || actors.iter().any(|a| a.at.distance(at) < clearance)
+            {
+                return;
+            }
+            actors.push(Actor::new(at, Vec2::X, kind));
+        };
+        place(vec2(-3., 1.), Body::Post, 1.6);
+        place(vec2(3., 2.), Body::Rock, 1.7);
+        let items = super::items::layout();
+        for _ in 0..240 {
+            let p = vec2(roll(), roll()) * 39. - Vec2::splat(19.5);
+            // Keep canopies and boulders off the laid-out items, and out of the view of them from the south.
+            let covers = |at: Vec2| {
+                let d = p - at;
+                d.length() < 2.2 || d.x.abs() < 1.4 && (0. ..4.2).contains(&d.y)
+            };
+            if p.length() < 5.8 || items.iter().any(|l| covers(l.at)) {
+                continue;
+            }
+            place(
+                p,
+                if roll() < 0.69 {
+                    Body::Post
+                } else {
+                    Body::Rock
+                },
+                3.5,
+            );
+        }
+    }
+
+    pub fn hit(&mut self, actors: &mut [Actor], id: usize, tool: Action, dir: Vec2, amount: f32) {
+        let a = &mut actors[id];
+        if a.hp <= 0. || amount <= 0. {
+            return;
+        }
+        let wood = a.kind == Body::Post;
+        if a.kind == Body::Person {
+            return;
+        }
+        if self.damage.len() <= id {
+            self.damage.resize(id + 1, Damage::default());
+        }
+        let damage = &mut self.damage[id];
+        if wood && matches!(tool, Action::Cast(Fire | Inferno | Spark)) {
+            if damage.heat == 0. {
+                a.dir = dir.normalize_or(Vec2::X);
+            }
+            damage.heat = (damage.heat + amount * 0.022).min(1.);
+            a.heat = damage.heat;
+            return;
+        }
+        let harvest = matches!(
+            (a.kind, tool),
+            (Body::Post, Action::Axe) | (Body::Rock, Action::Pick)
+        );
+        let melt = !wood && matches!(tool, Action::Cast(Fire | Inferno | Spark | Beam));
+        if !(harvest
+            || melt
+            || wood && matches!(tool, Action::Cast(Beam | Orb | Nova | Wall | Shield | Dome)))
+        {
+            return;
+        }
+        let before = a.hp;
+        a.hp = (before - amount).max(0.);
+        a.dir = dir.normalize_or(Vec2::X);
+        a.flinch = 0.18;
+        if wood {
+            if a.hp == 0. {
+                damage.logs = if harvest { 4 } else { 3 };
+                damage.fall = 1;
+            }
+            return;
+        }
+        if melt {
+            damage.heat = (damage.heat + amount * 0.075).min(1.);
+            a.heat = damage.heat;
+        }
+        for (i, threshold) in [78., 46., 18., 0.].into_iter().enumerate() {
+            if before <= threshold || a.hp > threshold {
+                continue;
+            }
+            let out = Vec2::from_angle([0.43, -0.52, 0.12, -1.05][i]).rotate(-a.dir);
+            if let Some(cut) = damage.cuts.get_mut(i) {
+                *cut = out;
+            }
+            let at = a.at + out * (a.radius() + 0.17);
+            let v = out * (1.65 + 0.31 * i as f32);
+            self.drops.push(Drop {
+                wood,
+                heat: damage.heat,
+                at: vec3(at.x, 0.99 - 0.13 * i as f32, at.y),
+                angle: out.to_angle(),
+                velocity: vec3(v.x, 2.4 + i as f32 * 0.23, v.y),
+                spin: 7. - 4. * i as f32,
+            });
+        }
+    }
+
+    pub fn step(&mut self, actors: &mut [Actor], effects: &[Effect], tick: u32) {
+        self.damage.resize(actors.len(), Damage::default());
+        for id in 0..actors.len() {
+            let a = actors[id];
+            if a.kind == Body::Person {
+                continue;
+            }
+            let damage = &mut self.damage[id];
+            if a.chill > 0. {
+                damage.heat = 0.;
+            }
+            if a.kind == Body::Post && a.hp > 0. && damage.heat >= IGNITION {
+                damage.heat = (damage.heat + DT * 0.36).min(1.);
+                let burn = DT * (14. + 17. * damage.heat);
+                damage.charred = (damage.charred + burn * 0.01).min(1.);
+                actors[id].hp = (a.hp - burn).max(0.);
+                if actors[id].hp == 0. {
+                    damage.fall = 1;
+                    damage.logs = 3;
+                }
+            } else {
+                damage.heat = (damage.heat - DT * 0.4).max(0.);
+            }
+            actors[id].heat = damage.heat;
+            if a.hp <= 0. {
+                if damage.fall > 0 && damage.fall <= BREAKUP + 36 {
+                    damage.fall += 1;
+                    if damage.fall == BREAKUP {
+                        for i in 0..damage.logs {
+                            let side = if i % 2 == 0 { 1. } else { -1. };
+                            let at = a.at + a.dir * (0.45 + i as f32 * 0.79);
+                            let v = a.dir * 0.58 + a.dir.perp() * side * 0.49;
+                            self.drops.push(Drop {
+                                wood: true,
+                                heat: damage.heat,
+                                at: vec3(at.x, 0.2, at.y),
+                                angle: a.dir.to_angle(),
+                                velocity: vec3(v.x, 0.72 + i as f32 * 0.14, v.y),
+                                spin: side * (0.57 + i as f32 * 0.3),
+                            });
+                        }
+                    }
+                }
+                continue;
+            }
+            for &fx in effects {
+                if fx.struck.is_some() || fx.power <= 0. || fx.quenched {
+                    continue;
+                }
+                let delta = a.at - fx.a;
+                let dir = delta.normalize_or(fx.b);
+                let (spell, amount) = match fx.kind {
+                    Ray(Beam)
+                        if fx.direct == Some(id)
+                            && fx.power >= 1.
+                            && fx.arrived()
+                            && fx.b.distance(a.at)
+                                <= a.radius() + super::girth(fx.stack, 0.) + 0.001 =>
+                    {
+                        (Beam, if a.kind == Body::Post { 5. } else { 1.3 })
+                    }
+                    Ray(Fire) if fx.direct == Some(id) => (Fire, 1.65 * fx.power),
+                    Ray(Ice) if fx.direct == Some(id) && fx.arrived() => {
+                        self.damage[id].heat = 0.;
+                        actors[id].heat = 0.;
+                        continue;
+                    }
+                    Hit(s @ (Spark | Inferno | Orb))
+                        if fx.age == 0.
+                            && (fx.direct == Some(id)
+                                || delta.length() <= fx.radius() + a.radius()) =>
+                    {
+                        (
+                            s,
+                            match s {
+                                Inferno => 45. + 60. * fx.charge,
+                                Orb => 100.,
+                                _ => 36.,
+                            },
+                        )
+                    }
+                    Wave(Nova)
+                        if tick >= fx.born && crossed(fx, delta.length(), delta.length()) =>
+                    {
+                        (Nova, 100.)
+                    }
+                    _ => continue,
+                };
+                let amount = amount * fx.might();
+                if matches!(fx.kind, Wave(_) | Hit(_))
+                    && effects.iter().any(|&w| {
+                        matches!(w.kind, Ward(_))
+                            && w.owner != fx.owner
+                            && ward_hit(fx.a, dir, w).is_some_and(|(d, _)| d <= delta.length())
+                    })
+                {
+                    continue;
+                }
+                self.hit(actors, id, Action::Cast(spell), dir, amount);
+            }
+        }
+        for i in 0..self.drops.len() {
+            let (earlier, rest) = self.drops.split_at_mut(i);
+            let drop = &mut rest[0];
+            drop.step(actors, effects);
+            for other in earlier {
+                drop.collide(other);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f32::consts::TAU;
+
+    #[test]
+    fn pond_matches_contours() {
+        assert_eq!(depth(Vec2::ZERO), 0.);
+        assert_eq!(depth(POND), 2.);
+        for i in 0..64 {
+            let theta = i as f32 * TAU / 64.;
+            assert!(depth(contour(theta, 1.)) < 0.001);
+            assert!((depth(contour(theta, 0.8)) - 0.68).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn seeded_clearings() {
+        let generate = |seed| {
+            let mut a = vec![Actor::new(Vec2::ZERO, Vec2::X, Body::Person)];
+            Land::default().populate(&mut a, seed);
+            assert_eq!(a[1].kind, Body::Post);
+            assert_eq!(a[2].kind, Body::Rock);
+            assert!((40..=63).contains(&a.len()));
+            for (i, b) in a.iter().enumerate() {
+                assert_eq!(depth(b.at), 0.);
+                assert!(a[..i].iter().all(|c| b.at.distance(c.at) > 2.));
+            }
+            a.into_iter().map(|b| b.at).collect::<Vec<_>>()
+        };
+        assert_eq!(generate(35), generate(35));
+        assert_ne!(generate(35), generate(36));
+    }
+
+    #[test]
+    fn harvest_and_settle() {
+        for (kind, right, wrong) in [
+            (Body::Post, Action::Axe, Action::Pick),
+            (Body::Rock, Action::Pick, Action::Axe),
+        ] {
+            let mut land = Land::default();
+            let mut actors = [Actor::new(Vec2::ZERO, Vec2::X, kind)];
+            land.hit(&mut actors, 0, wrong, Vec2::X, 100.);
+            assert_eq!(actors[0].hp, 100.);
+            for _ in 0..4 {
+                land.hit(&mut actors, 0, right, Vec2::X, 36.);
+            }
+            assert_eq!(actors[0].hp, 0.);
+            assert_eq!(land.drops.len(), if kind == Body::Rock { 4 } else { 0 });
+            for tick in 1..240 {
+                land.step(&mut actors, &[], tick);
+                if kind == Body::Post && tick < LANDING as u32 {
+                    assert!(land.drops.is_empty());
+                }
+            }
+            assert_eq!(land.drops.len(), 4);
+            assert!(
+                land.drops
+                    .iter()
+                    .all(|d| d.at.y > 0. && d.velocity.length() < 0.001)
+            );
+        }
+    }
+
+    #[test]
+    fn vortex_draws_in_loose_material_without_throwing_it() {
+        for wood in [true, false] {
+            let floor = if wood { 0.145 } else { 0.18 };
+            let mut drop = Drop {
+                at: vec3(1.4, floor, 0.),
+                wood,
+                heat: 0.,
+                angle: 0.,
+                spin: 0.,
+                velocity: Vec3::ZERO,
+            };
+            let mut vortex = Effect::new(Wave(Vortex), 0, Vec2::ZERO, Vec2::X, 1.6);
+            let mut outside = drop.clone();
+            outside.at.x = 2.7;
+            for _ in 0..41 {
+                drop.step(&[], &[vortex]);
+                outside.step(&[], &[vortex]);
+                vortex.age += DT;
+            }
+            assert!(drop.at.x < 1. && drop.at.z > 0.3 && drop.angle > 0.);
+            assert_eq!(drop.at.y, floor);
+            assert_eq!(outside.at, vec3(2.7, floor, 0.));
+        }
+    }
+
+    #[test]
+    fn drops_float_or_sink_by_material() {
+        for wood in [true, false] {
+            let mut drop = Drop {
+                at: vec3(POND.x, 0.8, POND.y),
+                wood,
+                heat: 0.,
+                angle: 0.,
+                spin: 0.,
+                velocity: Vec3::ZERO,
+            };
+            for _ in 0..360 {
+                drop.step(&[], &[]);
+            }
+            if wood {
+                assert!(drop.at.y.abs() < 0.03);
+            } else {
+                assert!(drop.at.y < -1.7);
+            }
+        }
+    }
+
+    #[test]
+    fn arcane_contacts_only_cut_live_trees_once() {
+        let mut land = Land::default();
+        let mut actors = [Actor::new(Vec2::X * 3., Vec2::X, Body::Post)];
+        let mut beam = Effect::new(Ray(Beam), 0, Vec2::ZERO, actors[0].at, DT);
+        beam.direct = Some(0);
+        beam.b = Vec2::X;
+        land.step(&mut actors, &[beam], 0);
+        assert_eq!(actors[0].hp, 100.);
+        beam.b = actors[0].at;
+        for tick in 1..=24 {
+            land.step(&mut actors, &[beam], tick);
+        }
+        assert_eq!(actors[0].hp, 0.);
+        assert!(land.drops.is_empty());
+        for tick in 25..130 {
+            land.step(&mut actors, &[beam], tick);
+        }
+        assert_eq!(land.drops.len(), 3);
+        assert!(land.drops.iter().all(|d| d.at.x > 0.));
+    }
+
+    #[test]
+    fn shields_spare_trees_and_fire_melts_rock() {
+        let mut land = Land::default();
+        let mut actors = [
+            Actor::new(Vec2::X * 1.2, Vec2::X, Body::Post),
+            Actor::new(-Vec2::X * 1.2, Vec2::X, Body::Post),
+            Actor::new(Vec2::Y * 3., Vec2::X, Body::Rock),
+        ];
+        let ward = Effect::new(Ward(Shield), 0, Vec2::ZERO, Vec2::X, 1.);
+        let mut fire = Effect::new(Ray(Fire), 0, Vec2::ZERO, actors[2].at, DT);
+        fire.direct = Some(2);
+        for t in 1..65 {
+            land.step(&mut actors, &[ward, fire], t);
+        }
+        assert_eq!(actors.map(|a| a.hp), [100., 100., 0.]);
+        assert_eq!(land.drops.len(), 4);
+        assert!(land.drops.iter().all(|d| !d.wood && d.heat > 0.));
+        assert!(land.damage[2].cuts.iter().all(|n| n.y < 0.));
+        for t in 65..240 {
+            land.step(&mut actors, &[], t);
+        }
+        assert!(land.drops.iter().all(|d| !d.wood && d.heat == 0.));
+    }
+
+    #[test]
+    fn wood_smoulders_then_burns_until_iced_or_felled() {
+        let mut land = Land::default();
+        let mut actors = [Actor::new(Vec2::X, Vec2::X, Body::Post)];
+        let mut fire = Effect::new(Ray(Fire), 1, Vec2::ZERO, Vec2::X, DT);
+        fire.direct = Some(0);
+        for t in 1..8 {
+            land.step(&mut actors, &[fire], t);
+        }
+        assert!(actors[0].heat > 0. && actors[0].heat < IGNITION);
+        for t in 8..50 {
+            land.step(&mut actors, &[], t);
+        }
+        assert_eq!(actors[0].heat, 0.);
+        assert_eq!(actors[0].hp, 100.);
+        for t in 50..80 {
+            land.step(&mut actors, &[fire], t);
+        }
+        let hp = actors[0].hp;
+        land.step(&mut actors, &[], 80);
+        assert!(actors[0].hp < hp);
+        let mut ice = Effect::new(Ray(Ice), 1, Vec2::ZERO, Vec2::X, DT);
+        ice.direct = Some(0);
+        land.step(&mut actors, &[ice], 81);
+        let cooled = actors[0].hp;
+        land.step(&mut actors, &[], 82);
+        assert_eq!(actors[0].hp, cooled);
+        land.hit(&mut actors, 0, Action::Cast(Spark), Vec2::Y, 36.);
+        for t in 83..400 {
+            land.step(&mut actors, &[], t);
+        }
+        assert_eq!(actors[0].hp, 0.);
+        assert_eq!(land.drops.len(), 3);
+        assert!(land.drops.iter().all(|d| d.at.z > 0.));
+    }
+}

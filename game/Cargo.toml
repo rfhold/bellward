@@ -1,0 +1,46 @@
+[package]
+name = "bellward-effects"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "range"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "range"
+path = "src/range/main.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "webgl-shaders"
+path = "src/webgl_shaders.rs"
+required-features = ["webgl"]
+
+[features]
+default = ["native"]
+native = ["dep:bevy","dep:serde_json"]
+webgl = ["dep:naga", "dep:serde_json"]
+
+[dependencies]
+naga = { version = "30.0.2", optional = true, features = ["wgsl-in", "glsl-out"] }
+serde_json = { version = "1", optional = true }
+glam = "0.33.2"
+rapier3d = "0.36.1"
+bytemuck = { version = "1.25", features = ["derive"] }
+bevy = { version = "0.20.1", optional = true, default-features = false, features = [
+    "std", "async_executor", "bevy_asset", "bevy_log", "bevy_window", "bevy_winit",
+    "bevy_core_pipeline", "bevy_render", "bevy_pbr", "bevy_post_process",
+    "bevy_mikktspace", "multi_threaded", "x11", "wayland", "png"
+] }
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.bellward-effects]
+opt-level = 2
+
+[profile.release]
+opt-level = 2
+strip = true

@@ -1,0 +1,447 @@
+use crate::sim::{GUARD_BASE, GUARD_HEIGHT, Kind, Snapshot, Spell, WARD_FLOOR};
+use bytemuck::{Pod, Zeroable};
+use glam::{Vec2, Vec3, Vec4, vec2, vec3, vec4};
+use std::f32::consts::TAU;
+
+pub const UP: Vec3 = Vec3::Y;
+pub fn pos(p: Vec2, h: f32) -> Vec3 {
+    vec3(p.x, h, p.y)
+}
+pub fn flat(p: Vec3) -> Vec2 {
+    vec2(p.x, p.z)
+}
+pub fn circle(a: f32) -> Vec2 {
+    Vec2::from_angle(a)
+}
+pub fn rand(i: usize) -> f32 {
+    let mut x = (i as u32)
+        .wrapping_add(137)
+        .wrapping_mul(747796405)
+        .wrapping_add(2891336453);
+    x = ((x >> ((x >> 28) + 4)) ^ x).wrapping_mul(277803737);
+    ((x >> 22) ^ x) as f32 / 4294967296.
+}
+pub fn rgb(h: u32) -> Vec3 {
+    let v = vec3((h >> 16) as f32, ((h >> 8) & 255) as f32, (h & 255) as f32) / 255.;
+    v * v
+}
+pub fn color(h: u32, a: f32) -> Vec4 {
+    rgb(h).extend(a)
+}
+pub fn sun(n: Vec3) -> f32 {
+    let f = n.dot(vec3(-0.47, 0.8, 0.37));
+    if f < -0.25 {
+        0.36
+    } else if f < 0.12 {
+        0.5
+    } else if f < 0.48 {
+        0.75
+    } else {
+        0.88 + f * 0.25
+    }
+}
+#[derive(Clone, Copy, Pod, Zeroable, Debug)]
+#[repr(C)]
+pub struct Vertex {
+    pub position: [f32; 3],
+    pub color: [f32; 4],
+    pub ink: [f32; 4],
+}
+impl Vertex {
+    pub fn new(p: Vec3, c: Vec4, k: f32, x: f32, y: f32, phase: f32) -> Self {
+        Self {
+            position: p.to_array(),
+            color: c.to_array(),
+            ink: [x, y, k, phase],
+        }
+    }
+}
+#[derive(Clone, Copy)]
+pub struct Camera {
+    pub yaw: f32,
+    pub zoom: f32,
+    pub ratio: f32,
+    pub center: Vec2,
+    pub right: Vec3,
+    pub up: Vec3,
+    pub eye: Vec3,
+    pub width: f32,
+}
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            yaw: 0.,
+            zoom: 1.,
+            ratio: 1.6,
+            center: Vec2::ZERO,
+            right: Vec3::X,
+            up: UP,
+            eye: Vec3::Z,
+            width: 12.,
+        }
+    }
+}
+impl Camera {
+    pub fn update(&mut self, scene: usize, state: &Snapshot) {
+        let horiz = circle(self.yaw - if scene == 9 { 0.12 } else { 0. });
+        self.right = pos(horiz, 0.);
+        self.eye = pos(horiz.perp() * 0.66913, 0.74314).normalize();
+        self.up = self.eye.cross(self.right);
+        let radial = matches!(scene, 2 | 7 | 11 | 12 | 14 | 16 | 18);
+        let (w, h) = match scene {
+            0 | 1 => (12.3, 7.24),
+            2 => (12.1, 10.05),
+            3..=5 => (13.4, 7.96),
+            6 => (10.5, 8.4),
+            7 => (11.9, 9.7),
+            8 | 22 => (11.3, 7.2),
+            32 => (11.1, 8.7),
+            33 => (9.3, 7.2),
+            34..=36 => (10.3, 7.6),
+            14 | 16 | 18 => (11.8, 9.6),
+            13 | 17 => (12., 7.6),
+            11 => (7.9, 5.9),
+            12 => (11.5, 9.35),
+            crate::LIVE if state.play.is_some() => (18.9, 11.3),
+            crate::LIVE => (14.65, 9.12),
+            25 | 28 | 31 => (12.8, 9.9),
+            26 | 27 => (10.3, 7.85),
+            29 | 30 => (11.8, 8.95),
+            9 => (9.75, 8.35),
+            19 | 23 => (9.75, 7.1),
+            24 => (11.6, 9.1),
+            37 | 38 => (14.5, 9.9),
+            20 => (10., 7.9),
+            21 => (12.8, 9.7),
+            10 => (9., 7.3),
+            15 => (11.6, 7.4),
+            _ => (11.1, 6.6),
+        };
+        let orbit = if radial || scene == crate::LIVE {
+            0.
+        } else {
+            self.yaw.sin().abs() * 3.
+        };
+        self.width = (w as f32).max((h + orbit) * self.ratio) / self.zoom;
+        self.center = match scene {
+            _ if state.play.is_some() => state.actors[0].at,
+            crate::LIVE => state.actors[0].at * 0.64,
+            9 => flat(self.eye) * 0.83,
+            25 | 28 => state.actors[0].at - flat(self.eye) * 0.42,
+            31 => state.actors[0].at * 0.48 - flat(self.eye) * 0.44,
+            29 | 30 => state.actors[1].at * 0.28,
+            10 => vec2(-0.5, 0.),
+            6 => vec2(-0.34, -0.75),
+            32 | 33 => -flat(self.eye) * 0.66,
+            11 => state.actors[0].at + flat(self.eye) * 0.4,
+            2 => -flat(self.eye) * 0.51,
+            3..=5 => vec2(0.72, -0.45),
+            12 | 14 | 16 | 18 => flat(self.eye) * 0.33,
+            20 => vec2(0., -1.01),
+            21 => vec2(0., -1.46),
+            37 | 38 => vec2(0.6, -0.61),
+            24 => vec2(-0.7, -0.8),
+            15 => vec2(0.16, -0.44),
+            _ => Vec2::ZERO,
+        }
+    }
+    pub fn mouse(&self, uv: Vec2, height: f32) -> Vec2 {
+        self.center
+            + flat(self.right) * uv.x * self.width * 0.5
+            + flat(self.eye).normalize()
+                * (uv.y * self.width * 0.5 / self.ratio + (height - 0.8) * self.up.y)
+                / self.eye.y
+    }
+    pub fn walk(&self, v: Vec2) -> Vec2 {
+        flat(self.right) * v.x + flat(self.eye).normalize() * v.y
+    }
+    pub fn strike_aim(&self, uv: Vec2, state: &Snapshot) -> Vec2 {
+        let ground = self.mouse(uv, 0.);
+        let along = self.mouse(uv, 1.) - ground;
+        let mut highest = 0.;
+        for &ward in &state.effects {
+            if matches!(ward.kind, Kind::Ward(Spell::Shield)) {
+                // Both sides of the open shell are visible. Its cut edges are not a roof.
+                let (width, height) = (GUARD_BASE * ward.size(), GUARD_HEIGHT * ward.size());
+                let base = (ground + along * WARD_FLOOR - ward.a) / width;
+                let slope = along * (height / width);
+                let a = 1. + slope.length_squared();
+                let b = base.dot(slope);
+                let discriminant = b * b - a * (base.length_squared() - 1.);
+                if discriminant >= 0. {
+                    for sign in [1., -1.] {
+                        let h = WARD_FLOOR + height * (-b + sign * discriminant.sqrt()) / a;
+                        if h >= WARD_FLOOR && h > highest && ward.roof(ground + along * h).is_some()
+                        {
+                            highest = h;
+                        }
+                    }
+                }
+                continue;
+            }
+            if !matches!(ward.kind, Kind::Ward(Spell::Dome)) {
+                continue;
+            }
+            // Trace down the cursor ray to the visible side of the curved roof.
+            let inside = |h: f32| ward.roof(ground + along * h).is_some_and(|roof| h <= roof);
+            for i in (0..96).rev() {
+                let mut low = i as f32 / 32.;
+                if low + 1. / 32. < highest {
+                    break;
+                }
+                if !inside(low) {
+                    continue;
+                }
+                let mut high = low + 1. / 32.;
+                for _ in 0..12 {
+                    let h = (low + high) * 0.5;
+                    if inside(h) { low = h } else { high = h }
+                }
+                highest = highest.max(low);
+                break;
+            }
+        }
+        ground + along * highest
+    }
+}
+#[derive(Default)]
+pub struct Frame {
+    pub solid: Vec<Vertex>,
+    pub fx: Vec<Vertex>,
+    pub uniforms: [[f32; 4]; 28],
+    pub cam: Camera,
+    pub time: f32,
+    lights: usize,
+    /// Width multiplier for lightning, so strong bolts thicken without wider zigzags.
+    pub(crate) bulk: f32,
+    pub(crate) arcane_study: bool,
+    pub(crate) grounds: bool,
+    pub(crate) world: crate::world::ground::World,
+    pub(crate) hands: Vec<[Vec3; 2]>,
+    pub keeper_light: [[f32; 4]; 6],
+    /// Keepers and items, drawn from their own meshes.
+    #[cfg(feature = "native")]
+    pub figures: crate::dress::Figures,
+}
+impl Frame {
+    pub fn paint(&mut self, state: &Snapshot) {
+        self.solid.clear();
+        self.fx.clear();
+        #[cfg(feature = "native")]
+        self.figures.clear();
+        self.lights = 0;
+        self.bulk = 1.;
+        self.hands.resize(state.actors.len(), [Vec3::ZERO; 2]);
+        self.keeper_light.fill([0.; 4]);
+        self.time = state.tick as f32 / 60.;
+        self.arcane_study = state.arcane_study;
+        self.grounds = state.play.is_some();
+        let cam = self.cam;
+        let center = pos(cam.center, 0.8);
+        for (i, (dir, s, off)) in [
+            (cam.right, 2. / cam.width, 0.),
+            (cam.up, 2. * cam.ratio / cam.width, 0.),
+            (cam.eye, 0.02, 0.5),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.uniforms[i] = (dir * s).extend(off - center.dot(dir) * s).to_array();
+        }
+        self.field(state);
+        self.magic(state);
+        self.uniforms[3] = [
+            self.time,
+            (self.time * 12.).floor() / 12.,
+            self.lights as f32,
+            if state.play.is_some() {
+                2.
+            } else {
+                u8::from(self.arcane_study) as f32
+            },
+        ];
+    }
+    pub fn glow(&mut self, a: Vec2, b: Vec2, c: Vec3, r: f32) {
+        if self.lights == self.light_limit() || r <= 0. {
+            return;
+        }
+        let i = 4 + self.lights * 2;
+        self.uniforms[i] = [a.x, a.y, b.x, b.y];
+        self.uniforms[i + 1] = c.extend(r).to_array();
+        self.lights += 1;
+    }
+    /// Tone of a plane. In the training grounds the shader lights every plane instead.
+    pub(crate) fn sun(&self, n: Vec3) -> f32 {
+        if self.grounds { 0.86 } else { sun(n) }
+    }
+    /// Whether something at `p`, this wide and tall, can reach the screen.
+    pub(crate) fn shows(&self, p: Vec2, reach: f32, tall: f32) -> bool {
+        let cam = &self.cam;
+        let d = pos(p - cam.center, -0.8);
+        let half = cam.width * 0.5;
+        let (x, y) = (d.dot(cam.right), d.dot(cam.up));
+        x.abs() < half + reach
+            && y < half / cam.ratio + reach
+            && y + tall * cam.up.y > -half / cam.ratio - reach
+    }
+    /// Forget the lights added since `mark`.
+    pub(crate) fn rewind(&mut self, lights: usize) {
+        self.lights = lights;
+    }
+    /// Remember where the next effect starts, for `swell`.
+    pub(crate) fn mark(&self) -> (usize, usize) {
+        (self.fx.len(), self.lights)
+    }
+    /// Widen everything drawn since the mark around the line from `a` to `b`.
+    /// Pass the same point twice to grow evenly around it.
+    pub(crate) fn swell(&mut self, (fx, lights): (usize, usize), a: Vec3, b: Vec3, s: f32) {
+        if s == 1. {
+            return;
+        }
+        let axis = b - a;
+        let span = axis.length_squared().max(0.000001);
+        for v in &mut self.fx[fx..] {
+            let p = Vec3::from_array(v.position);
+            let q = a + axis * ((p - a).dot(axis) / span).clamp(0., 1.);
+            let mut out = q + (p - q) * s;
+            out.y = out.y.max(p.y.min(0.012));
+            v.position = out.to_array();
+        }
+        for i in lights..self.lights {
+            self.uniforms[5 + i * 2][3] *= s;
+        }
+    }
+    /// `swell` around a line, opening up from the hand over the first stretch.
+    pub(crate) fn fan(&mut self, (fx, lights): (usize, usize), a: Vec3, b: Vec3, s: f32) {
+        if s == 1. {
+            return;
+        }
+        let run = a.distance(b).max(0.001);
+        let dir = (b - a) / run;
+        for v in &mut self.fx[fx..] {
+            let p = Vec3::from_array(v.position);
+            let d = (p - a).dot(dir).clamp(0., run);
+            let q = a + dir * d;
+            let grow = 1. + (s - 1.) * (0.2 + 0.8 * crate::spells::beam::smooth(d / 1.7));
+            let mut out = q + (p - q) * grow;
+            out.y = out.y.max(p.y.min(0.012));
+            v.position = out.to_array();
+        }
+        for i in lights..self.lights {
+            self.uniforms[5 + i * 2][3] *= s;
+        }
+    }
+    /// A halo pulled toward the camera until the ground no longer slices it.
+    pub(crate) fn clear_halo(&mut self, p: Vec3, r: f32, c: Vec4) {
+        let lift = ((r * self.cam.up.y - p.y) / self.cam.eye.y).max(0.);
+        self.halo(p + self.cam.eye * lift, r, c);
+    }
+    fn light_limit(&self) -> usize {
+        if self.grounds { 12 } else { 8 }
+    }
+    pub(crate) fn wave_light(&mut self, center: Vec2, radius: f32, color: Vec3) {
+        // A negative width distinguishes a ring from a segment in the light buffer.
+        if self.lights == self.light_limit() || radius <= 0. {
+            return;
+        }
+        let i = 4 + self.lights * 2;
+        self.uniforms[i] = [center.x, center.y, radius, 0.];
+        self.uniforms[i + 1] = color.extend(-1.55).to_array();
+        self.lights += 1;
+    }
+    pub fn face(&mut self, p: [Vec3; 3], c: Vec3, k: f32) {
+        self.solid
+            .extend(p.map(|v| Vertex::new(v, c.extend(1.), k, 0., 0., 0.)));
+    }
+    pub fn tri(&mut self, p: [Vec3; 3], c: Vec4) {
+        self.fx.extend(p.map(|v| Vertex::new(v, c, 2., 0., 0., 0.)));
+    }
+    pub fn shadow(&mut self, p: [Vec3; 3]) {
+        let points = p.map(|v| {
+            if self.grounds {
+                return Self::cast(v);
+            }
+            let dir = if self.arcane_study {
+                let from_center = flat(v);
+                from_center / from_center.length().max(2.) * 1.12
+            } else {
+                vec2(0.62, -0.45)
+            };
+            pos(flat(v) + dir * v.y, 0.007)
+        });
+        self.face(points, rgb(0x323627), 14.);
+    }
+    pub fn panel(&mut self, p: [Vec3; 4], c: Vec4, k: f32, phase: f32) {
+        let [a, b, d, e] = p;
+        let make = |v, x, y| Vertex::new(v, c, k, x, y, phase);
+        let l = make(a, 0., -1.);
+        let r = make(d, 1., 1.);
+        self.fx
+            .extend([l, make(b, 0., 1.), r, l, r, make(e, 1., -1.)]);
+    }
+    pub fn card(&mut self, p: Vec3, x: Vec3, y: Vec3, c: Vec4, k: f32, phase: f32) {
+        self.panel([p - x - y, p - x + y, p + x + y, p + x - y], c, k, phase);
+    }
+    pub fn halo(&mut self, p: Vec3, r: f32, c: Vec4) {
+        self.card(p, self.cam.right * r, self.cam.up * r, c, 12., 0.);
+    }
+    pub fn strip(
+        &mut self,
+        n: usize,
+        c: Vec4,
+        k: f32,
+        phase: f32,
+        mut f: impl FnMut(f32) -> (Vec3, Vec3),
+    ) {
+        let mut prev = None;
+        for j in 0..=n {
+            let t = j as f32 / n as f32;
+            let (p, w) = f(t);
+            let l = Vertex::new(p - w, c, k, t, -1., phase);
+            let r = Vertex::new(p + w, c, k, t, 1., phase);
+            if let Some((a, b)) = prev {
+                self.fx.extend([a, b, l, b, r, l])
+            }
+            prev = Some((l, r))
+        }
+    }
+    pub fn line(&mut self, a: Vec3, b: Vec3, r: f32, c: Vec4) {
+        let w = self.cam.eye.cross(b - a).normalize_or_zero() * r;
+        self.panel([a - w, a + w, b + w, b - w], c, 2., 0.);
+    }
+    pub fn ring(&mut self, p: Vec3, r: f32, w: f32, c: Vec4, k: f32) {
+        self.strip(96, c, k, 0., |t| {
+            let d = pos(circle(TAU * t), 0.);
+            (p + d * r, d * w)
+        });
+    }
+    pub fn flare(&mut self, p: Vec3, d: Vec3, w: f32, c: Vec4) {
+        let n = self.cam.eye.cross(d).normalize_or_zero() * w;
+        self.tri([p - n, p + n, p + d], c);
+    }
+    pub fn glint(&mut self, p: Vec3, r: f32, c: Vec4) {
+        let x = self.cam.right * r;
+        let y = self.cam.up * r;
+        for d in [x, -x, y * 1.45, -y * 1.45] {
+            self.flare(p, d, r * 0.19, c);
+        }
+    }
+    pub fn burst(&mut self, p: Vec3, r: f32, col: Vec3, count: usize, seed: usize) {
+        let cam = self.cam;
+        for j in 0..count {
+            let a = TAU * (j as f32 + rand(j + seed) * 0.61) / count as f32;
+            let d = cam.right * a.cos() + cam.up * a.sin();
+            let h = r * (0.36 + rand(11 * j + seed) * 0.82);
+            let n = cam.eye.cross(d) * r * (0.037 + 0.07 * rand(j + 77));
+            self.tri([p - n, p + n, p + d * h], (col * 1.45).extend(0.95));
+            self.tri(
+                [p - n * 0.65, p + n * 0.2, p + d * h * 0.83],
+                vec4(2., 2., 2.5, 1.),
+            );
+            if j % 3 == 1 {
+                self.flare(p + d * h * 1.15, d * h * 0.27, r * 0.026, col.extend(0.9));
+            }
+        }
+        self.halo(p, r * 0.63, (col * 2. + Vec3::splat(0.5)).extend(0.88));
+    }
+}

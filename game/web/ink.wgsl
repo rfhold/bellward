@@ -1,0 +1,1020 @@
+// RGB is linear HDR. The fourth ink component offsets individual strokes.
+struct Scene {
+    row: array<vec4f, 28>,
+}
+@group(3) @binding(0) var<uniform> scene: Scene;
+
+struct Surface {
+    @builtin(position) clip: vec4f,
+    @location(0) world: vec3f,
+    @location(1) color: vec4f,
+    @location(2) ink: vec4f,
+}
+@vertex
+fn vertex(@location(0) p: vec3f, @location(1) c: vec4f, @location(2) ink: vec4f) -> Surface {
+    let v = vec4f(p, 1.);
+    let clip = vec4f(dot(scene.row[0], v), dot(scene.row[1], v), dot(scene.row[2], v), 1.);
+    return Surface(clip, p, c, ink);
+}
+
+fn spill(p: vec3f) -> vec3f {
+    var sum = vec3f(0.);
+    for (var i = 0u; i < u32(scene.row[3].z); i++) {
+        let span = scene.row[4 + i*2];
+        let light = scene.row[5 + i*2];
+        let a = p.xz - span.xy;
+        let d = span.zw - span.xy;
+        let nearest = a - d * saturate(dot(d,a)/max(0.0001,dot(d,d)));
+        var squared = dot(nearest,nearest);
+        if light.w < 0. {
+            let edge = length(a)-span.z;
+            squared = edge*edge;
+        }
+        let dist = squared/(light.w*light.w);
+        let falloff=select(exp2(-3.3*dist),0.82*exp2(-2.6*dist)+0.18*exp2(-0.53*dist),scene.row[3].w>1.5);
+        sum += light.rgb * falloff;
+    }
+    return sum;
+}
+fn dots(p: vec2f) -> f32 {
+    let cell = fract(vec2f(p.x+p.y,p.x-p.y)*0.155);
+    return 1. - smoothstep(0.11,0.32,length(cell-0.5));
+}
+fn grain(p: vec2f) -> f32 {
+    let q = fract(vec3f(p.xyx)*vec3f(0.1031,0.103,0.0973));
+    let q1 = q + dot(q,q.yzx+33.33);
+    return fract((q1.x+q1.y)*q1.z);
+}
+fn band(t: f32, a: f32, b: f32) -> f32 {
+    return 1.-smoothstep(a,b,abs(t));
+}
+
+fn brush(p: vec2f) -> f32 {
+    let cell = floor(p);
+    let f = smoothstep(vec2f(0.),vec2f(1.),fract(p));
+    return mix(mix(grain(cell),grain(cell+vec2f(1.,0.)),f.x),
+               mix(grain(cell+vec2f(0.,1.)),grain(cell+1.),f.x),f.y);
+}
+
+// Lantern dusk: the training grounds, where scene.row[3].w is 2.
+// Kinds: 0 ground, 1 solids, 14 shadows, 140 pond bed, 141 water, 142 haze, 145 raised turf, 146 leaves.
+const SUN=vec3f(0.420,0.840,0.344);     // toward the moon, shared with Rust shadows and figure.wesl
+const KEY=vec3f(0.23,0.30,0.66);
+const FILL=vec3f(0.085,0.090,0.225);
+const AIR=vec3f(0.055,0.055,0.155);     // far tint
+const LOW=vec3f(0.028,0.058,0.062);     // grass in hollows, then on rises
+const HIGH=vec3f(0.056,0.092,0.066);
+const CLAY=vec3f(0.098,0.092,0.086);    // path
+const SOIL=vec3f(0.042,0.045,0.050);
+const DEEP=vec3f(0.010,0.030,0.085);    // colour of thick water
+const FADE=vec3f(0.52,0.36,0.20);       // absorption per metre
+const BED=vec3f(0.120,0.115,0.120);
+const SHELF=vec3f(0.27,0.25,0.25);      // pale stone and the sandy shelf
+const FOAM=vec3f(0.50,0.55,0.85);
+
+// Port of shore() and depth() in src/sim/land.rs.
+fn tarn(at:vec2f) -> f32 {
+    let q=(at-vec2f(1.,-6.))/vec2f(4.65,3.55);
+    if dot(q,q)>2. {return 2.;}
+    let a=atan2(q.y,q.x);
+    return length(q)/(1.+0.085*sin(3.*a+0.6)+0.055*cos(5.*a)+0.025*sin(9.*a+1.));
+}
+// Turned well off the screen axes, so no noise cell ever lines up with the view.
+fn askew(p:vec2f) -> vec2f { return vec2f(0.819*p.x-0.574*p.y,0.574*p.x+0.819*p.y); }
+// Moonlight through the canopy, in broad patches.
+fn lit(v:vec2f) -> f32 {
+    let q=askew(v);
+    let c=brush(q*vec2f(0.23,0.27)+vec2f(3.3,8.2))*0.54+0.46*brush(askew(q)*0.58+2.);
+    return smoothstep(0.40,0.62,c);
+}
+// How trodden the ground is.
+fn track(v:vec2f) -> f32 { return v.y-0.24-0.64*sin(v.x*0.64)+0.21*v.x; }
+fn wear(v:vec2f) -> f32 {
+    return abs(track(v))+0.52*(brush(v*0.83+4.)-0.5);
+}
+fn steps(x:f32) -> f32 {
+    return 0.40*smoothstep(0.02,0.10,x)+0.34*smoothstep(0.36,0.43,x)+0.26*smoothstep(0.70,0.76,x);
+}
+// Hold back the long faint tail of each light, with no visible rim.
+fn pool(e:vec3f) -> vec3f {
+    return e*mix(0.30,1.,smoothstep(0.,1.3,max(e.r,max(e.g,e.b))));
+}
+// Open sky over the item rows: more moonlight there, fading out over 2.6 metres.
+// ROWS in src/sim/items.rs sets the place. Repeated in figure.wesl.
+fn glade(p:vec2f) -> f32 {
+    return 1.-smoothstep(0.,2.6,length(max(abs(p-vec2f(0.25,6.1))-vec2f(6.4,3.2),vec2f(0.))));
+}
+
+fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec3f {
+    let q=askew(p.xz);
+    let rise=0.72*brush(q*0.40+6.)+0.28*brush(q*1.15+2.);
+    let chip=0.62*brush(q*2.7+11.)+0.38*brush(q*6.1+3.)-0.5;
+    // Broad bites of turf reach into the clay, so the path has no outline.
+    let rough=0.24*chip+0.34*(brush(q*1.5+17.)-0.5);
+    let k=wear(p.xz)+rough;
+    let grass=mix(LOW,HIGH,0.55*smoothstep(0.42,0.50,rise+0.10*chip)+0.45*smoothstep(0.56,0.65,rise+0.10*chip));
+    let turf=smoothstep(0.78,1.00,k);
+    let worn=1.-smoothstep(0.58,0.85,k);
+    let heart=1.-smoothstep(0.14,0.46,k);
+    var albedo=mix(mix(SOIL,LOW,0.45),grass,turf);
+    albedo=mix(albedo,CLAY*(0.84+0.20*heart+0.16*smoothstep(0.45,0.52,rise)),worn);
+    // The path sits a hand lower than the turf: one bank catches light, the other shades.
+    let lip=0.45*band(k-0.74,0.,0.13)*(1.-dirt);
+    var bank=1.;
+    if lip>0.01 {
+        let away=normalize(vec2f(wear(p.xz+vec2f(0.05,0.)),wear(p.xz+vec2f(0.,0.05)))-k+rough+0.0001);
+        bank=clamp(1.-1.0*dot(away,SUN.xz),0.50,1.5);
+    }
+    if worn>0. {
+        // Two cart ruts, broken where the ground is hard. One wall is dark, the other lit.
+        let lane=track(p.xz);
+        let rut=abs(lane)-0.33;
+        let press=worn*smoothstep(0.40,0.56,brush(vec2f(p.x*0.75,sign(lane)*3.+9.)))*step(abs(lane),0.6);
+        let groove=band(rut,0.045,0.060+px)*press;
+        let wall=band(rut-0.066*sign(lane),0.014,0.022+px)*press;
+        albedo=mix(albedo,SOIL*0.95,groove*0.55)*(1.+0.4*wall);
+    }
+    // Damp ground darkens toward the water and sets off the bright shoreline.
+    let damp=1.-smoothstep(1.030,1.060,tarn(p.xz)+0.03*chip);
+    albedo*=mix(1.,0.80,damp);
+    // The cut bank is pale sand by the water, so no dark band sits under the shoreline.
+    albedo=mix(albedo,mix(SOIL*0.8,SHELF*0.42,damp),dirt);
+    let bright=clamp(dot(normal,SUN)/SUN.y,0.,1.5);
+    let open=glade(p.xz);
+    let light=KEY*bright*mix(0.42,1.,max(lit(p.xz),0.85*open))*shade;
+    return albedo*mix(1.,bank,lip)*(light+FILL*(1.+0.30*open))+pool(ember)*(0.026+albedo*2.4)*mix(1.,0.88,damp);
+}
+
+fn floor_of(p:vec3f, shade:f32, ember:vec3f) -> vec3f {
+    let q=askew(p.xz);
+    let drift=0.7*brush(q*0.62+3.)+0.3*brush(q*1.7+8.);
+    let f=tarn(p.xz)+0.05*(drift-0.5);
+    var albedo=mix(BED*0.52,BED*1.05,smoothstep(0.44,0.50,drift));
+    // A pale shelf under the bank, then a clear step down into the dark.
+    albedo=mix(albedo,mix(BED,SHELF,0.62),smoothstep(0.80,0.83,f));
+    albedo=mix(albedo,SHELF,0.45*smoothstep(0.905,0.925,f));
+    let light=KEY*1.05*mix(0.62,1.,lit(p.xz))*shade;
+    return albedo*(light+FILL*1.05)+pool(ember)*(0.02+albedo*2.6);
+}
+// What water does to anything below it. The surface itself only adds light.
+fn sunken(col:vec3f, y:f32, ember:vec3f) -> vec3f {
+    let keep=exp(-FADE*max(-y,0.)*1.3);
+    return col*keep+(DEEP*(KEY*0.62+FILL)+ember*DEEP*1.6)*(1.-keep);
+}
+// Distance is up the screen; the player's ground stays clean.
+fn distance_of(col:vec3f, p:vec3f, ember:vec3f) -> vec3f {
+    let q=vec4f(p,1.);
+    let screen=vec2f(dot(scene.row[0],q),dot(scene.row[1],q));
+    let far=smoothstep(0.10,1.35,screen.y+0.16*abs(screen.x));
+    let near=smoothstep(-0.35,-1.25,screen.y);
+    let side=smoothstep(0.55,1.35,length(screen*vec2f(0.9,0.72)));
+    let grey=dot(col,vec3f(0.25,0.6,0.15));
+    var c=mix(col,mix(vec3f(grey),AIR,0.62)+ember*0.10,far*0.40);
+    let open=1.-0.7*glade(p.xz);
+    c*=1.-(0.24*near+0.24*side)*open;
+    return mix(c,c*vec3f(0.82,0.90,1.10),near*open)+vec3f(0.0015,0.003,0.006);
+}
+// Rocks, bark, needles and props. mat: 1 stone.
+fn solid_of(p:vec3f, base:vec3f, normal:vec3f, mat:f32, light:vec3f) -> vec3f {
+    let eye=normalize(scene.row[2].xyz);
+    let hot=max(base-1.25,vec3f(0.));
+    let leaf=base.g>base.r*1.13 && base.g>base.b;
+    let facing=dot(normal,SUN);
+    var tone=steps(facing)+0.10*facing;
+    var albedo=min(base,vec3f(1.25));
+    let shaft=mix(0.74,1.,lit(p.xz-SUN.xz/SUN.y*p.y));
+    var fill=(FILL+KEY*0.06)*(0.78+0.38*normal.y);
+    // Cold stone stays grey in any light. Heated stone keeps its red.
+    let cold=1.-smoothstep(1.25,2.0,base.r/max(base.b,0.001));
+    if mat>0. {
+        let cool=dot(albedo,vec3f(0.3,0.5,0.2));
+        albedo=mix(albedo,vec3f(cool)*mix(vec3f(1.),vec3f(0.94,1.0,1.02),0.7),0.80*cold)*1.12;
+        let cap=smoothstep(0.70,0.74,normal.y+0.10*(brush(p.xz*1.3+3.)-0.5));
+        albedo=mix(albedo,HIGH*(1.1+0.5*normal.y),cap*0.56*step(0.9,mat)*step(base.r,base.b*1.7));
+        fill*=0.72+0.28*tone;
+    } else if leaf {
+        albedo=mix(albedo,LOW*1.1,0.45);
+        tone=0.18+0.82*tone;
+    }
+    let edge=pow(saturate(1.-abs(dot(normal,eye))),3.)*max(dot(normal,normalize(SUN-eye*0.5)),0.);
+    let rooted=0.50+0.50*smoothstep(-0.02,0.55,select(p.y,1.,p.y<-0.03));
+    let warm=max(0.35,0.5+0.5*dot(normal,eye));
+    var glow=pool(light);
+    if mat>0. {glow=mix(glow,vec3f(0.86,0.87,0.76)*dot(glow,vec3f(0.36,0.52,0.12)),0.82*cold);}
+    var moon=KEY*tone*shaft*1.05+fill;
+    if mat>0. {moon=mix(moon,vec3f(0.86,0.95,1.16)*dot(moon,vec3f(0.3,0.5,0.2)),0.62*cold);}
+    return (albedo*moon+KEY*edge*0.16*shaft)*rooted
+        +glow*(0.026+albedo*1.4)*warm+hot*0.9;
+}
+// Blades, reeds, weeds and lilies: one tone per leaf, lit as if they face the light.
+fn blade_of(p:vec3f, base:vec3f, light:vec3f) -> vec3f {
+    let shaft=mix(0.34,1.,lit(p.xz-SUN.xz/SUN.y*p.y));
+    return base*(KEY*0.86*shaft+FILL*1.1)+pool(light)*(0.015+base*1.7);
+}
+fn vista(p:vec3f, base:vec3f, kind:i32, mat:f32, normal:vec3f) -> vec3f {
+    let px=2.4/(length(scene.row[0].xyz)*1280.);
+    let ember=spill(p);
+    var col=vec3f(0.);
+    if kind==140 {
+        col=floor_of(p,1.,ember);
+    } else if kind==14 {
+        if p.y<-0.004 {col=floor_of(p-vec3f(0.,0.03,0.),0.20,ember);}
+        else {col=earth(p,vec3f(0.,1.,0.),0.20,0.,ember,px);}
+    } else if kind==0 {
+        col=earth(p,vec3f(0.,1.,0.),1.,0.,ember,px);
+    } else if kind==145 {
+        col=earth(p,normal,1.,mat,ember,px)*mix(1.,0.84+0.26*max(normal.y,0.),mat);
+    } else if kind==146 {
+        col=blade_of(p,base,ember);
+    } else {
+        col=solid_of(p,base,normal,mat,ember);
+    }
+    if p.y<-0.004 && tarn(p.xz)<1.01 {
+        return distance_of(sunken(col,p.y,ember),p,ember*0.4);
+    }
+    return distance_of(col,p,ember);
+}
+
+// The surface: a bright shoreline and one moonlit road over clear water. Alpha stays low elsewhere.
+fn surface(p:vec3f, time:f32) -> vec4f {
+    let q=p.xz;
+    let f=tarn(q);
+    if f>1.004 {discard;}
+    let d=clamp((1.-f)*3.4,0.,2.);
+    let px=2.4/(length(scene.row[0].xyz)*1280.);
+    let ember=spill(p);
+    let forward=normalize(scene.row[2].xz);
+    let off=q-vec2f(1.6,-6.);
+    let v=dot(off,forward);
+    let u=dot(off,vec2f(forward.y,-forward.x));
+    let sway=brush(q*0.8+vec2f(time*0.05,-time*0.08));
+    // Moonlight breaks into scattered glints, a few in the middle of the road and none at its sides.
+    let road=1.-smoothstep(0.10,1.70,abs(u+1.5*(sway-0.5)+0.5*sin(v*0.9))+0.08*abs(v));
+    let lean=u*0.16*sin(v*1.3+2.);
+    var dash=0.;
+    for(var n=0;n<2;n++) {
+        let rate=select(1.5,2.9,n==1);
+        let run=(v+lean)*rate+0.5*brush(vec2f(u*0.7+f32(n)*9.,v*0.7+time*0.13))-time*0.13;
+        let row=floor(run);
+        let gate=brush(vec2f(u*(1.2+1.1*grain(vec2f(row,3.)))+row*3.7+time*(0.26-0.5*grain(vec2f(row,8.))),row*1.9+time*0.11));
+        let open=smoothstep(1.08-0.52*road,1.18-0.42*road,gate)*smoothstep(0.1,0.4,d);
+        let thick=select(0.040,0.020,n==1)*open;
+        dash=max(dash,band((fract(run)-0.5)/rate,thick,thick+px)*step(0.03,open)*(0.45+0.55*open));
+    }
+    // Broad flat pieces of sky.
+    let pane=brush(vec2f(u*0.36+3.,v*0.95+0.9*sway+time*0.02));
+    let sky=smoothstep(0.56,0.58+px,pane)*0.6+smoothstep(0.70,0.72+px,pane)*0.4;
+    // The waterline is one clear stroke; a thin broken echo follows it.
+    let hem=(1.-f)*4.-0.020*sin(time*0.9+q.x*2.3)-0.018*sin(q.y*3.1-time*0.7);
+    let breaks=brush(q*1.6+vec2f(time*0.05,3.));
+    let swell=smoothstep(0.30,0.72,breaks);
+    let first=band(hem-0.055,0.006+0.036*swell,0.016+0.036*swell+px)*(0.30+0.70*swell);
+    let second=band(hem-0.33,0.010,0.012+px)*smoothstep(0.55,0.66,breaks);
+    let line=max(dash*0.62,max(first*0.52,second*0.24));
+    let glare=(0.21*sky+0.15*road)*smoothstep(0.1,0.7,d);
+    let veil=0.05+0.07*smoothstep(0.2,1.8,d);
+    let light=FOAM*(0.52+0.75*road)+ember*1.2;
+    let body=DEEP*(KEY+FILL)+ember*0.10;
+    let skyward=AIR*1.7+KEY*0.22+ember*0.5;
+    let alpha=1.-(1.-line)*(1.-glare)*(1.-veil);
+    let col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);
+    return vec4f(distance_of(col,p,vec3f(0.)),alpha);
+}
+// A flat sheet of haze at a fixed height. It thins out over the play area.
+fn haze(p:vec3f, layer:f32, density:f32, time:f32) -> vec4f {
+    let q=vec4f(p.x,0.,p.z,1.);
+    let screen=vec2f(dot(scene.row[0],q),dot(scene.row[1],q));
+    let clear=smoothstep(0.62,1.10,length(screen*vec2f(0.86,select(1.05,0.72,screen.y<0.))));
+    if clear<=0. {return vec4f(0.);}
+    let drift=vec2f(time*(0.050+0.022*layer),time*0.012);
+    let u=p.xz*vec2f(0.17,0.42)+drift+layer*7.3;
+    let n=brush(u)*0.66+brush(u*2.3+1.7)*0.34;
+    let shape=smoothstep(0.48,0.56,n)*0.62+smoothstep(0.59,0.67,n)*0.38;
+    return vec4f(AIR*1.25+KEY*0.03+spill(p)*0.14,density*shape*clear);
+}
+// End of Lantern dusk.
+
+fn laser(x:f32, y:f32, t:f32, alpha:f32) -> vec4f {
+    let trail = x*14.-t*12.;
+    let pulse = pow(0.5+0.5*cos(x*4.2-t*11.2),5.);
+    let cut = abs(y)*(1.+0.028*sin(trail*2.7)+0.034*cos(trail*3.3));
+    let core = band(cut,0.087+pulse*0.02,0.122+pulse*0.021);
+    let rose = vec3f(2.14,0.001,0.61);
+    var col = mix(rose,vec3f(2.75,1.36,2.1),core);
+    var opacity = max(band(cut,0.123,0.183+0.055*pulse),
+                      0.38*band(cut,0.075,0.52)+0.061*band(cut,0.13,1.));
+    let envelope = pow(max(0.,4.*x*(1.-x)),0.65);
+    for(var i=0;i<2;i++){
+        let j=f32(i);
+        let phase=trail*0.84+0.33*sin(trail*1.26+2.8*t)+j*3.17+0.28*sin(x*9.+t*3.+j);
+        let z=cos(phase);
+        let ribbon=(0.45*sin(phase)+0.042*sin(phase*3.5+2.*t))*envelope;
+        let width=0.022+envelope*(0.079+0.024*sin(trail*1.12+2.*j));
+        let d=(y-ribbon)/width;
+        let mask=band(d,0.63,1.14)*smoothstep(0.,0.3,envelope);
+        let shade=mix(vec3f(0.066,0.001,0.24),vec3f(0.45,0.002,0.57),smoothstep(-0.9,0.5,d));
+        let edge=vec3f(1.2,0.06,0.52)*band(d-0.48,0.05,0.29);
+        let front=mix(1.-opacity,0.96,smoothstep(-0.52,0.4,z));
+        let split=band(d+0.32+0.17*sin(trail*2.5),0.05,0.22);
+        col=mix(col,shade*(1.-split*0.65)+edge,mask*front);
+        opacity=max(opacity,mask);
+    }
+    let end=band(y,0.1,0.32)+smoothstep(0.,0.055,min(x,1.-x));
+    return vec4f(col,alpha*opacity*saturate(end));
+}
+
+fn orb(x:f32,y:f32,reach:f32,t:f32)->vec4f {
+    // World units behind the nose and across the flight path.
+    let d=mix(reach,-0.47,x);
+    let v=y*0.68;
+    let lead=length(vec2f((d-0.53)*0.55,v));
+    let wake=smoothstep(0.16,1.6,d);
+    let ripple=vec2f((d-t*9.4)*2.1,v*21.+1.4*sin(d*2.+t*14.));
+    let drag=brush(ripple)+0.47*brush(ripple*2.36)-0.76;
+    let r=v+0.056*drag*wake;
+    let edge=abs(r)-0.287-wake*(0.035+0.028*sin(9.*d-t*24.));
+    let split=abs(r+0.037*sin(t*17.+d*3.));
+    let extent=1.36+1.01*smoothstep(0.,0.21,split)+drag*0.71+0.16*sin(v*52.+t*28.);
+    let fork=max(edge+(d-0.64)*0.046,d*0.27-extent*0.27);
+    let shape=select(fork,lead-0.287,d<0.53);
+    let skin=band(max(0.,shape),0.,0.018);
+    let gleam=band(max(0.,shape),0.,0.093);
+    let burn=1.-smoothstep(-0.123,-0.036,shape+0.128*wake+0.077*drag);
+    let streak=band(r+0.071+0.053*sin(2.7*d+t*9.),0.003,0.027)*wake;
+    let shreds=0.36*band(d-1.22,0.12,0.96)*smoothstep(0.05,0.51,drag);
+    let plasma=mix(vec3f(1.75,0.001,0.33),vec3f(3.21,1.77,2.39),burn)+vec3f(0.62,0.49,0.68)*(streak+shreds);
+    let light=skin*0.81+gleam*0.19;
+    let rim=length(vec2f(d-0.49,v))-0.647;
+    let bow=band(rim,0.002,0.014)*band(v,0.11,0.57)*band(d+0.19,0.03,0.52);
+    let haze=band(rim,0.012,0.091)*band(v,0.08,0.54)*band(d+0.2,0.005,0.51);
+    let glow=band(max(0.,shape),0.02,0.26)*0.25;
+    let col=mix(plasma,vec3f(1.83,1.31,2.),bow);
+    return vec4f(col,saturate(max(glow,light)+bow*0.83+haze*0.29)*smoothstep(0.,0.086,x));
+}
+
+fn nova(a:f32, h:f32, t:f32, c:vec4f) -> vec4f {
+    let spoke = vec2f(cos(a),sin(a));
+    let radial = h*3.6-9.*t;
+    let grainy = brush(spoke*23.+radial)+0.47*brush(spoke*78.+radial*1.5)-0.71;
+    let streak = brush(spoke*45.+h*1.72)-0.5;
+    let across = 0.76*sin(9.*a+h*0.58+c.y*1.4)+streak*0.51+grainy*0.2;
+    let along = h + 0.071*grainy + 0.051*sin(32.*a+radial) - 0.018*c.x;
+    let plasma = orb(along, across, 3.14+0.43*c.z, t+c.y*0.27);
+    let tear = smoothstep(0.01,0.21,c.a-0.42+grainy*0.46+streak*0.67);
+    let gaps = smoothstep(0.32,0.73,brush(spoke*5.1+0.45*h)+0.14*c.x+0.08*streak);
+    let wake = smoothstep(0.26,0.79,h+grainy*0.22+streak*0.32);
+    let core = mix(vec3f(0.84,0.001,0.49),plasma.rgb,wake*0.83);
+    return vec4f(core,plasma.a*c.a*tear*(0.12+0.88*wake)*(0.09+0.91*gaps));
+}
+fn shock(uv:vec2f,t:f32,alpha:f32) -> vec4f {
+    let r=length(uv)*1.44;
+    let spoke=uv/max(length(uv),0.0001);
+    let ray=brush(spoke*24.+r*1.4)+0.52*brush(spoke*95.+r);
+    let drag=brush(uv*13.-spoke*t*11.);
+    let cut=r-1.+0.046*(ray-0.74)+0.029*(drag-0.5);
+    let hot=band(cut,0.002,0.009)*smoothstep(0.82,1.16,ray);
+    let red=band(cut,0.02,0.084);
+    let rim=band(cut,0.026,0.27);
+    let pulse=band(r-0.72-0.08*drag,0.005,0.081)*ray;
+    let slashes=band(r-0.62,0.,0.58)*smoothstep(0.71,1.36,ray+0.29*drag);
+    let rose=vec3f(1.75,0.002,0.47);
+    let col=rose*(0.2*red+0.21*rim+0.17*pulse+0.93*slashes)+vec3f(3.,1.27,1.96)*hot;
+    let mask=max(max(red*0.72,0.61*rim),max(0.42*pulse,0.84*slashes));
+    return vec4f(col,mask*alpha*smoothstep(0.,0.26,alpha+ray*0.34-0.35));
+}
+// Cell boundaries on the rock remain fixed while the heat spreads.
+fn faults(p:vec2f) -> f32 {
+    var d=vec2f(5.);
+    for(var i=-1;i<=1;i++){
+        for(var j=-1;j<=1;j++){
+            let cell=floor(p)+vec2f(f32(i),f32(j));
+            let center=cell+0.1+0.8*vec2f(grain(cell),grain(cell+18.));
+            let delta=center-p;
+            let dist=dot(delta,delta);
+            d=vec2f(min(d.x,dist),min(d.y,max(d.x,dist)));
+        }
+    }
+    return sqrt(d.y)-sqrt(d.x);
+}
+
+fn ward(p:vec3f, local:vec2f, k:i32, contact:vec4f, pulse:f32, time:f32) -> vec4f {
+    let burning=pulse>=2.;
+    let age=select(pulse,pulse-2.,burning);
+    let dome=k==33;
+    let wall=k==32;
+    let radius=select(length(local),max(abs(local.x),local.y),k==9);
+    let edge=select(radius,max(abs(local.x*2.-1.),abs(local.y)),wall);
+    let base=select(radius*radius,1.-(local.y+1.)*0.5,wall);
+    let paper=select(local*select(2.45,4.4,dome),local*vec2f(7.7,1.82),wall);
+    let dist=length(p-contact.xyz);
+    let heat=select(0.,band(age,0.099,0.39),age>=0.);
+    if k==9 && age<0. {
+        let rim=smoothstep(0.48,0.96,radius);
+        let glint=smoothstep(0.3,0.87,local.y+0.15*sin(time*1.8+local.x*4.));
+        let bevel=band(local.y-0.89,0.,0.021)*(0.13+glint);
+        let sweep=local.x+0.36*local.y+0.16*base-0.09*sin(time*1.2);
+        let gloss=band(sweep+0.29,0.058,0.085)+0.62*band(sweep+0.14,0.,0.026);
+        let tint=vec3f(1.22,0.38,0.008)+vec3f(0.94,0.67,0.17)*(rim+glint+gloss*0.48);
+        let opacity=0.046+0.104*rim+0.29*bevel+0.11*glint+0.092*gloss+0.12*band(local.y,0.,0.28);
+        return vec4f(tint,opacity*contact.a);
+    }
+    let force=heat*band(dist,0.02,2.24);
+    let clock=vec2f(time*0.21,-time*0.42);
+    let flow=brush(paper*1.32+clock)-0.5;
+    let wash=brush(paper*3.6-clock*1.56);
+    let crest=dist-0.12-7.8*age+0.4*flow+0.14*wash;
+    let front=heat*(band(crest,0.,0.19)+0.43*band(crest+0.64,0.,0.13));
+    let wind=paper+vec2f(flow*0.46,flow*0.27)+front*0.21;
+    let st=vec2f(wind.x-wind.y*0.44,wind.y+wind.x*0.25);
+    let cell=floor(st);
+    let f=fract(st);
+    let cut=step(1.,f.x+f.y);
+    let facet=grain(cell+cut*22.);
+    let shards=pow(facet,3.)*(0.51+0.49*sin(time*2.7+facet*27.));
+    let seam=faults(wind*1.15+clock*0.28+vec2f(flow,wash-0.5)*0.29);
+    let filament=band(seam,0.,0.047)*(0.26+0.74*wash);
+    let film=band(seam,0.,0.26);
+    let edgeHeat=smoothstep(0.71,1.04,edge+flow*0.1);
+    let root=pow(saturate(base),6.)*select(0.67,1.22,wall);
+    let bright=0.33*shards+0.19*film+0.68*edgeHeat+root+force*0.93+front;
+    let vein=filament*(0.41+0.55*base+1.11*force)+band(crest,0.,0.033)*heat;
+    let core=vec3f(1.55,0.39,0.005)*(0.39+bright)+vec3f(1.77,1.18,0.14)*(vein+front*0.28);
+    let tint=mix(core,vec3f(3.4,1.93,0.67),force*band(dist,0.04,0.52));
+    let shade=select(1.,0.34+0.26*edgeHeat,dome);
+    let facets=select(0.18,0.48,wall)*shards;
+    let opacity=shade*(0.044+facets+0.061*film+0.126*edgeHeat+0.21*root+select(0.51,0.19,wall)*vein)+0.23*force+0.31*front;
+    if burning {
+        let flicker=brush(paper*2.4+vec2f(0.,-time*2.7));
+        let hot=band(dist+0.24*flow,0.32,1.95)*(0.84+0.16*flicker);
+        let line=band(seam,0.006,0.079)*hot;
+        let char=mix(tint,vec3f(1.31,0.106,0.003),hot*0.81);
+        return vec4f(char+vec3f(2.9,1.77,0.28)*line,saturate(opacity+hot*0.27+line)*contact.a);
+    }
+    return vec4f(tint,saturate(opacity)*contact.a);
+}
+
+fn discharge(p:vec3f, x:f32, y:f32, width:f32, seed:f32, power:f32, aa:f32) -> vec4f {
+    let st=vec2f(p.x+p.y*0.65,p.z-p.y*0.82);
+    let fine=brush(st*62.)-0.5;
+    let bend=brush(st*18.)-0.5;
+    let grainy=brush(st*7.);
+    let thick=smoothstep(0.04,0.38,width);
+    let q=y+(bend*0.16+fine*0.043)*mix(0.81,0.38,thick);
+    let r=abs(q);
+    let filament=mix(0.112,0.071,thick)*(0.75+grainy*0.5+fine*0.23);
+    let core=band(q,max(0.,filament-aa),filament+aa);
+    let sheath=exp2(-r*9.);
+    let haze=exp2(-r*3.6)*band(y,0.65,1.);
+    let split=q+(0.25+bend*0.37+fine*0.095)*select(1.,-1.,seed<0.5);
+    let thread=band(split,0.008,0.047+aa*0.46)*smoothstep(0.4,0.85,seed);
+    let blue=mix(vec3f(0.059,0.115,2.9),vec3f(0.023,1.5,3.85),sheath*1.4);
+    let light=mix(blue,vec3f(3.64,4.11,4.7),core);
+    return vec4f(light+thread*vec3f(0.24,0.85,1.12),power*saturate(core+sheath*1.11+haze*0.34+thread*0.28));
+}
+
+fn furnace(h:f32) -> vec3f {
+    var col=mix(vec3f(0.41,0.006,0.001),vec3f(1.49,0.089,0.002),smoothstep(-0.03,0.21,h));
+    col=mix(col,vec3f(1.99,0.42,0.011),smoothstep(0.24,0.4,h));
+    col=mix(col,vec3f(2.49,1.01,0.073),smoothstep(0.48,0.66,h));
+    return mix(col,vec3f(3.55,2.86,1.39),smoothstep(0.72,0.94,h));
+}
+
+// Stretch the fine strokes along the flow and bend them with the slower rolling front.
+fn eddies(st:vec2f,t:f32) -> f32 {
+    let roll=brush(st*vec2f(0.79,0.54)+vec2f(0.,t*0.32))-0.5;
+    let a=st+vec2f(0.49,1.45)*roll;
+    let mid=brush(a*vec2f(1.62,1.84)+t*0.12)-0.5;
+    let b=a+vec2f(-0.61,0.91)*mid;
+    let small=brush(b*vec2f(2.9,3.8))-0.5;
+    let fleck=brush(b*vec2f(5.6,7.3)+small*0.52)-0.5;
+    return roll*0.64+mid*0.55+small*0.28+fleck*0.11;
+}
+
+fn combustion(uv:vec2f, k:i32, c:vec4f, seed:f32, time:f32) -> vec4f {
+    let t=time*c.b;
+    let x=uv.x;
+    let taper=max(0.035,(0.55+1.9*x)*(1.-x));
+    let y=select(uv.y,uv.y*0.8/taper,k==20);
+    if k==8 {
+        let q=vec2f(x*1.37,y*1.29);
+        let r=length(q);
+        let radial=q/(0.18+r);
+        let flow=q*3.4+vec2f(1.,0.)*t+radial.yx*vec2f(-1.,1.)*sin(r*4.-t*0.46);
+        let burn=eddies(flow+seed,t);
+        let edge=r+burn*(0.49-0.28*x)-0.11*radial.x;
+        let hot=1.03-edge*1.09+0.14*x-burn*0.39+0.08*c.r;
+        let plume=band(edge,0.71,1.11)*band(r,0.94,1.27);
+        return vec4f(furnace(hot),plume*c.a);
+    }
+    let jet=k==7;
+    let flowing=jet&&seed>=0.;
+    let a=select(x*select(1.92,4.3,jet),seed*1.14,flowing);
+    let phase=a*1.51-t*0.9+select(seed,0.,flowing);
+    let bend=sin(phase+1.7*y)+0.38*sin(2.34*phase+seed);
+    let q=y+c.g*bend*(1.-y*y);
+    let st=vec2f(a-t,q*select(2.27,4.6,jet)+select(seed,0.,flowing)+0.38*sin(phase*0.69));
+    let curl=brush(st*vec2f(0.64,0.48)+t*0.13)-0.5;
+    let noise=eddies(st+vec2f(-1.08*q,1.73)*curl,t);
+    let fold=abs(q+curl*0.42+noise*0.27);
+    let edge=fold*1.04-noise*1.04;
+    let h=c.r-edge-select(x*select(0.24,0.37,jet),0.,flowing);
+    let opacity=smoothstep(-0.06,0.094,h)*band(y,0.65,1.);
+    let base=select(smoothstep(0.,0.15,x),1.,jet);
+    return vec4f(furnace(h),c.a*opacity*base*band(x,0.82,1.));
+}
+
+// Healing breath, kinds 121, 129, 132, 134 and 137.
+// Bristles along a stroke. x is broad tone, y is fine fibre, both 0..1.
+fn bristle(x:f32,y:f32,seed:f32,flow:f32) -> vec2f {
+    let bend=0.10*sin(x*5.+seed*2.+flow*0.6);
+    let v=y+bend;
+    let broad=brush(vec2f(x*2.1-flow+seed*3.7,v*2.6+seed*5.));
+    let fine=brush(vec2f(x*3.4-flow*1.7+seed,v*9.5+seed*9.))*0.65+brush(vec2f(x*6.-flow*2.3,v*15.+seed*4.))*0.35;
+    return vec2f(broad,fine);
+}
+// Reach on the ground. The fringe tears inward from the true edge in streaks of uneven length.
+// c is radius, gold plus twice the added runes, soft (no marked edge) and opacity.
+fn exhale(uv:vec2f,c:vec4f,age:f32) -> vec4f {
+    let d=length(uv);
+    let e=c.r*(1.-d);
+    let runes=floor(c.g*0.5+0.25);
+    let gold=c.g-2.*runes>0.5;
+    // More power covers more ground, so its breath is thinner and parts into broad wisps.
+    let thin=0.5*runes;
+    let sweep=0.30*e+age*0.20;
+    let q=uv/max(d,0.001);
+    let spoke=vec2f(q.x*cos(sweep)-q.y*sin(sweep),q.x*sin(sweep)+q.y*cos(sweep));
+    let long=brush(spoke*4.3+age*0.5);
+    let mid=brush(spoke*15.+vec2f(0.8*e,-0.5*e)+age*0.3);
+    let fine=mix(brush(spoke*52.+0.9*e),mid,0.75*thin);
+    let gap=mix(1.,smoothstep(0.40,0.66,0.6*brush(spoke*3.1+vec2f(0.45*e,31.-0.3*e))+0.4*brush(uv*c.r*1.3+age*0.4+9.)),thin);
+    let grow=smoothstep(0.1,2.2,c.r);
+    let fray=(0.16+0.95*long*long+0.55*(mid-0.4)+0.30*(fine-0.5))*grow*(1.-0.25*thin);
+    let deep=select(vec3f(0.022,0.260,0.120),vec3f(0.36,0.17,0.040),gold);
+    let base=select(vec3f(0.070,0.550,0.235),vec3f(0.82,0.40,0.070),gold);
+    let pale=select(vec3f(0.250,0.900,0.420),vec3f(1.00,0.72,0.28),gold);
+    // Parts of the ring let go first as it fades.
+    let hold=smoothstep(0.,0.35,c.a*1.35-0.35*mid-0.0001);
+    let lip=(1.-c.b)*band(e-0.05-0.09*long,0.006,0.040)*max(smoothstep(0.42,0.66,mid*0.55+long*0.5),0.6*thin);
+    let body=1.-smoothstep(0.,0.55,e-fray*0.75-0.45*c.b*grow);
+    let tone=0.45*fine+0.55*mid;
+    let far=(1.-smoothstep(0.3,2.2,e))*0.10*(0.4+mid);
+    let col=mix(mix(deep,base,smoothstep(0.2,0.6,tone)),pale,smoothstep(0.52,0.86,tone)*0.8+lip);
+    return vec4f(col,hold*smoothstep(0.,mix(0.07,0.25+0.75*max(fray,0.),c.b),e)*saturate(body*(0.22+0.62*tone)*gap*(1.-0.30*thin-0.25*thin*c.b)+far+0.6*lip));
+}
+fn breath(k:i32,x:f32,y:f32,c:vec4f,offset:f32,time:f32) -> vec4f {
+    if k==121 {
+        // Fine hair, or a round mote when offset is negative.
+        let d=select(abs(y),length(vec2f(x*2.-1.,y)),offset<0.);
+        return vec4f(c.rgb*mix(1.,0.72,smoothstep(0.25,0.8,d)),c.a*(1.-smoothstep(0.38,0.98,d)));
+    }
+    if k==132 { return exhale(vec2f(x*2.-1.,y),c,offset); }
+    if k==137 {
+        // Plain light: a smooth falloff to nothing at every edge.
+        let ends=smoothstep(0.,0.34,min(x,1.-x));
+        let fall=(1.-y*y)*(1.-y*y);
+        return vec4f(c.rgb,c.a*ends*fall*exp2(-1.6*y*y));
+    }
+    if k==134 {
+        // A strand and its close glow share one strip.
+        let v=y*2.1;
+        let s=bristle(x*0.62,v,offset,time*1.5);
+        let d=abs(v)+0.42*(s.x-0.5);
+        let body=(1.-smoothstep(0.18,0.86,d))*(1.-smoothstep(0.8,1.,abs(v)));
+        let thread=smoothstep(0.56,0.80,s.y);
+        let core=exp2(-pow((v+0.16*(s.x-0.5))/0.17,2.));
+        let near=pow(1.-y*y,2.)*exp2(-2.6*y*y);
+        let line=saturate(body*(0.40+0.72*s.y)+0.92*core);
+        let col=c.rgb*(0.72+0.30*thread+0.45*core)+vec3f(0.05,0.16,0.07)*core;
+        let light=c.rgb*0.72;
+        return vec4f(mix(light,col,line),c.a*max(line,0.46*near));
+    }
+    let s=bristle(x,y,offset,time*0.45);
+    // Ends part along the bristles, so they fray instead of closing to a point.
+    let end=min(x*3.1,(1.-x)*2.2);
+    let d=abs(y)+0.42*(s.x-0.5);
+    let body=(1.-smoothstep(0.18,0.86,d))*(1.-smoothstep(0.8,1.,abs(y)));
+    let tear=smoothstep(0.10,0.62,end-0.85*(1.-s.y));
+    let thread=smoothstep(0.56,0.80,s.y);
+    let light=smoothstep(-0.35,0.65,y+0.9*(s.x-0.5));
+    let col=c.rgb*(0.58+0.42*light+0.62*thread*body+0.30*thread);
+    return vec4f(col,c.a*saturate(body*tear*(0.42+0.76*s.y)));
+}
+
+// Fire, kinds 100-104. `tones` matches `tone` in blaze.rs.
+fn hash3(p:vec3f) -> f32 {
+    var q=fract(p*vec3f(0.1031,0.1030,0.0973));
+    q+=dot(q,q.zyx+31.32);
+    return fract((q.x+q.y)*q.z);
+}
+fn cloud(p:vec3f) -> f32 {
+    let c=floor(p);
+    let g=fract(p);
+    let f=g*g*(3.-2.*g);
+    let o=vec2f(0.,1.);
+    let a=mix(mix(hash3(c),hash3(c+o.yxx),f.x),mix(hash3(c+o.xyx),hash3(c+o.yyx),f.x),f.y);
+    let b=mix(mix(hash3(c+o.xxy),hash3(c+o.yxy),f.x),mix(hash3(c+o.xyy),hash3(c+o.yyy),f.x),f.y);
+    return mix(a,b,f.z);
+}
+// Each octave is turned and pushed by the last, so no cell edges line up into a pattern.
+fn turb(p:vec3f) -> f32 {
+    let a=cloud(p);
+    let q=vec3f(0.8*p.y+0.6*p.z,-0.8*p.x+0.36*p.y-0.48*p.z,-0.6*p.x-0.48*p.y+0.64*p.z)*2.03+vec3f(a*1.7,3.1-a,7.7);
+    let b=cloud(q);
+    let r=vec3f(0.6*q.y-0.8*q.z,0.8*q.x+0.48*q.y+0.36*q.z,0.6*q.x-0.64*q.y-0.48*q.z)*2.17+vec3f(b*1.3,9.2,b);
+    return a*0.53+b*0.31+cloud(r)*0.16;
+}
+// The steps are wide and overlap, so a hint of them stays inside a continuous glow.
+fn tones(t:f32) -> vec3f {
+    let w=0.39;
+    var col=mix(vec3f(0.060,0.040,0.050),vec3f(0.50,0.045,0.011),smoothstep(0.5-w,0.5+w,t));
+    col=mix(col,vec3f(1.12,0.215,0.021),smoothstep(1.5-w,1.5+w,t));
+    col=mix(col,vec3f(1.56,0.62,0.066),smoothstep(2.5-w,2.5+w,t));
+    return mix(col,vec3f(2.10,1.50,0.66),smoothstep(3.5-w,3.5+w,t));
+}
+fn fire(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,texel:f32) -> vec4f {
+    let uv=vec2f(x*2.-1.,y);
+    if k==100 {
+        // A stream: long streaks that bend round broad rolls.
+        let q=y/c.g;
+        let a=offset-time*c.b;
+        let body=1.-q*q;
+        let n=turb(vec3f(a*0.8+0.5*q*q,q*(0.8+0.5*c.g),0.7*sqrt(max(body,0.))+time*0.35))-0.5;
+        let streak=turb(vec3f(a*0.62+n*1.5+3.,q*(2.2+1.9*c.g)+n*2.4,time*0.8+0.13*offset))-0.5;
+        let h=body*1.05+n*1.3+streak*0.9-0.2-(1.-c.a)*1.3-0.5*smoothstep(0.1,-0.7,c.r);
+        let t=0.85+2.4*(c.r+body*0.85-1.08)+n*2.3+streak*3.9;
+        return vec4f(tones(min(t,3.7)),0.96*(1.-exp(-3.4*max(h,0.)))*smoothstep(0.,0.22,body)*smoothstep(0.,0.4,p.y));
+    }
+    if k==101 {
+        // A rolling mass: c is heat, radius, wear and the way to its lit side.
+        let q=uv*1.4;
+        let r=length(q);
+        if r>1.38 {return vec4f(0.);}
+        let lit=dot(q,vec2f(cos(c.a),sin(c.a)));
+        let z=sqrt(max(1.45-r*r,0.));
+        // The surface streams along its own axis and folds over at the front.
+        let seed=vec3f(offset,offset*1.7,offset*0.6);
+        let size=0.8+1.15*min(c.g,1.8);
+        let roll=time*(1.1+0.35*sin(offset*7.));
+        let s=vec3f(q.x*(0.72+0.24*r)-roll,q.y*1.15,z)*size;
+        let n=turb(s+seed)-0.5;
+        let m=turb(vec3f(s.x*1.3+n*1.4,s.y*2.7-n*1.8,s.z*1.8+roll*0.5)+seed.zxy)-0.5;
+        let h=1.02-r+n*1.15+m*0.5-c.b*(1.3+1.1*m);
+        // Live fire is lit from within. Shade only takes hold as it cools.
+        let live=smoothstep(0.5,2.,c.r);
+        let gap=smoothstep(0.1,0.95,-lit+n*0.7+0.12*r);
+        let raw=c.r-0.2+lit*0.4+n*2.5+m*3.+0.7*live*(0.6-r)-gap*mix(1.3,0.8,live);
+        let t=min(mix(raw,max(raw,1.15+0.5*raw/3.),live),3.95);
+        let ash=smoothstep(-0.4,0.45,lit*0.5+n*1.2+m*0.9);
+        let col=mix(tones(t),vec3f(0.118,0.088,0.106),ash*smoothstep(0.6,0.1,t));
+        let thick=mix(0.76-0.4*c.b,0.96,smoothstep(0.1,1.5,t));
+        // Large masses thin out toward the ground instead of ending in a straight cut.
+        return vec4f(col,smoothstep(0.,0.1+0.5*c.g,p.y)*thick*smoothstep(0.,mix(0.6,0.44,live),h)*smoothstep(1.38,1.15,r));
+    }
+    if k==102 {
+        // A torn wisp: c is heat, half width, speed, length.
+        let a=x*c.a/max(c.g,0.02)*0.5-time*c.b;
+        let n=turb(vec3f(a*0.8+offset,y*1.5,offset*1.3))*0.6+turb(vec3f(a*1.5,y*4.6+offset,offset))*0.4-0.5;
+        let w=2.1*sqrt(x)*pow(max(1.-x,0.),0.6)*0.72;
+        let h=w-abs(y+0.36*x*sin(x*4.6-time*7.+offset))+n*(0.4+2.*x)-0.45*x*x;
+        let t=min(c.r-1.3*x+n*1.8,1.05+2.5*h+n*1.4);
+        return vec4f(tones(t),0.9*smoothstep(0.,0.5,h)*(1.-0.45*x)*smoothstep(0.,0.06,w)*smoothstep(1.,0.75,abs(y)));
+    }
+    if k==103 {
+        let w=pow(max(4.*x*(1.-x),0.),0.4);
+        return vec4f(c.rgb,c.a*w*exp2(-5.*y*y)*smoothstep(1.,0.8,abs(y)));
+    }
+    // Soot feathers into the ground around it.
+    let st=p.xz*1.3+vec2f(c.b*0.3,c.b*0.17);
+    let r=length(uv)+(brush(st)-0.5)*0.4;
+    let soft=1.-smoothstep(0.3,0.95,r);
+    let near=1.-smoothstep(0.1,0.62,r);
+    let col=mix(vec3f(0.032,0.020,0.020),vec3f(0.44,0.060,0.009),near*saturate(c.r)*0.8);
+    return vec4f(col,c.a*(0.5*soft+0.3*near)*smoothstep(1.,0.9,length(uv)));
+}
+@fragment
+fn fragment(v: Surface) -> @location(0) vec4f {
+    let c = v.color;
+    let p = v.world;
+    let x = v.ink.x;
+    let y = v.ink.y;
+    let aa=clamp(fwidth(y)*0.48,0.015,0.42);
+    let geom=cross(dpdy(p),dpdx(p));
+    let normal=geom/max(0.00000001,length(geom));
+    let k = i32(v.ink.z+0.5);
+    let offset = v.ink.w;
+    let time = scene.row[3].x;
+    // Derivatives must be taken before any branch on the kind.
+    let texel=length(dpdx(p));
+    if k >= 100 && k <= 104 { return fire(k,p,x,y,c,offset,time,texel); }
+    let beat = scene.row[3].y;
+    let uv = vec2f(x*2.-1., y);
+    let r = length(uv);
+    let print = dots(v.clip.xy);
+    let white = vec3f(1.65,1.51,1.61);
+    if scene.row[3].w>1.5 && (k==0 || k==1 || k==14 || k>=140) {
+        if k==141 {return surface(p,time);}
+        if k==142 {return haze(p,x,c.a,time);}
+        if (k==0 || k==14) && p.y>-0.004 && tarn(p.xz)<1. {discard;}
+        return vec4f(vista(p,c.rgb,k,x,normal),1.);
+    }
+    if k==121 || k==129 || k==132 || k==134 || k==137 { return breath(k,x,y,c,offset,time); }
+    if k == 24 {
+        if scene.row[3].w>1.5 {
+            let wind=vec2f(x*8.-offset*5.,y*4.);
+            let turbulence=brush(wind)*0.62+brush(wind*2.9)*0.29+brush(wind*7.2)*0.09;
+            let dist=abs(y+(turbulence-0.5)*0.093);
+            if c.r>9.5 {
+                // Runes build a solid pink body around the core instead of loose haze.
+                let flow=vec2f(x*9.-offset*7.,y*3.1);
+                let warp=brush(flow)-0.5;
+                let wisp=0.6*brush(vec2f(x*6.-offset*6.+1.3*warp,y*8.5+2.6*warp))+0.4*brush(vec2f(x*17.-offset*11.,y*19.+3.4*warp));
+                let edge=dist+0.075*warp+0.05*(wisp-0.5);
+                let core=band(edge,0.022,0.062);
+                let body=band(edge,0.165,0.235);
+                let groove=band(abs(y)-0.145-0.055*sin(x*19.-offset*23.+5.*warp),0.004,0.03);
+                let mist=band(edge,0.15,0.55)*smoothstep(0.3,0.75,wisp);
+                let rose=mix(vec3f(0.95,0.004,0.3),vec3f(1.5,0.045,0.55),smoothstep(0.35,0.7,wisp));
+                let hot=mix(rose+vec3f(0.7,0.3,0.5)*groove*body,vec3f(3.91,2.18,2.68),core);
+                return vec4f(hot,c.a*saturate(core+0.9*body+0.38*mist+0.07*band(dist,0.1,0.95)));
+            }
+            let heart=band(dist,0.038,0.081+aa*0.39);
+            let flare=band(dist,0.056,0.16+0.071*turbulence);
+            let gas=band(dist,0.07,0.74)*smoothstep(0.31,0.84,turbulence);
+            let color=mix(vec3f(1.53,0.032,0.36),vec3f(3.91,2.18,2.68),heart);
+            return vec4f(color,c.a*saturate(heart+0.69*flare+0.53*gas+0.086*band(dist,0.1,0.95)));
+        }
+        return laser(x,y,offset,c.a);
+    }
+    if k == 31 {
+        let chip = abs(uv.x + uv.y*0.34*sin(offset)) + abs(uv.y)*0.79;
+        let core = 1.-smoothstep(0.095,0.32,chip);
+        let glow = 0.29*(1.-smoothstep(0.05,1.,r));
+        return vec4f(c.rgb*1.96+vec3f(0.57,0.21,0.36)*core,c.a*max(core,glow));
+    }
+    if k == 28 { return nova(x,y,offset,c); }
+    if k == 29 { return shock(uv,offset,c.a); }
+    if k == 30 {
+        let plasma = orb(x,y,c.r,offset);
+        return vec4f(plasma.rgb,plasma.a*c.a);
+    }
+    if k == 27 {
+        let flow=uv*vec2f(3.7,6.8)/(0.37+r);
+        let jets=flow+vec2f(offset*0.83,offset*1.37)+uv*brush(uv*6.-offset*3.);
+        let churn=brush(jets)+0.49*brush(jets*2.9+offset*1.4)+0.2*brush(jets*5.1);
+        let edge=r+(churn-0.84)*min(r*1.52,0.49);
+        let plasma=band(edge,0.06,0.57);
+        let core=band(edge,0.025,0.24)*band(r,0.14,0.39);
+        let hot=c.rgb*(1.23+1.17*plasma)+vec3f(1.85,1.49,1.44)*core;
+        return vec4f(hot,c.a*band(r,0.46,1.)*(plasma*0.83+0.17*band(edge,0.2,0.84)));
+    }
+    if k == 26 {
+        let flow=uv*vec2f(2.7,2.1)+vec2f(offset,-time*0.73);
+        let churn=brush(flow)+0.46*brush(flow*2.8)+0.24*brush(flow*6.2);
+        let density=smoothstep(0.08,0.95,churn-r*0.72);
+        let lit=c.rgb*(0.63+0.48*y+0.37*churn)+spill(p)*0.19;
+        return vec4f(lit,c.a*density*band(r,0.47,1.));
+    }
+    if k == 25 {
+        let heat=offset;
+        let delta=p-vec3f(x,0.96,y);
+        let depth=length(delta);
+        let n=vec2f(cos(c.a),sin(c.a));
+        let projected=vec2f(dot(delta.xz,vec2f(n.y,-n.x)),0.85*delta.y-0.53*dot(delta.xz,n));
+        let st=projected*min(1.6,depth/max(0.01,length(projected)));
+        let tex=p.xz+vec2f(0.86,-0.57)*p.y;
+        let grainy=0.5*brush(tex*4.)+0.35*brush(tex*19.)+0.15*brush(tex*77.);
+        let stone=c.rgb*vec3f(0.156,0.151,0.24)*(0.31+1.43*grainy);
+        let irradiance=spill(p);
+        let warm=max(0.,irradiance.r-irradiance.b*3.)*smoothstep(0.02,0.34,irradiance.g);
+        let surface=select(mix(c.rgb,stone,heat),stone,scene.row[3].w>0.)+irradiance*0.078
+            +vec3f(1.,0.31,0.038)*warm*(0.07+grainy*0.25);
+        let warp=vec2f(brush(st*5.),brush(st*5.+31.))-0.5;
+        let chipped=st+warp*0.134+0.028*(brush(st*23.)-0.5)+0.014*(brush(st*61.)-0.5);
+        let cracks=faults(chipped*1.7);
+        let split=chipped+0.27*(brush(st*2.1)-0.5);
+        let a=abs(dot(split,vec2f(0.77,0.64)));
+        let b=abs(dot(split,vec2f(0.51,-0.86)));
+        let branch=abs(dot(chipped,vec2f(0.93,-0.37))+0.34);
+        let major=min(min(a,b),branch+0.16*band(depth,0.24,0.54));
+        let gate=brush(st*3.3);
+        let strength=heat*band(depth,0.16,0.46+1.27*heat);
+        let fine=band(cracks,0.,0.043)*smoothstep(0.08,0.69,gate);
+        let hot=band(major,0.,0.01+0.017*strength)+band(major,0.,0.089)*0.16;
+        let seam=(hot*(0.3+1.3*grainy)+0.58*fine)*strength;
+        let pool=heat*band(depth+0.24*(grainy-0.5),0.,0.49);
+        let glow=vec3f(2.72,0.012,0.45)*(seam+pool)+vec3f(1.3,0.34,0.82)*seam*seam;
+        return vec4f(surface+glow,1.);
+    }
+    if k == 43 {
+        let eye=normalize(scene.row[2].xyz);
+        let edge=pow(saturate(1.-abs(dot(eye,normal))),2.);
+        let moon=pow(max(dot(normal,normalize(eye+vec3f(-0.6,0.64,0.33))),0.),22.);
+        let cloth=vista(p,c.rgb,1,0.,normal);
+        let wet=cloth*vec3f(0.39,0.54,0.71)+vec3f(0.4,0.76,0.97)*(0.36*edge+0.51*moon);
+        let ice=vec3f(0.08,0.24,0.37)*(0.31+max(normal.y,0.))+vec3f(0.54,0.85,1.05)*(edge+moon*0.42);
+        let warmth=vec3f(1.14,0.18,0.012)*(0.14+edge+0.07*sin(time*16.+p.y*14.));
+        return vec4f(mix(mix(cloth,wet,x),ice,y*0.72)+warmth*offset,1.);
+    }
+    if k == 44 {
+        let drop=length(vec2f(uv.x*(1.17+0.25*y),y));
+        let glint=1.-smoothstep(0.08,0.55,length(uv-vec2f(-0.18,0.29)));
+        let rim=smoothstep(0.39,0.87,drop);
+        return vec4f(mix(c.rgb*(0.26+rim*0.54),vec3f(0.94,1.18,1.24),glint),c.a*(1.-smoothstep(0.68,1.,drop)));
+    }
+    if k == 42 {
+        // Stipple only the needles between the player and the camera.
+        let q = vec4f(p,1.);
+        let screen = vec2f(dot(scene.row[0],q)/length(scene.row[0].xyz),
+                           dot(scene.row[1],q)/length(scene.row[1].xyz));
+        let ahead = (dot(scene.row[2],q)-0.5)*50.;
+        let radius = length((screen-vec2f(0.,0.11))*vec2f(1.13,0.83));
+        let open = (1.-smoothstep(0.45,0.93,radius))*smoothstep(0.24,0.75,ahead);
+        let cell = floor(v.clip.xy);
+        let threshold = fract(52.982*fract(dot(cell,vec2f(0.06711,0.00584))));
+        if threshold < open*0.88 {discard;}
+        return vec4f(vista(p,c.rgb,1,0.,normal),1.);
+    }
+    if k == 0 || k == 1 || k == 14 {
+        let glow = spill(p);
+        var col = c.rgb;
+        if scene.row[3].w > 0. {
+            let st=vec2f(p.x-p.z*0.46,p.z+p.x*0.46);
+            let mark=brush(st*vec2f(11.,55.)+brush(st*5.)*2.);
+            let mottle=brush(p.xz*1.69)*0.57+0.53+0.39*mark;
+            if k == 0 {
+                let base=mix(c.rgb,vec3f(0.18,0.203,0.115),0.45);
+                let tint=brush(st*0.48);
+                col=base*mix(vec3f(0.10,0.115,0.23),vec3f(0.276,0.224,0.17),tint)*mottle;
+                let blades=smoothstep(0.52,0.71,mark)*smoothstep(0.44,0.74,brush(st*vec2f(2.3,7.)));
+                col+=glow*mottle*(0.48-0.52*blades+0.12*mark);
+            } else if k == 14 {
+                col=c.rgb*0.24+glow*0.023;
+            } else {
+                let leaf = c.g>c.r*1.11;
+                col*=select(vec3f(0.29,0.29,0.41),vec3f(0.075,0.168,0.39),leaf)*mottle;
+                col+=glow*(0.047+c.rgb*0.77)*clamp(p.y,0.12,1.46);
+            }
+            return vec4f(col,1.);
+        }
+        if k != 1 {
+            let shade = 0.98+0.071*sin(p.x*1.38+p.z)*sin(0.94*p.z)+0.043*sin(4.1*p.z-2.9*p.x);
+            let tip = grain(floor(p.xz*75.));
+            col *= shade + (tip-0.5)*0.088;
+            col += glow*(0.61+0.19*print+0.33*col);
+        } else {
+            col += glow*(0.16+col*1.28)*clamp(p.y,0.22,1.27);
+            col += vec3f(0.004,0.003,0.008);
+        }
+        return vec4f(col,1.);
+    }
+    if k == 3 {
+        let t = abs(y);
+        let col = mix(c.rgb*1.83,white,band(t,0.095,0.25));
+        return vec4f(col,c.a*max(0.21*band(t,0.18,1.),band(t,0.29,0.44)));
+    }
+    if k == 4 {
+        let crest = sin(x*31.-beat*18.)+0.5*sin(x*45.+beat*16.);
+        let b = abs(y)*(1.+0.052*crest);
+        let light = mix(c.rgb*2.8,white,band(b,0.16,0.21));
+        return vec4f(light,c.a*max(band(b,0.272,0.375),0.41*band(b,0.23,0.95)));
+    }
+    if k == 6 {
+        return discharge(p,x,y,c.r,offset,c.a,aa);
+    }
+    if k == 36 {
+        let st=uv+offset;
+        let ash=brush(st*5.)*0.57+brush(st*13.)*0.28+brush(st*37.)*0.15;
+        let charred=r+0.85*(ash-0.5);
+        let soot=band(charred,0.19,0.72)*band(r,0.52,0.97);
+        let brown=vec3f(0.034,0.016,0.006);
+        return vec4f(mix(c.rgb,brown,smoothstep(0.08,0.56,charred)),soot*c.a);
+    }
+    if k == 7 || k == 20 || k == 8 {
+        return combustion(select(vec2f(x,y),uv,k==8),k,c,offset,time);
+    }
+    if k == 37 {
+        let f=eddies(uv*3.8+vec2f(offset,-time*1.25),time);
+        let density=band(r+f*0.53,0.13,0.94)*band(r,0.61,1.);
+        let ash=vec3f(0.013,0.012,0.017)*(1.+f+0.39*y);
+        return vec4f(ash+c.rgb*max(0.,0.51-y*0.48+f)*density,c.a*density);
+    }
+    if k == 39 {
+        let puffs = uv*2.96+vec2f(offset,-time*0.56);
+        let a = brush(puffs*0.78)-0.5;
+        let b = brush(puffs*1.76+vec2f(a*1.59,time*0.39))-0.5;
+        let noise = a*0.65+b*0.44+(brush(puffs*4.7+b*1.7)-0.5)*0.16;
+        let depth = band(r+noise*0.51,0.07,1.)*band(r,0.6,1.);
+        let light = smoothstep(-0.41,0.51,noise+0.31*y+0.15*r);
+        let rim = band(r+noise*0.85-0.64,0.02,0.21);
+        let pigment = mix(c.rgb*0.47,c.rgb*1.34+vec3f(0.36),light);
+        let ground=select(1.,smoothstep(0.015,0.33,p.y),scene.row[3].w>1.5);
+        return vec4f(pigment+rim*0.12,c.a*depth*ground*(0.65+noise*0.57+rim*0.26));
+    }
+    if k == 40 {
+        let n = brush(vec2f(x*6.+offset-time*1.7,y*2.))-0.5;
+        let drift = y+0.36*n+0.16*sin(x*7.+offset+time*2.5);
+        let core = band(drift,0.024,0.17);
+        let wisp = band(drift,0.,0.81);
+        return vec4f(c.rgb+core*vec3f(0.68),c.a*(wisp*0.5+core*0.64)*band(uv.x,0.32,1.));
+    }
+    if k == 38 {
+        let q = uv*vec2f(1.07,0.89);
+        let roll = 1.38*dot(q,q)-time*2.9+offset;
+        let flow = q*2.6 + vec2f(0.43*sin(roll),offset-time*2.45);
+        let n = eddies(flow + vec2f(-q.y,q.x)*sin(roll),time);
+        let density = 1.-length(q) + n*0.95;
+        let heat = c.r + n*0.37 - r*0.55 - y*0.24;
+        return vec4f(furnace(heat),c.a*band(r,0.59,1.)*smoothstep(0.02,0.36,density));
+    }
+    if k == 9 || k == 32 || k == 33 {
+        return ward(p,v.ink.xy,k,c,offset,time);
+    }
+    if k == 34 {
+        let drag = brush(vec2f(6.*x-offset,y*3.2));
+        let wind = 0.27*sin(x*6.6+offset)+0.18*(drag-0.52);
+        let h = y+wind;
+        let cut = band(h,0.01,0.11)+0.54*band(h-0.45,0.,0.054);
+        let glass = band(h,0.,0.75)*(0.32+drag*0.31);
+        let color = c.rgb+vec3f(1.26,0.93,0.36)*cut;
+        return vec4f(color,c.a*saturate(glass+cut)*smoothstep(0.,0.31,x)*band(x,0.84,1.));
+    }
+    if k == 35 {
+        let nib=0.15+0.1*sin(x*24.-time*4.)+0.068*sin(x*37.+time*5.);
+        let whitehot=band(y,nib*0.44,nib+0.19);
+        let gold=band(y,0.15,0.96);
+        let tint=mix(vec3f(2.6,0.74,0.003),c.rgb,whitehot);
+        return vec4f(tint,c.a*max(whitehot,0.65*gold));
+    }
+    if k == 10 {
+        let wind = sin(14.*x+offset-time*6.7);
+        let h = y + 0.29*wind*(1.-y*y);
+        let f = 0.23+0.22*sin(x*15.+offset-time*4.);
+        let line = band(h-0.38,0.015,0.064)+0.39*band(h+0.48,0.02,0.058);
+        let shade = mix(c.rgb,vec3f(1.48,1.61,1.81),band(h-0.32,0.07,0.4)*0.79);
+        let a = band(h,0.15,1.)*(0.22+f)+line*0.41+band(h-0.35,0.04,0.25)*0.36;
+        return vec4f(shade,c.a*saturate(a)*smoothstep(0.,0.099,x)*band(x,0.94,1.));
+    }
+    if k == 22 || k == 23 {
+        let frost = k == 22;
+        let phase = x*10.+offset-time*4.8;
+        let curl = y + 0.28*sin(phase)*(1.-y*y);
+        let wisp = 0.5+0.5*sin(phase*1.37+y*5.);
+        let rim = 0.33+0.25*sin(x*9.+offset-time*3.5);
+        let whip = band(curl-rim,0.025,0.08+0.18*wisp);
+        let vein = band(curl+0.34,0.01,0.095)*wisp;
+        let body = band(curl,0.11,0.99)*(0.35+0.37*wisp);
+        let roll = smoothstep(0.54,0.82,x);
+        let highlight = whip*(0.47+0.27*wisp)+0.36*vein;
+        let shade = mix(c.rgb,vec3f(1.31,1.42,1.47),saturate(highlight+roll*0.28));
+        let opacity = body*select(0.7,1.,frost)+highlight*0.68+roll*body*0.31;
+        return vec4f(shade,c.a*saturate(opacity)*smoothstep(0.,0.12,x)*band(x,0.90,1.));
+    }
+    if k == 11 {
+        let h = y+0.31*(1.-y*y)*sin(12.*x+offset-time*6.7);
+        let filaments = 0.5+0.5*sin(h*30.+x*5.+offset);
+        let wisp = 0.37+0.25*sin(x*12.-time*5.+h*3.8+offset);
+        let blade = band(h-0.41,0.01,0.12+0.28*wisp);
+        let veil = band(h,0.29,1.)*(wisp+0.05*filaments);
+        let shade = mix(c.rgb*0.92,vec3f(1.18,1.29,1.33),blade*0.74);
+        return vec4f(shade,c.a*(veil+blade*wisp*0.66)*smoothstep(0.,0.1,x)*band(x,0.83,1.));
+    }
+    if k == 12 {
+        return vec4f(c.rgb,c.a*pow(saturate(1.-r),2.4));
+    }
+    if k == 13 {
+        let th = atan2(y,uv.x);
+        let radius = r+0.108*sin(5.*th+offset+time*2.4)+0.038*cos(8.*th-offset);
+        return vec4f(c.rgb*(0.91+y*0.25+0.18*step(0.64,radius)),c.a*band(radius,0.8,0.88));
+    }
+    if k == 17 {
+        if scene.row[3].w>1.5 {
+            let noise=brush(p.xz*1.7);
+            let sheet=faults(p.xz*1.82+noise*0.19);
+            let vein=band(sheet,0.002,0.032)*smoothstep(0.19,0.63,noise);
+            let face=mix(vec3f(0.065,0.21,0.34),c.rgb,0.3+0.47*noise);
+            let rim=band(r+noise*0.17,0.63,1.);
+            return vec4f(face+vec3f(0.38,0.74,0.96)*vein,c.a*rim*(0.42+0.17*noise+0.35*vein));
+        }
+        let frost = grain(floor(p.xz*95.));
+        let streak = sin(p.x*17.+sin(p.z*16.))*sin(p.z*5.-p.x*4.);
+        let d = r+streak*0.094;
+        let ice = mix(c.rgb,white,frost*frost*0.36);
+        return vec4f(ice,c.a*band(d,0.16,1.)*(0.32+0.52*frost+0.15*streak));
+    }
+    if k == 18 {
+        let angle = atan2(y,uv.x);
+        let lines = max(0.,cos(22.*angle+1.2*sin(7.*angle)+0.54*cos(15.*angle)));
+        let h = pow(lines,9.)*0.58+0.22*pow(lines,2.)+0.16*pow(abs(cos(35.*angle)),8.);
+        return vec4f(c.rgb*(1.66+print*0.14),c.a*(h+band(r,0.,0.42))*band(r,0.37,1.));
+    }
+    if k == 19 {
+        if c.g > 0. {
+            let neck=smoothstep(0.,0.62,x);
+            let tail=orb(x,y/mix(1.,0.16+0.84*neck,c.g),c.r,offset);
+            return vec4f(tail.rgb,tail.a*mix(1.,smoothstep(0.02,0.3,x),c.g));
+        }
+        return orb(x,y,c.r,offset);
+    }
+    return c;
+}

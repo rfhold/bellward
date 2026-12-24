@@ -1,0 +1,207 @@
+//! Arrows: real projectiles with gravity that stay where they land.
+use super::{
+    Body, Cue, CueKind, DT, Kind::Ward, Play, Server, Spell::Shield, items, land, play::Action,
+    ward_hit,
+};
+use glam::{Vec2, Vec3, Vec3Swizzles, vec3};
+
+/// Ticks to nock before the string starts to move, then ticks to full draw.
+pub const NOCK: u32 = 12;
+pub const DRAW: u32 = 38;
+const GRAVITY: f32 = 9.81;
+const SPEED: [f32; 2] = [13., 34.];
+const DAMAGE: [f32; 2] = [7., 28.];
+const LASTING: u32 = 1200;
+const MOST: usize = 48;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rest {
+    Ground,
+    /// Tree or rock, by actor index.
+    Body(usize),
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Arrow {
+    /// Catalog index of the arrow.
+    pub item: u8,
+    pub owner: usize,
+    /// Point of the head.
+    pub at: Vec3,
+    pub velocity: Vec3,
+    /// Unit flight direction. It keeps its last value once the arrow rests.
+    pub dir: Vec3,
+    pub damage: f32,
+    /// Ticks since release, or since landing.
+    pub age: u32,
+    pub rest: Option<Rest>,
+    /// Turned aside by a ward or shield; it can no longer hurt.
+    pub spent: bool,
+}
+
+/// Fraction of full draw after holding for `age` ticks.
+pub fn draw(age: u32) -> f32 {
+    let t = (age.saturating_sub(NOCK) as f32 / DRAW as f32).min(1.);
+    1. - (1. - t).powi(2)
+}
+fn strength(bow: u8, ammo: u8) -> f32 {
+    items::tier_damage(bow) * (0.5 + 0.5 * items::tier_damage(ammo))
+}
+/// Damage of a quick and a fully drawn shot.
+pub fn damage(bow: u8, ammo: u8) -> [f32; 2] {
+    DAMAGE.map(|d| d * strength(bow, ammo))
+}
+fn mix([low, high]: [f32; 2], t: f32) -> f32 {
+    low + (high - low) * t
+}
+pub(super) fn loose(play: &mut Play, id: usize, from: Vec2, aim: Vec2, draw: f32) {
+    let f = &play.fighters[id];
+    let (Some(bow), Some(ammo), Some(item)) = (
+        f.gear.item(items::MAIN),
+        f.gear.item(items::AMMO),
+        f.gear.worn[items::AMMO],
+    ) else {
+        return;
+    };
+    let toward = aim - from;
+    let flat = toward.normalize_or(f.aim);
+    let speed = mix(SPEED, draw);
+    let start = from + flat * 0.62;
+    let height = 1.34 - f.depth;
+    // Lob just enough to reach chest height at the cursor.
+    let t = ((toward.length() - 0.62).max(0.5) / speed).min(2.);
+    let rise = ((1. - height + 0.5 * GRAVITY * t * t) / t / speed).clamp(-0.35, 0.42);
+    let dir = vec3(flat.x, rise, flat.y).normalize();
+    if play.arrows.len() >= MOST {
+        play.arrows.remove(0);
+    }
+    play.arrows.push(Arrow {
+        item,
+        owner: id,
+        at: vec3(start.x, height, start.y),
+        velocity: dir * speed,
+        dir,
+        damage: mix(DAMAGE, draw) * strength(bow.tier, ammo.tier),
+        age: 0,
+        rest: None,
+        spent: false,
+    });
+}
+
+impl Server {
+    pub(super) fn fly(&mut self) {
+        let s = &mut self.state;
+        let play = s.play.as_mut().unwrap();
+        let mut arrows = std::mem::take(&mut play.arrows);
+        arrows.retain_mut(|a| {
+            a.age += 1;
+            if let Some(rest) = a.rest {
+                let held = match rest {
+                    Rest::Ground => true,
+                    Rest::Body(j) => s.actors[j].hp > 0.,
+                };
+                return held && a.age < LASTING;
+            }
+            a.velocity.y -= GRAVITY * DT;
+            a.dir = a.velocity.normalize_or(a.dir);
+            let step = a.velocity * DT;
+            let run = step.xz().length();
+            let flat = step.xz().normalize_or(Vec2::X);
+            let from = a.at.xz();
+            let mut near = 1.;
+            let mut struck = None;
+            if run > 0.0001 && !a.spent {
+                for (j, p) in s.actors.iter().enumerate() {
+                    let f = play.fighters.get(j);
+                    if j == a.owner || p.hp <= 0. || f.is_some_and(super::Fighter::evading) {
+                        continue;
+                    }
+                    let radius = match p.kind {
+                        Body::Person => 0.3,
+                        Body::Post => 0.27,
+                        Body::Rock => p.radius(),
+                    };
+                    let Some(t) = land::ray_actor(Some(&play.land), j, p, from, flat, radius)
+                        .map(|t| t / run)
+                        .filter(|t| *t < near)
+                    else {
+                        continue;
+                    };
+                    let top = match p.kind {
+                        Body::Person => f.map_or(1.8, |f| f.joints(p, s.tick)[4].y + 0.24),
+                        Body::Post => 4.,
+                        Body::Rock => 1.15,
+                    };
+                    if a.at.y + step.y * t < top {
+                        near = t;
+                        struck = Some(j);
+                    }
+                }
+                for w in &s.effects {
+                    if matches!(w.kind, Ward(_))
+                        && w.owner != a.owner
+                        && let Some((t, normal)) = ward_hit(from, flat, *w)
+                        && t / run < near
+                    {
+                        // Wards turn arrows aside; only a guard throws them back hard.
+                        let normal = if normal.dot(flat) > 0. {
+                            -normal
+                        } else {
+                            normal
+                        };
+                        let keep = if w.kind == Ward(Shield) { 0.3 } else { 0.1 };
+                        let out = flat.reflect(normal) * a.velocity.xz().length() * keep;
+                        a.at += step * (t / run);
+                        a.velocity = vec3(out.x, 1.2, out.y);
+                        a.spent = true;
+                        return true;
+                    }
+                }
+            }
+            let floor = -land::depth((a.at + step * near).xz());
+            if a.at.y + step.y * near <= floor + 0.02 {
+                let t = ((a.at.y - floor) / -step.y.min(-0.0001)).clamp(0., near);
+                a.at += step * t;
+                a.at.y = floor + 0.02;
+                a.rest = Some(Rest::Ground);
+                a.age = 0;
+                if floor < 0. {
+                    let at = a.at.xz();
+                    play.cues
+                        .push(Cue::new(CueKind::Splash, a.owner, at, at - flat * 0.3));
+                    return false;
+                }
+                return true;
+            }
+            a.at += step * near;
+            let Some(j) = struck else { return true };
+            if s.actors[j].kind != Body::Person {
+                // Sink the head in slightly so the shaft reads as stuck.
+                a.at += a.dir
+                    * if s.actors[j].kind == Body::Post {
+                        0.1
+                    } else {
+                        0.04
+                    };
+                a.rest = Some(Rest::Body(j));
+                a.age = 0;
+                return true;
+            }
+            if play.fighters[j].guards(&s.actors[j], from) {
+                play.cues.push(Cue::new(CueKind::Block, j, a.at.xz(), from));
+                a.velocity = vec3(-flat.x * 2.2, 1.6, -flat.y * 2.2);
+                a.spent = true;
+                return true;
+            }
+            super::play::wound(&mut s.actors[j], &play.fighters[j], a.damage, flat * 1.6);
+            false
+        });
+        play.arrows = arrows;
+    }
+}
+
+impl Action {
+    /// Draw and block hold until released, unlike a swing.
+    pub fn held(self) -> bool {
+        matches!(self, Self::Bow | Self::Block)
+    }
+}

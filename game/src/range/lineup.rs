@@ -1,0 +1,321 @@
+//! Capture scenes that line up the six Keepers in chosen gear.
+//!
+//! `line/K03+L03/A01+J02@Sword.7%run` dresses the Keepers in turn, holds them at tick 7 of a
+//! sword stroke and sets them running. `line-back` turns them away, `line-side` to the right.
+//! `%down` and `%dead` let them fall. `tour` takes gear off the ground, then runs, fights and casts.
+//! `rows/-3.5/4` looks at the items around that spot.
+//! `act/3/K03+O02+A03/Sword*2%walk` plays real input: Keeper 3 in that gear strikes from tick 8 on,
+//! here with two runes and while walking. See `act` for the other names.
+//! From the left: Ratcatcher, Hearth Keeper, Reed Cutter, Potter, Drover, Ferryman.
+use crate::grounds::{FORMS, label};
+use bellward_effects::{
+    LANTERNS, Range,
+    sim::{Action, Action::*, Hand, Pad, Spell, items},
+};
+use bevy::math::Vec2;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+const PLACES: [f32; 6] = [0., 1., 2., 3., -2., -1.];
+
+fn action(name: &str) -> Option<Action> {
+    let spells = FORMS.iter().flatten().copied().map(Cast);
+    spells
+        .chain([Sword, Knife, Axe, Pick, Punch, Staff, Wand, Bow, Block])
+        .find(|&a| label(a).eq_ignore_ascii_case(name))
+}
+/// Walk to each item and take it, then show the gear in use.
+fn tour(g: &mut Range, t: u32) {
+    static DRESSED: AtomicU32 = AtomicU32::new(0);
+    const WANTED: [&str; 8] = ["H04", "M04", "N02", "K03", "O02", "L03", "J03", "A03"];
+    let state = g.server.snapshot();
+    let play = state.play.as_ref().unwrap();
+    let (me, foe) = (state.actors[0].at, state.actors[1].at);
+    let missing = WANTED.iter().find_map(|id| {
+        let item = items::index(id)?;
+        let worn = play.fighters[0].gear.worn.contains(&Some(item));
+        play.items.iter().find(|l| l.item == item && !worn)
+    });
+    let mut p = Pad {
+        sprint: true,
+        ..Pad::default()
+    };
+    if let Some(l) = missing {
+        let way = l.at - me;
+        p.movement = way.normalize_or_zero() * (way.length() / 0.4).min(1.);
+        p.aim = l.at + way * 4.;
+        p.pickup = way.length() < 0.2 && t % 24 == 0;
+        DRESSED.store(t, Relaxed);
+    } else {
+        let t = t - DRESSED.load(Relaxed);
+        let way = foe - me;
+        p.aim = foe;
+        p.movement = way.normalize_or_zero() * f32::from(way.length() > 1.3);
+        match t {
+            0..100 => (p.sprint, p.movement) = (false, Vec2::X),
+            100 => (p.roll, p.movement) = (true, Vec2::X),
+            220..350 => p.action = Some(Sword),
+            350..410 => p.action = Some(Block),
+            780.. => ramble(g, &mut p, t - 780),
+            410.. => {
+                p.movement = Vec2::ZERO;
+                p.action = match t {
+                    420..510 => Some(Cast(Spell::Beam)),
+                    530..620 => Some(Cast(Spell::Fire)),
+                    650..700 | 710..760 => Some(Bow),
+                    _ => None,
+                };
+                if t == 635 {
+                    g.server.equip(0, "C01");
+                    g.server.equip(0, "D03");
+                }
+            }
+            _ => {}
+        }
+    }
+    p.ground = p.aim;
+    g.server.play_step([p, Pad::default()]);
+}
+/// The end of the tour: knife work, then past two lanterns with a spell now and then.
+fn ramble(g: &mut Range, p: &mut Pad, t: u32) {
+    if t == 0 {
+        g.server.equip(0, "B03");
+    }
+    let me = g.server.snapshot().actors[0].at;
+    if t < 90 {
+        p.action = (10..75).contains(&t).then_some(Knife);
+        return;
+    }
+    let t = t - 90;
+    let mut stops = LANTERNS.map(|l| Vec2::new(l[0], l[1]));
+    stops.sort_by(|a, b| a.length().total_cmp(&b.length()));
+    let goal = stops[(t / 300).min(1) as usize] + Vec2::new(0.9, 0.7);
+    let way = goal - me;
+    p.sprint = t % 300 > 110;
+    p.movement = way.normalize_or_zero() * f32::from(way.length() > 0.3);
+    p.aim = me
+        + if way.length() > 0.5 {
+            way
+        } else {
+            Vec2::new(1., 0.4)
+        } * 4.;
+    p.action = match t {
+        60..64 => Some(Cast(Spell::Spark)),
+        150..154 => Some(Cast(Spell::Orb)),
+        200..204 => Some(Cast(Spell::Dome)),
+        245..290 => Some(Cast(Spell::Ice)),
+        360..364 => Some(Cast(Spell::Lance)),
+        420..424 => Some(Cast(Spell::Mend)),
+        470..474 => Some(Cast(Spell::Strike)),
+        520..565 => Some(Cast(Spell::Chain)),
+        _ => None,
+    };
+}
+/// One Keeper alone, driven by the same input a player gives.
+fn act(g: &mut Range, spec: &str, t: u32) {
+    let mut parts = spec.split('/');
+    let keeper: usize = parts.next().unwrap().parse().unwrap();
+    let gear = parts.next().unwrap();
+    let (name, mode) = parts.next().unwrap().split_once('%').unwrap_or((spec, ""));
+    let name = if mode.is_empty() {
+        spec.rsplit('/').next().unwrap()
+    } else {
+        name
+    };
+    let (name, power) = name
+        .split_once('*')
+        .map_or((name, 1), |(n, p)| (n, p.parse().unwrap()));
+    let out = mode.contains("walk") || mode.contains("sprint");
+    if t == 0 {
+        g.server.choose_keeper(keeper);
+        let (actors, play) = g.server.stage();
+        actors.truncate(6);
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = Vec2::new(16., 10. + i as f32);
+            a.hp = 100.;
+        }
+        actors[0].at = match name {
+            "swim" | "down-wet" => Vec2::new(1.6, -4.6),
+            _ if out || matches!(name, "walk" | "sprint" | "stop") => Vec2::new(-1.8, 0.4),
+            _ => Vec2::new(0., 0.4),
+        };
+        play.fighters[0].gear = Default::default();
+        for id in gear.split('+').filter(|id| !id.is_empty()) {
+            g.server.equip(0, id);
+        }
+    }
+    let heading = if mode.contains("side") {
+        Vec2::X
+    } else if mode.contains("back") {
+        Vec2::new(-0.35, -1.)
+    } else if mode.contains("left") {
+        Vec2::NEG_X
+    } else {
+        Vec2::new(0.8, 0.75)
+    }
+    .normalize();
+    let mut p = Pad {
+        power,
+        ..Pad::default()
+    };
+    let mut aim = heading;
+    let after = t.saturating_sub(8);
+    let on = |n: u32| t >= 8 && after < n;
+    if let Some(a) = action(name) {
+        let hold = match a {
+            Bow => 64,
+            Sword | Knife | Punch | Wand => 36,
+            Staff => 30,
+            Axe | Pick => 60,
+            Cast(Spell::Inferno) => 56,
+            a if a.channel() => 44,
+            _ => 4,
+        };
+        p.action = on(hold).then_some(a);
+    }
+    match name {
+        "walk" => p.movement = heading,
+        "sprint" => (p.movement, p.sprint) = (heading, true),
+        "strafe" => (p.movement, aim) = (Vec2::X * if t < 34 { 1. } else { -1. }, Vec2::Y),
+        "backwards" => (p.movement, aim) = (Vec2::NEG_Y, Vec2::Y),
+        "stop" => p.movement = heading * f32::from(on(26)),
+        "turn" => aim = Vec2::from_angle(1.2 - after.min(50) as f32 * 0.07),
+        "swim" => p.movement = heading * f32::from(on(200)),
+        "roll" => (p.roll, p.movement) = (t == 8, heading),
+        "pickup" => {
+            if t == 7 {
+                let at = g.server.snapshot().actors[0].at + heading * 0.3;
+                let item = items::index("A02").unwrap();
+                g.server.stage().1.items.push(items::Loose { item, at });
+            }
+            p.pickup = t == 8;
+        }
+        "drink" => {
+            if t == 0 {
+                g.server.equip(0, "T02");
+            }
+            p.quaff = t == 8;
+        }
+        "flinch" if t == 8 => g.server.stage().0[0].flinch = 0.15,
+        "freeze" if t == 14 => g.server.stage().1.fighters[0].frozen = 0.6,
+        "cancel" => {
+            p.action = on(34).then_some(Bow);
+            p.roll = t == 42;
+            p.movement = heading * f32::from(t >= 40 && t < 46);
+        }
+        "change" => {
+            p.action = match after {
+                0..14 => Some(Sword),
+                14..34 => Some(Cast(Spell::Beam)),
+                34..44 => Some(Sword),
+                _ => None,
+            };
+        }
+        "offhand" => (p.action, p.off) = (on(30).then_some(Knife), true),
+        "down" | "dead" | "down-wet" if t == 8 => {
+            let (actors, _) = g.server.stage();
+            if name == "dead" {
+                actors[0].hp = 0.;
+            }
+            let push = if mode.contains("hard") { 330. } else { 60. };
+            g.server
+                .shove(0, bevy::math::Vec3::new(-heading.x, 0.3, -heading.y) * push);
+        }
+        _ => {}
+    }
+    if out {
+        p.movement = heading;
+        p.sprint = mode.contains("sprint");
+    }
+    p.aim = g.server.snapshot().actors[0].at + aim * 5.;
+    p.ground = p.aim;
+    let away = Pad {
+        aim: Vec2::new(30., 11.),
+        ..Pad::default()
+    };
+    g.server.play_step([p, away]);
+}
+pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
+    if let Some(spec) = name.strip_prefix("act/") {
+        act(g, spec, t);
+        return true;
+    }
+    if name == "tour" {
+        tour(g, t);
+        return true;
+    }
+    if let Some((x, y)) = name.strip_prefix("rows/").and_then(|s| s.split_once('/')) {
+        let at = Vec2::new(x.parse().unwrap(), y.parse().unwrap());
+        g.server.stage().0[0].at = at;
+        return true;
+    }
+    let Some(spec) = name.strip_prefix("line") else {
+        return false;
+    };
+    let (spec, mode) = spec.split_once('%').unwrap_or((spec, ""));
+    let (spec, act) = spec.split_once('@').unwrap_or((spec, ""));
+    let mut parts = spec.split('/');
+    let dir = match parts.next() {
+        Some("-back") => Vec2::NEG_Y,
+        Some("-side") => Vec2::X,
+        Some("-left") => Vec2::NEG_X,
+        _ => Vec2::Y,
+    };
+    let outfits: Vec<&str> = parts.collect();
+    let mut act = act.split('.');
+    let gesture = Hand {
+        action: act.next().and_then(action),
+        age: act.next().map_or(8, |n| n.parse().unwrap()),
+        release: act.next().map_or(0, |n| n.parse().unwrap()),
+        power: 1,
+        ..Hand::default()
+    };
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        actors.truncate(6);
+        play.items.clear();
+        for (i, (a, f)) in actors.iter_mut().zip(&mut play.fighters).enumerate() {
+            a.at = Vec2::new(PLACES[i] * 1.15, -0.7);
+            if mode == "swim" {
+                a.at = Vec2::new(PLACES[i] * 0.9 + 0.6, -4.);
+            }
+            a.dir = dir;
+            a.hp = 100.;
+            f.gear = Default::default();
+            f.depth = 0.;
+        }
+        for i in 0..6 {
+            let outfit = outfits.get(i % outfits.len().max(1)).copied();
+            for id in outfit.unwrap_or("").split('+').filter(|id| !id.is_empty()) {
+                g.server.equip(i, id);
+            }
+        }
+    }
+    if matches!(mode, "down" | "dead") {
+        for a in g.server.stage().0.iter_mut() {
+            a.hp = if mode == "dead" || t < 2 { 0. } else { 100. };
+        }
+        g.server.play_step([Pad::default(); 2]);
+        return true;
+    }
+    let (actors, play) = g.server.stage();
+    for (a, f) in actors.iter_mut().zip(&mut play.fighters) {
+        f.gesture = gesture;
+        f.chop_reach = 1.32;
+        f.aim = Vec2::ZERO;
+        a.locomotion = dir;
+        match mode {
+            "walk" => (a.speed, a.stride) = (1., 1.1 + t as f32 * 0.1),
+            "run" => (a.speed, a.stride) = (1.66, 1.3 + t as f32 * 0.14),
+            "roll" => (f.roll, f.roll_dir) = (8 + t % 16, dir),
+            "crouch" => f.reaching = 11,
+            "wet" => f.wet = 3.6,
+            "burn" => (a.heat, a.heat_power) = (0.7, 2),
+            "frozen" => f.frozen = 1.,
+            "heal" => (a.heal, a.heal_power) = (1., 2),
+            "swim" => f.depth = 1.5,
+            _ => {}
+        }
+    }
+    true
+}

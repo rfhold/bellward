@@ -1,0 +1,193 @@
+# Bellward training grounds
+
+Run the native Bevy playtest from `game/`:
+
+```sh
+cargo run --release --locked -j 3 --bin range
+```
+
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands. All 114 items lie in rows just south of you: walk up to one and press **F** to take it.
+
+Press **1** to queue Arcane, aim at the Keeper on your right, then hold **left click**. A drifting damage number counts up while the beam hits. Press **J** once to have the Keeper fire a beam back. Aim into their beam to see the two meet.
+
+Press the same number again to stack up to three runes. More runes make the cast stronger and larger. A different number starts over with one rune.
+
+Left click, right click and **Space** cast the three spells of the queued element. The Elements and Help tabs list them. Each cast uses the queued element and all its runes. Hold the button or key to sustain the cast and release to stop. Press another number while casting to queue your next spell. One spell is active at a time. The Keeper uses one or both hands according to the spell.
+
+| Control | Action |
+| --- | --- |
+| WASD / Shift | Move relative to the camera / hold to sprint |
+| 1–5 / Backspace | Queue an element, or add a rune to it / clear the queue |
+| Left click / right click / Space | Cast the first / second / third spell of the queued element. With none queued, the clicks use the main hand / off hand item and Space does nothing. |
+| X / C | Use the ring in the first / second ring slot |
+| Ctrl | Roll in the movement direction |
+| F / G | Take the nearest item / drop the main hand item |
+| Q | Drink a potion |
+| I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab. |
+| Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
+| J / K | Cycle the practice partner’s attack / switch among six Keeper rigs |
+| R / N | Reset the field / generate a new layout |
+| Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
+
+You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor. It lies a few steps south of the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
+
+The bar at the bottom shows health, a thin line for the roll, your five elements, both rings, the next potion and your arrows. White dots on an element count its runes, which also circle your Keeper. A thin line above health fills while you charge Inferno or draw a bow. Rest the mouse on anything for details.
+
+The side panel opens at the bottom right, and you can keep moving and casting while it is open. The mouse does not cast while it is over the bar, the map or the panel. A cast you already hold goes on until you let go.
+
+* **Pack** and **Worn**: left click drinks a potion or lists what you can do with an item. Right click always opens the list. The tooltip compares a worn item with the one at your feet.
+* **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
+
+The round map turns with the camera; **N** marks north. Green triangles are trees, grey stones are boulders, orange dots are lanterns, pale dots are items, and the purple diamond is the blink ring. Arrowheads are Keepers; yours is the white one in the middle. Keepers out of reach show on the rim. The + and - buttons change how much you see.
+
+Choose five different elements from seven. Queue one with a number, then choose its cast:
+
+| Element | Default key | Left | Right | Space |
+| --- | --- | --- | --- | --- |
+| Arcane | 1 | Beam | Orb | Nova |
+| Fire | 2 | Fire | Bolt | Inferno |
+| Ice | 3 | Ice | Lance | Frost |
+| Life | 4 | Heal | Revive | Mend |
+| Wind | 5 | Push | Vortex | Gust |
+| Ward | — | Guard | Wall | Dome |
+| Storm | — | Chain | Strike | Burst |
+
+The game saves your five slots to `target/grounds-bases.json`. Leaving the window pauses play. Press **Enter** after returning.
+
+* Aim Ice, Fire and Beam directly at your target. Sweep across a Keeper to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
+* Fire a Lance to strike one target. It freezes a wet Keeper and reflects off Guard. Frost spreads around you.
+* Push sends wind forward. Vortex pulls nearby Keepers and loose materials around the point you choose. Gust knocks back anyone its expanding edge reaches.
+* Hold Inferno to brace and charge for up to 0.85 seconds, then release to fire. Guard plants your feet and locks your shield direction.
+* Roll under beams, small orbs and swords. Knives can still hit you, and wind can knock you down. Blink and roll cancel a charge.
+* Aim Heal at the wounded Keeper left of the pond and hold. It locks onto the first Keeper it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living Keepers over time. Revive raises fallen Keepers within 4.1 metres at half health after a short delay. Extra runes extend its reach and restore more health.
+* Walk into the shallows and swim toward the center. Lightning conducts through the water.
+* Wet clothes darken and drip. Ice locks a wet Keeper in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.
+* Take the axe, clear the queue and hold **left click** near a pine. Keep swinging until it falls. Logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
+* Take the pickaxe and hold **left click** near a boulder to mine it. Fire or Beam cuts hot chunks from the exposed face. Weapons and tools stay stowed while swimming.
+* Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
+* Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
+* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions reset roll and blink, then double their recovery for 15 seconds. Runes, tablets and materials have no use yet.
+* Wind and blasts knock Keepers off balance. A living Keeper gets up after landing. A killed Keeper stays down until Revive or a reset. The player can die too. Use R to restart.
+
+The native playtest uses six Keepers in `assets/keepers/` and 114 item models in `assets/items/`. `src/keeper/stance.rs` poses the Keepers each tick and `src/keeper/models.rs` maps the pose to their joints. `src/keeper/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/keeper/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates 11 rigid bodies and 10 constrained joints per falling Keeper in a shared physics world. The server applies less upward impulse to a prone body. Loose wood and rock use a simpler collision and buoyancy model. The field is a single movement plane with a depth map for the pond. There are no mobs.
+
+## Where things are
+
+| Path | Contents |
+| --- | --- |
+| `src/sim.rs`, `src/sim/` | Rules: movement, spells, weapons, items, falls, damage |
+| `src/spells/` | One file per spell family, plus shared strokes and the extras for stacked runes |
+| `src/world/` | Ground, pond, trees, boulders and lanterns |
+| `src/keeper/` | Poses, worn and held gear, model loading, items on the ground |
+| `src/range/` | The native game: window, input, capture scenes and `ui/` |
+| `web/` | Shaders for both renderers, and the browser spell viewer |
+| `assets/keepers/`, `assets/items/` | Six Keepers and 114 items, listed in `assets/items/CATALOG.md` |
+| `tools/` | Scripts that bring in changed models |
+
+## Earlier browser spell viewer
+
+The viewer retains the staged effects, mannequins and single-hand controls. Use the native game above for the terrain, Keeper movement and elemental loadout.
+
+Use Python 3, Rust with the `wasm32-unknown-unknown` target, and a browser with WebGPU or WebGL 2.
+
+```sh
+python3 preview.py
+```
+
+Open [the range](http://127.0.0.1:46240/). The range automatically uses WebGL 2 when WebGPU is unavailable, including in LibreWolf. Both renderers use the same simulation and shaders. Browsers without floating-point color targets use a narrower brightness range.
+
+The local server builds the WebAssembly client and translates the WGSL shaders to GLSL with Naga at startup. It keeps the browser files together in memory so a rebuild cannot mix new geometry with old shaders. Restart `preview.py` after editing the range, then refresh open tabs.
+
+* **Spells** opens each cast on a key pose. Press Space to play, or drag the timeline. The diamond restores that pose.
+* **Interactions** pairs spells. Try [beam deflection](http://127.0.0.1:46240/#beam-deflection) or [steam](http://127.0.0.1:46240/#steam-cloud).
+* **[Free cast](http://127.0.0.1:46240/#cast/arcane-beam)** lets you move with WASD and aim with the mouse. Left-click to cast. Pick a rival spell to test a counter. The gold practice dome starts above and left of your character and stays up independently of the rival. Walk inside to cast through it.
+
+Hold Shift while moving to sprint. Choose **Sprint drill** in the Rival list to practice leading a moving target.
+
+| Cast | Movement |
+| --- | --- |
+| Arcane beam, Fire stream, Lightning chain, Arcane orb | Hold to channel at reduced speed. The orb fires every 0.45 seconds. |
+| Forward shield | Hold to plant your feet and lock your facing. |
+| Large fireball | Stand still while charging. Adjust your aim and release to fire. |
+| Other spells | Tap once. You can keep moving. |
+
+Use Q and E to rotate, the wheel to zoom and R to reset the camera. Press F to expand the browser view.
+
+The [Arcane beam study](http://127.0.0.1:46240/#arcane-beam) uses a darker meadow so you can see the reflected light. Restart plays the 3.5-second cast from the windup. The beam hits the stone at 0.35 seconds and cuts off at 2.2 seconds. Free cast skips the windup. The beam travels fastest at launch and reaches full range in seven ticks. Release stops damage immediately. The core fades over four frames, then the cracks cool.
+
+Stone hits throw chips and dust, then settle into a smaller spray of sparks. Shield hits scatter gold sparks along the ward. Pause and press `.` to inspect the impact one frame at a time.
+
+The [Arcane orb](http://127.0.0.1:46240/#arcane-orb) launches at 55 world units per second and slows to 37 over 0.15 seconds. It reaches the boulder in nine ticks. In [Bolt rebound](http://127.0.0.1:46240/#bolt-rebound), the shield redirects the shot and gives it a fresh burst of speed.
+
+[Arcane nova](http://127.0.0.1:46240/#arcane-nova) sends streaks of the orb’s plasma outward from the caster. The blast slows as it reaches its full radius of 4.25 units in 0.26 seconds. All three arcane spells shed small embers that float upward and fade. The embers deal no damage.
+
+### Fire
+
+* Hold [Fire stream](http://127.0.0.1:46240/#fire-stream) near a target to catch it. Sweep past the target to break the lock. New fire follows your hand. Fire already in flight keeps traveling and can hit while you hold the button. Release stops damage immediately.
+* In [Free cast](http://127.0.0.1:46240/#cast/fire-stream), sweep across the practice dome or aim at the boulder. Fire splits around stone and rolls back from shields.
+* Tap [Quick fireball](http://127.0.0.1:46240/#quick-fireball) for a fast shot. The forward shield reflects both fireballs. Walls and domes absorb them.
+* Hold [Large fireball](http://127.0.0.1:46240/#cast/large-fireball) for up to 0.85 seconds. Charge increases speed, recoil, damage and blast radius. The fireball explodes on contact or at the aimed distance, up to 12 units from the hand.
+* Compare [Direct and splash](http://127.0.0.1:46240/#direct-and-splash) with [Sprint dodge](http://127.0.0.1:46240/#sprint-dodge). A fully charged direct hit costs 56 health. Splash starts at 70% of direct damage and falls to zero at the edge. The direct target takes one hit.
+* [Wind](http://127.0.0.1:46240/#fanned-flame) widens the jet and bends it downwind. [Ice](http://127.0.0.1:46240/#steam-cloud) turns incoming flames to steam where the spells meet.
+
+### Wind, ice and healing
+
+* [Wind push](http://127.0.0.1:46240/#wind-push) sends a gust forward. [Wind burst](http://127.0.0.1:46240/#wind-burst) pushes outward. Watch the grass and leaves to read the direction. Crosswinds bend fireballs in flight.
+* [Ice stream](http://127.0.0.1:46240/#ice-stream) and [Cold flash](http://127.0.0.1:46240/#cold-flash) slow movement and acceleration. Fire thaws a chilled target.
+* [Heal beam](http://127.0.0.1:46240/#heal-beam) sends mist toward a target. [Heal radius](http://127.0.0.1:46240/#heal-radius) restores nearby health. Both clear heat and frost. [Revive](http://127.0.0.1:46240/#revive) also raises fallen mannequins.
+
+### Lightning
+
+* [Strike](http://127.0.0.1:46240/#lightning-strike) flashes under the cursor and leaves a temporary scorch mark. A faint return stroke deals no extra damage. Aim at the practice dome to intercept the bolt above the ground.
+* [Burst](http://127.0.0.1:46240/#lightning-burst) sends forks from both hands. They stay where you cast as you move or turn. The pulse hits exposed targets within 4.1 units once.
+* [Chain](http://127.0.0.1:46240/#lightning-chain) jumps to a fresh path when you swing your aim. Old trails fade in place without dealing damage. A chilled target extends the next jump from 4.6 to 6.5 units.
+
+The first shock causes a brief flinch. Targets keep their stance, movement and active spells.
+
+### Shields
+
+The [forward shield](http://127.0.0.1:46240/#forward-shield) forms a partial dome. Aim before you hold the button. Your position and facing lock until you release it. The curved surface reflects beams and orbs. The open back leaves you vulnerable to horizontal attacks. A strike from above cannot hurt the caster while the guard holds.
+
+The [wall](http://127.0.0.1:46240/#shield-wall) and [dome](http://127.0.0.1:46240/#dome-shield) absorb those attacks. A Nova stops wherever it meets cover. The exposed mannequin takes the hit and slides back. A shield raised after the wave passes cannot stop it.
+
+| Interactions | Forward shield | Wall | Dome |
+| --- | --- | --- | --- |
+| Beam | [Deflect](http://127.0.0.1:46240/#beam-deflection) | [Wall hit](http://127.0.0.1:46240/#beam-on-wall) | [Dome hit](http://127.0.0.1:46240/#beam-on-dome) |
+| Orb | [Rebound](http://127.0.0.1:46240/#bolt-rebound) | [Wall hit](http://127.0.0.1:46240/#orb-on-wall) | [Dome hit](http://127.0.0.1:46240/#orb-on-dome) |
+| Nova | [Guard](http://127.0.0.1:46240/#nova-guard) | [Wall hit](http://127.0.0.1:46240/#nova-on-wall) | [Dome hit](http://127.0.0.1:46240/#nova-on-dome) |
+| Lightning strike | [Overhead hit](http://127.0.0.1:46240/#strike-on-guard) | No roof | [Three roof hits](http://127.0.0.1:46240/#strike-on-dome) |
+| Fire stream | [Guard](http://127.0.0.1:46240/#fire-on-guard) | [Wall](http://127.0.0.1:46240/#fire-on-wall) | [Dome](http://127.0.0.1:46240/#fire-on-dome) |
+
+## Capture the native game
+
+Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty.
+
+```sh
+RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
+```
+
+The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the Keepers in chosen gear, holding a tick of an action. `src/range/lineup.rs` lists the variants.
+
+## Bring in changed models
+
+`tools/bring_in_models.py` rebuilds `assets/keepers/`, `assets/items/` and `assets/placements.json` from the Bellward model project. Its header shows the command. If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
+
+## Scope
+
+`src/sim.rs` resolves two players’ commands at 60 ticks per second. In the training grounds, `src/range/grounds.rs` supplies player and drill input to `Server::play_step` in `src/sim/play.rs`. The server owns movement, charge, projectile paths, collisions, damage and recovery. Renderers read snapshots and draw smoke, sparks and light locally. The client and server run in one process. Multiplayer transport is still future work. Only the earlier spell viewer keeps the player at one health point.
+
+### Multiple clients
+
+For a network match, run one `Server` for the match. Send each player's commands with a sequence number and tick. Preserve press and release order so a short tap survives a gap between packets. The server measures charge time and resolves hits.
+
+Send each client the last accepted input number and the authoritative state. Include positions, velocities, active casts, projectile paths and contact events with their ticks. Each client can predict local movement and replay unacknowledged inputs after a correction. Interpolate remote players between snapshots. Keep flame textures, dust and sparks local. A client needs the same hit point and tick as its peers, but each camera can draw different smoke.
+
+`tests/combat.rs` checks two views at 20 and 30 frames per second against a server without a renderer. It also compares Free cast at 30 and 120 frames per second. These tests cover frame rate independence. They do not simulate network delay or packet loss.
+
+### Renderer
+
+The training grounds are lit as lantern dusk: a cool moon, warm lanterns and clear water. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. Nothing is planted on the item rows or near the start. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives Keepers and items the same light. The other browser scenes keep their own backdrop.
+
+`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds: twined strands, brushed wisps around the healed Keeper, and ground rings whose bright edge marks the real reach. It sizes them from the rune power in the snapshot, so they skip the extras in `src/spells/surge.rs`. The shader adds color bands, highlights and light spill. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
+
+Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests.

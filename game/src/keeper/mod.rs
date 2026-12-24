@@ -1,0 +1,10 @@
+//! Keepers and what they wear, hold and leave on the ground.
+#[cfg(feature = "native")]
+pub mod dress;
+pub(crate) mod gear;
+#[cfg(feature = "native")]
+pub mod loose;
+#[cfg(feature = "native")]
+pub mod models;
+pub mod stance;
+pub(crate) mod strokes;

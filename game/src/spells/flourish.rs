@@ -1,0 +1,279 @@
+use crate::{
+    draw::*,
+    sim::{
+        DT, Snapshot,
+        play::{Action, Cue, CueKind},
+    },
+    spells::beam::{GOLD, PINK, smooth},
+    spells::magic::FROST,
+};
+use glam::{Vec3, vec3};
+use std::f32::consts::{PI, TAU};
+
+const WATER: Vec3 = vec3(0.34, 0.84, 1.02);
+
+impl Frame {
+    pub(crate) fn flourish(&mut self, state: &Snapshot) {
+        let Some(play) = &state.play else { return };
+        for (p, body) in state.actors.iter().zip(&play.fighters) {
+            let foot = pos(p.at, 0.05);
+            if body.roll > 0 {
+                let t = (body.roll as f32 / 25.).min(1.);
+                let d = pos(body.roll_dir, 0.);
+                let tint = if body.depth > 0. {
+                    WATER
+                } else {
+                    rgb(0xe8c38d)
+                };
+                for i in 0..6 {
+                    let u = (t * 1.52 + rand(i)).fract();
+                    let at = foot - d * u * 1.31 + d.cross(UP) * (rand(i + 5) - 0.5) * 0.82;
+                    let a = (t * PI).sin() * (u * PI).sin();
+                    self.fog(at + UP * u * 0.18, 0.22 + u * 0.21, tint, a * 0.39, i);
+                    self.flare(at, -d * 0.25, 0.022, tint.extend(a * 0.76));
+                }
+            }
+        }
+        for &cue in &play.cues {
+            let age = cue.age as f32;
+            let seed = cue.owner * 107 + cue.hand * 13;
+            let at = pos(cue.at, 0.09);
+            match cue.kind {
+                CueKind::Blink if age < 18. => {
+                    let t = age / 18.;
+                    let a = 1. - smooth(t);
+                    let d = pos(cue.end - cue.at, 0.);
+                    let side = self.cam.eye.cross(d).normalize_or(self.cam.right);
+                    for phase in [0., PI] {
+                        self.strip(22, (PINK * 1.6).extend(a * 0.82), 40., phase, |u| {
+                            let v = t + u * (1. - t);
+                            let bias = (v * TAU + phase).sin();
+                            (
+                                at + d * v + UP * (0.81 + 0.35 * bias),
+                                side * (u * PI).sin() * 0.24,
+                            )
+                        });
+                    }
+                    for i in 0..13 {
+                        let u = rand(seed + i);
+                        let p = at + d * u + UP * (rand(i + 9) * 1.38 + t * 0.45);
+                        self.mote(p, 0.06, if i % 3 == 0 { GOLD } else { PINK }, a);
+                    }
+                    for p in [at, at + d] {
+                        self.halo(p + UP * 0.76, 0.89, PINK.extend(a * 0.39));
+                        self.mote(p + UP * 0.76, 0.21 * a, GOLD, a);
+                    }
+                }
+                CueKind::Slash(tool) => self.swipe(cue, tool),
+                CueKind::Block if age < 14. => self.clang(cue, seed),
+                CueKind::Hit if cue.impact_age < 11 => self.strike_sparks(cue, seed),
+                CueKind::Rise(power) => self.heal_rise(cue, state, power),
+                CueKind::Drip => {
+                    let t = age * DT;
+                    let landing = (cue.height / 5.8).sqrt();
+                    let p = pos(cue.at + cue.end * t.min(landing), 0.016);
+                    if t < landing {
+                        let bead = p + UP * (cue.height - 5.8 * t * t);
+                        let tail = pos(-cue.end, 11.6 * t + 1.65) * 0.008;
+                        self.card(
+                            bead,
+                            self.cam.right * 0.021,
+                            self.cam.up * 0.015 + tail,
+                            color(0x93dcf7, 0.9),
+                            44.,
+                            0.,
+                        );
+                    } else {
+                        let age = t - landing;
+                        let r = 0.03 + 0.059 * smooth(age * 12.);
+                        self.card(
+                            p,
+                            Vec3::X * r,
+                            Vec3::Z * r * 0.84,
+                            color(0x071a24, 0.53 * smooth((0.88 - t) * 3.)),
+                            12.,
+                            0.,
+                        );
+                        if age < 0.16 && crate::sim::land::depth(flat(p)) > 0. {
+                            self.strip(12, WATER.extend(0.32 * (1. - age / 0.16)), 11., age, |u| {
+                                let d = pos(circle(u * TAU), 0.);
+                                (p + d * (age * 0.97 + 0.022) + UP * 0.01, d * 0.015)
+                            });
+                        }
+                    }
+                }
+                CueKind::Splash if age < 23. => {
+                    let t = age / 23.;
+                    let push = pos(cue.end - cue.at, 0.).clamp_length_max(0.9);
+                    for i in 0..6 {
+                        let d = pos(circle(rand(i + seed) * TAU), 0.);
+                        let h = (0.31 + rand(i + 7) * 0.36) * 4. * t * (1. - t);
+                        let p = at + (d * 0.73 + push) * t + UP * h;
+                        self.flare(
+                            p,
+                            (d * 0.55 + UP * (1. - 2. * t)) * 0.18,
+                            0.03,
+                            WATER.extend(1. - t),
+                        );
+                        self.mote(p, 0.021, WATER, 0.47 * (1. - t));
+                    }
+                    self.strip(40, WATER.extend(0.26 * (1. - t)), 11., age * 0.1, |u| {
+                        let d = pos(circle(TAU * u), 0.);
+                        (at + push * t * 0.36 + d * (0.11 + 0.82 * t), d * 0.065)
+                    });
+                }
+                CueKind::Shock if age < 10. => {
+                    self.filament(
+                        at,
+                        pos(cue.end, 0.19),
+                        0.046,
+                        seed + cue.age as usize / 3,
+                        1. - age / 10.,
+                    );
+                }
+                CueKind::Dry | CueKind::Freeze if age < 22. => {
+                    let t = age / 22.;
+                    for i in 0..9 {
+                        let d = pos(circle(rand(seed + i) * TAU), 0.);
+                        let p = at + d * (0.28 + t * 0.58) + UP * (rand(i + 17) * 0.86 + t * 0.72);
+                        if matches!(cue.kind, CueKind::Dry) {
+                            self.fog(p, 0.19 + t * 0.33, rgb(0xffefd4), 0.48 * (1. - t), i);
+                        } else {
+                            self.flare(p, (d + UP) * 0.18, 0.039, FROST.extend(1. - t));
+                            self.mote(p, 0.058, FROST, 1. - t);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn swipe(&mut self, cue: Cue, tool: Action) {
+        if tool.tool() {
+            let t = cue.age as f32 / 21.;
+            if t >= 1. {
+                return;
+            }
+            let axis = (cue.at - cue.end).normalize_or_zero();
+            let rock = tool == Action::Pick;
+            let at = pos(cue.end, if rock { 1.05 } else { 0.87 });
+            for j in 0..13 {
+                let k = cue.owner * 177 + j;
+                let d = pos(
+                    axis * (0.2 + rand(k) * 0.76) + axis.perp() * (rand(k + 30) - 0.5) * 1.9,
+                    0.45 + rand(k + 14) * 1.25,
+                );
+                let p = at + d * t - UP * t * t * 1.75;
+                let chip = if rock { 0xb8c7cf } else { 0xe5aa63 };
+                self.flare(
+                    p,
+                    (d - UP * t * 3.5) * 0.059,
+                    0.021,
+                    color(chip, 1. - t * t),
+                );
+                if rock && j % 2 == 0 {
+                    self.ember(at, GOLD, k, t * 0.26, 0.26);
+                }
+            }
+            self.fog(
+                at,
+                0.26 + 0.31 * t,
+                rgb(if rock { 0x9db3cc } else { 0xb78557 }),
+                0.46 * (1. - t),
+                95,
+            );
+            return;
+        }
+        let (life, span, width) = match tool {
+            Action::Knife if cue.height == 0. => {
+                self.thrust(cue);
+                return;
+            }
+            Action::Knife => (7., 1.5, 0.062),
+            Action::Staff => (11., 2.2, 0.11),
+            Action::Wand => (7., 0.8, 0.045),
+            Action::Punch | Action::Bow | Action::Block => return,
+            Action::Sword => (10., 1.97, 0.094),
+            Action::Axe | Action::Pick => (12., 1.29, 0.14),
+            Action::Cast(_) => return,
+        };
+        let t = cue.age as f32 / life;
+        if t >= 1. {
+            return;
+        }
+        let forward = cue.end - cue.at;
+        let backhand = tool == Action::Knife || tool == Action::Sword && cue.height > 0.;
+        let sign = if (cue.hand == 0) != backhand { 1. } else { -1. };
+        let tint = 0xcdedff;
+        let a = 1. - smooth(t);
+        for edge in [false, true] {
+            let ink = if edge {
+                color(0xfff9df, a)
+            } else {
+                color(tint, a * 0.73)
+            };
+            self.strip(21, ink, if edge { 2. } else { 40. }, 0., |u| {
+                let v = t + u * (1. - t) + 0.29 * smooth(t) - 0.75;
+                let d = circle(v * span * sign).rotate(forward);
+                let p = pos(cue.at + d, 1.03 - v * 0.36);
+                let w = pos(d.normalize_or_zero(), 0.32) * width * (u * PI).sin();
+                if edge {
+                    (p + w * 0.61, w * 0.14)
+                } else {
+                    (p, w)
+                }
+            });
+        }
+    }
+
+    fn thrust(&mut self, cue: Cue) {
+        let t = cue.age as f32 / 6.;
+        if t >= 1. {
+            return;
+        }
+        let d = pos(cue.end - cue.at, 0.);
+        // Two thin lines trail back along the blade from its point.
+        let tip = self.hands[cue.owner][cue.hand] + d * 0.3;
+        for (rise, reach) in [(0.045, 0.5), (-0.045, 0.34)] {
+            self.flare(
+                tip + UP * rise,
+                -d * reach * (1. - t),
+                0.016,
+                color(0xe8f6ff, 0.8 * (1. - t)),
+            );
+        }
+    }
+
+    fn clang(&mut self, cue: Cue, seed: usize) {
+        let t = cue.age as f32 / 14.;
+        let a = 1. - smooth(t);
+        let out = pos((cue.end - cue.at).normalize_or_zero(), 0.);
+        let p = pos(cue.at, 1.1) + out * 0.12;
+        let tint = vec3(1.6, 1.1, 0.42);
+        self.halo(p, 0.5 * a, tint.extend(0.7 * a));
+        for i in 0..11 {
+            let k = seed + i * 31;
+            let angle = rand(k) * TAU;
+            let d = out * 0.6 + self.cam.right * angle.cos() + self.cam.up * angle.sin();
+            let q = p + d * (0.1 + 0.75 * t * (0.5 + rand(k + 1))) - UP * (0.7 * t * t);
+            self.flare(q, d * (0.2 * a), 0.021, tint.extend(a));
+        }
+    }
+
+    fn strike_sparks(&mut self, cue: Cue, seed: usize) {
+        let t = cue.impact_age as f32 / 11.;
+        let tint = vec3(1.33, 0.62, 0.19);
+        let strength = (cue.amount / 25.).clamp(0.24, 1.);
+        let a = strength * (1. - smooth(t));
+        let dir = pos((cue.at - cue.end).normalize_or_zero(), 0.);
+        let center = pos(cue.at, self.chest(cue.at, 1.07)) - dir * 0.26;
+        self.mote(center, 0.17 * a, tint, a);
+        for i in 0..6 {
+            let angle = rand(i + seed) * TAU;
+            let d = dir * 0.71 + self.cam.right * angle.cos() + self.cam.up * angle.sin();
+            let p = center + d * (0.06 + t * 0.58) * strength;
+            self.flare(p, d * (0.27 * a), 0.032, tint.extend(a));
+        }
+    }
+}
