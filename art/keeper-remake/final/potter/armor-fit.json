@@ -1,0 +1,21 @@
+{
+ "J03": {"scale": [1.28, 1.2, 1.2], "offset": [0, -0.035, -0.021]},
+ "J05": {"scale": [1.28, 1.2, 1.2], "offset": [0, -0.05, -0.015]},
+ "M04": {"yaw": 17, "offset": [0, 0, -0.024], "scale": [1.15, 1, 1.12]},
+ "M01": {"scale": [1.12, 1, 1.08], "yaw": 23, "offset": [-0.01, 0, -0.01]},
+ "M03": {"scale": [1.15, 1, 1.1], "yaw": 23, "offset": [-0.01, 0, 0.005]},
+ "N01": {"scale": [1.48, 1.05, 2.14], "offset": [-0.006, -0.03, -0.015]},
+ "N02": {"scale": [1.48, 1.05, 2.26], "offset": [-0.016, 0.0, -0.035]},
+ "K07": {"scale": [1.24, 1.2, 1.2], "offset": [0, 0, -0.01], "sleeve": {"scale": [1.7, 1.16, 1.675], "offset": [-0.045, 0.01, 0.021]}},
+ "L07": {"scale": [1.0, 1, 1.06], "offset": [0, 0, 0.0]},
+ "K01": {"status": "pending", "reason": "K01-K05 become chest armor with armored sleeves (contract 5); fit them when the new files are final"},
+ "K02": {"status": "pending", "reason": "K01-K05 become chest armor with armored sleeves (contract 5); fit them when the new files are final"},
+ "K03": {"status": "pending", "reason": "K01-K05 become chest armor with armored sleeves (contract 5); fit them when the new files are final"},
+ "K04": {"status": "pending", "reason": "K01-K05 become chest armor with armored sleeves (contract 5); fit them when the new files are final"},
+ "K05": {"status": "pending", "reason": "K01-K05 become chest armor with armored sleeves (contract 5); fit them when the new files are final"},
+ "L01": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L02": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L03": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L04": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L05": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"}
+}

@@ -1,0 +1,98 @@
+{
+ "id": "J05",
+ "name": "Adamant helm",
+ "triangles": 1032,
+ "size_m": [
+  0.2879,
+  0.336,
+  0.4235
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.003,
+   -0.056,
+   1.678
+  ],
+  "position_gltf_world": [
+   0.003,
+   1.678,
+   0.056
+  ],
+  "rotation_blender_xyz_deg": [
+   0.0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "outline": {
+  "0": 0.9815,
+  "1": 0.9286,
+  "2": 0.9728,
+  "3": 0.9303
+ },
+ "outline_front_without_lining": null,
+ "mesh_check": [
+  {
+   "name": "J05 Adamant Helmet",
+   "tris": 1032,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [],
+ "overlap_reason": "Single part.",
+ "hair": "Closed: hide all hair.",
+ "fit": {
+  "face": {
+   "points": 389,
+   "inside_material": 5,
+   "nearest_mm": 1.2,
+   "nearest_at": [
+    0.064,
+    -0.146,
+    1.712
+   ]
+  },
+  "skull_proxy": {
+   "points": 432,
+   "inside_material": 0,
+   "nearest_mm": 17.0,
+   "nearest_at": [
+    0.054,
+    -0.125,
+    1.69
+   ]
+  },
+  "neck_shoulders": {
+   "points": 1844,
+   "inside_material": 0,
+   "nearest_mm": 52.3,
+   "nearest_at": [
+    -0.055,
+    0.023,
+    1.501
+   ]
+  },
+  "eye_rays_clear_forward": "4/4",
+  "hair_vertices_masked": 1789,
+  "note": "Static rest pose only. Hair masked in memory; the skull is an ellipsoid stand-in because the body has no scalp under its hair. The supplied placement (-0.003, -0.030, 1.677) put 106 of 389 face points inside the original wall. The inside wall was thinned and the helm moved 26 mm forward. Four distinct points (one duplicated) remain inside at the wearer's left temple, x 0.064-0.074, z 1.69-1.71; they appear to be hair geometry with skin colour, not confirmed."
+ },
+ "deviations": [
+  "Outer shape unchanged. The thinner lining lowers side overlap from 0.935 to 0.929 because more daylight shows through the eye slot.",
+  "Profile hem is shallower than the concept.",
+  "Gem tip sits flush with the ridge."
+ ]
+}

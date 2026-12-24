@@ -1,0 +1,57 @@
+{
+ "id": "P08",
+ "name": "Amethyst signet",
+ "triangles": 634,
+ "size_m": [
+  0.0254,
+  0.0144,
+  0.0314
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "bore_clear_diameter_mm": 19.9,
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "parts": [
+  "Amethyst",
+  "Band",
+  "Kite frame"
+ ],
+ "outline": {
+  "0": 0.3716,
+  "1": 0.0764,
+  "2": 0.392,
+  "3": 0.0357
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 58,
+   "overlap": 0.8784
+  },
+  "view0": {
+   "elevation": 52,
+   "overlap": 0.8717
+  },
+  "side_cleaned": 0.7501
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Frame foot is set into the band; stone sits in the frame.",
+ "fit": {
+  "result": "not tested on the body; bore sized from the hand width divided by four fingers (about 21 mm) and the fit crops"
+ },
+ "deviations": [
+  "Views 0 and 2 draw the ring from above while views 1 and 3 are level, so the shared front and rear scores are low. concept_pose gives the score at the matching camera height.",
+  "Reference views 1 and 3 contain a slice of the neighbouring view, so their shared scores are invalid. side_cleaned scores view 1 with the slice removed.",
+  "The views stand the kite upright in front of the finger hole, which would block the finger. It leans 24 degrees from the top of the band instead, so it matches the icon from above but not the front view."
+ ]
+}

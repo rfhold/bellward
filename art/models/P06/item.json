@@ -1,0 +1,56 @@
+{
+ "id": "P06",
+ "name": "Pearl ring",
+ "triangles": 862,
+ "size_m": [
+  0.0244,
+  0.0109,
+  0.0309
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "bore_clear_diameter_mm": 19.9,
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "parts": [
+  "Band",
+  "Bezel",
+  "Pearl"
+ ],
+ "outline": {
+  "0": 0.4111,
+  "1": 0.8369,
+  "2": 0.451,
+  "3": 0.851
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 64,
+   "overlap": 0.8997
+  },
+  "view0": {
+   "elevation": 52,
+   "overlap": 0.8989
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Bezel foot is set into the band; pearl sits in the bezel cup.",
+ "fit": {
+  "result": "not tested on the body; bore sized from the hand width divided by four fingers (about 21 mm) and the fit crops"
+ },
+ "deviations": [
+  "Views 0 and 2 draw the ring from above while views 1 and 3 are level, so the shared front and rear scores are low. concept_pose gives the score at the matching camera height.",
+  "Pearl is faceted, not smooth.",
+  "Slightly over the 800 budget for the oval pearl and bezel."
+ ]
+}

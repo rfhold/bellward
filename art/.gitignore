@@ -1,0 +1,13 @@
+# Built by build.sh
+*.glb
+*.blend
+*.blend1
+__pycache__/
+/log/
+/models/???/bones.json
+/models/_groups/*/tmp/
+/integration/fit/*/fit.json
+/integration/fit/*/check.json
+/integration/fit/*/proof.npz
+/integration/fit/*/*.jpg
+!/integration/fit/carried/test-armor/fit.json

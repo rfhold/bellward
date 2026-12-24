@@ -1,0 +1,94 @@
+{
+ "id": "I02",
+ "name": "Pickaxe",
+ "triangles": 1220,
+ "size_m": [
+  0.5465,
+  0.1191,
+  1.0931
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0435,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.6861,
+   0.1711,
+   -0.1711,
+   0.6861
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.7528,
+  "1": 0.8607,
+  "2": 0.6963,
+  "3": 0.8585
+ },
+ "head_overlap": {
+  "front": 0.773,
+  "side": 0.858,
+  "rear": 0.731
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "I02 haft",
+    "I02 eye",
+    52
+   ],
+   [
+    "I02 picks",
+    "I02 eye",
+    56
+   ],
+   [
+    "I02 picks",
+    "I02 haft",
+    44
+   ],
+   [
+    "I02 rivet back",
+    "I02 eye",
+    18
+   ],
+   [
+    "I02 rivet front",
+    "I02 eye",
+    18
+   ]
+  ],
+  "reason": "haft and picks pass through the steel eye; rivets are set into it"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 24,
+   "elbow": 50,
+   "wrist": 0
+  },
+  "lowest_z": 0.709,
+  "highest_z": 1.6,
+  "body_gap_m": 0.0493,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 94,
+  "deepest_m": 0.0197
+ },
+ "deviations": [
+  "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
+  "Rivet is a small stud; the icon barely shows one.",
+  "Pick arms are slightly shorter and slimmer than in the views, following 02.15.jpg.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

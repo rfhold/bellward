@@ -1,0 +1,86 @@
+{
+ "id": "B05",
+ "name": "Adamant knife",
+ "triangles": 692,
+ "size_m": [
+  0.0929,
+  0.0522,
+  0.4995
+ ],
+ "origin": "grip centre; blade along +Z, front toward -Y (Blender)",
+ "slot": "main_or_off_hand",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Tested in the right hand, as the fit crop shows. Either hand is allowed; the left-hand mount is not set yet."
+ },
+ "outline_scores": {
+  "0": 0.9729,
+  "1": 0.9011,
+  "2": 0.9746,
+  "3": 0.8817
+ },
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Blade",
+    "Guard"
+   ],
+   "triangle_pairs": 28,
+   "reason": "blade tang seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Guard"
+   ],
+   "triangle_pairs": 30,
+   "reason": "grip top seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Pommel"
+   ],
+   "triangle_pairs": 30,
+   "reason": "grip end seats inside the pommel"
+  }
+ ],
+ "fit": {
+  "body": "keeper-01-rig-01 rest pose, static only",
+  "body_hits_outside_hand": {
+   "B05 Pommel": 9
+  },
+  "hand_overlaps": {
+   "B05 Blade": 0,
+   "B05 Grip": 183,
+   "B05 Guard": 0,
+   "B05 Pommel": 42
+  },
+  "lowest_z_m": 0.4989,
+  "result": "Grip lies through the open rest-pose hand and overlaps it; a closed grip pose is needed. Pommel touches the forearm or clothing in this pose."
+ },
+ "deviations": [
+  "The unlit half of the blade uses a slightly darker material on both faces, following the concept; it does not depend on light direction.",
+  "Leather turns are simplified to clear raised bands instead of the soft fine wrap on the icon.",
+  "Blade is about 15% thinner than view 1.",
+  "Spur is sharper than the slightly rounded icon."
+ ]
+}

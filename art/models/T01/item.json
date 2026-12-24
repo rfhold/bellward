@@ -1,0 +1,105 @@
+{
+ "id": "T01",
+ "name": "Health potion",
+ "triangles": 796,
+ "size_m": [
+  0.123,
+  0.1262,
+  0.1564
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Consumable",
+ "attach": null,
+ "attach_note": "Pickup shown in the open hand. No bone offset was fitted; the rest pose has no holding grip.",
+ "outline_scores": {
+  "0": 0.9441,
+  "1": 0.9333,
+  "2": 0.9426,
+  "3": 0.9311
+ },
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "T01 Glass",
+    "T01 Collar"
+   ],
+   "triangle_pairs": 34,
+   "reason": "neck runs up inside the collar"
+  },
+  {
+   "parts": [
+    "T01 Hoop",
+    "T01 Belt"
+   ],
+   "triangle_pairs": 60,
+   "reason": "brass bands cross and join"
+  },
+  {
+   "parts": [
+    "T01 Hoop",
+    "T01 Collar"
+   ],
+   "triangle_pairs": 44,
+   "reason": "hoop ends seat inside the collar"
+  },
+  {
+   "parts": [
+    "T01 Hoop",
+    "T01 Glass"
+   ],
+   "triangle_pairs": 100,
+   "reason": "hoop is let into the bottle wall"
+  },
+  {
+   "parts": [
+    "T01 Liquid",
+    "T01 Belt"
+   ],
+   "triangle_pairs": 76,
+   "reason": "belt is let into the bottle wall"
+  },
+  {
+   "parts": [
+    "T01 Liquid",
+    "T01 Glass"
+   ],
+   "triangle_pairs": 50,
+   "reason": "glass section seats into the liquid section at the liquid line"
+  },
+  {
+   "parts": [
+    "T01 Liquid",
+    "T01 Hoop"
+   ],
+   "triangle_pairs": 120,
+   "reason": "hoop is let into the bottle wall"
+  },
+  {
+   "parts": [
+    "T01 Stopper",
+    "T01 Collar"
+   ],
+   "triangle_pairs": 42,
+   "reason": "stopper seats inside the collar"
+  }
+ ],
+ "fit": {
+  "body": "keeper-01-rig-01 rest pose, static only",
+  "result": "Placed against the open right palm for size: item 0.156 m tall, hand 0.146 m long. Grip and motion were not tested."
+ },
+ "glass": "Opaque flat material, no transparency or refraction. Parts: Glass, Liquid, Stopper, Collar, Hoop, Belt.",
+ "deviations": [
+  "Glass is opaque and matte, so there is no see-through liquid surface; a paler band shows the liquid line.",
+  "The belt is level. Its sag in the icon comes from the camera looking down.",
+  "The icon body is wider at the belt than views/0.png; the icon was followed, which lowers the outline score.",
+  "The painted glass highlight is left out; facets carry the light.",
+  "The two icons have almost the same front silhouette. T02 is slightly narrower and about 11% shallower front to back; colour remains the main difference.",
+  "The bottle stands on a narrow flat at the bottom of the hoop, as drawn; a physics drop would tip it over."
+ ]
+}

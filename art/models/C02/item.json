@@ -1,0 +1,73 @@
+{
+ "id": "C02",
+ "name": "Bone bow",
+ "triangles": 1520,
+ "size_m": [
+  0.4455,
+  0.0872,
+  1.413
+ ],
+ "origin": "grip centre",
+ "slot": "Main + off",
+ "parts": [
+  "Grip",
+  "Lower limb",
+  "String",
+  "Upper limb"
+ ],
+ "rig": {
+  "limbs": "Upper limb and Lower limb origins sit on their grip joints; wraps, bands and inlays are children of their limb. Bend about the Blender Y axis.",
+  "string": "String origin and its middle ring sit at the nocking point, level with the grip centre; move that ring to draw. Rest gap from grip centre to string is 0.37 m.",
+  "axes": "Blender: string toward +X, target toward -X, up +Z. glTF: +X, -X, +Y."
+ },
+ "attach": {
+  "bone": "Hand.L",
+  "pose": "left elbow bent 90 deg in memory",
+  "world_position": [
+   0.2533,
+   -0.2803,
+   1.1565
+  ],
+  "bone_local_position": [
+   -0.003,
+   -0.0694,
+   0.0029
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   0.0,
+   -0.0,
+   0.7071
+  ]
+ },
+ "outline": {
+  "0": 0.7158,
+  "1": 0.8238,
+  "2": 0.7115,
+  "3": 0.8399,
+  "icon": 0.8577
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Limbs plug into the grip; the string enters both limb ends; wraps, straps and inlays pass through the limb they cover; inlays run under the straps.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter",
+  "result": "static only; overlapping triangle pairs by body region",
+  "contacts": {
+   "Hand.L": {
+    "Grip": 249
+   }
+  }
+ },
+ "deviations": [
+  "Grip keeps the icon width, about 8 to 10 cm, wider than the grips drawn in the fit crops; the hand will need an open grip or a slimmer grip.",
+  "The dark halo around the small icon counts as outline, which lowers the front and icon scores of thin parts.",
+  "The string is one straight prism that enters the limb ends; there are no carved nock slots or loops, as in the icon.",
+  "Follows the strung icon; the views show different, unstrung limbs, so front and rear scores are the lowest of the bows.",
+  "Painted bone shading is replaced by planes; the tine roots show a small hard notch."
+ ]
+}

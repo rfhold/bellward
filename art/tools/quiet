@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Run a command at low priority with a fixed thread count.
+set -eu
+export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_THREAD_LIMIT=4
+exec nice -n 16 "$@"

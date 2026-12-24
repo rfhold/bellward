@@ -1,0 +1,86 @@
+{
+ "id": "A03",
+ "name": "Steel side sword",
+ "triangles": 958,
+ "size_m": [
+  0.2759,
+  0.0581,
+  0.9989
+ ],
+ "origin": "grip centre; blade along +Z, front toward -Y (Blender)",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Tested in the right hand, as the fit crop shows."
+ },
+ "outline_scores": {
+  "0": 0.9004,
+  "1": 0.9034,
+  "2": 0.9008,
+  "3": 0.9339
+ },
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Blade",
+    "Guard"
+   ],
+   "triangle_pairs": 38,
+   "reason": "blade tang seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Guard"
+   ],
+   "triangle_pairs": 46,
+   "reason": "grip top seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Pommel"
+   ],
+   "triangle_pairs": 46,
+   "reason": "grip end seats inside the pommel"
+  }
+ ],
+ "fit": {
+  "body": "keeper-01-rig-01 rest pose, static only",
+  "body_hits_outside_hand": {
+   "A03 Pommel": 22
+  },
+  "hand_overlaps": {
+   "A03 Blade": 0,
+   "A03 Grip": 163,
+   "A03 Guard": 0,
+   "A03 Pommel": 0
+  },
+  "lowest_z_m": 0.236,
+  "result": "Grip lies through the open rest-pose hand and overlaps it; a closed grip pose is needed. Pommel touches the forearm or clothing in this pose."
+ },
+ "deviations": [
+  "The unlit half of the blade uses a slightly darker material on both faces, following the concept; it does not depend on light direction.",
+  "Leather turns are simplified to clear raised bands instead of the soft fine wrap on the icon.",
+  "Round pommel is visibly faceted, following view 1; the icon looks smooth.",
+  "Matte steel is duller than the painted highlights."
+ ]
+}

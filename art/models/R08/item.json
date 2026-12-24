@@ -1,0 +1,225 @@
+{
+ "id": "R08",
+ "name": "Rune bag",
+ "triangles": 1992,
+ "size_m": [
+  0.2083,
+  0.1814,
+  0.24
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "Arcane glyph",
+  "Arcane stone",
+  "Bag",
+  "Cord",
+  "Cord cap left",
+  "Cord cap right",
+  "Cord end left",
+  "Cord end right",
+  "Cord tie",
+  "Fire glyph",
+  "Fire stone",
+  "Ice glyph",
+  "Ice stone",
+  "Knot left",
+  "Knot right"
+ ],
+ "attach": null,
+ "attach_note": "Pack item, never worn or held. Its lying pose is in _groups/next/fit.json under \"ground\".",
+ "outline_scores": {
+  "0": 0.9514
+ },
+ "outline_note": "Front only, against the approved picture. Views 1 to 3 have no reference.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Arcane stone",
+    "Arcane glyph"
+   ],
+   "triangle_pairs": 114,
+   "reason": "glyph is seated into its stone"
+  },
+  {
+   "parts": [
+    "Bag",
+    "Arcane stone"
+   ],
+   "triangle_pairs": 10,
+   "reason": "stones rest in the mouth of the bag"
+  },
+  {
+   "parts": [
+    "Cord",
+    "Bag"
+   ],
+   "triangle_pairs": 38,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord cap left",
+    "Bag"
+   ],
+   "triangle_pairs": 15,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord cap right",
+    "Bag"
+   ],
+   "triangle_pairs": 22,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord end left",
+    "Cord cap left"
+   ],
+   "triangle_pairs": 18,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord end right",
+    "Bag"
+   ],
+   "triangle_pairs": 16,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord end right",
+    "Cord cap right"
+   ],
+   "triangle_pairs": 14,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord end right",
+    "Cord end left"
+   ],
+   "triangle_pairs": 10,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord tie",
+    "Bag"
+   ],
+   "triangle_pairs": 50,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord tie",
+    "Cord"
+   ],
+   "triangle_pairs": 88,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Cord tie",
+    "Cord end right"
+   ],
+   "triangle_pairs": 11,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Fire stone",
+    "Fire glyph"
+   ],
+   "triangle_pairs": 78,
+   "reason": "glyph is seated into its stone"
+  },
+  {
+   "parts": [
+    "Ice stone",
+    "Ice glyph"
+   ],
+   "triangle_pairs": 142,
+   "reason": "glyph is seated into its stone"
+  },
+  {
+   "parts": [
+    "Knot left",
+    "Bag"
+   ],
+   "triangle_pairs": 14,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Knot left",
+    "Cord end left"
+   ],
+   "triangle_pairs": 17,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Knot left",
+    "Cord tie"
+   ],
+   "triangle_pairs": 22,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Knot right",
+    "Bag"
+   ],
+   "triangle_pairs": 24,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Knot right",
+    "Cord end left"
+   ],
+   "triangle_pairs": 23,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Knot right",
+    "Cord end right"
+   ],
+   "triangle_pairs": 22,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Knot right",
+    "Cord tie"
+   ],
+   "triangle_pairs": 22,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  },
+  {
+   "parts": [
+    "Knot right",
+    "Knot left"
+   ],
+   "triangle_pairs": 37,
+   "reason": "cord pieces join, or rest pressed into the cloth"
+  }
+ ],
+ "deviations": [
+  "Sides, back and base are invented: the bag is 0.82 as deep as wide, the cord sits on the front only, the base is flat.",
+  "Cloth is faceted folds without the soft weave shading.",
+  "The three stones are upper stones only, cut off inside the bag.",
+  "Rune glyphs on the stones are simplified from R01, R02 and R03."
+ ]
+}

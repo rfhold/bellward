@@ -1,0 +1,13 @@
+{
+ "J03": {"scale": 1.14, "offset": [0, -0.025, -0.03]},
+ "J05": {"scale": 1.12, "offset": [0, -0.035, -0.03]},
+ "K01-K05": {"status": "pending", "reason": "K01-K05 become chest armor with sleeves to the wrist (contract 5); fit them when the new files are final"},
+ "L01-L05": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "K07": {"scale": [1.14, 1.09, 1.6], "offset": [0.007, 0.015, -0.03], "sleeve": {"scale": [1.95, 1.05, 1.85], "offset": [-0.045, 0, 0.027]}},
+ "L07": {"scale": [1.07, 0.96, 1.36], "offset": [0.004, 0.005, 0.024]},
+ "M01": {"scale": [1.2, 1, 1.12], "yaw": 20, "offset": [-0.006, 0, 0.01]},
+ "M03": {"scale": [1.25, 1, 1.18], "yaw": 15, "offset": [-0.012, 0, 0.005]},
+ "M04": {"yaw": 17, "offset": [0, 0, 0.006], "scale": [1.15, 1, 1.12]},
+ "N01": {"scale": [1.65, 1.0, 2.35], "offset": [-0.008, -0.005, -0.008]},
+ "N02": {"scale": [1.72, 0.95, 2.4], "offset": [-0.014, -0.004, -0.012]}
+}

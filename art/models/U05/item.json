@@ -1,0 +1,41 @@
+{
+ "id": "U05",
+ "name": "Log",
+ "triangles": 818,
+ "size_m": [
+  0.6,
+  0.2928,
+  0.2947
+ ],
+ "size_basis": "Chosen: coils 0.32 m across, hides about 0.45 m, log 0.60 m, stone 0.30 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Log"
+ ],
+ "attach": null,
+ "outline": {
+  "0": 0.9655,
+  "1": 0.9748,
+  "2": 0.9652,
+  "3": 0.9741,
+  "icon_angle": 0.937
+ },
+ "icon_camera_deg": {
+  "azimuth": -50,
+  "elevation": 13
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "fit": "not applicable; no fit crop exists",
+ "deviations": [
+  "The cut end is an 18-sided polygon, so its rim and rings look slightly angular.",
+  "Bark cracks are fewer and crisper than the painted grain.",
+  "818 triangles, 18 over target, spent on the growth rings and bark cracks."
+ ]
+}

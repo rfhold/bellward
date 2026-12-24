@@ -1,0 +1,112 @@
+{
+ "id": "J06",
+ "name": "Wizard hat",
+ "triangles": 800,
+ "size_m": [
+  0.5174,
+  0.4894,
+  0.411
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   -0.045,
+   1.787
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.787,
+   0.045
+  ],
+  "rotation_blender_xyz_deg": [
+   -10.0,
+   0,
+   0
+  ],
+  "scale": 1.0,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "outline": {
+  "0": 0.9344,
+  "1": 0.9072,
+  "2": 0.9184,
+  "3": 0.8838
+ },
+ "outline_front_without_lining": null,
+ "mesh_check": [
+  {
+   "name": "Hat buckle",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Wizard hat",
+   "tris": 704,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Wizard hat",
+   "Hat buckle",
+   90
+  ]
+ ],
+ "overlap_reason": "The buckle is seated on the belt.",
+ "hair": "Open brim: hide hair above the belt line (about z 1.73 m); hair below the brim can stay visible.",
+ "fit": {
+  "face": {
+   "points": 389,
+   "inside_material": 0,
+   "nearest_mm": 28.6,
+   "nearest_at": [
+    0.064,
+    -0.146,
+    1.712
+   ]
+  },
+  "skull_proxy": {
+   "points": 432,
+   "inside_material": 0,
+   "nearest_mm": 20.2,
+   "nearest_at": [
+    -0.011,
+    0.047,
+    1.69
+   ]
+  },
+  "neck_shoulders": {
+   "points": 1844,
+   "inside_material": 0,
+   "nearest_mm": 133.0,
+   "nearest_at": [
+    -0.055,
+    0.023,
+    1.501
+   ]
+  },
+  "eye_rays_clear_forward": "4/4",
+  "hair_vertices_masked": 1789,
+  "note": "Static rest pose only. Hair masked in memory; the skull is an ellipsoid stand-in because the body has no scalp under its hair. Worn pitched 10 degrees front up, as in the fit crops."
+ },
+ "deviations": [
+  "The concept views show the brim underside from slightly below; the level model shows less of it.",
+  "The curl fold is softer than the icon's pinched crease.",
+  "The hat is asymmetric; the diagonal curl is the reading that satisfies both front and side views."
+ ]
+}

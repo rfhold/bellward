@@ -1,0 +1,126 @@
+{
+ "id": "J03",
+ "name": "Steel helm",
+ "triangles": 994,
+ "size_m": [
+  0.2681,
+  0.2928,
+  0.4102
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.002,
+   -0.069,
+   1.634
+  ],
+  "position_gltf_world": [
+   0.002,
+   1.634,
+   0.069
+  ],
+  "rotation_blender_xyz_deg": [
+   0.0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "outline": {
+  "0": 0.9491,
+  "1": 0.9515,
+  "2": 0.9775,
+  "3": 0.9429
+ },
+ "outline_front_without_lining": null,
+ "mesh_check": [
+  {
+   "name": "Skirt",
+   "tris": 282,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Steel dome",
+   "tris": 492,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Visor",
+   "tris": 220,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Steel dome",
+   "Skirt",
+   92
+  ],
+  [
+   "Visor",
+   "Skirt",
+   86
+  ]
+ ],
+ "overlap_reason": "The skirt is tucked under the dome band and behind the visor edge.",
+ "hair": "Closed: hide all hair.",
+ "fit": {
+  "face": {
+   "points": 389,
+   "inside_material": 0,
+   "nearest_mm": 1.5,
+   "nearest_at": [
+    0.064,
+    -0.146,
+    1.712
+   ]
+  },
+  "skull_proxy": {
+   "points": 432,
+   "inside_material": 0,
+   "nearest_mm": 4.8,
+   "nearest_at": [
+    0.017,
+    0.045,
+    1.673
+   ]
+  },
+  "neck_shoulders": {
+   "points": 1844,
+   "inside_material": 0,
+   "nearest_mm": 17.3,
+   "nearest_at": [
+    -0.083,
+    -0.042,
+    1.519
+   ]
+  },
+  "eye_rays_clear_forward": "4/4",
+  "hair_vertices_masked": 1789,
+  "note": "Static rest pose only. Hair masked in memory; the skull is an ellipsoid stand-in because the body has no scalp under its hair. Low clearance at the back of the skull stand-in."
+ },
+ "deviations": [
+  "The eye slit is slightly taller and follows the inferred views; it is barely visible in the icon.",
+  "The visor stands proud of the skirt with a visible step at its side edge.",
+  "Dome is a little more pointed than the icon.",
+  "Rear hem is level, so the visor point shows below it from behind."
+ ]
+}

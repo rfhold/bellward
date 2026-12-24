@@ -1,0 +1,161 @@
+{
+ "id": "X03",
+ "name": "Dome page",
+ "triangles": 1082,
+ "size_m": [
+  0.1397,
+  0.0174,
+  0.16
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "X03 Dome frame",
+  "X03 Dome rib left",
+  "X03 Dome rib right",
+  "X03 Dome wall",
+  "X03 Ring back",
+  "X03 Sheet"
+ ],
+ "attach": null,
+ "attach_note": "Pack item, never worn or held. Its lying pose is in _groups/next/fit.json under \"ground\".",
+ "outline_scores": {
+  "0": 0.9908
+ },
+ "outline_note": "Front only, against the approved picture. Views 1 to 3 have no reference.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "X03 Dome rib left",
+    "X03 Dome frame"
+   ],
+   "triangle_pairs": 30,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Dome rib right",
+    "X03 Dome frame"
+   ],
+   "triangle_pairs": 43,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Dome rib right",
+    "X03 Dome rib left"
+   ],
+   "triangle_pairs": 29,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Dome wall",
+    "X03 Dome frame"
+   ],
+   "triangle_pairs": 203,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Dome wall",
+    "X03 Dome rib left"
+   ],
+   "triangle_pairs": 68,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Dome wall",
+    "X03 Dome rib right"
+   ],
+   "triangle_pairs": 91,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Ring back",
+    "X03 Dome frame"
+   ],
+   "triangle_pairs": 54,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Ring back",
+    "X03 Dome rib left"
+   ],
+   "triangle_pairs": 40,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Ring back",
+    "X03 Dome rib right"
+   ],
+   "triangle_pairs": 44,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Ring back",
+    "X03 Dome wall"
+   ],
+   "triangle_pairs": 118,
+   "reason": "dome pieces cross and join"
+  },
+  {
+   "parts": [
+    "X03 Sheet",
+    "X03 Dome frame"
+   ],
+   "triangle_pairs": 122,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X03 Sheet",
+    "X03 Dome rib left"
+   ],
+   "triangle_pairs": 28,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X03 Sheet",
+    "X03 Dome rib right"
+   ],
+   "triangle_pairs": 30,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X03 Sheet",
+    "X03 Dome wall"
+   ],
+   "triangle_pairs": 61,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X03 Sheet",
+    "X03 Ring back"
+   ],
+   "triangle_pairs": 52,
+   "reason": "symbol is seated into the paper"
+  }
+ ],
+ "deviations": [
+  "The approved flat arch was replaced, as asked, by a half sphere standing on its ring, in the gold of the Ward rune.",
+  "See-through is suggested, not real: the wall is an opaque low relief close to the paper tone, with the back of the ring and two meridian ribs drawn across it.",
+  "Sides and back are invented: a sheet 11 picture pixels thick (about 6 mm) with a slight two-way wave, a pale torn lip and a blank back.",
+  "Paper grain and soft brown shading of the picture are left out; flat facets carry the light.",
+  "The model shows the unused page only. Worn states exist as pictures."
+ ]
+}

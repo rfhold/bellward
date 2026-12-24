@@ -1,0 +1,59 @@
+{
+ "id": "P05",
+ "name": "Crown ring",
+ "triangles": 912,
+ "size_m": [
+  0.025,
+  0.007,
+  0.0327
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "bore_clear_diameter_mm": 19.9,
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "parts": [
+  "Band",
+  "Bead centre",
+  "Bead left",
+  "Bead right",
+  "Bead small"
+ ],
+ "outline": {
+  "0": 0.3914,
+  "1": 0.7842,
+  "2": 0.3953,
+  "3": 0.7737
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 62,
+   "overlap": 0.9028
+  },
+  "view0": {
+   "elevation": 48,
+   "overlap": 0.829
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Beads are seated in the band and press lightly into their neighbours.",
+ "fit": {
+  "result": "not tested on the body; bore sized from the hand width divided by four fingers (about 21 mm) and the fit crops"
+ },
+ "deviations": [
+  "Views 0 and 2 draw the ring from above while views 1 and 3 are level, so the shared front and rear scores are low. concept_pose gives the score at the matching camera height.",
+  "The icon shows a fourth small bead at the left; views and ground art show three. The icon was followed.",
+  "Beads stand taller above the band than in the views, to match the tall beads in the icon.",
+  "Beads are smooth shaded, without the painted highlight. Slightly over the 800 budget for the four egg-shaped beads."
+ ]
+}

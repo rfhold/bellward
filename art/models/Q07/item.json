@@ -1,0 +1,89 @@
+{
+ "id": "Q07",
+ "name": "Sapphire drop",
+ "triangles": 896,
+ "size_m": [
+  0.2215,
+  0.2703,
+  0.259
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.544
+  ],
+  "bone_local_position": [
+   0.0,
+   0.374,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 21
+ },
+ "parts": [
+  "Bail",
+  "Hoop",
+  "Sapphire",
+  "Cord"
+ ],
+ "outline": {
+  "0": 0.4591,
+  "1": 0.028,
+  "2": 0.4541,
+  "3": 0.0273
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 0,
+   "overlap": 0.5685
+  },
+  "view0": {
+   "elevation": 0,
+   "overlap": 0.4621
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Link holds the hoop; the drop tip touches the link. The link hangs freely round the cord.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "result": "static only",
+  "clearance_mm": {
+   "Bail": 3.8,
+   "Hoop": 2.6,
+   "Sapphire": 6.1,
+   "Cord": 1.9
+  },
+  "contact_pairs": {
+   "Bail": 0,
+   "Hoop": 0,
+   "Sapphire": 0,
+   "Cord": 0
+  },
+  "pairs_with_body_bell_and_hair": {
+   "Bail": 22,
+   "Sapphire": 73,
+   "Cord": 124
+  },
+  "note": "Hair and the bell modelled into the body were masked. Cord clearance is measured below 1.505 m; above that the hair hides the neck."
+ },
+ "deviations": [
+  "The loop is draped in depth to go round the neck. The side views draw it flat, so side scores are near zero and the front loop is taller than the icon.",
+  "The facet pattern on the drop is simplified, and its lower facets read darker than in the icon.",
+  "Parts meet the bell or hair modelled into the current body; this clears only when the remade body omits them."
+ ]
+}

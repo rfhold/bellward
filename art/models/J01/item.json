@@ -1,0 +1,112 @@
+{
+ "id": "J01",
+ "name": "Bronze kettle helm",
+ "triangles": 896,
+ "size_m": [
+  0.3717,
+  0.4192,
+  0.2717
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   -0.045,
+   1.757
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.757,
+   0.045
+  ],
+  "rotation_blender_xyz_deg": [
+   -8.0,
+   0,
+   0
+  ],
+  "scale": 1.0,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "outline": {
+  "0": 0.7739,
+  "1": 0.9292,
+  "2": 0.8333,
+  "3": 0.9253
+ },
+ "outline_front_without_lining": null,
+ "mesh_check": [
+  {
+   "name": "Head ring",
+   "tris": 192,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Kettle helm",
+   "tris": 704,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Kettle helm",
+   "Head ring",
+   124
+  ]
+ ],
+ "overlap_reason": "The head ring is set into the inside of the shell.",
+ "hair": "Open brim: hide hair above the band line (about z 1.73 m) and any volume wider than the head ring; hair below the brim can stay visible.",
+ "fit": {
+  "face": {
+   "points": 389,
+   "inside_material": 0,
+   "nearest_mm": 11.7,
+   "nearest_at": [
+    0.046,
+    -0.141,
+    1.727
+   ]
+  },
+  "skull_proxy": {
+   "points": 432,
+   "inside_material": 0,
+   "nearest_mm": 15.9,
+   "nearest_at": [
+    0.017,
+    0.045,
+    1.673
+   ]
+  },
+  "neck_shoulders": {
+   "points": 1844,
+   "inside_material": 0,
+   "nearest_mm": 140.5,
+   "nearest_at": [
+    -0.008,
+    0.032,
+    1.503
+   ]
+  },
+  "eye_rays_clear_forward": "4/4",
+  "hair_vertices_masked": 1789,
+  "note": "Static rest pose only. Hair masked in memory; the skull is an ellipsoid stand-in because the body has no scalp under its hair. Worn pitched 8 degrees front up, as in the fit crops."
+ },
+ "deviations": [
+  "Width is 12% greater and height 6% lower than the inferred views, following the icon and fit crops; this lowers front and rear outline scores.",
+  "Front concept is drawn from below, so the level front score is low; from 15 degrees below it scores 0.90.",
+  "The lower arc in the icon is built as an inner head ring that drops to the nape. It stays inside the brim and does not hang below it as far as in the icon."
+ ]
+}

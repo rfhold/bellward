@@ -1,0 +1,89 @@
+{
+ "id": "Q05",
+ "name": "Golden seed",
+ "triangles": 824,
+ "size_m": [
+  0.2291,
+  0.2815,
+  0.2443
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.54
+  ],
+  "bone_local_position": [
+   0.0,
+   0.37,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 32
+ },
+ "parts": [
+  "Bead left",
+  "Bead right",
+  "Cord",
+  "Seed"
+ ],
+ "outline": {
+  "0": 0.4427,
+  "1": 0.026,
+  "2": 0.4427,
+  "3": 0.0266
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 0,
+   "overlap": 0.3995
+  },
+  "view0": {
+   "elevation": 4,
+   "overlap": 0.501
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Beads are threaded on the cord; seed tip enters the cord.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "result": "static only",
+  "clearance_mm": {
+   "Bead left": 5.5,
+   "Bead right": 6.0,
+   "Cord": 0.7,
+   "Seed": 12.8
+  },
+  "contact_pairs": {
+   "Bead left": 0,
+   "Bead right": 0,
+   "Cord": 8,
+   "Seed": 0
+  },
+  "pairs_with_body_bell_and_hair": {
+   "Cord": 158,
+   "Seed": 77
+  },
+  "note": "Hair and the bell modelled into the body were masked. Cord clearance is measured below 1.505 m; above that the hair hides the neck."
+ },
+ "deviations": [
+  "The loop is draped in depth to go round the neck. The side views draw it flat, so side scores are near zero and the front loop is taller than the icon.",
+  "The seed has sharper grooves than the icon.",
+  "The cord touches the shoulder in 8 triangle pairs, where body edges graze it; every measured cord vertex stays at least 0.7 mm outside.",
+  "Parts meet the bell or hair modelled into the current body; this clears only when the remade body omits them."
+ ]
+}

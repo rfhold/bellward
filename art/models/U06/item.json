@@ -1,0 +1,41 @@
+{
+ "id": "U06",
+ "name": "Stone",
+ "triangles": 204,
+ "size_m": [
+  0.3,
+  0.1869,
+  0.206
+ ],
+ "size_basis": "Chosen: coils 0.32 m across, hides about 0.45 m, log 0.60 m, stone 0.30 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Stone"
+ ],
+ "attach": null,
+ "outline": {
+  "0": 0.8771,
+  "1": 0.7948,
+  "2": 0.8688,
+  "3": 0.7898,
+  "icon_angle": 0.9098
+ },
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 0
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "fit": "not applicable; no fit crop exists",
+ "deviations": [
+  "Main facets follow the icon; extra worn planes soften the edges between them, so facet borders are less crisp than painted.",
+  "The two lower front facets are smaller than in the icon because the underside is rounded.",
+  "Depth is estimated; the inferred side views are more pointed and score lower."
+ ]
+}

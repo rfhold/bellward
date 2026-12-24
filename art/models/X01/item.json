@@ -1,0 +1,70 @@
+{
+ "id": "X01",
+ "name": "Inferno page",
+ "triangles": 996,
+ "size_m": [
+  0.1408,
+  0.0162,
+  0.16
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "X01 Sheet",
+  "X01 Symbol ember",
+  "X01 Symbol flame",
+  "X01 Symbol spark left",
+  "X01 Symbol spark right"
+ ],
+ "attach": null,
+ "attach_note": "Pack item, never worn or held. Its lying pose is in _groups/next/fit.json under \"ground\".",
+ "outline_scores": {
+  "0": 0.9924
+ },
+ "outline_note": "Front only, against the approved picture. Views 1 to 3 have no reference.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "X01 Symbol ember",
+    "X01 Sheet"
+   ],
+   "triangle_pairs": 24,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X01 Symbol flame",
+    "X01 Sheet"
+   ],
+   "triangle_pairs": 151,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X01 Symbol spark left",
+    "X01 Sheet"
+   ],
+   "triangle_pairs": 36,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X01 Symbol spark right",
+    "X01 Sheet"
+   ],
+   "triangle_pairs": 24,
+   "reason": "symbol is seated into the paper"
+  }
+ ],
+ "deviations": [
+  "Sides and back are invented: a sheet 11 picture pixels thick (about 6 mm) with a slight two-way wave, a pale torn lip and a blank back.",
+  "Paper grain and soft brown shading of the picture are left out; flat facets carry the light.",
+  "The model shows the unused page only. Worn states exist as pictures."
+ ]
+}

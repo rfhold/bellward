@@ -1,0 +1,167 @@
+{
+ "id": "J07",
+ "name": "Leather coif",
+ "triangles": 848,
+ "size_m": [
+  0.5276,
+  0.4292,
+  0.5676
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   -0.038,
+   1.562
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.562,
+   0.038
+  ],
+  "rotation_blender_xyz_deg": [
+   0.0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "outline": {
+  "0": 0.9389,
+  "1": 0.9026,
+  "2": 0.9482,
+  "3": 0.8926
+ },
+ "outline_front_without_lining": null,
+ "mesh_check": [
+  {
+   "name": "Brass clasp",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Clasp centre",
+   "tris": 44,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Leather hood",
+   "tris": 392,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Pleated tongue",
+   "tris": 66,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Shoulder mantle",
+   "tris": 250,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Clasp centre",
+   "Brass clasp",
+   58
+  ],
+  [
+   "Leather hood",
+   "Brass clasp",
+   19
+  ],
+  [
+   "Pleated tongue",
+   "Brass clasp",
+   84
+  ],
+  [
+   "Pleated tongue",
+   "Clasp centre",
+   46
+  ],
+  [
+   "Shoulder mantle",
+   "Brass clasp",
+   27
+  ],
+  [
+   "Shoulder mantle",
+   "Leather hood",
+   82
+  ],
+  [
+   "Shoulder mantle",
+   "Pleated tongue",
+   56
+  ]
+ ],
+ "overlap_reason": "The mantle neck is tucked into the hood; the tongue sits behind the mantle flaps; the clasp and its centre hold hood, mantle and tongue together.",
+ "hair": "Hide hair that extends past the hood lining or below the jaw; a front fringe can stay visible inside the opening.",
+ "fit": {
+  "face": {
+   "points": 389,
+   "inside_material": 0,
+   "nearest_mm": 19.6,
+   "nearest_at": [
+    0.006,
+    -0.157,
+    1.552
+   ]
+  },
+  "skull_proxy": {
+   "points": 432,
+   "inside_material": 0,
+   "nearest_mm": 36.0,
+   "nearest_at": [
+    0.016,
+    0.041,
+    1.656
+   ]
+  },
+  "neck_shoulders": {
+   "points": 1844,
+   "inside_material": 0,
+   "nearest_mm": 3.8,
+   "nearest_at": [
+    -0.003,
+    -0.195,
+    1.368
+   ]
+  },
+  "eye_rays_clear_forward": "4/4",
+  "hair_vertices_masked": 1789,
+  "note": "Static rest pose only. Hair masked in memory; the skull is an ellipsoid stand-in because the body has no scalp under its hair. Mantle clearance is against the bare Reed Cutter clothes, not shoulder armour or a raised arm."
+ },
+ "deviations": [
+  "Clasp corners are faceted rather than round.",
+  "Mantle shoulders are fuller than the concept so they clear the body.",
+  "Mantle pleats read softer than the icon.",
+  "Rear hem is higher than the inferred rear view."
+ ]
+}

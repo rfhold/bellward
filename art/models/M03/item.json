@@ -1,0 +1,115 @@
+{
+ "id": "M03",
+ "name": "Fleece boots",
+ "triangles": 2056,
+ "size_m": [
+  0.3647,
+  0.2991,
+  0.3664
+ ],
+ "origin": "each boot part: ankle joint, 0.10 m above the ground; the file origin is midway between the pair",
+ "slot": "Shoes",
+ "parts": [
+  "Boot L",
+  "Boot R",
+  "Cuff L",
+  "Cuff R",
+  "Sole L",
+  "Sole R"
+ ],
+ "attach": {
+  "L": {
+   "bone": "Foot.L",
+   "world_position_blender": [
+    0.1459,
+    0.1072,
+    0.1
+   ],
+   "world_yaw_deg": 8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    -0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    0.0493,
+    0.0493
+   ]
+  },
+  "R": {
+   "bone": "Foot.R",
+   "world_position_blender": [
+    -0.1095,
+    0.1371,
+    0.1
+   ],
+   "world_yaw_deg": -8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    -0.0493,
+    -0.0493
+   ]
+  }
+ },
+ "outline": {
+  "0": 0.1942,
+  "1": 0.9682,
+  "2": 0.1926,
+  "3": 0.9586
+ },
+ "outline_single": {
+  "0": 0.9514,
+  "1": 0.9702,
+  "2": 0.9428,
+  "3": 0.956
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Shaft top sits inside the cuff, upper sits in the sole, studs sit in the strap.",
+ "fit": {
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "result": "static only; the supplied body crosses the item and must be hidden under it; some leg or forearm contact with the opening remains after hiding",
+  "crossings_as_supplied": {
+   "L": {
+    "Shin.L / Boot": 234,
+    "Foot.L / Boot": 314,
+    "Shin.L / Cuff": 122,
+    "Foot.L / Sole": 140
+   },
+   "R": {
+    "Shin.R / Boot": 176,
+    "Foot.R / Boot": 255,
+    "Shin.R / Cuff": 115,
+    "Foot.R / Sole": 133
+   }
+  },
+  "after_hiding": {
+   "rule": "body below 0.30 m hidden, trousers 0.30-0.40 m drawn in",
+   "body_triangles_crossing": {
+    "Boot L": 13,
+    "Boot R": 15,
+    "Cuff L": 79,
+    "Cuff R": 85
+   }
+  }
+ },
+ "deviations": [
+  "The export holds a pair but the views show one item, so the shared check scores the pair low on views 0 and 2; outline_single compares one side alone.",
+  "Facets are plainer than the painted icon; its soft highlights and toe sheen are not baked in.",
+  "Fleece facets are more regular than the icon.",
+  "Opening is a true hollow; the icon paints it nearly closed.",
+  "Sole is the lighter brown of the icon, not the dark brown of the views."
+ ]
+}

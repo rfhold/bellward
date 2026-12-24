@@ -1,0 +1,180 @@
+{
+ "id": "O01",
+ "name": "Reed cape",
+ "triangles": 2348,
+ "size_m": [
+  0.86,
+  0.5764,
+  0.8454
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Cape",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "outline": {
+  "0": 0.8152,
+  "1": 0.7058,
+  "2": 0.8325,
+  "3": 0.7109
+ },
+ "mesh_check": [
+  {
+   "name": "Backing",
+   "tris": 608,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Brass ring clasp",
+   "tris": 216,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Reed tier 1",
+   "tris": 240,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Reed tier 2",
+   "tris": 220,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Reed tier 3",
+   "tris": 240,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Reed tier 4",
+   "tris": 220,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Reed tier 5",
+   "tris": 240,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Rolled collar",
+   "tris": 364,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Reed tier 1",
+   "Backing",
+   24
+  ],
+  [
+   "Reed tier 1",
+   "Brass ring clasp",
+   12
+  ],
+  [
+   "Reed tier 2",
+   "Backing",
+   47
+  ],
+  [
+   "Reed tier 2",
+   "Reed tier 1",
+   182
+  ],
+  [
+   "Reed tier 3",
+   "Backing",
+   26
+  ],
+  [
+   "Reed tier 3",
+   "Reed tier 2",
+   194
+  ],
+  [
+   "Reed tier 4",
+   "Backing",
+   4
+  ],
+  [
+   "Reed tier 4",
+   "Reed tier 3",
+   172
+  ],
+  [
+   "Reed tier 5",
+   "Reed tier 4",
+   192
+  ],
+  [
+   "Rolled collar",
+   "Backing",
+   186
+  ],
+  [
+   "Rolled collar",
+   "Reed tier 1",
+   158
+  ]
+ ],
+ "overlap_reason": "Each tier overlaps the one below and is sewn to the backing; the top tier tucks under the collar; the ring clasps the collar ends.",
+ "fit": {
+  "contact": {
+   "hair": {},
+   "skin": {},
+   "clothing": {}
+  },
+  "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
+  "summary": "No contact with skin; clear of the resting arms."
+ },
+ "icon_choices": [
+  "Five tiers of flat slats, rolled collar and ring follow the icon."
+ ],
+ "deviations": [
+  "Hangs as in the fit crop: the front edges run from the clasp over the upper arms and sweep behind the elbows, so the opening is much wider than the narrow slit in the icon and outline scores are low.",
+  "Proportions are longer and narrower than the icon, to reach hip length on the body.",
+  "Slats lean along the swept front edge."
+ ]
+}

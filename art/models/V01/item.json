@@ -1,0 +1,41 @@
+{
+ "id": "V01",
+ "name": "Gold bar",
+ "triangles": 92,
+ "size_m": [
+  0.1157,
+  0.22,
+  0.0679
+ ],
+ "size_basis": "Chosen: 0.22 m long, shared by all bars.",
+ "origin": "bottom centre",
+ "slot": "Bar",
+ "parts": [
+  "Gold bar"
+ ],
+ "attach": null,
+ "outline": {
+  "0": 0.9686,
+  "1": 0.9723,
+  "2": 0.9686,
+  "3": 0.9724,
+  "icon_angle": 0.8822
+ },
+ "icon_camera_deg": {
+  "azimuth": 17,
+  "elevation": 29
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "fit": "not applicable; no fit crop exists",
+ "deviations": [
+  "One mesh for V01-V08; only colors differ.",
+  "The icon is drawn in an oblique projection that no camera reproduces, so the icon-angle render differs in slant; views 0-3 were followed for proportions.",
+  "Side faces use a darker material than the top to keep the icon contrast."
+ ]
+}

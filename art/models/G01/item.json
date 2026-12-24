@@ -1,0 +1,74 @@
+{
+ "id": "G01",
+ "name": "Quill book",
+ "triangles": 952,
+ "size_m": [
+  0.3513,
+  0.124,
+  0.3523
+ ],
+ "origin": "palm on the back cover, on its centre line, 28% up from the bottom edge",
+ "slot": "Off",
+ "parts": [
+  "Back cover",
+  "Back frame",
+  "Front cover",
+  "Front frame",
+  "Quill",
+  "Quill shaft",
+  "Page block",
+  "Spine",
+  "Spine bands"
+ ],
+ "attach": {
+  "bone": "Hand.L",
+  "pose": "left elbow bent 100 deg in memory",
+  "world_position": [
+   0.0815,
+   -0.2764,
+   1.2195
+  ],
+  "world_yaw_deg": 8,
+  "bone_local_position": [
+   -0.0025,
+   -0.1115,
+   0.0057
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.9419,
+   0.0824,
+   -0.0284,
+   0.3243
+  ]
+ },
+ "outline": {
+  "0": 0.7996,
+  "1": 0.9059,
+  "2": 0.8065,
+  "3": 0.8349,
+  "icon": 0.9753
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Page block sits in the spine; bands wrap the spine and lap the covers; corners, frames, leaves, quill and clasp sit in their cover.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter",
+  "result": "static only; overlapping triangle pairs by body region",
+  "contacts": {
+   "Hand.L": {
+    "Back cover": 55
+   }
+  }
+ },
+ "deviations": [
+  "Proportions follow the wider icon, so front and rear overlap with the narrower views is lower.",
+  "Spine bands overhang each cover by about 4 mm as in the icon; they will clip slightly when a cover opens past the hinge.",
+  "Icon is square while the views are narrower, giving the lowest front score in the group.",
+  "The small barb line inside the feather is omitted."
+ ],
+ "opening": "Front cover and Back cover object origins lie on their hinge lines; rotate about the vertical axis. Ornament is parented to its cover."
+}

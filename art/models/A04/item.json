@@ -1,0 +1,88 @@
+{
+ "id": "A04",
+ "name": "Mithril scimitar",
+ "triangles": 1438,
+ "size_m": [
+  0.2172,
+  0.0644,
+  1.0982
+ ],
+ "origin": "grip centre; blade along +Z, front toward -Y (Blender)",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Tested in the right hand, as the fit crop shows."
+ },
+ "outline_scores": {
+  "0": 0.8741,
+  "1": 0.9028,
+  "2": 0.8742,
+  "3": 0.8945
+ },
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Blade",
+    "Guard"
+   ],
+   "triangle_pairs": 40,
+   "reason": "blade tang seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Guard"
+   ],
+   "triangle_pairs": 38,
+   "reason": "grip top seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Pommel"
+   ],
+   "triangle_pairs": 28,
+   "reason": "grip end seats inside the pommel"
+  }
+ ],
+ "fit": {
+  "body": "keeper-01-rig-01 rest pose, static only",
+  "body_hits_outside_hand": {
+   "A04 Pommel": 60
+  },
+  "hand_overlaps": {
+   "A04 Blade": 0,
+   "A04 Grip": 152,
+   "A04 Guard": 0,
+   "A04 Pommel": 0
+  },
+  "lowest_z_m": 0.223,
+  "result": "Grip lies through the open rest-pose hand and overlaps it; a closed grip pose is needed. Pommel touches the forearm or clothing in this pose."
+ },
+ "deviations": [
+  "The unlit half of the blade uses a slightly darker material on both faces, following the concept; it does not depend on light direction.",
+  "Upper blade does not reproduce the painted near-white gradient.",
+  "Pommel is faceted and its raised oval is flatter than the icon.",
+  "Ricasso crease reads softer than the icon.",
+  "Guard ends look squarer from the side than the tapered lozenge in view 1.",
+  "Guard keeps the 4.5 degree tilt drawn in the concept."
+ ]
+}

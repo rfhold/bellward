@@ -1,0 +1,41 @@
+{
+ "id": "U04",
+ "name": "Stag leather",
+ "triangles": 404,
+ "size_m": [
+  0.43,
+  0.039,
+  0.3956
+ ],
+ "size_basis": "Chosen: coils 0.32 m across, hides about 0.45 m, log 0.60 m, stone 0.30 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Stag leather"
+ ],
+ "attach": null,
+ "outline": {
+  "0": 0.9075,
+  "1": 0.9467,
+  "2": 0.9015,
+  "3": 0.9293,
+  "icon_angle": 0.9657
+ },
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 0
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "fit": "not applicable; no fit crop exists",
+ "deviations": [
+  "Stands upright facing front to match the views; lay it flat by rotating it 90 degrees about X.",
+  "Height follows the icon, which is slightly wider than the front view.",
+  "Lower rim is less dark than the painted icon; its shade comes from light only."
+ ]
+}

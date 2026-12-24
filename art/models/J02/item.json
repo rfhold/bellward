@@ -1,0 +1,148 @@
+{
+ "id": "J02",
+ "name": "Iron barred helm",
+ "triangles": 994,
+ "size_m": [
+  0.2886,
+  0.2986,
+  0.4012
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.002,
+   -0.062,
+   1.7
+  ],
+  "position_gltf_world": [
+   0.002,
+   1.7,
+   0.062
+  ],
+  "rotation_blender_xyz_deg": [
+   0.0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "outline": {
+  "0": 0.9547,
+  "1": 0.9182,
+  "2": 0.9596,
+  "3": 0.9161
+ },
+ "outline_front_without_lining": null,
+ "mesh_check": [
+  {
+   "name": "Face bars",
+   "tris": 120,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Iron dome",
+   "tris": 462,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Jaw band",
+   "tris": 158,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Rear skirt",
+   "tris": 254,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Iron dome",
+   "Face bars",
+   126
+  ],
+  [
+   "Jaw band",
+   "Face bars",
+   146
+  ],
+  [
+   "Rear skirt",
+   "Face bars",
+   62
+  ],
+  [
+   "Rear skirt",
+   "Iron dome",
+   94
+  ],
+  [
+   "Rear skirt",
+   "Jaw band",
+   66
+  ]
+ ],
+ "overlap_reason": "Bars stand in the band and jaw band; the skirt is tucked under the dome band and behind the jaw band.",
+ "hair": "Closed: hide all hair.",
+ "fit": {
+  "face": {
+   "points": 389,
+   "inside_material": 0,
+   "nearest_mm": 2.9,
+   "nearest_at": [
+    0.065,
+    -0.146,
+    1.697
+   ]
+  },
+  "skull_proxy": {
+   "points": 432,
+   "inside_material": 0,
+   "nearest_mm": 14.2,
+   "nearest_at": [
+    0.017,
+    0.047,
+    1.69
+   ]
+  },
+  "neck_shoulders": {
+   "points": 1844,
+   "inside_material": 0,
+   "nearest_mm": 65.7,
+   "nearest_at": [
+    -0.064,
+    -0.07,
+    1.533
+   ]
+  },
+  "eye_rays_clear_forward": "2/4",
+  "hair_vertices_masked": 1789,
+  "note": "Static rest pose only. Hair masked in memory; the skull is an ellipsoid stand-in because the body has no scalp under its hair. "
+ },
+ "deviations": [
+  "The jaw band ends in a visible step on the skirt; the concept side view is flush.",
+  "The side view shows daylight between the bars, where the concept paints black.",
+  "Rear hem is level, so the front V shows below it from behind."
+ ]
+}

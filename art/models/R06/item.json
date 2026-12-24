@@ -1,0 +1,42 @@
+{
+ "id": "R06",
+ "name": "Storm rune",
+ "triangles": 274,
+ "size_m": [
+  0.1022,
+  0.0289,
+  0.105
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "R06 Glyph bolt",
+  "R06 Stone"
+ ],
+ "attach": null,
+ "attach_note": "Pack item, never worn or held. Its lying pose is in _groups/next/fit.json under \"ground\".",
+ "outline_scores": {
+  "0": 0.9791
+ },
+ "outline_note": "Front only, against the approved picture. Views 1 to 3 have no reference.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "R06 Stone",
+    "R06 Glyph bolt"
+   ],
+   "triangle_pairs": 56,
+   "reason": "symbol is seated into the stone or into its own rim"
+  }
+ ],
+ "deviations": [
+  "Sides and back are invented in the family style: the stone of R01 with a chamfered rim and a plain back.",
+  "The bolt is one flat blue; the soft light painted on it is left out."
+ ]
+}

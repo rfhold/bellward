@@ -1,0 +1,294 @@
+{
+ "id": "K07",
+ "name": "Leather jerkin",
+ "triangles": 1484,
+ "size_m": [
+  0.704,
+  0.4042,
+  0.7652
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Chest",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "outline": {
+  "0": 0.8908,
+  "1": 0.9077,
+  "2": 0.888,
+  "3": 0.9103
+ },
+ "mesh_check": [
+  {
+   "name": "Armpit gusset.L",
+   "tris": 24,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Armpit gusset.R",
+   "tris": 24,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Brass toggle 1",
+   "tris": 92,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Brass toggle 2",
+   "tris": 92,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Brass toggle 3",
+   "tris": 92,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Front facing",
+   "tris": 36,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Jerkin",
+   "tris": 652,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Toggle studs 1",
+   "tris": 64,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Toggle studs 2",
+   "tris": 64,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Toggle studs 3",
+   "tris": 64,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Under-sleeve.L",
+   "tris": 140,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Under-sleeve.R",
+   "tris": 140,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Jerkin",
+   "Armpit gusset.L",
+   48
+  ],
+  [
+   "Jerkin",
+   "Armpit gusset.R",
+   52
+  ],
+  [
+   "Jerkin",
+   "Brass toggle 1",
+   96
+  ],
+  [
+   "Jerkin",
+   "Brass toggle 2",
+   86
+  ],
+  [
+   "Jerkin",
+   "Brass toggle 3",
+   90
+  ],
+  [
+   "Jerkin",
+   "Front facing",
+   17
+  ],
+  [
+   "Toggle studs 1",
+   "Brass toggle 1",
+   32
+  ],
+  [
+   "Toggle studs 2",
+   "Brass toggle 2",
+   32
+  ],
+  [
+   "Toggle studs 3",
+   "Brass toggle 3",
+   32
+  ],
+  [
+   "Under-sleeve.L",
+   "Armpit gusset.L",
+   62
+  ],
+  [
+   "Under-sleeve.L",
+   "Jerkin",
+   69
+  ],
+  [
+   "Under-sleeve.R",
+   "Armpit gusset.R",
+   62
+  ],
+  [
+   "Under-sleeve.R",
+   "Jerkin",
+   69
+  ]
+ ],
+ "overlap_reason": "Toggles are riveted across the placket; studs sit in the toggle plates; the dark facing lies behind the front opening; under-sleeves run up inside the cap sleeves.",
+ "fit": {
+  "contact": {
+   "skin": {
+    "Jerkin": {
+     "points": 1838,
+     "inside": 57,
+     "outside": 12,
+     "deepest_mm": 7.0,
+     "at": [
+      -0.224,
+      -0.017,
+      0.872
+     ]
+    },
+    "Under-sleeve.L": {
+     "points": 412,
+     "inside": 7,
+     "outside": 0,
+     "deepest_mm": 2.5,
+     "at": [
+      0.193,
+      0.027,
+      1.06
+     ]
+    },
+    "Under-sleeve.R": {
+     "points": 412,
+     "inside": 17,
+     "outside": 0,
+     "deepest_mm": 2.5,
+     "at": [
+      -0.191,
+      0.028,
+      1.084
+     ]
+    }
+   },
+   "hair": {},
+   "clothing": {
+    "Jerkin": {
+     "points": 7217,
+     "inside": 127,
+     "outside": 164,
+     "deepest_mm": 29.2,
+     "at": [
+      0.196,
+      0.086,
+      1.138
+     ]
+    },
+    "Under-sleeve.L": {
+     "points": 2727,
+     "inside": 18,
+     "outside": 0,
+     "deepest_mm": 2.5,
+     "at": [
+      0.212,
+      0.083,
+      1.099
+     ]
+    },
+    "Under-sleeve.R": {
+     "points": 2727,
+     "inside": 39,
+     "outside": 0,
+     "deepest_mm": 2.4,
+     "at": [
+      -0.207,
+      0.075,
+      1.161
+     ]
+    }
+   }
+  },
+  "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
+  "summary": "69 skin vertices, mostly at the hands beside the flared hem, touch the jerkin, up to 7 mm deep; forearms touch the under-sleeves by 2.5 mm. The existing tunic sleeve shows at the underarm, up to 29 mm.",
+  "applies_to": "Old Reed Cutter keeper-01-rig-01, jerkin before the gussets. Ferryman counts are in _groups/cuirasses/notes.md."
+ },
+ "icon_choices": [
+  "Short brown under-sleeves are in the icon but missing from the views; they are separate parts and can be hidden.",
+  "Dark facing strip behind the opening follows the icon.",
+  "Waist and underarm are narrower than the views so the resting arms fit."
+ ],
+ "deviations": [
+  "Front and rear outlines are about 89% because of the under-sleeves and narrower underarm.",
+  "Toggle bars are plain where the icon hints at wound cord.",
+  "The stitched pocket lines at the waist are only suggested by plane breaks."
+ ],
+ "armpit_gussets": "Two leather webs close each cap sleeve around the under-sleeve. Place them like the jerkin, not like the under-sleeves."
+}

@@ -1,0 +1,44 @@
+{
+ "id": "R04",
+ "name": "Life rune",
+ "triangles": 538,
+ "size_m": [
+  0.1041,
+  0.029,
+  0.105
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Binding",
+ "attach": null,
+ "attach_note": "Pickup shown in the open hand. No bone offset was fitted; the rest pose has no holding grip.",
+ "outline_scores": {
+  "0": 0.9846,
+  "1": 0.8833,
+  "2": 0.9822,
+  "3": 0.8724
+ },
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "R04 Stone",
+    "R04 Glyph sprout"
+   ],
+   "triangle_pairs": 146,
+   "reason": "Glyph sprout is seated 1.2 icon pixels into the stone face"
+  }
+ ],
+ "fit": {
+  "body": "keeper-01-rig-01 rest pose, static only",
+  "result": "Placed against the open right palm for size: item 0.105 m tall, hand 0.146 m long. Grip and motion were not tested."
+ },
+ "deviations": [
+  "The painted light and dark tone inside the leaves is left out.",
+  "Thickness, sides and back are estimates: views 1-3 are flat templates. Chamfers and the raised pictogram lower the side outline scores."
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "id": "F03",
+ "name": "Amethyst wand",
+ "triangles": 530,
+ "size_m": [
+  0.0608,
+  0.0543,
+  0.451
+ ],
+ "origin": "main grip centre",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0275,
+   -0.095,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.6409,
+   0.2988,
+   0.2988,
+   -0.6409
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.9685,
+  "1": 0.9382,
+  "2": 0.9712,
+  "3": 0.954
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "F03 pommel",
+    "F03 bound grip",
+    26
+   ],
+   [
+    "F03 ring",
+    "F03 bound grip",
+    32
+   ],
+   [
+    "F03 ring",
+    "F03 carved point",
+    26
+   ]
+  ],
+  "reason": "head, grip and pommel ends sit inside the ring and pommel sockets"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 8,
+   "elbow": 62,
+   "wrist": 0
+  },
+  "lowest_z": 0.949,
+  "highest_z": 1.129,
+  "body_gap_m": 0.1572,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 83,
+  "deepest_m": 0.0155
+ },
+ "deviations": [
+  "Eight-sided point; views suggest a side ridge that is only a facet edge here.",
+  "Dark grip bands are narrower than in the views.",
+  "Length estimated from the fit crop, since 02.15.jpg omits wands.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

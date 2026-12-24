@@ -1,0 +1,80 @@
+{
+ "id": "E03",
+ "name": "Sun staff",
+ "triangles": 2104,
+ "size_m": [
+  0.2889,
+  0.0869,
+  1.8487
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0405,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.7071,
+   0.0,
+   0.0,
+   -0.7071
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.701,
+  "1": 0.6965,
+  "2": 0.6991,
+  "3": 0.6938
+ },
+ "head_overlap": {
+  "front": 0.925,
+  "side": 0.867,
+  "rear": 0.929
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "E03 gnomon",
+    "E03 disc",
+    140
+   ],
+   [
+    "E03 staff",
+    "E03 disc",
+    30
+   ]
+  ],
+  "reason": "gnomon passes through the disc; neck ends inside the rim"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 0,
+   "elbow": 84,
+   "wrist": 6
+  },
+  "lowest_z": 0.025,
+  "highest_z": 1.874,
+  "body_gap_m": 0.1145,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 106,
+  "deepest_m": 0.0237
+ },
+ "deviations": [
+  "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
+  "104 triangles over the 2,000 target, spent on a 28-sided disc and 18 grip seams.",
+  "Gnomon stays below the rim as in the icon; views/1.png shows it proud of the rim.",
+  "Disc is thinner than the side view after 02.15 scaling.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

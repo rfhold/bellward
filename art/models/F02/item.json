@@ -1,0 +1,78 @@
+{
+ "id": "F02",
+ "name": "Ivory wand",
+ "triangles": 610,
+ "size_m": [
+  0.0625,
+  0.0514,
+  0.473
+ ],
+ "origin": "main grip centre",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0275,
+   -0.095,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.6409,
+   0.2988,
+   0.2988,
+   -0.6409
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.9647,
+  "1": 0.9652,
+  "2": 0.9618,
+  "3": 0.9574
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "F02 pommel",
+    "F02 bound grip",
+    26
+   ],
+   [
+    "F02 ring",
+    "F02 bound grip",
+    26
+   ],
+   [
+    "F02 ring",
+    "F02 carved head",
+    26
+   ]
+  ],
+  "reason": "head, grip and pommel ends sit inside the ring and pommel sockets"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 8,
+   "elbow": 62,
+   "wrist": 0
+  },
+  "lowest_z": 0.951,
+  "highest_z": 1.133,
+  "body_gap_m": 0.1569,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 72,
+  "deepest_m": 0.0165
+ },
+ "deviations": [
+  "Brass ring is slightly more saturated than the icon.",
+  "Length estimated from the fit crop, since 02.15.jpg omits wands.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

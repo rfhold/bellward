@@ -1,0 +1,142 @@
+{
+ "id": "O04",
+ "name": "Lined cape",
+ "triangles": 1688,
+ "size_m": [
+  0.831,
+  0.5679,
+  0.832
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Cape",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "outline": {
+  "0": 0.7497,
+  "1": 0.6087,
+  "2": 0.7675,
+  "3": 0.6213
+ },
+ "mesh_check": [
+  {
+   "name": "Brass ring clasp",
+   "tris": 216,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Cape",
+   "tris": 756,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Rolled collar",
+   "tris": 364,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Turned lining.L",
+   "tris": 176,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Turned lining.R",
+   "tris": 176,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Rolled collar",
+   "Brass ring clasp",
+   23
+  ],
+  [
+   "Rolled collar",
+   "Cape",
+   190
+  ],
+  [
+   "Turned lining.L",
+   "Brass ring clasp",
+   14
+  ],
+  [
+   "Turned lining.L",
+   "Cape",
+   195
+  ],
+  [
+   "Turned lining.L",
+   "Rolled collar",
+   34
+  ],
+  [
+   "Turned lining.R",
+   "Brass ring clasp",
+   14
+  ],
+  [
+   "Turned lining.R",
+   "Cape",
+   192
+  ],
+  [
+   "Turned lining.R",
+   "Rolled collar",
+   34
+  ]
+ ],
+ "overlap_reason": "The turned lining is wrapped round each front edge and tucks under collar and ring; the cape top is sewn inside the collar.",
+ "fit": {
+  "contact": {
+   "hair": {},
+   "skin": {},
+   "clothing": {}
+  },
+  "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
+  "summary": "No contact with skin; clear of the resting arms."
+ },
+ "icon_choices": [
+  "Cream collar rim follows the icon; the views show it wine.",
+  "Dark band inside the hem follows the icon."
+ ],
+ "deviations": [
+  "Hangs as in the fit crop: the front edges run from the clasp over the upper arms and sweep behind the elbows, so the opening is much wider than the narrow slit in the icon and outline scores are low.",
+  "Proportions are longer and narrower than the icon, to reach hip length on the body.",
+  "At the hem the turned lining faces mostly sideways, so it looks narrower from straight ahead than in the icon."
+ ]
+}

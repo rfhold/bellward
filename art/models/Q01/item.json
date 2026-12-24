@@ -1,0 +1,94 @@
+{
+ "id": "Q01",
+ "name": "Twin seeds",
+ "triangles": 1016,
+ "size_m": [
+  0.221,
+  0.2539,
+  0.2083
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.54
+  ],
+  "bone_local_position": [
+   0.0,
+   0.37,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 29
+ },
+ "parts": [
+  "Cord",
+  "Seed left",
+  "Seed right",
+  "Strap left",
+  "Strap right"
+ ],
+ "outline": {
+  "0": 0.5056,
+  "1": 0.03,
+  "2": 0.5059,
+  "3": 0.0297
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 0,
+   "overlap": 0.3722
+  },
+  "view0": {
+   "elevation": 2,
+   "overlap": 0.5226
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Straps grip the cord; seed tops enter the straps.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "result": "static only",
+  "clearance_mm": {
+   "Cord": 1.5,
+   "Seed left": 5.6,
+   "Seed right": 9.5,
+   "Strap left": 5.7,
+   "Strap right": 7.6
+  },
+  "contact_pairs": {
+   "Cord": 12,
+   "Seed left": 0,
+   "Seed right": 0,
+   "Strap left": 0,
+   "Strap right": 0
+  },
+  "pairs_with_body_bell_and_hair": {
+   "Cord": 142,
+   "Seed left": 56,
+   "Seed right": 50
+  },
+  "note": "Hair and the bell modelled into the body were masked. Cord clearance is measured below 1.505 m; above that the hair hides the neck."
+ },
+ "deviations": [
+  "The loop is draped in depth to go round the neck. The side views draw it flat, so side scores are near zero and the front loop is taller than the icon.",
+  "Seeds sit slightly farther apart than in the views.",
+  "Groove lines are sharper than in the icon.",
+  "The cord touches the shoulder in 12 triangle pairs, where body edges graze it; every measured cord vertex stays at least 1.5 mm outside.",
+  "Parts meet the bell or hair modelled into the current body; this clears only when the remade body omits them."
+ ]
+}

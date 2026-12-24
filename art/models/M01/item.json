@@ -1,0 +1,113 @@
+{
+ "id": "M01",
+ "name": "Trail boots",
+ "triangles": 2232,
+ "size_m": [
+  0.3672,
+  0.3297,
+  0.3635
+ ],
+ "origin": "each boot part: ankle joint, 0.10 m above the ground; the file origin is midway between the pair",
+ "slot": "Shoes",
+ "parts": [
+  "Boot L",
+  "Boot R",
+  "Cuff L",
+  "Cuff R",
+  "Sole L",
+  "Sole R",
+  "Studs L",
+  "Studs R"
+ ],
+ "attach": {
+  "L": {
+   "bone": "Foot.L",
+   "world_position_blender": [
+    0.1459,
+    0.1072,
+    0.1
+   ],
+   "world_yaw_deg": 8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    -0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    0.0493,
+    0.0493
+   ]
+  },
+  "R": {
+   "bone": "Foot.R",
+   "world_position_blender": [
+    -0.1095,
+    0.1371,
+    0.1
+   ],
+   "world_yaw_deg": -8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    -0.0493,
+    -0.0493
+   ]
+  }
+ },
+ "outline": {
+  "0": 0.246,
+  "1": 0.9587,
+  "2": 0.245,
+  "3": 0.9551
+ },
+ "outline_single": {
+  "0": 0.9751,
+  "1": 0.9619,
+  "2": 0.958,
+  "3": 0.9583
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Shaft top sits inside the cuff, upper sits in the sole, studs sit in the strap.",
+ "fit": {
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "result": "static only; the supplied body crosses the item and must be hidden under it; some leg or forearm contact with the opening remains after hiding",
+  "crossings_as_supplied": {
+   "L": {
+    "Shin.L / Boot": 89,
+    "Foot.L / Boot": 208,
+    "Shin.L / Cuff": 106,
+    "Foot.L / Sole": 115
+   },
+   "R": {
+    "Foot.R / Boot": 197,
+    "Shin.R / Boot": 81,
+    "Shin.R / Cuff": 104,
+    "Foot.R / Sole": 140
+   }
+  },
+  "after_hiding": {
+   "rule": "body below 0.30 m hidden, trousers 0.30-0.40 m drawn in",
+   "body_triangles_crossing": {
+    "Cuff L": 37,
+    "Cuff R": 37
+   }
+  }
+ },
+ "deviations": [
+  "The export holds a pair but the views show one item, so the shared check scores the pair low on views 0 and 2; outline_single compares one side alone.",
+  "Facets are plainer than the painted icon; its soft highlights and toe sheen are not baked in.",
+  "Studs sit on both sides of each ankle, because the icon shows one on the visible side of both boots; the inferred views show none."
+ ]
+}

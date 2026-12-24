@@ -1,0 +1,94 @@
+{
+ "id": "Q04",
+ "name": "Single leaf",
+ "triangles": 720,
+ "size_m": [
+  0.2214,
+  0.2515,
+  0.2346
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.536
+  ],
+  "bone_local_position": [
+   0.0,
+   0.366,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 18
+ },
+ "parts": [
+  "Bead",
+  "Cord",
+  "Leaf",
+  "Leaf veins",
+  "Stem"
+ ],
+ "outline": {
+  "0": 0.6767,
+  "1": 0.0246,
+  "2": 0.6858,
+  "3": 0.026
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 0,
+   "overlap": 0.5973
+  },
+  "view0": {
+   "elevation": 0,
+   "overlap": 0.6829
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Bead is threaded on the cord; leaf and stem enter the bead; veins and stem sit in the leaf.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "result": "static only",
+  "clearance_mm": {
+   "Bead": 6.6,
+   "Cord": 1.4,
+   "Leaf": 1.0,
+   "Leaf veins": 12.0,
+   "Stem": 18.8
+  },
+  "contact_pairs": {
+   "Bead": 0,
+   "Cord": 12,
+   "Leaf": 0,
+   "Leaf veins": 0,
+   "Stem": 0
+  },
+  "pairs_with_body_bell_and_hair": {
+   "Cord": 137,
+   "Leaf": 108,
+   "Leaf veins": 18,
+   "Stem": 24
+  },
+  "note": "Hair and the bell modelled into the body were masked. Cord clearance is measured below 1.505 m; above that the hair hides the neck."
+ },
+ "deviations": [
+  "The loop is draped in depth to go round the neck. The side views draw it flat, so side scores are near zero and the front loop is taller than the icon.",
+  "The gold stem runs farther down the leaf than in the icon, as in the front view.",
+  "The cord touches the shoulder in 12 triangle pairs, where body edges graze it; every measured cord vertex stays at least 1.4 mm outside.",
+  "Parts meet the bell or hair modelled into the current body; this clears only when the remade body omits them."
+ ]
+}

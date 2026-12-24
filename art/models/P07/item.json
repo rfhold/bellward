@@ -1,0 +1,54 @@
+{
+ "id": "P07",
+ "name": "Folded ring",
+ "triangles": 704,
+ "size_m": [
+  0.0254,
+  0.0081,
+  0.0261
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "bore_clear_diameter_mm": 19.9,
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "parts": [
+  "Band",
+  "Fold"
+ ],
+ "outline": {
+  "0": 0.6021,
+  "1": 0.9572,
+  "2": 0.605,
+  "3": 0.9361
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 60,
+   "overlap": 0.8416
+  },
+  "view0": {
+   "elevation": 24,
+   "overlap": 0.8135
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Fold layer is set into the band.",
+ "fit": {
+  "result": "not tested on the body; bore sized from the hand width divided by four fingers (about 21 mm) and the fit crops"
+ },
+ "deviations": [
+  "Views 0 and 2 draw the ring from above while views 1 and 3 are level, so the shared front and rear scores are low. concept_pose gives the score at the matching camera height.",
+  "The step is a raised layer about 0.8 mm high; the dark groove is a sloped face, narrower than in the icon."
+ ]
+}

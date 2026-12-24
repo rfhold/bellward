@@ -1,0 +1,250 @@
+{
+ "id": "K06",
+ "name": "Linen wrap",
+ "triangles": 1392,
+ "size_m": [
+  0.8352,
+  0.4305,
+  0.8018
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Chest",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "outline": {
+  "0": 0.9531,
+  "1": 0.8149,
+  "2": 0.9379,
+  "3": 0.8268
+ },
+ "mesh_check": [
+  {
+   "name": "Crossed collar",
+   "tris": 248,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Sash",
+   "tris": 216,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Sash knot",
+   "tris": 76,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Sash tail fold",
+   "tris": 32,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Sash tail long",
+   "tris": 44,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Sash tail short",
+   "tris": 32,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Tunic",
+   "tris": 744,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Sash",
+   "Crossed collar",
+   23
+  ],
+  [
+   "Sash knot",
+   "Sash",
+   67
+  ],
+  [
+   "Sash tail fold",
+   "Sash",
+   28
+  ],
+  [
+   "Sash tail fold",
+   "Sash knot",
+   24
+  ],
+  [
+   "Sash tail long",
+   "Sash",
+   29
+  ],
+  [
+   "Sash tail long",
+   "Sash knot",
+   27
+  ],
+  [
+   "Sash tail long",
+   "Sash tail fold",
+   4
+  ],
+  [
+   "Sash tail short",
+   "Sash",
+   22
+  ],
+  [
+   "Sash tail short",
+   "Sash knot",
+   22
+  ],
+  [
+   "Sash tail short",
+   "Sash tail long",
+   23
+  ],
+  [
+   "Tunic",
+   "Crossed collar",
+   66
+  ],
+  [
+   "Tunic",
+   "Sash",
+   99
+  ],
+  [
+   "Tunic",
+   "Sash knot",
+   65
+  ],
+  [
+   "Tunic",
+   "Sash tail fold",
+   28
+  ],
+  [
+   "Tunic",
+   "Sash tail short",
+   47
+  ]
+ ],
+ "overlap_reason": "Collar lies on the tunic and tucks under the sash; the sash wraps the tunic; the knot sits on the sash and holds the three tails.",
+ "fit": {
+  "contact": {
+   "skin": {
+    "Crossed collar": {
+     "points": 478,
+     "inside": 5,
+     "outside": 0,
+     "deepest_mm": 2.1,
+     "at": [
+      -0.163,
+      -0.009,
+      1.461
+     ]
+    },
+    "Tunic": {
+     "points": 1752,
+     "inside": 136,
+     "outside": 25,
+     "deepest_mm": 6.9,
+     "at": [
+      -0.172,
+      -0.001,
+      1.458
+     ]
+    }
+   },
+   "hair": {},
+   "clothing": {
+    "Crossed collar": {
+     "points": 4208,
+     "inside": 14,
+     "outside": 0,
+     "deepest_mm": 3.1,
+     "at": [
+      -0.019,
+      -0.187,
+      1.368
+     ]
+    },
+    "Tunic": {
+     "points": 7323,
+     "inside": 190,
+     "outside": 176,
+     "deepest_mm": 15.4,
+     "at": [
+      0.157,
+      0.038,
+      1.194
+     ]
+    },
+    "Sash": {
+     "points": 1358,
+     "inside": 3,
+     "outside": 0,
+     "deepest_mm": 2.1,
+     "at": [
+      0.169,
+      -0.028,
+      0.985
+     ]
+    }
+   }
+  },
+  "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
+  "summary": "161 skin vertices at neck and forearms touch the tunic, up to 7 mm deep. The existing tunic's sleeves show through slightly at the underarm, up to 15 mm."
+ },
+ "icon_choices": [
+  "Slate band above and below the sash follows the icon; the views omit it.",
+  "Waist, sash and inner sleeve are slightly narrower than the views so the resting arms fit."
+ ],
+ "deviations": [
+  "Garment is deeper than the inferred side view because the body needs it, so side outline scores are about 82%.",
+  "Lapel stands slightly off the chest when seen from the side.",
+  "Sash folds are simpler than the icon, and its fine hem stitching is left out."
+ ]
+}

@@ -1,0 +1,510 @@
+{
+ "id": "O02",
+ "name": "Leaf cape",
+ "triangles": 2844,
+ "size_m": [
+  0.7019,
+  0.5803,
+  0.635
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Cape",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "outline": {
+  "0": 0.8813,
+  "1": 0.5881,
+  "2": 0.8869,
+  "3": 0.5842
+ },
+ "mesh_check": [
+  {
+   "name": "Backing",
+   "tris": 320,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Brass ring clasp",
+   "tris": 168,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Clasp leaf.L",
+   "tris": 116,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Clasp leaf.R",
+   "tris": 116,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Front centre leaf",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf front.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf front.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf rear centre",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf rear side.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf rear side.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf rear.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf rear.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf side.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Low leaf side.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Middle leaf centre",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Middle leaf rear.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Middle leaf rear.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Middle leaf side.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Middle leaf side.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Rolled collar",
+   "tris": 300,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Shoulder leaf rear.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Shoulder leaf rear.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Shoulder leaf.L",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Shoulder leaf.R",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Clasp leaf.L",
+   "Brass ring clasp",
+   36
+  ],
+  [
+   "Clasp leaf.R",
+   "Brass ring clasp",
+   36
+  ],
+  [
+   "Clasp leaf.R",
+   "Clasp leaf.L",
+   34
+  ],
+  [
+   "Front centre leaf",
+   "Brass ring clasp",
+   33
+  ],
+  [
+   "Front centre leaf",
+   "Clasp leaf.L",
+   17
+  ],
+  [
+   "Front centre leaf",
+   "Clasp leaf.R",
+   17
+  ],
+  [
+   "Low leaf front.L",
+   "Front centre leaf",
+   23
+  ],
+  [
+   "Low leaf front.R",
+   "Front centre leaf",
+   22
+  ],
+  [
+   "Low leaf rear.L",
+   "Backing",
+   19
+  ],
+  [
+   "Low leaf rear.L",
+   "Low leaf rear centre",
+   9
+  ],
+  [
+   "Low leaf rear.L",
+   "Low leaf rear side.L",
+   19
+  ],
+  [
+   "Low leaf rear.R",
+   "Backing",
+   21
+  ],
+  [
+   "Low leaf rear.R",
+   "Low leaf rear centre",
+   11
+  ],
+  [
+   "Low leaf rear.R",
+   "Low leaf rear side.R",
+   20
+  ],
+  [
+   "Low leaf side.L",
+   "Backing",
+   18
+  ],
+  [
+   "Low leaf side.L",
+   "Low leaf front.L",
+   21
+  ],
+  [
+   "Low leaf side.L",
+   "Low leaf rear side.L",
+   19
+  ],
+  [
+   "Low leaf side.R",
+   "Backing",
+   16
+  ],
+  [
+   "Low leaf side.R",
+   "Low leaf front.R",
+   21
+  ],
+  [
+   "Low leaf side.R",
+   "Low leaf rear side.R",
+   19
+  ],
+  [
+   "Middle leaf rear.L",
+   "Low leaf rear side.L",
+   7
+  ],
+  [
+   "Middle leaf rear.L",
+   "Middle leaf centre",
+   11
+  ],
+  [
+   "Middle leaf rear.R",
+   "Low leaf rear side.R",
+   7
+  ],
+  [
+   "Middle leaf rear.R",
+   "Middle leaf centre",
+   12
+  ],
+  [
+   "Middle leaf side.L",
+   "Low leaf front.L",
+   42
+  ],
+  [
+   "Middle leaf side.L",
+   "Low leaf rear side.L",
+   31
+  ],
+  [
+   "Middle leaf side.L",
+   "Middle leaf rear.L",
+   35
+  ],
+  [
+   "Middle leaf side.R",
+   "Low leaf front.R",
+   42
+  ],
+  [
+   "Middle leaf side.R",
+   "Low leaf rear side.R",
+   32
+  ],
+  [
+   "Middle leaf side.R",
+   "Middle leaf rear.R",
+   36
+  ],
+  [
+   "Rolled collar",
+   "Backing",
+   192
+  ],
+  [
+   "Shoulder leaf rear.L",
+   "Backing",
+   12
+  ],
+  [
+   "Shoulder leaf rear.L",
+   "Middle leaf centre",
+   6
+  ],
+  [
+   "Shoulder leaf rear.L",
+   "Rolled collar",
+   49
+  ],
+  [
+   "Shoulder leaf rear.R",
+   "Backing",
+   12
+  ],
+  [
+   "Shoulder leaf rear.R",
+   "Middle leaf centre",
+   6
+  ],
+  [
+   "Shoulder leaf rear.R",
+   "Rolled collar",
+   47
+  ],
+  [
+   "Shoulder leaf rear.R",
+   "Shoulder leaf rear.L",
+   35
+  ],
+  [
+   "Shoulder leaf.L",
+   "Backing",
+   52
+  ],
+  [
+   "Shoulder leaf.L",
+   "Clasp leaf.L",
+   12
+  ],
+  [
+   "Shoulder leaf.L",
+   "Front centre leaf",
+   21
+  ],
+  [
+   "Shoulder leaf.L",
+   "Rolled collar",
+   91
+  ],
+  [
+   "Shoulder leaf.L",
+   "Shoulder leaf rear.L",
+   48
+  ],
+  [
+   "Shoulder leaf.R",
+   "Backing",
+   54
+  ],
+  [
+   "Shoulder leaf.R",
+   "Clasp leaf.R",
+   12
+  ],
+  [
+   "Shoulder leaf.R",
+   "Front centre leaf",
+   20
+  ],
+  [
+   "Shoulder leaf.R",
+   "Rolled collar",
+   90
+  ],
+  [
+   "Shoulder leaf.R",
+   "Shoulder leaf rear.R",
+   49
+  ],
+  [
+   "Shoulder leaf.R",
+   "Shoulder leaf.L",
+   14
+  ]
+ ],
+ "overlap_reason": "Leaves are separate solids layered over each other and sewn to the backing; front leaves hang from the ring; the shoulder tier tucks under the collar.",
+ "fit": {
+  "contact": {
+   "hair": {
+    "Rolled collar": {
+     "points": 301,
+     "inside": 1,
+     "outside": 0,
+     "deepest_mm": 2.1,
+     "at": [
+      0.043,
+      0.067,
+      1.545
+     ]
+    }
+   },
+   "skin": {},
+   "clothing": {}
+  },
+  "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
+  "summary": "No contact with skin; the collar brushes hair at one point."
+ },
+ "icon_choices": [
+  "Closed at the front as in the icon: the centre leaf hangs from the clasp over the join. The fit crop shows it open; its length and shoulder width were used instead."
+ ],
+ "deviations": [
+  "Much deeper than the inferred side view because it has to go round chest and arms, so side outlines are about 58%.",
+  "Shoulder outline is rounder and tiers flare less than in the icon.",
+  "The two clasp leaves spread more sideways than in the icon."
+ ]
+}

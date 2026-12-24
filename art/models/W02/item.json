@@ -1,0 +1,41 @@
+{
+ "id": "W02",
+ "name": "Diamond",
+ "triangles": 118,
+ "size_m": [
+  0.0629,
+  0.0544,
+  0.06
+ ],
+ "size_basis": "Chosen: 0.06 m tall, shared by all gems; oversized so it reads at game distance.",
+ "origin": "bottom centre",
+ "slot": "Gem",
+ "parts": [
+  "Diamond"
+ ],
+ "attach": null,
+ "outline": {
+  "0": 0.9383,
+  "1": 0.9487,
+  "2": 0.9392,
+  "3": 0.9509,
+  "icon_angle": 0.9072
+ },
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 20
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "fit": "not applicable; no fit crop exists",
+ "deviations": [
+  "Table is level, so it is hidden from straight ahead; from above the front crown facet looks taller than in the icon, whose perspective no real camera reproduces.",
+  "Lower facets and lines render darker than the icon because they face away from the light.",
+  "Stands on its point; the game must lean or float it."
+ ]
+}

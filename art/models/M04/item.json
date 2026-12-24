@@ -1,0 +1,366 @@
+{
+ "id": "M04",
+ "name": "Steel boots",
+ "triangles": 2896,
+ "size_m": [
+  0.3824,
+  0.2973,
+  0.3851
+ ],
+ "origin": "midpoint between the legs at ground level; each part's own origin is its leg's ankle axis at the ground",
+ "slot": "Shoes",
+ "attach": {
+  "L": {
+   "bone": "Foot.L",
+   "parts": "names ending in \" L\"",
+   "parented": false,
+   "position_blender": [
+    0.1419,
+    0.084,
+    0.0
+   ],
+   "rotation_blender_xyz_deg": [
+    0.0,
+    -0.0,
+    14.0
+   ],
+   "scale": 1
+  },
+  "R": {
+   "bone": "Foot.R",
+   "parts": "names ending in \" R\"",
+   "parented": false,
+   "position_blender": [
+    -0.1053,
+    0.1124,
+    0.0
+   ],
+   "rotation_blender_xyz_deg": [
+    0.0,
+    -0.0,
+    -14.0
+   ],
+   "scale": 1
+  }
+ },
+ "outline_single_leg": {
+  "0": 0.8837,
+  "1": 0.9609,
+  "2": 0.881,
+  "3": 0.9459
+ },
+ "outline_shared_check": {
+  "0": 0.1093,
+  "1": 0.9596,
+  "2": 0.1082,
+  "3": 0.9483
+ },
+ "outline_note": "Views show one item; shared front and rear scores compare a pair with one and are not meaningful.",
+ "mesh_check": [
+  {
+   "name": "Boot L",
+   "tris": 608,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Boot R",
+   "tris": 608,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Heel counter L",
+   "tris": 144,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Heel counter R",
+   "tris": 144,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Heel L",
+   "tris": 76,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Heel R",
+   "tris": 76,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Instep strap L",
+   "tris": 208,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Instep strap R",
+   "tris": 208,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Sole L",
+   "tris": 140,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Sole R",
+   "tris": 140,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Toe cap L",
+   "tris": 272,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Toe cap R",
+   "tris": 272,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Heel counter L",
+   "Boot L",
+   58
+  ],
+  [
+   "Heel counter R",
+   "Boot R",
+   58
+  ],
+  [
+   "Instep strap L",
+   "Boot L",
+   133
+  ],
+  [
+   "Instep strap L",
+   "Heel counter L",
+   76
+  ],
+  [
+   "Instep strap R",
+   "Boot R",
+   133
+  ],
+  [
+   "Instep strap R",
+   "Heel counter R",
+   76
+  ],
+  [
+   "Sole L",
+   "Boot L",
+   43
+  ],
+  [
+   "Sole L",
+   "Heel counter L",
+   40
+  ],
+  [
+   "Sole L",
+   "Heel L",
+   26
+  ],
+  [
+   "Sole R",
+   "Boot R",
+   43
+  ],
+  [
+   "Sole R",
+   "Heel counter R",
+   40
+  ],
+  [
+   "Sole R",
+   "Heel R",
+   26
+  ],
+  [
+   "Toe cap L",
+   "Boot L",
+   98
+  ],
+  [
+   "Toe cap L",
+   "Sole L",
+   72
+  ],
+  [
+   "Toe cap R",
+   "Boot R",
+   98
+  ],
+  [
+   "Toe cap R",
+   "Sole R",
+   72
+  ]
+ ],
+ "overlap_reason": "Strap, heel counter, toe cap and sole are seated into the boot; the heel is seated into the sole.",
+ "fit": {
+  "id": "M04",
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "legs": {
+   "L": {
+    "position_blender": [
+     0.1419,
+     0.084,
+     0.0
+    ],
+    "rotation_blender_xyz_deg": [
+     0.0,
+     -0.0,
+     14.0
+    ],
+    "layers": {
+     "skin": {
+      "points": 196,
+      "inside_material": 7,
+      "nearest_mm": 0.4,
+      "parts": {
+       "Boot L": 7
+      }
+     },
+     "boot": {
+      "points": 785,
+      "inside_material": 376,
+      "nearest_mm": 0.0,
+      "parts": {
+       "Sole L": 213,
+       "Boot L": 139,
+       "Toe cap L": 17,
+       "Instep strap L": 2,
+       "Heel counter L": 5
+      }
+     },
+     "trousers": {
+      "points": 1979,
+      "inside_material": 97,
+      "nearest_mm": 0.0,
+      "parts": {
+       "Boot L": 97
+      }
+     },
+     "tunic": {
+      "points": 1521,
+      "inside_material": 0,
+      "nearest_mm": 177.7,
+      "parts": {}
+     }
+    },
+    "triangle_crossings": {
+     "trousers:Boot": 233,
+     "boot:Boot": 494,
+     "skin:Boot": 33,
+     "boot:Heel counter": 83,
+     "boot:Instep strap": 31,
+     "boot:Sole": 148,
+     "boot:Toe cap": 78
+    }
+   },
+   "R": {
+    "position_blender": [
+     -0.1053,
+     0.1124,
+     0.0
+    ],
+    "rotation_blender_xyz_deg": [
+     0.0,
+     -0.0,
+     -14.0
+    ],
+    "layers": {
+     "skin": {
+      "points": 148,
+      "inside_material": 10,
+      "nearest_mm": 0.0,
+      "parts": {
+       "Boot R": 10
+      }
+     },
+     "boot": {
+      "points": 785,
+      "inside_material": 338,
+      "nearest_mm": 0.0,
+      "parts": {
+       "Sole R": 162,
+       "Boot R": 146,
+       "Heel counter R": 23,
+       "Instep strap R": 1,
+       "Toe cap R": 6
+      }
+     },
+     "trousers": {
+      "points": 1844,
+      "inside_material": 56,
+      "nearest_mm": 0.0,
+      "parts": {
+       "Boot R": 56
+      }
+     },
+     "tunic": {
+      "points": 1361,
+      "inside_material": 0,
+      "nearest_mm": 179.7,
+      "parts": {}
+     }
+    },
+    "triangle_crossings": {
+     "trousers:Boot": 168,
+     "skin:Boot": 40,
+     "boot:Boot": 430,
+     "boot:Heel counter": 129,
+     "boot:Instep strap": 35,
+     "boot:Sole": 239,
+     "boot:Toe cap": 70
+    }
+   }
+  },
+  "note": "Static rest pose, Reed Cutter only. Skin is the visible limb. Trousers, tunic and boots are clothing and counted separately; the bulky trousers do pass through the plates. The body has its own boots, which these replace."
+ },
+ "deviations": [
+  "Colour is a darker steel than helmet J03, following the icon.",
+  "Upright shaft does not follow the leaning rest-pose shin, so it touches the calf.",
+  "Toe cap is smoother than the faceted concept."
+ ]
+}

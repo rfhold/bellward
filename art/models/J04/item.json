@@ -1,0 +1,113 @@
+{
+ "id": "J04",
+ "name": "Mithril helm",
+ "triangles": 1184,
+ "size_m": [
+  0.2992,
+  0.3033,
+  0.3654
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   -0.042,
+   1.702
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.702,
+   0.042
+  ],
+  "rotation_blender_xyz_deg": [
+   0.0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "outline": {
+  "0": 0.6973,
+  "1": 0.9775,
+  "2": 0.9186,
+  "3": 0.9632
+ },
+ "outline_front_without_lining": 0.9525,
+ "mesh_check": [
+  {
+   "name": "Falcon brow and wings",
+   "tris": 476,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Helm shell",
+   "tris": 708,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Helm shell",
+   "Falcon brow and wings",
+   110
+  ]
+ ],
+ "overlap_reason": "The brow-and-wing part is seated in the shell along the brow and temples.",
+ "hair": "Closed at the crown and sides: hide all hair.",
+ "fit": {
+  "face": {
+   "points": 389,
+   "inside_material": 0,
+   "nearest_mm": 2.7,
+   "nearest_at": [
+    0.046,
+    -0.141,
+    1.727
+   ]
+  },
+  "skull_proxy": {
+   "points": 432,
+   "inside_material": 0,
+   "nearest_mm": 5.2,
+   "nearest_at": [
+    0.042,
+    0.034,
+    1.673
+   ]
+  },
+  "neck_shoulders": {
+   "points": 1844,
+   "inside_material": 0,
+   "nearest_mm": 55.1,
+   "nearest_at": [
+    -0.064,
+    -0.07,
+    1.533
+   ]
+  },
+  "eye_rays_clear_forward": "4/4",
+  "hair_vertices_masked": 1789,
+  "note": "Static rest pose only. Hair masked in memory; the skull is an ellipsoid stand-in because the body has no scalp under its hair. "
+ },
+ "deviations": [
+  "Raw front overlap is about 0.70 because the concept cuts the face opening to transparent while the model shows its own inner back wall; 0.95 with the dark lining excluded.",
+  "Rear hem V is shallower than the inferred rear view.",
+  "A thin seam shows where the brow meets the cheek at the eye corner.",
+  "Cheek hems are straighter than the icon's curve."
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "id": "X06",
+ "name": "Lance page",
+ "triangles": 444,
+ "size_m": [
+  0.1399,
+  0.0146,
+  0.16
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "X06 Sheet",
+  "X06 Symbol chip 1",
+  "X06 Symbol chip 2",
+  "X06 Symbol spear"
+ ],
+ "attach": null,
+ "attach_note": "Pack item, never worn or held. Its lying pose is in _groups/next/fit.json under \"ground\".",
+ "outline_scores": {
+  "0": 0.9917
+ },
+ "outline_note": "Front only, against the approved picture. Views 1 to 3 have no reference.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "X06 Symbol chip 1",
+    "X06 Sheet"
+   ],
+   "triangle_pairs": 10,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X06 Symbol chip 2",
+    "X06 Sheet"
+   ],
+   "triangle_pairs": 14,
+   "reason": "symbol is seated into the paper"
+  },
+  {
+   "parts": [
+    "X06 Symbol spear",
+    "X06 Sheet"
+   ],
+   "triangle_pairs": 34,
+   "reason": "symbol is seated into the paper"
+  }
+ ],
+ "deviations": [
+  "Sides and back are invented: a sheet 11 picture pixels thick (about 6 mm) with a slight two-way wave, a pale torn lip and a blank back.",
+  "Paper grain and soft brown shading of the picture are left out; flat facets carry the light.",
+  "The model shows the unused page only. Worn states exist as pictures."
+ ]
+}

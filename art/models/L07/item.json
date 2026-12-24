@@ -1,0 +1,153 @@
+{
+ "id": "L07",
+ "name": "Leather trousers",
+ "triangles": 1336,
+ "size_m": [
+  0.576,
+  0.4035,
+  0.7449
+ ],
+ "origin": "Hips bone head, on the body centre line",
+ "slot": "Pants",
+ "attach": {
+  "bone": "Hips",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   0.89
+  ],
+  "position_gltf_world": [
+   0.0,
+   0.89,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "outline": {
+  "0": 0.9319,
+  "1": 0.7863,
+  "2": 0.9298,
+  "3": 0.7935
+ },
+ "mesh_check": [
+  {
+   "name": "Belt",
+   "tris": 192,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Fly strip",
+   "tris": 44,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Square buckle",
+   "tris": 44,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Trousers",
+   "tris": 1056,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Fly strip",
+   "Belt",
+   18
+  ],
+  [
+   "Square buckle",
+   "Belt",
+   37
+  ],
+  [
+   "Square buckle",
+   "Fly strip",
+   16
+  ],
+  [
+   "Trousers",
+   "Belt",
+   115
+  ],
+  [
+   "Trousers",
+   "Fly strip",
+   35
+  ]
+ ],
+ "overlap_reason": "Belt wraps the waist; buckle sits on the belt; the fly strip hangs from under belt and buckle and lies on the front seam.",
+ "fit": {
+  "contact": {
+   "skin": {
+    "Trousers": {
+     "points": 1416,
+     "inside": 80,
+     "outside": 12,
+     "deepest_mm": 10.4,
+     "at": [
+      -0.06,
+      0.116,
+      0.297
+     ]
+    }
+   },
+   "clothing": {
+    "Trousers": {
+     "points": 3337,
+     "inside": 125,
+     "outside": 264,
+     "deepest_mm": 38.3,
+     "at": [
+      -0.049,
+      0.162,
+      0.364
+     ]
+    }
+   },
+   "tunic skirt (removed under trousers)": {
+    "Trousers": {
+     "points": 4147,
+     "inside": 133,
+     "outside": 2108,
+     "deepest_mm": 121.6,
+     "at": [
+      -0.142,
+      -0.045,
+      0.648
+     ]
+    }
+   }
+  },
+  "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
+  "summary": "Shin skin touches the cuffs by up to about 10 mm. The existing trousers show at the inner knee. The existing tunic skirt has to be hidden under trousers and is counted separately."
+ },
+ "icon_choices": [
+  "Buckle is a plain bevelled square, as in icon and views."
+ ],
+ "deviations": [
+  "Lower legs lean back and in to hold the resting shins, so side outlines are about 79%.",
+  "The inner rim above the belt is thinner than the rolled rim in the views."
+ ]
+}

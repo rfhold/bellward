@@ -1,0 +1,84 @@
+{
+ "id": "A01",
+ "name": "Bronze short sword",
+ "triangles": 1170,
+ "size_m": [
+  0.1673,
+  0.0418,
+  0.7368
+ ],
+ "origin": "grip centre; blade along +Z, front toward -Y (Blender)",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Tested in the right hand, as the fit crop shows."
+ },
+ "outline_scores": {
+  "0": 0.921,
+  "1": 0.8299,
+  "2": 0.953,
+  "3": 0.8225
+ },
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Blade",
+    "Guard"
+   ],
+   "triangle_pairs": 24,
+   "reason": "blade tang seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Guard"
+   ],
+   "triangle_pairs": 30,
+   "reason": "grip top seats inside the guard"
+  },
+  {
+   "parts": [
+    "Grip",
+    "Pommel"
+   ],
+   "triangle_pairs": 44,
+   "reason": "grip end seats inside the pommel"
+  }
+ ],
+ "fit": {
+  "body": "keeper-01-rig-01 rest pose, static only",
+  "body_hits_outside_hand": {},
+  "hand_overlaps": {
+   "A01 Blade": 0,
+   "A01 Grip": 135,
+   "A01 Guard": 0,
+   "A01 Pommel": 17
+  },
+  "lowest_z_m": 0.3977,
+  "result": "Grip lies through the open rest-pose hand and overlaps it; a closed grip pose is needed. No contact outside the hand."
+ },
+ "deviations": [
+  "The unlit half of the blade uses a slightly darker material on both faces, following the concept; it does not depend on light direction.",
+  "Leather turns are simplified to clear raised bands instead of the soft fine wrap on the icon.",
+  "Views include a dark halo about 4 px wide, so the model is slightly slimmer.",
+  "Blade and grip are thinner or thicker than view 1 by a few pixels; that view is inferred."
+ ]
+}

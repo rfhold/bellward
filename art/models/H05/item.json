@@ -1,0 +1,85 @@
+{
+ "id": "H05",
+ "name": "Adamant shield",
+ "triangles": 864,
+ "size_m": [
+  0.5922,
+  0.1494,
+  0.64
+ ],
+ "origin": "centre of the lower hand grip",
+ "slot": "Off",
+ "parts": [
+  "Forearm strap",
+  "Hand grip",
+  "Panel",
+  "Rim",
+  "Star",
+  "Star lesser rays",
+  "Strap mounts"
+ ],
+ "attach": {
+  "bone": "Hand.L",
+  "pose": "rest",
+  "world_position": [
+   0.2533,
+   -0.0174,
+   0.8056
+  ],
+  "world_yaw_deg": 80,
+  "bone_local_position": [
+   -0.003,
+   -0.0644,
+   0.0029
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.5417,
+   -0.5417,
+   0.4545,
+   0.4545
+  ]
+ },
+ "outline": {
+  "0": 0.9953,
+  "1": 0.9245,
+  "2": 0.9934,
+  "3": 0.7812,
+  "icon": 0.9747
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Panels, planks and bands sit in the rim; stars, boss and rivets sit in the face; straps enter their mounts, mounts enter the back.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter",
+  "result": "static only; overlapping triangle pairs by body region",
+  "contacts": {
+   "Forearm.L": {
+    "Forearm strap": 93
+   },
+   "UpperArm.L": {
+    "Rim": 87
+   },
+   "Apron.L": {
+    "Rim": 50
+   },
+   "Skirt.L": {
+    "Rim": 21
+   },
+   "Hand.L": {
+    "Hand grip": 116
+   }
+  }
+ },
+ "deviations": [
+  "Back is hollow behind the dish to give the hand and forearm room; the inferred rear view draws it nearly flat.",
+  "Lower strap is a thicker rolled grip than the rear view shows; fit crops disagree on grip style.",
+  "Rear view 3 disagrees with view 1 on depth, so its score is low; view 1 was followed.",
+  "The forearm strap cuts into the wide sleeve; the strap or sleeve needs adjusting when rigged.",
+  "With the arm straight in rest pose the rim or face touches the upper arm and clothing where contacts list it; a bent arm should be used.",
+  "Star facets use two purple tones to keep the icon contrast in flat light."
+ ]
+}

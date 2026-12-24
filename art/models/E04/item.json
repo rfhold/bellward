@@ -1,0 +1,74 @@
+{
+ "id": "E04",
+ "name": "Jade staff",
+ "triangles": 470,
+ "size_m": [
+  0.2515,
+  0.129,
+  1.9114
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0455,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.7071,
+   0.0,
+   0.0,
+   -0.7071
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.6068,
+  "1": 0.7612,
+  "2": 0.6059,
+  "3": 0.7572
+ },
+ "head_overlap": {
+  "front": 0.94,
+  "side": 0.941,
+  "rear": 0.941
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "E04 fork shaft",
+    "E04 crystal",
+    43
+   ]
+  ],
+  "reason": "crystal is seated in the fork"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 0,
+   "elbow": 84,
+   "wrist": 6
+  },
+  "lowest_z": 0.025,
+  "highest_z": 1.937,
+  "body_gap_m": 0.1265,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 116,
+  "deepest_m": 0.025
+ },
+ "deviations": [
+  "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
+  "Wood grain is reduced to facets and the front crease.",
+  "Side bulge at the fork is softer than the diamond shape in views/1.png.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

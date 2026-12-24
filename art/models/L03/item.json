@@ -1,0 +1,1156 @@
+{
+ "id": "L03",
+ "name": "Steel greaves",
+ "slot": "Pants",
+ "triangles": 4794,
+ "triangles_under_boots": 1608,
+ "size_m": [
+  0.4228,
+  0.3467,
+  0.8593
+ ],
+ "origin": "Hips bone head, as L07; glTF Y up",
+ "attach": {
+  "bone": "Hips",
+  "position_gltf_world": [
+   0,
+   0.89,
+   0
+  ],
+  "position_blender_world": [
+   0,
+   0,
+   0.89
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "parented": false,
+  "body": "approved Reed Cutter, keeper-remake/reed-cutter, rest pose"
+ },
+ "skin": {
+  "format": "glTF 2.0 skin; JOINTS_0 and WEIGHTS_0 (float) on every primitive, up to 4 influences",
+  "joints": [
+   "Hips",
+   "Thigh.L",
+   "Shin.L",
+   "Thigh.R",
+   "Shin.R"
+  ],
+  "note": "Joint nodes and inverse binds are relative to the Hips head, not to the ground. Match bones by name.",
+  "primitives": 80
+ },
+ "plate_bones": {
+  "Shin L": "Shin.L",
+  "Shin R": "Shin.R",
+  "Knee chevron L": "Shin.L",
+  "Knee chevron R": "Shin.R",
+  "Calf plate L": "Shin.L",
+  "Calf plate R": "Shin.R",
+  "Thigh plate L": "Thigh.L",
+  "Thigh plate R": "Thigh.R",
+  "Rear cuisse L": "Thigh.L",
+  "Rear cuisse R": "Thigh.R",
+  "Tasset L": "Thigh.L",
+  "Tasset R": "Thigh.R",
+  "Fauld": "Hips",
+  "Belt": "Hips",
+  "Belt badge": "Hips"
+ },
+ "padding": {
+  "node": "Padding",
+  "bones": [
+   "Hips",
+   "Shin.L",
+   "Shin.R",
+   "Thigh.L",
+   "Thigh.R"
+  ]
+ },
+ "under_boots": "Primitive extras `under_boots` = [first index, index count]. Skip these indices while boots M01-M05 are worn. Always the last part of the index buffer.",
+ "worn_states": {
+  "skirt": "tucked",
+  "legs": "fitted",
+  "feet": "own boots unless boots are worn"
+ },
+ "under_boots_ranges": [
+  {
+   "node": "Calf plate L",
+   "material": "Steel",
+   "first_index": 270,
+   "index_count": 306
+  },
+  {
+   "node": "Calf plate L",
+   "material": "Steel skirt",
+   "first_index": 48,
+   "index_count": 96
+  },
+  {
+   "node": "Calf plate L",
+   "material": "Steel band",
+   "first_index": 0,
+   "index_count": 48
+  },
+  {
+   "node": "Calf plate L",
+   "material": "Steel lining",
+   "first_index": 168,
+   "index_count": 360
+  },
+  {
+   "node": "Calf plate L",
+   "material": "Steel shade",
+   "first_index": 48,
+   "index_count": 48
+  },
+  {
+   "node": "Calf plate L",
+   "material": "Steel edge",
+   "first_index": 270,
+   "index_count": 306
+  },
+  {
+   "node": "Calf plate R",
+   "material": "Steel",
+   "first_index": 270,
+   "index_count": 306
+  },
+  {
+   "node": "Calf plate R",
+   "material": "Steel skirt",
+   "first_index": 48,
+   "index_count": 96
+  },
+  {
+   "node": "Calf plate R",
+   "material": "Steel band",
+   "first_index": 0,
+   "index_count": 48
+  },
+  {
+   "node": "Calf plate R",
+   "material": "Steel lining",
+   "first_index": 168,
+   "index_count": 360
+  },
+  {
+   "node": "Calf plate R",
+   "material": "Steel shade",
+   "first_index": 48,
+   "index_count": 48
+  },
+  {
+   "node": "Calf plate R",
+   "material": "Steel edge",
+   "first_index": 270,
+   "index_count": 306
+  },
+  {
+   "node": "Shin L",
+   "material": "Steel",
+   "first_index": 150,
+   "index_count": 306
+  },
+  {
+   "node": "Shin L",
+   "material": "Steel band",
+   "first_index": 0,
+   "index_count": 48
+  },
+  {
+   "node": "Shin L",
+   "material": "Steel skirt",
+   "first_index": 0,
+   "index_count": 114
+  },
+  {
+   "node": "Shin L",
+   "material": "Steel lining",
+   "first_index": 120,
+   "index_count": 360
+  },
+  {
+   "node": "Shin L",
+   "material": "Steel shade",
+   "first_index": 48,
+   "index_count": 48
+  },
+  {
+   "node": "Shin L",
+   "material": "Steel edge",
+   "first_index": 132,
+   "index_count": 372
+  },
+  {
+   "node": "Shin R",
+   "material": "Steel",
+   "first_index": 150,
+   "index_count": 306
+  },
+  {
+   "node": "Shin R",
+   "material": "Steel band",
+   "first_index": 0,
+   "index_count": 48
+  },
+  {
+   "node": "Shin R",
+   "material": "Steel skirt",
+   "first_index": 0,
+   "index_count": 114
+  },
+  {
+   "node": "Shin R",
+   "material": "Steel lining",
+   "first_index": 120,
+   "index_count": 360
+  },
+  {
+   "node": "Shin R",
+   "material": "Steel shade",
+   "first_index": 48,
+   "index_count": 48
+  },
+  {
+   "node": "Shin R",
+   "material": "Steel edge",
+   "first_index": 132,
+   "index_count": 372
+  }
+ ],
+ "mesh_check": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "mesh_parts": [
+  {
+   "name": "Belt",
+   "tris": 236,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Belt badge",
+   "tris": 96,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Calf plate L",
+   "tris": 656,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Calf plate R",
+   "tris": 656,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Fauld",
+   "tris": 208,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Knee chevron L",
+   "tris": 118,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Knee chevron R",
+   "tris": 118,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Padding",
+   "tris": 434,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Rear cuisse L",
+   "tris": 112,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Rear cuisse R",
+   "tris": 112,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Shin L",
+   "tris": 566,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Shin R",
+   "tris": 566,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Tasset L",
+   "tris": 180,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Tasset R",
+   "tris": 180,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Thigh plate L",
+   "tris": 278,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Thigh plate R",
+   "tris": 278,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "pose_test": {
+  "method": "reimported GLB, its own weights, Reed Cutter clips. Numbers are [crossing triangle pairs, unreliable depth estimate]; pairs include plates seated on each other on purpose.",
+  "poses": {
+   "rest": {
+    "plates": {
+     "Belt / Belt badge": [
+      52,
+      4.8
+     ],
+     "Belt / Fauld": [
+      114,
+      4.7
+     ],
+     "Belt badge / Fauld": [
+      20,
+      0
+     ],
+     "Calf plate L / Shin L": [
+      174,
+      0.3
+     ],
+     "Calf plate R / Shin R": [
+      177,
+      0.3
+     ],
+     "Fauld / Tasset L": [
+      46,
+      3.6
+     ],
+     "Fauld / Tasset R": [
+      44,
+      0.5
+     ],
+     "Knee chevron L / Shin L": [
+      90,
+      1.4
+     ],
+     "Knee chevron L / Thigh plate L": [
+      28,
+      6.1
+     ],
+     "Knee chevron R / Shin R": [
+      89,
+      1.4
+     ],
+     "Knee chevron R / Thigh plate R": [
+      24,
+      5.9
+     ],
+     "Rear cuisse L / Tasset L": [
+      76,
+      9.0
+     ],
+     "Rear cuisse L / Thigh plate L": [
+      66,
+      8.8
+     ],
+     "Rear cuisse R / Tasset R": [
+      76,
+      156.5
+     ],
+     "Rear cuisse R / Thigh plate R": [
+      66,
+      8.8
+     ],
+     "Tasset L / Thigh plate L": [
+      98,
+      9.2
+     ],
+     "Tasset R / Thigh plate R": [
+      98,
+      9.2
+     ]
+    },
+    "padding_through": {
+     "Fauld": [
+      96,
+      6.8
+     ],
+     "Knee chevron L": [
+      7,
+      0.9
+     ],
+     "Knee chevron R": [
+      7,
+      0.9
+     ],
+     "Rear cuisse L": [
+      110,
+      2.4
+     ],
+     "Rear cuisse R": [
+      106,
+      2.4
+     ],
+     "Shin L": [
+      32,
+      1.8
+     ],
+     "Shin R": [
+      32,
+      1.8
+     ],
+     "Tasset L": [
+      48,
+      0
+     ],
+     "Tasset R": [
+      46,
+      0
+     ],
+     "Thigh plate L": [
+      68,
+      13.5
+     ],
+     "Thigh plate R": [
+      70,
+      13.5
+     ]
+    },
+    "own_leg_and_boot": {
+     "Calf plate R": 12,
+     "Shin L": 87,
+     "Shin R": 51
+    },
+    "worn_boots": {
+     "Calf plate L": 313,
+     "Calf plate R": 369,
+     "Knee chevron L": 10,
+     "Shin L": 570,
+     "Shin R": 643,
+     "Padding": 22
+    }
+   },
+   "walk A": {
+    "plates": {
+     "Belt / Belt badge": [
+      52,
+      4.8
+     ],
+     "Belt / Fauld": [
+      114,
+      4.7
+     ],
+     "Belt badge / Fauld": [
+      20,
+      0
+     ],
+     "Calf plate L / Shin L": [
+      176,
+      0.3
+     ],
+     "Calf plate R / Shin R": [
+      176,
+      0.3
+     ],
+     "Fauld / Tasset L": [
+      94,
+      11.4
+     ],
+     "Fauld / Tasset R": [
+      90,
+      6.8
+     ],
+     "Knee chevron L / Shin L": [
+      89,
+      1.4
+     ],
+     "Knee chevron L / Thigh plate L": [
+      20,
+      6.6
+     ],
+     "Knee chevron R / Shin R": [
+      89,
+      1.4
+     ],
+     "Knee chevron R / Thigh plate R": [
+      11,
+      5.7
+     ],
+     "Rear cuisse L / Tasset L": [
+      76,
+      9.0
+     ],
+     "Rear cuisse L / Thigh plate L": [
+      66,
+      8.8
+     ],
+     "Rear cuisse R / Tasset R": [
+      76,
+      159.2
+     ],
+     "Rear cuisse R / Thigh plate R": [
+      66,
+      8.8
+     ],
+     "Tasset L / Thigh plate L": [
+      98,
+      9.2
+     ],
+     "Tasset R / Thigh plate R": [
+      98,
+      9.2
+     ]
+    },
+    "padding_through": {
+     "Fauld": [
+      113,
+      6.0
+     ],
+     "Knee chevron L": [
+      7,
+      1.7
+     ],
+     "Knee chevron R": [
+      9,
+      2.6
+     ],
+     "Rear cuisse L": [
+      113,
+      2.4
+     ],
+     "Rear cuisse R": [
+      111,
+      17.0
+     ],
+     "Shin L": [
+      32,
+      1.8
+     ],
+     "Shin R": [
+      29,
+      1.8
+     ],
+     "Tasset L": [
+      67,
+      2.4
+     ],
+     "Tasset R": [
+      65,
+      3.6
+     ],
+     "Thigh plate L": [
+      68,
+      13.2
+     ],
+     "Thigh plate R": [
+      50,
+      12.3
+     ]
+    },
+    "own_leg_and_boot": {
+     "Calf plate R": 12,
+     "Shin L": 91,
+     "Shin R": 49
+    },
+    "worn_boots": {
+     "Calf plate L": 366,
+     "Calf plate R": 395,
+     "Shin L": 597,
+     "Shin R": 399,
+     "Padding": 36
+    }
+   },
+   "walk B": {
+    "plates": {
+     "Belt / Belt badge": [
+      52,
+      4.8
+     ],
+     "Belt / Fauld": [
+      115,
+      4.7
+     ],
+     "Belt badge / Fauld": [
+      20,
+      0
+     ],
+     "Calf plate L / Shin L": [
+      177,
+      0.3
+     ],
+     "Calf plate R / Shin R": [
+      177,
+      0.3
+     ],
+     "Fauld / Tasset L": [
+      85,
+      8.1
+     ],
+     "Fauld / Tasset R": [
+      89,
+      9.2
+     ],
+     "Knee chevron L / Shin L": [
+      90,
+      1.4
+     ],
+     "Knee chevron L / Thigh plate L": [
+      14,
+      7.2
+     ],
+     "Knee chevron R / Shin R": [
+      89,
+      1.4
+     ],
+     "Knee chevron R / Thigh plate R": [
+      14,
+      5.6
+     ],
+     "Rear cuisse L / Tasset L": [
+      76,
+      159.5
+     ],
+     "Rear cuisse L / Thigh plate L": [
+      66,
+      8.8
+     ],
+     "Rear cuisse R / Tasset R": [
+      76,
+      9.0
+     ],
+     "Rear cuisse R / Thigh plate R": [
+      66,
+      8.8
+     ],
+     "Tasset L / Thigh plate L": [
+      98,
+      9.2
+     ],
+     "Tasset R / Thigh plate R": [
+      98,
+      9.2
+     ]
+    },
+    "padding_through": {
+     "Fauld": [
+      104,
+      5.9
+     ],
+     "Knee chevron L": [
+      9,
+      2.6
+     ],
+     "Knee chevron R": [
+      7,
+      1.7
+     ],
+     "Rear cuisse L": [
+      113,
+      17.0
+     ],
+     "Rear cuisse R": [
+      115,
+      2.4
+     ],
+     "Shin L": [
+      29,
+      1.8
+     ],
+     "Shin R": [
+      32,
+      1.8
+     ],
+     "Tasset L": [
+      61,
+      3.1
+     ],
+     "Tasset R": [
+      71,
+      1.9
+     ],
+     "Thigh plate L": [
+      50,
+      12.3
+     ],
+     "Thigh plate R": [
+      54,
+      13.1
+     ]
+    },
+    "own_leg_and_boot": {
+     "Calf plate R": 12,
+     "Shin L": 91,
+     "Shin R": 51
+    },
+    "worn_boots": {
+     "Calf plate L": 377,
+     "Calf plate R": 353,
+     "Shin L": 392,
+     "Shin R": 576,
+     "Padding": 10
+    }
+   },
+   "run": {
+    "plates": {
+     "Belt / Belt badge": [
+      52,
+      4.8
+     ],
+     "Belt / Fauld": [
+      116,
+      4.7
+     ],
+     "Belt / Tasset R": [
+      52,
+      4.2
+     ],
+     "Belt badge / Fauld": [
+      20,
+      0
+     ],
+     "Calf plate L / Shin L": [
+      175,
+      0.3
+     ],
+     "Calf plate R / Rear cuisse R": [
+      157,
+      3.0
+     ],
+     "Calf plate R / Shin R": [
+      177,
+      0.3
+     ],
+     "Fauld / Rear cuisse R": [
+      26,
+      0
+     ],
+     "Fauld / Tasset L": [
+      94,
+      11.3
+     ],
+     "Fauld / Tasset R": [
+      30,
+      37.9
+     ],
+     "Knee chevron L / Shin L": [
+      90,
+      1.4
+     ],
+     "Knee chevron L / Thigh plate L": [
+      14,
+      7.3
+     ],
+     "Knee chevron R / Shin R": [
+      89,
+      1.4
+     ],
+     "Knee chevron R / Thigh plate R": [
+      14,
+      7.1
+     ],
+     "Rear cuisse L / Tasset L": [
+      76,
+      9.0
+     ],
+     "Rear cuisse L / Thigh plate L": [
+      66,
+      8.8
+     ],
+     "Rear cuisse R / Tasset R": [
+      76,
+      165.2
+     ],
+     "Rear cuisse R / Thigh plate R": [
+      66,
+      8.8
+     ],
+     "Shin R / Thigh plate R": [
+      11,
+      0.3
+     ],
+     "Tasset L / Thigh plate L": [
+      98,
+      9.2
+     ],
+     "Tasset R / Thigh plate R": [
+      98,
+      9.2
+     ]
+    },
+    "padding_through": {
+     "Calf plate R": [
+      72,
+      0
+     ],
+     "Fauld": [
+      163,
+      6.0
+     ],
+     "Knee chevron L": [
+      9,
+      2.5
+     ],
+     "Knee chevron R": [
+      5,
+      1.6
+     ],
+     "Rear cuisse L": [
+      115,
+      2.4
+     ],
+     "Rear cuisse R": [
+      173,
+      24.5
+     ],
+     "Shin L": [
+      29,
+      1.8
+     ],
+     "Shin R": [
+      25,
+      1.8
+     ],
+     "Tasset L": [
+      69,
+      2.7
+     ],
+     "Tasset R": [
+      89,
+      7.9
+     ],
+     "Thigh plate L": [
+      68,
+      12.2
+     ],
+     "Thigh plate R": [
+      48,
+      11.0
+     ]
+    },
+    "own_leg_and_boot": {
+     "Calf plate R": 12,
+     "Shin L": 97,
+     "Shin R": 49
+    },
+    "worn_boots": {
+     "Calf plate L": 361,
+     "Calf plate R": 365,
+     "Shin L": 239,
+     "Shin R": 372
+    }
+   },
+   "crouch": {
+    "plates": {
+     "Belt / Belt badge": [
+      52,
+      4.8
+     ],
+     "Belt / Fauld": [
+      114,
+      4.7
+     ],
+     "Belt / Tasset R": [
+      28,
+      0
+     ],
+     "Belt badge / Fauld": [
+      20,
+      0
+     ],
+     "Calf plate L / Rear cuisse L": [
+      184,
+      4.0
+     ],
+     "Calf plate L / Shin L": [
+      177,
+      0.3
+     ],
+     "Calf plate L / Thigh plate L": [
+      42,
+      0
+     ],
+     "Calf plate R / Rear cuisse R": [
+      197,
+      3.8
+     ],
+     "Calf plate R / Shin R": [
+      178,
+      0.3
+     ],
+     "Calf plate R / Thigh plate R": [
+      68,
+      2.7
+     ],
+     "Fauld / Rear cuisse L": [
+      22,
+      0
+     ],
+     "Fauld / Rear cuisse R": [
+      24,
+      0
+     ],
+     "Fauld / Tasset L": [
+      30,
+      0
+     ],
+     "Fauld / Tasset R": [
+      32,
+      0
+     ],
+     "Knee chevron L / Shin L": [
+      89,
+      1.4
+     ],
+     "Knee chevron L / Thigh plate L": [
+      18,
+      8.5
+     ],
+     "Knee chevron R / Shin R": [
+      89,
+      1.4
+     ],
+     "Knee chevron R / Thigh plate R": [
+      14,
+      7.2
+     ],
+     "Rear cuisse L / Tasset L": [
+      76,
+      156.5
+     ],
+     "Rear cuisse L / Thigh plate L": [
+      66,
+      8.8
+     ],
+     "Rear cuisse R / Tasset R": [
+      76,
+      159.5
+     ],
+     "Rear cuisse R / Thigh plate R": [
+      66,
+      8.8
+     ],
+     "Shin L / Thigh plate L": [
+      22,
+      6.7
+     ],
+     "Shin R / Thigh plate R": [
+      18,
+      4.4
+     ],
+     "Tasset L / Thigh plate L": [
+      98,
+      9.2
+     ],
+     "Tasset R / Thigh plate R": [
+      98,
+      9.2
+     ]
+    },
+    "padding_through": {
+     "Calf plate L": [
+      91,
+      0
+     ],
+     "Calf plate R": [
+      88,
+      0.9
+     ],
+     "Fauld": [
+      195,
+      4.3
+     ],
+     "Knee chevron L": [
+      5,
+      0.6
+     ],
+     "Knee chevron R": [
+      5,
+      0.7
+     ],
+     "Rear cuisse L": [
+      157,
+      20.8
+     ],
+     "Rear cuisse R": [
+      163,
+      31.2
+     ],
+     "Shin L": [
+      23,
+      1.8
+     ],
+     "Shin R": [
+      23,
+      1.8
+     ],
+     "Tasset L": [
+      86,
+      7.7
+     ],
+     "Tasset R": [
+      102,
+      7.7
+     ],
+     "Thigh plate L": [
+      48,
+      9.7
+     ],
+     "Thigh plate R": [
+      48,
+      9.7
+     ]
+    },
+    "own_leg_and_boot": {
+     "Calf plate R": 12,
+     "Shin L": 90,
+     "Shin R": 60
+    },
+    "worn_boots": {
+     "Calf plate L": 302,
+     "Calf plate R": 266,
+     "Rear cuisse L": 62,
+     "Rear cuisse R": 60,
+     "Shin L": 212,
+     "Shin R": 206,
+     "Tasset L": 37,
+     "Tasset R": 24,
+     "Padding": 54
+    }
+   }
+  }
+ },
+ "ferryman": {
+  "scale": [
+   1.2,
+   1.2
+  ],
+  "offset_m": [
+   0,
+   0.005,
+   0
+  ],
+  "shin_offset_m": [
+   0,
+   -0.022,
+   0
+  ],
+  "poses": {
+   "rest": {
+    "body_points_outside_padding": 22,
+    "deepest_mm": 8.6,
+    "cuirass_triangle_pairs": {}
+   },
+   "walk A": {
+    "body_points_outside_padding": 22,
+    "deepest_mm": 7.2,
+    "cuirass_triangle_pairs": {}
+   },
+   "walk B": {
+    "body_points_outside_padding": 28,
+    "deepest_mm": 7.1,
+    "cuirass_triangle_pairs": {}
+   },
+   "run": {
+    "body_points_outside_padding": 40,
+    "deepest_mm": 11.4,
+    "cuirass_triangle_pairs": {
+     "Belt / Lower lame": 17,
+     "Belt / Skirt plate": 137,
+     "Belt badge / Lower lame": 23,
+     "Belt badge / Skirt plate": 59,
+     "Fauld / Skirt plate": 48,
+     "Padding / Skirt plate": 6,
+     "Tasset R / Lower lame": 72,
+     "Tasset R / Skirt plate": 52
+    }
+   },
+   "crouch": {
+    "body_points_outside_padding": 57,
+    "deepest_mm": 12.2,
+    "cuirass_triangle_pairs": {
+     "Belt / Lower lame": 211,
+     "Belt / Skirt plate": 76,
+     "Belt badge / Lower lame": 74,
+     "Fauld / Lower lame": 139,
+     "Fauld / Skirt plate": 54,
+     "Padding / Lower lame": 149,
+     "Padding / Skirt plate": 76,
+     "Tasset L / Lower lame": 69,
+     "Tasset L / Middle lame": 46,
+     "Tasset L / Skirt plate": 10,
+     "Tasset R / Lower lame": 67,
+     "Tasset R / Middle lame": 42,
+     "Tasset R / Skirt plate": 10
+    }
+   }
+  }
+ },
+ "deviations": [
+  "Thigh plate stands forward to clear the padding.",
+  "With the knee bent, its open lower end shows the padding inside.",
+  "Upper leg has no concept art; it follows the matching cuirass.",
+  "In run and crouch the thigh plates pass through the belt and fauld."
+ ]
+}

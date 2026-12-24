@@ -1,0 +1,116 @@
+{
+ "id": "M02",
+ "name": "Riding boots",
+ "triangles": 2232,
+ "size_m": [
+  0.3566,
+  0.2844,
+  0.3644
+ ],
+ "origin": "each boot part: ankle joint, 0.10 m above the ground; the file origin is midway between the pair",
+ "slot": "Shoes",
+ "parts": [
+  "Boot L",
+  "Boot R",
+  "Cuff L",
+  "Cuff R",
+  "Sole L",
+  "Sole R",
+  "Studs L",
+  "Studs R"
+ ],
+ "attach": {
+  "L": {
+   "bone": "Foot.L",
+   "world_position_blender": [
+    0.1459,
+    0.1072,
+    0.1
+   ],
+   "world_yaw_deg": 8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    -0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    0.0493,
+    0.0493
+   ]
+  },
+  "R": {
+   "bone": "Foot.R",
+   "world_position_blender": [
+    -0.1095,
+    0.1371,
+    0.1
+   ],
+   "world_yaw_deg": -8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    -0.0493,
+    -0.0493
+   ]
+  }
+ },
+ "outline": {
+  "0": 0.1417,
+  "1": 0.9673,
+  "2": 0.1435,
+  "3": 0.9685
+ },
+ "outline_single": {
+  "0": 0.8887,
+  "1": 0.9676,
+  "2": 0.8959,
+  "3": 0.968
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Shaft top sits inside the cuff, upper sits in the sole, studs sit in the strap.",
+ "fit": {
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "result": "static only; the supplied body crosses the item and must be hidden under it; some leg or forearm contact with the opening remains after hiding",
+  "crossings_as_supplied": {
+   "L": {
+    "Shin.L / Boot": 255,
+    "Foot.L / Boot": 336,
+    "Shin.L / Cuff": 131,
+    "Foot.L / Sole": 145
+   },
+   "R": {
+    "Shin.R / Boot": 225,
+    "Foot.R / Boot": 301,
+    "Shin.R / Cuff": 114,
+    "Foot.R / Sole": 137
+   }
+  },
+  "after_hiding": {
+   "rule": "body below 0.30 m hidden, trousers 0.30-0.40 m drawn in",
+   "body_triangles_crossing": {
+    "Boot L": 14,
+    "Boot R": 8,
+    "Cuff L": 85,
+    "Cuff R": 87
+   }
+  }
+ },
+ "deviations": [
+  "The export holds a pair but the views show one item, so the shared check scores the pair low on views 0 and 2; outline_single compares one side alone.",
+  "Facets are plainer than the painted icon; its soft highlights and toe sheen are not baked in.",
+  "10% wider than the front view, toward the icon and to give the leg room; front and rear scores drop for it.",
+  "Ankle tabs appear in the icon only."
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "J03": {"scale": 1.2, "offset": [0, -0.035, -0.031]},
+ "J05": {"scale": 1.2, "offset": [0, -0.05, -0.035]},
+ "K03": {"scale": 1.2, "offset": [0, 0, -0.035], "pauldron": {"scale": 1.2, "offset": [-0.02, 0, 0]}},
+ "K05": {"scale": [1.2, 1.2, 1.24], "offset": [0, 0, -0.032], "pauldron": {"scale": 1.32, "offset": [-0.02, 0.015, -0.015]}},
+ "L03": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L05": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "M04": {"yaw": 17, "offset": [0, 0, 0.006], "scale": [1.15, 1, 1.12]},
+ "M01": {"scale": [1.12, 1, 1.08], "yaw": 23, "offset": [0, 0, 0.01]},
+ "M03": {"scale": [1.15, 1, 1.1], "yaw": 23, "offset": [0, 0, 0.01]},
+ "N01": {"scale": [1.48, 1.05, 2.1], "offset": [-0.006, 0, 0]},
+ "N02": {"scale": [1.48, 1.05, 2.1], "offset": [-0.006, 0, 0]},
+ "K07": {"scale": [1.3, 1.2, 1.2], "offset": [0, 0, -0.03], "sleeve": {"scale": [1.7, 1.1, 1.55], "offset": [-0.03, 0, 0.036]}},
+ "L07": {"scale": [1.06, 1, 1.06], "offset": [0, 0, -0.02]}
+}

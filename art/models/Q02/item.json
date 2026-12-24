@@ -1,0 +1,98 @@
+{
+ "id": "Q02",
+ "name": "Three leaves",
+ "triangles": 1118,
+ "size_m": [
+  0.2215,
+  0.256,
+  0.2378
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.544
+  ],
+  "bone_local_position": [
+   0.0,
+   0.374,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 23
+ },
+ "parts": [
+  "Bead centre",
+  "Bead left",
+  "Bead right",
+  "Cord",
+  "Leaf centre",
+  "Leaf left",
+  "Leaf right"
+ ],
+ "outline": {
+  "0": 0.5699,
+  "1": 0.0288,
+  "2": 0.5667,
+  "3": 0.029
+ },
+ "concept_pose": {
+  "icon": {
+   "elevation": 0,
+   "overlap": 0.4547
+  },
+  "view0": {
+   "elevation": 0,
+   "overlap": 0.5731
+  }
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Beads are threaded on the cord and nest together; leaf stems enter the beads.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "result": "static only",
+  "clearance_mm": {
+   "Bead centre": 7.5,
+   "Bead left": 3.7,
+   "Bead right": 4.7,
+   "Cord": 0.5,
+   "Leaf centre": 9.1,
+   "Leaf left": 6.5,
+   "Leaf right": 7.1
+  },
+  "contact_pairs": {
+   "Bead centre": 0,
+   "Bead left": 0,
+   "Bead right": 0,
+   "Cord": 14,
+   "Leaf centre": 0,
+   "Leaf left": 0,
+   "Leaf right": 0
+  },
+  "pairs_with_body_bell_and_hair": {
+   "Cord": 116,
+   "Leaf centre": 97
+  },
+  "note": "Hair and the bell modelled into the body were masked. Cord clearance is measured below 1.505 m; above that the hair hides the neck."
+ },
+ "deviations": [
+  "The loop is draped in depth to go round the neck. The side views draw it flat, so side scores are near zero and the front loop is taller than the icon.",
+  "Side veins in the icon are left out; only the midribs are modelled.",
+  "The cord touches the shoulder in 14 triangle pairs, where body edges graze it; every measured cord vertex stays at least 0.5 mm outside.",
+  "Parts meet the bell or hair modelled into the current body; this clears only when the remade body omits them."
+ ]
+}

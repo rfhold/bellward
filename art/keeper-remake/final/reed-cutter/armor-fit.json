@@ -1,0 +1,21 @@
+{
+ "J03": {"scale": [1.01, 1, 1.2], "offset": [0, 0, -0.014]},
+ "J05": {"scale": [1.01, 1, 1.19], "offset": [0, 0, -0.002]},
+ "K01": {"status": "pending", "reason": "K01-K05 are being rebuilt with armored sleeves (contract 5); fit them when the new files are final"},
+ "K02": {"status": "pending", "reason": "K01-K05 are being rebuilt with armored sleeves (contract 5); fit them when the new files are final"},
+ "K03": {"status": "pending", "reason": "K01-K05 are being rebuilt with armored sleeves (contract 5); fit them when the new files are final"},
+ "K04": {"status": "pending", "reason": "K01-K05 are being rebuilt with armored sleeves (contract 5); fit them when the new files are final"},
+ "K05": {"status": "pending", "reason": "K01-K05 are being rebuilt with armored sleeves (contract 5); fit them when the new files are final"},
+ "L01": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L02": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L03": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L04": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "L05": {"status": "pending", "reason": "L01-L05 become full-leg armor (contract 4); fit them when the new files are final"},
+ "M04": {"scale": [1.12, 1, 1.24], "offset": [-0.0015, 0, -0.001]},
+ "M01": {"scale": [1.06, 1, 1.06], "offset": [-0.005, 0, 0]},
+ "M03": {"scale": [1.09, 1, 1.1], "offset": [-0.011, 0, 0.012]},
+ "N01": {"scale": [1.13, 1, 1.26], "offset": [-0.001, -0.001, -0.001]},
+ "N02": {"scale": [1.15, 1, 1.33], "offset": [-0.001, -0.001, -0.001]},
+ "K07": {"scale": [1.02, 1.02, 1.06], "offset": [0, 0.004, -0.012], "sleeve": {"scale": [1.74, 1, 1.5], "offset": [-0.058, 0, 0.02]}},
+ "L07": {"scale": [1.02, 0.98, 1.03], "offset": [0.004, 0, 0]}
+}

@@ -1,0 +1,103 @@
+{
+ "id": "E01",
+ "name": "Knotwood staff",
+ "triangles": 2406,
+ "size_m": [
+  0.2767,
+  0.1745,
+  1.9092
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0415,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.7071,
+   0.0,
+   0.0,
+   -0.7071
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.5905,
+  "1": 0.66,
+  "2": 0.5924,
+  "3": 0.6496
+ },
+ "head_overlap": {
+  "front": 0.82,
+  "side": 0.815,
+  "rear": 0.818,
+  "opposite": 0.822
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "E01 coil branch",
+    "E01 arch branch",
+    217
+   ],
+   [
+    "E01 front loop",
+    "E01 arch branch",
+    179
+   ],
+   [
+    "E01 front loop",
+    "E01 coil branch",
+    51
+   ],
+   [
+    "E01 shaft",
+    "E01 arch branch",
+    49
+   ],
+   [
+    "E01 shaft",
+    "E01 coil branch",
+    20
+   ],
+   [
+    "E01 shaft",
+    "E01 front loop",
+    42
+   ]
+  ],
+  "reason": "branches press into each other at crossings and fuse near the shaft; the coil ends inside the arch branch; ends sit inside the collar"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 0,
+   "elbow": 103,
+   "wrist": -13
+  },
+  "lowest_z": -0.014,
+  "highest_z": 1.895,
+  "body_gap_m": 0.1286,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 105,
+  "deepest_m": 0.0248
+ },
+ "deviations": [
+  "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
+  "Side and rear weave is an original three-branch knot that follows the diagonal crossings of views/1.png and 3.png, with more open gaps and a small loop at the top rear.",
+  "Head is narrower for its height than the views, following 02.15.jpg.",
+  "Painted grain is reduced to a few lighter and darker facets.",
+  "Over the 2,000 target, within the 2,600 allowed for this head.",
+  "Grip has 10 cut seams; the faintest painted ones are omitted.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

@@ -1,0 +1,128 @@
+{
+ "id": "N01",
+ "name": "Leather gloves",
+ "triangles": 2192,
+ "size_m": [
+  0.3074,
+  0.0826,
+  0.2776
+ ],
+ "origin": "each glove part: wrist joint; the file origin is midway between the pair",
+ "slot": "Gloves",
+ "parts": [
+  "Cuff L",
+  "Cuff R",
+  "Hand L",
+  "Hand R",
+  "Index finger L",
+  "Index finger R",
+  "Little finger L",
+  "Little finger R",
+  "Middle finger L",
+  "Middle finger R",
+  "Ring finger L",
+  "Ring finger R",
+  "Thumb L",
+  "Thumb R"
+ ],
+ "attach": {
+  "L": {
+   "bone": "Hand.L",
+   "world_position_blender": [
+    0.2563,
+    -0.0145,
+    0.87
+   ],
+   "world_yaw_deg": 90,
+   "bone_local_position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.5,
+    -0.5,
+    0.5,
+    0.5
+   ]
+  },
+  "R": {
+   "bone": "Hand.R",
+   "world_position_blender": [
+    -0.2535,
+    -0.0146,
+    0.87
+   ],
+   "world_yaw_deg": -90,
+   "bone_local_position": [
+    -0.0,
+    0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.5,
+    -0.5,
+    -0.5,
+    -0.5
+   ]
+  }
+ },
+ "outline": {
+  "0": 0.3768,
+  "1": 0.7361,
+  "2": 0.3719,
+  "3": 0.724
+ },
+ "outline_single": {
+  "0": 0.945,
+  "1": 0.7346,
+  "2": 0.9425,
+  "3": 0.7266
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Hand sits inside the cuff; finger and thumb roots sit in the hand.",
+ "fit": {
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "result": "static only; the supplied body crosses the item and must be hidden under it; some leg or forearm contact with the opening remains after hiding",
+  "crossings_as_supplied": {
+   "L": {
+    "Forearm.L / Cuff": 76,
+    "Hand.L / Hand": 139,
+    "Forearm.L / Hand": 80,
+    "Hand.L / Index finger": 44,
+    "Hand.L / Little finger": 39,
+    "Hand.L / Middle finger": 40,
+    "Hand.L / Ring finger": 37
+   },
+   "R": {
+    "Forearm.R / Cuff": 71,
+    "Hand.R / Hand": 139,
+    "Forearm.R / Hand": 58,
+    "Hand.R / Index finger": 40,
+    "Hand.R / Little finger": 42,
+    "Hand.R / Middle finger": 53,
+    "Hand.R / Ring finger": 44
+   }
+  },
+  "after_hiding": {
+   "rule": "hand and forearm below 0.93 m hidden",
+   "body_triangles_crossing": {
+    "Cuff L": 54,
+    "Cuff R": 47,
+    "Hand L": 6
+   }
+  }
+ },
+ "deviations": [
+  "The export holds a pair but the views show one item, so the shared check scores the pair low on views 0 and 2; outline_single compares one side alone.",
+  "Thicker front to back than the inferred side views, so the cuff opening holds a forearm as the ground picture shows; side scores are the weakest.",
+  "Icon draws both gloves with the thumb on the same side; the model is a true left and right pair.",
+  "Fingers are solid and have no bones; they will not bend.",
+  "A small notch marks the thumb root as in the icon; the front view blends it smoothly."
+ ]
+}

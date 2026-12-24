@@ -1,0 +1,42 @@
+{
+ "id": "W04",
+ "name": "Emerald",
+ "triangles": 216,
+ "size_m": [
+  0.0538,
+  0.0284,
+  0.06
+ ],
+ "size_basis": "Chosen: 0.06 m tall, shared by all gems; oversized so it reads at game distance.",
+ "origin": "bottom centre",
+ "slot": "Gem",
+ "parts": [
+  "Emerald"
+ ],
+ "attach": null,
+ "outline": {
+  "0": 0.942,
+  "1": 0.885,
+  "2": 0.9242,
+  "3": 0.8887,
+  "icon_angle": 0.9704
+ },
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 0
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "fit": "not applicable; no fit crop exists",
+ "deviations": [
+  "Same facet layout as W01, W03, W04 and W05, with points measured from this icon.",
+  "Rear is a mirror of the front; the side views show other facet layouts.",
+  "Painted glow inside the large facet is not reproduced.",
+  "Stands on its point; the game must lean or float it."
+ ]
+}

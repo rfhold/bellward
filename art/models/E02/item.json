@@ -1,0 +1,79 @@
+{
+ "id": "E02",
+ "name": "Pearl staff",
+ "triangles": 1198,
+ "size_m": [
+  0.2645,
+  0.1575,
+  1.7593
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0395,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.7071,
+   0.0,
+   0.0,
+   -0.7071
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.5899,
+  "1": 0.674,
+  "2": 0.6072,
+  "3": 0.681
+ },
+ "head_overlap": {
+  "front": 0.842,
+  "side": 0.875,
+  "rear": 0.852
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "E02 pearl",
+    "E02 fork",
+    94
+   ],
+   [
+    "E02 shaft",
+    "E02 fork",
+    30
+   ]
+  ],
+  "reason": "pearl is seated in the fork; fork base sits inside the grip"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 0,
+   "elbow": 84,
+   "wrist": 6
+  },
+  "lowest_z": 0.025,
+  "highest_z": 1.785,
+  "body_gap_m": 0.1319,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 101,
+  "deepest_m": 0.0235
+ },
+ "deviations": [
+  "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
+  "Pearl highlight is a small lighter facet patch, not gloss.",
+  "Icon shows a shorter grip and shaft because it is cropped.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

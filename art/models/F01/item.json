@@ -1,0 +1,84 @@
+{
+ "id": "F01",
+ "name": "Rowan wand",
+ "triangles": 564,
+ "size_m": [
+  0.0586,
+  0.0512,
+  0.4597
+ ],
+ "origin": "main grip centre",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0275,
+   -0.095,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.6409,
+   0.2988,
+   0.2988,
+   -0.6409
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.9415,
+  "1": 0.9665,
+  "2": 0.9412,
+  "3": 0.9512
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "F01 carved head",
+    "F01 bound grip",
+    17
+   ],
+   [
+    "F01 pommel",
+    "F01 bound grip",
+    36
+   ],
+   [
+    "F01 ring",
+    "F01 bound grip",
+    37
+   ],
+   [
+    "F01 ring",
+    "F01 carved head",
+    26
+   ]
+  ],
+  "reason": "head, grip and pommel ends sit inside the ring and pommel sockets"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 8,
+   "elbow": 62,
+   "wrist": 0
+  },
+  "lowest_z": 0.948,
+  "highest_z": 1.131,
+  "body_gap_m": 0.1539,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 77,
+  "deepest_m": 0.017
+ },
+ "deviations": [
+  "Views disagree on spiral direction; the front view decides it.",
+  "Icon grip shows finer thread than the views; the broad spiral is used.",
+  "Length estimated from the fit crop, since 02.15.jpg omits wands.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

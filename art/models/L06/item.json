@@ -1,0 +1,166 @@
+{
+ "id": "L06",
+ "name": "Linen trousers",
+ "triangles": 1388,
+ "size_m": [
+  0.5632,
+  0.4083,
+  0.7449
+ ],
+ "origin": "Hips bone head, on the body centre line",
+ "slot": "Pants",
+ "attach": {
+  "bone": "Hips",
+  "parented": false,
+  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   0.89
+  ],
+  "position_gltf_world": [
+   0.0,
+   0.89,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "outline": {
+  "0": 0.9367,
+  "1": 0.7725,
+  "2": 0.9334,
+  "3": 0.788
+ },
+ "mesh_check": [
+  {
+   "name": "Belt",
+   "tris": 192,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Belt tie long",
+   "tris": 32,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Belt tie short",
+   "tris": 32,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Buckle",
+   "tris": 76,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  },
+  {
+   "name": "Trousers",
+   "tris": 1056,
+   "nonmanifold": 0,
+   "selfhits": 0,
+   "inverted": false,
+   "degenerate": 0
+  }
+ ],
+ "part_overlaps": [
+  [
+   "Belt tie long",
+   "Belt",
+   18
+  ],
+  [
+   "Belt tie short",
+   "Belt",
+   18
+  ],
+  [
+   "Buckle",
+   "Belt",
+   36
+  ],
+  [
+   "Buckle",
+   "Belt tie long",
+   32
+  ],
+  [
+   "Buckle",
+   "Belt tie short",
+   34
+  ],
+  [
+   "Trousers",
+   "Belt",
+   122
+  ]
+ ],
+ "overlap_reason": "Belt wraps the waist; buckle sits on the belt; both tie ends tuck under the buckle and belt.",
+ "fit": {
+  "contact": {
+   "skin": {
+    "Trousers": {
+     "points": 1416,
+     "inside": 80,
+     "outside": 10,
+     "deepest_mm": 9.7,
+     "at": [
+      -0.06,
+      0.116,
+      0.297
+     ]
+    }
+   },
+   "clothing": {
+    "Trousers": {
+     "points": 3337,
+     "inside": 123,
+     "outside": 270,
+     "deepest_mm": 31.5,
+     "at": [
+      -0.023,
+      0.083,
+      0.342
+     ]
+    }
+   },
+   "tunic skirt (removed under trousers)": {
+    "Trousers": {
+     "points": 4147,
+     "inside": 147,
+     "outside": 2384,
+     "deepest_mm": 113.9,
+     "at": [
+      -0.145,
+      -0.047,
+      0.641
+     ]
+    }
+   }
+  },
+  "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
+  "summary": "Shin skin touches the cuffs by up to about 10 mm. The existing dark trousers, which are bulkier at the knee, show through at the inner cuffs. The existing tunic skirt has to be hidden under trousers and is counted separately."
+ },
+ "icon_choices": [
+  "The tie is uneven as in the icon: one belt-coloured end, one shorter linen end; the views show a matched pair."
+ ],
+ "deviations": [
+  "Lower legs lean back and in to hold the resting shins, so side outlines are about 78%.",
+  "Gathers above the cuffs are fewer and more angular than in the icon."
+ ]
+}

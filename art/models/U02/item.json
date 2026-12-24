@@ -1,0 +1,71 @@
+{
+ "id": "U02",
+ "name": "Hide rope",
+ "triangles": 1392,
+ "size_m": [
+  0.32,
+  0.3286,
+  0.1444
+ ],
+ "size_basis": "Chosen: coils 0.32 m across, hides about 0.45 m, log 0.60 m, stone 0.30 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Binding",
+  "Bottom coil",
+  "Middle coil",
+  "Top coil"
+ ],
+ "attach": null,
+ "outline": {
+  "0": 0.6147,
+  "1": 0.6698,
+  "2": 0.6057,
+  "3": 0.668,
+  "icon_angle": 0.9158
+ },
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 23
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Bottom coil",
+   "Binding",
+   60
+  ],
+  [
+   "Middle coil",
+   "Binding",
+   40
+  ],
+  [
+   "Middle coil",
+   "Bottom coil",
+   226
+  ],
+  [
+   "Top coil",
+   "Binding",
+   59
+  ],
+  [
+   "Top coil",
+   "Middle coil",
+   196
+  ]
+ ],
+ "fit": "not applicable; no fit crop exists",
+ "deviations": [
+  "Views 0-3 look down on the coil while the shared check looks level, so its outline scores are low and not comparable; the icon-angle score is the useful one.",
+  "Overlapping parts are intended: coils press into each other and the binding wraps them.",
+  "Strand slits sit in different places from the icon, and fine fibre lines are omitted.",
+  "Small gaps show between the flat strap and the coils from the side."
+ ]
+}

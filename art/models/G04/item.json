@@ -1,0 +1,87 @@
+{
+ "id": "G04",
+ "name": "Travel book",
+ "triangles": 688,
+ "size_m": [
+  0.3694,
+  0.1509,
+  0.3925
+ ],
+ "origin": "on the back cover, centred between spine and fore edge; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "Back cover",
+  "Front cover",
+  "Clasp strap",
+  "Page block",
+  "Spine",
+  "Spine bands"
+ ],
+ "attach": null,
+ "attach_note": "Pack item, never worn or held. Its lying pose is in _groups/next/fit.json under \"ground\".",
+ "outline_scores": {
+  "0": 0.9728
+ },
+ "outline_note": "Front only, against the approved picture. Views 1 to 3 have no reference.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Clasp strap",
+    "Back cover"
+   ],
+   "triangle_pairs": 59,
+   "reason": "book parts seat into each other (cover, spine, pages, straps)"
+  },
+  {
+   "parts": [
+    "Clasp strap",
+    "Front cover"
+   ],
+   "triangle_pairs": 45,
+   "reason": "book parts seat into each other (cover, spine, pages, straps)"
+  },
+  {
+   "parts": [
+    "Spine",
+    "Page block"
+   ],
+   "triangle_pairs": 30,
+   "reason": "book parts seat into each other (cover, spine, pages, straps)"
+  },
+  {
+   "parts": [
+    "Spine bands",
+    "Back cover"
+   ],
+   "triangle_pairs": 26,
+   "reason": "book parts seat into each other (cover, spine, pages, straps)"
+  },
+  {
+   "parts": [
+    "Spine bands",
+    "Front cover"
+   ],
+   "triangle_pairs": 26,
+   "reason": "book parts seat into each other (cover, spine, pages, straps)"
+  },
+  {
+   "parts": [
+    "Spine bands",
+    "Spine"
+   ],
+   "triangle_pairs": 96,
+   "reason": "book parts seat into each other (cover, spine, pages, straps)"
+  }
+ ],
+ "deviations": [
+  "Back, spine and page edges are invented from G03: same frame line on the back, bands around the spine, strap over the page edge.",
+  "The picture looks slightly up at the book, so its lower page edge is thicker; the model shortens the front cover instead, which leaves the front cover shorter than the back.",
+  "Corners are cut, not round."
+ ]
+}

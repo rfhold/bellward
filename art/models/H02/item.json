@@ -1,0 +1,75 @@
+{
+ "id": "H02",
+ "name": "Ironbound shield",
+ "triangles": 836,
+ "size_m": [
+  0.6664,
+  0.1645,
+  0.78
+ ],
+ "origin": "centre of the lower hand grip",
+ "slot": "Off",
+ "parts": [
+  "Band rivets",
+  "Forearm strap",
+  "Hand grip",
+  "Iron band",
+  "Joint strips",
+  "Planks",
+  "Strap mounts"
+ ],
+ "attach": {
+  "bone": "Hand.L",
+  "pose": "rest",
+  "world_position": [
+   0.2533,
+   -0.0174,
+   0.8056
+  ],
+  "world_yaw_deg": 80,
+  "bone_local_position": [
+   -0.003,
+   -0.0644,
+   0.0029
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.5417,
+   -0.5417,
+   0.4545,
+   0.4545
+  ]
+ },
+ "outline": {
+  "0": 0.9442,
+  "1": 0.7038,
+  "2": 0.9085,
+  "3": 0.8675,
+  "icon": 0.9836
+ },
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Panels, planks and bands sit in the rim; stars, boss and rivets sit in the face; straps enter their mounts, mounts enter the back.",
+ "fit": {
+  "body": "keeper-01-rig-01 Reed Cutter",
+  "result": "static only; overlapping triangle pairs by body region",
+  "contacts": {
+   "Forearm.L": {
+    "Forearm strap": 89
+   },
+   "Hand.L": {
+    "Hand grip": 134
+   }
+  }
+ },
+ "deviations": [
+  "Side planks lean back about 11 degrees, from the band breaks in the icon and the fit crop; the side view shows a flat shield, so side scores are the weakest.",
+  "Straps stand off further than the views so a hand fits.",
+  "Lower strap is a thicker rolled grip than the rear view shows; fit crops disagree on grip style.",
+  "The forearm strap cuts into the wide sleeve; the strap or sleeve needs adjusting when rigged.",
+  "Width follows the icon; the fit crop shows a narrower shield."
+ ]
+}
