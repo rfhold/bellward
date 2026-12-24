@@ -1,15 +1,19 @@
 use super::*;
 use crate::ui::{
-    LOG_TIME, REACH, RING_KEYS, demo, is_potion,
-    layout::{self, Menu, Screen, Spot, View},
+    LOG_TIME, Lie, REACH, RING_KEYS, demo,
+    layout::{self, Case, Menu, Plan, Screen, Spot, View},
     page::Page,
+    state,
 };
 use bellward_effects::sim::{
     Action,
     Action::*,
     DT, Deed, Event, Gear, MAX_STACK, Pad, Refusal, Server, Snapshot, Spell,
     Spell::*,
-    items::{BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, Shelf, Slot, book_limit},
+    items::{
+        self, BLINK_RING, ITEMS, Kind, MAIN, OFF, PACK_SLOTS, Pick as Choice, RINGS, RUNE_PILE,
+        RUNES, Shelf, Slot, book_limit, element,
+    },
     rules::BLINK_TICKS,
 };
 
@@ -74,15 +78,16 @@ pub const FORMS: [[Spell; 3]; BASES.len()] = [
 const DEFAULT: [usize; 5] = [0, 1, 6, 4, 5];
 /// Seconds the line of keys stays after the start.
 const TIP: f32 = 30.;
+/// The element keys and the map setting. Older files hold only the keys.
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/grounds-bases.json");
 
 /// What the log says when something is refused.
 pub fn reason(why: Refusal) -> String {
     match why {
         Refusal::Runes(e) => format!("Not enough {} runes", BASES[e].to_lowercase()),
-        Refusal::Page(s) => format!("No {} page in your book", label(Cast(s))),
-        Refusal::Guard => "Your guard is broken. Catch your breath".into(),
-        Refusal::Tired => "Too tired to roll".into(),
+        Refusal::Page(s) => format!("No {} page in the book you hold", label(Cast(s))),
+        Refusal::Guard => "Your guard is broken. It needs 25 stamina".into(),
+        Refusal::Tired => "Not enough stamina".into(),
         Refusal::PackFull => "Your pack is full".into(),
         Refusal::BookFull => "No room in that book".into(),
         Refusal::SelfCast(e) => format!("{} does nothing on yourself", BASES[e]),
@@ -96,6 +101,15 @@ fn valid(slots: &[usize; 5]) -> bool {
         .iter()
         .enumerate()
         .all(|(i, b)| *b < BASES.len() && !slots[..i].contains(b))
+}
+
+/// The element keys, and whether the map turns with the camera.
+fn read(data: &[u8]) -> ([usize; 5], bool) {
+    let all: serde_json::Value = serde_json::from_slice(data).unwrap_or_default();
+    let keys = all.get("keys").unwrap_or(&all).clone();
+    let keys = serde_json::from_value(keys).ok().filter(valid);
+    let turning = all.get("map_turns").and_then(|v| v.as_bool());
+    (keys.unwrap_or(DEFAULT), turning.unwrap_or(false))
 }
 
 /// What a capture draws over the world.
@@ -115,6 +129,19 @@ impl Overlay {
     }
 }
 
+/// Something pressed on the panel. It moves once the mouse does.
+#[derive(Clone, Copy, Debug)]
+pub struct Drag {
+    pub from: Spot,
+    pub item: u8,
+    start: Vec2,
+    pub moved: bool,
+}
+/// Page units the mouse moves before a press becomes a drag.
+const DRAG_START: f32 = 5.;
+/// Seconds "No page" stays red after a refusal.
+const DENIED: f32 = 0.9;
+
 #[derive(Resource)]
 pub struct Session {
     pub slots: [usize; 5],
@@ -132,10 +159,24 @@ pub struct Session {
     pub hover: Option<Spot>,
     /// The right-click list.
     pub menu: Option<Menu>,
+    /// The open book or bag: its place in the pack and its item.
+    pub open: Option<(usize, u8)>,
+    /// A capture shows where the mouse is.
+    pub pointer: bool,
+    /// What the mouse holds on the panel.
+    pub drag: Option<Drag>,
+    /// Space found no page: the key, the level, and how long ago.
+    pub denied: Option<(usize, u8, f32)>,
+    /// The second step of a move, for the next tick.
+    next: Option<Choice>,
     /// The element key being changed on the elements tab.
     pub slot: usize,
     /// Zoom step of the map.
     pub zoom: usize,
+    /// The map turns with the camera. Otherwise north is up.
+    pub turning: bool,
+    /// Shows the test world for timing on the map.
+    pub large: bool,
     pub paused: bool,
     /// What happened, with the age of each line in seconds.
     pub log: Vec<(String, f32)>,
@@ -163,11 +204,7 @@ pub struct Session {
 }
 impl Default for Session {
     fn default() -> Self {
-        let slots = std::fs::read(PATH)
-            .ok()
-            .and_then(|v| serde_json::from_slice(&v).ok())
-            .filter(valid)
-            .unwrap_or(DEFAULT);
+        let (slots, turning) = read(&std::fs::read(PATH).unwrap_or_default());
         Self {
             slots,
             queued: None,
@@ -178,8 +215,15 @@ impl Default for Session {
             screen: None,
             hover: None,
             menu: None,
+            open: None,
+            pointer: false,
+            drag: None,
+            denied: None,
+            next: None,
             slot: 0,
             zoom: 1,
+            turning,
+            large: false,
             paused: false,
             log: vec![],
             tip: TIP,
@@ -230,6 +274,25 @@ pub fn start(mut game: ResMut<Game>, mut play: ResMut<Session>, capture: Option<
         }
     }
 }
+/// Pages in a book, and how many fit.
+fn pages(gear: &Gear, shelf: Shelf) -> Option<(&[items::Page], usize)> {
+    let (all, limit) = match shelf {
+        Shelf::Held => (&gear.book, gear.held_limit()),
+        Shelf::Packed(i) => {
+            let t = gear.pack.get(i)?;
+            (&t.pages, book_limit(t.item))
+        }
+    };
+    (limit > 0).then_some((&all[..], limit))
+}
+/// A two-handed item is moved from the main hand.
+fn body(gear: &Gear, slot: usize) -> usize {
+    if slot == OFF && gear.two_handed() {
+        MAIN
+    } else {
+        slot
+    }
+}
 impl Session {
     pub fn reset(&mut self, g: &mut Range) {
         g.server = Server::grounds(self.seed);
@@ -245,6 +308,10 @@ impl Session {
         self.power = 1;
         self.drill_start = 0;
         self.menu = None;
+        self.open = None;
+        self.drag = None;
+        self.next = None;
+        self.denied = None;
         self.noted = None;
     }
     pub fn overlay(&mut self, overlay: Overlay) {
@@ -254,6 +321,9 @@ impl Session {
         self.hover = None;
         self.menu = None;
         self.zoom = 1;
+        self.pointer = false;
+        self.turning = false;
+        self.large = false;
         self.paused = false;
         self.log.clear();
         self.tip = 0.;
@@ -294,11 +364,19 @@ impl Session {
             *age += dt;
         }
         self.log.retain(|(_, age)| *age < LOG_TIME);
+        self.denied = self
+            .denied
+            .map(|(slot, level, age)| (slot, level, age + dt))
+            .filter(|d| d.2 < DENIED);
     }
     /// Write what the simulation says about items into the log.
     pub fn listen(&mut self, g: &Range) {
         let f = &g.server.snapshot().play.as_ref().unwrap().fighters[0];
         for &event in &f.events {
+            if let Event::Refused(Refusal::Page(spell)) = event {
+                let slot = self.slots.iter().position(|&b| FORMS[b][2] == spell);
+                self.denied = slot.map(|slot| (slot, self.power, 0.));
+            }
             let text = match event {
                 Event::Refused(why) => reason(why),
                 Event::RanOut(e) => format!("You ran out of {} runes", BASES[e].to_lowercase()),
@@ -329,16 +407,20 @@ impl Session {
     }
     /// What the UI shows now, for its layout.
     pub fn view(&self, g: &Range, size: Vec2) -> View<'_> {
-        let s = g.server.snapshot();
+        let s = state(g);
         let f = &s.play.as_ref().unwrap().fighters[0];
         View {
             size,
             screen: self.screen,
             pack: f.gear.pack.len(),
             leaves: f.gear.held_limit(),
+            open: self
+                .opened(&f.gear)
+                .map(|i| (i, book_limit(f.gear.pack[i].item))),
             chips: crate::ui::chips(s, f).len(),
             menu: self.menu.as_ref(),
             tip: self.tip > 0.,
+            north: Lie::new(self.turning, &g.frame.cam).north(),
         }
     }
     /// Let go of everything. Inputs still down must be released before they act.
@@ -348,6 +430,7 @@ impl Session {
         self.active = None;
         self.wait = [true; 3];
         self.menu = None;
+        self.drag = None;
         g.server.cancel_hand(0);
         g.server.cancel_hands();
         g.playing = false;
@@ -361,6 +444,7 @@ impl Session {
     /// Open a tab, or close the panel if that tab is open. The game goes on.
     fn toggle(&mut self, screen: Screen) {
         self.menu = None;
+        self.drag = None;
         self.screen = (self.screen != Some(screen)).then_some(screen);
         self.hud = true;
     }
@@ -371,83 +455,347 @@ impl Session {
             self.slots[other] = old;
         }
         self.slots[self.slot] = base;
+        self.clear();
         self.save();
     }
-    fn save(&mut self) {
-        self.clear();
+    fn record(&self) -> Vec<u8> {
+        let all = serde_json::json!({ "keys": self.slots, "map_turns": self.turning });
+        serde_json::to_vec(&all).unwrap()
+    }
+    fn save(&self) {
         if !cfg!(test)
-            && let Err(e) = std::fs::write(PATH, serde_json::to_vec(&self.slots).unwrap())
+            && let Err(e) = std::fs::write(PATH, self.record())
         {
-            warn!("Loadout save failed: {e}")
+            warn!("Settings save failed: {e}")
         }
     }
-    /// The actions of an item in the pack or on the body.
-    pub fn list(&mut self, g: &Range, spot: Spot, at: Vec2) {
-        let gear = &g.server.snapshot().play.as_ref().unwrap().fighters[0].gear;
-        self.menu = match spot {
-            Spot::Packed(i) => gear.pack.get(i).map(|thing| {
-                let item = thing.item;
-                let info = thing.info();
-                let mut deeds = vec![];
-                if is_potion(item) {
-                    deeds.push(("Drink", Choice::Drink(item)));
-                }
-                if info.slot != Slot::Pack {
-                    deeds.push(("Wear", Choice::Wear(i)));
-                }
-                if info.kind == Kind::Page {
-                    let books = (0..gear.pack.len())
-                        .filter(|&b| gear.pack[b].pages.len() < book_limit(gear.pack[b].item));
-                    let held = (gear.held_limit() > 0).then_some(Shelf::Held);
-                    if let Some(into) = held.or(books.map(Shelf::Packed).next()) {
-                        deeds.push(("Bind", Choice::Shelve { place: i, into }));
-                    }
-                }
-                if !thing.pages.is_empty() {
-                    let from = Shelf::Packed(i);
-                    deeds.push(("Take a page from", Choice::Unshelve { from, page: 0 }));
-                }
-                deeds.push(("Drop", Choice::DropPack(i)));
-                if thing.count > 1 {
-                    deeds.push(("Drop all", Choice::DropStack(i)));
-                }
-                Menu { at, item, deeds }
-            }),
-            Spot::Worn(slot) => {
-                // A two-handed item is dropped from the main hand.
-                let slot = if slot == OFF && gear.two_handed() {
-                    MAIN
-                } else {
-                    slot
-                };
-                gear.worn[slot].map(|item| Menu {
-                    at,
-                    item,
-                    deeds: vec![
-                        ("Pack", Choice::Stow(slot)),
-                        ("Drop", Choice::DropWorn(slot)),
-                    ],
-                })
+    /// Place of the open book or bag. Things before it may have come and gone.
+    pub fn opened(&self, gear: &Gear) -> Option<usize> {
+        let (place, item) = self.open?;
+        (0..gear.pack.len())
+            .filter(|&i| gear.pack[i].item == item)
+            .min_by_key(|i| i.abs_diff(place))
+    }
+    /// Item and page uses of what lies at a part of the panel.
+    pub fn held_by(gear: &Gear, spot: Spot) -> Option<(u8, u8)> {
+        match spot {
+            Spot::Packed(i) => gear.pack.get(i).map(|t| (t.item, t.uses)),
+            Spot::Worn(slot) => gear.worn[slot].map(|item| (item, 0)),
+            Spot::Leaf(shelf, i) => pages(gear, shelf)?.0.get(i).map(|p| (p.item, p.uses)),
+            Spot::Rune(e) if gear.runes()[e] > 0 => items::index(RUNES[e]).map(|i| (i, 0)),
+            _ => None,
+        }
+    }
+    /// Put the page at a place into a book. No steps if the book is full.
+    fn bind(gear: &Gear, place: usize, into: Shelf) -> Vec<Choice> {
+        let room = pages(gear, into).is_some_and(|(all, limit)| all.len() < limit);
+        room.then_some(Choice::Shelve { place, into })
+            .into_iter()
+            .collect()
+    }
+    /// What letting go of a dragged thing does. No steps means there is no room.
+    pub fn landing(
+        &self,
+        gear: &Gear,
+        from: Spot,
+        to: Option<Spot>,
+    ) -> Option<(&'static str, Vec<Choice>)> {
+        let book = to.and_then(|to| match to {
+            Spot::Leaf(shelf, _) | Spot::Case(Case::Book(shelf)) => Some(shelf),
+            Spot::Packed(i) if gear.pack.get(i).is_some_and(|t| book_limit(t.item) > 0) => {
+                Some(Shelf::Packed(i))
             }
             _ => None,
+        });
+        let on_body = match to {
+            Some(Spot::Worn(_) | Spot::Tab(Screen::Worn) | Spot::Ring(_) | Spot::Ammo) => true,
+            Some(Spot::Panel) => self.screen == Some(Screen::Worn),
+            _ => false,
         };
+        let in_pack = match to {
+            Some(Spot::Packed(_) | Spot::Tab(Screen::Pack) | Spot::Case(_) | Spot::Leaf(..)) => {
+                true
+            }
+            Some(Spot::Panel) => self.screen == Some(Screen::Pack),
+            _ => false,
+        };
+        let full = gear.pack.len() >= PACK_SLOTS;
+        // A page that leaves a book lies last in the pack for one tick.
+        let last = gear.pack.len();
+        Some(match (from, to) {
+            (Spot::Packed(i), None) => ("Drop", vec![Choice::DropStack(i)]),
+            (Spot::Worn(slot), None) => ("Drop", vec![Choice::DropWorn(body(gear, slot))]),
+            (Spot::Rune(e), None) => ("Drop up to 25", vec![Choice::DropRunes(e)]),
+            (Spot::Leaf(from, page), None) => {
+                let mut steps = vec![Choice::Unshelve { from, page }];
+                steps.extend((!full).then_some(Choice::DropPack(last)));
+                ("Drop", steps)
+            }
+            (Spot::Packed(i), Some(to)) => {
+                let info = gear.pack.get(i)?.info();
+                match book {
+                    Some(into) if info.kind == Kind::Page => {
+                        let steps = Self::bind(gear, i, into);
+                        let verb = if steps.is_empty() {
+                            "No room"
+                        } else {
+                            "Put in"
+                        };
+                        (verb, steps)
+                    }
+                    _ if on_body && info.slot != Slot::Pack => ("Wear", vec![Choice::Wear(i)]),
+                    _ if to == Spot::Potion && info.kind == Kind::Potion => {
+                        ("Drink", vec![Choice::Drink(gear.pack[i].item)])
+                    }
+                    _ => return None,
+                }
+            }
+            (Spot::Worn(slot), Some(_)) if in_pack => {
+                ("Pack", vec![Choice::Stow(body(gear, slot))])
+            }
+            (Spot::Leaf(from, page), Some(_)) => {
+                let out = Choice::Unshelve { from, page };
+                match book {
+                    Some(into) if into == from => return None,
+                    Some(into) => {
+                        let (all, limit) = pages(gear, into)?;
+                        if all.len() >= limit {
+                            return Some(("No room", vec![]));
+                        }
+                        ("Put in", vec![Choice::Rebind { from, page, into }])
+                    }
+                    None if in_pack => ("Take out", vec![out]),
+                    None => return None,
+                }
+            }
+            _ => return None,
+        })
     }
-    fn act(&mut self, g: &Range, choice: Choice) {
+    /// What a left click on a thing does, if it needs no list.
+    fn deed(&self, gear: &Gear, spot: Spot) -> Option<Plan> {
+        Some(match spot {
+            Spot::Packed(i) => {
+                let thing = gear.pack.get(i)?;
+                match thing.info().kind {
+                    Kind::Potion => Plan::Do(vec![Choice::Drink(thing.item)]),
+                    Kind::Book | Kind::Bag => Plan::Open(i),
+                    Kind::Page => {
+                        // The held book first, then the open one, then any.
+                        let mut shelves = vec![Shelf::Held];
+                        shelves.extend(self.opened(gear).map(Shelf::Packed));
+                        shelves.extend((0..gear.pack.len()).map(Shelf::Packed));
+                        shelves.retain(|&s| pages(gear, s).is_some());
+                        let mut ways = shelves.iter().map(|&s| Self::bind(gear, i, s));
+                        let way = ways.find(|w| !w.is_empty());
+                        Plan::Do(way.unwrap_or(vec![Choice::Shelve {
+                            place: i,
+                            into: *shelves.first()?,
+                        }]))
+                    }
+                    _ if thing.info().slot != Slot::Pack => Plan::Do(vec![Choice::Wear(i)]),
+                    _ => return None,
+                }
+            }
+            Spot::Worn(slot) if gear.worn[slot].is_some() => {
+                Plan::Do(vec![Choice::Stow(body(gear, slot))])
+            }
+            Spot::Leaf(from, page) => Plan::Do(vec![Choice::Unshelve { from, page }]),
+            _ => return None,
+        })
+    }
+    /// List what can be done with a thing on the panel.
+    pub fn list(&mut self, g: &Range, spot: Spot, at: Vec2) {
+        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        self.menu = None;
+        let Some((item, _)) = Self::held_by(gear, spot) else {
+            return;
+        };
+        let name = || ITEMS[usize::from(item)].name.to_string();
+        let mut deeds = vec![];
+        let mut add = |verb, what: String, plan| deeds.push((verb, what, plan));
+        let one = |c| Plan::Do(vec![c]);
+        match spot {
+            Spot::Packed(i) => {
+                let thing = &gear.pack[i];
+                let info = thing.info();
+                if info.kind == Kind::Potion {
+                    add("Drink", name(), one(Choice::Drink(item)));
+                }
+                if matches!(info.kind, Kind::Book | Kind::Bag) {
+                    let verb = if self.opened(gear) == Some(i) {
+                        "Close"
+                    } else {
+                        "Open"
+                    };
+                    add(verb, name(), Plan::Open(i));
+                }
+                if info.slot != Slot::Pack {
+                    let verb = if info.kind == Kind::Book {
+                        "Hold"
+                    } else {
+                        "Wear"
+                    };
+                    add(verb, name(), one(Choice::Wear(i)));
+                }
+                if info.kind == Kind::Page {
+                    let packed = (0..gear.pack.len()).map(Shelf::Packed);
+                    for shelf in std::iter::once(Shelf::Held).chain(packed) {
+                        let book = match shelf {
+                            Shelf::Held => gear.worn[OFF],
+                            Shelf::Packed(b) => Some(gear.pack[b].item),
+                        };
+                        let Some(book) = book.filter(|&b| book_limit(b) > 0) else {
+                            continue;
+                        };
+                        let into = one(Choice::Shelve {
+                            place: i,
+                            into: shelf,
+                        });
+                        add("Put in", ITEMS[usize::from(book)].name.into(), into);
+                    }
+                }
+                match element(item) {
+                    Some(e) => {
+                        add("Drop 1", name(), one(Choice::DropPack(i)));
+                        if thing.count > RUNE_PILE {
+                            add("Drop 25", name(), one(Choice::DropRunes(e)));
+                        }
+                        if thing.count > 1 {
+                            add("Drop all", name(), one(Choice::DropStack(i)));
+                        }
+                    }
+                    None => {
+                        add("Drop", name(), one(Choice::DropPack(i)));
+                        if thing.count > 1 {
+                            add("Drop all", name(), one(Choice::DropStack(i)));
+                        }
+                    }
+                }
+            }
+            Spot::Worn(slot) => {
+                let slot = body(gear, slot);
+                add("Pack", name(), one(Choice::Stow(slot)));
+                add("Drop", name(), one(Choice::DropWorn(slot)));
+            }
+            Spot::Leaf(from, page) => {
+                add("Take out", name(), one(Choice::Unshelve { from, page }));
+                let packed = (0..gear.pack.len()).map(Shelf::Packed);
+                for shelf in std::iter::once(Shelf::Held).chain(packed) {
+                    let to = Some(Spot::Case(Case::Book(shelf)));
+                    let book = match shelf {
+                        Shelf::Held => gear.worn[OFF],
+                        Shelf::Packed(b) => Some(gear.pack[b].item),
+                    };
+                    if let Some(book) = book.filter(|&b| book_limit(b) > 0)
+                        && let Some((_, steps)) = self.landing(gear, spot, to)
+                    {
+                        let book = ITEMS[usize::from(book)].name.into();
+                        add("Put in", book, Plan::Do(steps));
+                    }
+                }
+                if let Some((verb, steps)) = self.landing(gear, spot, None) {
+                    add(verb, name(), Plan::Do(steps));
+                }
+            }
+            Spot::Rune(e) => {
+                let n = gear.runes()[e];
+                let verb = if n > RUNE_PILE { "Drop 25" } else { "Drop all" };
+                add(verb, name(), one(Choice::DropRunes(e)));
+            }
+            _ => {}
+        }
+        self.menu = Some(Menu { at, deeds });
+    }
+    fn act(&mut self, g: &Range, plan: Plan) {
         if self.paused {
             return;
         }
-        if let Choice::Drink(item) = choice
+        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        let steps = match plan {
+            Plan::Do(steps) => steps,
+            Plan::Open(place) => {
+                self.open = if self.opened(gear) == Some(place) {
+                    None
+                } else {
+                    gear.pack.get(place).map(|t| (place, t.item))
+                };
+                return;
+            }
+        };
+        let Some(&first) = steps.first() else {
+            self.tell(&reason(Refusal::BookFull));
+            return;
+        };
+        if let Choice::Drink(item) = first
             && ITEMS[usize::from(item)].id == "T01"
-            && g.server.snapshot().actors[0].hp >= 100.
+            && state(g).actors[0].hp >= 100.
         {
             self.tell("Your health is already full");
         }
-        self.pad.pick = Some(choice);
+        self.pad.pick = Some(first);
+        self.next = steps.get(1).copied();
+    }
+    /// The step for this tick. A capture script asks for it itself.
+    pub fn step(&mut self) -> Option<Choice> {
+        std::mem::replace(&mut self.pad.pick, self.next.take())
+    }
+    /// A press of the mouse on the UI. Things on the panel wait for the release.
+    pub fn press(&mut self, g: &Range, spot: Spot, right: bool, at: Vec2) {
+        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        self.drag = None;
+        if !right
+            && self.menu.is_none()
+            && let Some((item, _)) = Self::held_by(gear, spot)
+        {
+            self.drag = Some(Drag {
+                from: spot,
+                item,
+                start: at,
+                moved: false,
+            });
+            return;
+        }
+        self.click(g, spot, right, at);
+    }
+    /// The mouse moved or let go while it holds something.
+    pub fn haul(&mut self, g: &Range, down: bool, at: Vec2) {
+        let Some(mut d) = self.drag else { return };
+        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        // What it held may be used up or have moved.
+        if Self::held_by(gear, d.from).map(|h| h.0) != Some(d.item) {
+            self.drag = None;
+            return;
+        }
+        d.moved |= at.distance(d.start) > DRAG_START;
+        self.drag = Some(d);
+        if down {
+            // Holding something over a tab opens it.
+            if d.moved
+                && let Some(Spot::Tab(to @ (Screen::Pack | Screen::Worn))) = self.hover
+            {
+                self.screen = Some(to);
+            }
+            return;
+        }
+        self.drag = None;
+        if d.moved {
+            if let Some((_, steps)) = self.landing(gear, d.from, self.hover) {
+                self.act(g, Plan::Do(steps));
+            }
+        } else if let Some(plan) = self.deed(gear, d.from) {
+            self.act(g, plan);
+        } else if let Spot::Packed(i) = d.from
+            && gear.pack[i].info().kind == Kind::Page
+        {
+            self.tell("You have no book for that page");
+        } else {
+            self.list(g, d.from, at);
+        }
     }
     fn click(&mut self, g: &Range, spot: Spot, right: bool, at: Vec2) {
         if let Some(menu) = self.menu.take() {
             match spot {
-                Spot::Deed(i) => return self.act(g, menu.deeds[i].1),
+                Spot::Deed(i) => return self.act(g, menu.deeds[i].2.clone()),
                 Spot::Menu => {
                     self.menu = Some(menu);
                     return;
@@ -455,23 +803,27 @@ impl Session {
                 _ => {}
             }
         }
-        let gear = &g.server.snapshot().play.as_ref().unwrap().fighters[0].gear;
         match spot {
-            Spot::Packed(i) if !right && gear.pack.get(i).is_some_and(|t| is_potion(t.item)) => {
-                self.act(g, Choice::Drink(gear.pack[i].item));
+            Spot::Packed(_) | Spot::Worn(_) | Spot::Leaf(..) | Spot::Rune(_) => {
+                if right {
+                    self.list(g, spot, at)
+                }
             }
-            Spot::Leaf(page) if page < gear.book.len() => {
-                let from = Shelf::Held;
-                self.act(g, Choice::Unshelve { from, page });
-            }
-            Spot::Rune(e) if right => self.act(g, Choice::DropRunes(e)),
-            Spot::Packed(_) | Spot::Worn(_) => self.list(g, spot, at),
             _ if right => {}
+            Spot::Shut => self.open = None,
             Spot::Tab(to) => self.toggle(to),
             Spot::Key(i) => self.slot = i,
             Spot::Base(base) => self.assign(base),
             Spot::Defaults => {
                 self.slots = DEFAULT;
+                self.clear();
+                self.save();
+            }
+            Spot::North | Spot::Bearing(_) => {
+                self.turning = match spot {
+                    Spot::Bearing(turning) => turning,
+                    _ => !self.turning,
+                };
                 self.save();
             }
             Spot::ZoomIn => self.zoom = self.zoom.saturating_sub(1),
@@ -545,7 +897,7 @@ impl Session {
         self.pad.drop = false;
         self.pad.quaff = false;
         self.pad.own = None;
-        self.pad.pick = None;
+        self.step();
         self.listen(g);
         g.frame.cam.update(LIVE, g.server.snapshot());
     }
@@ -922,7 +1274,7 @@ pub fn input(
     if pressed(Enter) || pressed(Escape) {
         if p.paused {
             p.resume(g);
-        } else if pressed(Escape) && p.menu.take().is_some() {
+        } else if pressed(Escape) && (p.menu.take().is_some() || p.drag.take().is_some()) {
         } else if pressed(Escape) && p.screen.is_some() {
             p.screen = None;
         } else {
@@ -940,11 +1292,12 @@ pub fn input(
     let mut taken = p.hover.is_some();
     if hit[0] || hit[1] {
         if let Some(spot) = p.hover {
-            p.click(g, spot, hit[1], at);
+            p.press(g, spot, hit[1], at);
         } else {
             taken |= p.menu.take().is_some();
         }
     }
+    p.haul(g, held[0], at);
     let num = [Digit1, Digit2, Digit3, Digit4, Digit5]
         .into_iter()
         .position(pressed);
@@ -985,7 +1338,7 @@ pub fn input(
         p.active = None;
     }
     if !taken {
-        let gear = &g.server.snapshot().play.as_ref().unwrap().fighters[0].gear;
+        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
         if p.active.is_none()
             && let Some(i) = (0..3).find(|&i| hit[i] && !p.wait[i])
         {
@@ -1117,8 +1470,11 @@ mod tests {
         app.world().resource::<Session>()
     }
     fn wear(app: &mut App, ids: &[&str]) {
+        let g = &mut app.world_mut().resource_mut::<Game>().into_inner().0;
+        // The UI reads what was drawn, and this changes the game between two frames.
+        g.shown = None;
         for id in ids {
-            app.world_mut().resource_mut::<Game>().0.server.equip(0, id);
+            g.server.equip(0, id);
         }
     }
     /// Playing, with these items worn and this many runes on the first key.
@@ -1132,6 +1488,7 @@ mod tests {
         }
         app
     }
+    #[track_caller]
     fn point_at(app: &mut App, spot: Spot) {
         let world = app.world_mut();
         let window = world.query::<&Window>().single(world).unwrap();
@@ -1485,21 +1842,25 @@ mod tests {
         });
         tick(&mut app, &[Digit1], &[]);
         tick(&mut app, &[Space], &[]);
-        assert!(logged(&app, "No Inferno page in your book"));
+        assert!(logged(&app, "No Inferno page in the book you hold"));
         tick(&mut app, &[KeyI], &[]);
-        point_at(&mut app, Spot::Leaf(0));
+        point_at(&mut app, Spot::Leaf(Shelf::Held, 0));
         tick(&mut app, &[], &[Left]);
         tick(&mut app, &[], &[]);
         assert_eq!((me(&app).gear.book.len(), me(&app).gear.pack.len()), (4, 2));
         point_at(&mut app, Spot::Packed(1));
         tick(&mut app, &[], &[Left]);
         tick(&mut app, &[], &[]);
-        point_at(&mut app, Spot::Deed(0));
+        assert_eq!((me(&app).gear.book.len(), me(&app).gear.pack.len()), (5, 1));
+        // The bag opens over the pack.
+        point_at(&mut app, Spot::Packed(0));
         tick(&mut app, &[], &[Left]);
         tick(&mut app, &[], &[]);
-        assert_eq!((me(&app).gear.book.len(), me(&app).gear.pack.len()), (5, 1));
         point_at(&mut app, Spot::Rune(3));
         tick(&mut app, &[], &[Right]);
+        tick(&mut app, &[], &[]);
+        point_at(&mut app, Spot::Deed(0));
+        tick(&mut app, &[], &[Left]);
         tick(&mut app, &[], &[]);
         assert_eq!(me(&app).gear.runes()[3], 75);
         // A full pack leaves the item on the ground.
@@ -1516,6 +1877,452 @@ mod tests {
             .stand_on(gem);
         tick(&mut app, &[KeyF], &[]);
         assert!(logged(&app, "Your pack is full"));
+    }
+
+    fn gear(app: &mut App) -> &mut Gear {
+        let g = &mut app.world_mut().resource_mut::<Game>().into_inner().0;
+        g.shown = None;
+        &mut g.server.stage().1.fighters[0].gear
+    }
+    fn thing(id: &str) -> items::Thing {
+        items::Thing::new(items::index(id).unwrap())
+    }
+    #[track_caller]
+    fn click(app: &mut App, spot: Spot, button: MouseButton) {
+        point_at(app, spot);
+        tick(app, &[], &[button]);
+        tick(app, &[], &[]);
+        tick(app, &[], &[]);
+    }
+    /// Press on a thing, move, and let go over a part of the UI or the open ground.
+    #[track_caller]
+    fn haul(app: &mut App, from: Spot, to: Option<Spot>) {
+        let left = &[MouseButton::Left];
+        point_at(app, from);
+        tick(app, &[], left);
+        match to {
+            Some(to) => point_at(app, to),
+            None => point(app, FIELD),
+        }
+        tick(app, &[], left);
+        assert!(session(app).drag.unwrap().moved);
+        for _ in 0..3 {
+            tick(app, &[], &[]);
+        }
+        assert!(session(app).drag.is_none());
+    }
+    /// Choose a line of the right-click list by its verb.
+    #[track_caller]
+    fn choose(app: &mut App, spot: Spot, verb: &str) {
+        click(app, spot, MouseButton::Right);
+        let menu = session(app).menu.as_ref().unwrap();
+        let i = menu.deeds.iter().position(|d| d.0 == verb).expect(verb);
+        click(app, Spot::Deed(i), MouseButton::Left);
+        assert!(session(app).menu.is_none());
+    }
+    fn lies(app: &App, id: &str) -> usize {
+        let item = items::index(id).unwrap();
+        let play = game(app).server.snapshot().play.as_ref().unwrap();
+        let chunks = play.chunks().filter(|_| id == "U05").count();
+        chunks + play.items.iter().filter(|l| l.item == item).count()
+    }
+    /// Paying, with the pack open and nothing loose around.
+    fn packing(more: &[&str]) -> App {
+        let mut app = paying([1, 4, 0, 5, 2]);
+        let g = &mut app.world_mut().resource_mut::<Game>().into_inner().0;
+        g.server.stage().1.items.clear();
+        gear(&mut app).pack.extend(more.iter().map(|id| thing(id)));
+        tick(&mut app, &[KeyCode::KeyI], &[]);
+        tick(&mut app, &[], &[]);
+        app
+    }
+    #[test]
+    fn the_pack_wears_stows_uses_and_drops_by_click_list_and_drag() {
+        use MouseButton::Left;
+        let item = |id| items::index(id);
+        let mut app = packing(&["K03", "A01", "U05", "T01"]);
+        let main = |app: &App| me(app).gear.worn[MAIN];
+        // Wear by click, list and drag. Stow the same three ways.
+        click(&mut app, Spot::Packed(2), Left);
+        assert_eq!(main(&app), item("A01"));
+        for way in 0..3 {
+            click(&mut app, Spot::Tab(Screen::Worn), Left);
+            match way {
+                0 => click(&mut app, Spot::Worn(MAIN), Left),
+                1 => choose(&mut app, Spot::Worn(MAIN), "Pack"),
+                _ => haul(&mut app, Spot::Worn(MAIN), Some(Spot::Tab(Screen::Pack))),
+            }
+            assert_eq!(main(&app), None, "{way}");
+            if way < 2 {
+                click(&mut app, Spot::Tab(Screen::Pack), Left);
+            }
+            assert_eq!(session(&app).screen, Some(Screen::Pack));
+            let place = |app: &App| {
+                let pack = &me(app).gear.pack;
+                pack.iter().position(|t| Some(t.item) == item("A01"))
+            };
+            let place = Spot::Packed(place(&app).unwrap());
+            match way {
+                0 => choose(&mut app, place, "Wear"),
+                _ => haul(&mut app, place, Some(Spot::Tab(Screen::Worn))),
+            }
+            assert_eq!(main(&app), item("A01"), "{way}");
+            // Dragging over the tab opened it.
+            if way > 0 {
+                click(&mut app, Spot::Tab(Screen::Pack), Left);
+            }
+        }
+        // Use: a click drinks one.
+        let g = &mut app.world_mut().resource_mut::<Game>().into_inner().0;
+        g.server.stage().0[0].hp = 30.;
+        let pack = &me(&app).gear.pack;
+        let at = pack.iter().position(|t| Some(t.item) == item("T01"));
+        click(&mut app, Spot::Packed(at.unwrap()), Left);
+        assert!(
+            !me(&app)
+                .gear
+                .pack
+                .iter()
+                .any(|t| Some(t.item) == item("T01"))
+        );
+        assert!(logged(&app, &format!("Drank {}", thing("T01").info().name)));
+        // Drop: from the list, and by letting go over the ground.
+        let find = |app: &App, id| {
+            let pack = &me(app).gear.pack;
+            Spot::Packed(pack.iter().position(|t| Some(t.item) == item(id)).unwrap())
+        };
+        let stone = find(&app, "U05");
+        choose(&mut app, stone, "Drop");
+        assert_eq!(lies(&app, "U05"), 1);
+        let armor = find(&app, "K03");
+        haul(&mut app, armor, None);
+        assert_eq!(lies(&app, "K03"), 1);
+        click(&mut app, Spot::Tab(Screen::Worn), Left);
+        haul(&mut app, Spot::Worn(MAIN), None);
+        assert_eq!((main(&app), lies(&app, "A01")), (None, 1));
+        assert_eq!(me(&app).gear.pack.len(), 1);
+    }
+    #[test]
+    fn pages_move_both_ways_between_pack_and_every_book() {
+        use MouseButton::Left;
+        let mut app = packing(&["G04", "X01"]);
+        gear(&mut app).book.truncate(2);
+        let held = |app: &App| me(app).gear.book.len();
+        let travel = |app: &App| {
+            let pack = &me(app).gear.pack;
+            pack.iter()
+                .find(|t| t.info().id == "G04")
+                .unwrap()
+                .pages
+                .len()
+        };
+        let loose = |app: &App| {
+            let pack = &me(app).gear.pack;
+            pack.iter().filter(|t| t.info().kind == Kind::Page).count()
+        };
+        click(&mut app, Spot::Packed(1), Left);
+        assert_eq!(session(&app).opened(&me(&app).gear), Some(1));
+        let now = |app: &App| (loose(app), held(app), travel(app));
+        assert_eq!(now(&app), (1, 2, 0));
+        // Drag: pack to held, held to travel, travel to pack, pack to travel, travel to held.
+        haul(&mut app, Spot::Packed(2), Some(Spot::Leaf(Shelf::Held, 4)));
+        assert_eq!(now(&app), (0, 3, 0));
+        let into = Spot::Leaf(Shelf::Packed(1), 9);
+        haul(&mut app, Spot::Leaf(Shelf::Held, 0), Some(into));
+        assert_eq!(now(&app), (0, 2, 1));
+        let first = Spot::Leaf(Shelf::Packed(1), 0);
+        haul(&mut app, first, Some(Spot::Panel));
+        assert_eq!(now(&app), (1, 2, 0));
+        haul(&mut app, Spot::Packed(2), Some(Spot::Packed(1)));
+        assert_eq!(now(&app), (0, 2, 1));
+        haul(&mut app, first, Some(Spot::Case(Case::Book(Shelf::Held))));
+        assert_eq!(now(&app), (0, 3, 0));
+        // Click and list.
+        click(&mut app, Spot::Leaf(Shelf::Held, 0), Left);
+        assert_eq!(now(&app), (1, 2, 0));
+        choose(&mut app, Spot::Packed(2), "Put in");
+        assert_eq!(now(&app), (0, 3, 0));
+        choose(&mut app, Spot::Leaf(Shelf::Held, 0), "Take out");
+        assert_eq!(now(&app), (1, 2, 0));
+        // Out onto the ground, and closing.
+        haul(&mut app, Spot::Leaf(Shelf::Held, 0), None);
+        assert_eq!(now(&app), (1, 1, 0));
+        let play = game(&app).server.snapshot().play.as_ref().unwrap();
+        assert_eq!(play.items.len(), 1);
+        click(&mut app, Spot::Shut, Left);
+        assert_eq!(session(&app).opened(&me(&app).gear), None);
+        assert!(session(&app).log.iter().all(|l| l.0.starts_with("Dropped")));
+    }
+    #[test]
+    fn a_full_book_and_a_full_pack_refuse_and_lose_nothing() {
+        use MouseButton::Left;
+        let mut app = packing(&["X01", "G04"]);
+        let before = me(&app).gear.clone();
+        assert_eq!(before.book.len(), before.held_limit());
+        click(&mut app, Spot::Packed(1), Left);
+        // The held book is full, so the click finds the travel book.
+        assert_eq!(me(&app).gear.pack.len(), 2);
+        gear(&mut app).clone_from(&before);
+        haul(&mut app, Spot::Packed(1), Some(Spot::Leaf(Shelf::Held, 0)));
+        assert!(logged(&app, "No room in that book"));
+        assert_eq!(me(&app).gear, before);
+        // A full pack takes neither a page nor a worn item.
+        let stones = items::PACK_SLOTS - before.pack.len();
+        gear(&mut app)
+            .pack
+            .extend((0..stones).map(|_| thing("U05")));
+        let before = me(&app).gear.clone();
+        click(&mut app, Spot::Leaf(Shelf::Held, 0), Left);
+        assert!(logged(&app, "Your pack is full"));
+        assert_eq!(me(&app).gear, before);
+        click(&mut app, Spot::Packed(2), Left);
+        haul(
+            &mut app,
+            Spot::Leaf(Shelf::Held, 0),
+            Some(Spot::Leaf(Shelf::Packed(2), 0)),
+        );
+        // From book to book needs no room in the pack.
+        let now = &me(&app).gear;
+        let (from, to) = (&now.book, &now.pack[2].pages);
+        assert_eq!((from.len(), to.len()), (before.book.len() - 1, 1));
+        assert_eq!((to[0], now.pack.len()), (before.book[0], PACK_SLOTS));
+        // A full book still refuses.
+        let page = before.book[0];
+        gear(&mut app).pack[2].pages = vec![page; 24];
+        let before = me(&app).gear.clone();
+        haul(
+            &mut app,
+            Spot::Leaf(Shelf::Held, 0),
+            Some(Spot::Leaf(Shelf::Packed(2), 0)),
+        );
+        assert!(logged(&app, "No room in that book"));
+        assert_eq!(me(&app).gear, before);
+        click(&mut app, Spot::Tab(Screen::Worn), Left);
+        click(&mut app, Spot::Worn(OFF), Left);
+        assert_eq!(me(&app).gear, before);
+        assert_eq!(
+            game(&app)
+                .server
+                .snapshot()
+                .play
+                .as_ref()
+                .unwrap()
+                .items
+                .len(),
+            0
+        );
+    }
+    #[test]
+    fn part_of_a_rune_stack_is_dropped_from_the_bag() {
+        let mut app = packing(&[]);
+        click(&mut app, Spot::Packed(0), MouseButton::Left);
+        choose(&mut app, Spot::Rune(4), "Drop 25");
+        assert_eq!(me(&app).gear.runes()[4], 75);
+        haul(&mut app, Spot::Rune(4), None);
+        assert_eq!(me(&app).gear.runes()[4], 50);
+        gear(&mut app).pack[0].runes[4] = 20;
+        choose(&mut app, Spot::Rune(4), "Drop all");
+        assert_eq!(me(&app).gear.runes()[4], 0);
+        // Nothing left to pick up with the mouse.
+        click(&mut app, Spot::Rune(4), MouseButton::Right);
+        assert!(session(&app).menu.is_none());
+        let play = game(&app).server.snapshot().play.as_ref().unwrap();
+        let life = items::index(RUNES[4]).unwrap();
+        let lie = play.items.iter().filter(|l| l.item == life);
+        assert_eq!(lie.map(|l| l.count).sum::<u16>(), 70);
+    }
+    #[test]
+    fn every_refusal_is_shown_once_while_the_key_stays_down() {
+        use KeyCode::*;
+        use MouseButton::*;
+        type Setup = fn(&mut App);
+        let fighter = |app: &mut App, f: fn(&mut Fighter)| {
+            let g = &mut app.world_mut().resource_mut::<Game>().into_inner().0;
+            f(&mut g.server.stage().1.fighters[0]);
+        };
+        let none: Setup = |_| {};
+        let cases: [(&[KeyCode], &[KeyCode], &[MouseButton], Setup, Refusal); 9] = [
+            (
+                &[Digit1],
+                &[],
+                &[Left],
+                |a| gear(a).pack[0].runes[1] = 0,
+                Refusal::Runes(1),
+            ),
+            (
+                &[Digit1],
+                &[Space],
+                &[],
+                |a| gear(a).book.clear(),
+                Refusal::Page(Inferno),
+            ),
+            (&[], &[], &[Right], |a| wear(a, &["H01"]), Refusal::Guard),
+            (&[], &[KeyD, ControlLeft], &[], none, Refusal::Tired),
+            (
+                &[],
+                &[KeyF],
+                &[],
+                |a| {
+                    let log = thing("U06");
+                    gear(a).pack.resize(PACK_SLOTS, log);
+                    let g = &mut a.world_mut().resource_mut::<Game>().into_inner().0;
+                    g.server.stand_on(items::index("W01").unwrap());
+                },
+                Refusal::PackFull,
+            ),
+            (&[Digit3], &[], &[Middle], none, Refusal::SelfCast(0)),
+            (&[Digit2], &[], &[Middle], none, Refusal::Needless(4)),
+            (&[Digit1], &[], &[Middle], none, Refusal::Needless(1)),
+            (&[], &[], &[], none, Refusal::BookFull),
+        ];
+        for (queue, keys, buttons, setup, why) in cases {
+            let mut app = paying([1, 4, 0, 5, 2]);
+            setup(&mut app);
+            match why {
+                Refusal::Guard => fighter(&mut app, |f| (f.stamina, f.broken) = (0., true)),
+                Refusal::Tired => fighter(&mut app, |f| f.stamina = 5.),
+                Refusal::BookFull => {
+                    gear(&mut app).pack.push(thing("X01"));
+                    tick(&mut app, &[KeyI], &[]);
+                    click(&mut app, Spot::Packed(1), Left);
+                }
+                _ => {}
+            }
+            tick(&mut app, queue, &[]);
+            for _ in 0..25 {
+                tick(&mut app, keys, buttons);
+            }
+            let text = reason(why);
+            let shown = session(&app).log.iter().filter(|l| l.0 == text).count();
+            assert_eq!(shown, 1, "{text}: {:?}", session(&app).log);
+        }
+    }
+    #[test]
+    fn two_blink_rings_count_down_on_their_own() {
+        use KeyCode::*;
+        let mut app = paying([1, 4, 0, 5, 2]);
+        let blink = items::index(BLINK_RING);
+        for slot in RINGS {
+            gear(&mut app).worn[slot] = blink;
+        }
+        let left = |app: &App| [0, 1].map(|n| me(app).ring_cooldown(n).unwrap().0);
+        tick(&mut app, &[KeyX], &[]);
+        assert_eq!(left(&app), [BLINK_TICKS, 0]);
+        for _ in 0..120 {
+            tick(&mut app, &[], &[]);
+        }
+        assert_eq!(left(&app), [BLINK_TICKS - 120, 0]);
+        tick(&mut app, &[KeyC], &[]);
+        assert_eq!(left(&app), [BLINK_TICKS - 121, BLINK_TICKS]);
+    }
+    #[test]
+    fn a_missing_page_is_marked_only_after_space() {
+        use KeyCode::*;
+        let mut app = paying([1, 4, 0, 5, 2]);
+        gear(&mut app).book.clear();
+        for keys in [&[Digit1][..], &[], &[Digit1], &[]] {
+            tick(&mut app, keys, &[]);
+        }
+        assert!(session(&app).denied.is_none());
+        tick(&mut app, &[Space], &[]);
+        tick(&mut app, &[], &[]);
+        assert!(session(&app).denied.is_some_and(|d| (d.0, d.1) == (0, 2)));
+        app.world_mut().resource_mut::<Session>().age(1.);
+        assert!(session(&app).denied.is_none());
+        // Nova needs none.
+        tick(&mut app, &[Digit3], &[]);
+        tick(&mut app, &[Space], &[]);
+        tick(&mut app, &[], &[]);
+        assert!(session(&app).denied.is_none());
+    }
+    #[test]
+    fn ring_seconds_count_down_on_the_slot() {
+        let mut app = paying([1, 4, 0, 5, 2]);
+        wear(&mut app, &["P08"]);
+        let slot = (0..2).find(|&n| me(&app).gear.blinks(n)).unwrap();
+        let left = |app: &App| me(app).ring_cooldown(slot).unwrap().0.div_ceil(60);
+        assert_eq!(left(&app), 0);
+        let key = [KeyCode::KeyX, KeyCode::KeyC][slot];
+        tick(&mut app, &[key], &[]);
+        let full = left(&app);
+        assert_eq!(full, 5);
+        for second in 1..=full {
+            for _ in 0..60 {
+                tick(&mut app, &[], &[]);
+            }
+            assert_eq!(left(&app), full - second);
+        }
+    }
+    #[test]
+    fn counts_follow_casting_and_a_page_wears_until_it_crumbles() {
+        use KeyCode::*;
+        let mut app = paying([1, 4, 0, 5, 2]);
+        gear(&mut app).book = vec![items::Page {
+            uses: 2,
+            ..items::Page::new("X01")
+        }];
+        let shown = |app: &App| {
+            let gear = &me(app).gear;
+            (gear.runes()[1], gear.page_for(Inferno).map(|p| p.uses))
+        };
+        for (level, expected) in [(1, (99, Some(1))), (3, (92, None))] {
+            for _ in 0..level {
+                tick(&mut app, &[Digit1], &[]);
+                tick(&mut app, &[], &[]);
+            }
+            tick(&mut app, &[Space], &[]);
+            for _ in 0..120 {
+                tick(&mut app, &[], &[]);
+            }
+            assert_eq!(shown(&app), expected);
+        }
+        let line = format!("Your {} crumbles", thing("X01").info().name);
+        assert!(logged(&app, &line));
+    }
+    #[test]
+    fn using_the_panels_never_casts_or_strikes() {
+        use MouseButton::*;
+        let mut app = packing(&["G04", "X01", "K03"]);
+        gear(&mut app).book.truncate(2);
+        tick(&mut app, &[KeyCode::Digit1], &[]);
+        click(&mut app, Spot::Packed(1), Left);
+        let still = |app: &App| {
+            assert_eq!(session(app).queued, Some(0));
+            assert!(me(app).gesture.action.is_none());
+            assert_eq!(me(app).gear.runes()[1], 100);
+        };
+        let spots = [
+            Spot::Case(Case::Book(Shelf::Held)),
+            Spot::Case(Case::Book(Shelf::Packed(1))),
+            Spot::Leaf(Shelf::Packed(1), 20),
+            Spot::Leaf(Shelf::Held, 5),
+            Spot::Panel,
+            Spot::Console,
+        ];
+        for spot in spots {
+            for button in [Left, Right, Middle] {
+                click(&mut app, spot, button);
+                still(&app);
+            }
+        }
+        // Letting go over the world, or coming back, is no click either.
+        haul(&mut app, Spot::Packed(3), None);
+        still(&app);
+        haul(&mut app, Spot::Packed(2), Some(Spot::Element(2)));
+        still(&app);
+        // Escape puts a dragged thing back.
+        point_at(&mut app, Spot::Packed(2));
+        tick(&mut app, &[], &[Left]);
+        point(&mut app, FIELD);
+        tick(&mut app, &[], &[Left]);
+        tick(&mut app, &[KeyCode::Escape], &[Left]);
+        for _ in 0..3 {
+            tick(&mut app, &[], &[Left]);
+        }
+        tick(&mut app, &[], &[]);
+        still(&app);
+        assert!(session(&app).drag.is_none() && game(&app).playing);
+        assert_eq!(me(&app).gear.pack.len(), 3);
     }
 
     #[test]
@@ -1937,6 +2744,7 @@ mod tests {
             Spot::Health,
             Spot::Element(0),
             Spot::Map,
+            Spot::North,
             Spot::ZoomIn,
             Spot::Panel,
             Spot::Packed(0),
@@ -2108,5 +2916,51 @@ mod tests {
         assert_eq!(way(KeyCode::KeyA, true), -1.);
         assert_eq!(way(KeyCode::KeyA, false), 1.);
         assert_eq!(way(KeyCode::KeyD, false), 0.);
+    }
+
+    #[test]
+    fn a_click_on_the_n_or_in_the_help_tab_turns_the_map() {
+        use KeyCode::*;
+        use MouseButton::*;
+        let mut app = ready(&[], 2);
+        let click = |app: &mut App, spot| {
+            point_at(app, spot);
+            tick(app, &[], &[Left]);
+            tick(app, &[], &[]);
+        };
+        app.world_mut().resource_mut::<Session>().turning = false;
+        app.world_mut().resource_mut::<Game>().0.frame.cam.yaw = 2.;
+        // The N moves away when the map turns, and the next click finds it there.
+        for turning in [true, false, true] {
+            click(&mut app, Spot::North);
+            assert_eq!(session(&app).turning, turning);
+        }
+        tick(&mut app, &[KeyH], &[]);
+        for turning in [false, false, true, true] {
+            click(&mut app, Spot::Bearing(turning));
+            assert_eq!(session(&app).turning, turning);
+        }
+        // Changing the map keeps the queue.
+        let p = session(&app);
+        assert_eq!((p.queued, p.stack), (Some(0), 2));
+        assert!(me(&app).gesture.action.is_none());
+    }
+
+    #[test]
+    fn settings_are_saved_and_old_files_still_load() {
+        for turning in [false, true] {
+            let p = Session {
+                slots: [6, 5, 4, 3, 2],
+                turning,
+                ..default()
+            };
+            assert_eq!(read(&p.record()), ([6, 5, 4, 3, 2], turning));
+        }
+        assert_eq!(read(b"[3,1,6,4,5]"), ([3, 1, 6, 4, 5], false));
+        for broken in [&b""[..], b"[1,1,1,1,1]", b"{}", b"7", b"[0,1"] {
+            assert_eq!(read(broken), (DEFAULT, false));
+        }
+        let keys_broken = br#"{"keys":[9,0,1,2,3],"map_turns":true}"#;
+        assert_eq!(read(keys_broken), (DEFAULT, true));
     }
 }

@@ -34,9 +34,13 @@ fn splat(uv:vec2f,seed:f32,fade:f32)->vec4f {
     let width=max(fwidth(p),vec2f(0.000001));
     let px=max(width.x,width.y);
     let glyph=textureSample(letters,smooth_sampler,p).r;
-    let art=textureSample(icons,icon_sampler,p);
+    // A light above 0 asks for a sharp icon.
+    let sharp=select(0.,-0.7,mode==2u&&g.uv.w>0.);
+    let art=textureSampleBias(icons,icon_sampler,p,sharp);
+    // Shapes in a round window end at its rim.
     let local=length(half);
     let soft=max(fwidth(local),0.00001);
+    let window=select(1.,clamp(0.5-(local-g.shape.z)/soft,0.,1.),g.shape.z>0.);
     var a=g.color.a;
     switch mode {
         case 0u: {
@@ -45,7 +49,15 @@ fn splat(uv:vec2f,seed:f32,fade:f32)->vec4f {
             a*=clamp(texels/(width.x*1280.)+0.5,0.,1.);
         }
         case 1u: { return splat(p,g.uv.w,a); }
-        case 2u: { return vec4f(art.rgb/max(art.a,0.004)*g.color.rgb,a*art.a); }
+        case 2u: {
+            var c=art.rgb/max(art.a,0.004)*g.color.rgb;
+            if g.uv.w>0. {
+                // Below 1 the picture also loses its color.
+                let grey=vec3f(dot(c,vec3f(0.21,0.72,0.07)));
+                c=mix(grey,c,clamp(g.uv.w*1.6-0.6,0.,1.))*g.uv.w;
+            }
+            return vec4f(c,a*art.a*window);
+        }
         case 3u: { a*=art.a; }
         case 4u: {
             let d=chamfer(p,half,g.shape.z);
@@ -64,31 +76,18 @@ fn splat(uv:vec2f,seed:f32,fade:f32)->vec4f {
             a*=clamp(0.5-d/px,0.,1.);
         }
         case 7u: {
-            // Ground of the map in a circle. Shape holds the local place.
-            return vec4f(art.rgb,a*clamp(0.5-(local-1.)/soft,0.,1.));
-        }
-        case 8u: {
             // Cooldown: the dark part shrinks clockwise.
             let turn=fract(atan2(p.x,-p.y)/6.2831853+1.);
             let left=turn-(1.-g.uv.w);
             let edge=(1.-smoothstep(0.,0.035,abs(left)))*step(0.02,g.uv.w);
             return vec4f(vec3f(0.5)*edge,a*max(select(0.,0.74,left>0.),edge*0.8));
         }
+        case 8u: { a*=window; }
         case 9u: {
-            // A polished stone.
-            let r=length(p);
-            let n=vec3f(p,sqrt(max(1.-r*r,0.)));
-            let light=max(dot(n,vec3f(-0.42,-0.62,0.66)),0.);
-            var c=g.color.rgb*(0.20+0.95*light)+pow(light,24.)*0.22;
-            c+=g.color.rgb*0.35*smoothstep(0.2,0.9,p.y)*smoothstep(1.,0.6,r);
-            c=mix(c,vec3f(0.006,0.004,0.005),smoothstep(0.80,0.92,r));
-            return vec4f(c,a*clamp(0.5-(r-1.)/px,0.,1.));
-        }
-        case 10u: {
-            // Arrowhead pointing up in its own space, with a dark edge.
-            let d=max((abs(p.x)*1.5-p.y-0.9)*0.555,p.y-0.45-abs(p.x)*0.5);
-            let c=mix(g.color.rgb,vec3f(0.006,0.004,0.005),smoothstep(-0.26,-0.16,d));
-            return vec4f(c,a*clamp(0.5-d/px,0.,1.));
+            // A triangle from y -1 at the tip to 1 at its base. The mode value is its width over its length.
+            let one=max(length(vec2f(dpdx(p.y),dpdy(p.y))),0.00001);
+            let side=(abs(p.x)-0.5*(p.y+1.))*g.uv.w/sqrt(1.+0.25*g.uv.w*g.uv.w);
+            a*=clamp(0.5-max(side,p.y-1.)/one,0.,1.)*window;
         }
         default: {}
     }

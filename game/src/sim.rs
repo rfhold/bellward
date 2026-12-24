@@ -462,7 +462,7 @@ pub struct Snapshot {
     pub play: Option<Play>,
     pub tick: u32,
     /// How far a picture between two ticks lies before `tick`, 0 to 1.
-    pub(crate) lag: f32,
+    pub lag: f32,
     pub(crate) beam_study: bool,
     pub(crate) arcane_study: bool,
     pub actors: Vec<Actor>,

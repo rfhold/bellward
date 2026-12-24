@@ -48,7 +48,9 @@ fn settle(item: usize) -> Vec<Vec<[Mat4; 2]>> {
     // Laid on its back: the top points away from the camera and the front faces the sky.
     let back = Quat::from_rotation_x(-FRAC_PI_2);
     let turn = match kind {
-        Kind::Helm | Kind::Boots | Kind::Potion | Kind::Bar | Kind::Gem => Quat::IDENTITY,
+        Kind::Helm | Kind::Boots | Kind::Potion | Kind::Bar | Kind::Gem | Kind::Bag => {
+            Quat::IDENTITY
+        }
         Kind::Material if !matches!(id, "U03" | "U04") => Quat::IDENTITY,
         // The outside of a cape faces up, and so do the backs of the gloves.
         Kind::Cape => Quat::from_euler(EulerRot::YXZ, std::f32::consts::PI, FRAC_PI_2, 0.),
@@ -151,7 +153,7 @@ impl Frame {
                 }
             }
             match item.kind {
-                Kind::Rune => self.halo(at + UP * 0.05, 0.2, rgb(rune(item)).extend(0.32)),
+                Kind::Rune => self.clear_halo(at + UP * 0.05, 0.2, rgb(rune(item)).extend(0.32)),
                 // A ring is a few pixels wide. A slow twinkle leads the eye to it.
                 Kind::Ring | Kind::Gem | Kind::Necklace => {
                     let beat = (self.time * 1.3 + rand(index) * 6.3).sin().max(0.).powi(6);

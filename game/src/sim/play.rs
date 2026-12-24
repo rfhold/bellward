@@ -670,7 +670,10 @@ impl Play {
                     self.lay(old, ahead, actors);
                 }
             } else {
-                let why = if matches!(pick, items::Pick::Shelve { .. }) {
+                let why = if matches!(
+                    pick,
+                    items::Pick::Shelve { .. } | items::Pick::Rebind { .. }
+                ) {
                     Refusal::BookFull
                 } else {
                     Refusal::PackFull

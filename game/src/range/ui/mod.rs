@@ -16,9 +16,14 @@ pub mod layout;
 mod map;
 pub mod page;
 mod panel;
-pub use facts::{LOG_TIME, RING_KEYS, chips, is_potion};
-pub use map::REACH;
+pub use facts::{LOG_TIME, RING_KEYS, chips};
+pub use map::{Lie, REACH};
 use page::{Dot, Page};
+
+/// The state the whole UI shows and its clicks go by.
+pub fn state(g: &Range) -> &bellward_effects::sim::Snapshot {
+    g.view()
+}
 
 const SHADER: Handle<Shader> = uuid_handle!("84c91f29-660b-4071-ad0c-a7a649c84154");
 const SHAPE: MeshVertexAttribute =
@@ -124,11 +129,13 @@ pub struct Motion {
     trail: f32,
     hp: f32,
     hit: f32,
-    cooling: [bool; 2],
-    /// Second wind came back, and blink became ready.
-    ready: [f32; 2],
+    cooling: [bool; 3],
+    /// Second wind came back, and each ring became ready.
+    ready: [f32; 3],
     /// Metres from the middle of the map to its rim.
     reach: f32,
+    /// The land on the map.
+    chart: Option<map::Chart>,
     /// Angle on the screen away from the aim, for the runes.
     behind: f32,
 }
@@ -141,16 +148,17 @@ impl Default for Motion {
             trail: 100.,
             hp: 100.,
             hit: 9.,
-            cooling: [false; 2],
-            ready: [9.; 2],
+            cooling: [false; 3],
+            ready: [9.; 3],
             reach: map::REACH[1],
+            chart: None,
             behind: 2.4,
         }
     }
 }
 impl Motion {
     fn step(&mut self, dt: f32, p: &Session, g: &Range) {
-        let s = g.server.snapshot();
+        let s = state(g);
         let f = &s.play.as_ref().unwrap().fighters[0];
         for t in [&mut self.rune, &mut self.hit] {
             *t += dt;
@@ -170,7 +178,8 @@ impl Motion {
         } else {
             self.trail
         };
-        for (i, cd) in [u32::from(f.broken || f.tired), f.blink_cd]
+        let ring = |n| f.ring_cooldown(n).map_or(0, |c| c.0);
+        for (i, cd) in [u32::from(f.broken || f.tired), ring(0), ring(1)]
             .into_iter()
             .enumerate()
         {
@@ -181,8 +190,20 @@ impl Motion {
             self.cooling[i] = cd > 0;
         }
         let ease = 1. - (-dt * 12.).exp();
+        if !self
+            .chart
+            .as_ref()
+            .is_some_and(|c| c.large == p.large && c.fits(s))
+        {
+            let new = if p.large {
+                map::Chart::large
+            } else {
+                map::Chart::new
+            };
+            self.chart = Some(new(s));
+        }
         self.reach += (map::REACH[p.zoom] - self.reach) * ease;
-        // The Keeper stands in the middle of the screen.
+        // The player stands in the middle of the screen.
         let away = -g.cursor * Vec2::new(g.frame.cam.ratio, 1.);
         if away.length() > 0.08 {
             let turn = away.to_angle() - self.behind;

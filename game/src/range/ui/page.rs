@@ -23,6 +23,8 @@ pub const GHOST: u32 = 0x4a433c;
 #[derive(Clone, Copy)]
 pub struct Type(pub f32, pub bool);
 pub const SMALL: Type = Type(13., false);
+/// Only for numbers in the stamina bar and names under the stones.
+pub const TINY: Type = Type(11., false);
 
 const CELL: f32 = 80.;
 const EM: f32 = 52.;
@@ -56,7 +58,8 @@ pub struct Dot {
     pub color: [f32; 4],
     /// Texture or local coordinates, mode and one mode parameter.
     pub uv: [f32; 4],
-    /// Half size, corner cut and border width of a box.
+    /// Half size, corner cut and border width of a box. For icons, flat shapes and
+    /// triangles: the place in a round window and its radius, or zeros.
     pub shape: [f32; 4],
 }
 #[derive(Clone, Copy)]
@@ -68,10 +71,9 @@ enum Mode {
     Box,
     Mark,
     Rim,
-    Ground,
     Sweep,
-    Stone,
-    Arrow,
+    Flat,
+    Triangle,
 }
 
 const SQUARE: [Vec2; 4] = [
@@ -80,7 +82,7 @@ const SQUARE: [Vec2; 4] = [
     Vec2::new(1., 1.),
     Vec2::new(-1., 1.),
 ];
-fn linear(rgb: u32) -> Vec3 {
+pub fn linear(rgb: u32) -> Vec3 {
     let c = Vec3::new(
         (rgb >> 16) as f32,
         ((rgb >> 8) & 255) as f32,
@@ -102,6 +104,15 @@ impl Page {
     pub fn size(ratio: f32) -> Vec2 {
         let h = (1232. / ratio).max(720.);
         Vec2::new(h * ratio, h)
+    }
+    #[cfg(test)]
+    pub fn sized(w: f32, h: f32) -> Self {
+        Self {
+            w,
+            h,
+            scale: 1.,
+            dots: vec![],
+        }
     }
     fn quad(
         &mut self,
@@ -160,15 +171,22 @@ impl Page {
         self.shape(r, cut, width, rgb, a);
     }
     /// On the pixel grid, so a hairline stays one line.
-    fn crisp(&self, r: Rect) -> Rect {
+    pub fn crisp(&self, r: Rect) -> Rect {
         let snap = |v: f32| (v * self.scale).round() / self.scale;
         let (x, y) = (snap(r.x), snap(r.y));
         Rect::new(x, y, snap(r.x + r.w) - x, snap(r.y + r.h) - y)
     }
     /// Flat charcoal, slightly see-through, in one hairline.
     pub fn panel(&mut self, r: Rect) {
+        self.backed(r, 0.92);
+    }
+    /// A panel for text over the world. Bright things behind it stay out of the lines.
+    pub fn sheet(&mut self, r: Rect) {
+        self.backed(r, 0.985);
+    }
+    fn backed(&mut self, r: Rect, a: f32) {
         let r = self.crisp(r);
-        self.fill(r, 0., COAL, 0.92);
+        self.fill(r, 0., COAL, a);
         self.edge(r, 0., 1., LINE, 1.);
     }
     /// The title line of a panel. Returns the baseline.
@@ -222,10 +240,6 @@ impl Page {
             [0.; 4],
         );
     }
-    pub fn stone(&mut self, at: Vec2, r: f32, rgb: u32, a: f32) {
-        let b = Rect::new(at.x - r, at.y - r, r * 2., r * 2.);
-        self.quad(b, [-1., -1., 2., 2.], rgb, a, Mode::Stone, 0., [0.; 4]);
-    }
     pub fn rim(&mut self, at: Vec2, radius: f32, width: f32) {
         let b = Rect::new(at.x, at.y, 0., 0.).grow(radius + 1.);
         let uv = [-radius - 1., -radius - 1., b.w, b.h];
@@ -236,34 +250,61 @@ impl Page {
         let uv = [-radius - 1., -radius - 1., b.w, b.h];
         self.quad(b, uv, rgb, a, Mode::Rim, 0., [radius, radius * 2., 0., 0.]);
     }
-    /// Four corners from the upper left, clockwise.
-    fn corners(&mut self, at: [Vec2; 4], uv: [Vec2; 4], shape: [Vec2; 4], rgb: u32, mode: Mode) {
+    /// One corner of a plain triangle. Call it three times.
+    pub fn flat(&mut self, at: Vec2, color: Vec3, a: f32) {
+        self.dots.push(Dot {
+            position: [at.x * 2. / self.w - 1., 1. - at.y * 2. / self.h, 0.5],
+            color: color.extend(a).to_array(),
+            uv: [0., 0., f32::from(Mode::Flat as u8), 0.],
+            shape: [0.; 4],
+        });
+    }
+    pub fn line(&mut self, from: Vec2, to: Vec2, width: f32, rgb: u32) {
+        let side = (to - from).normalize_or_zero().perp();
+        let soft = 0.5 / self.scale;
+        let cuts = [
+            (-width * 0.5 - soft, 0.),
+            (-width * 0.5 + soft, 1.),
+            (width * 0.5 - soft, 1.),
+            (width * 0.5 + soft, 0.),
+        ];
+        for k in 0..3 {
+            let [(p, a), (q, b)] = [cuts[k], cuts[k + 1]];
+            for (at, out, a) in [
+                (from, p, a),
+                (from, q, b),
+                (to, q, b),
+                (to, q, b),
+                (to, p, a),
+                (from, p, a),
+            ] {
+                self.flat(at + side * out, linear(rgb), a);
+            }
+        }
+    }
+    /// A slim triangle that points along `dir`, `size` wide and long.
+    pub fn triangle(&mut self, at: Vec2, dir: Vec2, size: Vec2, rgb: u32) {
+        let side = -dir.perp();
         let color = linear(rgb).extend(1.).to_array();
         for i in [0, 1, 2, 2, 3, 0] {
+            // Room for the soft edge. The base is a third of the length behind `at`.
+            let c = SQUARE[i] * (1. + 3. / size);
+            let p = at + (side * -c.x * size.x - dir * (c.y - 0.33) * size.y) * 0.5;
             self.dots.push(Dot {
-                position: [at[i].x * 2. / self.w - 1., 1. - at[i].y * 2. / self.h, 0.5],
+                position: [p.x * 2. / self.w - 1., 1. - p.y * 2. / self.h, 0.5],
                 color,
-                uv: [uv[i].x, uv[i].y, f32::from(mode as u8), 0.],
-                shape: [shape[i].x, shape[i].y, 0., 0.],
+                uv: [c.x, c.y, f32::from(Mode::Triangle as u8), size.x / size.y],
+                shape: [0.; 4],
             });
         }
     }
-    /// A round window on the sheet. `uv` gives the sheet place of a local place.
-    pub fn ground(&mut self, at: Vec2, radius: f32, uv: impl Fn(Vec2) -> Vec2) {
-        let local = SQUARE.map(|c| c * (1. + 1. / radius));
-        self.corners(
-            local.map(|c| at + c * radius),
-            local.map(uv),
-            local,
-            0xffffff,
-            Mode::Ground,
-        );
-    }
-    /// An arrowhead that points along `dir`.
-    pub fn arrow(&mut self, at: Vec2, dir: Vec2, size: f32, rgb: u32) {
-        let side = -dir.perp();
-        let place = SQUARE.map(|c| at + (side * -c.x - dir * c.y) * size);
-        self.corners(place, SQUARE, [Vec2::ZERO; 4], rgb, Mode::Arrow);
+    /// Cut everything drawn since `first` to a circle. For icons, flat shapes and triangles.
+    pub fn cut(&mut self, first: usize, at: Vec2, radius: f32) {
+        for d in &mut self.dots[first..] {
+            let [x, y, _] = d.position;
+            let p = Vec2::new((x + 1.) * self.w, (1. - y) * self.h) * 0.5 - at;
+            d.shape = [p.x, p.y, radius, 0.];
+        }
     }
     pub fn width(s: &str, t: Type) -> f32 {
         s.chars().map(|c| advance(c, t)).sum()
@@ -326,6 +367,11 @@ impl Page {
         let r = Rect::new(at.x - size * 0.5, at.y - size * 0.5, size, size);
         self.quad(r, i.uv(), 0xffffff, a, Mode::Icon, 0., [0.; 4]);
     }
+    /// An icon much smaller than its picture, with more of its detail.
+    pub fn sharp(&mut self, i: Icon, at: Vec2, size: f32, light: f32) {
+        let r = Rect::new(at.x - size * 0.5, at.y - size * 0.5, size, size);
+        self.quad(r, i.uv(), 0xffffff, 1., Mode::Icon, light, [0.; 4]);
+    }
     /// Only the outline of an icon, filled with one color.
     pub fn shade(&mut self, i: Icon, at: Vec2, size: f32, rgb: u32, a: f32) {
         let r = Rect::new(at.x - size * 0.5, at.y - size * 0.5, size, size);
@@ -352,13 +398,6 @@ impl Page {
         };
         let r = Rect::new(at.x - 5.5, at.y - 5.5, 11., 11.);
         self.quad(r, [-1., -1., 2., 2.], rgb, 1., Mode::Mark, k, [0.; 4]);
-    }
-    /// A triangle that points up on the screen, with a dark edge.
-    pub fn tree(&mut self, at: Vec2, r: f32, rgb: u32) {
-        for (r, rgb) in [(r + 1.6, INK), (r, rgb)] {
-            let b = Rect::new(at.x - r, at.y - r, r * 2., r * 2.);
-            self.quad(b, [-1., -1., 2., 2.], rgb, 1., Mode::Mark, 1., [0.; 4]);
-        }
     }
     /// A brushed dark mark behind a damage number.
     pub fn splat(&mut self, at: Vec2, amount: &str, scale: f32, fade: f32, seed: f32) {

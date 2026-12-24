@@ -7,7 +7,7 @@ use bellward_effects::{
         Action::{self, Cast},
         Pad,
         Spell::*,
-        items,
+        items::{self, Page as Leaf, Shelf, Thing},
     },
 };
 use bevy::math::Vec2;
@@ -38,6 +38,9 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         _ => &["A03", "H02", "T01", "T02", "T01", "P08", "K03", "D01"],
     };
     let mut pad = Pad::default();
+    if t == 0 {
+        g.server.endless(0, matches!(name, "cast" | "charge"));
+    }
     let south = g.frame.cam.walk(Vec2::Y);
     if t == 0 {
         for id in gear {
@@ -82,6 +85,12 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
     };
     let foe = g.server.snapshot().actors[1].at;
     match name {
+        "page" | "page-worn" | "book" | "leaf-tip" | "element-tip" | "travel" | "bag" | "full"
+        | "bag-tip" | "page-list" | "rune-list" | "drag" | "drag-full" | "move" | "play"
+            if t == 0 =>
+        {
+            stock(g, name);
+        }
         "queue1" | "queue2" | "queue3" => {
             let runes = match name {
                 "queue1" => 1,
@@ -93,7 +102,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
             }
         }
         "storm" => {
-            p.slots[2] = 2;
+            (p.slots[2], p.slots[3]) = (2, 3);
             if t < 2 {
                 p.queue(2);
             }
@@ -115,6 +124,49 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         }
         "ring-empty" if t == 1 => {
             p.tell("No ring in slot X");
+        }
+        // Two of the same ring, each with its own time.
+        "ring-two" => {
+            if t == 0 {
+                let blink = items::index(items::BLINK_RING);
+                for slot in items::RINGS {
+                    set(g).worn[slot] = blink;
+                }
+            }
+            pad.ring = match t {
+                1 => Some(0),
+                130 => Some(1),
+                _ => None,
+            };
+        }
+        "denied" => {
+            if t == 1 || t == 9 {
+                p.queue(1);
+            }
+            if t == 20 {
+                p.queued = None;
+                p.power = 2;
+                pad.action = Some(Cast(Inferno));
+            }
+        }
+        "course" => {
+            pad.aim = at + Vec2::new(4., 1.);
+            pad.ground = pad.aim;
+            if t == 20 || t == 30 {
+                p.queue(1);
+            }
+            let way = match t {
+                40..200 => Vec2::X,
+                200..330 => Vec2::new(-0.6, 0.8),
+                330..470 => Vec2::NEG_X,
+                _ => Vec2::ZERO,
+            };
+            pad.movement = way;
+            // Short presses dash.
+            pad.sprint = [380..440, 130..135, 270..275]
+                .iter()
+                .any(|r| r.contains(&t));
+            pad.roll = t == 170 || t == 360;
         }
         "need" if t == 1 => p.tell("Queue an element first: 1 to 5"),
         "took" => pad.pickup = t == 2,
@@ -169,6 +221,140 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
             point(p, g, Some(Screen::Help), None);
         }
         "paused" => p.paused = true,
+        "page" | "page-worn" | "short" => {
+            if t == 0 {
+                set(g).pack[0].runes[1] = if name == "short" { 3 } else { 100 };
+            }
+            if t % 8 == 1 && t < 24 {
+                p.queue(1);
+            }
+        }
+        "runes" => {
+            if t == 0 {
+                set(g).pack[0].runes = [32, 118, 7, 41, 12, 21, 0];
+            }
+        }
+        "returning" | "winded" | "broken" => {
+            let f = &mut g.server.stage().1.fighters[0];
+            if t == 0 {
+                f.stamina = if name == "returning" { 40. } else { 0. };
+                f.tired = name == "winded";
+                f.broken = name == "broken";
+            }
+        }
+        "orb" | "push" | "dome" => {
+            (pad.aim, pad.ground, pad.power) = (foe, foe, 3);
+            if t == 0 {
+                set(g).equip(items::index("G02").unwrap());
+                set(g).book = vec![Leaf::new("X03")];
+            }
+            let spell = match name {
+                "orb" => Orb,
+                "push" => Push,
+                _ => Dome,
+            };
+            pad.action = Some(Cast(spell));
+        }
+        "play" => {
+            if t == 2 || t == 10 || t == 18 {
+                p.queue(1);
+            }
+            g.server.stage().1.fighters[0].stamina = 68.;
+            point(p, g, Some(Screen::Pack), None);
+        }
+        "book" => {
+            point(p, g, Some(Screen::Pack), None);
+        }
+        "travel" | "bag" | "full" => {
+            p.open = opened(g, if name == "bag" { "R08" } else { "G04" });
+            point(p, g, Some(Screen::Pack), None);
+        }
+        "leaf-tip" => {
+            point(p, g, Some(Screen::Pack), Some(Spot::Leaf(Shelf::Held, 0)));
+        }
+        "element-tip" => {
+            point(p, g, None, Some(Spot::Element(1)));
+        }
+        "bag-tip" => {
+            point(p, g, Some(Screen::Pack), Some(Spot::Packed(0)));
+        }
+        "page-list" | "rune-list" => {
+            let spot = if name == "page-list" {
+                Spot::Packed(4)
+            } else {
+                p.open = opened(g, "R08");
+                Spot::Rune(4)
+            };
+            let at = point(p, g, Some(Screen::Pack), Some(spot));
+            if t == 1 {
+                p.list(g, spot, at);
+            }
+            if p.menu.is_some() {
+                point(p, g, Some(Screen::Pack), Some(Spot::Deed(0)));
+            }
+        }
+        "drag" | "drag-full" => {
+            let (from, to) = if name == "drag" {
+                (Spot::Packed(4), Spot::Leaf(Shelf::Held, 4))
+            } else {
+                (Spot::Leaf(Shelf::Held, 0), Spot::Leaf(Shelf::Packed(3), 6))
+            };
+            p.open = (name == "drag-full").then(|| opened(g, "G04")).flatten();
+            if t == 1 {
+                let at = point(p, g, Some(Screen::Pack), Some(from));
+                p.press(g, from, false, at);
+            }
+            let at = point(p, g, Some(Screen::Pack), Some(to));
+            p.haul(g, true, at);
+        }
+        "move" => {
+            p.pointer = true;
+            hand(p, g, t);
+        }
+        // The ten newest items, laid out around the start.
+        "new" => {
+            if t == 0 {
+                let play = g.server.stage().1;
+                let ids = [
+                    "R06", "R07", "R08", "G04", "X01", "X02", "X03", "X04", "X05", "X06",
+                ];
+                play.items = (ids.iter().enumerate())
+                    .map(|(i, id)| items::Loose {
+                        thing: Thing::new(items::index(id).unwrap()),
+                        at: if i < 4 {
+                            Vec2::new(i as f32 * 0.7 - 1.05, 1.75)
+                        } else {
+                            Vec2::new((i - 4) as f32 * 0.5 - 1.25, 2.35)
+                        },
+                    })
+                    .collect();
+            }
+        }
+        "frozen" => {
+            if t == 0 {
+                g.server.stage().1.fighters[0].frozen = 9.;
+                p.queue(1);
+            }
+        }
+        "down" => {
+            if t == 0 {
+                g.server.shove(0, bevy::math::Vec3::new(4., 2., 0.));
+            }
+        }
+        "burning" => rival.action = Some(Cast(Fire)),
+        "north" => {
+            point(p, g, None, Some(Spot::North));
+        }
+        "large" => p.large = true,
+        "map-turn" => p.turning = true,
+        // Along the path and back over the field while the camera turns.
+        "walk" | "walk-turn" => {
+            p.turning = name == "walk-turn";
+            let k = t as f32 / 60.;
+            pad.movement = Vec2::from_angle(k * 0.75 - 0.9);
+            pad.aim = at + pad.movement * 5.;
+            g.frame.cam.yaw = 1.6 * (k * 0.7).sin() * (k / 2.).min(1.);
+        }
         "map-near" => p.zoom = 0,
         "map-far" => p.zoom = 2,
         // Beams at the pine beside the start until it falls.
@@ -193,6 +379,9 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         }
         _ => {}
     }
+    if let Some(pick) = p.step() {
+        pad.pick = Some(pick);
+    }
     g.server.play_step([pad, rival]);
     p.listen(g);
     p.age(1. / 60.);
@@ -212,4 +401,112 @@ fn aim_at(g: &Range, at: Vec2) -> Vec2 {
         d.dot(right) / half,
         (d.dot(down) * cam.eye.y - 0.1 * cam.up.y) * cam.ratio / half,
     )
+}
+
+fn set(g: &mut Range) -> &mut items::Gear {
+    &mut g.server.stage().1.fighters[0].gear
+}
+fn opened(g: &Range, id: &str) -> Option<(usize, u8)> {
+    let item = items::index(id)?;
+    let gear = &g.server.snapshot().play.as_ref()?.fighters[0].gear;
+    let place = gear.pack.iter().position(|t| t.item == item)?;
+    Some((place, item))
+}
+fn stock(g: &mut Range, name: &str) {
+    let page = |id, uses| Leaf {
+        uses,
+        ..Leaf::new(id)
+    };
+    let gear = set(g);
+    gear.equip(items::index("G02").unwrap());
+    gear.book = vec![
+        page("X01", 2),
+        page("X02", 6),
+        page("X04", 3),
+        page("X06", 9),
+    ];
+    if name == "page-worn" {
+        gear.book[0].uses = 1;
+    }
+    gear.pack[0].runes = [32, 18, 7, 5, 12, 21, 9];
+    let mut travel = Thing::new(items::index("G04").unwrap());
+    travel.pages = vec![
+        page("X01", 5),
+        page("X02", 5),
+        page("X03", 4),
+        page("X04", 1),
+        page("X05", 7),
+        page("X06", 4),
+    ];
+    if name == "move" {
+        travel.pages.truncate(2);
+    }
+    gear.pack.push(travel);
+    let more = [
+        "X05", "U05", "U05", "U06", "T01", "T01", "T02", "K03", "G03",
+    ];
+    for id in more {
+        let thing = Thing::new(items::index(id).unwrap());
+        // Straight into the pack, not on the body or in the book.
+        match gear
+            .pack
+            .iter_mut()
+            .find(|t| t.item == thing.item && id.starts_with('T'))
+        {
+            Some(stack) => stack.count += 1,
+            None => gear.pack.push(thing),
+        }
+    }
+    if name == "full" {
+        let log = Thing::new(items::index("U06").unwrap());
+        gear.pack.resize(items::PACK_SLOTS, log);
+    }
+}
+/// A hand on the mouse: goes to each part by its tick, and is down from there if told.
+fn hand(p: &mut Session, g: &mut Range, t: u32) {
+    let held = |i| Spot::Leaf(Shelf::Held, i);
+    let travel = |i| Spot::Leaf(Shelf::Packed(3), i);
+    let way = [
+        (0, Spot::Tab(Screen::Pack), false),
+        (30, Spot::Packed(4), true),
+        (75, held(4), false),
+        (120, Spot::Packed(3), true),
+        (124, Spot::Packed(3), false),
+        (165, held(0), true),
+        (210, travel(2), false),
+        (255, travel(1), true),
+        (259, travel(1), false),
+        (300, Spot::Packed(0), true),
+        (304, Spot::Packed(0), false),
+        (345, Spot::Rune(1), true),
+        (390, Spot::Element(0), true),
+        (400, Spot::Tip, false),
+        (445, Spot::Packed(2), true),
+        (490, Spot::Tip, false),
+    ];
+    p.screen = Some(Screen::Pack);
+    let size = Page::size(g.frame.cam.ratio);
+    let place = |p: &Session, g: &Range, spot| {
+        let world = Vec2::new(size.x * 0.62, size.y * 0.62);
+        let all = spots(&p.view(g, size));
+        all.iter()
+            .find(|(s, _)| *s == spot)
+            .map_or(world, |(_, r)| r.middle())
+    };
+    let now = way.iter().rposition(|w| w.0 <= t).unwrap();
+    let from = place(p, g, way[now].1);
+    let at = way.get(now + 1).map_or(from, |next| {
+        let k = (t - way[now].0) as f32 / (next.0 - way[now].0) as f32;
+        from.lerp(place(p, g, next.1), k * k * (3. - 2. * k))
+    });
+    g.cursor = at / size * 2. - Vec2::ONE;
+    p.hover = hit(&p.view(g, size), at);
+    if way[now].0 == t
+        && way[now].2
+        && let Some(spot) = p.hover
+        && p.drag.is_none()
+    {
+        p.press(g, spot, false, at);
+    }
+    p.haul(g, way[now].2, at);
 }

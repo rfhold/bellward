@@ -3,6 +3,7 @@
 //! Everything an interface shows about the rules, all public and read only:
 //! - `Gear::runes`, `Gear::pack` (at most `PACK_SLOTS`), `Gear::book` and `Gear::held_limit`,
 //!   `Page::uses`, `Thing::pages` of a packed book, `Thing::runes` of a bag
+//! - `Gear::page_for`: the page a spell would use next
 //! - `Fighter::stamina` (0 to `STAMINA`), `Fighter::winded`, `Fighter::broken`, `Fighter::stagger`
 //! - `Fighter::ring_cooldown`: ticks left and ticks in full, by ring slot
 //! - `Fighter::progress`: the cast in progress from 0 to 1
@@ -184,6 +185,10 @@ impl Gear {
             return Err(Refusal::Runes(e));
         }
         Ok(())
+    }
+    /// The page this spell would use next.
+    pub fn page_for(&self, spell: Spell) -> Option<items::Page> {
+        self.page(spell.page()?).map(|i| self.book[i])
     }
     /// Spend runes and a page use. Returns the page if it crumbled.
     pub(crate) fn pay(&mut self, spell: Spell, level: u8) -> Result<Option<u8>, Refusal> {

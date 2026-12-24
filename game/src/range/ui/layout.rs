@@ -12,11 +12,11 @@ pub enum Screen {
     Elements,
     Help,
 }
-/// Tab, name, key and glyph.
+/// Tab, name, key and picture.
 pub const SCREENS: [(Screen, &str, &str, &str); 4] = [
     (Screen::Pack, "Pack", "I", "bag"),
-    (Screen::Worn, "Worn", "", "armor"),
-    (Screen::Elements, "Elements", "Tab", "wheel"),
+    (Screen::Worn, "Worn", "", "K03"),
+    (Screen::Elements, "Elements", "Tab", "R01"),
     (Screen::Help, "Help", "H", "help"),
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,8 +31,11 @@ pub enum Spot {
     Packed(usize),
     /// Runes of one element.
     Rune(usize),
-    /// A page of the held book.
-    Leaf(usize),
+    /// A page place of a book.
+    Leaf(Shelf, usize),
+    /// The rest of a book or bag panel, and the button that closes it.
+    Case(Case),
+    Shut,
     /// One of the five element keys.
     Key(usize),
     /// One of the seven elements.
@@ -48,22 +51,39 @@ pub enum Spot {
     Potion,
     Ammo,
     Console,
+    /// The N on the map.
+    North,
+    /// Whether the map turns, on the Help tab.
+    Bearing(bool),
     ZoomIn,
     ZoomOut,
     Map,
     Tip,
 }
+/// A panel over the pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Case {
+    Book(Shelf),
+    Bag,
+}
+/// What a line of the list or a dragged thing does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Plan {
+    /// One or two steps, one per tick.
+    Do(Vec<Pick>),
+    /// Open or close the book or bag at this place of the pack.
+    Open(usize),
+}
 /// The right-click list of one item.
 #[derive(Clone, Debug)]
 pub struct Menu {
     pub at: Vec2,
-    pub item: u8,
-    pub deeds: Vec<(&'static str, Pick)>,
+    /// What to do, with what, and how.
+    pub deeds: Vec<(&'static str, String, Plan)>,
 }
 impl Menu {
     pub fn line(&self, i: usize) -> String {
-        let name = ITEMS[usize::from(self.item)].name;
-        format!("{} {name}", self.deeds[i].0)
+        format!("{} {}", self.deeds[i].0, self.deeds[i].1)
     }
 }
 /// What decides which parts there are.
@@ -75,9 +95,13 @@ pub struct View<'a> {
     pub pack: usize,
     /// Pages the held book has room for.
     pub leaves: usize,
+    /// The open book or bag of the pack: its place, and its pages or 0 for a bag.
+    pub open: Option<(usize, usize)>,
     pub chips: usize,
     pub menu: Option<&'a Menu>,
     pub tip: bool,
+    /// The direction of north on the map.
+    pub north: Vec2,
 }
 
 /// The worn slots, row by row: what the hands use, then clothes.
@@ -91,11 +115,15 @@ const SLOT: f32 = 40.;
 const PAD: f32 = 6.;
 /// Space between groups of slots.
 const GROUP: f32 = 10.;
-const CONSOLE: Vec2 = Vec2::new(9. * SLOT + 6. + 2. * GROUP + 2. * PAD, 74.);
+const CONSOLE: Vec2 = Vec2::new(9. * SLOT + 6. + 2. * GROUP + 2. * PAD, 80.);
+/// Where the status effects start, over the rings. The level tag has the rest.
+const STATUS: f32 = PAD + 5. * SLOT + 4. + GROUP;
 const SIDE: f32 = 266.;
 const TABS: f32 = 28.;
 /// Height of the title line of a panel.
 pub const TITLE: f32 = 22.;
+/// Height of the map setting on the Help tab.
+pub const ROW: f32 = 23.;
 /// Radius of the map without its rim, and width of the rim.
 pub const MAP: f32 = 86.;
 pub const RIM: f32 = 2.5;
@@ -105,28 +133,52 @@ pub fn console(size: Vec2) -> Rect {
     Rect::new(((size.x - w) * 0.5).round(), size.y - h, w, h)
 }
 /// The side panel above its tabs.
-pub fn panel(size: Vec2, screen: Screen, leaves: usize) -> Rect {
+pub fn panel(size: Vec2, screen: Screen) -> Rect {
     let (w, h) = match screen {
-        Screen::Pack => (SIDE, TITLE + pack_rows(leaves) as f32 * 37. + 13.),
+        Screen::Pack => (SIDE, TITLE + (PACK_PLACES / COLUMNS) as f32 * 37. + 7.),
         Screen::Worn => (SIDE, 172.),
         Screen::Elements => (SIDE, 236.),
-        Screen::Help => (410., 366.),
+        Screen::Help => (410., 383. + ROW),
     };
     Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
 }
-/// Rows of the pack, of the runes and of the held book.
-fn pack_rows(leaves: usize) -> usize {
-    PACK_PLACES / COLUMNS + 1 + leaves.div_ceil(COLUMNS)
+/// The panels over the pack from the lowest up: the held book, then what is open.
+pub fn cases(v: &View) -> Vec<(Case, Rect)> {
+    let mut all = vec![];
+    if v.screen != Some(Screen::Pack) {
+        return all;
+    }
+    let mut low = panel(v.size, Screen::Pack).y + 1.;
+    let mut add = |case, h: f32| {
+        low -= h;
+        all.push((case, Rect::new(v.size.x - SIDE, low, SIDE, h)));
+        low += 1.;
+    };
+    let rows = |pages: usize| TITLE + pages.div_ceil(LEAVES) as f32 * 37. + 7.;
+    if v.leaves > 0 {
+        add(Case::Book(Shelf::Held), rows(v.leaves));
+    }
+    match v.open {
+        Some((_, 0)) => add(Case::Bag, TITLE + 37. + 7. + 14.),
+        Some((i, pages)) => add(Case::Book(Shelf::Packed(i)), rows(pages) + 17.),
+        None => {}
+    }
+    all
 }
-/// A rune count under the pack.
-pub fn rune(panel: Rect, element: usize) -> Rect {
-    let r = place(panel, PACK_PLACES + element);
-    Rect { y: r.y + 3., ..r }
+/// Pages in one row of a book.
+const LEAVES: usize = 6;
+/// Elements in the order of the rune bag: the five first keys, then the rest.
+pub const BAG_ORDER: [usize; 7] = [0, 1, 6, 4, 5, 2, 3];
+/// A stone in the rune bag, by its place there.
+pub fn rune(case: Rect, i: usize) -> Rect {
+    place(case, i)
 }
-/// A page under the runes.
-pub fn leaf(panel: Rect, i: usize) -> Rect {
-    let r = place(panel, PACK_PLACES + COLUMNS + i);
-    Rect { y: r.y + 6., ..r }
+pub fn leaf(case: Rect, i: usize) -> Rect {
+    place(case, i / LEAVES * COLUMNS + i % LEAVES)
+}
+/// Closes an open book or bag.
+pub fn shut(case: Rect) -> Rect {
+    Rect::new(case.x + case.w - TITLE, case.y + 1., TITLE - 1., TITLE - 3.)
 }
 pub fn strip(size: Vec2) -> Rect {
     Rect::new(size.x - SIDE, size.y - TABS, SIDE, TABS)
@@ -145,6 +197,23 @@ pub fn place(panel: Rect, i: usize) -> Rect {
 pub fn map(size: Vec2) -> (Vec2, f32) {
     let out = MAP + RIM + 8.;
     (Vec2::new(size.x - out, out), MAP)
+}
+/// The N, just inside the rim.
+pub fn north(size: Vec2, dir: Vec2) -> Rect {
+    let (c, r) = map(size);
+    let q = c + dir * (r - 9.);
+    Rect::new(q.x, q.y, 0., 0.).grow(9.)
+}
+/// The two choices for the map.
+pub fn bearing(panel: Rect, turning: bool) -> Rect {
+    let (x, w) = if turning { (146., 122.) } else { (71., 74.) };
+    Rect::new(panel.x + x, panel.y + TITLE + 1., w, ROW - 3.)
+}
+/// The level of the queued element, over its slot.
+pub fn tag(size: Vec2, slot: Rect, w: f32) -> Rect {
+    let c = console(size);
+    let x = (slot.x + (slot.w - w) * 0.5).min(c.x + STATUS - w - 3.);
+    Rect::new(x.max(c.x).round(), c.y - 21., w, 19.)
 }
 pub fn zoom_button(size: Vec2, closer: bool) -> Rect {
     let (c, r) = map(size);
@@ -179,13 +248,30 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
         all.push((Spot::Menu, r));
     }
     if let Some(screen) = v.screen {
-        let b = panel(v.size, screen, v.leaves);
+        let b = panel(v.size, screen);
         let (x, y) = (b.x + 4., b.y + TITLE + 4.);
         match screen {
             Screen::Pack => {
                 all.extend((0..v.pack.min(PACK_PLACES)).map(|i| (Spot::Packed(i), place(b, i))));
-                all.extend((0..COLUMNS).map(|i| (Spot::Rune(i), rune(b, i))));
-                all.extend((0..v.leaves).map(|i| (Spot::Leaf(i), leaf(b, i))));
+                for (case, r) in cases(v) {
+                    match case {
+                        Case::Bag => all.extend(
+                            (BAG_ORDER.iter().enumerate())
+                                .map(|(i, &e)| (Spot::Rune(e), rune(r, i))),
+                        ),
+                        Case::Book(shelf) => {
+                            let pages = match (shelf, v.open) {
+                                (Shelf::Packed(_), Some((_, pages))) => pages,
+                                _ => v.leaves,
+                            };
+                            all.extend((0..pages).map(|i| (Spot::Leaf(shelf, i), leaf(r, i))));
+                        }
+                    }
+                    if case != Case::Book(Shelf::Held) {
+                        all.push((Spot::Shut, shut(r)));
+                    }
+                    all.push((Spot::Case(case), r));
+                }
             }
             Screen::Worn => {
                 for (i, slot) in WORN.into_iter().enumerate() {
@@ -204,7 +290,9 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
                 }
                 all.push((Spot::Defaults, Rect::new(b.x + b.w - 66., b.y, 66., TITLE)));
             }
-            Screen::Help => {}
+            Screen::Help => {
+                all.extend([false, true].map(|t| (Spot::Bearing(t), bearing(b, t))));
+            }
         }
         all.push((Spot::Panel, b));
     }
@@ -215,10 +303,10 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
     }
     let c = console(v.size);
     for i in 0..v.chips {
-        let r = Rect::new(c.x + i as f32 * 25., c.y - 27., 24., 24.);
+        let r = Rect::new(c.x + STATUS + i as f32 * 25., c.y - 27., 24., 24.);
         all.push((Spot::Chip(i), r));
     }
-    let bar = Rect::new(c.x + PAD, c.y + 6., c.w - 2. * PAD, 18.);
+    let bar = Rect::new(c.x + PAD, c.y + 6., c.w - 2. * PAD, 24.);
     all.push((Spot::Health, bar));
     let mut x = bar.x;
     for (i, spot) in (0..5)
@@ -226,10 +314,11 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
         .chain([Spot::Ring(0), Spot::Ring(1), Spot::Potion, Spot::Ammo])
         .enumerate()
     {
-        all.push((spot, Rect::new(x, c.y + 28., SLOT, SLOT)));
+        all.push((spot, Rect::new(x, c.y + 33., SLOT, SLOT)));
         x += SLOT + if i == 4 || i == 6 { GROUP } else { 1. };
     }
     all.push((Spot::Console, c));
+    all.push((Spot::North, north(v.size, v.north)));
     all.push((Spot::ZoomIn, zoom_button(v.size, true)));
     all.push((Spot::ZoomOut, zoom_button(v.size, false)));
     let (m, r) = map(v.size);
@@ -239,6 +328,7 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
     }
     all
 }
+#[track_caller]
 pub fn find(all: &[(Spot, Rect)], spot: Spot) -> Rect {
     all.iter().find(|(s, _)| *s == spot).unwrap().1
 }
@@ -259,14 +349,16 @@ mod tests {
             screen,
             pack: PACK_PLACES,
             leaves: 8,
+            open: Some((0, 24)),
             chips: 4,
             menu: None,
             tip: true,
+            north: Vec2::NEG_Y,
         }
     }
     #[test]
     fn spots_fit_the_page_and_never_overlap() {
-        let frames = [Spot::Panel, Spot::Console, Spot::Map];
+        let frame = |s: &Spot| matches!(s, Spot::Panel | Spot::Console | Spot::Map | Spot::Case(_));
         for ratio in [4. / 3., 1.6, 16. / 9., 21. / 9.] {
             for screen in [
                 None,
@@ -284,11 +376,11 @@ mod tests {
                         end.x <= v.size.x + 0.01 && end.y <= v.size.y + 0.01,
                         "{spot:?}"
                     );
-                    if frames.contains(spot) {
+                    if frame(spot) {
                         continue;
                     }
                     assert_eq!(hit(&v, r.middle()), Some(*spot));
-                    for (other, q) in all[..i].iter().filter(|(s, _)| !frames.contains(s)) {
+                    for (other, q) in all[..i].iter().filter(|(s, _)| !frame(s)) {
                         let apart = r.x >= q.x + q.w - 0.01
                             || q.x >= r.x + r.w - 0.01
                             || r.y >= q.y + q.h - 0.01
@@ -306,12 +398,31 @@ mod tests {
         worn.sort();
         assert!(worn.into_iter().eq(0..Gear::default().worn.len()));
     }
+    #[test]
+    fn open_books_leave_the_character_and_the_map_alone() {
+        for ratio in [4. / 3., 1.6, 16. / 9., 21. / 9.] {
+            for open in [None, Some((3, 0)), Some((3, 6)), Some((3, 24))] {
+                let mut v = view(ratio, Some(Screen::Pack));
+                v.open = open;
+                let all = cases(&v);
+                assert_eq!(all.len(), 1 + usize::from(open.is_some()));
+                let minus = zoom_button(v.size, false);
+                let mut low = panel(v.size, Screen::Pack).y;
+                for (case, r) in all {
+                    assert!((r.y + r.h - low - 1.).abs() < 0.01, "{case:?}");
+                    low = r.y;
+                }
+                assert!(low > minus.y + minus.h && low > map(v.size).0.y + MAP + RIM);
+                assert!(panel(v.size, Screen::Pack).x > v.size.x * 0.5 + 130.);
+            }
+        }
+    }
     /// The limits of the brief at 1280x720.
     #[test]
     fn the_closed_ui_is_small() {
         let size = Vec2::new(1280., 720.);
         let c = console(size);
-        assert!(c.w <= 660. && c.h <= 76.);
+        assert!(c.w <= 660. && c.h <= 80.);
         let s = strip(size);
         let round = std::f32::consts::PI * (MAP + RIM).powi(2);
         let share = (c.w * c.h + s.w * s.h + round) / (size.x * size.y);
@@ -323,8 +434,9 @@ mod tests {
         let mut v = view(16. / 9., Some(Screen::Pack));
         let list = Menu {
             at: v.size,
-            item: 0,
-            deeds: vec![("Drink", Pick::Drink(0)), ("Drop", Pick::DropPack(0))],
+            deeds: ["Drink", "Drop"]
+                .map(|verb| (verb, "Potion".into(), Plan::Do(vec![])))
+                .to_vec(),
         };
         v.menu = Some(&list);
         for (i, (spot, r)) in spots(&v)[..2].iter().enumerate() {

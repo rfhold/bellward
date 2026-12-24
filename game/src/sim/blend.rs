@@ -107,6 +107,22 @@ impl Snapshot {
                 new.dir = old.dir.lerp(new.dir, t).normalize_or(new.dir);
             }
         }
+        // Damage numbers follow whoever was hit.
+        for new in shown
+            .cues
+            .iter_mut()
+            .filter(|c| matches!(c.kind, CueKind::Hit))
+        {
+            let from = |c: &&Cue| {
+                matches!(c.kind, CueKind::Hit)
+                    && (c.owner, c.elapsed + 1) == (new.owner, new.elapsed)
+                    && c.at.distance(new.at) < JUMP
+            };
+            if let Some(old) = was.cues.iter().find(from) {
+                new.at = old.at.lerp(new.at, t);
+                new.height = mix(old.height, new.height, t);
+            }
+        }
         // Logs and stones have no name. One that was taken shifts the rest of the list.
         for (i, new) in shown.land.drops.iter_mut().enumerate() {
             let near = |d: &&land::Drop| d.wood == new.wood && d.at.distance(new.at) < JUMP;

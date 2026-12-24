@@ -12,4 +12,4 @@ pub use keeper::stance;
 #[cfg(feature = "native")]
 pub use keeper::{dress, loose, models};
 pub use spells::{blaze::FIRE_TINT, healing::HEAL_WASH};
-pub use world::{field::LANTERNS, ground::wear};
+pub use world::{field::LANTERNS, ground::path};

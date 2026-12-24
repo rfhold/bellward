@@ -645,6 +645,19 @@ impl Gear {
                 });
                 Some(vec![])
             }
+            Pick::Rebind { from, page, into } if from != into => {
+                let (pages, limit) = self.shelf(into)?;
+                let full = pages.len() >= limit;
+                let Some((pages, _)) = self.shelf(from).filter(|(p, _)| page < p.len()) else {
+                    return Some(vec![]);
+                };
+                if full {
+                    return None;
+                }
+                let page = pages.remove(page);
+                self.shelf(into)?.0.push(page);
+                Some(vec![])
+            }
             _ => Some(vec![]),
         }
     }
@@ -675,6 +688,12 @@ pub enum Pick {
     Shelve { place: usize, into: Shelf },
     /// Take a page out of a book into the pack.
     Unshelve { from: Shelf, page: usize },
+    /// Move a page straight from one book to another.
+    Rebind {
+        from: Shelf,
+        page: usize,
+        into: Shelf,
+    },
 }
 /// A book: the one in the off hand, or one at a place in the pack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

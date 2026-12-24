@@ -1,13 +1,12 @@
 //! Icon sheet, packed at startup from one 128 px PNG per icon.
 //! Replace a file under assets/ui and rebuild to change that icon.
-use super::map;
-use bellward_effects::sim::items::{ITEMS, Kind};
+use bellward_effects::sim::items::{ITEMS, Kind, PAGES, RUNES};
 use bevy::{
     asset::RenderAssetUsages,
     image::{Image, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
-    math::Vec2,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
+use std::sync::OnceLock;
 
 const CELL: usize = 128;
 const COLUMNS: usize = 16;
@@ -18,7 +17,8 @@ macro_rules! art {
         [$(($name, include_bytes!(concat!("../../../assets/ui/", $folder, "/", $name, ".png")) as &[u8])),*]
     };
 }
-static ITEM_ART: [(&str, &[u8]); 124] = art!["items":
+/// Items in ID order, then the pages as they wear.
+static ITEM_ART: [(&str, &[u8]); 142] = art!["items":
     "A01" "A02" "A03" "A04" "A05" "B01" "B02" "B03" "B04" "B05" "C01" "C02" "C03"
     "D01" "D02" "D03" "D04" "D05" "E01" "E02" "E03" "E04" "F01" "F02" "F03"
     "G01" "G02" "G03" "G04" "H01" "H02" "H03" "H04" "H05" "I01" "I02"
@@ -29,38 +29,46 @@ static ITEM_ART: [(&str, &[u8]); 124] = art!["items":
     "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08" "S01" "S02" "S03" "S04" "S05" "T01" "T02"
     "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
     "W01" "W02" "W03" "W04" "W05"
-    "X01" "X02" "X03" "X04" "X05" "X06"];
-static GLYPHS: [(&str, &[u8]); 22] = art!["glyphs":
-    "el-arcane" "el-fire" "el-storm" "el-ward" "el-life" "el-wind" "el-ice"
-    "frost" "push" "fallen" "wet" "boots" "bag" "wheel" "help"
-    "mark-arcane" "mark-fire" "mark-storm" "mark-ward" "mark-life" "mark-wind" "mark-ice"];
+    "X01" "X02" "X03" "X04" "X05" "X06"
+    "X01-worn1" "X01-worn2" "X01-worn3" "X02-worn1" "X02-worn2" "X02-worn3"
+    "X03-worn1" "X03-worn2" "X03-worn3" "X04-worn1" "X04-worn2" "X04-worn3"
+    "X05-worn1" "X05-worn2" "X05-worn3" "X06-worn1" "X06-worn2" "X06-worn3"];
+static GLYPHS: [(&str, &[u8]); 11] = art!["glyphs":
+    "burn" "frost" "push" "fallen" "wet" "boots" "bag" "help"
+    "map-tree" "map-rock" "map-lantern"];
 const COUNT: usize = ITEM_ART.len() + GLYPHS.len();
 const ROWS: usize = COUNT.div_ceil(COLUMNS);
-/// Height of the strip under the icons, for the ground of the map.
-const STRIP: usize = 512;
 const WIDE: usize = CELL * COLUMNS;
-const TALL: usize = CELL * ROWS + STRIP;
-
-/// Sheet place of a point on the ground of the map.
-pub fn ground(at: Vec2) -> Vec2 {
-    let t = ((at / map::EDGE + 1.) * 0.5).clamp(Vec2::splat(0.004), Vec2::splat(0.996));
-    (t * STRIP as f32 + Vec2::new(0., (CELL * ROWS) as f32)) / Vec2::new(WIDE as f32, TALL as f32)
-}
+const TALL: usize = CELL * ROWS;
 
 /// A place on the icon sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Icon(u16);
 impl Icon {
     pub fn item(index: u8) -> Self {
-        Self(index.into())
+        static PLACES: OnceLock<Vec<Icon>> = OnceLock::new();
+        let find = || ITEMS.iter().map(|i| Icon::named(i.id)).collect();
+        PLACES.get_or_init(find)[usize::from(index)]
     }
-    pub fn glyph(name: &str) -> Self {
-        let i = GLYPHS.iter().position(|(n, _)| *n == name);
-        Self((ITEM_ART.len() + i.expect("unknown glyph")) as u16)
+    /// By item ID or glyph name.
+    pub fn named(name: &str) -> Self {
+        let i = (ITEM_ART.iter().chain(&GLYPHS)).position(|(n, _)| *n == name);
+        Self(i.expect("unknown picture") as u16)
     }
-    /// Elements come first, in the order of `grounds::BASES`.
-    pub fn element(base: usize) -> Self {
-        Self((ITEM_ART.len() + base) as u16)
+    /// A page as worn as its uses say.
+    pub fn page(item: u8, uses: u8) -> Self {
+        let id = ITEMS[usize::from(item)].id;
+        let fresh = PAGES.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
+        let worn = match uses {
+            _ if uses >= fresh => return Self::item(item),
+            0 | 1 => 3,
+            _ if uses * 2 <= fresh => 2,
+            _ => 1,
+        };
+        Self::named(&format!("{id}-worn{worn}"))
+    }
+    pub fn rune(base: usize) -> Self {
+        Self::named(RUNES[base])
     }
     /// Shape shown in an empty equipment slot, by `Gear::worn` order.
     pub fn empty(slot: usize) -> Self {
@@ -110,11 +118,6 @@ pub fn sheet() -> Image {
             level[(y + i / CELL) * w + x + i % CELL] = [c(0), c(1), c(2), a];
         }
     }
-    for i in 0..STRIP * STRIP {
-        let at = Vec2::new((i % STRIP) as f32, (i / STRIP) as f32) + 0.5;
-        let c = map::color((at / STRIP as f32 * 2. - 1.) * map::EDGE);
-        level[(CELL * ROWS + i / STRIP) * w + i % STRIP] = [c.x, c.y, c.z, 1.];
-    }
     let mut out = Vec::with_capacity(w * h * 16 / 3);
     let (mut w1, mut h1) = (w, h);
     for mip in 0..MIPS {
@@ -159,9 +162,24 @@ pub fn sheet() -> Image {
 }
 
 #[test]
-fn every_item_has_its_own_picture_in_catalog_order() {
-    for (item, (name, _)) in ITEMS.iter().zip(&ITEM_ART) {
-        assert_eq!(item.id, *name);
+fn every_item_and_element_has_its_own_picture() {
+    let mut places: Vec<_> = (0..ITEMS.len()).map(|i| Icon::item(i as u8).0).collect();
+    places.dedup();
+    assert_eq!(places.len(), ITEMS.len());
+    assert!(places.is_sorted());
+    for (id, fresh) in PAGES {
+        let item = bellward_effects::sim::items::index(id).unwrap();
+        let mut looks: Vec<_> = (1..=fresh).map(|n| Icon::page(item, n).0).collect();
+        looks.dedup();
+        assert_eq!(looks.len(), usize::from(fresh.min(4)), "{id}");
+    }
+    assert_eq!(RUNES.len(), crate::grounds::BASES.len());
+    for (base, name) in crate::grounds::BASES.iter().enumerate() {
+        let id = RUNES[base];
+        Icon::rune(base);
+        if let Some(item) = ITEMS.iter().find(|i| i.id == id) {
+            assert!(item.name.contains(name), "{id} is not {name}");
+        }
     }
     for slot in 0..bellward_effects::sim::Gear::default().worn.len() {
         Icon::empty(slot);

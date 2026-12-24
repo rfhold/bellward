@@ -84,8 +84,12 @@ pub(crate) fn outside_tarn(p: Vec2) -> f32 {
     let q = (p - POND) / vec2(4.65, 3.55);
     p.distance(POND) / contour(q.to_angle(), 1.).distance(POND)
 }
+/// Middle of the path, by `x`. The map draws it from this.
+pub fn path(x: f32) -> f32 {
+    0.24 + 0.64 * (x * 0.64).sin() - 0.21 * x
+}
 /// Below 0.7 is trodden dirt, above 1 is turf.
-pub fn wear(p: Vec2) -> f32 {
+pub(crate) fn wear(p: Vec2) -> f32 {
     let track = p.y - 0.24 - 0.64 * (p.x * 0.64).sin() + 0.21 * p.x;
     track.abs() + 0.52 * (noise(p * 0.83 + 4.) - 0.5)
 }

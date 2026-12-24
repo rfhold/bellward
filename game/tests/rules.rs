@@ -906,3 +906,33 @@ fn the_same_inputs_give_the_same_state() {
     };
     assert!(play() == play());
 }
+#[test]
+fn a_page_moves_from_book_to_book_with_a_full_pack() {
+    let mut s = yard(9.);
+    s.equip(0, "G02");
+    let g = gear(&mut s);
+    g.book = vec![Page::new("X01"), Page::new("X02")];
+    g.pack.push(thing("G04"));
+    let travel = g.pack.len() - 1;
+    g.pack.resize(PACK_SLOTS, thing("U05"));
+    let (from, into) = (Shelf::Held, Shelf::Packed(travel));
+    let rebind = |from, page, into| Choice::Rebind { from, page, into };
+    let books = |s: &Server| {
+        let g = &me(s).gear;
+        assert_eq!(g.pack.len(), PACK_SLOTS);
+        (g.book.clone(), g.pack[travel].pages.clone())
+    };
+    assert_eq!(pick(&mut s, rebind(from, 0, into)), []);
+    let moved = (vec![Page::new("X02")], vec![Page::new("X01")]);
+    assert_eq!(books(&s), moved);
+    // Nothing there, the same book, or no book: nothing moves.
+    pick(&mut s, rebind(from, 7, into));
+    pick(&mut s, rebind(into, 0, into));
+    pick(&mut s, rebind(from, 0, Shelf::Packed(travel + 1)));
+    assert_eq!(books(&s), moved);
+    gear(&mut s).book = vec![Page::new("X03"); 6];
+    let before = books(&s);
+    let full = [Event::Refused(Refusal::BookFull)];
+    assert_eq!(pick(&mut s, rebind(into, 0, from)), full);
+    assert_eq!(books(&s), before);
+}

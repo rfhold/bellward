@@ -22,7 +22,7 @@ pub const SLOTS: [&str; 12] = [
 ];
 pub const RING_KEYS: [&str; 2] = ["X", "C"];
 
-/// What is happening to a Keeper: glyph, words, and seconds left if it ends.
+/// What is happening to the player: glyph, words, and seconds left if it ends.
 pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Option<u32>)> {
     let mut all = vec![];
     if s.actors[0].hp <= 0. {
@@ -33,8 +33,11 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
     } else if f.doll.is_some() {
         all.push((("push", "Knocked down"), None));
     }
+    if f.stagger > 0 {
+        all.push((("push", "Staggered: your guard broke"), None));
+    }
     if s.actors[0].heat > 0. {
-        all.push((("el-fire", "Burning"), None));
+        all.push((("burn", "Burning"), None));
     }
     if f.depth > 1.04 {
         all.push((("wet", "Swimming: your hands are busy"), None));
@@ -46,6 +49,20 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
         all.push((("boots", quick), Some(f.haste.div_ceil(60))));
     }
     all
+}
+/// Why no spell can start now.
+pub fn no_cast(s: &Snapshot, f: &Fighter) -> Option<&'static str> {
+    if s.actors[0].hp <= 0. {
+        Some("You fell")
+    } else if f.frozen > 0. {
+        Some("Not while frozen")
+    } else if f.doll.is_some() {
+        Some("Not while knocked down")
+    } else if f.stagger > 0 {
+        Some("Not while you stagger")
+    } else {
+        None
+    }
 }
 /// The potion Q would drink, or the one it would offer at full health.
 pub fn potion(s: &Snapshot, f: &Fighter) -> Option<u8> {

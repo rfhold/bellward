@@ -1,24 +1,19 @@
-//! The console, the runes by the Keeper, the log and marks over other Keepers.
+//! The console, the runes by the player, the log and marks over other people.
 use super::{Motion, atlas::Icon, facts, fading, layout::*, map, page::*, panel};
-use crate::grounds::{DRILLS, KEEPERS, Session};
+use crate::grounds::{DRILLS, FORMS, KEEPERS, Session};
 use bellward_effects::{
     Range,
     sim::{
-        Cue, CueKind, Fighter, MAX_STACK, Snapshot,
+        Action, Cue, CueKind, Fighter, Snapshot,
         items::{self, ITEMS, Kind, RINGS},
         play::Find,
-        rules::{self, BLINK_TICKS, STAMINA},
+        rules::{self, STAMINA, rune_cost},
     },
 };
 use bevy::math::{Vec2, Vec3};
 
-/// One tone per element, in the order of `BASES`. Always beside a shape.
-pub const TONES: [u32; 7] = [
-    0xc07ad6, 0xe57f35, 0x7f8ff0, 0xd9a63f, 0x78b856, 0xb9cdbb, 0x6fbfe4,
-];
-
 pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
-    let s = g.view();
+    let s = super::state(g);
     let f = &s.play.as_ref().unwrap().fighters[0];
     if !p.damage_only {
         foes(o, p, g);
@@ -29,7 +24,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     }
     let view = p.view(g, Vec2::new(o.w, o.h));
     let all = spots(&view);
-    runes_by_the_keeper(o, p, g, m);
+    runes_by_the_player(o, p, g, m);
     prompt(o, p, g, f);
     log(o, p);
     map::paint(o, p, g, m);
@@ -37,14 +32,15 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     panel::paint(o, p, g, &all);
     banner(o, p, s, &view);
     panel::note(o, p, g, &all);
+    panel::dragged(o, p, g);
 }
 
-/// Status, health, the roll line, and one strip of equal slots.
+/// Status, health, stamina, and one strip of equal slots.
 fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all: &[(Spot, Rect)]) {
     let at = |spot| find(all, spot);
     for (i, (icon, left)) in facts::chips(s, f).iter().enumerate() {
         let r = at(Spot::Chip(i));
-        o.icon(Icon::glyph(icon.0), r.middle(), 24., 1.);
+        o.icon(Icon::named(icon.0), r.middle(), 24., 1.);
         if let Some(left) = left {
             o.rim_text(r.x + 27., r.y + 17., &left.to_string(), SMALL, CREAM);
         }
@@ -54,11 +50,14 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
 
     let hp = s.actors[0].hp.max(0.);
     let r = at(Spot::Health);
-    if let Some(t) = holding(f) {
-        let tone = if t > 0.99 { CREAM } else { MUTED };
-        o.meter(Rect::new(r.x, r.y - 4., r.w, 3.), t, tone);
+    // One slim line for whatever takes time: it fills, or stays full while a spell is held.
+    let line = Rect::new(r.x, c.y + 2., r.w, 2.);
+    match f.progress() {
+        Some(t) => o.meter(line, t, if t > 0.99 { CREAM } else { MUTED }),
+        None if holds(f) => o.fill(o.crisp(line), 0., BRASS, 0.8),
+        None => {}
     }
-    let bar = Rect { h: 11., ..r };
+    let bar = Rect { h: 13., ..r };
     o.meter(bar, m.trail * 0.01, 0xcdb99c);
     let part = |t: f32| Rect {
         w: bar.w * t * 0.01,
@@ -75,62 +74,146 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
     }
     let tone = if low { BAD } else { CREAM };
     let health = format!("{:.0}", hp.ceil());
-    o.rimmed(bar.middle().x, bar.y + 10., &health, SMALL, tone);
+    o.rimmed(bar.middle().x, bar.y + 11., &health, SMALL, tone);
+    stamina(o, f, m, Rect::new(r.x, r.y + 14.5, r.w, 10.));
 
-    let line = Rect::new(r.x, r.y + 12., r.w, 9.);
-    let ready = !f.broken && !f.tired && f.stamina >= rules::ROLL_COST;
-    o.meter(
-        line,
-        f.stamina / STAMINA,
-        if ready { 0x8a9a6c } else { BAD },
-    );
-    let stamina = format!("{:.0}", f.stamina.floor());
-    o.rimmed(line.middle().x, line.y + 9., &stamina, SMALL, CREAM);
-    let flash = fading(m.ready[0], 0.35);
-    if flash > 0. {
-        let w = line.w * f.stamina / STAMINA;
-        o.fill(Rect { w, ..line }, 0., CREAM, flash * 0.6);
-    }
-
+    let blocked = facts::no_cast(s, f).is_some();
+    let runes = f.gear.runes();
     for (i, &base) in p.slots.iter().enumerate() {
-        let spot = Spot::Element(i);
-        let r = at(spot);
-        o.slot(r, Some(Icon::element(base)), p.hover == Some(spot));
-        o.rim_text(r.x + 4., r.y + 13., &(i + 1).to_string(), SMALL, CREAM);
-        if p.queued != Some(i) {
-            number(o, r, f.gear.runes()[base]);
-        } else {
-            o.chosen(r);
-            for n in 0..MAX_STACK {
-                let c = Vec2::new(r.x + r.w * 0.5 + (f32::from(n) - 1.) * 11., r.y + r.h - 8.);
-                o.disc(c, 5., INK, 0.85);
-                if n < p.stack {
-                    o.disc(c, 3.5, CREAM, 1.);
-                }
-            }
+        let r = at(Spot::Element(i));
+        let queued = p.queued == Some(i);
+        let cost = rune_cost(if queued { p.stack } else { 1 });
+        let key = Key {
+            base,
+            name: i + 1,
+            count: (!f.endless).then_some(runes[base]),
+            over: p.hover == Some(Spot::Element(i)),
+            chosen: queued,
+            blocked: blocked || !f.endless && runes[base] < cost,
+        };
+        rune_key(o, r, key);
+        let denied = p.denied.filter(|d| d.0 == i);
+        if queued || p.queued.is_none() && denied.is_some() {
+            let stack = if queued { p.stack } else { denied.unwrap().1 };
+            level(o, r, f, base, stack, denied.is_some());
         }
     }
     belongings(o, p, s, f, m, all);
 }
-/// How far a held charge or draw is.
-fn holding(f: &Fighter) -> Option<f32> {
-    f.progress()
+/// An element on a number key.
+pub struct Key {
+    pub base: usize,
+    pub name: usize,
+    pub count: Option<u16>,
+    pub over: bool,
+    pub chosen: bool,
+    pub blocked: bool,
 }
-/// Seconds left of a cooldown.
-pub fn seconds(ticks: u32) -> String {
-    format!("{:.1}", ticks as f32 / 60.)
+/// A rune stone in the frame of the ring and potion slots.
+pub fn rune_key(o: &mut Page, r: Rect, k: Key) {
+    o.slot(r, None, k.over || k.chosen);
+    let light = if k.blocked { 0.5 } else { 1.25 };
+    o.sharp(Icon::rune(k.base), r.middle(), r.w - 2., light);
+    if k.blocked {
+        let (low, high) = (
+            Vec2::new(r.x + 6., r.y + r.h - 6.),
+            Vec2::new(r.x + r.w - 6., r.y + 6.),
+        );
+        o.line(low, high, 4., INK);
+        o.line(low, high, 1.6, MUTED);
+    }
+    if k.chosen {
+        o.chosen(r);
+    }
+    let tone = if k.blocked { MUTED } else { CREAM };
+    o.rim_text(r.x + 4., r.y + 13., &k.name.to_string(), SMALL, tone);
+    if let Some(n) = k.count {
+        number(o, r, n);
+    }
 }
-/// A rune: a stone with the shape of its element.
-fn orb(o: &mut Page, at: Vec2, r: f32, base: usize, a: f32) {
-    o.stone(at, r, TONES[base], a);
-    let name = ["arcane", "fire", "storm", "ward", "life", "wind", "ice"][base];
-    o.shade(
-        Icon::glyph(&format!("mark-{name}")),
-        at,
-        r * 1.35,
-        INK,
-        a * 0.92,
-    );
+/// Stamina with its number. A mark shows where a guard or sprint works again.
+fn stamina(o: &mut Page, f: &Fighter, m: &Motion, r: Rect) {
+    let part = f.stamina / STAMINA;
+    let word = if f.broken {
+        "Guard broken  "
+    } else if f.tired {
+        "Winded  "
+    } else {
+        ""
+    };
+    let spent = f.broken || f.tired;
+    let tone = match f.stamina {
+        _ if spent => BAD,
+        s if s < rules::ROLL_COST => 0x7d7763,
+        _ => 0x8a9a6c,
+    };
+    o.meter(r, part, tone);
+    let flash = fading(m.ready[0], 0.35);
+    let w = r.w * part;
+    if flash > 0. {
+        o.fill(Rect { w, ..r }, 0., CREAM, flash * 0.6);
+    }
+    // A bright end runs along while it returns.
+    if f.winded == 0. && part < 1. {
+        o.fill(Rect::new(r.x + w - 2., r.y, 2., r.h), 0., CREAM, 1.);
+    }
+    if spent {
+        let x = r.x + r.w * rules::SECOND_WIND / STAMINA;
+        o.fill(Rect::new(x, r.y - 1., 1.5, r.h + 2.), 0., CREAM, 1.);
+        o.edge(r, 0., 1., BAD, 1.);
+    }
+    let text = format!("{word}{:.0}", f.stamina.floor());
+    o.rimmed(r.middle().x, r.y + 9., &text, TINY, CREAM);
+}
+/// A stream, area spell or shield is being held.
+fn holds(f: &Fighter) -> bool {
+    let stream = |a| matches!(a, Action::Cast(s) if s.stream());
+    f.sustains().is_some() || f.gesture.release == 0 && f.gesture.action.is_some_and(stream)
+}
+/// The level of the queued element over its slot: cost, and the page Space would use.
+/// A missing page is only a note until Space was refused.
+fn level(o: &mut Page, slot: Rect, f: &Fighter, base: usize, stack: u8, denied: bool) {
+    const DOT: f32 = 13.;
+    const PICTURE: f32 = 19.;
+    let cost = rune_cost(stack);
+    let have = f.gear.runes()[base];
+    let short = !f.endless && have < cost;
+    let name = format!("Level {stack}");
+    let price = match cost {
+        _ if short => format!("{have} of {cost} runes"),
+        1 => "1 rune".into(),
+        _ => format!("{cost} runes"),
+    };
+    let spell = FORMS[base][2];
+    let page = spell.page().filter(|_| !f.endless).map(|item| {
+        let page = f.gear.page_for(spell);
+        let text = page.map_or("No page".into(), |p| p.uses.to_string());
+        (item, page, text)
+    });
+    let first = Page::width(&name, SMALL) + DOT + Page::width(&price, SMALL);
+    let last = |t: &str| 9. + PICTURE + Page::width(t, SMALL);
+    let w = 14. + first + page.as_ref().map_or(0., |p| last(&p.2));
+    let b = tag(Vec2::new(o.w, o.h), slot, w);
+    o.panel(b);
+    let (y, x) = (b.y + 14., b.x + 7.);
+    let end = o.text(x, y, &name, SMALL, BRASS);
+    o.disc(Vec2::new(end + DOT * 0.5, y - 4.5), 1.3, BRASS, 1.);
+    let end = o.text(end + DOT, y, &price, SMALL, if short { BAD } else { BRASS });
+    let Some((item, page, text)) = page else {
+        return;
+    };
+    o.fill(Rect::new(end + 5., b.y + 3., 1., b.h - 6.), 0., LINE, 1.);
+    let at = Vec2::new(end + 9. + 8., b.y + b.h * 0.5);
+    let gone = if denied { BAD } else { MUTED };
+    match page {
+        Some(page) => o.sharp(Icon::page(item, page.uses), at, 17., 1.1),
+        None => {
+            o.sharp(Icon::item(item), at, 17., 0.45);
+            o.line(at + Vec2::new(-7., 7.), at + Vec2::new(7., -7.), 1.6, gone);
+        }
+    }
+    let tone = if page.is_some() { CREAM } else { gone };
+    o.text(end + 9. + PICTURE, y, &text, SMALL, tone);
 }
 /// Rings, the next potion and arrows.
 fn belongings(
@@ -152,19 +235,20 @@ fn belongings(
         let spot = Spot::Ring(n);
         let r = find(all, spot);
         o.slot(r, None, over(spot));
-        let blinks = f.gear.blinks(n);
+        let cooldown = f.ring_cooldown(n);
+        let blinks = cooldown.is_some();
         match f.gear.worn[slot] {
             Some(item) => picture(o, r, Icon::item(item), if blinks { 1. } else { 0.55 }),
             None => vacant(o, r, Icon::empty(slot)),
         }
         let mut tone = MUTED;
-        if blinks && f.blink_cd > 0 {
-            o.sweep(r, f.blink_cd as f32 / BLINK_TICKS as f32);
-            let mid = r.middle();
-            o.rimmed(mid.x + 1., mid.y + 8., &seconds(f.blink_cd), SMALL, CREAM);
+        if let Some((left, full)) = cooldown.filter(|c| c.0 > 0) {
+            o.sweep(r, left as f32 / full as f32);
+            let text = format!("{}s", left.div_ceil(60));
+            o.rimmed(r.middle().x + 1., r.middle().y + 8., &text, SMALL, CREAM);
         } else if blinks {
             tone = CREAM;
-            let flash = fading(m.ready[1], 0.35);
+            let flash = fading(m.ready[1 + n], 0.35);
             if flash > 0. {
                 o.edge(r, 0., 1.5, CREAM, flash);
             }
@@ -206,10 +290,10 @@ pub fn number(o: &mut Page, r: Rect, n: u16) {
     o.rim_text(x, r.y + r.h - 4., &n, SMALL, CREAM);
 }
 
-/// The queued runes on the side of the Keeper that faces away from the aim.
-fn runes_by_the_keeper(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
+/// The queued runes on the side of the player that faces away from the aim.
+fn runes_by_the_player(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let Some(slot) = p.queued else { return };
-    let me = &g.view().actors[0];
+    let me = &super::state(g).actors[0];
     let size = Vec2::new(o.w, o.h);
     let body = project(&g.frame.uniforms, size, Vec3::new(me.at.x, 0.95, me.at.y));
     let metre = o.w / g.frame.cam.width;
@@ -224,19 +308,18 @@ fn runes_by_the_keeper(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
         } else {
             1.
         };
-        orb(
-            o,
-            body + Vec2::from_angle(turn) * reach,
-            r,
-            p.slots[slot],
-            a,
-        );
+        let at = body + Vec2::from_angle(turn) * reach;
+        let icon = Icon::rune(p.slots[slot]);
+        let first = o.dots.len();
+        o.shade(icon, at, r * 2.4 + 3., INK, 0.8);
+        o.sharp(icon, at, r * 2.4, 1.35);
+        o.fade(first, a);
     }
 }
 
 /// The item underfoot, in a label beside it.
 fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
-    let s = g.view();
+    let s = super::state(g);
     let play = s.play.as_ref().unwrap();
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
@@ -277,8 +360,13 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     let size = Vec2::new(o.w, o.h);
     let at = project(&g.frame.uniforms, size, Vec3::new(place.x, 0., place.y));
     let x = at.x + 0.62 * o.w / g.frame.cam.width;
-    let r = Rect::new(x.min(o.w - w - 4.), (at.y - h * 0.4).round(), w, h);
-    o.panel(r);
+    // On whole pixels of the display, so it keeps to the item while the view moves.
+    let r = Rect {
+        w,
+        h,
+        ..o.crisp(Rect::new(x.min(o.w - w - 4.), at.y - h * 0.4, w, h))
+    };
+    o.sheet(r);
     let end = o.key(r.x + 6., r.y + 14.5, "F");
     let end = o.text(end + 6., r.y + 19., item.name, SMALL, CREAM);
     if let Some(order) = order {
@@ -341,7 +429,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
                 ("W A S D", "Move"),
                 ("1 to 5", "Element"),
                 ("Space", "or mouse: cast"),
-                ("Shift", "Sprint"),
+                ("Shift", "Sprint or dash"),
                 ("F", "Take"),
                 ("H", "All keys"),
             ],
@@ -351,9 +439,9 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
     }
 }
 
-/// Health of the other Keepers when hurt or under the cursor.
+/// Health of the others when hurt or under the cursor.
 fn foes(o: &mut Page, p: &Session, g: &Range) {
-    let s = g.view();
+    let s = super::state(g);
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
     let cursor = g.frame.cam.mouse(g.cursor, 0.9);
@@ -375,7 +463,7 @@ fn foes(o: &mut Page, p: &Session, g: &Range) {
         }
         let name = KEEPERS[f.keeper];
         if hp <= 0. {
-            o.icon(Icon::glyph("fallen"), at, 22., 1.);
+            o.icon(Icon::named("fallen"), at, 22., 1.);
             o.rimmed(at.x, at.y - 18., &format!("{name}, fallen"), SMALL, CREAM);
             continue;
         }
@@ -395,7 +483,7 @@ fn foes(o: &mut Page, p: &Session, g: &Range) {
 }
 
 fn damage(o: &mut Page, g: &Range) {
-    let s = g.view();
+    let s = super::state(g);
     for c in &s.play.as_ref().unwrap().cues {
         if matches!(c.kind, CueKind::Hit) && c.age < 48 && c.amount > 0. {
             splat(o, g, c);
@@ -403,16 +491,18 @@ fn damage(o: &mut Page, g: &Range) {
     }
 }
 fn splat(o: &mut Page, g: &Range, c: &Cue) {
-    let s = g.view();
+    let s = super::state(g);
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
     let onto = |p: Vec3| project(&g.frame.uniforms, size, p);
     let head = Vec3::new(c.at.x, c.height, c.at.y);
-    let t = c.age as f32;
+    let since = |ticks: u32| (ticks as f32 - s.lag).max(0.);
+    let t = since(c.age);
     let impact = (c.impact_age as f32 / 10.).min(1.);
     let seed = ((s.tick - c.elapsed) % 59 * 37 + c.owner as u32 * 13) % 59;
     // Start clear of the health bar over the same head.
-    let mut center = onto(head) + damage_drift(c.elapsed, c.age, seed) - Vec2::Y * 14.;
+    let mut center =
+        onto(head) + damage_drift(since(c.elapsed), since(c.age), seed) - Vec2::Y * 14.;
     for (j, fighter) in play.fighters.iter().enumerate() {
         if j == c.owner {
             continue;
@@ -431,13 +521,13 @@ fn splat(o: &mut Page, g: &Range, c: &Cue) {
     let fade = ((48. - t) / 15.).min(1.) * (margin / 32.).min(1.);
     o.splat(center, &amount, scale, fade, seed as f32);
 }
-fn damage_drift(elapsed: u32, released: u32, seed: u32) -> Vec2 {
-    let t = elapsed as f32 / 60.;
+fn damage_drift(elapsed: f32, released: f32, seed: u32) -> Vec2 {
+    let t = elapsed / 60.;
     let phase = seed as f32 * 0.83;
     let dir = if seed.is_multiple_of(2) { 1. } else { -1. };
     let lift = 1. - (-3.4 * t).exp();
     let drift = (1. - (-1.7 * t).exp()) * (22. + 7. * phase.cos());
-    let away = released as f32 / 48.;
+    let away = released / 48.;
     Vec2::new(
         dir * (6. + drift + 9. * (t * 2.47 + phase).sin() * lift + away * 9.),
         -15. - (24. + 4. * phase.sin()) * lift - t.min(5.) * 3. - 19. * away * away,
@@ -446,11 +536,115 @@ fn damage_drift(elapsed: u32, released: u32, seed: u32) -> Vec2 {
 #[test]
 fn damage_lifts_and_drifts_before_and_after_release() {
     for seed in 0..59 {
-        let start = damage_drift(0, 0, seed);
-        let held = damage_drift(36, 0, seed);
-        let end = damage_drift(74, 38, seed);
+        let start = damage_drift(0., 0., seed);
+        let held = damage_drift(36., 0., seed);
+        let end = damage_drift(74., 38., seed);
         assert!(held.y < start.y - 12. && end.y < held.y - 10.);
         assert!(held.x.abs() > start.x.abs());
         assert!(end.x.abs() < 80.);
+    }
+}
+/// What is drawn over the world keeps its distance to its target at any display rate.
+#[test]
+fn world_labels_stand_still_on_their_targets_while_walking() {
+    use bellward_effects::sim::Pad;
+    for rate in [60., 144., 165.] {
+        let mut g = Range::default();
+        let mut s = Session::default();
+        s.reset(&mut g);
+        g.playing = true;
+        g.cursor = Vec2::new(0.7, 0.1);
+        (s.queued, s.stack) = (Some(1), 2);
+        let (actors, play) = g.server.stage();
+        // Alone on open ground, with one hurt person and one item beside the way.
+        actors.truncate(8);
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = Vec2::new(-18., i as f32 * 2. - 14.);
+        }
+        actors[0].at = Vec2::new(-2., 14.);
+        actors[1].at = Vec2::new(1., 11.5);
+        actors[1].hp = 50.;
+        play.items.truncate(1);
+        play.items[0].at = Vec2::new(0.6, 14.4);
+        s.hold(Pad {
+            movement: Vec2::X,
+            ..Pad::default()
+        });
+        let size = Page::size(1.6);
+        let mut m = Motion::default();
+        let mut seen: [Vec<Vec2>; 3] = Default::default();
+        for _ in 0..(2.2 * rate) as u32 {
+            s.draw(&mut g, 1. / rate, 1.6);
+            m.step(1. / rate, &s, &g);
+            let v = g.view();
+            let f = &v.play.as_ref().unwrap().fighters;
+            let onto = |p: Vec2, h| project(&g.frame.uniforms, size, Vec3::new(p.x, h, p.y));
+            let head = f[1].joints(&v.actors[1], v.tick)[4];
+            let item = v.play.as_ref().unwrap().items[0].at;
+            let targets = [
+                onto(v.actors[0].at, 0.95),
+                onto(item, 0.),
+                onto(Vec2::new(head.x, head.z), head.y),
+            ];
+            for (k, to) in targets.into_iter().enumerate() {
+                let mut o = Page {
+                    w: size.x,
+                    h: size.y,
+                    scale: 2.,
+                    dots: vec![],
+                };
+                match k {
+                    0 => runes_by_the_player(&mut o, &s, &g, &m),
+                    1 => prompt(&mut o, &s, &g, &f[0]),
+                    _ => foes(&mut o, &s, &g),
+                }
+                if let Some(d) = o.dots.first() {
+                    let [x, y, _] = d.position;
+                    let at = Vec2::new(x + 1., 1. - y) * 0.5 * size;
+                    seen[k].push(at - to);
+                }
+            }
+        }
+        for (k, all) in seen.iter().enumerate() {
+            // The stones settle in place first.
+            let all = &all[if k == 0 { rate as usize } else { 0 }..];
+            assert!(all.len() > 20, "{rate} {k}: {}", all.len());
+            let far = all.iter().map(|p| p.distance(all[0])).fold(0., f32::max);
+            // Half a pixel of the display each way.
+            assert!(far < 0.75, "{rate} {k}: {far}");
+        }
+    }
+}
+/// The stones stay in place on the screen, as the camera follows the player.
+#[test]
+fn queued_stones_do_not_shake_on_a_fast_display() {
+    use bellward_effects::sim::Pad;
+    let mut g = Range::default();
+    let mut s = Session::default();
+    s.reset(&mut g);
+    g.playing = true;
+    g.cursor = Vec2::new(0.7, 0.1);
+    s.queued = Some(1);
+    s.hold(Pad {
+        movement: Vec2::NEG_Y * 0.5,
+        ..Pad::default()
+    });
+    let size = Page::size(1.6);
+    let mut m = Motion::default();
+    let mut last = Vec2::ZERO;
+    for i in 0..200 {
+        s.draw(&mut g, 1. / 144., 1.6);
+        m.step(1. / 144., &s, &g);
+        let mut o = Page {
+            w: size.x,
+            h: size.y,
+            scale: 2.,
+            dots: vec![],
+        };
+        runes_by_the_player(&mut o, &s, &g, &m);
+        let [x, y, _] = o.dots[0].position;
+        let at = Vec2::new(x, y) * 0.5 * size;
+        assert!(i < 120 || at.distance(last) < 0.1, "{}", at.distance(last));
+        last = at;
     }
 }

@@ -10,7 +10,8 @@ fn shore(angle: f32) -> f32 {
         + 0.025 * (9. * angle + 1.).sin()
 }
 
-pub(crate) fn contour(angle: f32, scale: f32) -> Vec2 {
+/// The shore of the pond at an angle. Scale 1 is the water line.
+pub fn contour(angle: f32, scale: f32) -> Vec2 {
     POND + Vec2::from_angle(angle) * RADII * (shore(angle) * scale)
 }
 

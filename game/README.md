@@ -6,7 +6,7 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands. All 114 items lie in rows just south of you: walk up to one and press **F** to take it.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands. All 124 items lie in rows just south of you: walk up to one and press **F** to take it.
 
 Press **1** to queue Arcane, aim at the Keeper on your right, then hold **left click**. A drifting damage number counts up while the beam hits. Press **J** once to have the Keeper fire a beam back. Aim into their beam to see the two meet.
 
@@ -20,9 +20,10 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Shift | Hold to sprint. Tap to dash in the walking direction, or toward the cursor when standing. |
 | 1–5 / Backspace | Queue an element, or add a rune to it / clear the queue |
 | Left click / right click / Space | Cast the first / second / third spell of the queued element. With none queued, the clicks use the main hand / off hand item and Space does nothing. |
+| Middle click | Cast the queued element on yourself |
 | X / C | Use the ring in the first / second ring slot |
 | Ctrl | Roll in the movement direction, or toward the cursor when standing |
-| F / G | Take the nearest item / drop the main hand item |
+| F / G | Take the nearest item, log or stone / drop the main hand item |
 | Q | Drink a potion |
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
@@ -32,14 +33,16 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 
 You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor. It lies a few steps south of the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
 
-The bar at the bottom shows health, a thin line for the roll, your five elements, both rings, the next potion and your arrows. White dots on an element count its runes, which also circle your Keeper. A thin line above health fills while you charge Inferno or draw a bow. Rest the mouse on anything for details.
+The bar at the bottom shows health, stamina, your five elements with the runes you have, both rings, the next potion and your arrows. Levels one, two and three cost 1, 3 and 7 runes. The queued element has a brass frame. The tag above it shows the level, its cost, and the uses left of the page that Space would take, or **No page**. That is only a note, as the left and right spells need no page; it turns red when you press Space without one. A stone that is dim and struck through cannot be cast now: you have too few runes, or you are frozen or knocked down. The stamina bar gets a red frame and says **Winded** or **Guard broken** until it passes the pale mark. A ring counts down its seconds. A thin line above health fills while a spell is cast or gathers, and stays full while you hold one. Rest the mouse on anything for details.
 
 The side panel opens at the bottom right, and you can keep moving and casting while it is open. The mouse does not cast while it is over the bar, the map or the panel. A cast you already hold goes on until you let go.
 
-* **Pack** and **Worn**: left click drinks a potion or lists what you can do with an item. Right click always opens the list. The tooltip compares a worn item with the one at your feet.
+* **Pack**: 28 places. Left click wears an item, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it. Runes drop 25 at a time that way.
+* **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The travel book only stores pages; Space takes them from the book you hold.
+* **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 
-The round map turns with the camera; **N** marks north. Green triangles are trees, grey stones are boulders, orange dots are lanterns, pale dots are items, and the purple diamond is the blink ring. Arrowheads are Keepers; yours is the white one in the middle. Keepers out of reach show on the rim. The + and - buttons change how much you see.
+The round map keeps north up. Click the **N**, or choose **Turn with camera** at the top of the Help tab, to let it turn with the view. Green trees, grey boulders and orange lanterns stand upright on it, and pale dots are items within 3 m. The slim triangles are people and point where they look; yours is ivory. People out of reach show on the rim. The + and - buttons change how much you see.
 
 Choose five different elements from seven. Queue one with a number, then choose its cast:
 
@@ -47,13 +50,13 @@ Choose five different elements from seven. Queue one with a number, then choose 
 | --- | --- | --- | --- | --- |
 | Arcane | 1 | Beam | Orb | Nova |
 | Fire | 2 | Fire | Bolt | Inferno |
-| Ice | 3 | Ice | Lance | Frost |
-| Life | 4 | Heal | Revive | Mend |
-| Wind | 5 | Push | Vortex | Gust |
+| Ice | 3 | Ice | Frost | Lance |
+| Life | 4 | Heal | Mend | Revive |
+| Wind | 5 | Push | Gust | Vortex |
 | Ward | — | Guard | Wall | Dome |
-| Storm | — | Chain | Strike | Burst |
+| Storm | — | Chain | Burst | Strike |
 
-The game saves your five slots to `target/grounds-bases.json`. Leaving the window pauses play. Press **Enter** after returning.
+The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. Leaving the window pauses play. Press **Enter** after returning.
 
 * Aim Ice, Fire and Beam directly at your target. Sweep across a Keeper to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
 * Fire a Lance to strike one target. It freezes a wet Keeper and reflects off Guard. Frost spreads around you.
@@ -74,7 +77,7 @@ The game saves your five slots to `target/grounds-bases.json`. Leaving the windo
 * Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions reset roll and blink, then double their recovery for 15 seconds. Runes, tablets and materials have no use yet.
 * Wind and blasts knock Keepers off balance. A living Keeper gets up after landing. A killed Keeper stays down until Revive or a reset. The player can die too. Use R to restart.
 
-The native playtest uses six Keepers in `assets/keepers/` and 114 item models in `assets/items/`. `src/keeper/stance.rs` poses the Keepers each tick and `src/keeper/models.rs` maps the pose to their joints. `src/keeper/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/keeper/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates 11 rigid bodies and 10 constrained joints per falling Keeper in a shared physics world. The server applies less upward impulse to a prone body. Loose wood and rock use a simpler collision and buoyancy model. The field is a single movement plane with a depth map for the pond. There are no mobs.
+The native playtest uses six Keepers in `assets/keepers/` and 124 item models in `assets/items/`. `src/keeper/stance.rs` poses the Keepers each tick and `src/keeper/models.rs` maps the pose to their joints. `src/keeper/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/keeper/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates 11 rigid bodies and 10 constrained joints per falling Keeper in a shared physics world. The server applies less upward impulse to a prone body. Loose wood and rock use a simpler collision and buoyancy model. The field is a single movement plane with a depth map for the pond. There are no mobs.
 
 ## Where things are
 
@@ -86,7 +89,7 @@ The native playtest uses six Keepers in `assets/keepers/` and 114 item models in
 | `src/keeper/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, capture scenes and `ui/` |
 | `web/` | Shaders for both renderers, and the browser spell viewer |
-| `assets/keepers/`, `assets/items/` | Six Keepers and 114 items, listed in `assets/items/CATALOG.md` |
+| `assets/keepers/`, `assets/items/` | Six Keepers and 124 items, listed in `assets/items/CATALOG.md` |
 | `tools/` | Scripts that bring in changed models |
 
 ## Earlier browser spell viewer
