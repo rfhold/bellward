@@ -229,7 +229,9 @@ cargo run --release --locked -j 3 --bin range -- --world yard
 
 A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`, with one file for each character. Changes are written at once for scripts and notes, and every 10 s for the rest. The file before stays as `.old`. A file that cannot be read is put aside with `.broken` in its name.
 
-`src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, and `src/link/shelves.rs` holds what an author can look up. The handbook for scripts is in `../mind/guide`. For now the fallen get up after 20 s, and places, health and gear are not saved.
+`src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, and `src/link/shelves.rs` holds what an author can look up. The handbook for scripts is in `../mind/guide`. `src/link/moment.rs` keeps the land, the things and everybody's body as one moment in `world.json`, and `src/link/stand_in.rs` brings back runes, trees and items until gathering and crafting do.
+
+Whoever a player or a script leads becomes a ghost at health 0. It stays within 3 m of its body, where a friend can revive it. Hold F for 2 s to give up: the body becomes a grave, and the ghost begins at the start place. Hold F for 2 s at your own grave to rise with 40 health and all your things. A character with a script does both by itself after a minute unless the script decides otherwise. `src/sim/ghost.rs` has the rules and `src/world/grave.rs` the picture.
 
 `cargo test --release --test scripts -- --ignored --nocapture` prints how the handbook's fighter does and what scripts cost.
 

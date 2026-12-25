@@ -22,6 +22,16 @@ fn count(a: f32, b: f32, t: f32) -> f32 {
 /// A swept stream moves its far end a long way in one tick.
 const SWEEP: f32 = 5.;
 
+pub(super) fn between(a: &Actor, b: &Actor, t: f32) -> Actor {
+    Actor {
+        at: a.at.lerp(b.at, t),
+        dir: turn(a.dir, b.dir, t),
+        stride: count(a.stride, b.stride, t),
+        speed: mix(a.speed, b.speed, t),
+        ..*b
+    }
+}
+
 fn effect(old: &Effect, new: &mut Effect, t: f32) {
     let there = new.arrived();
     let jump = match new.kind {
@@ -116,11 +126,9 @@ impl Snapshot {
                     *yaw = mix(from, *yaw, t);
                 }
             }
-            b.at = a.at.lerp(b.at, t);
-            b.dir = turn(a.dir, b.dir, t);
-            b.stride = count(a.stride, b.stride, t);
-            b.speed = mix(a.speed, b.speed, t);
+            *b = between(a, b, t);
         }
+        ghost::blend(was, shown, self.tick, JUMP, t);
         for new in &mut s.effects {
             let key = |e: &Effect| (e.kind, e.owner, e.hand, e.hop, e.stack);
             let old = old

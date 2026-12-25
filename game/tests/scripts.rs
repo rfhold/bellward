@@ -51,7 +51,7 @@ fn play(server: &mut Server, bots: &mut Bots, ticks: u32) {
 #[test]
 fn every_program_of_the_handbook_runs_in_the_game() {
     let all = programs();
-    assert_eq!(all.len(), 23);
+    assert_eq!(all.len(), 24);
     for (topic, words, text) in all {
         // One fight against odds, and a quiet place with a friend who has fallen.
         for quiet in [false, true] {
@@ -224,8 +224,12 @@ fn what_scripts_cost() {
     let text = fighter();
     // Everybody a foe of everybody, and nobody falls, so that the work stays the same.
     let heal = |server: &mut Server| {
-        for id in 0..12 {
-            server.raise(id, 100);
+        let (actors, play) = server.stage();
+        for (a, f) in actors.iter_mut().zip(&mut play.fighters) {
+            (a.hp, f.stamina) = (100., 100.);
+            for bag in f.gear.pack.iter_mut().filter(|t| t.runes != [0; 7]) {
+                bag.runes = [100; 7];
+            }
         }
     };
     for people in [2, 6, 12] {

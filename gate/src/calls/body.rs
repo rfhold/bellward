@@ -6,7 +6,7 @@ use crate::{
     resources,
     server::Shared,
     text::{cut, now_ms},
-    tools::{FIGHTS, SAY},
+    tools::FIGHTS,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -78,8 +78,8 @@ pub async fn say(s: &Shared, who: &str, a: Say) -> Done {
     if text.is_empty() {
         return Err(no("not_allowed", "There is nothing to say.", ""));
     }
-    if text.chars().count() > SAY {
-        let message = format!("Too long: the most is {SAY} characters.");
+    if text.chars().count() > s.say {
+        let message = format!("Too long: the most is {} characters.", s.say);
         return Err(no("too_much", message, "Say it shorter."));
     }
     ask(s, who, |r| Ask::Say(text, r)).await?;

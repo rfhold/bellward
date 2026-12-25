@@ -28,8 +28,10 @@ pub enum Shape {
     /// Plate ends that a glove or boot hides.
     Under { item: u8 },
 }
-/// Owner of a draw that belongs to nobody. As many characters can be drawn.
-pub const NOBODY: u8 = 12;
+/// Owner of the first character's ghost. As many characters can be drawn.
+pub const GHOST: u8 = 12;
+/// Owner of a draw that belongs to nobody.
+pub const NOBODY: u8 = 2 * GHOST;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Draw {
     pub shape: Shape,
@@ -316,6 +318,8 @@ impl Frame {
         if self.cam.center.distance(a.at) > self.cam.width + 3. {
             return;
         }
+        // A ghost casts no shadow and has its weapons put away.
+        let solid = i < usize::from(GHOST);
         let all = models();
         let body = &all.humans[f.human];
         let down = f.doll.is_some() || f.roll > 0 || f.depth > 1.;
@@ -398,7 +402,7 @@ impl Frame {
                     lower(&mut mats, &model.place(f.human, "", copy, bones));
                 }
                 self.wear(i, f.human, item, &mats, under);
-                if matches!(slot, items::HEAD | items::CAPE | items::AMMO) {
+                if solid && matches!(slot, items::HEAD | items::CAPE | items::AMMO) {
                     for shape in &model.shapes {
                         self.shade(shape, &mats);
                     }
@@ -416,7 +420,17 @@ impl Frame {
             if g.two_handed() && (kind == Kind::Bow) != (side == 0) {
                 continue;
             }
-            let Some(mut how) = hold(kind, side, f) else {
+            let how = if solid {
+                hold(kind, side, f)
+            } else {
+                back_state(kind, side == 0, g).map(|from| Hold {
+                    from,
+                    to: None,
+                    limp: false,
+                    tip: None,
+                })
+            };
+            let Some(mut how) = how else {
                 continue;
             };
             let out = left * if side == 0 { 1. } else { -1. };
@@ -452,7 +466,7 @@ impl Frame {
                 }
             }
             self.wear(i, f.human, item, &mats, false);
-            for shape in &model.shapes {
+            for shape in model.shapes.iter().filter(|_| solid) {
                 self.shade(shape, &mats);
             }
         }

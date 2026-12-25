@@ -377,6 +377,7 @@ impl Server {
         let mut server = Self::sandbox(seed);
         let f = &mut server.state.play.as_mut().unwrap().fighters[0];
         f.endless = false;
+        f.led = true;
         let mut bag = items::Thing::new(items::index(items::RUNE_BAG).unwrap());
         bag.runes = [START_RUNES; RUNES.len()];
         f.gear.pack.push(bag);

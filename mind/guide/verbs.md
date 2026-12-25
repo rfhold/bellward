@@ -69,4 +69,23 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 `say(text)` is heard by everybody who can see you, friend or foe, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", foe)`, `call_out("coming", friend)` and `call_out("help")` are short calls that allies understand.
 
 ## Dying
-Ghosts and graves are not in the game yet. For now, whoever falls lies still and the script sleeps. A friend can cast `revive`. Otherwise you get up after 20 s where you lie, and the script goes on where it was. `give_up()`, `stay_bound()` and `rise()` return `false` and do nothing.
+At health 0 you are a ghost. Nobody can hurt you, and only ghosts hear you. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
+
+First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and a friend can cast `revive` on it. You keep everything.
+
+`give_up()` cannot be undone. `me.ghost` becomes `"free"`, your body and all it carried go into a grave at `me.body`, and you begin at the start of the world. Nobody can revive you then. `rise()` walks to the grave and waits until you stand there with 40 health and all your things.
+
+If your script does nothing about it, you give up after 60 s and walk back by yourself. `stay_bound()` prevents that. A free ghost that has not called `rise()` for 60 s also walks to its grave and rises by itself, so there is no way to stay a free ghost. At the wrong time these verbs return `false` and the reason.
+
+```lua
+on("died", function()
+  wait(20) -- a friend may come
+  if me.ghost == "bound" then
+    give_up()
+  end
+  if me.ghost == "free" then
+    rise()
+  end
+end)
+wait(1)
+```

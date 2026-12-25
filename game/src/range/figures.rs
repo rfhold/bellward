@@ -2,7 +2,7 @@
 //! what is where. Meshes are uploaded once; each frame only moves matrices.
 use super::*;
 use bellward_effects::{
-    dress::{NOBODY, Shape},
+    dress::{GHOST, NOBODY, Shape},
     models::{Corner, Mesh as Model, models},
 };
 use bevy::{
@@ -26,19 +26,37 @@ const DYES: [[f32; 3]; 6] = [
     [0.46, 0.053, 0.088],
     [0.86, 0.42, 0.043],
 ];
-/// Bytes before the first slot: 28 rows and 13 owners of 4 vectors.
+/// Bytes before the first slot: 28 rows and the owners of 4 vectors.
 const HEAD: usize = (28 + OWNERS * 4) * 16;
 const OWNERS: usize = NOBODY as usize + 1;
 /// Six humans in full gear and every item in view take about 1100 slots.
-const MOST: usize = 3072;
+const MOST: usize = 6144;
+const MATERIALS: usize = 7;
+/// How much of a ghost covers what is behind it.
+const VEIL: f32 = 0.74;
+
+/// A ghost is drawn twice, so that nothing inside it shows: first only its depth, then its color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Layer {
+    Solid,
+    Depth,
+    Veil,
+}
+impl From<&Figure> for Layer {
+    fn from(f: &Figure) -> Self {
+        f.layer
+    }
+}
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(Layer)]
 pub struct Figure {
     #[storage(0, read_only)]
     data: Handle<ShaderBuffer>,
     #[texture(1)]
     #[sampler(2)]
     texture: Handle<Image>,
+    layer: Layer,
 }
 impl Material for Figure {
     fn vertex_shader() -> ShaderRef {
@@ -53,11 +71,21 @@ impl Material for Figure {
     fn enable_shadows() -> bool {
         false
     }
+    fn alpha_mode(&self) -> AlphaMode {
+        match self.layer {
+            Layer::Solid => AlphaMode::Opaque,
+            _ => AlphaMode::Blend,
+        }
+    }
+    /// Only the order of drawing: after the effects, which are at 0.
+    fn depth_bias(&self) -> f32 {
+        self.layer as u8 as f32 * 10.
+    }
     fn specialize(
         _: &MaterialPipeline,
         d: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         d.vertex.buffers = vec![layout.0.get_layout(&[
             Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
@@ -68,6 +96,15 @@ impl Material for Figure {
             WEIGHTS.at_shader_location(5),
         ])?];
         d.primitive.cull_mode = None;
+        if key.bind_group_data == Layer::Depth {
+            if let Some(depth) = &mut d.depth_stencil {
+                depth.depth_write_enabled = true.into();
+            }
+            let targets = d.fragment.iter_mut().flat_map(|f| &mut f.targets);
+            for target in targets.flatten() {
+                target.write_mask = bevy::render::render_resource::ColorWrites::empty();
+            }
+        }
         Ok(())
     }
 }
@@ -153,7 +190,7 @@ fn upload(model: &Model) -> Mesh {
 #[derive(Resource)]
 pub struct Stock {
     meshes: HashMap<Shape, Handle<Mesh>>,
-    /// One material per human, then the one all items share.
+    /// One material per human, then the one all items share. So for each `Layer`.
     materials: Vec<Handle<Figure>>,
     data: Handle<ShaderBuffer>,
     /// Brightness of plain cloth per human.
@@ -232,11 +269,15 @@ pub fn setup(
         RenderAssetUsages::RENDER_WORLD,
     );
     let textures = paints.into_iter().map(|(image, _)| image).chain([white]);
-    let materials = textures
-        .map(|image| {
+    let textures: Vec<_> = textures.map(|image| images.add(image)).collect();
+    let materials = [Layer::Solid, Layer::Depth, Layer::Veil]
+        .into_iter()
+        .flat_map(|layer| textures.iter().map(move |t| (layer, t)))
+        .map(|(layer, texture)| {
             materials.add(Figure {
                 data: data.clone(),
-                texture: images.add(image),
+                texture: texture.clone(),
+                layer,
             })
         })
         .collect();
@@ -293,6 +334,20 @@ pub fn update(
             ),
         ];
     }
+    for (id, body) in play.fighters.iter().enumerate() {
+        let Some(ghost) = &body.ghost else { continue };
+        owners[usize::from(GHOST) + id] = [
+            Vec4::ZERO,
+            Vec3::from(DYES[body.human]).extend(stock.plain[body.human]),
+            Vec4::ZERO,
+            Vec4::new(
+                0.,
+                f32::from(u8::from(id == 0)),
+                1.,
+                VEIL * g.frame.presence(ghost),
+            ),
+        ];
+    }
     owners[usize::from(NOBODY)][1].w = 1.;
     let slots = &figures.mats[..figures.mats.len().min(MOST)];
     let mut data: Vec<u8> = Vec::with_capacity(HEAD + slots.len() * 128);
@@ -305,13 +360,21 @@ pub fn update(
     buffer.resize_buffer((HEAD + MOST * 128) as u64);
     let _ = buffers.insert(stock.data.id(), buffer);
 
-    for (n, draw) in figures.draws.iter().enumerate() {
+    let ghosts = GHOST..NOBODY;
+    let layers = |owner| match ghosts.contains(&owner) {
+        true => &[Layer::Depth, Layer::Veil][..],
+        false => &[Layer::Solid],
+    };
+    let draws = (figures.draws.iter()).flat_map(|d| layers(d.owner).iter().map(move |l| (d, *l)));
+    let mut count = 0;
+    for (n, (draw, layer)) in draws.enumerate() {
+        count = n + 1;
         let mesh = &stock.meshes[&draw.shape];
         let material = match draw.shape {
             Shape::Body { human, .. } => usize::from(human),
             _ => 6,
         };
-        let material = &stock.materials[material];
+        let material = &stock.materials[material + MATERIALS * layer as usize];
         let tag = draw.first | u32::from(draw.owner) << 24;
         if let Some(&entity) = stock.pool.get(n) {
             let Ok((mut m, mut mat, mut t, mut v)) = shown.get_mut(entity) else {
@@ -339,7 +402,7 @@ pub fn update(
             stock.pool.push(entity);
         }
     }
-    for &entity in stock.pool.iter().skip(figures.draws.len()) {
+    for &entity in stock.pool.iter().skip(count) {
         if let Ok((.., mut v)) = shown.get_mut(entity) {
             v.set_if_neq(Visibility::Hidden);
         }

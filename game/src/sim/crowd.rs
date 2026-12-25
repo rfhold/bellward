@@ -4,6 +4,7 @@ use super::{
     land::depth,
     *,
 };
+use glam::{Quat, Vec3, Vec3Swizzles};
 
 /// One character of a crowd.
 #[derive(Clone, Debug)]
@@ -40,6 +41,7 @@ impl Server {
                 name: part.name.clone(),
                 depth: depth(part.at),
                 stamina: rules::STAMINA,
+                led: true,
                 ..Default::default()
             };
             for id in &part.kit {
@@ -57,19 +59,46 @@ impl Server {
         s.play = Some(play);
         server
     }
-    /// Get somebody up where it lies, with full health and this many runes of each element.
-    pub fn raise(&mut self, id: usize, runes: u16) {
+    /// Trees and rocks stand again as new.
+    pub(crate) fn regrow(&mut self, ids: &[usize]) {
         let Some(play) = &mut self.state.play else {
             return;
         };
-        if id >= play.fighters.len() {
-            return;
+        for &id in ids {
+            let a = &mut self.state.actors[id];
+            *a = Actor::new(a.at, Vec2::X, a.kind);
+            if let Some(damage) = play.land.damage.get_mut(id) {
+                *damage = Default::default();
+            }
+            if let Some(physics) = &mut self.physics {
+                physics.stand(id, a);
+            }
         }
-        (self.state.actors[id].hp, play.fighters[id].stamina) = (100., rules::STAMINA);
-        let bag = items::index(RUNE_BAG);
-        let pack = &mut play.fighters[id].gear.pack;
-        if let Some(bag) = pack.iter_mut().find(|t| Some(t.item) == bag) {
-            bag.runes = bag.runes.map(|n| n.max(runes));
+    }
+    /// Put somebody back on the ground as it lay there. `false`: this is no pose of a body.
+    pub(crate) fn lay(&mut self, id: usize, joints: [Vec3; 17], head: Quat, still: bool) -> bool {
+        const PARENT: [usize; 17] = [0, 0, 1, 2, 3, 0, 5, 6, 2, 8, 9, 0, 11, 12, 2, 14, 15];
+        let s = &mut self.state;
+        let f = &mut s.play.as_mut().expect("nobody plays here").fighters[id];
+        let p = &s.actors[id];
+        let stands = f.joints(p, s.tick);
+        let whole = (0..17).all(|i| {
+            let long = |j: &[Vec3; 17]| j[i].distance(j[PARENT[i]]);
+            joints[i].is_finite()
+                && (-3. ..9.).contains(&joints[i].y)
+                && (long(&joints) - long(&stands)).abs() < 0.12
+        });
+        let near = joints[0].xz().distance(p.at) < 0.1;
+        if !whole || !near || !(head.length() - 1.).abs().lt(&0.01) {
+            return false;
         }
+        let physics = (self.physics).get_or_insert_with(|| Box::new(doll::Physics::new(&s.actors)));
+        f.doll = Some(physics.lay(id, joints, head.normalize(), still));
+        true
+    }
+    /// The people and the land, between two ticks.
+    pub(crate) fn field(&mut self) -> (&mut Vec<Actor>, &mut Play) {
+        let s = &mut self.state;
+        (&mut s.actors, s.play.as_mut().expect("nobody plays here"))
     }
 }

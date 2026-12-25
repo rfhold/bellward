@@ -1,7 +1,7 @@
 use crate::{
     draw::*,
     sim::{
-        Actor, Body, Snapshot,
+        Actor, Snapshot,
         land::{BREAKUP, CUT_PLANES, Damage, IGNITION, LANDING, POND},
     },
     world::wild::{Crown, Sway},
@@ -105,7 +105,7 @@ impl Frame {
             if resting && !self.shows(a.at, 3., 4.6) {
                 continue;
             }
-            if a.kind != Body::Person {
+            if a.kind.rooted() {
                 self.stand(i, a, damage, state);
             }
         }

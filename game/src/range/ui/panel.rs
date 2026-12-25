@@ -321,7 +321,7 @@ const HELP: [&[(&str, &str)]; 4] = [
     ],
     &[
         ("X  C", "Use a ring"),
-        ("F", "Take, also logs"),
+        ("F", "Take. Ghosts hold it"),
         ("", "and stones"),
         ("G", "Drop held item"),
         ("Q", "Drink a potion"),

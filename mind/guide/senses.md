@@ -14,7 +14,8 @@ You see what a player at your character would see: about 9 m to each side and 8 
 | `pack` | list of item ids |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
-| `ghost`, `body` | always nil for now. See Dying in verbs |
+| `ghost` | nil, `"bound"` or `"free"`. See Dying in verbs |
+| `body` | the place of your body or grave while you are a ghost |
 | `name` | your name |
 | `id`, `team` | numbers |
 

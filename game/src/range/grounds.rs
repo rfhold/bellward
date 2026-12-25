@@ -972,6 +972,7 @@ impl Session {
             || crate::casts::scene(g, name, t)
             || crate::bouts::scene(self, g, name, t)
             || crate::worlds::scene(self, g, name, t)
+            || crate::deaths::scene(self, g, name, t)
         {
             return;
         }
@@ -1407,6 +1408,7 @@ pub fn input(
     p.pad.sprint = keys.pressed(ShiftLeft) || keys.pressed(ShiftRight);
     p.pad.roll |= pressed(ControlLeft) || pressed(ControlRight);
     p.pad.pickup |= pressed(KeyF);
+    p.pad.hold = keys.pressed(KeyF);
     p.pad.drop |= pressed(KeyG);
     p.pad.quaff |= pressed(KeyQ);
     if pressed(KeyF) || pressed(KeyG) {

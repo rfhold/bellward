@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 #[cfg(feature = "minds")]
 pub(crate) use view::reach;
 pub use view::{
-    Doing, Event, Flying, Lying, Me, PICTURE, Page, Person, Runes, Shape, Solid, View, Ward,
+    Doing, Event, Flying, Haunt, Lying, Me, PICTURE, Page, Person, Runes, Shape, Solid, View, Ward,
     Weapons, shown,
 };
 
@@ -49,7 +49,7 @@ fn ticks(seconds: f32) -> u32 {
     (seconds / DT).round() as u32
 }
 /// Places are written as x and y.
-mod point {
+pub(crate) mod point {
     use super::*;
     #[derive(Serialize, Deserialize)]
     struct Point {
@@ -61,6 +61,21 @@ mod point {
     }
     pub fn deserialize<'a, D: serde::Deserializer<'a>>(d: D) -> Result<glam::Vec2, D::Error> {
         Point::deserialize(d).map(|p| glam::vec2(p.x, p.y))
+    }
+    pub mod maybe {
+        use super::*;
+        pub fn serialize<S: serde::Serializer>(
+            v: &Option<glam::Vec2>,
+            s: S,
+        ) -> Result<S::Ok, S::Error> {
+            v.map(|v| Point { x: v.x, y: v.y }).serialize(s)
+        }
+        pub fn deserialize<'a, D: serde::Deserializer<'a>>(
+            d: D,
+        ) -> Result<Option<glam::Vec2>, D::Error> {
+            let p = Option::<Point>::deserialize(d)?;
+            Ok(p.map(|p| glam::vec2(p.x, p.y)))
+        }
     }
 }
 /// An item of the catalog, written as its ID, such as `A03`.
@@ -143,6 +158,10 @@ impl Fault {
 pub trait Brain: Send + Sync {
     /// Look, then change the orders. Orders that stay as they are go on.
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault>;
+    /// Whether it goes on as a ghost. The others lie there until somebody revives them.
+    fn haunts(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,7 +203,7 @@ pub struct Spoken {
     pub tick: u32,
     pub by: usize,
     pub text: String,
-    /// Everybody who could see the speaker.
+    /// Everybody who could see the speaker. A ghost is heard only by ghosts.
     pub heard: Vec<usize>,
 }
 struct Said {
@@ -250,7 +269,7 @@ impl Bots {
         let late = ticks(b.temper.reaction) as usize;
         let newest = self.frames.len().checked_sub(1)?;
         let then = &self.frames[newest.saturating_sub(late)];
-        (id < then.people.len()).then(|| View::of(id, then, s, vec![]))
+        (id < then.people.len()).then(|| View::of(id, then, s, b.brain.haunts()))
     }
     /// Everybody who can see the speaker hears it. False if it has just said too much.
     pub fn speak(&mut self, s: &Snapshot, by: usize, text: &str) -> bool {
@@ -265,11 +284,18 @@ impl Bots {
         if lately.filter(|w| since(w) < TEXTS.1).count() >= TEXTS.0 {
             return false;
         }
+        let ghost = |i: usize| {
+            s.play
+                .as_ref()
+                .is_some_and(|p| p.fighters[i].ghost.is_some())
+        };
         let people = s.play.as_ref().map_or(0, |p| p.fighters.len());
         if text.is_empty() || by >= people {
             return true;
         }
-        let near = |i: &usize| *i != by && shown(s.actors[*i].at, s.actors[by].at);
+        let near = |i: &usize| {
+            *i != by && shown(s.self_of(*i).at, s.self_of(by).at) && (ghost(*i) || !ghost(by))
+        };
         let to: Vec<_> = (0..people).filter(near).collect();
         self.said.push(Said {
             tick: s.tick,
@@ -322,8 +348,8 @@ impl Bots {
                     word: w.word.clone(),
                 });
             }
-            let mut view = View::of(b.id, then, s, vec![]);
-            if view.me.health <= 0. && s.actors[b.id].hp <= 0. {
+            let mut view = View::of(b.id, then, s, b.brain.haunts());
+            if view.me.health <= 0. && s.actors[b.id].hp <= 0. && !b.brain.haunts() {
                 b.orders = Orders::default();
                 b.events.clear();
                 continue;
@@ -362,7 +388,13 @@ impl Bots {
                         texts.push((b.id, text));
                         continue;
                     }
-                    let friend = |i: &usize| *i != b.id && teams[*i] == teams[b.id];
+                    let ghosts = &s.play.as_ref().unwrap().fighters;
+                    let quiet = view.me.ghost.is_some();
+                    let friend = |i: &usize| {
+                        *i != b.id
+                            && teams[*i] == teams[b.id]
+                            && (!quiet || ghosts[*i].ghost.is_some())
+                    };
                     let to = if teams[b.id] == 0 { 0 } else { count };
                     self.said.push(Said {
                         tick: s.tick,

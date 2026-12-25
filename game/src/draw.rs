@@ -124,7 +124,7 @@ impl Camera {
         };
         self.width = (w as f32).max((h + orbit) * self.ratio) / self.zoom;
         self.center = match scene {
-            _ if state.play.is_some() => state.actors[0].at,
+            _ if state.play.is_some() => state.self_of(0).at,
             crate::LIVE => state.actors[0].at * 0.64,
             9 => flat(self.eye) * 0.83,
             25 | 28 => state.actors[0].at - flat(self.eye) * 0.42,

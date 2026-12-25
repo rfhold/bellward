@@ -272,6 +272,45 @@ impl Glb {
     }
 }
 
+/// A triangle of a model without joints or textures.
+pub(crate) struct Facet {
+    pub corners: [Vec3; 3],
+    pub color: Vec3,
+    /// Name of its node.
+    pub part: String,
+    /// The wind moves it.
+    pub leaf: bool,
+}
+pub(crate) fn facets(data: &'static [u8]) -> Vec<Facet> {
+    let g = Glb::new(data);
+    let mut all = vec![];
+    for node in g.json["nodes"].as_array().unwrap() {
+        if node["mesh"].is_null() {
+            continue;
+        }
+        let part = node["name"].as_str().unwrap_or_default();
+        let mesh = &g.json["meshes"][index(&node["mesh"])];
+        for prim in mesh["primitives"].as_array().unwrap() {
+            let material = &g.json["materials"][index(&prim["material"])];
+            let paint = &material["pbrMetallicRoughness"]["baseColorFactor"];
+            let [r, g_, b, _] = floats::<4>(paint);
+            let at: Vec<[f32; 3]> = g.read(&prim["attributes"]["POSITION"]);
+            let ids: Vec<u16> = g.read(&prim["indices"]);
+            all.extend(ids.chunks_exact(3).map(|t| {
+                Facet {
+                    corners: [t[0], t[1], t[2]].map(|i| Vec3::from(at[usize::from(i)])),
+                    color: Vec3::new(r, g_, b),
+                    part: part.into(),
+                    leaf: material["name"]
+                        .as_str()
+                        .is_some_and(|n| n.starts_with("leaf")),
+                }
+            }));
+        }
+    }
+    all
+}
+
 fn human(data: &'static [u8]) -> Human {
     let g = Glb::new(data);
     let mesh = &g.json["meshes"][0];

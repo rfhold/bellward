@@ -1,22 +1,24 @@
 //! A saved world while it runs: who lives in it, what their authors ask, and when it is kept.
 //! `before` and `after` stand around every tick and never wait for anything.
 use super::{
+    moment::{Moment, Strange, newcomer},
     script::{Script, Shared},
     sheet::{self, Folder, Ground, Sheet, clock},
     shelves,
     spar::{Foe, Job, Ring},
+    stand_in::StandIn,
     told::Tale,
 };
 use crate::{
-    bots::{Bots, Temper, arena::Entrant, brains, shown, way},
-    sim::{DT, Pad, Part, Server, items, rules::START_RUNES},
+    bots::{Bots, TEXT_MOST, Temper, arena::Entrant, brains, shown},
+    sim::{DT, Pad, Part, Server, ghost::start_place, items, rules::START_RUNES},
 };
 use bellward_gate::{
     Against, Ask, Asked, Door, Gate, Happening, Keepsakes, Kind, Memory, Notes, Refusal, Reply,
     Script as Text, ScriptChoice, Settings, Tokens, VersionInfo,
 };
 use bellward_mind::{Draft, Mind, Problem};
-use glam::{Vec2, vec2};
+use glam::Vec2;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -32,8 +34,8 @@ pub const PEOPLE: usize = 11;
 pub const PLAYER: &str = "player";
 /// Ticks from one saving of a character to the next.
 const KEEP: u32 = 600;
-/// Ticks until the fallen get up. LIFE puts ghosts and graves in its place.
-const LIE: u32 = 1200;
+/// Things on the ground in one look, the nearest first.
+const ITEMS_SEEN: usize = 30;
 /// Asks are answered for this long in one tick, the rest in the next.
 const ASKS: Duration = Duration::from_millis(1);
 /// Printed lines in one entry of the history.
@@ -47,7 +49,6 @@ struct Soul {
     /// The number of the last line that went into the history.
     line: u64,
     printed: Vec<String>,
-    fell: Option<u32>,
     /// Something was written that must not get lost.
     urgent: bool,
 }
@@ -60,7 +61,7 @@ struct Written {
 }
 enum Paper {
     Sheet(Box<Sheet>),
-    Ground(Ground),
+    Ground(Box<Ground>),
 }
 
 pub struct World {
@@ -85,49 +86,12 @@ pub struct World {
     paper: Option<mpsc::SyncSender<Paper>>,
     scribe: Option<JoinHandle<()>>,
     told: u32,
-    player_fell: Option<u32>,
+    stand_in: StandIn,
+    strange: Strange,
     /// What to tell the user about the files.
     pub news: Vec<String>,
 }
 
-/// The land and where everybody stands. LIFE puts another land here.
-fn ground(seed: u32, sheets: &[Sheet], player: bool) -> Server {
-    let mut parts: Vec<Part> = vec![];
-    if player {
-        let usual = Entrant::named("fighter", 0).map_or(vec![], |e| e.kit);
-        parts.push(Part {
-            name: PLAYER.into(),
-            at: vec2(0., 6.),
-            dir: -Vec2::Y,
-            team: free_team(sheets),
-            human: 0,
-            kit: usual,
-            runes: START_RUNES,
-        });
-    }
-    for s in sheets {
-        // The name decides, so that a newcomer moves nobody.
-        let mut luck = crate::bots::Dice::new(seed ^ sheet::seed(&s.name));
-        let mut at = Vec2::ZERO;
-        for _ in 0..64 {
-            let turn = Vec2::from_angle(luck.roll() * std::f32::consts::TAU);
-            at = way::dry(vec2(0., 4.) + turn * (3. + 9. * luck.roll()));
-            if parts.iter().all(|p| p.at.distance(at) > 2.) {
-                break;
-            }
-        }
-        parts.push(Part {
-            name: s.name.clone(),
-            at,
-            dir: vec2(0., 4.) - at,
-            team: s.team,
-            human: s.human,
-            kit: kit(s),
-            runes: START_RUNES,
-        });
-    }
-    Server::crowd(seed, &parts)
-}
 /// A team that nobody has, so that its owner is everybody's foe.
 pub fn free_team(sheets: &[Sheet]) -> u8 {
     (1..=u8::MAX)
@@ -150,12 +114,28 @@ impl World {
                 news.push(format!("{} has no room: a world holds {PEOPLE}", s.name));
             }
         }
-        let ground_file = ground_file.unwrap_or_else(|| Ground {
+        let mut ground_file = ground_file.unwrap_or_else(|| Ground {
             seed: sheet::seed(name),
             ..Ground::default()
         });
         let since = ground_file.clock.max(0.);
-        let server = ground(ground_file.seed, &sheets, player);
+        let mut parts = vec![];
+        if player {
+            parts.push(Part {
+                name: PLAYER.into(),
+                at: start_place(),
+                dir: Vec2::Y,
+                team: free_team(&sheets),
+                human: 0,
+                kit: Entrant::named("fighter", 0).map_or(vec![], |e| e.kit),
+                runes: START_RUNES,
+            });
+        }
+        parts.extend(sheets.iter().map(newcomer));
+        let seed = ground_file.seed;
+        let moment = (ground_file.moment.take()).unwrap_or_else(|| Moment::new(seed));
+        let (server, ages, strange, unknown) = moment.wake(seed, parts);
+        news.extend(unknown);
         let play = server.snapshot().play.as_ref();
         let names: Vec<_> = play
             .map(|p| p.fighters.iter().map(|f| f.name.clone()).collect())
@@ -189,7 +169,6 @@ impl World {
                 tale: Tale::default(),
                 line,
                 printed: vec![],
-                fell: None,
                 urgent: false,
             });
         }
@@ -201,6 +180,7 @@ impl World {
                 .filter(|n| **n != "careful")
                 .map(|n| n.to_string())
                 .collect(),
+            say: TEXT_MOST,
             look: shelves::look(),
             shelves: shelves::shelves(),
             ..Settings::default()
@@ -248,7 +228,8 @@ impl World {
             paper: Some(paper),
             scribe: Some(scribe),
             told: 0,
-            player_fell: None,
+            stand_in: StandIn::new(ages),
+            strange,
             news,
         };
         Ok((world, server))
@@ -322,11 +303,7 @@ impl World {
         };
         match ask {
             Ask::Look(reply) => {
-                match self
-                    .bots
-                    .view(soul.id, s)
-                    .map(|v| soul.look(v, s.actors[soul.id].hp))
-                {
+                match self.bots.view(soul.id, s).map(|v| soul.look(v)) {
                     Some(look) => reply.ok(look),
                     None => {
                         reply.refuse(Refusal::No("The world has just begun. Look again".into()))
@@ -382,18 +359,12 @@ impl World {
                 }));
             }
             Ask::Say(text, reply) => {
-                let most = crate::bots::TEXT_MOST;
-                let no = if s.actors[soul.id].hp <= 0. {
-                    "You have fallen and cannot speak".into()
-                } else if text.chars().count() > most {
-                    format!("At most {most} letters at once")
-                } else if !self.bots.speak(s, soul.id, &text) {
-                    "You have just said a lot. Wait a few seconds".into()
-                } else {
+                if self.bots.speak(s, soul.id, &text) {
                     reply.ok(());
-                    return;
-                };
-                reply.refuse(Refusal::No(no));
+                } else {
+                    let no = "You have just said a lot. Wait a few seconds";
+                    reply.refuse(Refusal::No(no.into()));
+                }
             }
             Ask::Shelf { shelf, name, reply } => {
                 match shelves::look_up(&shelf, name.as_deref(), &soul.sheet.met, clock()) {
@@ -465,7 +436,7 @@ impl World {
         }
     }
 
-    /// Look at the tick that has just passed: tell the authors, raise the fallen, keep what is new.
+    /// Look at the tick that has just passed: tell the authors, keep what is new.
     pub fn after(&mut self, server: &mut Server) {
         let s = server.snapshot();
         self.tick = s.tick;
@@ -481,7 +452,6 @@ impl World {
         self.told = s.tick;
         let ms = clock();
         let count = self.souls.len() as u32;
-        let mut raise = vec![];
         for (i, soul) in self.souls.iter_mut().enumerate() {
             let who = &soul.sheet.name;
             for w in &words {
@@ -539,10 +509,10 @@ impl World {
                 soul.printed.clear();
                 gate.record(who, Happening::new(Kind::Printed, text));
             }
-            let me = &s.actors[soul.id];
-            if (s.tick + i as u32).is_multiple_of(30) && me.hp > 0. {
+            let me = s.self_of(soul.id);
+            if (s.tick + i as u32).is_multiple_of(30) {
                 let near = (0..names.len()).filter(|&j| {
-                    j != soul.id && shown(me.at, s.actors[j].at) && !names[j].is_empty()
+                    j != soul.id && shown(me.at, s.self_of(j).at) && !names[j].is_empty()
                 });
                 for j in near {
                     let team = s.play.as_ref().map_or(0, |p| p.fighters[j].team);
@@ -565,31 +535,31 @@ impl World {
                 soul.urgent = paper.try_send(Paper::Sheet(sheet)).is_err();
             }
             if s.tick.is_multiple_of(KEEP) {
-                self.ground.clock = now;
-                let _ = paper.try_send(Paper::Ground(self.ground.clone()));
+                let _ = paper.try_send(Paper::Ground(Box::new(self.moment(server))));
             }
         }
-        for id in 0..names.len() {
-            let down = s.actors[id].hp <= 0.;
-            let soul = self.souls.iter_mut().find(|o| o.id == id);
-            let fell = match soul {
-                Some(soul) => &mut soul.fell,
-                None => &mut self.player_fell,
-            };
-            match (down, *fell) {
-                (true, None) => *fell = Some(s.tick),
-                (true, Some(t)) if s.tick - t > LIE => raise.push(id),
-                (false, Some(_)) => *fell = None,
-                _ => {}
-            }
-        }
-        for id in raise {
-            server.raise(id, START_RUNES);
+        self.stand_in.tick(server);
+    }
+    /// The world file as it is now.
+    fn moment(&self, server: &Server) -> Ground {
+        Ground {
+            clock: self.now(),
+            moment: Some(Moment::of(
+                server.snapshot(),
+                &self.stand_in.ages,
+                &self.strange,
+            )),
+            ..self.ground.clone()
         }
     }
 
-    /// Close the port and write everything down.
-    fn shut(&mut self) {
+    /// Close the port and write everything down. Without this, the last moment that was kept
+    /// stays, as after a crash.
+    pub fn close(mut self, server: &Server) {
+        let ground = self.moment(server);
+        self.shut(Some(ground));
+    }
+    fn shut(&mut self, ground: Option<Ground>) {
         let Some(gate) = self.gate.take() else {
             return;
         };
@@ -599,8 +569,7 @@ impl World {
             let _ = scribe.join();
         }
         let now = self.now();
-        self.ground.clock = now;
-        let mut wrong = self.folder.save_ground(&self.ground).err();
+        let mut wrong = ground.and_then(|g| self.folder.save_ground(&g).err());
         for soul in &mut self.souls {
             let mut sheet = soul.keep(now);
             fill(&mut sheet, &self.history, &self.kept);
@@ -613,7 +582,7 @@ impl World {
 }
 impl Drop for World {
     fn drop(&mut self) {
-        self.shut();
+        self.shut(None);
     }
 }
 fn no_version(n: u32) -> Refusal {
@@ -630,7 +599,11 @@ fn meant(text: &str, who: &str, ears: usize) -> bool {
 }
 
 impl Soul {
-    fn look(&self, view: crate::bots::View, health: f32) -> Value {
+    fn look(&self, mut view: crate::bots::View) -> Value {
+        let me = view.me.at;
+        (view.items).sort_by(|a, b| a.at.distance(me).total_cmp(&b.at.distance(me)));
+        let more = view.items.len().saturating_sub(ITEMS_SEEN);
+        view.items.truncate(ITEMS_SEEN);
         let mut look = shelves::tidy(serde_json::to_value(view).unwrap_or_default());
         let Some(all) = look.as_object_mut() else {
             return look;
@@ -643,11 +616,8 @@ impl Soul {
             .map(|f| json!({ "line": f.line.unwrap_or(0), "message": f.message, "count": f.count }))
             .collect();
         let lines: Vec<_> = lead.mind.lines().map(|l| &l.text).collect();
-        let doing = match (health <= 0., lead.guard) {
-            (true, _) => "fallen",
-            (_, true) => "guarding",
-            _ => "running",
-        };
+        let doing = if lead.guard { "guarding" } else { "running" };
+        all.insert("more_items".into(), json!(more));
         all.insert("name".into(), json!(self.sheet.name));
         all.insert(
             "script".into(),

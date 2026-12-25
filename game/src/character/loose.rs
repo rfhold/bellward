@@ -116,7 +116,7 @@ pub fn arrow_place(tip: Vec3, dir: Vec3) -> Mat4 {
 
 impl Frame {
     pub(crate) fn loose_items(&mut self, play: &Play) {
-        let near = play.fighters.first().filter(|f| f.doll.is_none());
+        let near = (play.fighters.first()).filter(|f| f.doll.is_none() && f.ghost.is_none());
         let target = near.and_then(|_| play.within_reach(self.cam.center));
         if let Some(find) = target {
             let at = pos(play.found(find).1, 0.);

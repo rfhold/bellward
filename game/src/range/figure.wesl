@@ -5,7 +5,7 @@ struct Owner {
     status: vec4f,   // hit flash, wet, frost, healing
     dye: vec4f,      // cloth color, then the brightness of plain cloth in the texture
     impact: vec4f,
-    look: vec4f,     // heat, 1 for the player, 1 for a character
+    look: vec4f,     // heat, 1 for the player, 1 for a character, how much of a ghost shows
 }
 struct Slot {
     posed: mat4x4f,
@@ -13,14 +13,14 @@ struct Slot {
 }
 struct Figures {
     rows: array<vec4f,28>,
-    owners: array<Owner,13>,
+    owners: array<Owner,25>,
     slots: array<Slot>,
 }
 @group(3) @binding(0) var<storage, read> figures: Figures;
 @group(3) @binding(1) var paint: texture_2d<f32>;
 @group(3) @binding(2) var ink: sampler;
 struct Vertex {
-    @builtin(position) clip: vec4f,
+    @invariant @builtin(position) clip: vec4f,
     @location(0) uv: vec2f,
     @location(1) n: vec3f,
     @location(2) world: vec3f,
@@ -85,6 +85,15 @@ fn sheen(n:vec3f, eye:vec3f, base:vec3f, polish:f32) -> vec3f {
     let moon=smoothstep(0.80,0.90,dot(r,SUN));
     let sky=smoothstep(0.10,0.55,r.y)*0.5+smoothstep(0.62,0.70,r.y)*0.5;
     return polish*(base*1.5+0.04)*(KEY*(1.15*moon+0.20*sky));
+}
+// A ghost keeps its painted planes, but pale. It ends above the ground.
+fn faded(h:f32, side:f32) -> f32 {
+    return smoothstep(0.04,0.62,h+0.05*side);
+}
+fn pale(c:vec3f, rim:f32) -> vec3f {
+    let grey=dot(c,vec3f(0.2126,0.7152,0.0722));
+    let level=0.10+0.62*pow(grey,0.62);
+    return mix(vec3f(0.74,0.90,1.10)*level,c+0.10*level,0.50)+vec3f(0.10,0.15,0.20)*rim;
 }
 @fragment fn fragment(v:Vertex)->@location(0) vec4f {
     let owner=figures.owners[v.owner];
@@ -158,6 +167,12 @@ fn sheen(n:vec3f, eye:vec3f, base:vec3f, polish:f32) -> vec3f {
         let veil=smoothstep(0.09,0.74,h)*(1.-0.85*face);
         let edgeLight=0.047+rim*1.72+0.37*pow(0.5+0.5*sweep,4.);
         c+=impact.rgb*impact.w*veil*edgeLight;
+    }
+    let ghost=owner.look.w;
+    if ghost>0. {
+        let a=ghost*faded(v.world.y,sin(v.rest.x*21.)*cos(v.rest.z*17.));
+        if a<0.03 {discard;}
+        return vec4f(pale(c,rim),a);
     }
     return vec4f(submerged(c,v.world),1.);
 }

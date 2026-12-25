@@ -115,7 +115,7 @@ fn run(name: &str, port: u16) -> io::Result<()> {
             next = now;
         }
     }
-    drop(world);
+    world.close(&server);
     tell!("{name} is saved");
     Ok(())
 }
@@ -173,11 +173,11 @@ fn list(name: &str) -> io::Result<()> {
 }
 fn remove(name: &str, who: &str) -> io::Result<()> {
     let folder = Folder::open(name, "world remove", false)?;
-    let (_, sheets, news) = folder.load()?;
+    let (ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
     let sheet = (sheets.into_iter().find(|s| s.name == who))
         .ok_or(wrong(format!("Nobody called {who} lives in {name}")))?;
-    let path = folder.remove(sheet)?;
+    let path = folder.remove(sheet, ground)?;
     tell!(
         "{who} left {name}. What it was is kept in {}",
         path.display()

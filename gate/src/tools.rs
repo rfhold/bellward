@@ -8,7 +8,6 @@ use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
 pub const WHY: usize = 200;
-pub const SAY: usize = 300;
 pub const FIGHTS: u32 = 50;
 pub const WAIT_SECONDS: u64 = 300;
 pub const QUIET_MINUTES: std::ops::RangeInclusive<u32> = 5..=1440;
@@ -88,7 +87,7 @@ fn strict(props: Value) -> Value {
     json!({ "properties": props, "additionalProperties": false })
 }
 
-pub fn list(look: &Value, yardsticks: &[String]) -> Vec<Tool> {
+pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
     let int = json!({ "type": "integer" });
     let text = json!({ "type": "string" });
     let flag = json!({ "type": "boolean" });
@@ -216,7 +215,7 @@ pub fn list(look: &Value, yardsticks: &[String]) -> Vec<Tool> {
             name: "say",
             about: "Speak in the world, once, now. Characters near yours hear it.".into(),
             reads: false,
-            takes: json!({ "text": { "type": "string", "minLength": 1, "maxLength": SAY } }),
+            takes: json!({ "text": { "type": "string", "minLength": 1, "maxLength": say } }),
             needs: &["text"],
             gives: strict(json!({})),
             refuses: &["not_allowed", "too_much"],

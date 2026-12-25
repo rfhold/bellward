@@ -836,6 +836,20 @@ fn strand(x:f32,y:f32,c:vec4f,seed:f32,time:f32) -> vec4f {
     return vec4f(col,c.a*ends*max(max(skin*0.92,heart),glow*0.30));
 }
 
+// What ties a ghost to its body: one thin pale line with light running slowly along it.
+fn tether(x:f32,y:f32,c:vec4f,seed:f32,time:f32) -> vec4f {
+    let run=x*c.r;
+    let drag=brush(vec2f(run*1.7-time*0.35,seed))-0.5;
+    let fine=brush(vec2f(run*7.-time*0.8,seed*3.+y*2.))-0.5;
+    let v=y+0.62*drag+0.14*fine;
+    let ends=smoothstep(0.,0.07,min(x,1.-x)*c.r);
+    let heart=1.-smoothstep(0.06,0.17,abs(v));
+    let skin=1.-smoothstep(0.15,0.38,abs(v)+0.10*fine);
+    let pulse=0.35+0.65*smoothstep(0.35,0.75,brush(vec2f(run*1.3-time*0.55,seed+7.)));
+    let col=mix(vec3f(0.13,0.24,0.42),vec3f(0.95,1.18,1.40),heart*pulse);
+    return vec4f(col,c.a*ends*max(skin*0.55,heart*(0.55+0.45*pulse)));
+}
+
 // A weak spot in a shield: thinned and dark, with cracks that glow while it closes.
 // c is the force of the hit, how far it has healed and how bright the shield is.
 fn worn(q:vec2f,c:vec4f,seed:f32) -> vec4f {
@@ -1582,6 +1596,7 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     if k==172 { return charged(vec2f(x,y),c,offset,time); }
     if k==173 { return strand(x,y,c,offset,time); }
     if k==174 { return worn(vec2f(x,y),c,offset); }
+    if k==176 { return tether(x,y,c,offset,time); }
     if k==175 { return ball(vec2f(x,y),c,offset); }
     if k==170 || k==171 { return breath(k,x,y,c,offset,time); }
     if k==109 || k==110 { return blast(vec2f(x*2.-1.,y),c,offset,k==110); }

@@ -260,6 +260,9 @@ fn an_author_leads_a_character_through_a_restart() {
         "say",
         json!({ "text": "Good day, Wren. Shall we share the pond?" }),
     );
+    // The gate names the same limit as the game.
+    let long = home.call(&ash, "say", json!({ "text": "a".repeat(201) }));
+    assert_eq!(long["reason"], "too_much", "{long}");
     until("Wren hears it", 3., || {
         let heard = home.told(&wren, "spoken_to");
         heard.len() == 1 && heard[0]["by"] == "Ash" && heard[0]["their_words"].is_string()

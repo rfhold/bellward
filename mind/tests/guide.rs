@@ -65,7 +65,7 @@ fn every_block_does_what_the_guide_says() {
             }
         }
     }
-    assert_eq!(count, 23);
+    assert_eq!(count, 24);
 }
 fn example(heading: &str, world: World) -> Play {
     let found = blocks("examples").into_iter().find(|b| b.0 == heading);
@@ -134,10 +134,9 @@ fn the_healer_raises_the_bound_and_leaves_the_free() {
 }
 #[test]
 fn the_dead_give_up_and_come_back() {
-    // The handbook leaves this out until the game has ghosts.
-    let text = "on(\"died\", function()\n  wait(20)\n  if me.ghost == \"bound\" then\n    \
-        give_up()\n  end\n  rise()\nend)\nwait(1)";
-    let mut play = Play::new(text);
+    let found = blocks("verbs").into_iter().find(|b| b.0 == "Dying");
+    let text = found.unwrap().2;
+    let mut play = Play::new(&text);
     play.run(2.);
     play.world.hurt(ME, FOE, 1000.);
     play.run(15.);

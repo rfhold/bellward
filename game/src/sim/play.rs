@@ -223,6 +223,9 @@ pub struct Fighter {
     pub(crate) spin: f32,
     /// Joints and pitch of the head between two ticks. Only in pictures.
     pub(crate) shown: Option<([Vec3; 17], f32)>,
+    /// Somebody plays this one, so it goes on as a ghost.
+    pub led: bool,
+    pub ghost: Option<Ghost>,
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Later {
@@ -265,6 +268,10 @@ pub enum CueKind {
     Thaw,
     /// Raised from the dead by a Revive of this rune power, 1 to 3.
     Rise(u8),
+    /// Gave up: a grave stands at `at` now.
+    Grave,
+    /// Rose at the own grave, which lay at `end`.
+    Back,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Cue {
@@ -288,6 +295,7 @@ pub struct Play {
     /// Items lying on the ground.
     pub items: Vec<Loose>,
     pub arrows: Vec<Arrow>,
+    pub graves: Vec<Grave>,
     /// Damage and healing of the last tick, for whoever wants to know who did it.
     pub touches: Vec<Touch>,
     /// Hits that shields stopped in this tick.
@@ -381,6 +389,8 @@ pub struct Pad {
     /// Rune stack for a cast. 0 counts as 1.
     pub power: u8,
     pub pickup: bool,
+    /// The same key, for as long as it is down.
+    pub hold: bool,
     pub drop: bool,
     pub quaff: bool,
     /// Cast this element on yourself, at the level in `power`.
@@ -846,6 +856,19 @@ impl Server {
             }
             c.age < 55
         });
+        // What somebody wanted when it died runs out. After that the pad is the ghost's alone.
+        let wishes = pads.clone();
+        for ((pad, p), f) in pads.iter_mut().zip(&s.actors).zip(&play.fighters) {
+            if f.ghost
+                .as_ref()
+                .is_some_and(|g| !g.bound || g.age > ghost::LAST)
+            {
+                *pad = Pad {
+                    aim: p.at + p.dir * 10.,
+                    ..Default::default()
+                };
+            }
+        }
         let before: Vec<_> = s.actors.iter().map(|a| (a.at, a.hp)).collect();
         let tick = s.tick;
         let poses: Vec<_> = play
@@ -1130,6 +1153,8 @@ impl Server {
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
             f.settle(was, old, a, s.tick);
         }
+        self.ghosts(&wishes);
+        let s = &mut self.state;
         s.follow();
     }
 
@@ -1477,6 +1502,9 @@ impl Server {
         });
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
+            if p.kind == Body::Gone {
+                continue;
+            }
             // Save the last collision sample before ragdoll physics moves the body.
             f.previous_at = p.at;
             let (prev, hp) = before[id];

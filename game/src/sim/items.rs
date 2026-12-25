@@ -1,6 +1,6 @@
 //! Item catalog, equipment and the loose items on the ground.
 //! Models are matched by catalog index only; nothing here loads a mesh.
-use super::{Actor, Body, land::depth, play::Action};
+use super::{Actor, land::depth, play::Action};
 use glam::{Vec2, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,6 +266,13 @@ pub fn element(item: u8) -> Option<usize> {
 pub fn book_limit(item: u8) -> usize {
     let id = ITEMS[usize::from(item)].id;
     BOOKS.iter().find(|b| b.0 == id).map_or(0, |b| b.1)
+}
+/// Room for `page` in the book `id`. 0 if it is none, or not a page.
+pub(crate) fn book_limit_of(page: u8, id: &str) -> usize {
+    match ITEMS[usize::from(page)].kind {
+        Kind::Page => index(id).map_or(0, book_limit),
+        _ => 0,
+    }
 }
 fn fresh_uses(item: u8) -> u8 {
     let id = ITEMS[usize::from(item)].id;
@@ -797,7 +804,7 @@ pub(crate) fn clear(at: Vec2, actors: &[Actor]) -> bool {
         && depth(at) == 0.
         && !actors
             .iter()
-            .any(|a| a.kind != Body::Person && a.at.distance(at) < a.radius() + 0.3)
+            .any(|a| a.kind.rooted() && a.at.distance(at) < a.radius() + 0.3)
 }
 
 /// The closest free spot to `at`, so dropped items never pile up.

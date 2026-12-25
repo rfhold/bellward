@@ -2,8 +2,7 @@
 //! and lists, with nothing that points back into the simulation.
 use super::{Element, ItemId, orders::Word};
 use crate::sim::{
-    Action, BURST_RADIUS, Body, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL,
-    Snapshot,
+    Action, BURST_RADIUS, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL, Snapshot,
     Spell::{self, *},
     items::{self, PAGES},
     rules::ROLL_COST,
@@ -38,6 +37,19 @@ pub struct View {
     /// Since the last look, oldest first.
     pub events: Vec<Event>,
 }
+/// What is left of somebody whose health is 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Haunt {
+    /// Tied to the body. A friend can revive it.
+    Bound,
+    /// It gave up, and only its own grave brings it back.
+    Free,
+}
+fn haunt(f: &crate::sim::Fighter) -> Option<Haunt> {
+    let bound = f.ghost.as_ref()?.bound;
+    Some(if bound { Haunt::Bound } else { Haunt::Free })
+}
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Me {
@@ -70,6 +82,10 @@ pub struct Me {
     pub helpless: bool,
     /// Seconds until a push has worn off, such as the recoil of my Inferno. No guard rises before.
     pub sliding: f32,
+    pub ghost: Option<Haunt>,
+    /// Where my body or my grave lies.
+    #[serde(with = "super::point::maybe")]
+    pub body: Option<Vec2>,
 }
 impl Me {
     pub fn has_page(&self, spell: Spell) -> bool {
@@ -96,7 +112,7 @@ pub struct Runes {
 }
 impl Runes {
     /// In the order of `items::RUNES`.
-    fn new([arcane, fire, storm, ward, life, wind, ice]: [u16; 7]) -> Self {
+    pub(crate) fn new([arcane, fire, storm, ward, life, wind, ice]: [u16; 7]) -> Self {
         Self {
             arcane,
             fire,
@@ -106,6 +122,9 @@ impl Runes {
             wind,
             ice,
         }
+    }
+    pub(crate) fn all(self) -> [u16; 7] {
+        Element::ALL.map(|e| self.of(e))
     }
     pub fn of(&self, element: Element) -> u16 {
         match element {
@@ -171,6 +190,9 @@ pub struct Person {
     pub rolling: bool,
     pub chilled: bool,
     pub frozen: bool,
+    /// A bound one is where its body lies, a free one where it walks.
+    #[serde(default)]
+    pub ghost: Option<Haunt>,
 }
 impl Person {
     /// Whether `at` lies in front, within an angle given by its cosine.
@@ -279,6 +301,14 @@ pub enum Event {
         by: usize,
         word: Word,
     },
+    /// I am a ghost now.
+    Died {
+        by: Option<usize>,
+    },
+    /// I live again, by the name of a friend or at my grave.
+    Risen {
+        by: Option<String>,
+    },
 }
 
 /// The world in one tick as anybody could see it, before it is cut down to one bot.
@@ -342,18 +372,28 @@ fn weapons(f: &crate::sim::Fighter) -> Weapons {
     }
 }
 
+/// Others see the body of a bound one.
+fn seen(s: &Snapshot, id: usize, ghost: Option<Haunt>) -> &crate::sim::Actor {
+    match ghost {
+        Some(Haunt::Free) => s.self_of(id),
+        _ => &s.actors[id],
+    }
+}
+
 impl Frame {
     pub(super) fn of(s: &Snapshot) -> Self {
         let play = s.play.as_ref().expect("bots need the training grounds");
         let team = |id: usize| play.fighters.get(id).map_or(0, |f| f.team);
         let people: Vec<_> = (play.fighters.iter().zip(&s.actors).enumerate())
-            .map(|(id, (f, p))| Person {
+            .map(|(id, (f, p))| (id, f, p, haunt(f)))
+            .map(|(id, f, p, ghost)| (id, f, p, ghost, seen(s, id, ghost)))
+            .map(|(id, f, p, ghost, q)| Person {
                 id,
                 name: f.name.clone(),
                 team: f.team,
-                at: p.at,
-                speed: p.velocity + p.locomotion,
-                facing: p.dir,
+                at: q.at,
+                speed: q.velocity + q.locomotion,
+                facing: q.dir,
                 health: p.hp,
                 down: p.hp <= 0.,
                 doing: doing(f),
@@ -361,6 +401,7 @@ impl Frame {
                 rolling: f.roll != 0,
                 chilled: p.chill > 0.,
                 frozen: f.frozen > 0.,
+                ghost,
             })
             .collect();
         let mut frame = Self {
@@ -412,7 +453,7 @@ impl Frame {
             })
             .collect();
         frame.solids = (s.actors.iter())
-            .filter(|a| a.kind != Body::Person && a.hp > 0.)
+            .filter(|a| a.kind.rooted() && a.hp > 0.)
             .map(|a| Solid {
                 at: a.at,
                 radius: a.radius(),
@@ -524,9 +565,12 @@ impl Flying {
 
 impl View {
     /// `then` is the frame of the senses, `now` the present, of which only `me` is known.
-    pub(super) fn of(id: usize, then: &Frame, now: &Snapshot, events: Vec<Event>) -> Self {
+    /// Without `haunts` it stays with the body when it dies.
+    pub(super) fn of(id: usize, then: &Frame, now: &Snapshot, haunts: bool) -> Self {
         let play = now.play.as_ref().unwrap();
-        let (f, p) = (&play.fighters[id], &now.actors[id]);
+        let f = &play.fighters[id];
+        let ghost = f.ghost.as_ref().filter(|_| haunts);
+        let p = ghost.map_or(&now.actors[id], |g| &g.me);
         let lag = (now.tick - then.tick) as f32 * DT;
         let pages = (f.gear.book.iter())
             .filter_map(|page| {
@@ -560,6 +604,8 @@ impl View {
             helpless: p.hp <= 0. || f.doll.is_some() || f.frozen > 0. || f.stagger > 0,
             // A push loses a tenth each tick, and a guard needs less than 0.05.
             sliding: (p.velocity.length() / 0.05).max(1.).ln() / -0.9f32.ln() * DT,
+            ghost: ghost.and_then(|_| haunt(f)),
+            body: ghost.map(|_| now.actors[id].at),
         };
         let solids: Vec<_> = (then.solids.iter())
             .filter(|s| shown(p.at, s.at))
@@ -574,7 +620,7 @@ impl View {
                 return None;
             }
             let mut v = *v;
-            if v.owner != id {
+            if v.owner != id && ghost.is_none() {
                 v.meets = v.meeting(p.at, &solids).and_then(|t| {
                     let left = t - lag;
                     let stays = matches!(v.shape, Shape::Stream { .. } | Shape::Whirl);
@@ -601,7 +647,7 @@ impl View {
                 .collect(),
             me,
             solids,
-            events,
+            events: vec![],
         }
     }
     pub fn person(&self, id: usize) -> Option<&Person> {
@@ -682,6 +728,17 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
         {
             events.push(Event::CastAtMe { by: p.id, spell });
         }
+    }
+    let of_me = |hurts: bool| {
+        let mine = move |t: &&(usize, usize, Action, f32)| t.0 == id && (t.3 > 0.) == hurts;
+        new.touches.iter().rfind(mine).map(|t| t.1)
+    };
+    match (before.people[id].down, me.down) {
+        (false, true) => events.push(Event::Died { by: of_me(true) }),
+        (true, false) => events.push(Event::Risen {
+            by: of_me(false).map(|i| new.people[i].name.clone()),
+        }),
+        _ => {}
     }
     let mine = new.told.iter().filter(|t| t.0 == id);
     events.extend(mine.map(|t| t.1.clone()));

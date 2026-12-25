@@ -74,6 +74,8 @@ pub struct Settings {
     pub limits: Limits,
     /// Names that `spar` accepts as opponents.
     pub yardsticks: Vec<String>,
+    /// The longest `say`, in characters.
+    pub say: usize,
     /// JSON Schema of what the world answers to `Ask::Look`: an object. The
     /// clients see it as the type of `look`.
     pub look: Value,
@@ -89,6 +91,7 @@ impl Default for Settings {
             room: 256,
             limits: Limits::default(),
             yardsticks: Vec::new(),
+            say: 300,
             look: json!({ "type": "object", "properties": {} }),
             shelves: Vec::new(),
         }
@@ -106,6 +109,7 @@ pub struct Shared {
     pub skills: Vec<SkillFile>,
     pub shelves: Vec<Shelf>,
     pub yardsticks: Vec<String>,
+    pub say: usize,
     pub tools: Vec<Tool>,
     pub door: mpsc::Sender<Asked>,
     pub load: Arc<Load>,
@@ -150,13 +154,14 @@ impl Gate {
             answer_within: settings.answer_within,
             spar_within: settings.spar_within,
             limits: settings.limits,
-            tools: tools::list(&settings.look, &settings.yardsticks),
+            tools: tools::list(&settings.look, &settings.yardsticks, settings.say),
             tokens,
             history,
             kept,
             skills,
             shelves: settings.shelves,
             yardsticks: settings.yardsticks,
+            say: settings.say,
             door: tx,
             load: Arc::default(),
             stirred: watch::Sender::new(()),

@@ -34,6 +34,9 @@ impl Frame {
             }
             for (i, f) in play.fighters.iter().enumerate() {
                 let a = &state.actors[i];
+                if a.kind == Body::Gone {
+                    continue;
+                }
                 let joints = f.joints(a, state.tick);
                 self.equipment(i, &joints, f, a);
                 #[cfg(feature = "native")]
@@ -42,6 +45,11 @@ impl Frame {
                 self.rime(state, i, &joints);
                 self.lance_grip(state, i, &joints);
                 self.character_impact(state, i, &joints);
+            }
+            #[cfg(feature = "native")]
+            {
+                self.graves(play);
+                self.ghosts(state, play);
             }
             return;
         }
@@ -192,6 +200,7 @@ impl Frame {
                         );
                     }
                 }
+                Body::Gone => {}
                 Body::Person => {
                     let mut actor = p;
                     if state.beam_study && state.tick <= BEAM_WINDUP {

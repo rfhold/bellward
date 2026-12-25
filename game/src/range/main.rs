@@ -24,6 +24,7 @@ use std::time::Duration;
 mod bouts;
 mod casts;
 mod course;
+mod deaths;
 mod figures;
 mod grounds;
 mod lineup;

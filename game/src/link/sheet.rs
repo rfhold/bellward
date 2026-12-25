@@ -2,6 +2,7 @@
 //!
 //! A file is written beside the old one and then renamed, and the old one stays as `.old`. What
 //! cannot be read is put aside under a name of its own and never deleted.
+use super::moment::{Body, Moment};
 use crate::sim::items;
 use bellward_gate::{Diary, Kept, Notes, TokenRow};
 use bellward_mind::Saved;
@@ -17,7 +18,8 @@ use std::{
 };
 
 /// The form of the files. A higher one is from a newer game and is left alone.
-const FORM: u32 = 1;
+/// 1: without a `Moment`. 2: the world file holds everything with a place.
+const FORM: u32 = 2;
 const WORLD: &str = "world";
 
 /// A letter, then letters, digits or `-`, at most 24.
@@ -37,14 +39,14 @@ pub fn clock() -> u64 {
     (SystemTime::now().duration_since(UNIX_EPOCH)).map_or(0, |d| d.as_millis() as u64)
 }
 
-/// One character. LIFE adds place, health, gear and grave as fields of its own.
+/// What belongs to the author of a character. Its body is in the `Moment` of the world.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Sheet {
     pub form: u32,
     pub name: String,
     pub human: usize,
     pub team: u8,
-    /// Catalog IDs that it wears when the world begins.
+    /// Catalog IDs that it wears when it first comes into the world.
     pub kit: Vec<String>,
     pub token: Option<TokenRow>,
     #[serde(default)]
@@ -59,6 +61,9 @@ pub struct Sheet {
     pub diary: Option<Diary>,
     #[serde(default)]
     pub met: BTreeMap<String, Met>,
+    /// Only of somebody who was removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<Body>,
     /// Fields this game does not know. They are written back as they were.
     #[serde(flatten)]
     pub more: Map<String, Value>,
@@ -72,13 +77,16 @@ pub struct Met {
     pub fights: u32,
     pub words: u32,
 }
-/// The world itself. LIFE adds the land.
+/// The world itself.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Ground {
     pub form: u32,
     pub seed: u32,
     /// Seconds it has run in all.
     pub clock: f64,
+    /// `None`: nobody has been there yet.
+    #[serde(default)]
+    pub moment: Option<Moment>,
     #[serde(flatten)]
     pub more: Map<String, Value>,
 }
@@ -180,7 +188,9 @@ impl Folder {
             form: FORM,
             ..ground.clone()
         };
-        write(&self.file(WORLD), &serde_json::to_vec(&ground)?)
+        let text = serde_json::to_vec(&ground)?;
+        serde_json::from_slice::<Ground>(&text)?;
+        write(&self.file(WORLD), &text)
     }
     pub fn save(&self, sheet: &Sheet) -> io::Result<()> {
         self.save_text(&sheet.name, &text(sheet)?)
@@ -188,8 +198,12 @@ impl Folder {
     pub fn save_text(&self, name: &str, text: &[u8]) -> io::Result<()> {
         write(&self.file(name), text)
     }
-    /// Nothing is deleted: the file goes to `removed`, without the hash of its token.
-    pub fn remove(&self, sheet: Sheet) -> io::Result<PathBuf> {
+    /// Nothing is deleted: the file goes to `removed` with the body or grave, without the hash
+    /// of its token.
+    pub fn remove(&self, sheet: Sheet, ground: Option<Ground>) -> io::Result<PathBuf> {
+        let mut ground = ground;
+        let people = (ground.as_mut()).and_then(|g| Some(&mut g.moment.as_mut()?.people));
+        let body = people.and_then(|p| p.remove(&sheet.name));
         let folder = self.path.join("removed");
         fs::DirBuilder::new()
             .recursive(true)
@@ -200,9 +214,14 @@ impl Folder {
             &to,
             &text(&Sheet {
                 token: None,
+                body,
                 ..sheet.clone()
             })?,
         )?;
+        // In this order a crash leaves everything in at least one place.
+        if let Some(ground) = &ground {
+            self.save_ground(ground)?;
+        }
         let file = self.file(&sheet.name);
         for path in [file.clone(), old(&file), self.token(&sheet.name)] {
             match fs::remove_file(path) {
@@ -326,7 +345,11 @@ fn read<T: DeserializeOwned>(
     }
     Ok(None)
 }
-/// Bring a file of an older form up to this one. So far there is only one.
-fn upgrade(file: Value) -> Value {
+/// Bring a file of an older form up to this one.
+fn upgrade(mut file: Value) -> Value {
+    // Form 1 knew no places: the land grows anew and everybody comes in as a newcomer.
+    if file["form"] == 1 {
+        file["form"] = FORM.into();
+    }
     file
 }

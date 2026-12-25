@@ -116,7 +116,7 @@ impl Server {
                         continue;
                     }
                     let radius = match p.kind {
-                        Body::Person => 0.3,
+                        Body::Person | Body::Gone => 0.3,
                         Body::Post => 0.27,
                         Body::Rock => p.radius(),
                     };
@@ -127,7 +127,9 @@ impl Server {
                         continue;
                     };
                     let top = match p.kind {
-                        Body::Person => f.map_or(1.8, |f| f.joints(p, s.tick)[4].y + 0.24),
+                        Body::Person | Body::Gone => {
+                            f.map_or(1.8, |f| f.joints(p, s.tick)[4].y + 0.24)
+                        }
                         Body::Post => 4.,
                         Body::Rock => 1.15,
                     };

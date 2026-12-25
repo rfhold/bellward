@@ -16,7 +16,8 @@ Runs when it happens. `e.by` is the person who did it.
 | `done` | `what`. Your cast or blow has taken effect and is over |
 | `refused` | You tried something that is not possible |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
-| `died`, `risen` | Not in the game yet. See Dying in verbs |
+| `died` | `by`, or nil. You are a ghost now. See Dying in verbs |
+| `risen` | `by`, the name of the friend who revived you, or nil at your grave |
 
 ```lua
 on("hurt", function(e)

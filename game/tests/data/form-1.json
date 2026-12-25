@@ -1,0 +1,66 @@
+{
+ "world.json": {
+  "form": 1,
+  "seed": 1400608025,
+  "clock": 3.0000001564621925
+ },
+ "Ash.character.json": {
+  "form": 1,
+  "name": "Ash",
+  "human": 1,
+  "team": 1,
+  "kit": [
+   "F02",
+   "G02",
+   "X04",
+   "X03",
+   "X02",
+   "J06",
+   "K06",
+   "L06",
+   "M03"
+  ],
+  "token": null,
+  "script": {
+   "seed": 679933190,
+   "lives": 0,
+   "versions": [
+    {
+     "number": 1,
+     "text": "state.n = (state.n or 0) + 1\nwhile true do wait(1) end",
+     "note": "count",
+     "since": 1.0
+    }
+   ],
+   "state": {
+    "n": 3
+   },
+   "printed": 0
+  },
+  "notes": {
+   "version": 2,
+   "text": "Wren is polite."
+  },
+  "kept": {
+   "lessons": {},
+   "attention": {
+    "wake_on": [
+     "asked",
+     "failed",
+     "died",
+     "risen",
+     "hurt",
+     "spoken_to",
+     "won",
+     "quiet"
+    ],
+    "quiet_minutes": 30,
+    "since": 0
+   },
+   "spars": [],
+   "spars_made": 0
+  },
+  "diary": null,
+  "met": {}
+ }
+}

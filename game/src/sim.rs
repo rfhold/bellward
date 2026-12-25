@@ -8,6 +8,7 @@ mod crowd;
 pub mod doll;
 mod flame;
 pub mod flow;
+pub mod ghost;
 pub mod items;
 pub mod land;
 mod lull;
@@ -20,6 +21,7 @@ pub use arrow::{Arrow, Rest};
 pub use crowd::{HUMANS, Part};
 pub(crate) use flame::Parcel;
 pub(crate) use flow::{End, Flow, Frost, Grain};
+pub use ghost::{Ghost, Grave};
 pub use items::{Gear, Item, Loose};
 pub(crate) use lull::{Lull, Stage};
 use play::BLOCK_SPELL;
@@ -151,6 +153,14 @@ pub enum Body {
     Person,
     Rock,
     Post,
+    /// Somebody whose body lies in a grave. Nothing touches it.
+    Gone,
+}
+impl Body {
+    /// Part of the land.
+    pub fn rooted(self) -> bool {
+        matches!(self, Self::Rock | Self::Post)
+    }
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Actor {
@@ -186,7 +196,7 @@ pub struct Actor {
     pub velocity: Vec2,
 }
 impl Actor {
-    fn new(at: Vec2, dir: Vec2, kind: Body) -> Self {
+    pub(crate) fn new(at: Vec2, dir: Vec2, kind: Body) -> Self {
         Self {
             at,
             dir,
@@ -225,7 +235,7 @@ impl Actor {
         match self.kind {
             Body::Rock => 0.91,
             Body::Post => 0.34,
-            Body::Person => 0.38,
+            Body::Person | Body::Gone => 0.38,
         }
     }
     pub fn hand(self) -> Vec2 {
@@ -1956,6 +1966,9 @@ impl Server {
                 _ => continue,
             };
             for (j, p) in self.state.actors.iter_mut().enumerate() {
+                if p.kind == Body::Gone {
+                    continue;
+                }
                 if p.hp <= 0.
                     && spell != Revive
                     && !(matches!(spell, Push | Gust | Vortex | Inferno | Spark | Nova)

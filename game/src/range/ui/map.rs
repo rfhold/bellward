@@ -39,6 +39,8 @@ const PATH: u32 = 0x655757;
 const ITEM: u32 = 0xdfc091;
 const FALLEN: u32 = 0x9a928a;
 const PLAYER: u32 = 0xfff0cf;
+/// The player's own grave.
+const GRAVE: u32 = 0xc3dbe6;
 /// Muted coat colors, in the order of `grounds::HUMANS`.
 const TONES: [u32; 6] = [0x8fc0b4, 0xd59e75, 0xd6c97b, 0x99b3d4, 0xbe9fbe, 0xcd8879];
 
@@ -74,6 +76,8 @@ pub enum Mark {
     Item,
     /// Someone else. On the rim when out of reach.
     Person(usize),
+    /// Whose grave. A ghost's own is on the rim when out of reach.
+    Grave(usize),
 }
 impl Mark {
     fn picture(self) -> Option<&'static str> {
@@ -155,7 +159,7 @@ impl Chart {
             let mark = match kind {
                 Body::Post => Mark::Tree,
                 Body::Rock => Mark::Rock,
-                Body::Person => continue,
+                Body::Person | Body::Gone => continue,
             };
             features.push(Feature::symbol(mark, at, Some(people + i)));
         }
@@ -314,7 +318,7 @@ fn triangles(outline: &[Vec2]) -> Vec<usize> {
 /// Every mark in view, as a share of the map radius from the middle, in drawing order.
 fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)> {
     let play = s.play.as_ref().unwrap();
-    let me = s.actors[0].at;
+    let me = s.self_of(0).at;
     let near = |at: Vec2| lie.on(at - me) / reach;
     // Symbols at the rim are cut by it, so take those just outside as well.
     let slack = SYMBOL * 0.5 / layout::MAP;
@@ -331,7 +335,13 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
     all.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
     let close = play.items.iter().filter(|l| l.at.distance(me) < ITEMS_NEAR);
     all.extend(close.map(|l| (Mark::Item, near(l.at))));
-    all.extend((1..play.fighters.len()).map(|j| {
+    all.extend(play.graves.iter().filter_map(|g| {
+        let at = near(g.at);
+        let own = g.owner == 0;
+        (own || at.length() < 1.).then_some((Mark::Grave(g.owner), at.clamp_length_max(1.)))
+    }));
+    let bodies = (1..play.fighters.len()).filter(|&j| s.actors[j].kind != Body::Gone);
+    all.extend(bodies.map(|j| {
         let at = near(s.actors[j].at);
         (Mark::Person(j), at.clamp_length_max(1.))
     }));
@@ -343,7 +353,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let size = Vec2::new(o.w, o.h);
     let (c, r) = layout::map(size);
     let s = super::state(g);
-    let me = &s.actors[0];
+    let me = s.self_of(0);
     let lie = Lie::new(p.turning, &g.frame.cam);
     // The zoom glides between steps.
     let reach = m.reach;
@@ -371,6 +381,18 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
         let q = c + at * r;
         match mark {
             Mark::Item => o.disc(q, DOT, ITEM, 1.),
+            Mark::Grave(owner) => {
+                let tone = if owner == 0 { GRAVE } else { FALLEN };
+                if at.length() > 0.96 {
+                    let dir = at.normalize();
+                    o.triangle(c + dir * (r - 8.5), dir, TRIANGLE * 1.5, tone);
+                } else {
+                    let stone = Rect::new(q.x - 3., q.y - 5., 6., 8.);
+                    o.fill(stone.grow(1.), 3., INK, 0.9);
+                    o.fill(stone, 2.5, tone, 1.);
+                    o.fill(Rect::new(q.x - 5., q.y + 3., 10., 2.), 0., tone, 1.);
+                }
+            }
             Mark::Person(j) => {
                 let tone = TONES[s.play.as_ref().unwrap().fighters[j].human];
                 if at.length() > 0.96 {

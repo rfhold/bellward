@@ -1,7 +1,7 @@
 use super::*;
 
-const WALK: f32 = 4.3;
-const SPRINT: f32 = 7.15;
+pub(super) const WALK: f32 = 4.3;
+pub(super) const SPRINT: f32 = 7.15;
 /// Metres per second gained and lost each second.
 const GAIN: f32 = 52.;
 const BRAKE: f32 = 74.;
@@ -36,7 +36,7 @@ pub(super) fn dash_speed(tick: u32, leave: f32) -> f32 {
     leave + (mean - leave).max(0.) / 0.752 * (1. - u * u * u)
 }
 /// Move a velocity towards the wanted one. What points elsewhere is braked, the rest speeds up.
-fn steer(now: Vec2, want: Vec2, scale: f32) -> Vec2 {
+pub(super) fn steer(now: Vec2, want: Vec2, scale: f32) -> Vec2 {
     let way = want.normalize_or(now.normalize_or_zero());
     let along = now.dot(way);
     let side = now - way * along;

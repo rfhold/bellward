@@ -176,6 +176,10 @@ pub fn look() -> Value {
     let (num, yes) = (json!({ "type": "number" }), json!({ "type": "boolean" }));
     let place = object(json!({ "x": num, "y": num }));
     let weapons = object(json!({ "main": or_null(text.clone()), "off": or_null(text.clone()) }));
+    let ghost = json!({
+        "type": ["string", "null"],
+        "description": "bound: dead, a friend can revive it. free: it walks back to its grave",
+    });
     let doing = or_null(object(
         json!({ "action": text, "since": num, "gathered": num, "power": int }),
     ));
@@ -192,12 +196,13 @@ pub fn look() -> Value {
             "doing": doing, "weapons": weapons, "pack": list(text.clone()),
             "can_roll": yes, "own_rest": num, "broken": yes, "rolling": yes,
             "wet": yes, "helpless": yes, "sliding": num,
+            "ghost": ghost, "body": or_null(place.clone()),
         })),
         "others": list(object(json!({
             "id": int, "name": text, "team": int,
             "at": place, "speed": place, "facing": place,
             "health": num, "down": yes, "doing": doing, "weapons": weapons,
-            "rolling": yes, "chilled": yes, "frozen": yes,
+            "rolling": yes, "chilled": yes, "frozen": yes, "ghost": ghost,
         }))),
         "spells": list(object(json!({
             "what": text, "owner": int, "team": int, "at": place, "speed": place,
@@ -207,10 +212,11 @@ pub fn look() -> Value {
             "spell": text, "owner": int, "team": int, "at": place, "facing": place, "size": num,
         }))),
         "items": list(object(json!({ "id": text, "at": place }))),
+        "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
         "solids": list(object(json!({ "at": place, "radius": num }))),
         "script": object(json!({
             "version": { "type": "integer", "description": "0: there is no script yet" },
-            "doing": { "type": "string", "enum": ["running", "guarding", "fallen"] },
+            "doing": { "type": "string", "enum": ["running", "guarding"] },
             "failures": list(object(json!({ "line": int, "message": text, "count": int }))),
             "printed": list(text.clone()),
         })),

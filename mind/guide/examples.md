@@ -50,7 +50,7 @@ end
 ```lua
 while true do
   local friend = nearest("fallen")
-  if friend and friend.ghost ~= "free" and can_cast("revive") then
+  if friend and friend.ghost == "bound" and can_cast("revive") then
     call_out("coming", friend)
     if go_to(friend, { near = 1, run = true }) then
       local ok, why = cast("revive", friend)

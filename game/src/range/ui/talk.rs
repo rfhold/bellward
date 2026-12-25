@@ -56,7 +56,14 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
         let Some((lines, strong)) = part(&said.text, age) else {
             continue;
         };
-        let head = f.joints(&s.actors[j], s.tick)[4];
+        // Only the dead hear the dead.
+        if f.ghost.is_some() && j != 0 && !said.heard.contains(&0) {
+            continue;
+        }
+        let head = f.ghost.as_ref().map_or_else(
+            || f.joints(&s.actors[j], s.tick),
+            |g| g.form.joints(&g.me, s.tick),
+        )[4];
         let at = project(&g.frame.uniforms, size, head + Vec3::Y * 0.42);
         if at.min(size - at).min_element() < 12. {
             continue;

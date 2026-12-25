@@ -1,7 +1,7 @@
 //! Brains written in Rust. `named` finds them, so that scripts can spar against them.
 use super::{
-    Brain, Dice, Element, Event, Fault, Flying, Hands, Once, Orders, Person, Shape, Solid, Target,
-    View, Word,
+    Brain, Dice, Element, Event, Fault, Flying, Hands, Haunt, Once, Orders, Person, Shape, Solid,
+    Target, View, Word,
     view::{pace, reach},
     way,
 };
@@ -383,7 +383,9 @@ impl Brain for Healer {
         // Its life runes keep it standing, and it is the one who can raise.
         w.patch_up(view, orders, 60., 0.8);
         let threat = nearest_foe(view);
-        let friend = view.allies().min_by(|a, b| a.health.total_cmp(&b.health));
+        let friend = (view.allies())
+            .filter(|p| p.ghost != Some(Haunt::Free))
+            .min_by(|a, b| a.health.total_cmp(&b.health));
         let Some(friend) = friend else {
             match foe {
                 Some(foe) if w.help.is_none() => {

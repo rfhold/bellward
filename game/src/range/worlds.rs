@@ -65,7 +65,10 @@ pub fn leave(
     mut session: ResMut<Session>,
     mut game: ResMut<Game>,
 ) {
-    if exits.read().next().is_some() && session.world.take().is_some() {
+    if exits.read().next().is_some()
+        && let Some(world) = session.world.take()
+    {
+        world.close(&game.0.server);
         game.0.playing = false;
     }
 }
@@ -184,7 +187,7 @@ mod tests {
         g.playing = false;
         session.draw(g, 1. / 60., 1.6);
         assert_eq!(g.server.snapshot().tick, tick);
-        session.world = None;
+        session.world.take().unwrap().close(&g.server);
         let saved = peek("yard").unwrap().remove(0);
         assert!(saved.script.unwrap().state["n"].as_u64() > Some(5));
     }

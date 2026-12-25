@@ -4,7 +4,8 @@ use crate::grounds::{DRILLS, FORMS, HUMANS, Session};
 use bellward_effects::{
     Range,
     sim::{
-        Action, Cue, CueKind, Fighter, Snapshot,
+        Action, Body, Cue, CueKind, Fighter, Ghost, Snapshot,
+        ghost::{GRAVE_REACH, HOLD_TICKS},
         items::{self, ITEMS, Kind, RINGS},
         play::Find,
         rules::{self, STAMINA, rune_cost},
@@ -16,6 +17,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let s = super::state(g);
     let f = &s.play.as_ref().unwrap().fighters[0];
     if !p.damage_only {
+        graves(o, p, g);
         foes(o, p, g);
         super::talk::paint(o, p, g);
     }
@@ -300,7 +302,7 @@ pub fn number(o: &mut Page, r: Rect, n: u16) {
 /// The queued runes on the side of the player that faces away from the aim.
 fn runes_by_the_player(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let Some(slot) = p.queued else { return };
-    let me = &super::state(g).actors[0];
+    let me = super::state(g).self_of(0);
     let size = Vec2::new(o.w, o.h);
     let body = project(&g.frame.uniforms, size, Vec3::new(me.at.x, 0.95, me.at.y));
     let metre = o.w / g.frame.cam.width;
@@ -328,6 +330,9 @@ fn runes_by_the_player(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
 fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
+    if let Some(ghost) = f.ghost.as_ref().filter(|_| !p.paused) {
+        return farewell(o, g, ghost);
+    }
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
     }
@@ -388,6 +393,71 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     }
 }
 
+/// What a ghost can do by holding the key, with how long it has been held.
+fn farewell(o: &mut Page, g: &Range, ghost: &Ghost) {
+    let s = super::state(g);
+    let grave = s.play.as_ref().unwrap().grave_of(0);
+    let grave = grave.filter(|grave| grave.at.distance(ghost.me.at) <= GRAVE_REACH);
+    let (place, title, lines) = match grave {
+        _ if ghost.bound => (
+            ghost.me.at,
+            "Give up",
+            &["Hold for 2 seconds.", "Nobody can revive you after that."][..],
+        ),
+        Some(grave) => (grave.at, "Rise", &["Hold for 2 seconds."][..]),
+        None => return,
+    };
+    let widest = (lines.iter())
+        .map(|l| Page::width(l, SMALL))
+        .fold(0., f32::max);
+    let (w, h) = (widest + 16., 34. + 15. * lines.len() as f32);
+    let size = Vec2::new(o.w, o.h);
+    let at = project(&g.frame.uniforms, size, Vec3::new(place.x, 0., place.y));
+    // On the side where the body does not lie.
+    let body = s.actors[0].at;
+    let body = project(&g.frame.uniforms, size, Vec3::new(body.x, 0., body.y));
+    let apart = 0.9 * o.w / g.frame.cam.width;
+    let x = if ghost.bound && body.x > at.x + 4. {
+        (at.x - apart - w).max(4.)
+    } else {
+        (at.x + apart).min(o.w - w - 4.)
+    };
+    let r = Rect {
+        w,
+        h,
+        ..o.crisp(Rect::new(x, at.y - h * 0.6, w, h))
+    };
+    o.sheet(r);
+    let end = o.key(r.x + 6., r.y + 14.5, "F");
+    o.text(end + 6., r.y + 19., title, SMALL, CREAM);
+    for (n, line) in lines.iter().enumerate() {
+        o.text(r.x + 7., r.y + 35. + 15. * n as f32, line, SMALL, MUTED);
+    }
+    let bar = Rect::new(r.x + 7., r.y + r.h - 10., r.w - 14., 4.);
+    o.meter(bar, ghost.held as f32 / HOLD_TICKS as f32, CREAM);
+}
+/// Whose grave this is, for whoever stands near it.
+fn graves(o: &mut Page, p: &Session, g: &Range) {
+    let s = super::state(g);
+    let play = s.play.as_ref().unwrap();
+    let me = s.self_of(0).at;
+    for grave in play.graves.iter().filter(|g| g.at.distance(me) < 2.6) {
+        let text = match &play.fighters[grave.owner] {
+            _ if grave.owner == 0 => "Your grave".into(),
+            f => format!("Grave of {}", called(p, f)),
+        };
+        let top = Vec3::new(grave.at.x, 1.05, grave.at.y - 0.6);
+        let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), top);
+        o.rimmed(at.x, at.y, &text, SMALL, CREAM);
+    }
+}
+fn called<'a>(p: &Session, f: &'a Fighter) -> &'a str {
+    match &p.world {
+        Some(_) => f.name.as_str(),
+        None => HUMANS[f.human],
+    }
+}
+
 /// What just happened, newest at the bottom.
 fn log(o: &mut Page, p: &Session) {
     for (n, (text, age)) in p.log.iter().rev().enumerate() {
@@ -397,6 +467,8 @@ fn log(o: &mut Page, p: &Session) {
     }
 }
 
+/// Seconds the line about death stays.
+const BANNER: f32 = 6.;
 /// One line at the top: how to play, paused, or fallen.
 fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
     let plate = |o: &mut Page, y: f32, keys: &[(&str, &str)]| {
@@ -426,7 +498,29 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
             &[("", "Paused"), ("Enter", "Go on"), ("H", "Keys")],
         );
     } else if s.actors[0].hp <= 0. {
-        plate(o, o.h * 0.3, &[("", "You fell"), ("R", "Start again")]);
+        let ghost = &s.play.as_ref().unwrap().fighters[0].ghost;
+        let line = match ghost {
+            Some(g) if g.bound => "You fell. A friend can still revive you",
+            Some(_) => "You are a ghost. Your grave is on the map",
+            None => "You fell",
+        };
+        let mut keys = vec![("", line)];
+        // It says so once and then leaves the view. A saved world does not begin again.
+        let left = match ghost {
+            Some(g) => (BANNER - g.age as f32 / 60.).clamp(0., 1.),
+            None => 1.,
+        };
+        if left <= 0. {
+            keys.clear();
+        } else if p.world.is_none() {
+            keys.push(("R", "Start again"));
+        }
+        let top = view.tip || p.drill != 0;
+        if !keys.is_empty() {
+            let first = o.dots.len();
+            plate(o, if top { 32. } else { 0. }, &keys);
+            o.fade(first, left);
+        }
     }
     if view.tip {
         plate(
@@ -452,8 +546,13 @@ fn foes(o: &mut Page, p: &Session, g: &Range) {
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
     let cursor = g.frame.cam.mouse(g.cursor, 0.9);
+    // A bound ghost is found at its body, a free one where it walks.
+    let seen = |j: usize| match s.actors[j].kind {
+        Body::Gone => s.self_of(j),
+        _ => &s.actors[j],
+    };
     let near = (1..play.fighters.len())
-        .map(|j| (j, s.actors[j].at.distance(cursor)))
+        .map(|j| (j, seen(j).at.distance(cursor)))
         .filter(|(_, d)| *d < 0.75 && p.hover.is_none())
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(j, _)| j);
@@ -463,15 +562,17 @@ fn foes(o: &mut Page, p: &Session, g: &Range) {
         if hp >= 100. && !aimed || hp <= 0. && !aimed {
             continue;
         }
-        let head = f.joints(&s.actors[j], s.tick)[4];
+        let free = f.ghost.as_ref().filter(|g| !g.bound);
+        let head = free.map_or(f, |g| &g.form).joints(seen(j), s.tick)[4];
         let at = project(&g.frame.uniforms, size, head + Vec3::Y * 0.42);
         if at.min(size - at).min_element() < 12. {
             continue;
         }
-        let name = match &p.world {
-            Some(_) => f.name.as_str(),
-            None => HUMANS[f.human],
-        };
+        let name = called(p, f);
+        if free.is_some() {
+            o.rimmed(at.x, at.y, &format!("{name}, a ghost"), SMALL, CREAM);
+            continue;
+        }
         if hp <= 0. {
             o.icon(Icon::named("fallen"), at, 22., 1.);
             o.rimmed(at.x, at.y - 18., &format!("{name}, fallen"), SMALL, CREAM);

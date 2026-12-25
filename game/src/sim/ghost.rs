@@ -1,0 +1,320 @@
+//! Dying and coming back: the ghost, the grave and whoever may open it.
+//!
+//! A body stays the `Actor` it was. The ghost has a place of its own in its `Fighter`, so no
+//! rule of the fight ever finds it.
+use super::{
+    items::Gear,
+    land::depth,
+    motion::{SPRINT, WALK, cadence, steer},
+    play::Notice,
+    *,
+};
+use crate::stance;
+
+/// Metres a ghost gets away from its body.
+pub const TETHER: f32 = 3.;
+/// Ticks the pick-up key is held to give up or to rise.
+pub const HOLD_TICKS: u32 = 120;
+/// Health of somebody who rises at the grave.
+pub const RISE_HEALTH: f32 = 40.;
+/// Metres to the grave from which its owner can rise.
+pub const GRAVE_REACH: f32 = 1.9;
+/// From the middle of a grave to the place where its owner stands up.
+const STAND: f32 = 1.25;
+/// Ticks in which the pad still reaches the body, which does nothing with it.
+pub(super) const LAST: u32 = 20;
+/// Metres between two graves, and from a grave to trees, rocks and water.
+const APART: f32 = 2.4;
+const ROOM: f32 = 0.75;
+/// Half the length and width of a grave.
+const HALF: Vec2 = vec2(0.6, 0.9);
+
+/// Somebody whose body lies dead or is buried.
+#[derive(Clone, Debug)]
+pub struct Ghost {
+    /// Tied to the body. Only now a friend can revive it.
+    pub bound: bool,
+    /// Where it is and how it moves.
+    pub me: Actor,
+    /// Looks and pose. Its gear is a picture, the things themselves lie with the body.
+    pub form: Box<Fighter>,
+    /// Ticks the key has been held.
+    pub held: u32,
+    /// The key was down when this began and has to come up first.
+    pub(crate) stale: bool,
+    /// Ticks since it died or gave up.
+    pub age: u32,
+}
+/// A body that nobody can revive any more, with all that it carried.
+#[derive(Clone, Debug)]
+pub struct Grave {
+    pub owner: usize,
+    pub at: Vec2,
+    /// To the foot.
+    pub dir: Vec2,
+    /// `Gear::worn` and `Gear::pack` still tell what was worn.
+    pub(crate) gear: Gear,
+    /// Ticks since it was dug.
+    pub age: u32,
+}
+impl Grave {
+    pub fn stand(&self) -> Vec2 {
+        self.at + self.dir * STAND
+    }
+    fn things(&self) -> impl Iterator<Item = u8> + '_ {
+        let worn = self.gear.worn.iter().flatten().copied();
+        worn.chain(self.gear.pack.iter().map(|t| t.item))
+    }
+}
+/// The one rule about who gets what out of a grave.
+pub(crate) fn may_take(grave: &Grave, taker: usize, _item: u8) -> bool {
+    grave.owner == taker
+}
+/// Where newcomers and ghosts without a body begin.
+pub fn start_place() -> Vec2 {
+    Vec2::ZERO
+}
+
+impl Ghost {
+    pub(crate) fn new(p: &Actor, f: &Fighter, at: Vec2, bound: bool) -> Self {
+        let mut me = Actor::new(at, p.dir, Body::Person);
+        me.hp = 0.;
+        let form = Fighter {
+            previous_at: at,
+            human: f.human,
+            gear: f.gear.clone(),
+            stamina: rules::STAMINA,
+            ..Default::default()
+        };
+        Self {
+            bound,
+            me,
+            form: Box::new(form),
+            held: 0,
+            stale: true,
+            age: 0,
+        }
+    }
+    /// Walk through everything. `body` holds a bound one.
+    fn haunt(&mut self, pad: &Pad, body: Vec2, tick: u32) {
+        let old = self.form.outline(&self.me, tick);
+        let was = stance::Moment::of(&self.me, &self.form);
+        let me = &mut self.me;
+        let sprint = pad.sprint && pad.movement != Vec2::ZERO;
+        let pace = if sprint { SPRINT } else { WALK };
+        me.locomotion = steer(me.locomotion, pad.movement.clamp_length_max(1.) * pace, 1.);
+        let from = me.at;
+        me.at = (me.at + me.locomotion * DT).clamp(Vec2::splat(-21.), Vec2::splat(21.));
+        if self.bound {
+            me.at = body + (me.at - body).clamp_length_max(TETHER);
+        }
+        me.speed = me.locomotion.length().min(me.at.distance(from) / DT) / WALK;
+        me.stride += DT * cadence(me.speed);
+        let look = if sprint {
+            me.locomotion
+        } else {
+            pad.aim - me.at
+        };
+        let turn = me.dir.angle_to(look.normalize_or(me.dir));
+        let most = play::VEER;
+        me.dir = Vec2::from_angle(turn.clamp(-most, most)).rotate(me.dir);
+        self.form.previous_at = from;
+        self.form.settle(was, old, &self.me, tick + 1);
+        self.age = self.age.saturating_add(1);
+    }
+}
+
+/// The nearest place where a grave fits: dry, clear of trees, rocks and other graves.
+pub(crate) fn grave_place(at: Vec2, dir: Vec2, actors: &[Actor], graves: &[Grave]) -> Vec2 {
+    let fits = |p: Vec2| {
+        let side = dir.perp();
+        let dry = (-1..=2).all(|k| {
+            (-1..=1).all(|i| {
+                let corner = p + dir * (HALF.y * k as f32) + side * (HALF.x * i as f32);
+                depth(corner) == 0. && depth(p + (corner - p) * 1.3) == 0.
+            })
+        });
+        let free = |q: Vec2, r: f32| {
+            // The nearest point of the grave and of the place in front of it.
+            let along = (q - p).dot(dir).clamp(-HALF.y, STAND + 0.4);
+            let across = (q - p).dot(side).clamp(-HALF.x, HALF.x);
+            q.distance(p + dir * along + side * across) > r
+        };
+        p.abs().max_element() < 18.5
+            && dry
+            && (actors.iter())
+                .filter(|a| matches!(a.kind, Body::Post | Body::Rock))
+                .all(|a| free(a.at, a.radius() + ROOM - 0.4))
+            && graves.iter().all(|g| g.at.distance(p) >= APART)
+    };
+    (0..24_000)
+        .map(|i| at + Vec2::from_angle(i as f32 * 2.4) * (0.2 * (i as f32).sqrt()))
+        .find(|&p| fits(p))
+        .unwrap_or(at)
+}
+
+impl Play {
+    pub fn grave_of(&self, id: usize) -> Option<&Grave> {
+        self.graves.iter().find(|g| g.owner == id)
+    }
+}
+impl Snapshot {
+    /// The character as its player sees it: the ghost of somebody who is dead.
+    pub fn self_of(&self, id: usize) -> &Actor {
+        let ghost = self.play.as_ref().and_then(|p| p.fighters.get(id));
+        match ghost.and_then(|f| f.ghost.as_ref()) {
+            Some(g) => &g.me,
+            None => &self.actors[id],
+        }
+    }
+}
+
+impl Server {
+    /// Let ghosts walk, give up and rise. `pads` are the wishes of everybody.
+    pub(super) fn ghosts(&mut self, pads: &[Pad]) {
+        let tick = self.state.tick;
+        let play = self.state.play.as_mut().unwrap();
+        for g in &mut play.graves {
+            g.age = g.age.saturating_add(1);
+        }
+        let (mut quit, mut back) = (vec![], vec![]);
+        for (id, f) in play.fighters.iter_mut().enumerate() {
+            let p = &self.state.actors[id];
+            if p.hp > 0. {
+                f.ghost = None;
+                continue;
+            }
+            if f.ghost.is_none() {
+                if f.led && p.kind == Body::Person {
+                    f.ghost = Some(Ghost::new(p, f, p.at, true));
+                }
+                continue;
+            }
+            let g = f.ghost.as_mut().unwrap();
+            let pad = pads.get(id).copied().unwrap_or(Pad {
+                aim: g.me.at + g.me.dir,
+                ..Pad::default()
+            });
+            g.haunt(&pad, p.at, tick - 1);
+            let near = g.bound || g.me.at.distance(p.at) <= GRAVE_REACH;
+            g.stale &= pad.hold;
+            g.held = if pad.hold && !g.stale && near {
+                g.held + 1
+            } else {
+                0
+            };
+            if g.held >= HOLD_TICKS {
+                if g.bound { &mut quit } else { &mut back }.push(id);
+            }
+        }
+        for id in quit {
+            self.bury(id);
+        }
+        for id in back {
+            self.return_from_grave(id);
+        }
+    }
+    /// Nobody can revive this one any more. The things go into a grave.
+    pub(crate) fn bury(&mut self, id: usize) {
+        if let Some(physics) = &mut self.physics {
+            physics.remove(id);
+        }
+        let s = &mut self.state;
+        let play = s.play.as_mut().unwrap();
+        let dir = Vec2::Y;
+        let at = grave_place(s.actors[id].at, dir, &s.actors, &play.graves);
+        let f = &mut play.fighters[id];
+        let mut ghost = Ghost::new(&s.actors[id], f, start_place(), false);
+        ghost.me.dir = Vec2::Y;
+        let gear = std::mem::take(&mut f.gear);
+        f.reset(at);
+        f.ghost = Some(ghost);
+        s.actors[id] = Actor {
+            hp: 0.,
+            ..Actor::new(at, dir, Body::Gone)
+        };
+        play.graves.push(Grave {
+            owner: id,
+            at,
+            dir,
+            gear,
+            age: 0,
+        });
+        play.cues.push(Cue::new(CueKind::Grave, id, at, at + dir));
+    }
+    fn return_from_grave(&mut self, id: usize) {
+        let s = &mut self.state;
+        let play = s.play.as_mut().unwrap();
+        let Some(i) = (play.graves.iter())
+            .position(|g| g.owner == id && g.things().all(|item| may_take(g, id, item)))
+        else {
+            return;
+        };
+        let grave = play.graves.remove(i);
+        let taken = |p: Vec2| {
+            let body = |(j, a): (usize, &Actor)| {
+                j != id && a.hp > 0. && a.at.distance(p) < a.radius() + 0.4
+            };
+            depth(p) > 0. || s.actors.iter().enumerate().any(body)
+        };
+        let at = (0..2000)
+            .map(|i| grave.stand() + Vec2::from_angle(i as f32 * 2.4) * (0.1 * (i as f32).sqrt()))
+            .find(|&p| !taken(p))
+            .unwrap_or(grave.stand());
+        let dir = play.fighters[id]
+            .ghost
+            .as_ref()
+            .map_or(grave.dir, |g| g.me.dir);
+        s.actors[id] = Actor {
+            hp: RISE_HEALTH,
+            ..Actor::new(at, dir, Body::Person)
+        };
+        let f = &mut play.fighters[id];
+        f.reset(at);
+        f.gear = grave.gear;
+        play.cues.push(Cue::new(CueKind::Back, id, at, grave.at));
+    }
+}
+impl Fighter {
+    /// As new, but still the same one.
+    fn reset(&mut self, at: Vec2) {
+        *self = Self {
+            previous_at: at,
+            human: self.human,
+            team: self.team,
+            name: std::mem::take(&mut self.name),
+            led: self.led,
+            endless: self.endless,
+            events: std::mem::take(&mut self.events),
+            stamina: rules::STAMINA,
+            notice: None::<Notice>,
+            ..Default::default()
+        };
+    }
+}
+
+/// The ghosts of a picture between two ticks.
+pub(super) fn blend(old: &Play, new: &mut Play, tick: u32, jump: f32, t: f32) {
+    for (f, was) in new.fighters.iter_mut().zip(&old.fighters) {
+        let (Some(g), Some(w)) = (&mut f.ghost, &was.ghost) else {
+            continue;
+        };
+        if g.bound != w.bound || w.me.at.distance(g.me.at) > jump {
+            continue;
+        }
+        let (p, q) = (w.form.joints(&w.me, tick - 1), g.form.joints(&g.me, tick));
+        let nod = |f: &Fighter, a: &Actor, tick| stance::plan_nod(a, f, tick);
+        let nods = [nod(&w.form, &w.me, tick - 1), nod(&g.form, &g.me, tick)];
+        g.form.shown = Some((
+            std::array::from_fn(|k| p[k].lerp(q[k], t)),
+            nods[0] + (nods[1] - nods[0]) * t,
+        ));
+        g.me = blend::between(&w.me, &g.me, t);
+        for (yaw, from) in g.form.feet.iter_mut().zip(w.form.feet) {
+            *yaw = from + (*yaw - from) * t;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

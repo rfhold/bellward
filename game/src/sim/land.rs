@@ -41,11 +41,24 @@ pub(crate) struct Drop {
     pub wood: bool,
     pub heat: f32,
     pub angle: f32,
+    /// Seconds it has lain there. Only saved worlds count them.
+    pub age: u32,
     velocity: Vec3,
     spin: f32,
 }
 
 impl Drop {
+    pub(crate) fn resting(wood: bool, at: Vec3) -> Self {
+        Self {
+            at,
+            wood,
+            heat: 0.,
+            angle: 0.,
+            age: 0,
+            velocity: Vec3::ZERO,
+            spin: 0.,
+        }
+    }
     fn collide(&mut self, other: &mut Self) {
         let delta = other.at - self.at;
         let gap = if self.wood { 0.29 } else { 0.18 } + if other.wood { 0.29 } else { 0.18 };
@@ -170,9 +183,9 @@ pub(crate) struct Damage {
     pub heat: f32,
     pub charred: f32,
     pub fall: u16,
-    logs: usize,
+    pub logs: usize,
     /// Tick after the last Nova that hit it, 0 for none.
-    rung: u32,
+    pub rung: u32,
     pub cuts: [Vec2; 3],
 }
 
@@ -293,6 +306,7 @@ impl Land {
             wood,
             heat: 0.,
             angle: at.x * 7. + at.y * 3.,
+            age: 0,
             velocity: Vec3::ZERO,
             spin: 0.,
         });
@@ -344,7 +358,7 @@ impl Land {
             return;
         }
         let wood = a.kind == Body::Post;
-        if a.kind == Body::Person {
+        if !a.kind.rooted() {
             return;
         }
         if self.damage.len() <= id {
@@ -397,6 +411,7 @@ impl Land {
                 heat: damage.heat,
                 at: vec3(at.x, 0.99 - 0.13 * i as f32, at.y),
                 angle: out.to_angle(),
+                age: 0,
                 velocity: vec3(v.x, 2.4 + i as f32 * 0.23, v.y),
                 spin: 7. - 4. * i as f32,
             });
@@ -407,7 +422,7 @@ impl Land {
         self.damage.resize(actors.len(), Damage::default());
         for id in 0..actors.len() {
             let a = actors[id];
-            if a.kind == Body::Person {
+            if !a.kind.rooted() {
                 continue;
             }
             let damage = &mut self.damage[id];
@@ -440,6 +455,7 @@ impl Land {
                                 heat: damage.heat,
                                 at: vec3(at.x, 0.2, at.y),
                                 angle: a.dir.to_angle(),
+                                age: 0,
                                 velocity: vec3(v.x, 0.72 + i as f32 * 0.14, v.y),
                                 spin: side * (0.57 + i as f32 * 0.3),
                             });
@@ -603,6 +619,7 @@ mod tests {
                 wood,
                 heat: 0.,
                 angle: 0.,
+                age: 0,
                 spin: 0.,
                 velocity: Vec3::ZERO,
             };
@@ -628,6 +645,7 @@ mod tests {
                 wood,
                 heat: 0.,
                 angle: 0.,
+                age: 0,
                 spin: 0.,
                 velocity: Vec3::ZERO,
             };

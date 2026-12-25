@@ -1,7 +1,7 @@
 //! What a brain says instead of pressing buttons, and the hands that turn it into a `Pad`.
 use super::{
     Dice, Element, ItemId, Temper, ticks,
-    view::{Event, Solid, View, pace},
+    view::{Event, Haunt, Solid, View, pace},
     way,
 };
 use crate::sim::{
@@ -43,6 +43,8 @@ pub enum Walk {
         turn: f32,
     },
     Way(#[serde(with = "super::point")] Vec2),
+    /// A ghost that gave up goes to its grave and rises there.
+    Rise,
 }
 /// Of `once` and `say` at a time. A script may ask for more and does not get it.
 const MANY: usize = 8;
@@ -105,6 +107,10 @@ pub enum Once {
         #[serde(default = "one")]
         power: u8,
     },
+    /// Leave the body for good. Nobody can revive me afterwards.
+    GiveUp,
+    /// Do not give up by itself.
+    StayBound,
 }
 /// Short calls reach friends, a text reaches everybody who can see the speaker.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -150,6 +156,7 @@ impl From<Buttons> for Pad {
             sprint: b.sprint,
             roll: b.roll,
             pickup: b.pick_up,
+            hold: b.pick_up,
             drop: b.drop,
             quaff: b.drink,
             ring: b.ring.filter(|r| *r < 2),
@@ -331,6 +338,9 @@ impl Body {
         self.walk(&mut pad, orders, view);
         self.once(&mut pad, orders, view);
         self.point(&mut pad, orders, view, temper, dice);
+        if me.ghost.is_some() {
+            (pad.action, pad.pick, pad.own) = (None, None, None);
+        }
         if me.helpless {
             orders.let_go();
         }
@@ -421,6 +431,14 @@ impl Body {
                 }
             }
             Walk::Way(dir) => Some(me.at + dir * 3.),
+            Walk::Rise if me.ghost != Some(Haunt::Free) => {
+                orders.walk = Walk::Stay;
+                None
+            }
+            Walk::Rise => me.body.filter(|at| {
+                pad.hold = me.at.distance(*at) < 1.;
+                !pad.hold
+            }),
             Walk::Around {
                 who,
                 near,
@@ -444,6 +462,11 @@ impl Body {
             self.sprint(pad, false);
             return;
         };
+        if me.ghost.is_some() {
+            pad.movement = (goal - me.at).normalize_or_zero();
+            self.sprint(pad, orders.run);
+            return;
+        }
         // People are obstacles too, except the one who is the goal.
         let mut solids = view.solids.clone();
         let near = |p: &&super::Person| !p.down && p.at.distance(goal) > 0.9;
@@ -523,6 +546,12 @@ impl Body {
                 pad.power = power.clamp(1, 3);
                 true
             }
+            // The key has to come up first if it was down.
+            Once::GiveUp => {
+                pad.hold = me.ghost == Some(Haunt::Bound) && self.busy > 1;
+                me.ghost != Some(Haunt::Bound)
+            }
+            Once::StayBound => true,
         };
         if done {
             orders.once.remove(0);

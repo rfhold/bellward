@@ -1,6 +1,6 @@
 //! A character that is moved by its script.
 use crate::{
-    bots::{Brain, Change, Dice, Fault, Orders, View, brains::Careful},
+    bots::{Brain, Change, Dice, Fault, Haunt, Once, Orders, View, Walk, brains::Careful},
     sim::DT,
 };
 use bellward_mind::{Failure, Mind};
@@ -41,6 +41,7 @@ pub struct Script {
     lead: Shared,
     careful: Careful,
     guard: bool,
+    afterlife: Afterlife,
 }
 impl Script {
     pub fn new(lead: Shared) -> Self {
@@ -48,12 +49,86 @@ impl Script {
             lead,
             careful: Careful::default(),
             guard: false,
+            afterlife: Afterlife::default(),
+        }
+    }
+}
+/// Seconds a ghost waits for its script to decide.
+const WAIT: f32 = 60.;
+/// The way back for a ghost whose script does nothing about it.
+#[derive(Default)]
+struct Afterlife {
+    /// What it is, and since when.
+    now: Option<(Haunt, f32)>,
+    /// The script has decided itself.
+    chosen: bool,
+    /// It gave up without the script, so it also walks back without it.
+    lost: bool,
+    /// The walk of the script, for when it lives again.
+    walk: (Walk, bool),
+}
+impl Afterlife {
+    /// Before the script thinks.
+    fn begin(&mut self, view: &View, orders: &mut Orders) {
+        let was = self.now.map(|n| n.0);
+        if was == view.me.ghost {
+            return;
+        }
+        if was.is_none() {
+            *orders = Orders::default();
+            *self = Self::default();
+        }
+        if view.me.ghost.is_none() && self.lost {
+            (orders.walk, orders.run) = self.walk;
+            self.lost = false;
+        }
+        self.chosen &= view.me.ghost.is_none();
+        self.now = view.me.ghost.map(|g| (g, view.time));
+    }
+    /// What the script has just asked for.
+    fn hear(&mut self, change: &Change, orders: &mut Orders) {
+        let Some((now, _)) = self.now else {
+            return;
+        };
+        self.chosen |= match now {
+            Haunt::Bound => {
+                (change.once.iter()).any(|o| matches!(o, Once::GiveUp | Once::StayBound))
+            }
+            Haunt::Free => change.walk == Some(Walk::Rise),
+        };
+        if self.chosen && now == Haunt::Bound {
+            orders.once.clear();
+        }
+        self.walk = (
+            change.walk.unwrap_or(self.walk.0),
+            change.run.unwrap_or(self.walk.1),
+        );
+    }
+    /// After it, with the last word.
+    fn end(&mut self, view: &View, orders: &mut Orders) {
+        let Some((now, since)) = self.now else {
+            return;
+        };
+        let late = view.time - since >= WAIT;
+        match now {
+            Haunt::Bound if late && !self.chosen => {
+                self.lost = true;
+                orders.once = vec![Once::GiveUp];
+            }
+            Haunt::Free if !self.chosen && (self.lost || late) => {
+                self.lost = true;
+                (orders.walk, orders.run) = (Walk::Rise, true);
+            }
+            _ => {}
         }
     }
 }
 /// Unread failures and asks of one script.
 const UNREAD: usize = 32;
 impl Brain for Script {
+    fn haunts(&self) -> bool {
+        true
+    }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let mut lead = self.lead.lock();
         let lead = &mut *lead;
@@ -71,18 +146,21 @@ impl Brain for Script {
             lead.asks.truncate(UNREAD);
             (guard, change) = (thought.guard, thought.orders);
         }
+        self.afterlife.begin(view, orders);
         // Whoever takes over does not go on with the wishes of the other.
         if guard != self.guard {
             *orders = Orders::default();
             self.guard = guard;
         }
         lead.guard = guard;
-        if guard {
+        if guard && view.me.ghost.is_none() {
             return self.careful.think(view, orders, dice);
         }
         if let Some(change) = change {
+            self.afterlife.hear(&change, orders);
             orders.change(change);
         }
+        self.afterlife.end(view, orders);
         Ok(())
     }
 }

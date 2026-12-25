@@ -22,12 +22,34 @@ struct Rig {
     handles: [RigidBodyHandle; 11],
     markers: [Vec3; 17],
     head: Quat,
+    /// Steps in which new contacts may not wake it.
+    settled: u8,
 }
 
 pub(super) struct Physics {
     world: PhysicsWorld,
     rigs: Vec<Option<Rig>>,
     terrain: Vec<(usize, RigidBodyHandle)>,
+}
+
+fn root(world: &mut PhysicsWorld, id: usize, actor: &Actor) -> Option<(usize, RigidBodyHandle)> {
+    let h = match actor.kind {
+        Body::Post if actor.hp > 0. => 1.6,
+        Body::Rock if actor.hp > 0. => 0.61,
+        _ => return None,
+    };
+    let (handle, _) = world.insert(
+        RigidBodyBuilder::fixed().translation(vec3(actor.at.x, h, actor.at.y)),
+        ColliderBuilder::cylinder(h, actor.radius()).friction(0.62),
+    );
+    Some((id, handle))
+}
+
+/// Up, to the side and forward of a body, from its chest.
+fn facing(p: &[Vec3; 17]) -> (Vec3, Vec3, Vec3) {
+    let up = (p[3] - p[2]).normalize_or(Vec3::Y);
+    let side = (p[14] - p[8]).normalize_or(Vec3::X);
+    (up, side, side.cross(up).normalize_or(Vec3::Z))
 }
 
 impl Physics {
@@ -69,19 +91,7 @@ impl Physics {
         }
         let mut terrain = Vec::new();
         for (id, actor) in actors.iter().enumerate() {
-            let h = match actor.kind {
-                Body::Person => continue,
-                Body::Post => 1.6,
-                Body::Rock => 0.61,
-            };
-            if actor.hp <= 0. {
-                continue;
-            }
-            let (handle, _) = world.insert(
-                RigidBodyBuilder::fixed().translation(vec3(actor.at.x, h, actor.at.y)),
-                ColliderBuilder::cylinder(h, actor.radius()).friction(0.62),
-            );
-            terrain.push((id, handle));
+            terrain.extend(root(&mut world, id, actor));
         }
         Self {
             world,
@@ -90,15 +100,49 @@ impl Physics {
         }
     }
 
+    /// A tree or rock that stands again.
+    pub fn stand(&mut self, id: usize, actor: &Actor) {
+        self.terrain.extend(root(&mut self.world, id, actor));
+    }
+
     pub fn fall(&mut self, id: usize, p: [Vec3; 17], velocity: Vec3) -> Doll {
-        let up = (p[3] - p[2]).normalize_or(Vec3::Y);
-        let side = (p[14] - p[8]).normalize_or(Vec3::X);
-        let forward = side.cross(up).normalize_or(Vec3::Z);
-        let head =
-            Quat::from_mat3(&glam::Mat3::from_cols(up.cross(forward), up, forward)).normalize();
+        let (up, side, forward) = facing(&p);
         // Over backwards if thrown that way, else forwards, and a little to one side.
         let back = velocity.dot(forward) < -0.4;
         let topple = if back { -forward } else { forward } + side * 0.35;
+        // The head goes over and the feet slip away, so that nobody just sits down.
+        // Together this turns the body and hardly moves it.
+        let speeds = std::array::from_fn(|i| {
+            velocity
+                + topple
+                    * match i {
+                        1 => 1.1,
+                        2 => 1.8,
+                        0 => -0.1,
+                        3 | 7 => -1.4,
+                        4 | 8 => -2.8,
+                        _ => 0.4,
+                    }
+        });
+        let head =
+            Quat::from_mat3(&glam::Mat3::from_cols(up.cross(forward), up, forward)).normalize();
+        self.build(id, p, head, speeds, false)
+    }
+
+    /// Put somebody back who lay there before. `still`: it had come to rest.
+    pub fn lay(&mut self, id: usize, p: [Vec3; 17], head: Quat, still: bool) -> Doll {
+        self.build(id, p, head, [Vec3::ZERO; 11], still)
+    }
+
+    fn build(
+        &mut self,
+        id: usize,
+        p: [Vec3; 17],
+        head: Quat,
+        speeds: [Vec3; 11],
+        still: bool,
+    ) -> Doll {
+        let (up, side, _) = facing(&p);
         let mut segments = [(p[0], p[1], 0.145); 11];
         segments[0] = (p[5], p[11], 0.143);
         segments[1] = (p[2] - up * 0.05, p[3] - up * 0.09, 0.153);
@@ -121,23 +165,12 @@ impl Physics {
         let handles = std::array::from_fn(|i| {
             let (a, b, r) = segments[i];
             let c = centers[i];
-            // The head goes over and the feet slip away, so that nobody just sits down.
-            // Together this turns the body and hardly moves it.
-            let v = velocity
-                + topple
-                    * match i {
-                        1 => 1.1,
-                        2 => 1.8,
-                        0 => -0.1,
-                        3 | 7 => -1.4,
-                        4 | 8 => -2.8,
-                        _ => 0.4,
-                    };
             self.world
                 .insert(
                     RigidBodyBuilder::dynamic()
                         .translation(c)
-                        .linvel(v)
+                        .linvel(speeds[i])
+                        .sleeping(still)
                         .angular_damping(1.83)
                         .linear_damping(0.14)
                         .ccd_enabled(true),
@@ -201,11 +234,12 @@ impl Physics {
             handles,
             markers: std::array::from_fn(|i| p[i] - centers[PART[i]]),
             head,
+            settled: if still { 3 } else { 0 },
         });
         Doll {
             joints: p,
             head,
-            asleep: false,
+            asleep: still,
         }
     }
 
@@ -223,7 +257,8 @@ impl Physics {
             impulse.z *= 0.49;
             impulse.y = (impulse.y - 110.).max(0.) * 0.39;
         }
-        let rig = self.rigs[id].as_ref().unwrap();
+        let rig = self.rigs[id].as_mut().unwrap();
+        rig.settled = 0;
         let origin = d.joints[2];
         let weights = std::array::from_fn::<_, 11, _>(|i| {
             let dist = self.world.bodies[rig.handles[i]]
@@ -266,6 +301,12 @@ impl Physics {
             }
         }
         self.world.step();
+        for rig in self.rigs.iter_mut().flatten().filter(|r| r.settled > 0) {
+            rig.settled -= 1;
+            for h in rig.handles {
+                self.world.bodies[h].sleep();
+            }
+        }
         for (i, f) in fighters.iter_mut().enumerate() {
             let Some(doll) = &mut f.doll else { continue };
             let rig = self.rigs[i].as_ref().unwrap();

@@ -52,7 +52,9 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
 }
 /// Why no spell can start now.
 pub fn no_cast(s: &Snapshot, f: &Fighter) -> Option<&'static str> {
-    if s.actors[0].hp <= 0. {
+    if f.ghost.is_some() {
+        Some("Not as a ghost")
+    } else if s.actors[0].hp <= 0. {
         Some("You fell")
     } else if f.frozen > 0. {
         Some("Not while frozen")
