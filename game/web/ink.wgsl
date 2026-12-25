@@ -1193,7 +1193,10 @@ fn pieces(at:vec2f,few:f32,small:f32,big:f32) -> vec4f {
         let to=id+0.12+0.76*four.xy-at;
         let a=6.283*four.w;
         let u=vec2f(to.x*cos(a)+to.y*sin(a),(to.y*cos(a)-to.x*sin(a))*1.32);
-        let far=length(u)-mix(small,big,fract(four.w*17.3)*fract(four.w*17.3))*there;
+        // Six straight sides of unlike distance, with the corners worn off.
+        let v=abs(u+vec2f(0.10,-0.07)*(four.x-0.5));
+        let six=max(v.x*0.97,0.52*v.x+0.86*v.y);
+        let far=mix(six,length(u),0.22)*1.06-mix(small,big,fract(four.w*17.3)*fract(four.w*17.3))*there;
         if far<one { two=one; one=far; best=vec3f(fract(four.z*37.7+four.w),to); }
         else { two=min(two,far); }
     }
@@ -1214,18 +1217,20 @@ fn hoar(p:vec3f,q:vec2f,c:vec4f,seed:f32) -> vec4f {
     // It lies thick toward the reach, and in single patches near the caster.
     let fresh=1.-smoothstep(0.1,1.5,c.r-d);
     let gone=1.-c.g;
-    let thick=mix(0.27,0.57,smoothstep(0.12,0.66,out))+0.16*fresh-1.05*gone*(0.55+0.45*out);
-    let edge=smoothstep(0.,0.20,c.r-d+0.04-0.26*brush(g*1.9+3.));
-    // Open ground: nothing lies here, whatever the finer paint says.
-    if edge<=0. || thick-1.05*(0.56*broad+0.27*mid-0.10)<=-0.2084 { return vec4f(0.); }
+    let thick=mix(0.27,0.57,smoothstep(0.12,0.66,out))+0.16*fresh+0.10*(1.-smoothstep(0.15,0.5,c.r-d))-1.05*gone*(0.55+0.45*out);
+    let edge=smoothstep(0.,0.20,c.r-d+0.05-0.17*brush(g*1.9+3.));
+    // How many pieces lie here follows the broad drift alone. Finer paint would bite into their sides.
+    let few=saturate(0.50+2.4*(thick-1.05*(0.44*broad+0.18)));
+    // Open ground: no piece, and no rime whatever the finer paint says.
+    if edge<=0. || (few<=0. && thick-1.05*(0.56*broad+0.27*mid-0.10)<=-0.02) { return vec4f(0.); }
     let fine=brush(g*6.7+broad);
     // Blades of grass and grit hold it longer.
     let blade=brush(vec2f(p.x*15.+1.2*mid,p.z*4.2));
     let rough=0.56*broad+0.27*mid+0.08*fine+0.09*blade;
     let lies=thick-1.05*(rough-0.10);
     let rime=smoothstep(-0.02,0.30,lies)*edge;
-    let worn=vec2f(mid-0.5,brush(g*2.9+17.)-0.5)*0.17+vec2f(fine-0.5,brush(g*7.1+9.)-0.5)*0.05;
-    let few=saturate(0.50+2.4*lies);
+    // Only a little wear: more of it bends the sides of a piece into waves.
+    let worn=vec2f(mid-0.5,broad-0.5)*0.07+vec2f(fine-0.5,mid-fine)*0.035;
     var ice=pieces(g*0.72+worn,few*0.95,0.26,0.78);
     var wide=1.39;
     if ice.x<0. {

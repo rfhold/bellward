@@ -42,13 +42,26 @@ impl Frame {
         // One broad turn of air climbs the body, at higher levels a second one after it. Like a Gust it
         // shows by the dust it carries.
         let tint = Soil::at(flat(foot)).tint().lerp(PALE, 0.72);
+        // Dust jumps from the feet at once, so that the cast answers before the air has climbed.
+        let n = 5 + 2 * level;
+        for i in 0..n {
+            let k = seed + 700 + i * 37;
+            let d = pos(circle(TAU * (i as f32 + 0.7 * rand(k)) / n as f32), 0.);
+            let s = (t * (2.2 + 0.8 * rand(k + 1))).min(1.);
+            let run = 1. - (1. - s) * (1. - s);
+            let p = foot + d * (0.22 + (0.38 + 0.22 * rand(k + 2)) * full * run) + UP * 0.10;
+            let r = (0.12 + 0.10 * rand(k + 3) + 0.10 * run) * full;
+            let a = (0.34 + 0.06 * level as f32) * smooth(t * 26.) * (1. - s);
+            self.dust(p, d * (1.2 * (1. - s)), r, tint, a, k);
+        }
         for i in 0..level.min(2) {
             let k = seed + i * 331;
             let late = 0.24 * i as f32;
             let s = ((t - late) / (1. - late)).clamp(0., 1.);
-            let head = 1.42 * smooth(s * 1.1);
+            // It leaps up and then slows.
+            let head = 1.42 * (1. - (1. - (s * 1.05).min(1.)).powf(1.9));
             let start = 2.4 + 2.5 * i as f32;
-            let long = 0.92 - 0.2 * i as f32;
+            let long = (0.92 - 0.2 * i as f32) * (0.4 + 0.6 * smooth(s * 3.));
             let path = |v: f32| {
                 // It opens over the shoulders, so that the face stays clear.
                 let swell = 1.75 + 0.35 * full + 0.35 * i as f32 + 1.5 * smooth((v - 0.55) / 0.35);
@@ -56,7 +69,7 @@ impl Frame {
                 body.wrap(0, v, start + 5.4 * v, swell + sway) + UP * (v - 1.).max(0.)
             };
             let shut = |v: f32| smooth(v * 6.) * smooth((1.10 - v) / 0.35);
-            let fade = smooth((1. - s) * 3.) * smooth(s * 7.);
+            let fade = smooth((1. - s) * 3.) * smooth(s * 18.);
             let eye = self.cam.eye;
             // Two torn sheets of unlike width lie over each other and drift apart.
             for (wide, a, lag) in [(0.42, 0.88, 0.), (0.24, 0.66, 0.13)] {
