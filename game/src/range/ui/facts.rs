@@ -125,7 +125,14 @@ pub fn about(gear: &Gear, index: u8) -> String {
     if let Some(stops) = armor(item) {
         return format!("Stops {stops:.1}% of weapon damage.");
     }
+    if let Some(use_of) = purpose(item.id) {
+        return use_of.into();
+    }
     match item.kind {
+        Kind::Sickle => "Cuts hemp, reeds, flax, leaves and moss.".into(),
+        Kind::Hammer => "Shapes metal at an anvil.".into(),
+        Kind::Needle => "Sews cloth and leather at a workbench.".into(),
+        Kind::Chisel => "Cuts gems at a workbench and runes at a rune table.".into(),
         Kind::Shield => "Hold to stop weapons and arrows from the front and halve spells.".into(),
         Kind::Arrow => {
             let more = (tier_damage(item.tier) - 1.) * 50.;
@@ -155,6 +162,48 @@ pub fn about(gear: &Gear, index: u8) -> String {
         Kind::Cape | Kind::Necklace => "Worn for looks. It has no effect yet.".into(),
         _ => "It has no use yet.".into(),
     }
+}
+/// What a raw thing is made into.
+fn purpose(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "Y01" => "Smelted with tin ore into bronze bars.",
+        "Y02" => "Smelted with copper ore into bronze bars.",
+        "Y03" => "Smelted into iron bars, or with coal into steel bars.",
+        "Y04" => "Smelted into silver bars.",
+        "Y05" => "Smelted into gold bars.",
+        "Y06" => "Smelted with coal into mithril bars.",
+        "Y07" => "Smelted into platinum bars.",
+        "Y08" => "Smelted with coal into adamant bars.",
+        "Y09" => "Smelted with ore into steel, mithril and adamant bars.",
+        "Y10" => "Cut into an amethyst.",
+        "Y11" => "Cut into a sapphire.",
+        "Y12" => "Cut into an emerald.",
+        "Y13" => "Cut into a ruby.",
+        "Y14" => "Cut into a diamond.",
+        "Y15" => "Set into a jade staff.",
+        "Z01" => "Carved into ancient bows and jade staffs.",
+        "Z02" => "Twisted into hemp rope.",
+        "Z03" => "Woven into reed capes.",
+        "Z04" => "Made into leaf capes, leaf necklaces and herbals.",
+        "Z05" => "Brewed into health potions.",
+        "Z06" => "Woven into linen.",
+        "Z07" => "Brewed into stamina potions.",
+        "Z08" => "Lines moss gloves and moss boots.",
+        "Z09" => "Dyes hats and capes.",
+        "Z10" => "Set into pearl staffs and pearl rings.",
+        "Z11" => "Made into stag leather or parchment.",
+        "Z12" => "Carved into ivory wands and bone bows.",
+        "Z13" => "Lines boots and capes.",
+        "Z14" => "Made into arrows with logs and arrowheads.",
+        "Z15" => "Made into bronze arrows with logs and feathers.",
+        "Z16" => "Made into iron arrows with logs and feathers.",
+        "Z17" => "Made into steel arrows with logs and feathers.",
+        "Z18" => "Made into mithril arrows with logs and feathers.",
+        "Z19" => "Made into adamant arrows with logs and feathers.",
+        "Z20" => "Sewn into clothes, hats and capes.",
+        "Z21" => "Made into books and spell pages.",
+        _ => return None,
+    })
 }
 /// Percent of weapon damage a piece of armor stops.
 fn armor(item: &Item) -> Option<f32> {

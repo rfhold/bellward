@@ -446,15 +446,16 @@ impl Land {
         };
         place(vec2(-3., 1.), Body::Post, 1.6);
         place(vec2(3., 2.), Body::Rock, 1.7);
-        let items = super::items::layout();
+        let (first, later): (Vec<_>, Vec<_>) =
+            (super::items::layout().into_iter()).partition(|l| l.at.y < super::items::LATER_ROWS);
+        // Keep canopies and boulders off the laid-out items, and out of the view of them from the south.
+        let covers = |p: Vec2, at: Vec2| {
+            let d = p - at;
+            d.length() < 2.2 || d.x.abs() < 1.4 && (0. ..4.2).contains(&d.y)
+        };
         for _ in 0..240 {
             let p = vec2(roll(), roll()) * 39. - Vec2::splat(19.5);
-            // Keep canopies and boulders off the laid-out items, and out of the view of them from the south.
-            let covers = |at: Vec2| {
-                let d = p - at;
-                d.length() < 2.2 || d.x.abs() < 1.4 && (0. ..4.2).contains(&d.y)
-            };
-            if p.length() < 5.8 || items.iter().any(|l| covers(l.at)) {
+            if p.length() < 5.8 || first.iter().any(|l| covers(p, l.at)) {
                 continue;
             }
             place(
@@ -467,6 +468,8 @@ impl Land {
                 3.5,
             );
         }
+        // Cleared afterwards, so that the rest of the wood is the one this seed always had.
+        actors.retain(|a| !a.kind.rooted() || !later.iter().any(|l| covers(a.at, l.at)));
     }
 
     pub fn hit(&mut self, actors: &mut [Actor], id: usize, tool: Action, dir: Vec2, amount: f32) {

@@ -147,7 +147,10 @@ fn every_item_has_a_place_for_every_state_the_game_asks_for() {
                         f.gesture.age = age;
                         f.gesture.off = off;
                         let Some(how) = hold(item.kind, side, &f) else {
-                            assert!(matches!(item.kind, Kind::Wand | Kind::Book) && depth > 1.);
+                            let cast = matches!(action, Some(Action::Cast(_)));
+                            let hides = item.kind.small_tool() && (cast || depth > 1.);
+                            let small = matches!(item.kind, Kind::Wand | Kind::Book);
+                            assert!(hides || small && depth > 1., "{}", item.id);
                             continue;
                         };
                         states.insert(how.from);
@@ -303,7 +306,7 @@ fn ground_items_rest_on_the_grass_and_stay_apart() {
             "{} {middle}",
             item.id
         );
-        assert!(loose::ground_scale(item.kind) <= 1.6);
+        assert!(loose::ground_scale(item) <= 1.6);
     }
 }
 

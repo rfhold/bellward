@@ -156,7 +156,8 @@ fn shelves(place: &Place, storey: usize, count: usize, lying: &[items::Loose]) -
     }
     out.into_iter().map(|p| place.site.to_world(p)).collect()
 }
-/// Every item once, in the building it belongs to. Two wait at the start.
+/// What people make, once each, in the building it belongs to. Two wait at the start.
+/// Raw things and better tools do not lie around.
 fn goods() -> Vec<items::Loose> {
     let mut all = items::first(START);
     for (label, storey, ids) in GOODS {
@@ -307,9 +308,11 @@ mod tests {
             assert!(wild.iter().any(|a| species(a.at) == kind), "{kind:?}");
         }
         let lying = &s.state.play.as_ref().unwrap().items;
-        assert_eq!(lying.len(), items::ITEMS.len());
+        assert_eq!(lying.len(), 124);
+        assert!(lying.windows(2).all(|w| w[0].item < w[1].item));
         for (i, a) in lying.iter().enumerate() {
-            assert_eq!(usize::from(a.item), i);
+            let id = a.info().id;
+            assert!(!("I03".."J").contains(&id) && id < "Y", "{id}");
             for b in &lying[..i] {
                 assert!(a.at.distance(b.at) >= items::ITEM_GAP, "{a:?} {b:?}");
             }

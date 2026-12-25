@@ -1,6 +1,6 @@
 """Blender: count contacts for every human, item, state and pose. check.py [HUMAN ...] writes check.json."""
 import sys, json, pathlib; sys.dont_write_bytecode = True; sys.path.insert(0, str(pathlib.Path(__file__).parent))
-import numpy as np, base, draw, place, poke, poses
+import numpy as np, aim, base, draw, place, poke, poses
 from poses import MOVE, CLIPS, CASTS, ACT
 fit = json.loads((base.HERE / 'fit.json').read_text()); f = base.HERE / 'check.json'; rep = json.loads(f.read_text()) if f.exists() else {}
 for n in draw.args() or base.HUMANS:
@@ -23,13 +23,13 @@ for n in draw.args() or base.HUMANS:
             r[q] = dict(body=len({x for x, _ in t.overlap(b)}), head=len({x for x, _ in t.overlap(h)}), low_cm=round(float(P[:, 1].min()) * 100, 1))
         return r
     for i in place.ALL:
-        t = i[0]; o = out[i] = {}
+        t = aim.family(i); o = out[i] = {}
         if t in 'ABCEFGHI':
             both = t in 'CEI'; s = 'L' if t in 'CGH' else 'R'; o['carry'] = test(i, 'carry', MOVE + CLIPS, s)
             if t in 'ABCEFI': o['carry, bone only'] = test(i, 'carry', MOVE + CLIPS, s, False)
             st, ps = ACT[t]; o[st if t != 'H' else 'block'] = test(i, st, ps, 'LR' if both else s)
-            if t == 'B': o['left carry'] = test(i, 'left carry', MOVE + CLIPS, 'L'); o['left strike'] = test(i, 'left strike', ['left stab', 'left slash', 'left slash end'], 'L')
-            if t in 'ABCEHI': o['back'] = test(i, 'back', ['rest'] + CASTS, '')
+            if i[0] == 'B': o['left carry'] = test(i, 'left carry', MOVE + CLIPS, 'L'); o['left strike'] = test(i, 'left strike', ['left stab', 'left slash', 'left slash end'], 'L')
+            if t in 'ABCEHI' and not place.tool(i): o['back'] = test(i, 'back', ['rest'] + CASTS, '')
         if t == 'D': o['back'] = test(i, 'carry', MOVE + CLIPS + CASTS, ''); o['nocked'] = test(i, 'nocked', ['bow half', 'bow draw'], 'LR')
         if t == 'O':
             g = base.Glb(base.item_file(i))

@@ -30,11 +30,14 @@ fn ring_tint(item: &Item) -> Vec3 {
     }
 }
 /// Small things lie larger than life, so that they read from above. Everything else is true to size.
-pub fn ground_scale(kind: Kind) -> f32 {
-    match kind {
-        Kind::Ring | Kind::Gem | Kind::Rune | Kind::Tablet => 1.6,
+pub fn ground_scale(item: &Item) -> f32 {
+    match item.kind {
+        Kind::Ring | Kind::Gem | Kind::Rune | Kind::Tablet | Kind::Needle => 1.6,
         Kind::Necklace | Kind::Potion | Kind::Bar => 1.5,
-        Kind::Wand | Kind::Knife | Kind::Gloves => 1.25,
+        Kind::Chisel | Kind::Ore | Kind::Fletching => 1.5,
+        // Leaves, heartleaf, quickroot, moss and berries would be lost in the grass.
+        Kind::Material if matches!(item.id, "Z04" | "Z05" | "Z07" | "Z08" | "Z09") => 1.5,
+        Kind::Wand | Kind::Knife | Kind::Gloves | Kind::Sickle | Kind::Hammer => 1.25,
         _ => 1.,
     }
 }
@@ -52,6 +55,7 @@ fn settle(item: usize) -> Vec<Vec<[Mat4; 2]>> {
             Quat::IDENTITY
         }
         Kind::Material if !matches!(id, "U03" | "U04") => Quat::IDENTITY,
+        Kind::Ore | Kind::Fletching => Quat::IDENTITY,
         // The outside of a cape faces up, and so do the backs of the gloves.
         Kind::Cape => Quat::from_euler(EulerRot::YXZ, std::f32::consts::PI, FRAC_PI_2, 0.),
         Kind::Gloves => Quat::from_rotation_y(std::f32::consts::PI) * back,
@@ -67,10 +71,10 @@ fn settle(item: usize) -> Vec<Vec<[Mat4; 2]>> {
     };
     let scatter = |k: usize| rand(item * 13 + k) - 0.5;
     let yaw = match kind {
-        Kind::Gem | Kind::Potion | Kind::Material => 0.6,
+        Kind::Gem | Kind::Potion | Kind::Material | Kind::Ore | Kind::Fletching => 0.6,
         _ => 0.14,
     } * scatter(1);
-    let base = Mat4::from_scale(Vec3::splat(ground_scale(kind)))
+    let base = Mat4::from_scale(Vec3::splat(ground_scale(&ITEMS[item])))
         * Mat4::from_quat(turn)
         * Mat4::from_scale(sag);
     let model = &models().items[item];

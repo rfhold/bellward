@@ -36,6 +36,8 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "A01" "A02" "A03" "A04" "A05" "B01" "B02" "B03" "B04" "B05" "C01" "C02" "C03"
     "D01" "D02" "D03" "D04" "D05" "E01" "E02" "E03" "E04" "F01" "F02" "F03"
     "G01" "G02" "G03" "G04" "H01" "H02" "H03" "H04" "H05" "I01" "I02"
+    "I03" "I04" "I05" "I06" "I07" "I08" "I09" "I10" "I11" "I12" "I13" "I14" "I15" "I16"
+    "I17" "I18" "I19" "I20" "I21" "I22" "I23" "I24" "I25" "I26" "I27" "I28" "I29" "I30"
     "J01" "J02" "J03" "J04" "J05" "J06" "J07" "K01" "K02" "K03" "K04" "K05" "K06" "K07"
     "L01" "L02" "L03" "L04" "L05" "L06" "L07" "M01" "M02" "M03" "M04" "M05"
     "N01" "N02" "N03" "O01" "O02" "O03" "O04"
@@ -44,6 +46,9 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
     "W01" "W02" "W03" "W04" "W05"
     "X01" "X02" "X03" "X04" "X05" "X06"
+    "Y01" "Y02" "Y03" "Y04" "Y05" "Y06" "Y07" "Y08" "Y09" "Y10" "Y11" "Y12" "Y13" "Y14" "Y15"
+    "Z01" "Z02" "Z03" "Z04" "Z05" "Z06" "Z07" "Z08" "Z09" "Z10" "Z11" "Z12" "Z13"
+    "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21"
 );
 const PLACEMENTS: &str = include_str!("../../assets/placements.json");
 
@@ -216,7 +221,11 @@ pub struct Models {
 }
 impl Models {
     pub fn aim(&self, item: usize, state: &str) -> Option<&Aim> {
-        let letter = ITEMS[item].id.chars().next()?;
+        // A small tool sits in the hand like a knife, though it shares its letter with the axes.
+        let letter = match ITEMS[item] {
+            i if i.kind.small_tool() => 'B',
+            i => i.id.chars().next()?,
+        };
         // The left hand aims like the right one.
         let state = state.strip_prefix("left ").unwrap_or(state);
         let state = if state.is_empty() { "carry" } else { state };

@@ -59,6 +59,27 @@ pub enum Kind {
     Material,
     Bar,
     Gem,
+    Sickle,
+    Hammer,
+    Needle,
+    Chisel,
+    /// What a boulder holds: metal ore, coal and uncut stones.
+    Ore,
+    /// Arrowheads and feathers, which go into arrows by the handful.
+    Fletching,
+}
+impl Kind {
+    /// Held in one hand to work with. As a weapon it is no better than a fist.
+    pub fn small_tool(self) -> bool {
+        matches!(
+            self,
+            Self::Sickle | Self::Hammer | Self::Needle | Self::Chisel
+        )
+    }
+    /// Shares one place of the pack, however many there are.
+    pub fn counted(self) -> bool {
+        matches!(self, Self::Rune | Self::Potion | Self::Fletching)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -81,7 +102,7 @@ const fn item(id: &'static str, name: &'static str, slot: Slot, kind: Kind, tier
 }
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 124] = [
+pub const ITEMS: [Item; 188] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -116,8 +137,36 @@ pub const ITEMS: [Item; 124] = [
     item("H03", "Steel shield", Slot::Off, Kind::Shield, 3),
     item("H04", "Mithril shield", Slot::Off, Kind::Shield, 4),
     item("H05", "Adamant shield", Slot::Off, Kind::Shield, 5),
-    item("I01", "Wood axe", Slot::Both, Kind::Axe, 1),
-    item("I02", "Pickaxe", Slot::Both, Kind::Pick, 1),
+    item("I01", "Bronze axe", Slot::Both, Kind::Axe, 1),
+    item("I02", "Bronze pickaxe", Slot::Both, Kind::Pick, 1),
+    item("I03", "Iron axe", Slot::Both, Kind::Axe, 2),
+    item("I04", "Steel axe", Slot::Both, Kind::Axe, 3),
+    item("I05", "Mithril axe", Slot::Both, Kind::Axe, 4),
+    item("I06", "Adamant axe", Slot::Both, Kind::Axe, 5),
+    item("I07", "Iron pickaxe", Slot::Both, Kind::Pick, 2),
+    item("I08", "Steel pickaxe", Slot::Both, Kind::Pick, 3),
+    item("I09", "Mithril pickaxe", Slot::Both, Kind::Pick, 4),
+    item("I10", "Adamant pickaxe", Slot::Both, Kind::Pick, 5),
+    item("I11", "Bronze sickle", Slot::Main, Kind::Sickle, 1),
+    item("I12", "Iron sickle", Slot::Main, Kind::Sickle, 2),
+    item("I13", "Steel sickle", Slot::Main, Kind::Sickle, 3),
+    item("I14", "Mithril sickle", Slot::Main, Kind::Sickle, 4),
+    item("I15", "Adamant sickle", Slot::Main, Kind::Sickle, 5),
+    item("I16", "Bronze hammer", Slot::Main, Kind::Hammer, 1),
+    item("I17", "Iron hammer", Slot::Main, Kind::Hammer, 2),
+    item("I18", "Steel hammer", Slot::Main, Kind::Hammer, 3),
+    item("I19", "Mithril hammer", Slot::Main, Kind::Hammer, 4),
+    item("I20", "Adamant hammer", Slot::Main, Kind::Hammer, 5),
+    item("I21", "Bronze needle", Slot::Main, Kind::Needle, 1),
+    item("I22", "Iron needle", Slot::Main, Kind::Needle, 2),
+    item("I23", "Steel needle", Slot::Main, Kind::Needle, 3),
+    item("I24", "Mithril needle", Slot::Main, Kind::Needle, 4),
+    item("I25", "Adamant needle", Slot::Main, Kind::Needle, 5),
+    item("I26", "Bronze chisel", Slot::Main, Kind::Chisel, 1),
+    item("I27", "Iron chisel", Slot::Main, Kind::Chisel, 2),
+    item("I28", "Steel chisel", Slot::Main, Kind::Chisel, 3),
+    item("I29", "Mithril chisel", Slot::Main, Kind::Chisel, 4),
+    item("I30", "Adamant chisel", Slot::Main, Kind::Chisel, 5),
     item("J01", "Bronze kettle helm", Slot::Head, Kind::Helm, 1),
     item("J02", "Iron barred helm", Slot::Head, Kind::Helm, 2),
     item("J03", "Steel helm", Slot::Head, Kind::Helm, 3),
@@ -212,6 +261,42 @@ pub const ITEMS: [Item; 124] = [
     item("X04", "Revive page", Slot::Pack, Kind::Page, 1),
     item("X05", "Vortex page", Slot::Pack, Kind::Page, 1),
     item("X06", "Lance page", Slot::Pack, Kind::Page, 1),
+    item("Y01", "Copper ore", Slot::Pack, Kind::Ore, 1),
+    item("Y02", "Tin ore", Slot::Pack, Kind::Ore, 1),
+    item("Y03", "Iron ore", Slot::Pack, Kind::Ore, 2),
+    item("Y04", "Silver ore", Slot::Pack, Kind::Ore, 1),
+    item("Y05", "Gold ore", Slot::Pack, Kind::Ore, 1),
+    item("Y06", "Mithril ore", Slot::Pack, Kind::Ore, 4),
+    item("Y07", "Platinum ore", Slot::Pack, Kind::Ore, 1),
+    item("Y08", "Adamant ore", Slot::Pack, Kind::Ore, 5),
+    item("Y09", "Coal", Slot::Pack, Kind::Ore, 1),
+    item("Y10", "Rough amethyst", Slot::Pack, Kind::Ore, 1),
+    item("Y11", "Rough sapphire", Slot::Pack, Kind::Ore, 1),
+    item("Y12", "Rough emerald", Slot::Pack, Kind::Ore, 1),
+    item("Y13", "Rough ruby", Slot::Pack, Kind::Ore, 1),
+    item("Y14", "Rough diamond", Slot::Pack, Kind::Ore, 1),
+    item("Y15", "Jade", Slot::Pack, Kind::Ore, 1),
+    item("Z01", "Ancient log", Slot::Pack, Kind::Material, 1),
+    item("Z02", "Hemp", Slot::Pack, Kind::Material, 1),
+    item("Z03", "Reeds", Slot::Pack, Kind::Material, 1),
+    item("Z04", "Leaves", Slot::Pack, Kind::Material, 1),
+    item("Z05", "Heartleaf", Slot::Pack, Kind::Material, 1),
+    item("Z06", "Flax", Slot::Pack, Kind::Material, 1),
+    item("Z07", "Quickroot", Slot::Pack, Kind::Material, 1),
+    item("Z08", "Moss", Slot::Pack, Kind::Material, 1),
+    item("Z09", "Berries", Slot::Pack, Kind::Material, 1),
+    item("Z10", "Pearl", Slot::Pack, Kind::Gem, 1),
+    item("Z11", "Stag hide", Slot::Pack, Kind::Material, 1),
+    item("Z12", "Antler", Slot::Pack, Kind::Material, 1),
+    item("Z13", "Fleece", Slot::Pack, Kind::Material, 1),
+    item("Z14", "Feather", Slot::Pack, Kind::Fletching, 1),
+    item("Z15", "Bronze arrowheads", Slot::Pack, Kind::Fletching, 1),
+    item("Z16", "Iron arrowheads", Slot::Pack, Kind::Fletching, 2),
+    item("Z17", "Steel arrowheads", Slot::Pack, Kind::Fletching, 3),
+    item("Z18", "Mithril arrowheads", Slot::Pack, Kind::Fletching, 4),
+    item("Z19", "Adamant arrowheads", Slot::Pack, Kind::Fletching, 5),
+    item("Z20", "Linen", Slot::Pack, Kind::Material, 1),
+    item("Z21", "Parchment", Slot::Pack, Kind::Material, 1),
 ];
 
 /// Catalog index of an item ID.
@@ -498,7 +583,7 @@ impl Gear {
             bag.runes[e] = bag.runes[e].saturating_add(thing.count);
             return Ok(());
         }
-        if matches!(kind, Kind::Rune | Kind::Potion)
+        if kind.counted()
             && let Some(stack) = self.pack.iter_mut().find(|t| t.item == thing.item)
         {
             stack.count = stack.count.saturating_add(thing.count);
@@ -748,8 +833,8 @@ impl std::ops::Deref for Loose {
 pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
-/// First ID letter, first position and spacing of each group.
-const ROWS: [(&str, Vec2, f32); 24] = [
+/// First ID, first position and spacing of each group. It ends where the ID of another begins.
+const ROWS: [(&str, Vec2, f32); 34] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -774,7 +859,20 @@ const ROWS: [(&str, Vec2, f32); 24] = [
     ("V", vec2(1.9, 8.7), 0.62),
     ("W", vec2(-6.3, 9.4), 0.62),
     ("X", vec2(-2.8, 9.4), 0.75),
+    ("I03", vec2(-6.3, 10.7), 0.85),
+    ("I11", vec2(0.6, 10.7), 0.65),
+    ("I16", vec2(3.9, 10.7), 0.65),
+    ("I21", vec2(-6.3, 11.6), 0.62),
+    ("I26", vec2(-3., 11.6), 0.62),
+    ("Z15", vec2(0.3, 11.6), 0.62),
+    ("Z20", vec2(3.7, 11.6), 0.85),
+    ("Y", vec2(-6.3, 12.4), 0.85),
+    ("Z", vec2(-6.3, 13.4), 0.95),
+    ("Z14", vec2(6.05, 13.4), 0.62),
 ];
+
+/// South of this lie the better tools and all raw things.
+pub(super) const LATER_ROWS: f32 = 10.;
 
 /// Where the blink ring lies: by itself, a few steps from the start.
 pub(crate) const BLINK_RING_AT: Vec2 = vec2(0.9, 1.7);
@@ -806,12 +904,12 @@ pub(super) fn first(start: Vec2) -> Vec<Loose> {
 /// Every item once, grouped by kind south of the start. For the field of the rule tests.
 pub fn layout() -> Vec<Loose> {
     let first = first(Vec2::ZERO);
-    let mut all: Vec<_> = ROWS
-        .into_iter()
-        .flat_map(|(letter, start, gap)| {
-            (ITEMS.iter().filter(move |i| i.id.starts_with(letter)))
-                .enumerate()
-                .map(move |(n, i)| pile(i.id, start + Vec2::X * (gap * n as f32)))
+    let mut all: Vec<_> = (ITEMS.iter().enumerate())
+        .map(|(n, item)| {
+            let own = ROWS.iter().filter(|r| r.0 <= item.id).max_by_key(|r| r.0);
+            let (id, start, gap) = *own.unwrap();
+            let n = n - ITEMS.partition_point(|i| i.id < id);
+            pile(item.id, start + Vec2::X * (gap * n as f32))
         })
         .filter(|l| first.iter().all(|f| f.item != l.item))
         .collect();
@@ -949,6 +1047,69 @@ mod tests {
             all.iter()
                 .all(|l| l.at == at || l.at.distance(at) > PICKUP_REACH)
         );
+    }
+    /// Copied from the balance sheet of the skills. Recipes find things by these names.
+    const NAMES: &str = "Bronze axe, Iron axe, Steel axe, Mithril axe, Adamant axe, \
+        Bronze pickaxe, Iron pickaxe, Steel pickaxe, Mithril pickaxe, Adamant pickaxe, \
+        Bronze sickle, Iron sickle, Steel sickle, Mithril sickle, Adamant sickle, \
+        Bronze hammer, Iron hammer, Steel hammer, Mithril hammer, Adamant hammer, \
+        Bronze needle, Iron needle, Steel needle, Mithril needle, Adamant needle, \
+        Bronze chisel, Iron chisel, Steel chisel, Mithril chisel, Adamant chisel, \
+        Copper ore, Tin ore, Iron ore, Silver ore, Gold ore, Mithril ore, Platinum ore, \
+        Adamant ore, Coal, Rough amethyst, Rough sapphire, Rough emerald, Rough ruby, \
+        Rough diamond, Jade, Ancient log, Hemp, Reeds, Leaves, Heartleaf, Flax, Quickroot, \
+        Moss, Berries, Pearl, Stag hide, Antler, Fleece, Feather, Bronze arrowheads, \
+        Iron arrowheads, Steel arrowheads, Mithril arrowheads, Adamant arrowheads, Linen, \
+        Parchment";
+
+    #[test]
+    fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {
+        let new = |id: &str| ("I".."J").contains(&id) || id > "Y";
+        let ours: Vec<_> = (ITEMS.iter().filter(|i| new(i.id)))
+            .map(|i| i.name)
+            .collect();
+        // The first iron tool comes after both bronze ones.
+        let mut names: Vec<_> = NAMES.split(", ").collect();
+        names[1..6].rotate_right(1);
+        assert_eq!(ours, names);
+        let mut all: Vec<_> = ITEMS.iter().map(|i| i.name).collect();
+        all.sort();
+        assert!(all.windows(2).all(|w| w[0] != w[1]));
+    }
+    #[test]
+    fn arrowheads_and_feathers_pile_up_and_ore_does_not() {
+        let mut g = Gear::default();
+        let thing = |id: &str, count| Thing {
+            count,
+            ..Thing::new(index(id).unwrap())
+        };
+        for _ in 0..40 {
+            g.stow(thing("Z14", 5)).unwrap();
+            g.stow(thing("Z16", 15)).unwrap();
+        }
+        g.stow(thing("Z17", 15)).unwrap();
+        assert_eq!(g.pack.len(), 3);
+        assert_eq!(g.count(index("Z14").unwrap()), 200);
+        assert_eq!(g.count(index("Z16").unwrap()), 600);
+        assert_eq!(g.drop_pick(Pick::DropPack(1)).unwrap().count, 1);
+        assert_eq!(g.drop_pick(Pick::DropStack(1)).unwrap().count, 599);
+        for n in 3..=PACK_SLOTS {
+            assert_eq!(g.pack.len(), n - 1);
+            g.stow(thing("Y03", 1)).unwrap();
+        }
+        assert!(g.stow(thing("Z02", 1)).is_err());
+        g.stow(thing("Z14", 1)).unwrap();
+    }
+    #[test]
+    fn a_small_tool_leaves_the_off_hand_free_and_hits_like_a_fist() {
+        for id in ["I11", "I20", "I23", "I30"] {
+            let mut g = gear(&["B01", id]);
+            assert_eq!(hands(&g), [Some(id), None], "{id}");
+            assert_eq!(g.action(MAIN), Some(Action::Punch));
+            g.equip(index("H01").unwrap());
+            assert_eq!(hands(&g), [Some(id), Some("H01")]);
+            assert_eq!(g.action(OFF), Some(Action::Block));
+        }
     }
     #[test]
     fn packs_count_and_armor_stays_modest() {
