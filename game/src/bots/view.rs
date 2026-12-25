@@ -11,13 +11,14 @@ use crate::sim::{
     Skill, Snapshot,
     Spell::{self, *},
     beasts,
-    items::{self, PAGES},
+    items::{self, OFF, PAGES},
     land::{self, depth_at},
     size,
     solid::{level, reaches},
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Half of the picture a player has at the usual zoom, in metres on the ground.
 pub const PICTURE: Vec2 = vec2(9.45, 7.95);
@@ -136,7 +137,11 @@ pub struct Me {
     pub doing: Option<Doing>,
     pub weapons: Weapons,
     pub pack: Vec<ItemId>,
+    /// Pieces in the pack, by item.
+    pub counts: BTreeMap<String, u16>,
     pub belt: Belt,
+    /// What is on the body. A thing for both hands is there once.
+    pub worn: Vec<ItemId>,
     pub skills: Practice,
     /// I work at a spot.
     pub working: bool,
@@ -435,7 +440,12 @@ pub enum Event {
     Done {
         what: Action,
     },
-    /// Of anybody who could be seen from here.
+    /// I have let go of so many.
+    Dropped {
+        item: ItemId,
+        count: u16,
+    },
+    /// Of anybody who could be seen from here, or of somebody in my party.
     Said {
         by: usize,
         word: Word,
@@ -801,7 +811,16 @@ impl View {
             doing: doing(f),
             weapons: weapons(f),
             pack: f.gear.pack.iter().map(|t| ItemId(t.item)).collect(),
+            counts: f.gear.pack.iter().fold(BTreeMap::new(), |mut all, t| {
+                let n: &mut u16 = all.entry(ItemId(t.item).into()).or_default();
+                *n = n.saturating_add(t.count);
+                all
+            }),
             belt: Belt::of(f),
+            worn: (f.gear.worn.iter().enumerate())
+                .filter(|(slot, _)| *slot != OFF || !f.gear.two_handed())
+                .filter_map(|(_, i)| i.map(ItemId))
+                .collect(),
             skills: Practice::of(f, n),
             working: f.toil.is_some(),
             can_roll: f.roll_cd == 0

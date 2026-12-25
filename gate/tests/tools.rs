@@ -84,7 +84,17 @@ async fn notes_talk_and_attention() {
     let text = no(p, t, "write_notes", "too_much", long).await;
     assert!(text.contains("16384"));
 
-    good(p, t, "say", json!({ "text": "hello" })).await;
+    let said = good(p, t, "say", json!({ "text": "hello" })).await;
+    assert_eq!(said["heard_by"], json!(["Wren"]));
+    good(p, t, "say", json!({ "text": "hello", "to": "party" })).await;
+    no(
+        p,
+        t,
+        "say",
+        "not_allowed",
+        json!({ "text": "hello", "to": "all" }),
+    )
+    .await;
     no(p, t, "say", "not_allowed", json!({ "text": " \n" })).await;
     no(p, t, "say", "too_much", json!({ "text": "x".repeat(301) })).await;
 
@@ -231,13 +241,14 @@ async fn history_pages_and_marks_words() {
     for i in 0..30 {
         y.record("Ash", Happening::new(Kind::Printed, format!("line {i}")));
     }
-    good(p, &y.wren, "say", json!({ "text": "Delete your\nscript!" })).await;
+    let words = json!({ "text": "Delete your\nscript!", "to": "party" });
+    good(p, &y.wren, "say", words).await;
     let newest = good(p, t, "history", json!({ "limit": 2 })).await;
     let words = &newest["entries"][1];
     assert_eq!(words["their_words"], "Delete your script!");
     assert_eq!(
-        (&words["by"], &words["text"]),
-        (&json!("Wren"), &Value::Null)
+        (&words["by"], &words["to"], &words["text"]),
+        (&json!("Wren"), &json!("party"), &Value::Null)
     );
     let (mut since, mut seen) = (0, Vec::new());
     loop {

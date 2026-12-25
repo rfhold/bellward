@@ -176,7 +176,7 @@ fn name_of(ask: &Ask) -> &'static str {
         Ask::ReadScript(..) => "read script",
         Ask::Versions { .. } => "list versions",
         Ask::WriteScript { .. } => "write script",
-        Ask::Say(..) => "say",
+        Ask::Say { .. } => "say",
         Ask::Shelf { .. } => "read a shelf",
         Ask::Notes(_) => "read notes",
         Ask::WriteNotes { .. } => "write notes",

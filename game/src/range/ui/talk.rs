@@ -1,7 +1,7 @@
 //! What characters say, above their heads.
 use super::page::*;
 use crate::grounds::Session;
-use bellward_effects::{Range, sim::DT};
+use bellward_effects::{Range, bots::Spoken, sim::DT};
 use bevy::math::{Vec2, Vec3};
 
 const WIDE: f32 = 210.;
@@ -49,15 +49,18 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
     let size = Vec2::new(o.w, o.h);
     let bots = p.world.as_ref().map_or(&p.bots, |w| &w.bots);
     for (j, f) in play.fighters.iter().enumerate() {
-        let Some(said) = bots.spoken.iter().rfind(|w| w.by == j) else {
+        // What went to the party of others stays with them.
+        let mine = |w: &&Spoken| w.by == j && (!w.party || j == 0 || w.heard.contains(&0));
+        let Some(said) = bots.spoken.iter().rfind(mine) else {
             continue;
         };
         let age = s.tick.saturating_sub(said.tick) as f32 * DT;
         let Some((lines, strong)) = part(&said.text, age) else {
             continue;
         };
-        // Only the dead hear the dead.
-        if f.ghost.is_some() && j != 0 && !said.heard.contains(&0) {
+        // Only the dead hear the dead near them, and only they see where one stands.
+        let dead = play.fighters[0].ghost.is_some();
+        if f.ghost.is_some() && j != 0 && !(dead && said.heard.contains(&0)) {
             continue;
         }
         let head = f.ghost.as_ref().map_or_else(
@@ -73,7 +76,13 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
             let half = Page::width(line, SMALL) * 0.5 + 8.;
             let x = at.x.clamp(half, (o.w - half).max(half));
             // Clear of the health and the name over the same head.
-            o.rimmed(x, at.y - 28. - 16. * i as f32, line, SMALL, CREAM);
+            o.rimmed(
+                x,
+                at.y - 28. - 16. * i as f32,
+                line,
+                SMALL,
+                if said.party { PARTY } else { CREAM },
+            );
         }
         o.fade(first, strong);
     }

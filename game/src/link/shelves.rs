@@ -1,6 +1,6 @@
 //! What an author can read about the world: the handbook, the catalogs and the form of a look.
 //! All numbers come from the tables of the simulation.
-use super::{places, sheet::Met};
+use super::{places, race::Standing, sheet::Met};
 use crate::{
     bots::{Bonds, Element, reach},
     sim::{
@@ -101,6 +101,7 @@ pub struct Eyes<'a> {
     pub met: &'a BTreeMap<String, Met>,
     pub bonds: &'a Bonds,
     pub now: u64,
+    pub race: Option<&'a Standing>,
 }
 fn person(name: &str, m: &Met, eyes: &Eyes) -> Value {
     json!({
@@ -122,6 +123,9 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
             "spells" => spells().map(spell).collect(),
             "items" => (0..ITEMS.len()).map(item).collect(),
             "places" => places::all().iter().map(places::Spot::tell).collect(),
+            "race" => (eyes.race.iter())
+                .flat_map(|r| r.teams.iter().map(|t| r.tell(t)))
+                .collect(),
             "people" => met.iter().map(|(n, m)| person(n, m, eyes)).collect(),
             _ => return None,
         });
@@ -130,6 +134,7 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
         "spells" => spells().find(|s| word(*s) == name).map(spell),
         "items" => (0..ITEMS.len()).find(|i| ITEMS[*i].id == name).map(item),
         "places" => places::find(name).map(places::Spot::tell),
+        "race" => eyes.race.and_then(|r| Some(r.tell(r.score(name)?))),
         "people" => met.get(name).map(|m| person(name, m, eyes)),
         _ => None,
     }
@@ -181,6 +186,16 @@ pub fn shelves() -> Vec<Shelf> {
             })),
         ),
         shelf(
+            "race",
+            "The teams of the race to the top level, if there is one: points, and the best level in each skill",
+            true,
+            object(json!({
+                "name": text, "members": list(text.clone()), "points": int, "top": int, "place": int,
+                "best": { "type": "object", "additionalProperties": object(json!({ "level": int, "by": or_null(text.clone()) })) },
+                "won_at": or_null(int.clone()),
+            })),
+        ),
+        shelf(
             "people",
             "Everybody this character has met: when last, and whether they are its friend or in its party",
             false,
@@ -224,9 +239,11 @@ pub fn look() -> Value {
                 "description": "Skills you have practised, with the way to the next level from 0 to 1. The others are at level 1",
             },
             "belt": { "type": "object", "additionalProperties": text, "description": "Tools at the belt, by kind of tool" },
+            "worn": { "type": "array", "items": text, "description": "Ids of what is on the body" },
             "working": yes,
             "pages": list(object(json!({ "spell": text, "uses": int }))),
             "doing": doing, "weapons": weapons, "pack": list(text.clone()),
+            "counts": { "type": "object", "additionalProperties": int, "description": "Pieces in the pack, by item id" },
             "can_roll": yes, "own_rest": num, "broken": yes, "rolling": yes,
             "wet": yes, "helpless": yes, "sliding": num,
             "ghost": ghost, "body": or_null(place.clone()),
@@ -274,6 +291,15 @@ pub fn look() -> Value {
             "type": "array",
             "items": object(json!({ "name": text, "at": place, "metres": int })),
             "description": "Named places within 44 m, the nearest first. bellward://places has all",
+        },
+        "race": {
+            "type": "object",
+            "properties": {
+                "team": or_null(text.clone()), "points": or_null(int.clone()), "place": or_null(int.clone()), "top": int,
+                "others": list(object(json!({ "team": text, "points": int }))),
+                "won_by": or_null(text.clone()),
+            },
+            "description": "Your team in the race to the top level, if there is a race. bellward://race has more",
         },
         "solids": list(object(json!({ "at": place, "radius": num }))),
         "friends": names("Whom you call a friend. They are not told. The script does it with befriend and unfriend"),
@@ -358,6 +384,7 @@ mod tests {
             bonds: &bonds,
             me: "Ash",
             now: 0,
+            race: None,
         };
         let all = |shelf| look_up(shelf, None, &eyes).unwrap();
         assert_eq!(all("spells").as_array().unwrap().len(), 21);

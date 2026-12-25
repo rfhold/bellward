@@ -11,6 +11,7 @@ use complain;
 mod lore;
 pub mod moment;
 pub mod places;
+pub mod race;
 pub mod script;
 pub mod sheet;
 pub mod shelves;

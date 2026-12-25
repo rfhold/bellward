@@ -16,8 +16,10 @@ You see what a player at your character would see: about 9 m to each side and 8 
 | `pages` | list of `{ spell, uses }` in the held book |
 | `doing` | nil or `{ action, since, gathered, power }` |
 | `weapons` | `main` and `off`, each the action it does, or nil |
-| `pack` | list of item ids |
+| `pack` | list of item ids, one for each place in the pack |
+| `counts` | pieces in the pack by item id. `me.counts.Z14 or 0` is how many feathers you have |
 | `belt` | the tools at your belt: `axe pickaxe sickle hammer knife needle chisel`, each an item id or nil |
+| `worn` | list of the ids on your body, weapons and rings too |
 | `working` | true while your work at a tree, a rock or a plant goes on |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
@@ -50,7 +52,7 @@ They look up when somebody comes near, and run from spells, arrows and whoever c
 ## Friends and party
 A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
-Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, and a small circle on the ground that a player sees around their own. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
+Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, a small circle on the ground that a player sees around their own, and that a party hears `tell_party`. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
 
 ## Helpers
 | Call | Gives |

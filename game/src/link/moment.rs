@@ -326,7 +326,7 @@ pub struct Strange {
     packs: BTreeMap<String, Vec<Item>>,
     experience: BTreeMap<String, BTreeMap<String, f64>>,
     /// Those who are not here now.
-    away: BTreeMap<String, Body>,
+    pub(super) away: BTreeMap<String, Body>,
 }
 impl Strange {
     fn names(&self) -> Vec<String> {
@@ -441,6 +441,11 @@ fn learned(who: &str, skills: &Skills, strange: &Strange) -> BTreeMap<String, f6
         }
     }
     out
+}
+impl Body {
+    pub fn skills(&self) -> Skills {
+        skilled("", self, &mut Strange::default())
+    }
 }
 fn skilled(who: &str, body: &Body, strange: &mut Strange) -> Skills {
     let mut skills = Skills::default();

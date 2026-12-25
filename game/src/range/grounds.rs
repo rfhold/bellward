@@ -16,7 +16,11 @@ use bellward_effects::sim::{
     },
     rules::BLINK_TICKS,
 };
-use bellward_effects::{bots::Bots, link::World};
+use bellward_effects::{
+    bots::{Bots, bonds},
+    link::{World, race::Standing},
+};
+use bevy::input::keyboard::KeyboardInput;
 
 pub const HUMANS: [&str; 6] = [
     "Reed Cutter",
@@ -238,6 +242,10 @@ pub struct Session {
     pub bots: Bots,
     /// A saved world. It goes on through everything that sets the grounds back.
     pub world: Option<World>,
+    /// What the player types and hears.
+    pub chat: crate::chat::Chat,
+    /// Of a capture scene, which has no saved world.
+    pub race: Option<Standing>,
     /// Seconds that P has been held over nobody.
     pub leaving: Option<f32>,
 }
@@ -285,6 +293,8 @@ impl Default for Session {
             animal: None,
             bots: default(),
             world: None,
+            chat: default(),
+            race: None,
             leaving: None,
         }
     }
@@ -386,6 +396,7 @@ impl Session {
         self.large = false;
         self.paused = false;
         self.log.clear();
+        self.chat = default();
         self.tip = 0.;
         self.slots = DEFAULT;
     }
@@ -496,7 +507,12 @@ impl Session {
             tip: self.tip > 0. && f.beast.is_none(),
             north: Lie::new(self.turning, &g.frame.cam).north(),
             animal: f.beast.is_some(),
+            teams: self.standing().map_or(0, |r| r.teams.len()),
         }
+    }
+    /// How the race stands, if there is one.
+    pub fn standing(&self) -> Option<&Standing> {
+        (self.world.as_ref()).map_or(self.race.as_ref(), World::standing)
     }
     /// Let go of everything. Inputs still down must be released before they act.
     fn pause(&mut self, g: &mut Range) {
@@ -986,6 +1002,8 @@ impl Session {
         g.server.play_step(pads);
         if let Some(world) = &mut self.world {
             world.after(&mut g.server);
+            let notices = std::mem::take(&mut world.notices);
+            notices.iter().for_each(|n| self.tell(n));
         }
         let state = g.server.snapshot();
         let fighter = &state.play.as_ref().unwrap().fighters[0];
@@ -1008,6 +1026,9 @@ impl Session {
         self.pad.own = None;
         self.pad.pick = None;
         self.listen(g);
+        let s = g.server.snapshot();
+        let bots = self.world.as_ref().map_or(&self.bots, |w| &w.bots);
+        self.chat.listen(bots, s.tick, |i| bonds::name(s, i));
         g.frame.cam.update(LIVE, g.server.snapshot());
     }
     pub fn draw(&mut self, g: &mut Range, dt: f32, aspect: f32) {
@@ -1069,6 +1090,7 @@ impl Session {
             || crate::worlds::scene(self, g, name, t)
             || crate::deaths::scene(self, g, name, t)
             || crate::company::scene(self, g, name, t)
+            || crate::chat::scene(self, g, name, t)
             || crate::gather::scene(self, g, name, t)
             || crate::beasts::scene(self, g, name, t)
         {
@@ -1338,10 +1360,15 @@ pub fn input(
     scroll: Res<AccumulatedMouseScroll>,
     time: Res<Time>,
     window: Single<&Window>,
+    mut typed: MessageReader<KeyboardInput>,
 ) {
     use KeyCode::*;
     let g = &mut game.0;
     let p = &mut *session;
+    // While somebody types, the game sees no key at all.
+    let none = ButtonInput::default();
+    let typing = window.focused && crate::chat::keys(p, g, typed.read(), &keys);
+    let keys = if typing { &none } else { &*keys };
     let pressed = |key| keys.just_pressed(key);
     let axis = |a, b| i32::from(keys.pressed(a)) - i32::from(keys.pressed(b));
     // Of two opposite keys the one pressed last counts, so a quick change never stands still.
@@ -1397,7 +1424,11 @@ pub fn input(
             }
         }
     }
-    if pressed(Enter) || pressed(Escape) {
+    if pressed(Enter) && !p.paused {
+        if !animal {
+            crate::chat::open(p);
+        }
+    } else if pressed(Enter) || pressed(Escape) {
         if p.paused {
             p.resume(g);
         } else if pressed(Escape) && (p.menu.take().is_some() || p.drag.take().is_some()) {
@@ -1539,6 +1570,7 @@ mod tests {
         items::{self, PICKAXE},
         rules::START_RUNES,
     };
+    use bevy::input::keyboard::Key;
 
     /// Rules are tested on numbers of their own, see `tests/fixed`.
     fn fixed() {
@@ -1557,6 +1589,7 @@ mod tests {
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<AccumulatedMouseScroll>()
             .init_resource::<Time>()
+            .add_message::<KeyboardInput>()
             .add_systems(
                 Startup,
                 (start, |mut game: ResMut<Game>| {
@@ -1768,7 +1801,7 @@ mod tests {
         assert!(game(&app).playing && session(&app).screen.is_none());
         for key in [Escape, Enter] {
             tick(&mut app, &[], &[]);
-            tick(&mut app, &[key], &[]);
+            tick(&mut app, &[Escape], &[]);
             assert!(!game(&app).playing && session(&app).paused);
             tick(&mut app, &[], &[]);
             tick(&mut app, &[key], &[]);
@@ -1776,6 +1809,112 @@ mod tests {
         }
     }
 
+    /// Press keys as a keyboard does, letters with their text.
+    fn write(app: &mut App, keys: &[(KeyCode, Key)]) {
+        for (code, key) in keys {
+            let text = match key {
+                Key::Character(c) => Some(c.clone()),
+                Key::Space => Some(" ".into()),
+                _ => None,
+            };
+            app.world_mut().write_message(KeyboardInput {
+                key_code: *code,
+                logical_key: key.clone(),
+                state: bevy::input::ButtonState::Pressed,
+                text,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+            tick(app, &[*code], &[]);
+            tick(app, &[], &[]);
+        }
+    }
+    fn letters(text: &str) -> Vec<(KeyCode, Key)> {
+        use KeyCode::*;
+        // Each of these keys does something in the game.
+        let codes = [KeyW, KeyX, KeyF, KeyG, KeyQ, KeyI, KeyR, Digit2, KeyP];
+        let key = |(i, c): (usize, char)| match c {
+            ' ' => (Space, Key::Space),
+            c => (codes[i % codes.len()], Key::Character(c.to_string().into())),
+        };
+        text.chars().enumerate().map(key).collect()
+    }
+    #[test]
+    fn typing_moves_nobody_and_casts_nothing() {
+        use KeyCode::*;
+        let mut app = ready(&["P08", "A01"], 1);
+        let before = (state(game(&app)).actors[0].at, me(&app).gear.clone());
+        write(&mut app, &[(Enter, Key::Enter)]);
+        assert!(session(&app).chat.typing.is_some() && game(&app).playing);
+        let queued = session(&app).queued;
+        // Held down, not only tapped.
+        for _ in 0..30 {
+            tick(&mut app, &[KeyD, ShiftLeft, Space, KeyF], &[]);
+        }
+        let long = "Is somebody there, or am I alone? 2 of us \u{e4}\u{4e2d}".to_string();
+        write(&mut app, &letters(&long));
+        write(
+            &mut app,
+            &[
+                (KeyW, Key::Character("x".into())),
+                (Backspace, Key::Backspace),
+            ],
+        );
+        let text = |app: &App| session(app).chat.typing.clone().map(|t| t.text);
+        let typed = "Is somebody there, or am I alone? 2 of us ";
+        assert_eq!(text(&app).as_deref(), Some(typed));
+        // Tab changes to whom, and opens nothing.
+        write(&mut app, &[(Tab, Key::Tab)]);
+        let p = session(&app);
+        assert!(p.chat.party && p.screen.is_none() && p.queued == queued);
+        let s = state(game(&app));
+        assert!(
+            s.actors[0].at.distance(before.0) < 0.01,
+            "{}",
+            s.actors[0].at
+        );
+        assert_eq!(me(&app).gear, before.1);
+        assert!(me(&app).gesture.action.is_none() && me(&app).roll == 0);
+        // Without a party the text is not lost.
+        write(&mut app, &[(Enter, Key::Enter)]);
+        assert_eq!(text(&app).as_deref(), Some(typed));
+        write(&mut app, &[(Tab, Key::Tab), (Enter, Key::Enter)]);
+        let p = session(&app);
+        assert!(p.chat.typing.is_none() && game(&app).playing && !p.paused);
+        assert_eq!(p.bots.spoken.len(), 1);
+        assert_eq!(p.chat.heard[0].text, typed.trim());
+        assert!(!p.chat.heard[0].party);
+        // Escape throws it away and does not pause.
+        write(&mut app, &[(Enter, Key::Enter)]);
+        write(&mut app, &letters("no"));
+        write(&mut app, &[(Escape, Key::Escape)]);
+        assert!(text(&app).is_none() && game(&app).playing);
+        assert_eq!(session(&app).bots.spoken.len(), 1);
+        // Then the keys are those of the game again.
+        for _ in 0..20 {
+            tick(&mut app, &[KeyD], &[]);
+        }
+        assert!(state(game(&app)).actors[0].at.distance(before.0) > 0.3);
+    }
+    #[test]
+    fn a_text_outlasts_the_loss_of_the_window() {
+        let mut app = ready(&[], 0);
+        write(&mut app, &[(KeyCode::Enter, Key::Enter)]);
+        write(&mut app, &letters("half a"));
+        for focused in [false, true] {
+            let world = app.world_mut();
+            let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
+            window.focused = focused;
+            tick(&mut app, &[], &[]);
+        }
+        write(&mut app, &letters(" word"));
+        let typing = session(&app).chat.typing.clone().unwrap();
+        assert_eq!(typing.text, "half a word");
+        assert!(session(&app).bots.spoken.is_empty());
+        write(&mut app, &letters(&"x".repeat(250)));
+        let typing = session(&app).chat.typing.clone().unwrap();
+        assert_eq!(typing.text.len(), bellward_effects::bots::TEXT_MOST);
+    }
     #[test]
     fn every_form_is_available_and_shift_changes_no_click() {
         use KeyCode::*;
@@ -3116,8 +3255,12 @@ mod tests {
         assert!(session(&app).menu.is_none() && me(&app).gesture.action.is_none());
         tick(&mut app, &[], &[]);
         assert_eq!(count(&app, "R01"), 1);
-        // Nothing happens to items while the game is paused.
-        tick(&mut app, &[Enter], &[]);
+        // Nothing happens to items while the game is paused. Escape closes the pack first.
+        for key in [Escape, Escape, KeyI] {
+            tick(&mut app, &[key], &[]);
+            tick(&mut app, &[], &[]);
+        }
+        assert!(!game(&app).playing);
         let spot = slot(&app, "R01");
         click(&mut app, spot, Right);
         click(&mut app, Spot::Deed(0), Left);

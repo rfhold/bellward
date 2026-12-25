@@ -25,6 +25,7 @@ use std::time::Duration;
 mod beasts;
 mod bouts;
 mod casts;
+mod chat;
 mod company;
 mod course;
 mod deaths;

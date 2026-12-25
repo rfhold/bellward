@@ -7,7 +7,7 @@ use super::{
 use crate::sim::{
     Action, DASH_TICKS, DT, Pad,
     Spell::{self, *},
-    items::Pick,
+    items::{Gear, Pick, RUNES},
     solid::level,
 };
 use glam::Vec2;
@@ -100,6 +100,23 @@ pub enum Hands {
         at: Vec2,
     },
 }
+/// What can be let go.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Goods {
+    Item(ItemId),
+    Runes(Element),
+}
+impl Goods {
+    fn item(self) -> ItemId {
+        match self {
+            Self::Item(item) => item,
+            Self::Runes(element) => {
+                ItemId(crate::sim::items::index(RUNES[element as usize]).unwrap())
+            }
+        }
+    }
+}
 /// Things done one time.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -109,6 +126,11 @@ pub enum Once {
     /// Walk to the nearest item of this kind and take it.
     PickUp(ItemId),
     Drink,
+    /// Lay up to so many on the ground in front.
+    Drop {
+        what: Goods,
+        count: u16,
+    },
     /// Put on something from the pack.
     PutOn(ItemId),
     /// Hang a tool from the pack on the belt.
@@ -124,7 +146,7 @@ pub enum Once {
     /// Do not give up by itself.
     StayBound,
 }
-/// Everybody who can see the speaker hears it.
+/// Everybody who can see the speaker hears it, or else the party.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Word {
@@ -135,6 +157,17 @@ pub enum Word {
     /// I look after this one.
     Coming(usize),
     Text(String),
+    /// Heard by the whole party, wherever they are.
+    Party {
+        text: String,
+        /// The place that it is about.
+        #[serde(
+            default,
+            with = "super::point::maybe",
+            skip_serializing_if = "Option::is_none"
+        )]
+        at: Option<Vec2>,
+    },
 }
 /// The buttons of a player for one tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -324,6 +357,8 @@ pub(super) struct Body {
     last: Hands,
     /// Ticks spent on the first entry of `once`.
     busy: u32,
+    /// How many of a thing there were when the letting go began.
+    had: u16,
     stuck: u32,
     trip: Trip,
 }
@@ -346,6 +381,7 @@ impl Body {
             begun: false,
             last: Hands::Free,
             busy: 0,
+            had: 0,
             stuck: 0,
             trip: Trip::default(),
         }
@@ -355,6 +391,7 @@ impl Body {
         &mut self,
         orders: &mut Orders,
         view: &View,
+        gear: Option<&Gear>,
         temper: &Temper,
         dice: &mut Dice,
         events: &mut Vec<Event>,
@@ -373,7 +410,7 @@ impl Body {
         if guide.is_none() || !bends {
             self.walk(&mut pad, orders, view, events, guide.as_mut());
         }
-        self.once(&mut pad, orders, view, events, guide.as_mut());
+        self.once(&mut pad, orders, view, gear, events, guide.as_mut());
         self.point(&mut pad, orders, view, temper, dice);
         if me.ghost.is_some() {
             (pad.action, pad.pick, pad.own) = (None, None, None);
@@ -687,6 +724,7 @@ impl Body {
         pad: &mut Pad,
         orders: &mut Orders,
         view: &View,
+        gear: Option<&Gear>,
         events: &mut Vec<Event>,
         guide: Option<&mut Guide>,
     ) {
@@ -755,6 +793,25 @@ impl Body {
             Once::Drink => {
                 pad.quaff = true;
                 true
+            }
+            Once::Drop { what, count } => {
+                let item = what.item();
+                let has = gear.map_or(0, |g| g.owned(item.0));
+                if self.busy == 1 {
+                    self.had = has;
+                }
+                let gone = self.had.saturating_sub(has);
+                let left = count.saturating_sub(gone);
+                pad.pick = gear
+                    .filter(|_| left > 0 && me.ghost.is_none())
+                    .and_then(|g| g.letting_go(item.0, left));
+                // Whoever is thrown over does not get to it.
+                let over = pad.pick.is_none() || self.busy > 60;
+                if over {
+                    pad.pick = None;
+                    events.push(Event::Dropped { item, count: gone });
+                }
+                over
             }
             Once::PutOn(item) => {
                 pad.pick = me.pack.iter().position(|i| *i == item).map(Pick::Wear);

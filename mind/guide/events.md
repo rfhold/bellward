@@ -16,8 +16,9 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 | `done` | `what`. Your cast or blow has taken effect and is over |
 | `refused` | `why`, a text like `needs Mining 10` or `the pack is full`, or nil. You tried something that is not possible |
 | `found` | `item` (an id, or nil if there was nothing in it), `count`, `skill`. Your work brought it |
+| `dropped` | `item`, `count`. You let go of it |
 | `level` | `skill`, `level`. You have become better |
-| `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
+| `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at`. `party` is true if it came with `tell_party`, and `place` is the place it is about, or nil |
 | `invited` | `by`. Into their party, see `join` in verbs |
 | `died` | `by`, or nil. You are a ghost now. See Dying in verbs |
 | `risen` | `by`, the name of who revived you, or nil at your grave |

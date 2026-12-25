@@ -2,7 +2,10 @@
 //!
 //! A file is written beside the old one and then renamed, and the old one stays as `.old`. What
 //! cannot be read is put aside under a name of its own and never deleted.
-use super::moment::{Body, Country, Moment};
+use super::{
+    moment::{Body, Country, Moment},
+    race::Race,
+};
 use crate::{
     bots::{Friends, Parties, point},
     sim::items,
@@ -107,6 +110,8 @@ pub struct Ground {
     /// Those of the player, who has no file.
     #[serde(default)]
     pub friends: Friends,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub race: Option<Race>,
     #[serde(flatten)]
     pub more: Map<String, Value>,
 }
@@ -295,6 +300,16 @@ impl Sheet {
     }
 }
 
+/// The world file of a world that may be running, as it was saved last.
+pub fn peek_ground(name: &str) -> io::Result<Option<Ground>> {
+    let path = home()?.join(name);
+    if !good_name(name) || !path.is_dir() {
+        return Err(io::Error::other(format!("there is no world {name}")));
+    }
+    let file = path.join("world.json");
+    let read = |path: PathBuf| serde_json::from_slice(&fs::read(path).ok()?).ok();
+    Ok(read(file.clone()).or_else(|| read(old(&file))))
+}
 /// The characters of a world that may be running. Nothing is put aside or repaired.
 pub fn peek(name: &str) -> io::Result<Vec<Sheet>> {
     let path = home()?.join(name);

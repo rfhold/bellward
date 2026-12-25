@@ -23,7 +23,7 @@ local ELEMENTS = { arcane = true, fire = true, ice = true, life = true, storm = 
 local TOOLS = { axe = true, pickaxe = true, sickle = true, hammer = true, knife = true, needle = true, chisel = true }
 for _, name in
 	{ "hurt", "healed", "other_hurt", "other_down", "cast_at_me", "out_of_runes",
-		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen", "level", "found" }
+		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen", "level", "found", "dropped" }
 do
 	kit.events[name] = true
 end
@@ -108,7 +108,7 @@ local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "d
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
-	"belt", "working" })
+	"belt", "working", "worn", "counts" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
@@ -923,11 +923,7 @@ local function id_of(item, verb)
 	return id
 end
 local function carried(id)
-	local n = 0
-	for _, i in me.pack do
-		n += if i == id then 1 else 0
-	end
-	return n
+	return me.counts[id] or 0
 end
 function api.pick_up(item)
 	if me.ghost then
@@ -961,6 +957,89 @@ function api.pick_up(item)
 		end
 		return nil
 	end)
+end
+-- An item or its id, or runes by the name of their element.
+local function goods(what, verb)
+	if what == nil then
+		fail(verb .. " needs an item, its id or an element, such as \"A03\" or \"fire\". What you carry is in `me.pack`, `me.belt`, `me.worn` and `me.runes`.")
+	elseif ELEMENTS[what] then
+		return { runes = what }
+	end
+	return { item = id_of(what, verb) }
+end
+local function how_many(count, verb)
+	if count == nil then
+		return 1
+	elseif not (type(count) == "number" and count >= 1) then
+		fail("The count of " .. verb .. " is a number from 1, got " .. kit.show(count, 1) .. ".")
+	end
+	return math.floor(math.min(count, 60000))
+end
+local NOTHING = "you have none"
+local function has_some(what)
+	if what.runes then
+		return me.runes[what.runes] > 0
+	end
+	for _, list in { me.pack, me.worn or {}, me.belt } do
+		for _, id in list do
+			if id == what.item then
+				return true
+			end
+		end
+	end
+	-- A page may be in the held book, which shows spells and not ids.
+	return string.sub(what.item, 1, 1) == "X" and #me.pages > 0
+end
+local function let_fall(what, count)
+	once({ drop = { what = what, count = count } })
+	return work("legs", 3, function()
+		local e = told.dropped
+		if e then
+			return e.count > 0, if e.count > 0 then nil else NOTHING
+		end
+		return nil
+	end)
+end
+local function put_down(what, count)
+	local ok, why = let_fall(what, count)
+	if ok then
+		return true, { item = told.dropped.item, count = told.dropped.count }
+	end
+	return false, why
+end
+function api.drop(what, count)
+	what, count = goods(what, "drop"), how_many(count, "drop")
+	if me.ghost then
+		return no(GHOST)
+	elseif not has_some(what) then
+		return no(NOTHING)
+	end
+	return put_down(what, count)
+end
+function api.give(who, what, count, given)
+	what, count = goods(what, "give"), how_many(count, "give")
+	local o = options("give", given, { run = "boolean", within = "number" })
+	if is_animal(who) then
+		return no("that is an animal")
+	elseif not someone(who, "give") then
+		return no("no target")
+	elseif me.ghost then
+		return no(GHOST)
+	elseif not has_some(what) then
+		return no(NOTHING)
+	end
+	local there, why = api.go_to(who, { near = 1.2, run = o.run, within = o.within })
+	if not there then
+		return false, why
+	elseif not who.seen then
+		return false, "not in sight"
+	end
+	-- Turn first: it falls in front.
+	change.face = target(who, "give")
+	api.wait(0.3)
+	local ok, dropped = put_down(what, count)
+	change.face = "ahead"
+	return ok, dropped
 end
 function api.put_on(item)
 	local id = id_of(item, "put_on")
@@ -1129,17 +1208,42 @@ end
 -- Words.
 local function speak(word)
 	change.say = change.say or {}
-	if #change.say < 3 then
-		table.insert(change.say, word)
+	if #change.say >= 3 then
+		return false
 	end
+	table.insert(change.say, word)
+	return true
 end
-function api.say(value)
+-- The game speaks no more texts than these in so many seconds.
+local TEXTS, TEXT_TIME = 4, 8
+local texts = {}
+local function speak_text(word)
+	while texts[1] and kit.now - texts[1] > TEXT_TIME do
+		table.remove(texts, 1)
+	end
+	if #texts >= TEXTS or not speak(word) then
+		return false, "too much"
+	end
+	table.insert(texts, kit.now)
+	return true
+end
+local function short_text(value)
 	local text = string.sub(kit.show(value), 1, 200)
 	-- Never end in the middle of a letter.
 	while #text > 0 and not utf8.len(text) do
 		text = string.sub(text, 1, -2)
 	end
-	speak({ text = text })
+	return text
+end
+function api.say(value)
+	return speak_text({ text = short_text(value) })
+end
+function api.tell_party(value, thing)
+	if next(party) == nil then
+		return false, "no party"
+	end
+	local at = where(thing, "tell_party")
+	return speak_text({ party = { text = short_text(value), at = at and copy(at) } })
 end
 local CALLS = { attack = true, coming = true, help = true }
 function api.call_out(word, thing)
@@ -1169,6 +1273,9 @@ local function event(e)
 		local word, value = next(e.word)
 		if word == "text" then
 			e.text, e.word = value, nil
+		elseif word == "party" then
+			e.text, e.word, e.party = value.text, nil, true
+			e.place = value.at and setmetatable(value.at, POINT)
 		elseif word == "help" then
 			e.word, e.at = word, setmetatable(value, POINT)
 		else

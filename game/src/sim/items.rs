@@ -706,6 +706,9 @@ impl Gear {
             Pick::DropWorn(slot) if slot < self.worn.len() => self.lift(slot),
             Pick::DropPack(place) if place < self.pack.len() => Some(self.split(place, 1)),
             Pick::DropStack(place) if place < self.pack.len() => Some(self.pack.remove(place)),
+            Pick::DropSome { place, count } if place < self.pack.len() && count > 0 => {
+                Some(self.split(place, count))
+            }
             Pick::DropBelt(tool) if tool < self.belt.len() => {
                 self.belt[tool].take().map(Thing::new)
             }
@@ -717,8 +720,12 @@ impl Gear {
                     ..Thing::new(page.item)
                 })
             }
-            Pick::DropRunes(e) if e < RUNES.len() => {
-                let count = self.runes()[e].min(RUNE_PILE);
+            Pick::DropRunes(element) => self.drop_pick(Pick::DropSomeRunes {
+                element,
+                count: RUNE_PILE,
+            }),
+            Pick::DropSomeRunes { element: e, count } if e < RUNES.len() => {
+                let count = self.runes()[e].min(count);
                 (count > 0 && self.spend_runes(e, count)).then(|| Thing {
                     count,
                     ..Thing::new(index(RUNES[e]).unwrap())
@@ -825,6 +832,38 @@ impl Gear {
             _ => Some(vec![]),
         }
     }
+    /// How many of a kind there are on the body, in the pack and in the held book.
+    pub fn owned(&self, item: u8) -> u16 {
+        if let Some(e) = element(item) {
+            return self.runes()[e];
+        }
+        let mut hands = self.worn;
+        if self.two_handed() {
+            hands[OFF] = None;
+        }
+        let single = (hands.iter().chain(&self.belt)).filter(|i| **i == Some(item));
+        let pages = self.book.iter().filter(|p| p.item == item);
+        (self.pack.iter().filter(|t| t.item == item))
+            .fold((single.count() + pages.count()) as u16, |n, t| {
+                n.saturating_add(t.count)
+            })
+    }
+    /// The next step to let go of up to so many: from the pack first, what is worn last.
+    pub fn letting_go(&self, item: u8, count: u16) -> Option<Pick> {
+        if let Some(element) = element(item) {
+            return (self.runes()[element] > 0).then_some(Pick::DropSomeRunes { element, count });
+        }
+        let is = |i: &Option<u8>| *i == Some(item);
+        let packed = self.pack.iter().position(|t| t.item == item);
+        (packed.map(|place| Pick::DropSome { place, count }))
+            .or_else(|| {
+                let page = self.book.iter().position(|p| p.item == item)?;
+                let from = Shelf::Held;
+                Some(Pick::DropPage { from, page })
+            })
+            .or_else(|| self.belt.iter().position(is).map(Pick::DropBelt))
+            .or_else(|| self.worn.iter().position(is).map(Pick::DropWorn))
+    }
     /// Let go of the main hand item, or the off hand item if the main hand is empty.
     pub fn drop_held(&mut self) -> Option<Thing> {
         self.lift(MAIN).or_else(|| self.lift(OFF))
@@ -840,8 +879,12 @@ pub enum Pick {
     DropPack(usize),
     /// Drop the whole stack from a place in the pack.
     DropStack(usize),
+    /// Drop up to so many from a place in the pack, as one stack.
+    DropSome { place: usize, count: u16 },
     /// Drop up to `RUNE_PILE` runes of one element, from bags or stacks.
     DropRunes(usize),
+    /// Drop up to so many runes of one element, as one stack.
+    DropSomeRunes { element: usize, count: u16 },
     /// Drop a page out of a book.
     DropPage { from: Shelf, page: usize },
     /// Drink one of a counted catalog item.

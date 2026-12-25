@@ -1,7 +1,7 @@
 //! The Skills tab: levels, the way to the next one, and what they open.
 use super::{
     atlas::Icon,
-    layout::{Spot, TITLE, skills},
+    layout::{Spot, TEAM, TEAMS, TITLE, race, skills},
     page::*,
     panel::Note,
 };
@@ -74,6 +74,40 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, b: Rect) {
             BRASS,
             1.,
         );
+    }
+}
+/// One slim line for each team, with the way to all points under it.
+pub fn teams(o: &mut Page, p: &Session, g: &Range) {
+    let Some(standing) = p.standing().filter(|s| !s.teams.is_empty()) else {
+        return;
+    };
+    let b = race(Vec2::new(o.w, o.h), standing.teams.len());
+    o.panel(b);
+    o.title(b, "Race");
+    let end = match &standing.won {
+        Some(won) => format!("Won by {}", won.team),
+        None => format!("To {} points", standing.top),
+    };
+    o.right(b.x + b.w - 7., b.y + 15.5, &end, SMALL, MUTED);
+    let me = &super::state(g).play.as_ref().unwrap().fighters[0].name;
+    for (i, t) in standing.teams.iter().take(TEAMS).enumerate() {
+        let r = Rect::new(
+            b.x + 4.,
+            b.y + TITLE + 1. + i as f32 * TEAM,
+            b.w - 8.,
+            TEAM - 1.,
+        );
+        o.fill(r, 0., CELL_TONE, 1.);
+        let mine = t.team.members.contains(me);
+        if mine {
+            o.fill(Rect { w: 2., ..r }, 0., BRASS, 1.);
+        }
+        let tone = if mine { CREAM } else { MUTED };
+        o.text(r.x + 8., r.y + 13., &t.place.to_string(), LINE, MUTED);
+        o.text(r.x + 24., r.y + 13., &t.team.name, LINE, tone);
+        o.right(r.x + r.w - 4., r.y + 13., &t.points.to_string(), LINE, tone);
+        let line = Rect::new(r.x, r.y + r.h - 2., r.w, 2.);
+        o.meter(line, t.points as f32 / standing.top as f32, BRASS);
     }
 }
 

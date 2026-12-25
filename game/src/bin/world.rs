@@ -3,10 +3,11 @@ use bellward_effects::{
     bots::arena,
     link::{
         World, listen,
+        race::{Race, Standing},
         sheet::{self, Folder, Ground, Sheet},
         world::{PEOPLE, PLAYER, PORT},
     },
-    sim::{DT, HUMANS, WORLD, foot, start::GROWN},
+    sim::{DT, HUMANS, Numbers, Skill, WORLD, foot, start::GROWN},
 };
 use glam::Vec2;
 use std::{
@@ -31,6 +32,7 @@ const USAGE: &str = "\
 world run NAME [--port N]
 world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
+world race NAME [TEAM CHARACTER...]
 world list NAME
 world remove NAME CHARACTER";
 
@@ -93,6 +95,8 @@ fn act(args: &[String]) -> io::Result<()> {
             )
         }
         ["party", name, ref who @ ..] => party(name, who),
+        ["race", name] => standing(name),
+        ["race", name, team, ref who @ ..] => race(name, team, who),
         ["list", name] => list(name),
         ["remove", name, who] => remove(name, who),
         _ => Err(wrong(USAGE)),
@@ -211,6 +215,57 @@ fn party(name: &str, who: &[&str]) -> io::Result<()> {
     folder.save_ground(&ground)?;
     tell!("{} are a party in {name}", who.join(", "));
     Ok(())
+}
+/// Give a race a team. Teams stay as they are whatever happens to parties.
+fn race(name: &str, team: &str, who: &[&str]) -> io::Result<()> {
+    let folder = Folder::open(name, "world race", false)?;
+    let (ground, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let mut ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    let lives = |w: &str| w == PLAYER || sheets.iter().any(|s| s.name == w);
+    if let Some(w) = who.iter().find(|w| !lives(w)) {
+        return Err(wrong(format!("Nobody called {w} lives in {name}")));
+    }
+    let began = ground.clock;
+    let race = ground.race.get_or_insert_with(|| Race {
+        began,
+        ..Race::default()
+    });
+    race.set(team, who).map_err(wrong)?;
+    folder.save_ground(&ground)?;
+    tell!("{} are team {team} in {name}", who.join(", "));
+    Ok(())
+}
+/// How the race stands, as the world was saved last.
+fn standing(name: &str) -> io::Result<()> {
+    let ground = sheet::peek_ground(name)?.unwrap_or_default();
+    let race = ground.race.ok_or(wrong(format!("{name} has no race")))?;
+    let people = ground.moment.map(|m| m.people).unwrap_or_default();
+    let n = Numbers::default();
+    let s = race.standing(&n, |who| Some(people.get(who)?.skills()));
+    let Standing { top, began, .. } = s;
+    tell!(
+        "The race in {name} has run for {}. The first team with {top} points wins",
+        hours(ground.clock - began)
+    );
+    if let Some(won) = &s.won {
+        tell!("Team {} won it after {}", won.team, hours(won.at - began));
+    }
+    for t in &s.teams {
+        let who = t.team.members.join(", ");
+        tell!("{}. {}  {} points  {who}", t.place, t.team.name, t.points);
+        for (skill, (level, by)) in Skill::ALL.iter().zip(&t.best) {
+            tell!("   {:<13}{level:>3}  {by}", skill.name());
+        }
+    }
+    Ok(())
+}
+fn hours(seconds: f64) -> String {
+    let minutes = (seconds.max(0.) / 60.) as u64;
+    format!("{} h {} min", minutes / 60, minutes % 60)
 }
 fn list(name: &str) -> io::Result<()> {
     for s in sheet::peek(name)? {

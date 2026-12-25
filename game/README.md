@@ -40,7 +40,8 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | J / K | Cycle the practice partner’s attack / switch among six humans |
 | R | Start again |
 | F5 | Read `assets/balance.txt` again |
-| Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
+| Enter | Talk. Tab switches between near and party, Enter sends, Esc closes. After a pause it goes on |
+| Esc / F1 | Pause and resume; it closes an open list or tab first / hide the display |
 
 You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor, then rests for five seconds. Two of them rest separately. It lies a few steps from the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
 
@@ -51,10 +52,14 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Pack**: 28 places. Left click wears an item, hangs a tool on the belt, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it, also a page out of a book. Runes drop 25 at a time that way.
 * **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The Quill book holds 4 pages, the Herbal 6 and the Clasped book 8. The Travel book stores 24, but you cannot hold it.
 * **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet. The row below is the tool belt, with one place for each kind of tool.
-* **Skills**: the level of all fifteen skills. The line under a skill shows the way to its next level.
+* **Skills**: the level of all fifteen skills. The line under a skill shows the way to its next level. In a world with a race, each team has a line with its points above them.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 
-A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. An invitation shows beside the one who sent it and lapses after a minute.
+A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. A party also hears what its members say to it. An invitation shows beside the one who sent it and lapses after a minute.
+
+**Enter** opens a line at the bottom left. While it is open, every key writes and none plays. **Near** is heard by whoever can see you, **Party** by your party wherever they are, dead or alive, and by nobody else. The newest lines you heard stand above it, those of the party in pale blue. They fade after 12 seconds and show again while the line is open. A text holds 200 letters, and nobody says more than four in eight seconds. Put in the name of the character you mean; without one the nearest who hears you answers.
+
+What lies on the ground belongs to whoever takes it first, also what somebody has just given to a friend.
 
 The round map keeps north up. Click the **N**, or choose **Turn with camera** at the top of the Help tab, to let it turn with the view. It shows the river and the sea, cliffs, fields, roads, bridges, docks and every building with its outer walls. Green trees, grey boulders and orange lanterns stand upright on it, and pale dots are items within 3 m. The slim triangles are people and point where they look; yours is ivory. People out of reach show on the rim. The + and - buttons change how much you see, up to 44 m around you.
 
@@ -279,7 +284,7 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. `player` can be in a team. `src/link/race.rs` has the rules. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A saved world is the River road. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 

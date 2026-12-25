@@ -116,6 +116,9 @@ pub fn item(e: &Entry) -> Value {
     if let Some(by) = &e.what.by {
         v["by"] = by.as_str().into();
     }
+    if let Some(to) = e.what.to() {
+        v["to"] = to.into();
+    }
     if let Some(uri) = more(e) {
         v["uri"] = uri.into();
     }
