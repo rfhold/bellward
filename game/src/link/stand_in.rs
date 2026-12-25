@@ -1,19 +1,15 @@
-//! Three stand-ins that keep a saved world from running dry, because nothing in it starts anew.
-//! Crafting and gathering will replace them: then this file goes.
+//! Two stand-ins that keep a saved world from running dry: runes and goods come back by themselves.
+//! Crafting will replace them: then this file goes. What is gathered grows back in `sim/spots.rs`.
 use crate::sim::{
-    Body, Server, Snapshot,
+    Server,
     items::{Kind, Loose},
     rules::START_RUNES,
     start::GOODS_LAID,
 };
-use glam::Vec2;
 use std::collections::{BTreeMap, HashMap};
 
 /// Seconds without a blow until runes come back, one of each element a second.
 const PEACE: u32 = 10;
-/// Seconds until a tree or rock stands again, and how far everybody has to be from it.
-const REGROW: u32 = 300;
-const FAR: f32 = 15.;
 /// Seconds until the empty place of one of the goods has its thing again.
 const REFILL: u32 = 600;
 /// Seconds until something that was dropped is gone.
@@ -22,8 +18,6 @@ const VANISH: u32 = 1800;
 /// How long things have been as they are, in seconds.
 #[derive(Clone, Debug, Default)]
 pub struct Ages {
-    /// Since a tree or rock was felled, by actor.
-    pub gone: BTreeMap<usize, u32>,
     /// Since a place of the goods was emptied, by item.
     pub empty: BTreeMap<String, u32>,
     /// Of what lies anywhere else. Things on the ground never move, so a place names one.
@@ -73,32 +67,8 @@ impl StandIn {
         if !s.tick.is_multiple_of(60) {
             return;
         }
-        let back = self.regrown(s);
-        server.regrow(&back);
         self.runes(server);
         self.things(server);
-    }
-    fn regrown(&mut self, s: &Snapshot) -> Vec<usize> {
-        let play = s.play.as_ref().unwrap();
-        let mut back = vec![];
-        for (id, a) in s.actors.iter().enumerate() {
-            if !a.kind.rooted() || a.hp > 0. {
-                self.ages.gone.remove(&id);
-                continue;
-            }
-            let gone = self.ages.gone.entry(id).or_default();
-            *gone = gone.saturating_add(1);
-            let near = |at: Vec2| at.distance(a.at) < FAR;
-            let people = 0..play.fighters.len();
-            let watched = people.into_iter().any(|i| {
-                near(s.self_of(i).at) || s.actors[i].kind == Body::Person && near(s.actors[i].at)
-            });
-            let covered = play.graves.iter().any(|g| g.at.distance(a.at) < 3.);
-            if *gone >= REGROW && !watched && !covered {
-                back.push(id);
-            }
-        }
-        back
     }
     fn runes(&mut self, server: &mut Server) {
         let tick = server.snapshot().tick;

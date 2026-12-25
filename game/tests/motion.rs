@@ -1,5 +1,6 @@
 //! Every action as it is really played: limbs keep their length, feet stay where they are put
 //! and nothing jumps.
+mod fixed;
 use bellward_effects::sim::{Action::*, Spell::*, *};
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2};
 
@@ -26,7 +27,7 @@ fn actions() -> Vec<(Action, &'static str)> {
     all
 }
 fn server(gear: &str) -> Server {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let actors = s.stage().0;
     // Nothing to walk into.
     actors.retain(|a| a.kind == Body::Person);

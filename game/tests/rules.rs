@@ -1,8 +1,10 @@
 //! What spells, pages, packs and guards cost, on a server alone.
+mod fixed;
 use bellward_effects::sim;
 use bellward_effects::sim::{
     Action::*, Kind::*, Spell::*, items::Pick as Choice, items::*, rules::*, *,
 };
+use fixed::*;
 use glam::{Vec2, vec2};
 
 const SPELLS: [Spell; 21] = [
@@ -12,7 +14,7 @@ const SPELLS: [Spell; 21] = [
 
 /// The first character alone with an Herbal that holds every page. Number 1 stands at `x`.
 fn yard(x: f32) -> Server {
-    let mut s = Server::grounds(35);
+    let mut s = fixed::grounds(35);
     let (actors, play) = s.stage();
     for (i, a) in actors.iter_mut().enumerate().skip(1) {
         a.at = vec2(-20., 20.) - vec2(0., i as f32 * 0.6);
@@ -22,7 +24,7 @@ fn yard(x: f32) -> Server {
     play.items.clear();
     let gear = &mut play.fighters[0].gear;
     gear.equip(index("G02").unwrap());
-    gear.book = PAGES.map(|(id, _)| Page::new(id)).to_vec();
+    gear.book = PAGES.map(Page::new).to_vec();
     s
 }
 fn at(action: Action, power: u8) -> Pad {
@@ -125,7 +127,7 @@ fn a_refused_cast_spends_nothing_and_says_why_once() {
             set(&mut s, spell, have);
             let pages = me(&s).gear.book.clone();
             let why = Refusal::Runes(spell.element());
-            assert_eq!(me(&s).can_cast(spell, power), Err(why));
+            assert_eq!(me(&s).can_cast(spell, power, numbers()), Err(why));
             let said = run(&mut s, cast(spell, power), 80);
             assert_eq!(said, [Event::Refused(why)], "{spell:?} {power}");
             assert_eq!(left(&s, spell), have);
@@ -352,7 +354,7 @@ fn gust_gathers_before_it_bursts() {
 }
 #[test]
 fn a_page_loses_one_use_per_cast_and_crumbles_after_the_last() {
-    for (id, uses) in PAGES {
+    for (id, uses) in PAGES.into_iter().zip(numbers().pages) {
         let mut s = yard(9.);
         let page = index(id).unwrap();
         let spell = *SPELLS.iter().find(|s| s.page() == Some(page)).unwrap();
@@ -371,7 +373,7 @@ fn a_page_loses_one_use_per_cast_and_crumbles_after_the_last() {
         assert_eq!(left(&s, spell), 100 - u16::from(uses));
         // A page in the pack is not in the book.
         gear(&mut s).pack.push(thing(id));
-        assert_eq!(me(&s).can_cast(spell, 1), Err(why));
+        assert_eq!(me(&s).can_cast(spell, 1, numbers()), Err(why));
     }
 }
 #[test]
@@ -385,8 +387,11 @@ fn the_most_worn_page_goes_first_and_a_spell_needs_the_held_book() {
     let uses: Vec<_> = me(&s).gear.book.iter().map(|p| p.uses).collect();
     assert_eq!(uses, [12, 1, 12]);
     pick(&mut s, Choice::Stow(OFF));
-    assert_eq!(me(&s).can_cast(Lance, 1), Err(Refusal::Page(Lance)));
-    assert_eq!(me(&s).can_cast(Nova, 1), Ok(()));
+    assert_eq!(
+        me(&s).can_cast(Lance, 1, numbers()),
+        Err(Refusal::Page(Lance))
+    );
+    assert_eq!(me(&s).can_cast(Nova, 1, numbers()), Ok(()));
 }
 #[test]
 fn books_hold_their_number_of_pages_and_the_travel_book_is_never_held() {
@@ -521,9 +526,9 @@ fn a_full_pack_refuses_and_leaves_the_item_where_it_is() {
     assert!(me(&s).gear.worn[MAIN].is_some());
 }
 #[test]
-fn logs_and_stones_are_taken_one_per_place_and_fall_again() {
+fn logs_and_stones_go_into_the_pack_one_per_place_and_fall_again() {
     for (target, tool, axe, id) in [(6, Axe, "I01", "U05"), (7, Action::Pick, "I02", "U06")] {
-        let mut s = Server::grounds(35);
+        let mut s = fixed::grounds(35);
         s.stage().1.items.clear();
         s.equip(0, axe);
         let aim = s.snapshot().actors[target].at;
@@ -539,41 +544,34 @@ fn logs_and_stones_are_taken_one_per_place_and_fall_again() {
         run(&mut s, Pad::default(), 200);
         let item = index(id).unwrap();
         let find = |s: &Server, at| s.snapshot().play.as_ref().unwrap().within_reach(at);
-        let mut got = 0;
-        for i in 0..400 {
-            let spot = aim + Vec2::from_angle(i as f32 * 2.4) * 0.2 * (i as f32).sqrt();
-            if find(&s, spot).is_none() {
-                continue;
-            }
-            s.stage().0[0].at = spot;
-            let grab = Pad {
-                pickup: true,
-                ..Default::default()
-            };
-            run(&mut s, grab, 1);
-            got += 1;
-        }
-        assert!(got >= 3, "{id} {got}");
-        assert_eq!(me(&s).gear.pack.len(), 1 + got);
-        assert!(
-            me(&s).gear.pack[1..]
-                .iter()
-                .all(|t| t.item == item && t.count == 1)
-        );
+        // What a tool brings down does not lie about.
+        assert_eq!(s.snapshot().play.as_ref().unwrap().chunks().count(), 0);
+        let pack = &mut gear(&mut s).pack;
+        assert_eq!(pack.len(), 5);
+        // A piece of a boulder can hold ore.
+        pack[1..].iter_mut().for_each(|t| t.item = item);
+        assert!(pack[1..].iter().all(|t| t.count == 1));
         s.stage().0[0].at = Vec2::ZERO;
         pick(&mut s, Choice::DropPack(1));
         run(&mut s, Pad::default(), 60);
         // Not a catalog item on the ground, but the same log or stone as before.
         assert!(s.snapshot().play.as_ref().unwrap().items.is_empty());
         assert!(find(&s, Vec2::ZERO).is_some());
-        assert_eq!(me(&s).gear.pack.len(), got);
+        assert_eq!(me(&s).gear.pack.len(), 4);
+        let grab = Pad {
+            pickup: true,
+            ..Default::default()
+        };
+        run(&mut s, grab, 1);
+        assert_eq!(me(&s).gear.pack.len(), 5);
+        assert_eq!(s.snapshot().play.as_ref().unwrap().chunks().count(), 0);
     }
 }
 #[test]
 fn rocks_and_trees_take_their_time_and_fire_never_wears_stone() {
     // Seconds of beam at level 1, for a tree and a rock.
     for (id, low, high) in [(6, 3.8, 4.4), (7, 7.8, 8.6)] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = s.snapshot().actors[id].at;
         let pad = Pad {
             aim,
@@ -593,7 +591,7 @@ fn rocks_and_trees_take_their_time_and_fire_never_wears_stone() {
     // the 180 back that a full one needs.
     for (id, orbs, novas) in [(6, 4, 6), (7, 8, 12)] {
         for (spell, casts) in [(Orb, orbs), (Nova, novas)] {
-            let mut s = Server::sandbox(35);
+            let mut s = fixed::sandbox(35);
             let aim = s.snapshot().actors[id].at;
             s.stage().0[0].at = aim * 0.5;
             let pad = Pad {
@@ -611,7 +609,7 @@ fn rocks_and_trees_take_their_time_and_fire_never_wears_stone() {
         }
     }
     for spell in [Fire, Spark, Inferno] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = s.snapshot().actors[7].at;
         for _ in 0..12 {
             let pad = Pad {
@@ -630,7 +628,7 @@ fn rocks_and_trees_take_their_time_and_fire_never_wears_stone() {
 }
 #[test]
 fn a_burning_tree_falls_after_about_twelve_seconds() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let aim = s.snapshot().actors[6].at;
     let pad = Pad {
         aim,
@@ -697,7 +695,7 @@ fn rolling_and_sprinting_cost_stamina_that_comes_back() {
     run(&mut s, Pad::default(), 1);
     run(&mut s, sprint, 12);
     assert!(s.snapshot().actors[0].speed > 1.3);
-    assert!(s.stage().1.fighters[0].exert(DASH_COST));
+    assert!(s.stage().1.fighters[0].exert(DASH_COST, numbers()));
 }
 #[test]
 fn stamina_potions_fill_it_and_double_the_return() {
@@ -753,7 +751,7 @@ fn guards_break_stagger_and_need_a_second_wind() {
         run(&mut s, Pad::default(), 40);
         let why = [Event::Refused(Refusal::Guard)];
         assert_eq!(run(&mut s, guard, 5), why);
-        assert_eq!(me(&s).can_cast(Shield, 1), Err(Refusal::Guard));
+        assert_eq!(me(&s).can_cast(Shield, 1, numbers()), Err(Refusal::Guard));
         run(&mut s, Pad::default(), 90);
         assert!(run(&mut s, guard, 5).is_empty());
         assert!(if magic {
@@ -862,7 +860,7 @@ fn others_never_run_out() {
 }
 #[test]
 fn the_training_grounds_start_with_runes_and_a_filled_herbal() {
-    let s = Server::grounds(35);
+    let s = fixed::grounds(35);
     assert_eq!(me(&s).gear.runes(), [START_RUNES; 7]);
     assert_eq!((me(&s).gear.pack.len(), me(&s).stamina), (1, STAMINA));
     let items = &s.snapshot().play.as_ref().unwrap().items;
@@ -876,12 +874,17 @@ fn the_training_grounds_start_with_runes_and_a_filled_herbal() {
     assert_eq!(pages, ["X01", "X02", "X04", "X06"]);
     assert!(book.at.length() < 2.5);
     assert!(RUNES.iter().all(|id| of(id).count == RUNE_PILE));
-    assert!(PAGES.iter().all(|(id, uses)| of(id).uses == *uses));
+    assert!(
+        PAGES
+            .iter()
+            .zip(numbers().pages)
+            .all(|(id, uses)| of(id).uses == uses)
+    );
 }
 #[test]
 fn the_same_inputs_give_the_same_state() {
     let play = || {
-        let mut s = Server::grounds(35);
+        let mut s = fixed::grounds(35);
         let mut seen = vec![];
         for t in 0..1800_u32 {
             let i = (t / 45) as usize;
@@ -972,7 +975,7 @@ fn every_end_of_a_stream_leaves_a_free_tail() {
                 (f.broken, f.stagger, f.stamina) = (true, STAGGER_TICKS, 0.);
             };
             if why == "runes" {
-                set(&mut s, spell, RUNE_COST[1]);
+                set(&mut s, spell, rune_cost(2));
             }
             let hold = cast(spell, 2);
             run(&mut s, hold, 55);

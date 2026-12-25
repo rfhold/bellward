@@ -1,7 +1,7 @@
 use crate::{
     draw::*,
     sim::{
-        Actor, Snapshot,
+        Actor, Snapshot, Sort,
         land::{BREAKUP, CUT_PLANES, Damage, IGNITION, LANDING, POND},
     },
     terrain::Tree,
@@ -103,13 +103,17 @@ impl Frame {
             let damage = play.land.damage.get(i).copied().unwrap_or_default();
             // Fire lights the ground and falling trees reach far, so only resting ones are culled.
             let resting = a.heat <= 0. && damage.heat <= 0. && !(1..BREAKUP).contains(&damage.fall);
-            if resting && !self.shows(a.at, 3., 4.6) {
+            // An ancient tree is twice as tall.
+            let big = 1. + f32::from(u8::from(play.land.special.get(&i) == Some(&Sort::Ancient)));
+            if resting && !self.shows(a.at, 3. * big, 4.6 * big) {
                 continue;
             }
             if a.kind.rooted() {
                 self.stand(i, a, damage, state);
             }
         }
+        #[cfg(feature = "native")]
+        self.plants(state, play);
         if self.world.stands.len() > 900 {
             let kept = &mut self.kept;
             self.world.stands.retain(|&i, stand| {

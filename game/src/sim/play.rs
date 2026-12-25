@@ -28,21 +28,15 @@ pub enum Action {
     #[serde(untagged)]
     Cast(Spell),
 }
-/// Reach, facing cosine, damage at tier 1 and push of one melee hit.
+/// Reach, facing cosine and push of one melee hit.
 struct Melee {
     range: f32,
     cos: f32,
-    damage: f32,
     push: f32,
     /// Hits everyone in the arc instead of the nearest.
     sweep: bool,
 }
-/// Share of a spell's damage that a raised shield stops from the front.
-pub const BLOCK_SPELL: f32 = 0.5;
 const BLOCK_ARC: f32 = 0.4;
-/// Health potion healing, and how long a Stamina potion doubles the return of stamina.
-pub const POTION_HEAL: f32 = 45.;
-pub const HASTE_TICKS: u32 = 900;
 pub const PICKUP_TICKS: u32 = 22;
 /// Getting up from a fall. The character can already act; only the pose takes this long.
 const RISE_TICKS: u32 = 34;
@@ -87,6 +81,8 @@ pub struct Hand {
     pub loosed: bool,
     /// Age at which a cast takes effect. `GATHERING` while a Push is held.
     pub due: u32,
+    /// Age at which an Inferno or a Push is full.
+    pub full: u32,
     /// How full a Push was when it was let go.
     pub gather: f32,
     /// Ticks until a held spell pays again.
@@ -181,17 +177,17 @@ pub struct Fighter {
     /// Ticks left of doubled stamina return.
     pub haste: u32,
     pub notice: Option<Notice>,
-    /// 0 to `rules::STAMINA`.
+    /// 0 to `Balance::stamina`.
     pub stamina: f32,
     /// Seconds until stamina returns.
     pub winded: f32,
     /// Tick of a dash, 0 when none.
     pub dash: u32,
-    /// The guard gave way and needs `rules::SECOND_WIND` first.
+    /// The guard gave way and needs `Stamina::again` first.
     pub broken: bool,
     /// Ticks left of the stagger after a broken guard.
     pub stagger: u32,
-    /// Sprinted to zero. Needs `rules::SECOND_WIND` first.
+    /// Sprinted to zero. Needs `Stamina::again` first.
     pub tired: bool,
     /// Never runs out of runes or pages.
     pub endless: bool,
@@ -227,6 +223,22 @@ pub struct Fighter {
     /// Somebody plays this one, so it goes on as a ghost.
     pub led: bool,
     pub ghost: Option<Ghost>,
+    pub skills: Skills,
+    /// Work at a tree, a rock or a plant, for as long as the key is down.
+    pub toil: Option<Toil>,
+    /// The tool of the belt that is in the hands for it. What they held is on the back meanwhile.
+    pub tool: Option<u8>,
+    /// The key is down and nothing has come of it yet.
+    pub(crate) eager: bool,
+    /// The spot that was named for it.
+    pub(crate) wish: Option<Vec2>,
+    /// How fast the metal of the tool makes the strokes, and what that has gathered of a tick.
+    pub(crate) haste_of_tool: f32,
+    pub(crate) over: f32,
+    /// The last thing that this tool or level could do nothing to.
+    pub(crate) balked: Option<usize>,
+    /// Skills whose level for two and for three runes was already told, a bit for each.
+    pub(crate) hinted: u8,
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Later {
@@ -305,8 +317,14 @@ pub struct Play {
     pub touches: Vec<Touch>,
     /// Hits that shields stopped in this tick.
     pub(crate) blows: Vec<Blow>,
+    /// Plants to gather from.
+    pub plants: Vec<Plant>,
+    /// Where the luck of the ore has got to. It only moves with a broken piece.
+    pub(crate) dice: u64,
     /// Drawing only.
     pub(crate) memory: memory::Memory,
+    /// The numbers all of this goes by.
+    pub balance: Numbers,
 }
 /// Health that one character took from another, or gave if `amount` is below 0.
 #[derive(Clone, Copy, Debug)]
@@ -385,17 +403,23 @@ impl Play {
     }
     /// A carried shield stopped this much damage.
     pub(crate) fn parry(&mut self, id: usize, p: &Actor, damage: f32) {
-        if self.fighters[id].strain(damage) {
+        let f = &mut self.fighters[id];
+        f.learn(Skill::Defense, damage, &self.balance);
+        if f.strain(damage, &self.balance) {
             self.cues
                 .push(Cue::new(CueKind::Break, id, p.at, p.at + p.dir).on(p.lift));
         }
     }
-}
-/// A weapon hit, reduced by armor.
-pub(super) fn wound(p: &mut Actor, f: &Fighter, damage: f32, push: Vec2) {
-    p.hp = (p.hp - damage * (1. - f.gear.protection())).max(0.);
-    p.velocity += push;
-    p.flinch = 0.15;
+    /// A weapon hit, reduced by armor.
+    pub(super) fn wound(&mut self, id: usize, p: &mut Actor, damage: f32, push: Vec2) {
+        let n = &self.balance;
+        let f = &mut self.fighters[id];
+        let stops = f.gear.protection(n);
+        f.learn(Skill::Defense, damage.min(p.hp) * stops, n);
+        p.hp = (p.hp - damage * (1. - stops) * f.suffers(n)).max(0.);
+        p.velocity += push;
+        p.flinch = 0.15;
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -421,6 +445,8 @@ pub struct Pad {
     pub own: Option<usize>,
     /// An item chosen in the pack screen.
     pub pick: Option<items::Pick>,
+    /// Begin to work at the spot there and at no other, for those who name it. `hold` goes on.
+    pub work: Option<Vec2>,
 }
 
 impl Snapshot {
@@ -484,15 +510,16 @@ impl Fighter {
     fn tell(&mut self, deed: Deed, item: u8) {
         self.notice = Some(Notice { deed, item, age: 0 });
     }
-    fn quaff(&mut self, p: &mut Actor, tick: u32) {
-        if let Some(item) = self.next_potion(p.hp) {
-            self.drink(p, item, tick);
+    fn quaff(&mut self, p: &mut Actor, tick: u32, n: &Balance) {
+        if let Some(item) = self.next_potion(p.hp, n) {
+            self.drink(p, item, tick, n);
         }
     }
     /// The potion the drink key uses at this health.
-    pub fn next_potion(&self, hp: f32) -> Option<u8> {
+    pub fn next_potion(&self, hp: f32, n: &Balance) -> Option<u8> {
+        let most = self.most_health(n);
         let [health, stamina] = ["T01", "T02"].map(|id| items::index(id).unwrap());
-        let item = if hp < 100. && self.gear.count(health) > 0 {
+        let item = if hp < most && self.gear.count(health) > 0 {
             health
         } else {
             stamina
@@ -500,18 +527,19 @@ impl Fighter {
         (self.gear.count(item) > 0).then_some(item)
     }
     /// Drink one of a chosen potion. A health potion is kept at full health.
-    fn drink(&mut self, p: &mut Actor, item: u8, tick: u32) {
+    fn drink(&mut self, p: &mut Actor, item: u8, tick: u32, n: &Balance) {
+        let most = self.most_health(n);
         let [health, stamina] = ["T01", "T02"].map(|id| items::index(id).unwrap());
-        let useful = item == stamina || item == health && p.hp < 100.;
+        let useful = item == stamina || item == health && p.hp < most;
         if !useful || !self.gear.spend(item) {
             return;
         }
         if item == health {
-            p.hp = (p.hp + POTION_HEAL).min(100.);
+            p.hp = (p.hp + n.potions.health).min(most);
             p.heal_glow(1, tick);
         } else {
-            self.haste = HASTE_TICKS;
-            self.stamina = rules::STAMINA;
+            self.haste = n.potions.haste;
+            self.stamina = n.stamina.all;
         }
         self.tell(Deed::Drank, item);
     }
@@ -603,6 +631,7 @@ impl Play {
         spell: Spell,
         v: Effect,
         damage: f32,
+        might: f32,
     ) {
         let f = &mut self.fighters[j];
         match spell {
@@ -640,7 +669,7 @@ impl Play {
         };
         let falloff = (1. - p.at.distance(v.a) / v.radius().max(0.1)).clamp(0., 1.);
         // Knockback follows its own gentler curve instead of the damage curve.
-        let damage = damage / v.might();
+        let damage = damage / might;
         let (force, up) = match spell {
             Push => (325., 104.),
             Gust => (160. + 170. * falloff, 70. + 70. * falloff),
@@ -653,7 +682,7 @@ impl Play {
         if f.doll.is_some()
             || matches!(spell, Push | Gust) && v.wane == 0.
             || force > 390.
-            || p.hp <= damage * v.might()
+            || p.hp <= damage * might
         {
             f.impulse += pos(dir * force, up);
             p.velocity = Vec2::ZERO;
@@ -689,6 +718,7 @@ impl Play {
     /// Take, drop, wear, sort and drink. True if the hands were busy with it.
     fn handle(&mut self, id: usize, pad: &Pad, actors: &mut [Actor], tick: u32) -> bool {
         let p = actors[id];
+        let n = self.balance.clone();
         let mut ahead = p.at + (pad.aim - p.at).normalize_or(p.dir) * 0.8;
         if let Some(solid) = self.land.solid {
             ahead = solid.slide(p.at, ahead, p.lift).0;
@@ -703,7 +733,7 @@ impl Play {
                 Find::Chunk(_) => Thing::new(item),
             };
             let f = &mut self.fighters[id];
-            if let Ok(old) = f.gear.take(thing) {
+            if let Ok(old) = f.gear.pick_up(thing) {
                 f.tell(Deed::Took, item);
                 f.reaching = 1;
                 busy = true;
@@ -727,13 +757,19 @@ impl Play {
         let f = &mut self.fighters[id];
         if let Some(pick) = pad.pick {
             if let items::Pick::Drink(item) = pick {
-                f.drink(&mut actors[id], item, tick + 1);
+                f.drink(&mut actors[id], item, tick + 1, &n);
             } else if let Some(old) = f.gear.drop_pick(pick) {
                 f.tell(Deed::Dropped, old.item);
                 self.lay(old, ahead, p.lift, actors);
                 busy = true;
             } else if let Some(rest) = f.gear.arrange(pick) {
-                busy |= matches!(pick, items::Pick::Stow(_) | items::Pick::Wear(_));
+                busy |= matches!(
+                    pick,
+                    items::Pick::Stow(_)
+                        | items::Pick::Wear(_)
+                        | items::Pick::Hang(_)
+                        | items::Pick::Unhang(_)
+                );
                 for old in rest {
                     self.fighters[id].tell(Deed::Dropped, old.item);
                     self.lay(old, ahead, p.lift, actors);
@@ -753,7 +789,7 @@ impl Play {
         let f = &mut self.fighters[id];
         if pad.quaff {
             // The step below advances the clock before anyone sees this.
-            f.quaff(&mut actors[id], tick + 1);
+            f.quaff(&mut actors[id], tick + 1, &n);
         }
         if busy {
             f.cancel();
@@ -835,7 +871,7 @@ impl Server {
                 previous_at: at,
                 human: i,
                 depth: depth(at),
-                stamina: rules::STAMINA,
+                stamina: play.balance.stamina.all,
                 endless: true,
                 ..Default::default()
             });
@@ -874,13 +910,14 @@ impl Server {
                 ..Default::default()
             });
         }
+        let n = play.balance.clone();
         play.blows.clear();
         play.touches.clear();
         play.memory.sources.clear();
         for f in &mut play.fighters {
             f.events.clear();
             f.hurt = false;
-            f.breathe();
+            f.breathe(&n);
             f.gear.rest();
         }
         for l in &mut play.items {
@@ -963,6 +1000,7 @@ impl Server {
             if f.denied != pad.action {
                 f.denied = None;
             }
+            f.count_runes(pad, &n);
             let guard = matches!(pad.action, Some(Action::Block | Action::Cast(Shield)));
             if guard && f.broken && f.denied.is_none() {
                 // Holding on through the break is not a new wish.
@@ -983,7 +1021,7 @@ impl Server {
                 let level = pad.power.clamp(1, MAX_STACK);
                 let wet = f.wet;
                 let old = s.actors[id].hp;
-                match f.self_cast(&mut s.actors[id], element, level, s.tick + 1) {
+                match f.self_cast(&mut s.actors[id], element, level, s.tick + 1, &n) {
                     Ok(()) => {
                         let kind = CueKind::Own(element as u8, level);
                         let mut cue = Cue::new(kind, id, p.at, p.at).on(p.lift);
@@ -1051,7 +1089,7 @@ impl Server {
                 }
             } else if enabled && f.soon[0] > 0 && f.roll_cd == 0 && f.depth < 1.1 {
                 f.soon = [0; 2];
-                if !f.exert(rules::ROLL_COST) {
+                if !f.exert(n.stamina.roll, &n) {
                     f.events.push(Event::Refused(Refusal::Tired));
                 } else {
                     f.roll = 1;
@@ -1061,7 +1099,7 @@ impl Server {
                 }
             } else if enabled && f.soon[1] > 0 && !f.bursting() && f.depth < 0.6 {
                 f.soon[1] = 0;
-                if !f.exert(rules::DASH_COST) {
+                if !f.exert(n.stamina.dash, &n) {
                     f.events.push(Event::Refused(Refusal::Tired));
                 } else {
                     f.dash = 1;
@@ -1070,13 +1108,14 @@ impl Server {
                         .push(Cue::new(CueKind::Dash, id, p.at, f.roll_dir).on(p.lift));
                 }
             }
-            if enabled
-                && !f.bursting()
-                && f.depth < 1.1
-                && play.handle(id, &pad, &mut s.actors, s.tick)
+            let able = enabled && !f.bursting();
+            let here = able && play.reachable(p.at, p.lift).is_some();
+            if able && play.fighters[id].depth < 1.1 && play.handle(id, pad, &mut s.actors, s.tick)
             {
                 pad.action = None;
             }
+            play.toil(id, pad, &mut s.actors, able, here);
+            let aim = (pad.aim - p.at).normalize_or(p.dir);
             let f = &mut play.fighters[id];
             if f.bursting() {
                 // A new press waits for the end. One that was down before does not count.
@@ -1115,7 +1154,7 @@ impl Server {
             if let Some(act) = pad.action
                 && !matches!(act, Action::Cast(_))
             {
-                match f.gear.hand_for(act, pad.off) {
+                match f.hand_for(act, pad.off) {
                     Some(hand) => pad.off = hand == OFF,
                     None => pad.action = None,
                 }
@@ -1134,7 +1173,11 @@ impl Server {
                     pad.action = None;
                 }
             }
-            if pad.action.is_some_and(Action::tool) {
+            f.haste_of_tool = 1.;
+            if let Some(tool) = pad.action.filter(|a| a.tool()) {
+                let speed = play.speed(id, tool, aim, &s.actors);
+                let f = &mut play.fighters[id];
+                f.haste_of_tool = speed;
                 let end = p.at + aim * 3.;
                 let reach = land::around(Some(&play.land), s.actors.len(), p.at, end, 1.5)
                     .into_iter()
@@ -1157,6 +1200,7 @@ impl Server {
                     pad.movement -= aim * approach * ((1.53 - reach) * 3.).clamp(0., 1.);
                 }
             }
+            let f = &mut play.fighters[id];
             if pad.action == Some(Action::Cast(Shield)) && p.velocity.length() >= 0.05 {
                 pad.action = None;
             }
@@ -1187,7 +1231,7 @@ impl Server {
                 });
                 let want = moving.length() * pace;
                 f.leave += (want - f.leave).clamp(-0.6, 0.6);
-            } else if f.sprinting && !f.run() {
+            } else if f.sprinting && !f.run(&n) {
                 (f.sprinting, f.spent) = (false, true);
             }
             let spell = stance.unwrap_or(Beam);
@@ -1208,14 +1252,20 @@ impl Server {
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
             f.settle(was, old, a, s.tick);
         }
+        self.state.play.as_mut().unwrap().teach();
         self.ghosts(&wishes);
         let s = &mut self.state;
         s.follow();
+        let land = &s.play.as_ref().unwrap().land;
+        if land.solid.is_some() && s.tick.is_multiple_of(60) {
+            self.grow_back();
+        }
     }
 
     pub(super) fn actions(&mut self, pads: &[Pad]) {
         let state = &mut self.state;
         let play = state.play.as_mut().unwrap();
+        let n = play.balance.clone();
         let mut casts = Vec::new();
         let mut swings = Vec::new();
         let mut shots = Vec::new();
@@ -1261,11 +1311,11 @@ impl Server {
             cmd.pressed = true;
             let mut start = request != hand.action || !live || pad.off != hand.off;
             if live && start && hand.action == Some(Action::Cast(Inferno)) {
-                match f.gear.settle(Inferno, hand.power, free, &mut f.events) {
+                match f.gear.settle(Inferno, hand.power, free, &n, &mut f.events) {
                     Ok(()) => {
                         cmd.spell = Inferno;
                         casts.push(Order {
-                            charge: (hand.age as f32 / CHARGE_TICKS as f32).min(1.),
+                            charge: (hand.age as f32 / hand.full as f32).min(1.),
                             ..Order::new(i, cmd, 0, hand.power)
                         });
                         *cd = 11;
@@ -1275,7 +1325,7 @@ impl Server {
             }
             if live && start && hand.due == GATHERING {
                 // Two more ticks for the arms to come forward.
-                hand.gather = (hand.age as f32 / rules::PUSH_TICKS as f32).min(1.);
+                hand.gather = (hand.age as f32 / hand.full as f32).min(1.);
                 hand.due = hand.age.max(2) + 2;
                 *cd = hand.due - hand.age + 13;
             }
@@ -1324,7 +1374,7 @@ impl Server {
             }
             if start && let Action::Cast(spell) = action {
                 let level = pad.power.clamp(1, MAX_STACK);
-                if !free && let Err(why) = f.gear.affords(spell, level) {
+                if !free && let Err(why) = f.gear.affords(spell, level, &n) {
                     f.events.push(Event::Refused(why));
                     f.denied = Some(action);
                     if live {
@@ -1343,7 +1393,12 @@ impl Server {
                     power: pad.power.clamp(1, MAX_STACK),
                     due: match action {
                         Action::Cast(Push) => GATHERING,
-                        Action::Cast(spell) => rules::cast_ticks(spell, pad.power),
+                        Action::Cast(spell) => n.cast_ticks(spell, pad.power),
+                        _ => 0,
+                    },
+                    full: match action {
+                        Action::Cast(Inferno) => n.holding.inferno,
+                        Action::Cast(Push) => n.holding.push,
                         _ => 0,
                     },
                     ..Default::default()
@@ -1351,18 +1406,28 @@ impl Server {
                 *tr = Trigger::default();
                 *cd = match action {
                     Action::Cast(Push) => 0,
-                    Action::Cast(Orb | Spark | Lance) => hand.due + rules::CAST_REST,
+                    Action::Cast(Orb | Spark | Lance) => hand.due + n.holding.rest,
                     Action::Cast(Gust) => hand.due + 13,
                     _ => action.interval(),
                 };
             }
             hand.age += 1;
+            if action.tool() {
+                // Better metal does not hit harder, it is only sooner back up.
+                f.over += (f.haste_of_tool - 1.).max(0.);
+                // The tick of the impact is never left out.
+                if f.over >= 1. && hand.age != action.delay() {
+                    f.over -= 1.;
+                    hand.age += 1;
+                    *cd = cd.saturating_sub(1);
+                }
+            }
             let age = hand.age;
             if let Action::Cast(spell) = action {
                 p.casting = spell;
                 p.pose = 1.;
                 if spell == Inferno {
-                    p.charge = (age as f32 / CHARGE_TICKS as f32).min(1.);
+                    p.charge = (age as f32 / hand.full as f32).min(1.);
                     continue;
                 }
                 let due = hand.due;
@@ -1374,19 +1439,16 @@ impl Server {
                     continue;
                 }
                 let period = if spell.stream() {
-                    rules::STREAM_TICKS
+                    n.holding.stream
                 } else {
-                    rules::UPKEEP_TICKS
+                    n.holding.upkeep
                 };
                 hand.bill = hand.bill.saturating_sub(1);
                 if age == due || hand.bill == 0 && (spell.stream() || spell.lasting()) {
                     hand.bill = period;
                     let paid = if age == due {
-                        f.gear.settle(spell, hand.power, free, &mut f.events)
-                    } else if free
-                        || f.gear
-                            .spend_runes(spell.element(), rules::rune_cost(hand.power))
-                    {
+                        f.gear.settle(spell, hand.power, free, &n, &mut f.events)
+                    } else if free || f.gear.spend_runes(spell.element(), n.rune_cost(hand.power)) {
                         Ok(())
                     } else {
                         Err(Refusal::Runes(spell.element()))
@@ -1456,14 +1518,14 @@ impl Server {
         let hit = a.melee(hand.step);
         let range = hit.range;
         let tier = play.fighters[id]
-            .gear
-            .item(if hand.off { OFF } else { MAIN })
+            .held(if hand.off { OFF } else { MAIN })
             .map_or(1, |item| item.tier);
-        let scale = if a == Action::Punch {
-            1.
-        } else {
-            items::tier_damage(tier)
-        };
+        let n = play.balance.clone();
+        let mut damage = n.strike(a).unwrap_or(0.);
+        if a != Action::Punch {
+            damage *= n.tier_damage(tier);
+        }
+        damage *= n.sharper(play.fighters[id].skills.level(Skill::Strength, &n));
         let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range).on(p.lift);
         cue.hand = hand.lead();
         cue.height = f32::from(hand.step);
@@ -1494,7 +1556,7 @@ impl Server {
                 play.blows.push(Blow {
                     owner: w.owner,
                     born: w.born,
-                    damage: hit.damage * scale,
+                    damage,
                     at: p.at + d * ward_hit(p.at, d, p.lift, *w).map_or(dist, |(t, _)| t),
                     height: 1.1 + p.lift - w.lift,
                 });
@@ -1502,8 +1564,7 @@ impl Server {
             }
             if s.actors[j].kind != Body::Person {
                 let hp = s.actors[j].hp;
-                play.land
-                    .hit(&mut s.actors, j, a, d, land::TOOL_WEAR * scale);
+                play.strike(id, j, a, d, &mut s.actors);
                 if s.actors[j].hp < hp {
                     cue.end = s.actors[j].at - d * s.actors[j].radius() * 0.81;
                     play.cues.push(cue);
@@ -1519,16 +1580,11 @@ impl Server {
                 q.velocity += d * hit.push * 0.4;
                 play.cues
                     .push(Cue::new(CueKind::Block, j, contact, p.at).on(q.lift));
-                play.parry(j, &s.actors[j], hit.damage * scale);
+                play.parry(j, &s.actors[j], damage);
                 break;
             }
             let old = s.actors[j].hp;
-            wound(
-                &mut s.actors[j],
-                &play.fighters[j],
-                hit.damage * scale,
-                d * hit.push,
-            );
+            play.wound(j, &mut s.actors[j], damage, d * hit.push);
             play.touches.push(Touch {
                 id: j,
                 by: id,
@@ -1546,7 +1602,8 @@ impl Server {
     fn aftermath(&mut self, before: &[(Vec2, f32)]) {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
-        play.land.step(&mut s.actors, &s.effects, s.tick);
+        let n = play.balance.clone();
+        play.land.step(&mut s.actors, &s.effects, s.tick, &n);
         let solid = play.land.solid;
         // From a dock or a bridge it strikes the water below.
         let wet = |at: Vec2, lift: f32| {
@@ -1554,14 +1611,17 @@ impl Server {
         };
         let source = s.effects.iter().find_map(|v| match v.kind {
             Hit(Strike) if v.struck.is_none() && v.age == 0. && wet(v.a, v.lift) => {
-                Some((v.a, v.might()))
+                Some((v.a, v.might(&n), v.owner))
             }
             Wave(Burst) if s.tick - v.born == BURST_TICKS && wet(v.a, v.lift) => {
-                Some((v.a, v.might()))
+                Some((v.a, v.might(&n), v.owner))
             }
-            Ray(Chain) if v.struck.is_none() && wet(v.b, v.lift) => Some((v.b, v.might())),
+            Ray(Chain) if v.struck.is_none() && wet(v.b, v.lift) => {
+                Some((v.b, v.might(&n), v.owner))
+            }
             _ => None,
         });
+        let mut shocked = vec![];
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
             if p.kind == Body::Gone {
@@ -1647,7 +1707,7 @@ impl Server {
                     }
                 }
             }
-            if let Some((at, might)) = source
+            if let Some((at, might, by)) = source
                 && f.depth > 0.
                 && (solid.is_none() || at.distance(p.at) < CONDUCTS)
                 && p.hp > 0.
@@ -1658,7 +1718,11 @@ impl Server {
                         && w.roof(p.at).is_some()
                 })
             {
-                p.hp = (p.hp - 18. * might).max(0.);
+                let hurt = p.hp.min(n.healing.water * might * f.suffers(&n));
+                p.hp = (p.hp - hurt).max(0.);
+                if by != id {
+                    shocked.push((by, hurt));
+                }
                 p.shock = 0.34;
                 p.flinch = 0.15;
                 f.conduct = 26;
@@ -1715,6 +1779,11 @@ impl Server {
                 f.ice_pose = None;
                 f.recovery = 0;
                 f.cancel();
+            }
+        }
+        for (by, hurt) in shocked {
+            if let Some(f) = play.fighters.get_mut(by) {
+                f.learn(Skill::Arcana, hurt, &n);
             }
         }
         if let Some(physics) = &mut self.physics {
@@ -1797,29 +1866,28 @@ impl Action {
         ))
     }
     fn melee(self, step: u8) -> Melee {
-        let (range, cos, damage, push, sweep) = match (self, step) {
-            (Self::Knife, 0) => (1.2, 0.72, 14., 0.6, false),
-            (Self::Knife, _) => (1.07, 0.35, 14., 0.6, false),
-            (Self::Sword, _) => (1.68, 0.25, 24., 2.3, true),
-            (Self::Staff, _) => (1.95, 0.3, 18., 4.2, true),
-            (Self::Wand, _) => (1.15, 0.7, 8., 1., false),
-            (Self::Punch, _) => (1.05, 0.7, 5., 1.3, false),
-            _ => (1.48, 0.86, 19., 2.3, false),
+        let (range, cos, push, sweep) = match (self, step) {
+            (Self::Knife, 0) => (1.2, 0.72, 0.6, false),
+            (Self::Knife, _) => (1.07, 0.35, 0.6, false),
+            (Self::Sword, _) => (1.68, 0.25, 2.3, true),
+            (Self::Staff, _) => (1.95, 0.3, 4.2, true),
+            (Self::Wand, _) => (1.15, 0.7, 1., false),
+            (Self::Punch, _) => (1.05, 0.7, 1.3, false),
+            _ => (1.48, 0.86, 2.3, false),
         };
         Melee {
             range,
             cos,
-            damage,
             push,
             sweep,
         }
     }
-    /// Damage of one melee hit at tier 1. Spells, bows and shields have none.
-    pub fn damage(self) -> Option<f32> {
-        (!matches!(self, Self::Cast(_) | Self::Bow | Self::Block)).then(|| self.melee(0).damage)
-    }
-    pub(crate) fn tool(self) -> bool {
+    pub fn tool(self) -> bool {
         matches!(self, Self::Axe | Self::Pick)
+    }
+    /// Metres a melee hit reaches, beside the body it meets.
+    pub(crate) fn reach(self) -> f32 {
+        self.melee(0).range
     }
     pub fn two_handed(self) -> bool {
         self.tool()

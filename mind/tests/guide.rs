@@ -65,7 +65,7 @@ fn every_block_does_what_the_guide_says() {
             }
         }
     }
-    assert_eq!(count, 29);
+    assert_eq!(count, 32);
 }
 fn example(heading: &str, world: World) -> Play {
     let found = blocks("examples").into_iter().find(|b| b.0 == heading);
@@ -153,10 +153,29 @@ fn the_dead_give_up_and_come_back() {
 }
 #[test]
 fn the_gatherer_carries_things() {
-    let mut play = example("Gather things", World::new());
+    let mut play = example("Pick things up", World::new());
     play.run(20.).fine();
-    assert_eq!((play.world.items.len(), play.world.pack.len()), (0, 3));
+    assert_eq!((play.world.items.len(), play.world.pack.len()), (0, 4));
     assert_eq!(play.mind.state()["found"], 2);
+}
+#[test]
+fn the_worker_works_what_it_can_and_goes_on_after_a_blow() {
+    let mut world = World::new();
+    world.level = 10;
+    let mut play = example("Gather with tools", world);
+    for _ in 0..100 {
+        if !play.world.working {
+            play.run(0.1).fine();
+        }
+    }
+    assert!(play.world.working);
+    play.world.hurt(ME, FOE, 5.);
+    play.run(20.).fine();
+    assert!(play.world.spots.iter().all(|s| !s.ripe));
+    for id in ["Z05", "Y01"] {
+        assert!(play.world.pack.iter().any(|i| i == id), "{id}");
+    }
+    assert_eq!(play.world.belt["pickaxe"], "I02");
 }
 #[test]
 fn only_who_hits_is_hit_back() {

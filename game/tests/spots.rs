@@ -1,0 +1,595 @@
+//! Everything in the world that can be worked: where it stands, who can work it, what comes of it.
+mod fixed;
+
+use bellward_effects::sim::{
+    Action, Actor, Balance, Body, Event, Numbers, Pad, Play, Refusal, Server, Skill, Sort, Spot,
+    foot, items,
+};
+use glam::{Vec2, vec2};
+
+const HOLD: Pad = Pad {
+    aim: Vec2::ZERO,
+    ground: Vec2::ZERO,
+    movement: Vec2::ZERO,
+    sprint: false,
+    roll: false,
+    ring: None,
+    action: None,
+    off: false,
+    power: 0,
+    pickup: false,
+    hold: true,
+    work: None,
+    drop: false,
+    quaff: false,
+    own: None,
+    pick: None,
+};
+const PRESS: Pad = Pad {
+    pickup: true,
+    ..HOLD
+};
+const LET_GO: Pad = Pad {
+    hold: false,
+    ..HOLD
+};
+
+fn play(s: &Server) -> &Play {
+    s.snapshot().play.as_ref().unwrap()
+}
+fn id(name: &str) -> u8 {
+    let at = items::ITEMS.iter().position(|i| i.name == name);
+    at.unwrap_or_else(|| panic!("no {name}")) as u8
+}
+fn aimed(s: &Server, at: Vec2, pad: Pad) -> Pad {
+    let _ = s;
+    Pad {
+        aim: at,
+        ground: at,
+        ..pad
+    }
+}
+/// The first spot of a sort in the world.
+fn find(s: &Server, sort: Sort) -> (Spot, Vec2) {
+    let actors = &s.snapshot().actors;
+    let rooted = (0..actors.len()).map(Spot::Rooted);
+    let all = rooted.chain((0..play(s).plants.len()).map(Spot::Plant));
+    all.filter(|spot| {
+        play(s)
+            .spot_at(*spot, actors)
+            .is_some_and(|(k, _)| k == sort)
+    })
+    .map(|spot| (spot, play(s).spot_at(spot, actors).unwrap().1))
+    .find(|(_, at)| place_beside(s, sort, *at).is_some())
+    .unwrap_or_else(|| panic!("no {sort:?}"))
+}
+/// A free place on foot from which it can be worked.
+fn place_beside(s: &Server, sort: Sort, at: Vec2) -> Option<Vec2> {
+    let far = match sort {
+        Sort::Ancient => 1.5,
+        _ if sort.rock() => 1.6,
+        _ if sort.tree() => 1.1,
+        _ => 0.95,
+    };
+    let free = |p: Vec2| {
+        s.snapshot()
+            .actors
+            .iter()
+            .skip(1)
+            .all(|a| !a.kind.rooted() || a.hp <= 0. || a.at.distance(p) > a.radius() + 0.42)
+    };
+    (0..24)
+        .map(|k| at + Vec2::from_angle(k as f32 * 0.2618) * far)
+        .find(|p| foot::walkable(*p) && free(*p))
+}
+/// Somebody at a spot, alone in the world.
+struct Scene {
+    s: Server,
+    spot: Spot,
+    at: Vec2,
+}
+fn scene(sort: Sort, level: u8, worn: &[&str], belt: &[&str]) -> Scene {
+    let mut s = fixed::world();
+    let (spot, at) = find(&s, sort);
+    let me = place_beside(&s, sort, at).unwrap();
+    let skill = fixed::numbers().work(sort).skill;
+    let (actors, play) = s.stage();
+    actors[0].at = me;
+    actors[0].dir = (at - me).normalize();
+    let f = &mut play.fighters[0];
+    f.gear = Default::default();
+    for item in worn {
+        f.gear.equip(id(item));
+    }
+    for item in belt {
+        let place = items::belt_place(id(item)).unwrap();
+        f.gear.belt[place] = Some(id(item));
+    }
+    f.skills.set(skill, fixed::numbers().levels.start(level));
+    // Nothing lies here that would come first.
+    play.items.clear();
+    let mut out = Scene { s, spot, at };
+    out.step(LET_GO, 2);
+    out
+}
+impl Scene {
+    fn step(&mut self, pad: Pad, ticks: usize) -> Vec<Event> {
+        let pad = aimed(&self.s, self.at, pad);
+        let mut out = vec![];
+        for _ in 0..ticks {
+            self.s.play_step([pad]);
+            out.extend(play(&self.s).fighters[0].events.iter().copied());
+        }
+        out
+    }
+    /// Press the key and hold it for some seconds, or until the spot is empty.
+    fn work(&mut self, seconds: f32) -> (Vec<Event>, f32) {
+        let mut out = self.step(PRESS, 1);
+        let mut n = 1;
+        while self.ripe() && n < (seconds * 60.) as usize {
+            out.extend(self.step(HOLD, 1));
+            n += 1;
+        }
+        (out, n as f32 / 60.)
+    }
+    fn ripe(&self) -> bool {
+        play(&self.s).ripe(self.spot, &self.s.snapshot().actors)
+    }
+    fn me(&self) -> &bellward_effects::sim::Fighter {
+        &play(&self.s).fighters[0]
+    }
+    fn has(&self, item: &str) -> usize {
+        let item = id(item);
+        self.me()
+            .gear
+            .pack
+            .iter()
+            .filter(|t| t.item == item)
+            .count()
+    }
+}
+fn learned(events: &[Event]) -> u32 {
+    let gains = events.iter().filter_map(|e| match e {
+        Event::Found { gain, .. } => Some(u32::from(*gain)),
+        _ => None,
+    });
+    gains.sum()
+}
+fn level_for(sort: Sort) -> u8 {
+    fixed::numbers().work(sort).level
+}
+const TOOLS: [&str; 3] = ["Bronze axe", "Bronze pickaxe", "Bronze sickle"];
+
+#[test]
+fn every_spot_is_where_it_belongs() {
+    let s = fixed::world();
+    let actors = &s.snapshot().actors;
+    let mut spots: Vec<(Sort, Vec2)> = play(&s).plants.iter().map(|p| (p.sort, p.at)).collect();
+    for (id, a) in actors.iter().enumerate() {
+        match play(&s).land.sort(id, a.kind) {
+            Some(Sort::Tree | Sort::Boulder) | None => {}
+            Some(sort) => spots.push((sort, a.at)),
+        }
+    }
+    let count = |sort| spots.iter().filter(|s| s.0 == sort).count();
+    for sort in [
+        Sort::Hemp,
+        Sort::Flax,
+        Sort::Heartleaf,
+        Sort::Reeds,
+        Sort::Bush,
+    ] {
+        assert_eq!(count(sort), 12, "{sort:?}");
+    }
+    for sort in [Sort::Quickroot, Sort::Moss, Sort::Berries, Sort::Mussels] {
+        assert_eq!(count(sort), 5, "{sort:?}");
+    }
+    assert_eq!(count(Sort::Ancient), 6);
+    assert!(count(Sort::Basalt) >= 8);
+    for sort in [Sort::Sandstone, Sort::Slate, Sort::Quartz, Sort::Greenstone] {
+        assert!(count(sort) >= 7, "{sort:?}");
+    }
+    for &(sort, at) in &spots {
+        assert!(
+            place_beside(&s, sort, at).is_some(),
+            "nobody gets to {sort:?} at {at}"
+        );
+        let others = spots.iter().filter(|o| o.1 != at);
+        let near = others
+            .clone()
+            .map(|o| o.1.distance(at))
+            .fold(f32::MAX, f32::min);
+        assert!(
+            near > if sort.rock() { 2.4 } else { 1.5 },
+            "{sort:?} at {at}: {near}"
+        );
+        if sort.rock() {
+            // Two more of its kind belong to the group.
+            let group = others
+                .filter(|o| o.0 == sort && o.1.distance(at) < 9.)
+                .count();
+            assert!((2..=8).contains(&group), "{sort:?} at {at}: {group}");
+        }
+    }
+}
+
+#[test]
+fn a_tool_in_the_hand_or_on_the_belt_does_the_work() {
+    for sort in Sort::ALL {
+        let level = level_for(sort);
+        let n = fixed::numbers();
+        let work = n.work(sort);
+        for held in [true, false] {
+            let tool = work.tool.map(|place| TOOLS[place]);
+            let (worn, belt): (Vec<_>, Vec<_>) = match (tool, held) {
+                (Some(tool), true) => (vec![tool], vec![]),
+                (Some(tool), false) => (vec!["Bronze short sword"], vec![tool]),
+                (None, true) => (vec![], vec![]),
+                (None, false) => (vec!["Bronze short sword"], vec![]),
+            };
+            let mut t = scene(sort, level, &worn, &belt);
+            let before = t.me().gear.worn;
+            t.step(PRESS, 1);
+            t.step(HOLD, 5);
+            let toil = t
+                .me()
+                .toil
+                .unwrap_or_else(|| panic!("{sort:?} held {held}"));
+            assert_eq!((toil.spot, toil.sort), (t.spot, sort));
+            if !held && let Some(tool) = tool {
+                assert_eq!(t.me().held(items::MAIN).unwrap().name, tool);
+            }
+            let (events, _) = t.work(30.);
+            assert!(!t.ripe(), "{sort:?} held {held}");
+            assert!(learned(&events) > 0, "{sort:?}: {events:?}");
+            if let Some(item) = sort.gives() {
+                let item = items::ITEMS[usize::from(items::index(item).unwrap())].name;
+                assert_eq!(t.has(item), work.pieces, "{sort:?}");
+            }
+            // The weapon is back in the hand.
+            t.step(LET_GO, 60);
+            assert_eq!(t.me().gear.worn, before);
+            assert_eq!(t.me().tool, None);
+            assert!(t.me().toil.is_none());
+        }
+    }
+}
+
+#[test]
+fn it_takes_the_seconds_of_the_file_and_metal_makes_it_faster() {
+    let n = fixed::numbers();
+    for (sort, metals) in [
+        (Sort::Boulder, ["Bronze pickaxe", "Adamant pickaxe"]),
+        (Sort::Hemp, ["Bronze sickle", "Adamant sickle"]),
+    ] {
+        for (tool, tier) in metals.into_iter().zip([1, 5]) {
+            let mut t = scene(sort, 1, &[], &[tool]);
+            let (_, took) = t.work(30.);
+            let want = n.work(sort).seconds / n.speed(tier);
+            assert!((took - want).abs() < 0.45, "{tool}: {took} for {want}");
+        }
+    }
+}
+
+#[test]
+fn a_missing_tool_or_level_is_told_once_and_nothing_happens() {
+    for sort in Sort::ALL {
+        let work = fixed::numbers().work(sort);
+        if work.tool.is_some() {
+            let mut t = scene(sort, level_for(sort), &["Bronze short sword"], &[]);
+            // In the pack it does not count.
+            let (actors, play) = t.s.stage();
+            let _ = actors;
+            let tool = TOOLS[work.tool.unwrap()];
+            play.fighters[0]
+                .gear
+                .stow(items::Thing::new(id(tool)))
+                .unwrap();
+            let (events, _) = t.work(2.);
+            assert_eq!(events, [Event::Refused(Refusal::Tool(sort))], "{sort:?}");
+            assert!(t.ripe());
+        }
+        if work.level > 1 {
+            let mut t = scene(sort, work.level - 1, &[], &TOOLS);
+            let (events, _) = t.work(2.);
+            assert_eq!(events, [Event::Refused(Refusal::Level(sort))], "{sort:?}");
+            assert!(t.ripe() && t.me().toil.is_none());
+        }
+    }
+}
+
+#[test]
+fn striking_a_rock_above_the_level_does_nothing() {
+    let mut t = scene(
+        Sort::Slate,
+        level_for(Sort::Slate) - 1,
+        &["Bronze pickaxe"],
+        &[],
+    );
+    let pad = Pad {
+        action: Some(Action::Pick),
+        ..LET_GO
+    };
+    let events = t.step(pad, 200);
+    assert_eq!(events, [Event::Refused(Refusal::Level(Sort::Slate))]);
+    let Spot::Rooted(rock) = t.spot else { panic!() };
+    assert_eq!(t.s.snapshot().actors[rock].hp, 100.);
+}
+
+#[test]
+fn letting_go_moving_and_a_blow_stop_the_work_and_lose_nothing() {
+    for sort in [Sort::Tree, Sort::Boulder, Sort::Hemp] {
+        for how in 0..3 {
+            let mut t = scene(sort, 1, &["Bronze short sword"], &TOOLS);
+            t.step(PRESS, 1);
+            t.step(HOLD, 70);
+            assert!(t.me().toil.is_some());
+            let left = |t: &Scene| match t.spot {
+                Spot::Rooted(i) => 100. - t.s.snapshot().actors[i].hp,
+                Spot::Plant(i) => play(&t.s).plants[i].done,
+            };
+            let done = left(&t);
+            assert!(done > 0.);
+            match how {
+                0 => drop(t.step(LET_GO, 40)),
+                1 => drop(t.step(
+                    Pad {
+                        movement: vec2(0.01, 0.),
+                        ..HOLD
+                    },
+                    40,
+                )),
+                _ => {
+                    t.s.stage().0[0].hp -= 5.;
+                    // The key stays down, but it has to be pressed again.
+                    t.step(HOLD, 40);
+                }
+            }
+            assert!(t.me().toil.is_none(), "{sort:?} {how}");
+            assert!(t.me().tool.is_none(), "{sort:?} {how}");
+            assert!(left(&t) >= done && t.ripe());
+            t.step(HOLD, 60);
+            let (_, took) = t.work(10.);
+            assert!(!t.ripe(), "{sort:?} {how}");
+            assert!(
+                took < fixed::numbers().work(sort).seconds,
+                "{sort:?} {how}: {took}"
+            );
+        }
+    }
+}
+
+#[test]
+fn what_lies_on_the_ground_comes_first() {
+    let mut t = scene(Sort::Tree, 1, &[], &TOOLS);
+    let (actors, play) = t.s.stage();
+    let at = actors[0].at;
+    play.items.push(items::Loose {
+        thing: items::Thing::new(id("Copper ore")),
+        at,
+        lift: 0.,
+    });
+    t.step(PRESS, 1);
+    t.step(HOLD, 90);
+    assert_eq!(t.has("Copper ore"), 1);
+    assert!(t.me().toil.is_none() && t.ripe());
+    let (_, _) = t.work(10.);
+    assert!(!t.ripe());
+}
+
+#[test]
+fn a_tool_from_the_ground_hangs_on_the_belt_first() {
+    let mut t = scene(Sort::Tree, 1, &["Bronze short sword"], &[]);
+    let put = |t: &mut Scene, item: &str| {
+        let (actors, play) = t.s.stage();
+        play.items.push(items::Loose {
+            thing: items::Thing::new(id(item)),
+            at: actors[0].at,
+            lift: 0.,
+        });
+        t.step(PRESS, 1);
+        t.step(LET_GO, 30);
+    };
+    put(&mut t, "Bronze axe");
+    let axe = items::belt_place(id("Bronze axe")).unwrap();
+    assert_eq!(t.me().gear.belt[axe], Some(id("Bronze axe")));
+    assert_eq!(
+        t.me().gear.item(items::MAIN).unwrap().name,
+        "Bronze short sword"
+    );
+    // The place is taken, so the next one goes where it always went.
+    put(&mut t, "Iron axe");
+    assert_eq!(t.me().gear.belt[axe], Some(id("Bronze axe")));
+    assert_eq!(t.me().gear.item(items::MAIN).unwrap().name, "Iron axe");
+}
+
+#[test]
+fn a_full_pack_leaves_the_finds_on_the_ground() {
+    for sort in [Sort::Tree, Sort::Hemp, Sort::Ancient, Sort::Boulder] {
+        let mut t = scene(sort, level_for(sort), &[], &TOOLS);
+        let (_, play_) = t.s.stage();
+        for _ in 0..items::PACK_SLOTS {
+            play_.fighters[0]
+                .gear
+                .stow(items::Thing::new(id("Stone")))
+                .unwrap();
+        }
+        let (events, _) = t.work(30.);
+        assert!(
+            events.contains(&Event::Refused(Refusal::PackFull)),
+            "{sort:?}"
+        );
+        t.step(LET_GO, 150);
+        let found = events.iter().filter_map(|e| match e {
+            Event::Found { count, .. } => Some(usize::from(*count)),
+            _ => None,
+        });
+        let lying = play(&t.s).chunks().count() + play(&t.s).items.len();
+        assert_eq!(lying, found.sum::<usize>(), "{sort:?}");
+        assert_eq!(t.me().gear.pack.len(), items::PACK_SLOTS);
+    }
+}
+
+/// Breaks many rocks of a sort by hand, and counts what each piece held.
+fn pieces(sort: Sort, level: u8, count: usize) -> std::collections::BTreeMap<Option<u8>, usize> {
+    let mut t = scene(sort, level, &["Adamant pickaxe"], &[]);
+    let Spot::Rooted(rock) = t.spot else { panic!() };
+    let whole: Actor = t.s.snapshot().actors[rock];
+    assert_eq!(whole.kind, Body::Rock);
+    let xp = fixed::numbers().levels.start(level);
+    let mut out = std::collections::BTreeMap::new();
+    let mut n = 0;
+    while n < count {
+        let (actors, play) = t.s.stage();
+        actors[rock] = whole;
+        // One stroke from a piece that comes off.
+        actors[rock].hp = 0.5;
+        play.fighters[0].gear.pack.clear();
+        play.fighters[0].skills.set(Skill::Mining, xp);
+        let events = t.step(
+            Pad {
+                action: Some(Action::Pick),
+                ..LET_GO
+            },
+            1,
+        );
+        for e in events {
+            if let Event::Found { item, .. } = e {
+                *out.entry(item).or_default() += 1;
+                n += 1;
+            }
+        }
+    }
+    out
+}
+#[test]
+fn ten_thousand_pieces_hold_the_chances_of_the_file() {
+    let n: &Balance = fixed::numbers();
+    for sort in Sort::ALL.into_iter().filter(|s| s.rock()) {
+        let level = level_for(sort).max(30);
+        let bellward_effects::sim::balance::Yield::Luck { miss, finds } = &n.work(sort).yields
+        else {
+            panic!()
+        };
+        let got = pieces(sort, level, 10_000);
+        let mut rest = 100.;
+        for f in finds {
+            let want = f.chance(level, n.levels.top);
+            let have = got.get(&Some(f.item)).copied().unwrap_or(0) as f32 / 100.;
+            assert!(
+                (want - have).abs() < 1.6,
+                "{sort:?} {}: {have} for {want}",
+                f.item
+            );
+            rest -= want;
+        }
+        let have = got.get(miss).copied().unwrap_or(0) as f32 / 100.;
+        assert!((rest - have).abs() < 1.6, "{sort:?}: {have} for {rest}");
+        // Nothing that is not listed.
+        assert!(
+            got.keys()
+                .all(|k| k == miss || finds.iter().any(|f| Some(f.item) == *k))
+        );
+    }
+}
+#[test]
+fn an_ore_above_the_level_never_comes() {
+    let n: &Balance = fixed::numbers();
+    for sort in Sort::ALL.into_iter().filter(|s| s.rock()) {
+        let level = level_for(sort);
+        let bellward_effects::sim::balance::Yield::Luck { finds, .. } = &n.work(sort).yields else {
+            panic!()
+        };
+        let got = pieces(sort, level, 1500);
+        for f in finds.iter().filter(|f| f.level > level) {
+            assert!(!got.contains_key(&Some(f.item)), "{sort:?}");
+        }
+    }
+}
+
+#[test]
+fn luck_is_the_same_in_two_runs() {
+    let run = || {
+        let mut t = scene(Sort::Boulder, 1, &["Bronze pickaxe"], &[]);
+        t.work(20.).0
+    };
+    assert_eq!(run(), run());
+}
+
+#[test]
+fn spells_give_the_stones_of_a_boulder_and_nothing_else() {
+    use bellward_effects::sim::Spell;
+    for sort in Sort::ALL.into_iter().filter(|s| s.rock() || s.tree()) {
+        let mut t = scene(sort, 50, &[], &[]);
+        t.s.stage().1.fighters[0].endless = true;
+        let Spot::Rooted(j) = t.spot else { panic!() };
+        for round in 0..90 {
+            let spell = if round % 2 == 0 {
+                Spell::Orb
+            } else {
+                Spell::Nova
+            };
+            t.step(
+                Pad {
+                    action: Some(Action::Cast(spell)),
+                    ..LET_GO
+                },
+                50,
+            );
+            t.step(LET_GO, 20);
+            if !t.ripe() {
+                break;
+            }
+        }
+        t.step(LET_GO, 200);
+        let near = |at: Vec2| at.distance(t.at) < 6.;
+        let chunks = play(&t.s).chunks().filter(|c| near(*c)).count();
+        let items = play(&t.s).items.iter().filter(|l| near(l.at)).count();
+        assert_eq!(items, 0, "{sort:?}");
+        assert!(t.me().gear.pack.is_empty());
+        if sort == Sort::Ancient {
+            assert_eq!(t.s.snapshot().actors[j].hp, 100.);
+            continue;
+        }
+        assert!(!t.ripe(), "{sort:?}");
+        match sort {
+            // Others may have fallen beside it.
+            Sort::Tree => assert!(chunks >= 3),
+            Sort::Boulder => assert!(chunks >= 4),
+            _ => assert_eq!(chunks, 0, "{sort:?}"),
+        }
+        let skill = fixed::numbers().work(sort).skill;
+        let still = fixed::numbers().levels.start(50);
+        assert_eq!(t.me().skills.experience(skill), still, "{sort:?}");
+    }
+}
+
+#[test]
+fn a_spot_is_back_after_its_minutes_when_nobody_is_near() {
+    for sort in [Sort::Tree, Sort::Slate, Sort::Hemp] {
+        let mut t = scene(sort, 50, &[], &TOOLS);
+        t.work(20.);
+        assert!(!t.ripe());
+        let back = fixed::numbers().work(sort).back as usize;
+        t.step(LET_GO, (back + 5) * 60);
+        assert!(!t.ripe(), "{sort:?} came back before somebody's eyes");
+        let away = t.at + vec2(0., 20.);
+        t.s.stage().0[0].at = away;
+        t.at = away;
+        t.step(LET_GO, 200);
+        assert!(t.ripe(), "{sort:?}");
+    }
+}
+
+#[test]
+fn numbers_can_change_while_somebody_works() {
+    let mut t = scene(Sort::Boulder, 1, &["Bronze pickaxe"], &[]);
+    let text = include_str!("data/balance.txt");
+    let quick = text.replace("Boulder    | 1  | 3.4259259", "Boulder    | 1  | 0.6");
+    assert_ne!(text, quick);
+    t.step(PRESS, 1);
+    t.step(HOLD, 10);
+    t.s.rebalance(Numbers::from(Balance::read(&quick).unwrap()));
+    let (_, took) = t.work(5.);
+    assert!(took < 1.5, "{took}");
+}

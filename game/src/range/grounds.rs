@@ -8,7 +8,7 @@ use crate::ui::{
 use bellward_effects::sim::{
     Action,
     Action::*,
-    DT, Deed, Event, Gear, MAX_STACK, Pad, Refusal, Server, Snapshot, Spell,
+    DT, Deed, Event, Gear, MAX_STACK, Numbers, Pad, Refusal, Server, Skill, Snapshot, Spell,
     Spell::*,
     items::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
@@ -87,14 +87,39 @@ pub fn reason(why: Refusal) -> String {
     match why {
         Refusal::Runes(e) => format!("Not enough {} runes", BASES[e].to_lowercase()),
         Refusal::Page(s) => format!("No {} page in the book you hold", label(Cast(s))),
-        Refusal::Guard => "Your guard is broken. It needs 25 stamina".into(),
+        Refusal::Guard => {
+            let again = Numbers::default().stamina.again;
+            format!("Your guard is broken. It needs {again} stamina")
+        }
         Refusal::Tired => "Not enough stamina".into(),
         Refusal::PackFull => "Your pack is full".into(),
         Refusal::BookFull => "No room in that book".into(),
         Refusal::SelfCast(e) => format!("{} does nothing on yourself", BASES[e]),
         Refusal::Needless(4) => "Your health is already full".into(),
         Refusal::Needless(_) => "You are dry and warm".into(),
+        Refusal::Tool(sort) => {
+            let tool = Numbers::default().work(sort).tool.unwrap_or(0);
+            format!(
+                "{} needs {}, on your belt or in your hand",
+                sort.name(),
+                bellward_effects::bots::spots::a_tool(tool)
+            )
+        }
+        Refusal::Level(sort) => {
+            let n = Numbers::default();
+            let work = n.work(sort);
+            format!("{} needs {} {}", sort.name(), work.skill.name(), work.level)
+        }
     }
+}
+/// What the log says about a piece of work.
+fn found(item: Option<u8>, count: u8, skill: Skill, gain: u16) -> String {
+    let what = match item.map(|i| ITEMS[usize::from(i)].name) {
+        None => "Nothing in it".into(),
+        Some(name) if count > 1 => format!("{count} {name}"),
+        Some(name) => name.to_string(),
+    };
+    format!("{what}, +{gain} {}", skill.name())
 }
 
 fn valid(slots: &[usize; 5]) -> bool {
@@ -412,6 +437,20 @@ impl Session {
                     format!("Your {} crumbles", ITEMS[usize::from(page)].name)
                 }
                 Event::GuardBroke => "Your guard breaks".into(),
+                Event::Fewer(skill, level) => {
+                    let runes = match f.most_runes(skill, &g.server.snapshot().balance()) {
+                        1 => "Two",
+                        _ => "Three",
+                    };
+                    format!("{runes} runes need {} {level}", skill.name())
+                }
+                Event::Level(skill, level) => format!("{} is now {level}", skill.name()),
+                Event::Found {
+                    item,
+                    count,
+                    skill,
+                    gain,
+                } => found(item, count, skill, gain),
             };
             self.tell(&text);
         }
@@ -509,6 +548,7 @@ impl Session {
         match spot {
             Spot::Packed(i) => gear.pack.get(i).map(|t| (t.item, t.uses)),
             Spot::Worn(slot) => gear.worn[slot].map(|item| (item, 0)),
+            Spot::Belt(tool) => gear.belt[tool].map(|item| (item, 0)),
             Spot::Leaf(shelf, i) => pages(gear, shelf)?.0.get(i).map(|p| (p.item, p.uses)),
             Spot::Rune(e) if gear.runes()[e] > 0 => items::index(RUNES[e]).map(|i| (i, 0)),
             _ => None,
@@ -540,6 +580,12 @@ impl Session {
             Some(Spot::Panel) => self.screen == Some(Screen::Worn),
             _ => false,
         };
+        // The hands take a tool too, but only if they are meant.
+        let belt = match to {
+            Some(Spot::Belt(_) | Spot::Tab(Screen::Worn)) => true,
+            Some(Spot::Panel) => on_body,
+            _ => false,
+        };
         let in_pack = match to {
             Some(Spot::Packed(_) | Spot::Tab(Screen::Pack) | Spot::Case(_) | Spot::Leaf(..)) => {
                 true
@@ -549,6 +595,8 @@ impl Session {
         };
         Some(match (from, to) {
             (Spot::Packed(i), None) => ("Drop", vec![Choice::DropStack(i)]),
+            (Spot::Belt(tool), None) => ("Drop", vec![Choice::DropBelt(tool)]),
+            (Spot::Belt(tool), Some(_)) if in_pack => ("Pack", vec![Choice::Unhang(tool)]),
             (Spot::Worn(slot), None) => ("Drop", vec![Choice::DropWorn(body(gear, slot))]),
             (Spot::Rune(e), None) => ("Drop up to 25", vec![Choice::DropRunes(e)]),
             (Spot::Leaf(from, page), None) => ("Drop", vec![Choice::DropPage { from, page }]),
@@ -563,6 +611,9 @@ impl Session {
                             "Put in"
                         };
                         (verb, steps)
+                    }
+                    _ if belt && items::belt_place(gear.pack[i].item).is_some() => {
+                        ("Hang", vec![Choice::Hang(i)])
                     }
                     _ if on_body && info.slot != Slot::Pack => ("Wear", vec![Choice::Wear(i)]),
                     _ if to == Spot::Potion && info.kind == Kind::Potion => {
@@ -613,6 +664,7 @@ impl Session {
                             into: *shelves.first()?,
                         }]))
                     }
+                    _ if items::belt_place(thing.item).is_some() => Plan::Do(vec![Choice::Hang(i)]),
                     _ if thing.info().slot != Slot::Pack => Plan::Do(vec![Choice::Wear(i)]),
                     _ => return None,
                 }
@@ -620,6 +672,7 @@ impl Session {
             Spot::Worn(slot) if gear.worn[slot].is_some() => {
                 Plan::Do(vec![Choice::Stow(body(gear, slot))])
             }
+            Spot::Belt(tool) if gear.belt[tool].is_some() => Plan::Do(vec![Choice::Unhang(tool)]),
             Spot::Leaf(from, page) => Plan::Do(vec![Choice::Unshelve { from, page }]),
             _ => return None,
         })
@@ -650,8 +703,12 @@ impl Session {
                     };
                     add(verb, name(), Plan::Open(i));
                 }
+                let tool = items::belt_place(item).is_some();
+                if tool {
+                    add("Hang", name(), one(Choice::Hang(i)));
+                }
                 if info.slot != Slot::Pack {
-                    let verb = if info.kind == Kind::Book {
+                    let verb = if tool || info.kind == Kind::Book {
                         "Hold"
                     } else {
                         "Wear"
@@ -697,6 +754,10 @@ impl Session {
                 let slot = body(gear, slot);
                 add("Pack", name(), one(Choice::Stow(slot)));
                 add("Drop", name(), one(Choice::DropWorn(slot)));
+            }
+            Spot::Belt(tool) => {
+                add("Pack", name(), one(Choice::Unhang(tool)));
+                add("Drop", name(), one(Choice::DropBelt(tool)));
             }
             Spot::Leaf(from, page) => {
                 add("Take out", name(), one(Choice::Unshelve { from, page }));
@@ -749,7 +810,7 @@ impl Session {
         };
         if let Choice::Drink(item) = first
             && ITEMS[usize::from(item)].id == "T01"
-            && state(g).actors[0].hp >= 100.
+            && state(g).actors[0].hp >= state(g).play.as_ref().unwrap().most_health(0)
         {
             self.tell("Your health is already full");
         }
@@ -824,7 +885,7 @@ impl Session {
             }
         }
         match spot {
-            Spot::Packed(_) | Spot::Worn(_) | Spot::Leaf(..) | Spot::Rune(_) => {
+            Spot::Packed(_) | Spot::Worn(_) | Spot::Belt(_) | Spot::Leaf(..) | Spot::Rune(_) => {
                 if right {
                     self.list(g, spot, at)
                 }
@@ -1000,6 +1061,7 @@ impl Session {
             || crate::worlds::scene(self, g, name, t)
             || crate::deaths::scene(self, g, name, t)
             || crate::company::scene(self, g, name, t)
+            || crate::gather::scene(self, g, name, t)
         {
             return;
         }
@@ -1309,6 +1371,9 @@ pub fn input(
     if pressed(F1) {
         p.hud = !p.hud
     }
+    if pressed(F5) {
+        p.tell(&crate::rebalance::again(g));
+    }
     for (screen, key) in [
         (Screen::Pack, KeyI),
         (Screen::Elements, Tab),
@@ -1452,13 +1517,20 @@ pub fn input(
 mod tests {
     use super::*;
     use bellward_effects::sim::{
-        BOOK, Fighter,
+        BOOK, Balance, Fighter,
         Kind::*,
-        items,
-        rules::{START_RUNES, rune_cost},
+        Numbers,
+        items::{self, PICKAXE},
+        rules::START_RUNES,
     };
 
+    /// Rules are tested on numbers of their own, see `tests/fixed`.
+    fn fixed() {
+        let file = include_str!("../../tests/data/balance.txt");
+        Numbers::from(Balance::read(file).unwrap()).play_by();
+    }
     fn controls() -> App {
+        fixed();
         let mut app = App::new();
         app.init_resource::<Game>()
             .insert_resource(Session {
@@ -1797,7 +1869,7 @@ mod tests {
         *server = Server::grounds(35);
         let gear = &mut server.stage().1.fighters[0].gear;
         gear.equip(items::index("G02").unwrap());
-        gear.book = items::PAGES.map(|(id, _)| items::Page::new(id)).to_vec();
+        gear.book = items::PAGES.map(items::Page::new).to_vec();
         app
     }
     fn logged(app: &App, text: &str) -> bool {
@@ -1832,17 +1904,15 @@ mod tests {
                     }
                     assert_eq!(most, level, "{spell:?}");
                     let spent = 100 - me(&app).gear.runes()[base];
-                    let cost = rune_cost(level);
+                    let cost = game(&app).server.snapshot().balance().rune_cost(level);
                     assert!(
                         spent >= cost && spent % cost == 0,
                         "{spell:?} {level}: {spent}"
                     );
                     if let Some(page) = spell.page() {
                         let page = me(&app).gear.book.iter().find(|p| p.item == page);
-                        let fresh = items::PAGES
-                            .iter()
-                            .find(|p| Some(p.1) > page.map(|p| p.uses));
-                        assert!(fresh.is_some());
+                        let fresh = items::PAGES.map(|id| items::Page::new(id).uses);
+                        assert!(fresh.iter().any(|n| Some(*n) > page.map(|p| p.uses)));
                     }
                     assert!(session(&app).log.is_empty(), "{:?}", session(&app).log);
                 }
@@ -2059,6 +2129,60 @@ mod tests {
         haul(&mut app, Spot::Worn(MAIN), None);
         assert_eq!((main(&app), lies(&app, "A01")), (None, 1));
         assert_eq!(me(&app).gear.pack.len(), 1);
+    }
+    #[test]
+    fn tools_move_between_pack_belt_and_hand_by_click_list_and_drag() {
+        use MouseButton::Left;
+        let item = |id| items::index(id);
+        let mut app = packing(&["I02", "I07", "A01"]);
+        let belt = |app: &App| me(app).gear.belt[PICKAXE];
+        let hand = |app: &App| me(app).gear.worn[MAIN];
+        let place = |app: &App, id| {
+            let pack = &me(app).gear.pack;
+            Spot::Packed(pack.iter().position(|t| Some(t.item) == item(id)).unwrap())
+        };
+        // A click hangs it. The one that was there takes its place in the pack.
+        let from = place(&app, "I02");
+        click(&mut app, from, Left);
+        assert_eq!((belt(&app), hand(&app)), (item("I02"), None));
+        let from = place(&app, "I07");
+        click(&mut app, from, Left);
+        assert_eq!(belt(&app), item("I07"));
+        // The list puts it in the hand instead.
+        let from = place(&app, "I02");
+        choose(&mut app, from, "Hold");
+        assert_eq!((belt(&app), hand(&app)), (item("I07"), item("I02")));
+        for way in 0..3 {
+            click(&mut app, Spot::Tab(Screen::Worn), Left);
+            match way {
+                0 => click(&mut app, Spot::Belt(PICKAXE), Left),
+                1 => choose(&mut app, Spot::Belt(PICKAXE), "Pack"),
+                _ => {
+                    let to = Some(Spot::Tab(Screen::Pack));
+                    haul(&mut app, Spot::Belt(PICKAXE), to);
+                }
+            }
+            assert_eq!(belt(&app), None, "{way}");
+            if way < 2 {
+                click(&mut app, Spot::Tab(Screen::Pack), Left);
+            }
+            let from = place(&app, "I07");
+            match way {
+                0 => choose(&mut app, from, "Hang"),
+                _ => haul(&mut app, from, Some(Spot::Tab(Screen::Worn))),
+            }
+            assert_eq!(belt(&app), item("I07"), "{way}");
+            if way > 0 {
+                click(&mut app, Spot::Tab(Screen::Pack), Left);
+            }
+        }
+        // A sword has no place on the belt.
+        let from = place(&app, "A01");
+        haul(&mut app, from, Some(Spot::Tab(Screen::Worn)));
+        assert_eq!(hand(&app), item("A01"));
+        haul(&mut app, Spot::Belt(PICKAXE), None);
+        assert_eq!((belt(&app), lies(&app, "I07")), (None, 1));
+        place(&app, "I02");
     }
     #[test]
     fn pages_move_both_ways_between_pack_and_every_book() {
@@ -2512,16 +2636,13 @@ mod tests {
             let s = game(app).server.snapshot();
             s.play.as_ref().unwrap().fighters[0].gear.clone()
         };
-        for _ in 0..120 {
-            // The blink ring comes first. G only drops what the main hand holds.
-            if near(&app).is_some_and(|i| {
-                use items::Slot::*;
-                matches!(ITEMS[usize::from(i)].slot, Main | Either | Both)
-            }) {
-                break;
-            }
-            tick(&mut app, &[KeyS], &[]);
-        }
+        // A tool would go to the belt, so it is a sword.
+        let sword = items::index("A01").unwrap();
+        app.world_mut()
+            .resource_mut::<Game>()
+            .0
+            .server
+            .stand_on(sword);
         let item = near(&app).unwrap();
         tick(&mut app, &[KeyF], &[]);
         assert!(worn(&app).worn.contains(&Some(item)));

@@ -203,6 +203,12 @@ fn an_author_leads_a_character_through_a_restart() {
     assert!(near.iter().any(|p| p["name"] == "the inn"), "{near:?}");
     let things = look["items"].as_array().unwrap();
     assert!(!things.is_empty() && things.len() <= 12);
+    let spots = look["spots"].as_array().unwrap();
+    assert!(spots.is_empty(), "nothing grows at the start: {spots:?}");
+    assert_eq!(look["more_spots"], 0);
+    let me = &look["me"];
+    assert_eq!((&me["skills"], &me["belt"]), (&json!({}), &json!({})));
+    assert_eq!(me["costs"].as_array().unwrap().len(), 3);
     assert!(things.iter().all(|t| t["name"].as_str().unwrap().len() > 2));
 
     let bad = json!({ "text": "while true do\n  wait(1\nend", "based_on": 0, "why": "first try" });

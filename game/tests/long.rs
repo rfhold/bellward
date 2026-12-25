@@ -1,6 +1,7 @@
 //! Random input for both casters, repeatable by its seed, and what must hold after every tick.
 //! The long version, 24 minutes of play:
 //! `cargo test --release --test long -- --ignored --nocapture`
+mod fixed;
 use bellward_effects::{
     Frame,
     sim::{
@@ -74,6 +75,9 @@ impl Stock {
                     *all.things.entry(*item).or_default() += 1;
                 }
             }
+            for tool in g.belt.iter().flatten() {
+                *all.things.entry(*tool).or_default() += 1;
+            }
             all.pages(&g.book);
             g.pack.iter().for_each(|t| all.add(t));
         }
@@ -124,7 +128,7 @@ struct Game {
 impl Game {
     fn new(seed: u32) -> Self {
         let mut g = Self {
-            s: Server::grounds(seed),
+            s: fixed::grounds(seed),
             dice: Dice(u64::from(seed).wrapping_mul(0x9e3779b97f4a7c15) | 1),
             wishes: Default::default(),
             stock: Stock::default(),
@@ -138,7 +142,7 @@ impl Game {
     }
     /// The start the R key gives, but the second caster pays as well.
     fn start(&mut self, seed: u32) {
-        self.s = Server::grounds(seed);
+        self.s = fixed::grounds(seed);
         self.s.endless(1, false);
         self.wishes = Default::default();
         let mut bag = Thing::new(index("R08").unwrap());
@@ -444,6 +448,12 @@ impl Game {
                         *due.things.get_mut(&page).unwrap() -= 1;
                     }
                     Event::GuardBroke => seen.broken += 1,
+                    // Ore out of a boulder. Logs and stones are counted above.
+                    Event::Found {
+                        item: Some(item),
+                        count,
+                        ..
+                    } => *due.things.entry(item).or_default() += i64::from(count),
                     _ => {}
                 }
             }

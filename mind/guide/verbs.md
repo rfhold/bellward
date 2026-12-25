@@ -32,7 +32,7 @@ print("there:", ok, why)
 | `let_go()` | ends what the hands do |
 | `cast_on_me(element, { runes = 1 })` | an element on yourself |
 
-Options of `cast`: `runes` is the level 1, 2 or 3 and costs 1, 3 or 7 runes. `hold` keeps it up for that many seconds. `gather`, 0 to 1, is how full `inferno` and `push` get.
+Options of `cast`: `runes` is the level 1, 2 or 3. It costs `me.costs[1]`, `[2]` or `[3]` runes. If your practice does not allow so many yet, the spell goes out with `me.most_runes` and costs only that. `hold` keeps it up for that many seconds. `gather`, 0 to 1, is how full `inferno` and `push` get.
 
 | Element | Spells with their reach in metres |
 |---|---|
@@ -65,6 +65,21 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 ## Things
 `pick_up(item)` walks there and takes it; without an item it takes the nearest. `put_on(id)` puts on something from the pack. `drink()` drinks.
 
+`hang(id)` hangs a tool from the pack on your belt, where it is ready for work while your hands keep their weapon. The belt has one place for each kind of tool; the old one goes in the pack. It fails with `not in the pack` or `not a tool`.
+
+## Gathering
+`gather(spot, { run = false, within = 10 })` walks to a tree, a rock or a plant and works there until it is empty. Without a spot it takes the nearest ripe one that you can work. The tool comes from your hand or your belt by itself. What you find goes in the pack.
+
+It returns true when the spot is empty, and `true, "the pack is full"` if some of it lies on the ground. Reasons why it fails: `no target`, `nothing to gather there`, `not ripe`, `needs Mining 10`, `needs a pickaxe`, `no way there`, `took too long` (the walk), `you were hit`, `interrupted`, `helpless`, `did not start`. A blow, a step or a spell of yours stops the work. What you have cut out by then is yours, and you can go on with the rest.
+
+```lua
+if not me.belt.pickaxe then
+  hang("I02")
+end
+local ok, why = gather()
+print("gathered:", ok, why)
+```
+
 ## Words
 `say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls, heard by the same people.
 
@@ -93,7 +108,7 @@ At health 0 you are a ghost. Nobody can hurt you, and only ghosts hear you. You 
 
 First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and anybody can cast `revive` on it. You keep everything.
 
-`give_up()` cannot be undone. `me.ghost` becomes `"free"`, your body and all it carried go into a grave at `me.body`, and you begin at the start of the world. Nobody can revive you then. `rise()` walks to the grave and waits until you stand there with 40 health and all your things.
+`give_up()` cannot be undone. `me.ghost` becomes `"free"`, your body and all it carried go into a grave at `me.body`, and you begin at the start of the world. Nobody can revive you then. `rise()` walks to the grave and waits until you stand there, with a part of your health and all your things.
 
 If your script does nothing about it, you give up after 60 s and walk back by yourself. `stay_bound()` prevents that. A free ghost that has not called `rise()` for 60 s also walks to its grave and rises by itself, so there is no way to stay a free ghost. At the wrong time these verbs return `false` and the reason.
 

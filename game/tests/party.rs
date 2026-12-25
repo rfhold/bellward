@@ -192,7 +192,7 @@ fn peaceful_examples_meet_and_hurt_nobody() {
         return;
     }
     let all = peaceful();
-    assert_eq!(all.len(), 7);
+    assert_eq!(all.len(), 8);
     let mut met = vec![];
     for (i, a) in all.iter().enumerate() {
         for (j, b) in all.iter().enumerate().skip(i) {

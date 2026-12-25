@@ -93,6 +93,12 @@ pub enum Hands {
         #[serde(default)]
         at: Target,
     },
+    /// Work at the tree, rock or plant there until nothing is left, with a tool from the belt if
+    /// the hands hold none.
+    Work {
+        #[serde(with = "super::point")]
+        at: Vec2,
+    },
 }
 /// Things done one time.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -105,6 +111,8 @@ pub enum Once {
     Drink,
     /// Put on something from the pack.
     PutOn(ItemId),
+    /// Hang a tool from the pack on the belt.
+    Hang(ItemId),
     /// Cast an element on myself.
     Own {
         element: Element,
@@ -166,6 +174,7 @@ impl From<Buttons> for Pad {
             ring: b.ring.filter(|r| *r < 2),
             own: b.own.map(|e| e as usize),
             pick: None,
+            work: None,
         }
     }
 }
@@ -378,6 +387,7 @@ impl Body {
         let me = &view.me;
         let same = match (orders.hands, self.last) {
             (Hands::Cast { spell: a, .. }, Hands::Cast { spell: b, .. }) => a == b,
+            (Hands::Work { at: a }, Hands::Work { at: b }) => a == b,
             (a, b) => std::mem::discriminant(&a) == std::mem::discriminant(&b),
         };
         if !same {
@@ -398,6 +408,10 @@ impl Body {
                 (weapon, off, 1, 0., 1.)
             }
             Hands::Block { .. } => (Action::Block, true, 1, f32::INFINITY, 1.),
+            Hands::Work { at } => {
+                self.toil(pad, orders, view, at);
+                return;
+            }
         };
         (pad.off, pad.power) = (off, power);
         self.waited += 1;
@@ -434,6 +448,20 @@ impl Body {
             return;
         }
         pad.action = Some(action);
+    }
+    /// Hold the key down at a spot. Whoever stops the work, the hands are free then.
+    fn toil(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, at: Vec2) {
+        self.waited += 1;
+        self.begun |= view.me.working;
+        let over = self.begun && !view.me.working || self.waited > PATIENCE && !self.begun;
+        // For a ghost the same key gives up the body.
+        if over || view.me.ghost.is_some() || !at.is_finite() {
+            orders.hands = Hands::Free;
+            self.last = Hands::Free;
+            return;
+        }
+        pad.hold = true;
+        pad.work = (self.waited == 1).then_some(at);
     }
     /// Ticks until a quick action has taken effect.
     fn blow(action: Action) -> u32 {
@@ -731,6 +759,10 @@ impl Body {
                 pad.pick = me.pack.iter().position(|i| *i == item).map(Pick::Wear);
                 true
             }
+            Once::Hang(item) => {
+                pad.pick = me.pack.iter().position(|i| *i == item).map(Pick::Hang);
+                true
+            }
             Once::Own { element, power } => {
                 // The level is shared with the hands, so a cast in progress keeps its own.
                 pad.own = Some(element as usize);
@@ -756,6 +788,7 @@ impl Body {
             Hands::Cast { spell, at, .. } => (at, Some(Action::Cast(spell))),
             Hands::Strike { at, off } => (at, me.weapons.of(off)),
             Hands::Block { at } => (at, None),
+            Hands::Work { at } => (Target::Place(at), None),
             Hands::Free => (orders.face, None),
         };
         Some(match target {

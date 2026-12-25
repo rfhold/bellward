@@ -1,7 +1,7 @@
 //! Arrows: real projectiles with gravity that stay where they land.
 use super::{
-    Actor, Body, Cue, CueKind, DT, Kind::Ward, Play, Server, Spell::Shield, items, land,
-    play::Action, ward_hit,
+    Actor, Balance, Body, Cue, CueKind, DT, Kind::Ward, Play, Server, Spell::Shield, items, land,
+    play::Action, skills::Skill, ward_hit,
 };
 use glam::{Vec2, Vec3, Vec3Swizzles, vec3};
 
@@ -10,7 +10,6 @@ pub const NOCK: u32 = 12;
 pub const DRAW: u32 = 38;
 const GRAVITY: f32 = 9.81;
 const SPEED: [f32; 2] = [13., 34.];
-const DAMAGE: [f32; 2] = [7., 28.];
 const LASTING: u32 = 1200;
 const MOST: usize = 48;
 
@@ -43,12 +42,12 @@ pub fn draw(age: u32) -> f32 {
     let t = (age.saturating_sub(NOCK) as f32 / DRAW as f32).min(1.);
     1. - (1. - t).powi(2)
 }
-fn strength(bow: u8, ammo: u8) -> f32 {
-    items::tier_damage(bow) * (0.5 + 0.5 * items::tier_damage(ammo))
+fn strength(bow: u8, ammo: u8, n: &Balance) -> f32 {
+    n.tier_damage(bow) * (0.5 + 0.5 * n.tier_damage(ammo))
 }
 /// Damage of a quick and a fully drawn shot.
-pub fn damage(bow: u8, ammo: u8) -> [f32; 2] {
-    DAMAGE.map(|d| d * strength(bow, ammo))
+pub fn damage(bow: u8, ammo: u8, n: &Balance) -> [f32; 2] {
+    n.weapons.bow.map(|d| d * strength(bow, ammo, n))
 }
 fn mix([low, high]: [f32; 2], t: f32) -> f32 {
     low + (high - low) * t
@@ -63,6 +62,8 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, draw: f32)
     ) else {
         return;
     };
+    let n = &play.balance;
+    let gain = n.sharper(f.skills.level(Skill::Archery, n));
     let toward = aim - from;
     let flat = toward.normalize_or(f.aim);
     let speed = mix(SPEED, draw);
@@ -86,7 +87,7 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, draw: f32)
         at: vec3(start.x, p.lift + height, start.y),
         velocity: dir * speed,
         dir,
-        damage: mix(DAMAGE, draw) * strength(bow.tier, ammo.tier),
+        damage: mix(n.weapons.bow, draw) * strength(bow.tier, ammo.tier, n) * gain,
         age: 0,
         rest: None,
         spent: false,
@@ -236,7 +237,7 @@ impl Server {
             }
             play.memory.sources.push((j, from));
             let old = s.actors[j].hp;
-            super::play::wound(&mut s.actors[j], &play.fighters[j], a.damage, flat * 1.6);
+            play.wound(j, &mut s.actors[j], a.damage, flat * 1.6);
             play.touches.push(super::Touch {
                 id: j,
                 by: a.owner,

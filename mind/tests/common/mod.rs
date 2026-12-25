@@ -78,6 +78,9 @@ pub enum Hands {
     Block {
         at: Target,
     },
+    Work {
+        at: Point,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -87,6 +90,7 @@ pub enum Once {
     PickUp(String),
     Drink,
     PutOn(String),
+    Hang(String),
     Own {
         element: String,
         power: u8,
@@ -151,6 +155,16 @@ pub struct Ball {
     pub left: f64,
     pub hurt: f64,
 }
+/// Something to gather, at which one second of work is enough.
+#[derive(Clone, Debug)]
+pub struct Spot {
+    pub kind: &'static str,
+    pub at: Point,
+    pub level: u8,
+    pub tool: Option<&'static str>,
+    pub gives: &'static str,
+    pub ripe: bool,
+}
 #[derive(Clone)]
 pub struct World {
     pub tick: u64,
@@ -158,6 +172,13 @@ pub struct World {
     pub balls: Vec<Ball>,
     pub items: Vec<(String, Point)>,
     pub pack: Vec<String>,
+    /// Tool and item.
+    pub belt: Map<String, Json>,
+    pub spots: Vec<Spot>,
+    /// Level of every skill, and how many runes at once it allows.
+    pub level: u8,
+    pub most_runes: u8,
+    pub working: bool,
     pub runes: Map<String, Json>,
     pub pages: Vec<String>,
     pub stamina: f64,
@@ -179,6 +200,7 @@ pub struct World {
     roll: f64,
     quits: f64,
     rises: f64,
+    toil: f64,
 }
 pub const ME: usize = 0;
 /// The one who casts at me if the world is fierce.
@@ -203,7 +225,29 @@ impl World {
             bodies: vec![body(0., 0.), body(9., 0.), body(-5., 0.)],
             balls: vec![],
             items: vec![("A03".into(), p(2., 3.)), ("B01".into(), p(-3., 4.))],
-            pack: vec!["C02".into()],
+            pack: vec!["C02".into(), "I02".into()],
+            belt: Map::new(),
+            spots: vec![
+                Spot {
+                    kind: "heartleaf",
+                    at: p(-3., -3.),
+                    level: 1,
+                    tool: None,
+                    gives: "Z05",
+                    ripe: true,
+                },
+                Spot {
+                    kind: "slate",
+                    at: p(-6., -3.),
+                    level: 10,
+                    tool: Some("pickaxe"),
+                    gives: "Y01",
+                    ripe: true,
+                },
+            ],
+            level: 1,
+            most_runes: 3,
+            working: false,
             runes: runes
                 .map(|r| (r.to_string(), json!(60)))
                 .into_iter()
@@ -225,6 +269,7 @@ impl World {
             roll: 0.,
             quits: 0.,
             rises: 0.,
+            toil: 0.,
         }
     }
     pub fn now(&self) -> f64 {
@@ -269,9 +314,31 @@ impl World {
             .iter()
             .map(|s| json!({"spell": s, "uses": 3}))
             .collect();
+        let same = |to: Json| -> Json {
+            (self.runes.keys().map(|e| (e.clone(), to.clone())))
+                .collect::<Map<_, _>>()
+                .into()
+        };
+        let skills: Map<_, _> = (SKILLS.iter())
+            .map(|s| (s.to_string(), json!({"level": self.level, "share": 0.5})))
+            .collect();
+        let spots: Vec<_> = (self.spots.iter())
+            .map(|s| {
+                let skill = if s.tool.is_some() {
+                    "mining"
+                } else {
+                    "foraging"
+                };
+                json!({"kind": s.kind, "at": s.at, "distance": s.at.far(me.at), "radius": 0.4,
+                    "ripe": s.ripe, "skill": skill, "level": s.level, "tool": s.tool,
+                    "can": self.able(s)})
+            })
+            .collect();
         json!({"time": self.now(), "lag": 0.,
             "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "speed": me.speed, "facing": me.facing,
-                "health": me.health, "stamina": self.stamina, "runes": self.runes, "pages": pages,
+                "health": me.health, "most_health": 100., "stamina": self.stamina,
+                "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
+                "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
                 "pack": self.pack, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
@@ -279,7 +346,7 @@ impl World {
             "others": others, "spells": spells,
             "wards": [{"spell": "wall", "owner": FOE, "at": p(8., 2.),
                 "facing": p(1., 0.), "size": 1.5}],
-            "items": items, "solids": [{"at": p(4., -4.), "radius": 0.6}], "events": [],
+            "items": items, "solids": [{"at": p(4., -4.), "radius": 0.6}], "spots": spots, "events": [],
             "friends": self.friends, "party": self.party,
             "invited_by": self.invited_by, "invited": self.invited, "sparring": self.sparring})
     }
@@ -309,6 +376,34 @@ impl World {
             }
         }
     }
+    fn able(&self, spot: &Spot) -> bool {
+        self.level >= spot.level && spot.tool.is_none_or(|t| self.belt.contains_key(t))
+    }
+    /// The work at a spot goes on until it is over, or somebody hits me.
+    fn toil(&mut self, at: Point) {
+        let me = self.bodies[ME].at;
+        let near = |s: &Spot| s.at == at && s.ripe && s.at.far(me) < 1.3;
+        let spot = self.spots.iter().position(near);
+        match spot.filter(|i| self.able(&self.spots[*i])) {
+            Some(i) => {
+                self.working = true;
+                self.toil += DT;
+                if self.toil < 1. {
+                    return;
+                }
+                self.spots[i].ripe = false;
+                let gives = self.spots[i].gives;
+                self.pack.push(gives.into());
+                self.events
+                    .push(json!({"kind": "found", "item": gives, "count": 1, "skill": "foraging"}));
+            }
+            None => self.events.push(json!({"kind": "refused"})),
+        }
+        self.rest();
+    }
+    fn rest(&mut self) {
+        (self.working, self.toil, self.orders.hands) = (false, 0., Hands::Free);
+    }
     pub fn hurt(&mut self, id: usize, by: usize, amount: f64) {
         let b = &mut self.bodies[id];
         if b.health <= 0. {
@@ -316,6 +411,10 @@ impl World {
         }
         b.health = (b.health - amount).max(0.);
         let dead = b.health == 0.;
+        if id == ME && self.working {
+            self.rest();
+        }
+        let b = &mut self.bodies[id];
         if dead {
             (b.ghost, b.body, b.doing) = (Some("bound"), Some(b.at), None);
         }
@@ -396,6 +495,10 @@ impl World {
                     }
                 }
                 Once::PutOn(id) => self.pack.retain(|i| i != id),
+                Once::Hang(id) if id == "I02" => {
+                    self.pack.retain(|i| i != id);
+                    self.belt.insert("pickaxe".into(), json!(id));
+                }
                 Once::GiveUp if ghost == Some("bound") => {
                     self.quits += DT;
                     if self.quits < 2. {
@@ -476,7 +579,11 @@ impl World {
     fn hands(&mut self) {
         let (action, power, at, hold) = match self.orders.hands.clone() {
             _ if self.bodies[ME].ghost.is_some() => return,
-            Hands::Free => return,
+            Hands::Free => {
+                (self.working, self.toil) = (false, 0.);
+                return;
+            }
+            Hands::Work { at } => return self.toil(at),
             Hands::Cast {
                 spell,
                 power,
@@ -511,7 +618,7 @@ impl World {
     }
     fn effect(&mut self, action: &str, power: u8, place: Point, from: Point) {
         self.casts.push(action.into());
-        let cost = [1, 3, 7][usize::from(power) - 1];
+        let cost = COSTS[usize::from(power.min(self.most_runes)) - 1];
         let element = match action {
             "bolt" => "fire",
             "mend" | "revive" => "life",
@@ -577,6 +684,24 @@ impl World {
 /// Seconds until a cast takes effect.
 const GATHER: f64 = 0.35;
 const BALL: f64 = 21.;
+const COSTS: [i64; 3] = [1, 3, 7];
+const SKILLS: [&str; 15] = [
+    "health",
+    "strength",
+    "defense",
+    "archery",
+    "arcana",
+    "devotion",
+    "mining",
+    "forestry",
+    "foraging",
+    "smithing",
+    "fletching",
+    "tailoring",
+    "goldsmithing",
+    "enchanting",
+    "alchemy",
+];
 
 /// A world and the mind of `ME`.
 pub struct Play {

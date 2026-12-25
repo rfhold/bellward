@@ -88,6 +88,7 @@ impl Snapshot {
     /// `tolled` are the casters whose held spell took a hit in this tick.
     pub(super) fn remember(&mut self, blows: &[Blow], tolled: &[usize]) {
         let Some(play) = &mut self.play else { return };
+        let toll = play.balance.holding.toll;
         let memory = &mut play.memory;
         let sources = std::mem::take(&mut memory.sources);
         for f in &mut memory.fields {
@@ -111,7 +112,7 @@ impl Snapshot {
                     memory.fields[i].since = since;
                     going[i] = true;
                     let hits = &mut memory.fields[i].hits;
-                    let rested = hits.iter().all(|h| h.1 >= rules::TOLL_TICKS);
+                    let rested = hits.iter().all(|h| h.1 >= toll);
                     let source = sources.iter().rev().find(|h| h.0 == id);
                     if tolled.contains(&id)
                         && rested

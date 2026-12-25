@@ -1,9 +1,10 @@
 //! Held streams against the numbers measured in the game before streams had their own path.
+mod fixed;
 use bellward_effects::sim::{Action::*, Spell::*, *};
 use glam::Vec2;
 
 fn field(at: Vec2) -> Server {
-    let mut s = Server::grounds(35);
+    let mut s = fixed::grounds(35);
     let (actors, play) = s.stage();
     actors.truncate(6);
     play.items.clear();

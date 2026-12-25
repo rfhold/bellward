@@ -17,6 +17,7 @@ pub struct Part {
     pub kit: Vec<&'static str>,
     /// Runes of each element in a bag.
     pub runes: u16,
+    pub skills: Skills,
 }
 
 impl Part {
@@ -26,8 +27,9 @@ impl Part {
             human: self.human % HUMANS,
             name: self.name.clone(),
             depth: depth(self.at),
-            stamina: rules::STAMINA,
+            stamina: Numbers::default().stamina.all,
             led: true,
+            skills: self.skills,
             ..Default::default()
         };
         for id in &self.kit {
@@ -39,7 +41,9 @@ impl Part {
             f.gear.pack.push(bag);
         }
         let dir = self.dir.normalize_or(Vec2::X);
-        (Actor::new(self.at, dir, Body::Person), f)
+        let mut actor = Actor::new(self.at, dir, Body::Person);
+        actor.hp = f.most_health(&Numbers::default());
+        (actor, f)
     }
 }
 

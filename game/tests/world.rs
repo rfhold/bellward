@@ -1,5 +1,6 @@
 //! Checks for the painted world of the training grounds.
 //! Run with `--nocapture` for vertices and paint time.
+mod fixed;
 use bellward_effects::{
     Frame,
     sim::{Action::Cast, LIVE, Pad, Server, Spell},
@@ -18,7 +19,7 @@ fn look(server: &Server, zoom: f32, yaw: f32) -> Frame {
 
 #[test]
 fn the_world_is_deterministic_and_finite() {
-    let server = Server::sandbox(35);
+    let server = fixed::sandbox(35);
     for (zoom, yaw) in [(1., 0.), (0.79, 1.57), (1.8, 3.14)] {
         let (a, b) = (look(&server, zoom, yaw), look(&server, zoom, yaw));
         assert_eq!(a.solid.len(), b.solid.len());
@@ -31,7 +32,7 @@ fn the_world_is_deterministic_and_finite() {
 
 #[test]
 fn water_is_the_first_transparent_layer() {
-    let frame = look(&Server::sandbox(35), 1., 0.);
+    let frame = look(&fixed::sandbox(35), 1., 0.);
     let kinds: Vec<f32> = frame.fx.iter().map(|v| v.ink[2]).collect();
     let end = kinds.iter().position(|&k| k != 141.).unwrap();
     assert!(end > 0 && kinds[end..].iter().all(|&k| k != 141.));
@@ -54,7 +55,7 @@ fn same(kept: &mut Frame, server: &Server, when: &str) {
 #[test]
 fn cached_trees_rocks_and_items_follow_the_simulation() {
     use Spell::*;
-    let mut kept = look(&Server::sandbox(35), 1., 0.);
+    let mut kept = look(&fixed::sandbox(35), 1., 0.);
     let mut seen = vec![];
     for (name, target, spell) in [
         ("burn", 6, Fire),
@@ -64,7 +65,7 @@ fn cached_trees_rocks_and_items_follow_the_simulation() {
         ("chill", 6, Ice),
         ("wind", 6, Gust),
     ] {
-        let mut server = Server::sandbox(35);
+        let mut server = fixed::sandbox(35);
         let start = server.snapshot().actors[target];
         let mut now = start;
         for t in 0..300 {
@@ -92,14 +93,14 @@ fn cached_trees_rocks_and_items_follow_the_simulation() {
         }
         seen.push((name, now.hp < start.hp || now.chill > 0. || now.heat > 0.));
         // A new layout moves every tree and rock at once.
-        same(&mut kept, &Server::sandbox(77), "new layout");
+        same(&mut kept, &fixed::sandbox(77), "new layout");
     }
     assert!(seen[..5].iter().all(|s| s.1), "{seen:?}");
 }
 
 #[test]
 fn an_item_dropped_in_the_grass_stays_clear() {
-    let mut server = Server::sandbox(35);
+    let mut server = fixed::sandbox(35);
     let mut frame = look(&server, 1., 0.);
     let leaves = |f: &Frame| f.solid.iter().filter(|v| v.ink[2] == 146.).count();
     let before = leaves(&frame);
@@ -127,7 +128,7 @@ fn an_item_dropped_in_the_grass_stays_clear() {
 
 #[test]
 fn report_vertices_and_paint_time() {
-    let server = Server::sandbox(35);
+    let server = fixed::sandbox(35);
     for zoom in [0.79, 1., 1.8] {
         let mut frame = look(&server, zoom, 0.);
         let mut runs = [0.; 9];

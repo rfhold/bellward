@@ -4,11 +4,10 @@ use crate::grounds::{DRILLS, FORMS, HUMANS, Session};
 use bellward_effects::{
     Range,
     sim::{
-        Action, Body, Cue, CueKind, Fighter, Ghost, Snapshot,
+        Action, Body, Cue, CueKind, Fighter, Ghost, Numbers, Snapshot,
         ghost::{GRAVE_REACH, HOLD_TICKS},
         items::{self, ITEMS, Kind, RINGS},
         play::Find,
-        rules::{self, STAMINA, rune_cost},
     },
 };
 use bevy::math::{Vec2, Vec3};
@@ -62,9 +61,10 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
         None => {}
     }
     let bar = Rect { h: 13., ..r };
-    o.meter(bar, m.trail * 0.01, 0xcdb99c);
+    let most = f.most_health(&s.balance());
+    o.meter(bar, m.trail / most, 0xcdb99c);
     let part = |t: f32| Rect {
-        w: bar.w * t * 0.01,
+        w: bar.w * (t / most).min(1.),
         ..bar
     };
     o.fill(part(hp), 0., BLOOD, 1.);
@@ -72,7 +72,7 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
     if hit > 0. {
         o.fill(part(hp), 0., CREAM, hit * 0.5);
     }
-    let low = hp <= 30.;
+    let low = hp <= most * 0.3;
     if low {
         o.edge(bar, 0., 1., BAD, 1.);
     }
@@ -83,10 +83,11 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
 
     let blocked = facts::no_cast(s, f).is_some();
     let runes = f.gear.runes();
+    let n = s.balance();
     for (i, &base) in p.slots.iter().enumerate() {
         let r = at(Spot::Element(i));
         let queued = p.queued == Some(i);
-        let cost = rune_cost(if queued { p.stack } else { 1 });
+        let cost = n.rune_cost(if queued { p.stack } else { 1 });
         let key = Key {
             base,
             name: i + 1,
@@ -149,12 +150,13 @@ pub fn strain_word(f: &Fighter) -> &'static str {
 }
 /// Stamina with its number. A mark shows where a guard or sprint works again.
 fn stamina(o: &mut Page, f: &Fighter, m: &Motion, r: Rect) {
-    let part = f.stamina / STAMINA;
+    let n = Numbers::default().stamina;
+    let part = f.stamina / n.all;
     let word = strain_word(f);
     let spent = f.broken || f.tired;
     let tone = match f.stamina {
         _ if spent => BAD,
-        s if s < rules::ROLL_COST => 0x7d7763,
+        s if s < n.roll => 0x7d7763,
         _ => 0x8a9a6c,
     };
     o.meter(r, part, tone);
@@ -168,7 +170,7 @@ fn stamina(o: &mut Page, f: &Fighter, m: &Motion, r: Rect) {
         o.fill(Rect::new(r.x + w - 2., r.y, 2., r.h), 0., CREAM, 1.);
     }
     if spent {
-        let x = r.x + r.w * rules::SECOND_WIND / STAMINA;
+        let x = r.x + r.w * n.again / n.all;
         o.fill(Rect::new(x, r.y - 1., 1.5, r.h + 2.), 0., CREAM, 1.);
         o.edge(r, 0., 1., BAD, 1.);
     }
@@ -185,7 +187,7 @@ fn holds(f: &Fighter) -> bool {
 fn level(o: &mut Page, slot: Rect, f: &Fighter, base: usize, stack: u8, denied: bool) {
     const DOT: f32 = 13.;
     const PICTURE: f32 = 19.;
-    let cost = rune_cost(stack);
+    let cost = Numbers::default().rune_cost(stack);
     let have = f.gear.runes()[base];
     let short = !f.endless && have < cost;
     let name = format!("Level {stack}");
@@ -341,8 +343,11 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
     }
+    if f.toil.is_some() {
+        return super::work::progress(o, g, f);
+    }
     let Some(find) = play.reachable(s.actors[0].at, s.actors[0].lift) else {
-        return;
+        return super::work::label(o, p, g, f);
     };
     let (index, place) = play.found(find);
     let item = &ITEMS[usize::from(index)];
@@ -536,7 +541,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
                 ("1 to 5", "Element"),
                 ("Space", "or mouse: cast"),
                 ("Shift", "Sprint or dash"),
-                ("F", "Take"),
+                ("F", "Take or work"),
                 ("H", "All keys"),
             ],
         );
@@ -570,7 +575,8 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
         if g.frame.covered(a.at, a.lift) {
             continue;
         }
-        if hp >= 100. && !aimed || hp <= 0. && !aimed {
+        let most = play.most_health(j);
+        if hp >= most && !aimed || hp <= 0. && !aimed {
             continue;
         }
         let free = f.ghost.as_ref().filter(|g| !g.bound);
@@ -592,7 +598,7 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
         }
         let r = Rect::new(at.x - 28., at.y - 3., 56., 5.);
         o.fill(r.grow(1.), 0., INK, 0.9);
-        o.meter(r, hp * 0.01, BLOOD);
+        o.meter(r, hp / most, BLOOD);
         if aimed {
             o.rimmed(
                 at.x,

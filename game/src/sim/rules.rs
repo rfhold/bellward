@@ -1,10 +1,10 @@
-//! What casting and moving cost, and what stops them.
+//! What casting and moving cost, and what stops them. The numbers stand in the balance.
 //!
 //! Everything an interface shows about the rules, all public and read only:
 //! - `Gear::runes`, `Gear::pack` (at most `PACK_SLOTS`), `Gear::book` and `Gear::held_limit`,
 //!   `Page::uses`, `Thing::pages` of a packed book, `Thing::runes` of a bag
 //! - `Gear::page_for`: the page a spell would use next
-//! - `Fighter::stamina` (0 to `STAMINA`), `Fighter::winded`, `Fighter::broken`, `Fighter::stagger`
+//! - `Fighter::stamina` (0 to `Balance::stamina`), `Fighter::winded`, `Fighter::broken`, `Fighter::stagger`
 //! - `Fighter::ring_cooldown`: ticks left and ticks in full, by ring slot
 //! - `Fighter::progress`: the cast in progress from 0 to 1
 //! - `Fighter::sustains`: the spell that is held on after its first burst
@@ -16,30 +16,13 @@ use super::{
     *,
 };
 
-/// Runes of its element that each level of a spell costs.
-pub const RUNE_COST: [u16; 3] = [1, 3, 7];
-/// A stream pays again after this many ticks.
-pub const STREAM_TICKS: u32 = 60;
-/// A held area spell or shield pays again after this many ticks.
-pub const UPKEEP_TICKS: u32 = 120;
-/// A hit on what is held costs one rune, at most once in this many ticks.
-pub const TOLL_TICKS: u32 = 15;
-/// Ticks from the start of an Orb, Bolt or Lance to the shot, by level.
-pub const CAST_TICKS: [u32; 3] = [18, 42, 72];
-/// Pause between such shots while held.
-pub const CAST_REST: u32 = 9;
-/// Push gathers for up to this long. A quick tap has `PUSH_TAP` of its force and reach.
-pub const PUSH_TICKS: u32 = 54;
+/// A quick tap of a Push has this share of its force and reach.
 pub const PUSH_TAP: f32 = 0.4;
-/// Gust gathers for this long before it bursts.
-pub const GUST_TICKS: u32 = 36;
 /// A held area spell sends a weaker wave this often.
 pub const ECHO_TICKS: u32 = 60;
 /// Strength and size of such a wave against the first burst.
 pub const ECHO_MIGHT: f32 = 1. / 3.;
 pub const ECHO_SIZE: f32 = 0.7;
-/// Healing of a held Revive against a held Mend.
-pub const REVIVE_ECHO: f32 = 0.5;
 /// A shield released within this time counts as tapped and lasts its full time.
 pub const TAP_TICKS: u32 = 15;
 /// Seconds a shield or a whirl takes to end after it was held.
@@ -49,16 +32,6 @@ pub const LANCE_CHILL: [f32; 3] = [4., 5., 6.];
 /// Pace of someone who gathers or holds a spell.
 pub const HOLD_PACE: f32 = 0.6;
 
-pub const STAMINA: f32 = 100.;
-pub const ROLL_COST: f32 = 30.;
-pub const DASH_COST: f32 = 15.;
-/// Per second.
-pub const SPRINT_COST: f32 = 12.;
-pub const STAMINA_RETURN: f32 = 22.;
-/// Seconds without use until stamina returns.
-pub const WIND_DELAY: f32 = 0.7;
-/// Stamina a broken guard or an ended sprint needs before it works again.
-pub const SECOND_WIND: f32 = 25.;
 pub const STAGGER_TICKS: u32 = 36;
 /// Pace while staggering.
 pub const STAGGER_PACE: f32 = 0.25;
@@ -66,8 +39,7 @@ pub const STAGGER_PACE: f32 = 0.25;
 pub const ROLL_GAP: u32 = 42;
 pub const BLINK_TICKS: u32 = 300;
 
-/// Middle mouse: healing, and ticks nothing can wet the caster, by level.
-pub const SELF_HEAL: [f32; 3] = [8., 13., 20.];
+/// Middle mouse: ticks nothing can wet the caster, by level.
 pub const SELF_DRY: [u32; 3] = [60, 180, 420];
 pub const SELF_REST: u32 = 24;
 
@@ -88,6 +60,10 @@ pub enum Refusal {
     SelfCast(usize),
     /// Casting this on yourself would change nothing now.
     Needless(usize),
+    /// Neither the hand nor the belt has the tool for this.
+    Tool(Sort),
+    /// The skill is too low for this.
+    Level(Sort),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -97,6 +73,18 @@ pub enum Event {
     /// A page was used up.
     Crumbled(u8),
     GuardBroke,
+    /// A cast got fewer runes than wished: the skill, and the level that allows them.
+    Fewer(Skill, u8),
+    /// A new level.
+    Level(Skill, u8),
+    /// What work brought: an item, how many of it, and the experience. A piece of a rock can be
+    /// without anything.
+    Found {
+        item: Option<u8>,
+        count: u8,
+        skill: Skill,
+        gain: u16,
+    },
 }
 /// Something a raised shield stopped.
 #[derive(Clone, Copy, Debug)]
@@ -127,7 +115,7 @@ impl Spell {
         let i = [Inferno, Strike, Dome, Revive, Vortex, Lance]
             .iter()
             .position(|s| *s == self)?;
-        items::index(PAGES[i].0)
+        items::index(PAGES[i])
     }
     pub fn stream(self) -> bool {
         matches!(self, Beam | Fire | Chain | Link | Ice)
@@ -142,36 +130,9 @@ impl Spell {
     pub fn lasting(self) -> bool {
         self.area() || self.shield()
     }
-    /// Damage of one hit on a body, or of one tick of a stream, at level 1.
-    pub(crate) fn blow(self, charge: f32) -> f32 {
-        match self {
-            Beam => 22. * DT,
-            Fire => 16. * DT,
-            Chain => 12. * DT,
-            Orb => 9.,
-            Inferno => 18. + 38. * charge,
-            Spark => 17.,
-            Lance => 16.,
-            Strike => 35.,
-            Nova => 25.,
-            Burst => 22.,
-            _ => 0.,
-        }
-    }
-}
-pub fn rune_cost(level: u8) -> u16 {
-    RUNE_COST[usize::from(level.clamp(1, MAX_STACK)) - 1]
 }
 fn by_level<T: Copy>(table: [T; 3], level: u8) -> T {
     table[usize::from(level.clamp(1, MAX_STACK)) - 1]
-}
-/// Ticks from the start of a cast to its effect.
-pub fn cast_ticks(spell: Spell, level: u8) -> u32 {
-    match spell {
-        Orb | Spark | Lance => by_level(CAST_TICKS, level),
-        Gust => GUST_TICKS,
-        _ => Action::Cast(spell).delay(),
-    }
 }
 pub(crate) fn lance_chill(level: u8) -> f32 {
     by_level(LANCE_CHILL, level)
@@ -179,12 +140,12 @@ pub(crate) fn lance_chill(level: u8) -> f32 {
 
 impl Gear {
     /// Whether runes and pages allow this cast.
-    pub fn affords(&self, spell: Spell, level: u8) -> Result<(), Refusal> {
+    pub fn affords(&self, spell: Spell, level: u8, n: &Balance) -> Result<(), Refusal> {
         if spell.page().is_some_and(|p| self.page(p).is_none()) {
             return Err(Refusal::Page(spell));
         }
         let e = spell.element();
-        if self.runes()[e] < rune_cost(level) {
+        if self.runes()[e] < n.rune_cost(level) {
             return Err(Refusal::Runes(e));
         }
         Ok(())
@@ -194,9 +155,14 @@ impl Gear {
         self.page(spell.page()?).map(|i| self.book[i])
     }
     /// Spend runes and a page use. Returns the page if it crumbled.
-    pub(crate) fn pay(&mut self, spell: Spell, level: u8) -> Result<Option<u8>, Refusal> {
-        self.affords(spell, level)?;
-        self.spend_runes(spell.element(), rune_cost(level));
+    pub(crate) fn pay(
+        &mut self,
+        spell: Spell,
+        level: u8,
+        n: &Balance,
+    ) -> Result<Option<u8>, Refusal> {
+        self.affords(spell, level, n)?;
+        self.spend_runes(spell.element(), n.rune_cost(level));
         let Some(at) = spell.page().and_then(|p| self.page(p)) else {
             return Ok(None);
         };
@@ -209,9 +175,10 @@ impl Gear {
         spell: Spell,
         level: u8,
         free: bool,
+        n: &Balance,
         events: &mut Vec<Event>,
     ) -> Result<(), Refusal> {
-        if !free && let Some(page) = self.pay(spell, level)? {
+        if !free && let Some(page) = self.pay(spell, level, n)? {
             events.push(Event::Crumbled(page));
         }
         Ok(())
@@ -220,31 +187,31 @@ impl Gear {
 
 impl Fighter {
     /// Spend stamina if there is enough.
-    pub fn exert(&mut self, cost: f32) -> bool {
+    pub fn exert(&mut self, cost: f32, n: &Balance) -> bool {
         if self.stamina < cost {
             return false;
         }
         self.stamina -= cost;
-        self.winded = WIND_DELAY;
+        self.winded = n.stamina.wait;
         true
     }
     /// One tick of sprinting. It ends at zero and starts again after a rest.
-    pub(crate) fn run(&mut self) -> bool {
+    pub(crate) fn run(&mut self, n: &Balance) -> bool {
         if self.tired {
             return false;
         }
-        self.stamina = (self.stamina - SPRINT_COST * DT).max(0.);
-        self.winded = WIND_DELAY;
+        self.stamina = (self.stamina - n.stamina.sprint * DT).max(0.);
+        self.winded = n.stamina.wait;
         self.tired = self.stamina == 0.;
         !self.tired
     }
     /// Stamina lost by stopping a hit. True if the guard breaks.
-    pub(crate) fn strain(&mut self, damage: f32) -> bool {
+    pub(crate) fn strain(&mut self, damage: f32, n: &Balance) -> bool {
         if damage <= 0. || self.broken {
             return false;
         }
         self.stamina = (self.stamina - damage).max(0.);
-        self.winded = WIND_DELAY;
+        self.winded = n.stamina.wait;
         if self.stamina > 0. {
             return false;
         }
@@ -254,16 +221,16 @@ impl Fighter {
         self.cancel();
         true
     }
-    pub(crate) fn breathe(&mut self) {
+    pub(crate) fn breathe(&mut self, n: &Balance) {
         self.stagger = self.stagger.saturating_sub(1);
         self.toll = self.toll.saturating_sub(1);
         self.self_cd = self.self_cd.saturating_sub(1);
         self.winded = (self.winded - DT).max(0.);
         if self.winded == 0. {
             let rate = if self.haste > 0 { 2. } else { 1. };
-            self.stamina = (self.stamina + STAMINA_RETURN * rate * DT).min(STAMINA);
+            self.stamina = (self.stamina + n.stamina.back * rate * DT).min(n.stamina.all);
         }
-        if self.stamina >= SECOND_WIND {
+        if self.stamina >= n.stamina.again {
             self.broken = false;
             self.tired = false;
         }
@@ -280,14 +247,14 @@ impl Fighter {
             .then(|| (self.gear.rests[slot], BLINK_TICKS))
     }
     /// Whether this form can be cast at this level now, and why not.
-    pub fn can_cast(&self, spell: Spell, level: u8) -> Result<(), Refusal> {
+    pub fn can_cast(&self, spell: Spell, level: u8, n: &Balance) -> Result<(), Refusal> {
         if spell == Shield && self.broken {
             return Err(Refusal::Guard);
         }
         if self.endless {
             return Ok(());
         }
-        self.gear.affords(spell, level)
+        self.gear.affords(spell, level, n)
     }
     /// How far a cast, a gathering wind, a charge or a drawn bow is, 0 to 1.
     pub fn progress(&self) -> Option<f32> {
@@ -298,11 +265,9 @@ impl Fighter {
         let part = |age: u32, full: u32| Some((age as f32 / full as f32).min(1.));
         match h.action? {
             Action::Bow => Some(self.draw),
-            Action::Cast(Inferno) => part(h.age, CHARGE_TICKS),
-            Action::Cast(Push) => part(h.age, PUSH_TICKS),
-            Action::Cast(s @ (Orb | Spark | Lance | Gust)) => {
-                let full = cast_ticks(s, h.power);
-                (h.age < full).then(|| h.age as f32 / full as f32)
+            Action::Cast(Inferno | Push) => part(h.age, h.full.max(1)),
+            Action::Cast(Orb | Spark | Lance | Gust) => {
+                (h.age < h.due).then(|| h.age as f32 / h.due as f32)
             }
             _ => None,
         }
@@ -333,6 +298,7 @@ impl Fighter {
         element: usize,
         level: u8,
         tick: u32,
+        n: &Balance,
     ) -> Result<(), Refusal> {
         const FIRE: usize = 1;
         const LIFE: usize = 4;
@@ -341,17 +307,17 @@ impl Fighter {
         let useful = match element {
             FIRE => self.wet > 0. || cold,
             WIND => self.wet > 0. && self.frozen == 0.,
-            LIFE => p.hp < 100. && self.frozen == 0.,
+            LIFE => p.hp < self.most_health(n) && self.frozen == 0.,
             _ => return Err(Refusal::SelfCast(element)),
         };
         if !useful {
             return Err(Refusal::Needless(element));
         }
-        if !self.endless && !self.gear.spend_runes(element, rune_cost(level)) {
+        if !self.endless && !self.gear.spend_runes(element, n.rune_cost(level)) {
             return Err(Refusal::Runes(element));
         }
         if element == LIFE {
-            p.hp = (p.hp + by_level(SELF_HEAL, level)).min(100.);
+            p.hp = (p.hp + n.own_healing(level)).min(self.most_health(n));
             p.heal_glow(level, tick);
             p.heal_soft = true;
         } else {
@@ -391,6 +357,7 @@ impl Server {
     pub(super) fn settle_blows(&mut self, before: &[(Vec2, f32)]) {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
+        let n = play.balance.clone();
         for v in &mut s.effects {
             let Some((owner, born)) = v.struck.filter(|_| !v.counted) else {
                 continue;
@@ -405,7 +372,7 @@ impl Server {
             play.blows.push(Blow {
                 owner,
                 born,
-                damage: spell.blow(0.) * v.share * v.might(),
+                damage: n.blow(spell, 0.) * v.share * v.might(&n) * play.gain(v.owner, spell),
                 at: if matches!(v.kind, Ray(_) | Tail(_)) {
                     v.b
                 } else {
@@ -428,13 +395,14 @@ impl Server {
                 let mine = blows
                     .iter()
                     .filter(|b| b.owner == id && b.born == ward.born);
-                let (n, damage) = mine.fold((0, 0.), |(n, sum), b| (n + 1, sum + b.damage));
-                if spell == Shield && f.strain(damage) {
+                let (hits, damage) = mine.fold((0, 0.), |(n, sum), b| (n + 1, sum + b.damage));
+                f.learn(Skill::Devotion, damage, &n);
+                if spell == Shield && f.strain(damage, &n) {
                     play.cues
                         .push(Cue::new(CueKind::Break, id, p.at, p.at + p.dir));
                     continue;
                 }
-                n > 0
+                hits > 0
             } else {
                 f.hurt || p.hp < before[id].1
             };
@@ -442,7 +410,7 @@ impl Server {
                 tolled.push(id);
             }
             if hit && f.toll == 0 && !f.endless {
-                f.toll = TOLL_TICKS;
+                f.toll = n.holding.toll;
                 let e = spell.element();
                 if !f.gear.spend_runes(e, 1) {
                     f.events.push(Event::RanOut(e));

@@ -31,14 +31,15 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Middle click | Cast the queued element on yourself |
 | X / C | Use the ring in the first / second ring slot |
 | Ctrl | Roll in the movement direction, or toward the cursor when standing |
-| F / G | Take the nearest item, log or stone / drop the main hand item |
+| F / G | Take the nearest item, log or stone. Hold it at a tree, a rock or a plant to work there / drop the main hand item |
 | Q | Drink a potion |
-| I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab. |
+| I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab and the bars for the Skills tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
 | P | With the mouse on a character: invite them into your party, or accept their invitation. Hold for a second with the mouse on nobody to leave the party. |
 | B | With the mouse on a character: make them your friend, or take it back |
 | J / K | Cycle the practice partner’s attack / switch among six humans |
 | R | Start again |
+| F5 | Read `assets/balance.txt` again |
 | Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
 
 You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor, then rests for five seconds. Two of them rest separately. It lies a few steps from the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
@@ -47,9 +48,10 @@ The bar at the bottom shows health, stamina, your five elements with the runes y
 
 The side panel opens at the bottom right, and you can keep moving and casting while it is open. The mouse does not cast while it is over the bar, the map or the panel. A cast you already hold goes on until you let go.
 
-* **Pack**: 28 places. Left click wears an item, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it, also a page out of a book. Runes drop 25 at a time that way.
+* **Pack**: 28 places. Left click wears an item, hangs a tool on the belt, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it, also a page out of a book. Runes drop 25 at a time that way.
 * **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The Quill book holds 4 pages, the Herbal 6 and the Clasped book 8. The Travel book stores 24, but you cannot hold it.
-* **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet.
+* **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet. The row below is the tool belt, with one place for each kind of tool.
+* **Skills**: the level of all fifteen skills. The line under a skill shows the way to its next level.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 
 A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. An invitation shows beside the one who sent it and lapses after a minute.
@@ -89,11 +91,11 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Aim Heal at a wounded character and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.
 * Wet clothes darken and drip. Ice locks a wet character in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.
-* Take the bronze axe, clear the queue and hold **left click** near a pine. It falls after six swings, and logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
-* Take the bronze pickaxe and hold **left click** near a boulder to mine it, also with six swings. At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
+* Hang the bronze axe on your belt and hold **F** at a pine. It falls after six swings, and the logs go in your pack. With the axe in your hand, **left click** does the same. Arcane spells also cut trees and leave three logs on the ground, but wards leave them standing. Fire ignites them, and Ice puts them out.
+* Do the same with a pickaxe at a boulder. See [Gathering](#gathering). At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take loose logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
-* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, feathers and arrowheads of one sort share a place in the pack.
+* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. The hammer, needle and chisel have no work yet. Runes, potions, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
 The native playtest uses six humans in `assets/humans/` and 188 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. There are no mobs.
@@ -116,6 +118,35 @@ The native playtest uses six humans in `assets/humans/` and 188 item models in `
 `assets/world.txt` describes the land: river, sea, cliffs, bridges, docks, boats, woods, fields and the orchard. `src/terrain.rs` reads it once for the rules, the drawing and the map, so they cannot disagree. Buildings, roads and yards are in `assets/buildings/town.txt`. `src/sim/start.rs` says who stands where, which items lie in which building, and where trees and boulders grow. `tests/layout.rs` checks that buildings keep clear of each other, the water, the cliffs, the fields and the roads.
 
 The old field with its rows of items is still there for the rule tests and the capture scenes of spells (`Server::grounds`).
+
+## Gathering
+
+Hold **F** at a tree, a rock or a plant until it is empty. A label names it, the tool you would use, and what you lack. The tool comes from your hand or your belt; your weapon waits on your back. Letting go, a step, a spell or a blow stops the work. The pieces you already have stay yours, and the rest waits for you.
+
+| What | Skill | Tool |
+| --- | --- | --- |
+| Trees, ancient trees | Forestry | Axe |
+| Boulders, sandstone, slate, quartz, greenstone, basalt | Mining | Pickaxe |
+| Hemp, flax, reeds, bushes, mossy stones | Foraging | Sickle |
+| Heartleaf, quickroot, berry bushes, mussels | Foraging | Bare hands |
+
+A tree or a plant always gives the same. A rock breaks into pieces, and luck decides what is in each; practice helps. Finds go in the pack, and what has no room lies on the ground. Everything grows back after some minutes. Better metal works faster, and harder spots need a higher level.
+
+`assets/world.txt` places the special spots with lines such as `spots slate -119.8,21.6 -121.3,24.7`. Common trees and boulders grow by themselves. `src/sim/spots.rs` knows the kinds and how they come back, `src/sim/work.rs` has the work, and `src/world/spots.rs` draws the models in `assets/world/`.
+
+## Skills
+
+You learn by doing, and nobody chooses a class. Damage teaches Strength, Archery or Arcana, and healing others teaches Devotion. What your shield and armor stop teaches Defense. All of it teaches Health a third as much. Gathering teaches Mining, Forestry and Foraging. The six making skills wait for crafting. Fists and practice fights teach nothing.
+
+Two runes in one cast need level 10 of Arcana or Devotion, and three need level 30. Below that the cast goes out with fewer runes and costs only those. The training grounds have no such limit. `src/sim/skills.rs` has the rules. A world saves the experience, not the level, so a new curve changes levels but takes no experience away.
+
+## Balance
+
+`assets/balance.txt` holds damage, costs, times, levels, gathering and recipes. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
+
+`python3 -I tools/balance.py` checks the file without the game and writes tables of recipes and learning times to `target/balance`. `--against OLD.txt` lists what changed. `src/sim/balance.rs` reads the file for the game. The tests of the rules use the fixed numbers in `tests/data/balance.txt`, so a new balance breaks none of them.
+
+Authors get the new numbers of the rules at once. The handbook chapter on gathering changes only when the world starts again.
 
 ## Buildings
 
@@ -170,6 +201,8 @@ RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release
 
 `RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
 
+The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe from the belt. `src/range/gather.rs` lists its other words, such as `gone`, `level:20` and `tab:skills`.
+
 The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 
 ## Bring in changed models
@@ -214,7 +247,7 @@ A saved world is the River road. One from before form 4 of the files was a small
 
 A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`, with one file for each character. Changes are written at once for scripts and notes, and every 10 s for the rest. The file before stays as `.old`. A file that cannot be read is put aside with `.broken` in its name.
 
-`src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, `src/link/shelves.rs` holds what an author can look up, and `src/link/places.rs` the places with a name. The handbook for scripts is in `../mind/guide`. `src/link/moment.rs` keeps the trees and stones that somebody touched, the things and everybody's body as one moment in `world.json`, and `src/link/stand_in.rs` brings back runes, trees and items until gathering and crafting do.
+`src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, `src/link/shelves.rs` holds what an author can look up, and `src/link/places.rs` the places with a name. The handbook for scripts is in `../mind/guide`, and `src/link/lore.rs` adds the chapter on skills and gathering from the balance. `src/link/moment.rs` keeps the trees, rocks and plants that somebody touched, the things and everybody's body as one moment in `world.json`, and `src/link/stand_in.rs` brings back runes and items until crafting does.
 
 Whoever a player or a script leads becomes a ghost at health 0. It stays within 3 m of its body, where anybody can revive it. Hold F for 2 s to give up: a grave appears on the nearest open ground that one can walk to, and the ghost begins at the start place. Ghosts pass walls, trees, people and water, but no cliffs. Hold F for 2 s at your own grave to rise with 40 health and all your things. A character with a script does both by itself after a minute unless the script decides otherwise. `src/sim/ghost.rs` has the rules and `src/world/grave.rs` the picture.
 

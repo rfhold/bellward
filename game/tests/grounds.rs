@@ -1,3 +1,4 @@
+mod fixed;
 use bellward_effects::{
     Frame, LIVE,
     sim::{Action::*, Kind::*, Spell::*, *},
@@ -19,7 +20,7 @@ fn run(server: &mut Server, input: Pad, n: usize) {
 }
 /// Both players wear the ring that a blink needs.
 fn ringed() -> Server {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     s.equip(0, "P08");
     s.equip(1, "P08");
     s
@@ -38,7 +39,7 @@ fn armed(action: Action) -> Server {
 }
 /// Hold a Push until it is full, and let go.
 fn gather(server: &mut Server, aim: Vec2) -> Pad {
-    run(server, cast(aim, Cast(Push)), rules::PUSH_TICKS as usize);
+    run(server, cast(aim, Cast(Push)), fixed::PUSH_TICKS as usize);
     Pad {
         action: None,
         ..cast(aim, Cast(Push))
@@ -56,7 +57,7 @@ fn hp(server: &Server, j: usize) -> f32 {
 #[test]
 fn cooldown_cannot_plant_an_inactive_guard_or_charge() {
     for spell in [Shield, Inferno] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         run(&mut s, cast(Vec2::X, Cast(Orb)), 4);
         let p = Pad {
             movement: Vec2::Y,
@@ -154,7 +155,7 @@ fn blink_cancels_recovery_at_the_destination() {
 #[test]
 fn roll_has_no_tail_that_blocks_or_slides_a_planted_cast() {
     for spell in [Shield, Inferno] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let p = Pad {
             movement: Vec2::Y,
             roll: true,
@@ -170,7 +171,7 @@ fn roll_has_no_tail_that_blocks_or_slides_a_planted_cast() {
 }
 #[test]
 fn guard_locks_its_direction_until_switched() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let mut p = cast(Vec2::Y, Cast(Shield));
     run(&mut s, p, 4);
     p.aim = target(&s, 1);
@@ -194,7 +195,7 @@ fn guard_locks_its_direction_until_switched() {
 }
 #[test]
 fn changing_drills_cancels_only_the_rivals_charge() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let player = cast(target(&s, 1), Cast(Beam));
     for _ in 0..35 {
         s.play_step([player, cast(Vec2::ZERO, Cast(Inferno))]);
@@ -218,7 +219,7 @@ fn changing_drills_cancels_only_the_rivals_charge() {
 #[test]
 fn roll_ducks_swords_but_knives_reach_low() {
     for attack in [Sword, Knife] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = target(&s, 1);
         let towards = Pad {
             movement: aim.normalize(),
@@ -243,10 +244,10 @@ fn roll_ducks_swords_but_knives_reach_low() {
 #[test]
 fn a_rolling_target_can_evade_projectiles_and_beams_but_wind_topples_it() {
     for spell in [Beam, Orb, Push] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = target(&s, 1);
         if spell == Push {
-            for _ in 0..rules::PUSH_TICKS {
+            for _ in 0..fixed::PUSH_TICKS {
                 s.play_step([Pad::default(), cast(Vec2::ZERO, Cast(Push))]);
             }
         }
@@ -273,7 +274,7 @@ fn a_rolling_target_can_evade_projectiles_and_beams_but_wind_topples_it() {
 fn only_a_roll_under_way_gets_you_through_a_strike() {
     // The tick on which the roll starts, if any. The bolt falls within the first ten.
     for (start, safe) in [(Some(0), true), (None, false), (Some(12), false)] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let away = -target(&s, 1).normalize();
         for tick in 0..16 {
             let a = target(&s, 0);
@@ -295,7 +296,7 @@ fn only_a_roll_under_way_gets_you_through_a_strike() {
 }
 #[test]
 fn one_spell_has_startup_sustain_and_immediate_release() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let mut p = cast(target(&s, 1), Cast(Beam));
     run(&mut s, p, 6);
     assert!(s.snapshot().effects.is_empty());
@@ -339,7 +340,7 @@ fn one_spell_has_startup_sustain_and_immediate_release() {
 }
 #[test]
 fn healing_continues_while_held_and_stops_on_release() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let p = cast(target(&s, 2), Cast(Link));
     run(&mut s, p, 24);
     let h = hp(&s, 2);
@@ -356,7 +357,7 @@ fn heal_ray(s: &Server) -> Option<Effect> {
 }
 #[test]
 fn held_heal_follows_one_character_while_the_aim_and_healer_wander() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let aim = target(&s, 2);
     run(&mut s, cast(aim, Cast(Link)), 24);
     assert_eq!(body(&s, 0).tether.unwrap().target, 2);
@@ -384,7 +385,7 @@ fn held_heal_follows_one_character_while_the_aim_and_healer_wander() {
 }
 #[test]
 fn tap_survives_a_short_press_and_roll_cancels_charged_shot() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let p = cast(target(&s, 1), Cast(Orb));
     run(&mut s, p, 1);
     run(&mut s, Pad { action: None, ..p }, 26);
@@ -406,7 +407,7 @@ fn tap_survives_a_short_press_and_roll_cancels_charged_shot() {
 }
 #[test]
 fn water_freezes_and_fire_thaws_and_conduction_reaches_swimmers() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let p = cast(target(&s, 5), Cast(Ice));
     run(&mut s, p, 26);
     assert!(body(&s, 5).frozen > 0.);
@@ -506,7 +507,7 @@ fn ice_locks_the_actual_pose_and_thaws_once_into_motion() {
 }
 #[test]
 fn a_wet_character_cannot_keep_burning() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let fire = cast(target(&s, 5), Cast(Fire));
     run(&mut s, fire, 28);
     assert!(s.snapshot().actors[5].heat > 0.);
@@ -644,7 +645,7 @@ fn crossing_a_wall_dries_a_wet_walker_and_wind_dries_swimmers() {
 }
 #[test]
 fn wind_push_moves_a_dead_character_without_launching_them() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let beam = cast(target(&s, 2), Cast(Beam));
     run(&mut s, beam, 165);
     for _ in 0..1200 {
@@ -667,14 +668,14 @@ fn wind_push_moves_a_dead_character_without_launching_them() {
 }
 #[test]
 fn wind_knockdown_recovers_but_death_stays_down() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let aim = target(&s, 1);
     let p = gather(&mut s, aim);
     run(&mut s, p, 24);
     assert!(body(&s, 1).doll.is_some());
     run(&mut s, Pad::default(), 160);
     assert!(body(&s, 1).doll.is_none());
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let p = cast(target(&s, 2), Cast(Beam));
     run(&mut s, p, 165);
     assert_eq!(hp(&s, 2), 0.);
@@ -706,7 +707,7 @@ fn wind_knockdown_recovers_but_death_stays_down() {
 }
 #[test]
 fn mend_heals_a_living_character_and_revive_leaves_them_alone() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let old = hp(&s, 2);
     let revive = cast(target(&s, 2), Cast(Revive));
     run(&mut s, revive, 108);
@@ -766,7 +767,7 @@ fn can_clear_real_obstacles_and_pass_through() {
 #[test]
 fn channel_misses_stay_on_the_cursor_and_reacquire_without_snapping() {
     for spell in [Beam, Ice, Link, Fire] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let at = target(&s, 1);
         let off = at + at.normalize().perp() * 0.67;
         let hit = at + at.normalize().perp() * 0.24;
@@ -802,7 +803,7 @@ fn opposing_channels_stop_at_a_shared_contact_and_release_cleanly() {
         (Fire, Ice),
         (Ice, Fire),
     ] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let end = target(&s, 1);
         let pads = [cast(end, Cast(left)), cast(Vec2::ZERO, Cast(right))];
         for tick in 0..46 {
@@ -848,7 +849,7 @@ fn opposing_channels_stop_at_a_shared_contact_and_release_cleanly() {
 }
 #[test]
 fn crossing_beams_can_separate_and_reflections_do_not_clash_with_the_source() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let center = vec2(2., -1.5);
     for _ in 0..32 {
         s.play_step([cast(center, Cast(Beam)); 2]);
@@ -872,7 +873,7 @@ fn crossing_beams_can_separate_and_reflections_do_not_clash_with_the_source() {
             .iter()
             .any(|v| v.kind == Ray(Beam) && v.a.distance(v.b) > 3.)
     );
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let aimed = cast(target(&s, 1), Cast(Beam));
     for _ in 0..40 {
         s.play_step([aimed, cast(Vec2::ZERO, Cast(Shield))]);
@@ -888,7 +889,7 @@ fn crossing_beams_can_separate_and_reflections_do_not_clash_with_the_source() {
 #[test]
 fn the_wind_front_can_graze_a_target_but_stops_at_a_ward() {
     for (offset, shield, hit) in [(0.55, false, true), (1.31, false, false), (0., true, false)] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let end = target(&s, 1);
         let aim = end + end.normalize().perp() * offset;
         let rival = if shield {
@@ -897,7 +898,7 @@ fn the_wind_front_can_graze_a_target_but_stops_at_a_ward() {
             Pad::default()
         };
         let push = cast(aim, Cast(Push));
-        for _ in 0..rules::PUSH_TICKS {
+        for _ in 0..fixed::PUSH_TICKS {
             s.play_step([push, rival]);
         }
         for t in 0..22 {
@@ -926,7 +927,7 @@ fn the_wind_front_can_graze_a_target_but_stops_at_a_ward() {
 #[test]
 fn a_lance_travels_straight_and_only_freezes_a_wet_target() {
     for id in [1, 5] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = target(&s, id);
         let dart = cast(aim, Cast(Lance));
         run(&mut s, dart, 1);
@@ -964,7 +965,7 @@ fn a_lance_travels_straight_and_only_freezes_a_wet_target() {
 #[test]
 fn guard_returns_a_lance_while_a_wall_breaks_it() {
     for ward in [Shield, Wall] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = target(&s, 1);
         let defend = cast(
             if ward == Wall { aim * 0.5 } else { Vec2::ZERO },
@@ -995,7 +996,7 @@ fn guard_returns_a_lance_while_a_wall_breaks_it() {
 
 #[test]
 fn lance_extinguishes_a_burning_tree_on_contact() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let aim = target(&s, 6);
     run(&mut s, cast(aim, Cast(Fire)), 43);
     run(&mut s, Pad::default(), 14);
@@ -1010,7 +1011,7 @@ fn lance_extinguishes_a_burning_tree_on_contact() {
 #[test]
 fn vortex_uses_the_selected_ground_point_and_turns_targets_without_launching_them() {
     for offset in [Vec2::ZERO, vec2(-0.75, -1.)] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let start = target(&s, 1);
         let center = start + offset;
         let p = Pad {
@@ -1041,7 +1042,7 @@ fn vortex_uses_the_selected_ground_point_and_turns_targets_without_launching_the
 
 #[test]
 fn vortex_cannot_pull_through_a_ward_or_reach_beyond_eight_metres() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let end = target(&s, 1);
     for _ in 0..39 {
         s.play_step([cast(end, Cast(Vortex)), cast(Vec2::ZERO, Cast(Shield))]);
@@ -1100,7 +1101,7 @@ fn gust_only_hits_the_expanding_edge() {
 
 #[test]
 fn gust_catches_a_walker_crossing_the_front_between_steps() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let initial = target(&s, 1);
     run(&mut s, cast(initial, Cast(Gust)), 1);
     run(&mut s, Pad::default(), 36);
@@ -1156,7 +1157,7 @@ fn gust_ignores_a_blink_across_its_front_and_walking_into_a_spent_wave() {
 #[test]
 fn projectiles_hit_the_exposed_stone_after_a_cut() {
     for spell in [Lance, Orb, Spark, Inferno] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = target(&s, 7);
         for _ in 0..400 {
             run(&mut s, cast(aim, Cast(Beam)), 1);
@@ -1188,7 +1189,7 @@ fn projectiles_hit_the_exposed_stone_after_a_cut() {
 fn close_projectiles_surface_on_the_same_cut_as_distant_ones() {
     for spell in [Lance, Orb, Spark, Inferno] {
         let impact = |close| {
-            let mut s = Server::sandbox(35);
+            let mut s = fixed::sandbox(35);
             let at = target(&s, 7);
             let beam = cast(at, Cast(Beam));
             for _ in 0..200 {
@@ -1228,7 +1229,7 @@ fn close_projectiles_surface_on_the_same_cut_as_distant_ones() {
 #[test]
 fn a_beam_follows_the_sliced_face_into_the_rock() {
     for spell in [Beam] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = target(&s, 7);
         let mut depths = Vec::new();
         for _ in 0..560 {
@@ -1262,7 +1263,7 @@ fn only_a_channel_that_reaches_the_character_wraps_their_pose() {
         frame.character_light[id][3]
     };
     for spell in [Beam, Ice, Link] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let at = target(&s, 1);
         let hit = cast(at, Cast(spell));
         run(&mut s, cast(at + Vec2::Y, Cast(spell)), 33);
@@ -1277,7 +1278,7 @@ fn only_a_channel_that_reaches_the_character_wraps_their_pose() {
         run(&mut s, Pad::default(), 24);
         assert_eq!(light(&s, 1), 0.);
 
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         for _ in 0..24 {
             s.play_step([hit, cast(Vec2::ZERO, Cast(Shield))]);
         }
@@ -1287,7 +1288,7 @@ fn only_a_channel_that_reaches_the_character_wraps_their_pose() {
 }
 #[test]
 fn sustained_damage_counts_up_on_one_hitsplat_then_expires() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let aim = target(&s, 1);
     let hits = |s: &Server| {
         s.snapshot()
@@ -1325,7 +1326,7 @@ fn sustained_damage_counts_up_on_one_hitsplat_then_expires() {
 }
 #[test]
 fn hitsplat_interpolates_a_heavy_hit_and_reacts_to_the_next_one() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let orb = cast(target(&s, 1), Cast(Orb));
     let hit = |s: &Server| {
         s.snapshot()
@@ -1365,7 +1366,7 @@ fn hitsplat_interpolates_a_heavy_hit_and_reacts_to_the_next_one() {
 fn stable_native_geometry_with_all_casts_and_ragdolls() {
     let mut frame = Frame::default();
     for (i, spell) in BOOK.into_iter().chain([Lance, Vortex]).enumerate() {
-        let mut s = Server::sandbox(i as u32);
+        let mut s = fixed::sandbox(i as u32);
         let mut p = cast(target(&s, 1), Cast(spell));
         for t in 0..100 {
             if t == 52 {

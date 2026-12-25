@@ -5,11 +5,12 @@ use super::{sheet, stand_in::Ages};
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
-        Actor, Body as Shape, DT, Ghost, Grave, Part, Server, Snapshot, WORLD, foot,
+        Actor, Body as Shape, DT, Ghost, Grave, Numbers, Part, Plant as Spot, Server, Skill,
+        Skills, Snapshot, Sort, WORLD, foot,
         ghost::grave_place,
-        items::{self, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
+        items::{self, BELT, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
         land::{BREAKUP, Damage, Drop, Land, around, depth_at},
-        rules::{STAMINA, START_RUNES},
+        rules::START_RUNES,
         start::{GOODS_LAID, GROWN, START},
     },
 };
@@ -46,6 +47,12 @@ pub struct Moment {
     pub things: Vec<Lying>,
     /// Logs and stones.
     pub drops: Vec<Chunk>,
+    /// Plants that somebody has touched.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plants: Vec<Plant>,
+    /// Where the luck of the ore has got to.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub dice: u64,
     /// Seconds since a place of one of the goods was emptied, by item.
     #[serde(default)]
     pub empty: BTreeMap<String, u32>,
@@ -78,9 +85,26 @@ pub struct Rooted {
     pub logs: u16,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cuts: Vec<[f32; 2]>,
+    /// Quarters that are off a rock.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub pieces: u8,
     /// Seconds since it was felled.
     #[serde(default, skip_serializing_if = "zero")]
     pub gone: u32,
+}
+/// A plant that somebody worked at.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Plant {
+    /// Its name in `world.txt`.
+    pub kind: String,
+    #[serde(with = "point")]
+    pub at: Vec2,
+    /// Share of the work that is done.
+    #[serde(default, skip_serializing_if = "none")]
+    pub done: f32,
+    /// Seconds since it was picked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone: Option<u32>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Lying {
@@ -146,6 +170,12 @@ pub struct Body {
     /// What it carries, or what lies in its grave: worn by place, and the pack.
     pub worn: BTreeMap<String, Item>,
     pub pack: Vec<Item>,
+    /// By place, as `items::BELT` names them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub belt: BTreeMap<String, Item>,
+    /// By name of the skill. Levels follow from it and stand nowhere.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub experience: BTreeMap<String, f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ghost: Option<Spirit>,
     /// How it lies on the ground.
@@ -283,6 +313,7 @@ pub struct Strange {
     things: Vec<Lying>,
     worn: BTreeMap<String, BTreeMap<String, Item>>,
     packs: BTreeMap<String, Vec<Item>>,
+    experience: BTreeMap<String, BTreeMap<String, f64>>,
     /// Those who are not here now.
     away: BTreeMap<String, Body>,
 }
@@ -333,6 +364,14 @@ fn wear(who: &str, body: &Body, strange: &mut Strange) -> Gear {
             gear.rests[ring] = thing.rest;
         }
     }
+    for (place, item) in &body.belt {
+        let place = BELT.iter().position(|b| b.0 == place);
+        let index = items::index(&item.id);
+        match index.filter(|&i| place.is_some() && items::belt_place(i) == place) {
+            Some(index) => gear.belt[place.unwrap()] = Some(index),
+            None => spare.push(item.clone()),
+        }
+    }
     for item in &body.pack {
         let room = gear.pack.len() < PACK_SLOTS;
         match room.then(|| item.thing(&mut spare)).flatten() {
@@ -376,6 +415,36 @@ fn unwear(who: &str, gear: &Gear, strange: &Strange) -> (BTreeMap<String, Item>,
     }
     (worn, pack)
 }
+fn hung(gear: &Gear) -> BTreeMap<String, Item> {
+    (BELT.iter().zip(gear.belt))
+        .filter_map(|(place, tool)| Some((place.0.into(), Item::of(&Thing::new(tool?)))))
+        .collect()
+}
+fn learned(who: &str, skills: &Skills, strange: &Strange) -> BTreeMap<String, f64> {
+    let mut out = strange.experience.get(who).cloned().unwrap_or_default();
+    for skill in Skill::ALL {
+        let points = skills.experience(skill);
+        if points > 0. {
+            // A thousandth of a point is finer than anything counts it.
+            out.insert(skill.name().into(), (points * 1000.).round() / 1000.);
+        }
+    }
+    out
+}
+fn skilled(who: &str, body: &Body, strange: &mut Strange) -> Skills {
+    let mut skills = Skills::default();
+    for (name, &points) in &body.experience {
+        match Skill::named(name) {
+            Some(skill) if points.is_finite() => skills.set(skill, points),
+            Some(_) => {}
+            None => {
+                let odd = strange.experience.entry(who.into()).or_default();
+                odd.insert(name.clone(), points);
+            }
+        }
+    }
+    skills
+}
 
 impl Moment {
     /// What stands in the world now. It has to be quick, a tick waits for it.
@@ -411,7 +480,8 @@ impl Moment {
                 fall: d.fall,
                 logs: d.logs as u16,
                 cuts: cuts.map(|c| c.to_array()).collect(),
-                gone: ages.gone.get(&id).copied().unwrap_or(0),
+                gone: d.gone,
+                pieces: d.pieces,
             });
         }
         m.things = (play.items.iter())
@@ -432,6 +502,16 @@ impl Moment {
                 age: d.age,
             })
             .collect();
+        m.plants = (play.plants.iter())
+            .filter(|p| p.done > 0. || p.gone.is_some())
+            .map(|p| Plant {
+                kind: p.sort.slug().into(),
+                at: p.at,
+                done: p.done,
+                gone: p.gone,
+            })
+            .collect();
+        m.dice = play.dice;
         for (id, f) in play.fighters.iter().enumerate() {
             if f.name.is_empty() {
                 continue;
@@ -449,6 +529,8 @@ impl Moment {
                 stamina: f.stamina,
                 worn,
                 pack,
+                belt: hung(gear),
+                experience: learned(&f.name, &f.skills, strange),
                 ghost: f.ghost.as_ref().map(|g| Spirit {
                     kind: if g.bound { Haunt::Bound } else { Haunt::Free },
                     at: g.me.at,
@@ -490,7 +572,7 @@ impl Moment {
             height: 0.,
             arrives: true,
             health: 100.,
-            stamina: STAMINA,
+            stamina: Numbers::default().stamina.all,
             ghost: None,
             pose: None,
             ..b
@@ -540,18 +622,25 @@ impl Moment {
                 heat: a.heat,
                 charred: share(r.charred, 1.),
                 fall: r.fall.min(BREAKUP + 37),
-                logs: usize::from(r.logs.min(4)),
+                logs: usize::from(r.logs.min(20)),
+                gone: r.gone,
+                pieces: r.pieces,
                 ..Damage::default()
             };
             for (to, from) in d.cuts.iter_mut().zip(r.cuts) {
                 *to = Vec2::from_array(from).normalize_or_zero();
             }
-            if a.hp <= 0. {
-                ages.gone.insert(id, r.gone);
-            }
             damage[id] = d;
         }
         play.land.damage = damage;
+        play.dice = this.dice;
+        for p in this.plants {
+            let sort = Sort::named(&p.kind);
+            let same = |q: &&mut Spot| Some(q.sort) == sort && near(q.at) == near(p.at);
+            if let Some(plant) = play.plants.iter_mut().find(same) {
+                (plant.done, plant.gone) = (share(p.done, 1.), p.gone);
+            }
+        }
         play.land.drops = (this.drops.into_iter().take(DROPS))
             .map(|c| {
                 let at = inside(c.at);
@@ -587,12 +676,13 @@ impl Moment {
             let Some(body) = body else { continue };
             let f = &mut play.fighters[id];
             f.gear = wear(&parts[id].name, body, &mut strange);
-            f.stamina = share(body.stamina, STAMINA);
+            f.skills = skilled(&parts[id].name, body, &mut strange);
+            f.stamina = share(body.stamina, play.balance.stamina.all);
             if body.arrives {
                 continue;
             }
             let free = body.ghost.as_ref().filter(|g| g.kind == Haunt::Free);
-            let health = share(body.health, 100.);
+            let health = share(body.health, f.most_health(&play.balance));
             let at = inside(body.at);
             let dir = unit(body.facing);
             let mut a = Actor::new(at, dir, Shape::Person);
@@ -690,5 +780,6 @@ pub fn newcomer(s: &sheet::Sheet) -> Part {
             .filter_map(|id| Some(ITEMS[usize::from(items::index(id)?)].id))
             .collect(),
         runes: START_RUNES,
+        skills: Default::default(),
     }
 }

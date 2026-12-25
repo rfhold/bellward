@@ -1,6 +1,6 @@
 //! What happened to a character, told so that an author can learn from it: a fight is one line
 //! when it begins and a short account when it is over.
-use crate::sim::{Action, DT, Snapshot};
+use crate::sim::{Action, DT, Snapshot, rules::Event};
 use bellward_gate::{Happening, Kind};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -81,6 +81,13 @@ impl Tale {
         let now: Vec<_> = s.actors[..people].iter().map(|p| p.hp <= 0.).collect();
         if self.down.len() != people {
             self.down = now.clone();
+        }
+        for told in &play.fighters[id].events {
+            if let Event::Level(skill, level) = told {
+                let text = format!("Your {} is level {level} now", skill.name());
+                let detail = json!({ "skill": crate::bots::spots::word(*skill), "level": level });
+                news.push(Happening::new(Kind::Learned, text).detail(detail));
+            }
         }
         let mine = |t: &&crate::sim::Touch| (t.id == id) != (t.by == id) && t.amount > 0.;
         for t in play.touches.iter().filter(mine) {
@@ -166,5 +173,25 @@ impl Tale {
         }
         self.down = now;
         news
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{Server, Skill};
+
+    #[test]
+    fn a_new_level_is_noted_and_wakes_nobody() {
+        let mut s = Server::world();
+        s.stage().1.fighters[0].events = vec![Event::Level(Skill::Mining, 10)];
+        let news = Tale::default().tick(s.snapshot(), 0, &|_| "Ash".into());
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].text, "Your Mining is level 10 now");
+        assert_eq!((news[0].kind, news[0].wakes), (Kind::Learned, false));
+        assert_eq!(
+            news[0].detail,
+            Some(json!({ "skill": "mining", "level": 10 }))
+        );
     }
 }

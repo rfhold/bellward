@@ -135,7 +135,7 @@ impl Range {
                         sprint: false,
                         pressed: state.tick % 150
                             < if *s == Spell::Inferno {
-                                crate::sim::CHARGE_TICKS
+                                crate::sim::Numbers::default().holding.inferno
                             } else {
                                 112
                             },

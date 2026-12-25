@@ -1,4 +1,5 @@
 //! The real humans and items: loading, placement on the body, and what the game asks for.
+mod fixed;
 use bellward_effects::{
     Frame,
     dress::{NOBODY, Shape, back_state, hold, regions, worn_state},
@@ -326,7 +327,7 @@ fn shows(set: &BTreeSet<Shape>, id: &str) -> bool {
 }
 #[test]
 fn pickup_drop_and_swap_change_what_is_drawn() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let body = |wear| Shape::Body {
         human: 0,
         region: Region::Torso,
@@ -383,7 +384,7 @@ fn pickup_drop_and_swap_change_what_is_drawn() {
 
 #[test]
 fn a_drawn_string_meets_the_hand_and_the_arrow_rests_on_it() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     for id in ["C01", "D03"] {
         s.equip(0, id);
     }

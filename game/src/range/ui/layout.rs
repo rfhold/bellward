@@ -1,7 +1,7 @@
 //! Where every part of the UI is. Input and drawing share this.
 use super::page::{Page, Rect, SMALL};
 use crate::grounds::BASES;
-use bellward_effects::sim::items::*;
+use bellward_effects::sim::{Skill, items::*};
 use bevy::math::Vec2;
 
 /// The tabs of the side panel.
@@ -9,13 +9,15 @@ use bevy::math::Vec2;
 pub enum Screen {
     Pack,
     Worn,
+    Skills,
     Elements,
     Help,
 }
-/// Tab, name, key and picture.
-pub const SCREENS: [(Screen, &str, &str, &str); 4] = [
+/// Tab, name, key and picture. The Skills tab draws its own.
+pub const SCREENS: [(Screen, &str, &str, &str); 5] = [
     (Screen::Pack, "Pack", "I", "bag"),
     (Screen::Worn, "Worn", "", "K03"),
+    (Screen::Skills, "Skills", "", ""),
     (Screen::Elements, "Elements", "Tab", "R01"),
     (Screen::Help, "Help", "H", "help"),
 ];
@@ -27,6 +29,9 @@ pub enum Spot {
     Tab(Screen),
     /// A `Gear::worn` slot.
     Worn(usize),
+    /// A place on the tool belt.
+    Belt(usize),
+    Skill(Skill),
     /// A place in `Gear::pack`.
     Packed(usize),
     /// Runes of one element.
@@ -138,11 +143,35 @@ pub fn console(size: Vec2) -> Rect {
 pub fn panel(size: Vec2, screen: Screen) -> Rect {
     let (w, h) = match screen {
         Screen::Pack => (SIDE, TITLE + (PACK_PLACES / COLUMNS) as f32 * 37. + 7.),
-        Screen::Worn => (SIDE, 172.),
+        Screen::Worn => (SIDE, 236.),
+        Screen::Skills => (SIDE, 277.),
         Screen::Elements => (SIDE, 236.),
-        Screen::Help => (410., 417. + 2. * ROW),
+        Screen::Help => (410., 434. + 2. * ROW),
     };
     Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
+}
+/// Where the tool belt starts, below the clothes.
+pub const BELT_ROW: f32 = 114.;
+/// Height of a line of skills, and of the name over a group.
+pub const SKILL: Vec2 = Vec2::new(17., 24.);
+/// The groups of the Skills tab. `Skill::ALL` has the same order.
+pub const GROUPS: [(&str, usize); 3] = [("Fighting", 6), ("Gathering", 3), ("Making", 6)];
+/// The heading of each group, and each skill.
+pub fn skills(b: Rect) -> (Vec<(&'static str, f32)>, Vec<(Skill, Rect)>) {
+    let (mut heads, mut all) = (vec![], vec![]);
+    let (mut y, mut rest) = (b.y + TITLE + 1., &Skill::ALL[..]);
+    for (name, count) in GROUPS {
+        heads.push((name, y + 13.));
+        y += SKILL.x;
+        let (group, others) = rest.split_at(count);
+        for (i, &skill) in group.iter().enumerate() {
+            let (x, row) = ((i % 2) as f32 * 130., (i / 2) as f32 * SKILL.y);
+            all.push((skill, Rect::new(b.x + 4. + x, y + row, 129., SKILL.y - 1.)));
+        }
+        y += count.div_ceil(2) as f32 * SKILL.y + 1.;
+        rest = others;
+    }
+    (heads, all)
 }
 /// The panels over the pack from the lowest up: the held book, then what is open.
 pub fn cases(v: &View) -> Vec<(Case, Rect)> {
@@ -285,6 +314,14 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
                     let at = Vec2::new((i % 6) as f32, (i / 6) as f32) * 43.;
                     all.push((Spot::Worn(slot), Rect::new(x + at.x, y + at.y, 42., 42.)));
                 }
+                for i in 0..BELT.len() {
+                    let r = Rect::new(x + i as f32 * 37., b.y + BELT_ROW + 23., 36., 36.);
+                    all.push((Spot::Belt(i), r));
+                }
+            }
+            Screen::Skills => {
+                let (_, each) = skills(b);
+                all.extend(each.into_iter().map(|(s, r)| (Spot::Skill(s), r)));
             }
             Screen::Elements => {
                 for i in 0..5 {
@@ -306,7 +343,8 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
     }
     let s = strip(v.size);
     for (i, (to, ..)) in SCREENS.into_iter().enumerate() {
-        let r = Rect::new(s.x + i as f32 * s.w / 4., s.y, s.w / 4., s.h);
+        let w = s.w / SCREENS.len() as f32;
+        let r = Rect::new(s.x + i as f32 * w, s.y, w, s.h);
         all.push((Spot::Tab(to), r));
     }
     let c = console(v.size);
@@ -372,6 +410,7 @@ mod tests {
                 None,
                 Some(Screen::Pack),
                 Some(Screen::Worn),
+                Some(Screen::Skills),
                 Some(Screen::Elements),
                 Some(Screen::Help),
             ] {

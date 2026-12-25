@@ -12,6 +12,7 @@ fn part(name: &str, at: Vec2, kit: &[&'static str]) -> Part {
         human: 0,
         kit: kit.to_vec(),
         runes: 100,
+        skills: Default::default(),
     }
 }
 const FULL: [&str; 9] = [
@@ -103,6 +104,7 @@ fn giving_up_needs_the_whole_time_and_a_fresh_press() {
 #[test]
 fn a_life_goes_to_the_grave_and_back() {
     let mut s = pair(vec2(-3., 6.));
+    s.stage().1.fighters[ME].gear.belt[items::PICKAXE] = items::index("I07");
     let had = things(&play(&s).fighters[ME].gear);
     kill(&mut s);
     let body = s.state.actors[ME].at;
@@ -122,7 +124,7 @@ fn a_life_goes_to_the_grave_and_back() {
     give_up(&mut s);
     let me = &s.state.actors[ME];
     assert!(play(&s).fighters[ME].ghost.is_none() && play(&s).graves.is_empty());
-    assert!(me.kind == Body::Person && me.hp == RISE_HEALTH);
+    assert!(me.kind == Body::Person && me.hp == Numbers::default().healing.grave);
     assert!(me.at.distance(grave.stand()) < 1.);
     assert_eq!(things(&play(&s).fighters[ME].gear), had);
     walk(&mut s, vec2(3., 9.), 200);

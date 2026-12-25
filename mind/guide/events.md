@@ -14,7 +14,9 @@ Runs when it happens. `e.by` is the person who did it.
 | `stamina_empty` | |
 | `broken` | `what`. Your cast ended early |
 | `done` | `what`. Your cast or blow has taken effect and is over |
-| `refused` | You tried something that is not possible |
+| `refused` | `why`, a text like `needs Mining 10` or `the pack is full`, or nil. You tried something that is not possible |
+| `found` | `item` (an id, or nil if there was nothing in it), `count`, `skill`. Your work brought it |
+| `level` | `skill`, `level`. You have become better |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
 | `invited` | `by`. Into their party, see `join` in verbs |
 | `died` | `by`, or nil. You are a ghost now. See Dying in verbs |

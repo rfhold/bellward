@@ -1,3 +1,4 @@
+mod fixed;
 use bellward_effects::{
     LIVE, Range,
     sim::{
@@ -16,7 +17,7 @@ fn cast(spell: Spell, aim: Vec2) -> Command {
     }
 }
 fn pose(scene: usize, ticks: u32) -> Server {
-    let mut sim = Server::new(scene);
+    let mut sim = fixed::new(scene);
     for _ in 0..ticks {
         sim.demo_step()
     }
@@ -25,7 +26,7 @@ fn pose(scene: usize, ticks: u32) -> Server {
 
 #[test]
 fn guard_pins_position_and_direction_until_release() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let origin = sim.snapshot().actors[0].at;
     for i in 0..210 {
         let aim = origin + if i == 0 { Vec2::X } else { Vec2::Y };
@@ -63,7 +64,7 @@ fn guard_pins_position_and_direction_until_release() {
 
 #[test]
 fn lightning_burst_hits_once_in_all_directions_and_respects_cover() {
-    let mut sim = Server::new(7);
+    let mut sim = fixed::new(7);
     for i in 0..90 {
         sim.step(cast(Burst, Vec2::X), None);
         let s = sim.snapshot();
@@ -75,7 +76,7 @@ fn lightning_burst_hits_once_in_all_directions_and_respects_cover() {
         assert!(!s.effects.iter().any(|w| matches!(w.kind, Ray(_))));
     }
     for ward in [Shield, Dome, Wall] {
-        let mut sim = Server::new(25);
+        let mut sim = fixed::new(25);
         let a = sim.snapshot().actors[0].at;
         for _ in 0..30 {
             sim.step(
@@ -92,7 +93,7 @@ fn lightning_burst_hits_once_in_all_directions_and_respects_cover() {
 fn strikes_follow_the_roof_and_stop_there() {
     for angle in 0..16 {
         for radius in [0., 0.48, 0.95, 1.] {
-            let mut sim = Server::new(LIVE);
+            let mut sim = fixed::new(LIVE);
             let dome = sim.snapshot().effects[0];
             let at = dome.a + Vec2::from_angle(angle as f32 * 0.39) * dome.radius() * radius;
             sim.step(cast(Strike, at), None);
@@ -110,7 +111,7 @@ fn strikes_follow_the_roof_and_stop_there() {
             assert_eq!(s.actors[dome.owner].shock, 0.);
         }
     }
-    let mut sim = Server::new(32);
+    let mut sim = fixed::new(32);
     let mut hits = vec![];
     for _ in 0..DURATION {
         sim.demo_step();
@@ -234,7 +235,7 @@ fn burst_hand_lights_follow_the_caster_but_the_wave_stays_put() {
 #[test]
 fn guard_intercepts_sky_strikes_and_nearby_splash_while_held() {
     for offset in [Vec2::ZERO, Vec2::X * 0.95, -Vec2::X * 0.95] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let a = sim.snapshot().actors[0].at;
         let b = sim.snapshot().actors[1].at;
         let aim = b + offset;
@@ -274,7 +275,7 @@ fn strike_leaves_only_char_and_wards_leave_the_ground_clean() {
         assert!(!game.frame.fx.iter().any(|v| v.ink[2] == 6.));
         assert_eq!(game.frame.fx.iter().any(|v| v.ink[2] == 36.), scene == 6);
     }
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let target = sim.snapshot().actors[1].at;
     sim.step(cast(Strike, target), None);
     for _ in 0..140 {
@@ -295,7 +296,7 @@ fn moving_and_turning_does_not_drag_burst_channels() {
     let mut moving = Range::default();
     for g in [&mut still, &mut moving] {
         g.select(7);
-        g.server = Server::new(7);
+        g.server = fixed::new(7);
         g.server.step(cast(Burst, Vec2::Y), None);
     }
     let channels = |g: &mut Range| {
@@ -393,7 +394,7 @@ fn chain_restrikes_are_repeatable_and_end_on_release() {
 
 #[test]
 fn electric_flinch_preserves_walk_facing_and_cast() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let start = sim.snapshot().actors[0].at;
     for i in 0..20 {
         let p = sim.snapshot().actors[0];
@@ -475,7 +476,7 @@ fn all_arcane_ward_pairings_protect_the_defender() {
         (30, Orb, Dome),
         (31, Nova, Dome),
     ] {
-        let mut server = Server::new(scene);
+        let mut server = fixed::new(scene);
         let defender = server.snapshot().actors[1].at;
         let mut seen = false;
         for _ in 0..DURATION {
@@ -517,7 +518,7 @@ fn all_arcane_ward_pairings_protect_the_defender() {
             assert!(
                 server.snapshot().actors[2]
                     .at
-                    .distance(Server::new(scene).snapshot().actors[2].at)
+                    .distance(fixed::new(scene).snapshot().actors[2].at)
                     > 1.
             );
         }
@@ -532,7 +533,7 @@ fn nova_remembers_only_sectors_blocked_when_the_front_arrives() {
         (10, 30, true, 75.),
         (0, 30, false, 75.),
     ] {
-        let mut server = Server::new(25);
+        let mut server = fixed::new(25);
         let caster = server.snapshot().actors[0].at;
         let target = server.snapshot().actors[1].at;
         for t in 0..30 {
@@ -572,7 +573,7 @@ fn a_late_guard_does_not_show_a_false_nova_impact() {
 
 #[test]
 fn release_keeps_a_visual_afterglow_without_blocking_a_beam() {
-    let mut server = Server::new(LIVE);
+    let mut server = fixed::new(LIVE);
     let origin = server.snapshot().actors[0].at;
     let target = server.snapshot().actors[1].at;
     server.step(Command::idle(Beam, target), Some(cast(Shield, origin)));
@@ -593,7 +594,7 @@ fn release_keeps_a_visual_afterglow_without_blocking_a_beam() {
 #[test]
 fn practice_dome_survives_repeated_casts_and_rival_changes() {
     for attack in [Beam, Orb, Nova] {
-        let mut server = Server::new(LIVE);
+        let mut server = fixed::new(LIVE);
         let dome = server
             .snapshot()
             .effects
@@ -643,7 +644,7 @@ fn practice_dome_survives_repeated_casts_and_rival_changes() {
 #[test]
 fn practice_dome_intercepts_at_arms_length_and_allows_casting_inside() {
     for spell in [Orb, Beam] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let dome = sim.snapshot().effects[0];
         let dir = (dome.a - sim.snapshot().actors[0].at).normalize();
         let walk = Command {
@@ -673,7 +674,7 @@ fn practice_dome_intercepts_at_arms_length_and_allows_casting_inside() {
 #[test]
 fn aimed_casts_move_across_placed_wards() {
     for scene in [26, 27, 29, 30] {
-        let mut server = Server::new(scene);
+        let mut server = fixed::new(scene);
         let mut points = Vec::new();
         for _ in 0..132 {
             server.demo_step();
@@ -808,7 +809,7 @@ fn sweeping_a_held_beam_onto_stone_starts_a_fresh_impact() {
 #[test]
 fn released_beam_leaves_light_but_stops_damage_including_reflections() {
     for reflect in [false, true] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let a = sim.snapshot().actors[0].at;
         let b = sim.snapshot().actors[1].at;
         let ward = reflect.then(|| cast(Shield, a));
@@ -868,7 +869,7 @@ fn recasting_preserves_hot_rock_and_reserves_light_for_new_spells() {
 #[test]
 fn held_spells_stop_and_single_casts_do_not_repeat() {
     for spell in BOOK {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let cmd = cast(spell, vec2(-3., 5.));
         for _ in 0..73 {
             sim.step(cmd, None)
@@ -978,7 +979,7 @@ fn loop_keeps_elapsed_time_across_the_boundary() {
 #[test]
 fn traveling_spells_stop_at_a_forward_shield() {
     for spell in [Ice, Push] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let a = sim.snapshot().actors[0].at;
         let b = sim.snapshot().actors[1].at;
         for tick in 0..60 {
@@ -1003,7 +1004,7 @@ fn traveling_spells_stop_at_a_forward_shield() {
 #[test]
 fn reflection_changes_owner_and_delivers_damage() {
     for spell in [Beam, Orb] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let a = sim.snapshot().actors[0].at;
         let b = sim.snapshot().actors[1].at;
         let mut seen = false;
@@ -1084,7 +1085,7 @@ fn each_encounter_has_a_physical_result() {
 #[test]
 fn heal_and_revive_respect_downed_state() {
     for spell in [Mend, Revive] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         for _ in 0..107 {
             sim.step(cast(spell, Vec2::X), None)
         }
@@ -1099,7 +1100,7 @@ fn heal_and_revive_respect_downed_state() {
 
 #[test]
 fn ice_waits_for_contact_and_fire_thaws_it() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let aim = sim.snapshot().actors[1].at;
     for _ in 0..6 {
         sim.step(cast(Ice, aim), None)
@@ -1123,7 +1124,7 @@ fn ice_waits_for_contact_and_fire_thaws_it() {
 
 #[test]
 fn beam_slows_as_it_extends_and_only_hits_after_contact() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let origin = sim.snapshot().actors[0].at;
     let mut previous = 0.;
     let mut last_step = f32::INFINITY;
@@ -1142,7 +1143,7 @@ fn beam_slows_as_it_extends_and_only_hits_after_contact() {
     }
     assert!((previous - 12.).abs() < 1e-4);
     for reflect in [false, true] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let rival = sim.snapshot().actors[1].at;
         let ward = reflect.then(|| cast(Shield, origin));
         let hit = if reflect { 4 } else { 2 };
@@ -1168,7 +1169,7 @@ fn beam_slows_as_it_extends_and_only_hits_after_contact() {
 
 #[test]
 fn distant_shield_still_gets_the_full_reflection() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let rival = sim.snapshot().actors[1].at;
     let mut retreat = Command::idle(Beam, rival);
     retreat.movement = (sim.snapshot().actors[0].at - rival).normalize();
@@ -1261,7 +1262,7 @@ fn arcane_embers_rise_without_retracing_the_cast() {
 
 #[test]
 fn nova_slows_reaches_the_target_once_and_cannot_hurt_its_caster() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let origin = sim.snapshot().actors[0].at;
     let target = sim.snapshot().actors[2];
     let dist = origin.distance(target.at);
@@ -1389,7 +1390,7 @@ fn point_blank_orb_hits_the_near_face_of_the_rock() {
 
 #[test]
 fn orb_release_keeps_flying_and_hits_once() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let target = sim.snapshot().actors[1].at;
     sim.step(cast(Orb, target), None);
     for tick in 2..=60 {
@@ -1403,7 +1404,7 @@ fn orb_release_keeps_flying_and_hits_once() {
 
 #[test]
 fn orb_volleys_and_rebounds_keep_their_timing() {
-    let mut sim = Server::new(23);
+    let mut sim = fixed::new(23);
     let mut launches = vec![];
     let mut bounces = vec![];
     let mut hits = vec![];
@@ -1434,7 +1435,7 @@ fn orb_volleys_and_rebounds_keep_their_timing() {
 
 #[test]
 fn fire_catches_near_misses_and_releases_on_a_deliberate_sweep() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let start = sim.snapshot().actors[0].at;
     let rival = sim.snapshot().actors[1].at;
     let axis = (rival - start).normalize();
@@ -1498,7 +1499,7 @@ fn fire_does_not_bridge_two_directions_or_reactivate_on_recast() {
 #[test]
 fn sweeping_fire_moves_across_wards_and_keeps_the_defender_cool() {
     for scene in 34..=36 {
-        let mut game = Server::new(scene);
+        let mut game = fixed::new(scene);
         let mut contacts = vec![];
         for _ in 0..160 {
             game.demo_step();
@@ -1533,7 +1534,7 @@ fn sweeping_fire_moves_across_wards_and_keeps_the_defender_cool() {
 #[test]
 fn fired_flames_collide_with_new_cover_before_reaching_the_target() {
     for spell in [Dome, Wall, Shield] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let a = sim.snapshot().actors[0].at;
         let b = sim.snapshot().actors[1].at;
         for _ in 0..3 {
@@ -1588,7 +1589,7 @@ fn released_fire_keeps_moving_in_world_space_without_damage() {
 #[test]
 fn fire_stream_hits_only_after_reaching_its_target_and_stops_at_wards() {
     for guard in [None, Some(Shield), Some(Dome), Some(Wall)] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let a = sim.snapshot().actors[0].at;
         let b = sim.snapshot().actors[1].at;
         for _ in 0..40 {
@@ -1610,7 +1611,7 @@ fn fire_stream_hits_only_after_reaching_its_target_and_stops_at_wards() {
 
 #[test]
 fn fire_does_not_snap_past_a_wall_near_the_target() {
-    let mut sim = Server::new(7);
+    let mut sim = fixed::new(7);
     let b = sim.snapshot().actors[2].at;
     let wall = b * 0.8;
     for _ in 0..24 {
@@ -1628,7 +1629,7 @@ fn fire_does_not_snap_past_a_wall_near_the_target() {
 
 #[test]
 fn switching_from_fireball_does_not_hold_released_stream_pose() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let b = vec2(-3., 7.);
     sim.step(cast(Inferno, b), None);
     sim.step(Command::idle(Inferno, b), None);
@@ -1648,7 +1649,7 @@ fn switching_from_fireball_does_not_hold_released_stream_pose() {
 #[test]
 fn placed_wards_block_blast_damage() {
     for spell in [Wall, Dome] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let a = sim.snapshot().actors[0].at;
         let b = sim.snapshot().actors[1].at;
         for tick in 0..76 {

@@ -1,6 +1,7 @@
 //! The numbers that were asked for, measured by playing. Nothing here reads a constant
 //! of the game: a changed number must be changed here too.
 //! `--nocapture` prints what was measured.
+mod fixed;
 use bellward_effects::sim::{
     Action::{Axe, Block, Bow, Cast, Sword},
     Kind::*,
@@ -17,7 +18,7 @@ impl Yard {
     /// The first character with 100 runes of each kind and an Herbal of six pages.
     /// The second stands at `x`, everyone and everything else is far away.
     fn new(x: f32) -> Self {
-        let mut s = Server::grounds(35);
+        let mut s = fixed::grounds(35);
         let (actors, play) = s.stage();
         for (i, a) in actors.iter_mut().enumerate().skip(1) {
             a.at = vec2(-20., 20. - i as f32 * 0.6);
@@ -307,7 +308,7 @@ fn seconds_a_rock_and_a_tree_take() {
     for (id, name) in [(6, "tree"), (7, "rock")] {
         // `rest` lets go for two ticks after so many, to cast again and again.
         let fell = |action: Action, power: u8, tool: Option<&str>, rest: u32| {
-            let mut s = Server::sandbox(35);
+            let mut s = fixed::sandbox(35);
             let aim = s.snapshot().actors[id].at;
             let away = s.snapshot().actors[id].radius() + 0.75;
             if let Some(tool) = tool {
@@ -376,7 +377,7 @@ fn seconds_a_rock_and_a_tree_take() {
     }
     // Twenty seconds of each at the highest level leave the rock as it was.
     for spell in [Fire, Spark, Inferno] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let aim = s.snapshot().actors[7].at;
         let mut hot = false;
         for t in 0..20 * TICKS {

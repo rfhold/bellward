@@ -1,6 +1,6 @@
 //! What the land is: river, sea, cliffs, bridges, docks, woods and fields, from `assets/world.txt`.
 //! The rules, the drawing and the map all ask here, so they agree.
-use crate::build::land::wave;
+use crate::{build::land::wave, sim::Sort};
 use glam::{Vec2, vec2};
 use std::sync::LazyLock;
 
@@ -122,6 +122,8 @@ pub struct Terrain {
     pub scarecrows: Vec<Vec2>,
     /// Round pieces of other ground: middle and radius.
     pub skins: Vec<(Skin, Vec2, f32)>,
+    /// Rocks, ancient trees and plants to work at. Common trees and boulders grow by themselves.
+    pub spots: Vec<(Sort, Vec2)>,
     /// The river without its small bends: a place and the metres from the source.
     flow: Vec<(Vec2, f32)>,
     /// Metres from the shore, more than zero in the water. See `shore`.
@@ -212,6 +214,7 @@ impl Terrain {
             benches: vec![],
             scarecrows: vec![],
             skins: vec![],
+            spots: vec![],
             flow: vec![],
             shore: vec![],
             size: (0, 0),
@@ -321,6 +324,10 @@ impl Terrain {
                 number(3)?,
             )),
             "scarecrow" => self.scarecrows.extend(places(1)?),
+            "spots" => {
+                let sort = Sort::named(words.get(1)?)?;
+                self.spots.extend(places(2)?.into_iter().map(|p| (sort, p)));
+            }
             _ => return None,
         }
         Some(())
@@ -412,7 +419,7 @@ impl Terrain {
             .map_or(Vec2::ZERO, |l| l.1)
     }
     /// Small things of the land that a body should not walk through, with their radius: lamp
-    /// posts, benches, scarecrows and mooring posts.
+    /// posts, benches, scarecrows, mooring posts, mossy stones and the feet of ancient trees.
     pub fn posts(&self) -> Vec<(Vec2, f32)> {
         let mut out: Vec<_> = self.lanterns.iter().map(|p| (*p, 0.14)).collect();
         for (at, turn) in &self.benches {
@@ -421,6 +428,7 @@ impl Terrain {
         }
         out.extend(self.scarecrows.iter().map(|p| (*p, 0.14)));
         out.extend(self.moorings().map(|p| (p, 0.13)));
+        out.extend((self.spots.iter()).filter_map(|(sort, p)| Some((*p, sort.foot()?))));
         out
     }
     /// Metres to the nearest of `posts` or to a fence.

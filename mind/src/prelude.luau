@@ -19,11 +19,11 @@ local SPELLS = {
 	guard = spell("ward", 0), wall = spell("ward", 6), dome = spell("ward", 0, true, true),
 	chain = spell("storm", 12), burst = spell("storm", 4.1, false, true), strike = spell("storm", 10, true),
 }
-local COST = { 1, 3, 7 }
 local ELEMENTS = { arcane = true, fire = true, ice = true, life = true, storm = true, ward = true, wind = true }
+local TOOLS = { axe = true, pickaxe = true, sickle = true, hammer = true, knife = true, needle = true, chisel = true }
 for _, name in
 	{ "hurt", "healed", "other_hurt", "other_down", "cast_at_me", "out_of_runes",
-		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen" }
+		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen", "level", "found" }
 do
 	kit.events[name] = true
 end
@@ -107,8 +107,9 @@ local BODY = has({ "id", "name", "at", "speed", "facing", "health", "down", "doi
 	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height" })
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
-	"ghost", "body", "seen", "down", "height" })
-local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids",
+	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
+	"belt", "working" })
+local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids", "spots",
 	"friends", "party", "invited_by", "invited" })
 
 local function unknown(what, key, fields)
@@ -170,6 +171,14 @@ function RUNES.__index(t, key)
 		return rawget(t, "arcane")
 	end
 	return unknown("me.runes", key, ELEMENTS)
+end
+local SKILLS = { __metatable = "skills" }
+function SKILLS.__index(t, key)
+	return unknown("me.skills", key, t)
+end
+local BELT = { __metatable = "belt" }
+function BELT.__index(_, key)
+	return if TOOLS[key] then nil else unknown("me.belt", key, TOOLS)
 end
 local mine_meta = field("me", MINE, function(_, key, data)
 	if key == "seen" then
@@ -240,7 +249,7 @@ local view_meta = field("view", VIEW, function(self, key)
 		end
 	elseif key == "spells" or key == "wards" then
 		made = owned(placed(raw[key] or {}))
-	elseif key == "items" or key == "solids" then
+	elseif key == "items" or key == "solids" or key == "spots" then
 		made = placed(raw[key] or {})
 	elseif VIEW[key] then
 		made = table.clone(raw[key] or {})
@@ -346,7 +355,7 @@ local KINDS = {
 		return p.ghost == "bound" or p.down and not p.ghost
 	end,
 }
-local THINGS = { item = "items", solid = "solids", spell = "spells", ward = "wards" }
+local THINGS = { item = "items", solid = "solids", spell = "spells", ward = "wards", spot = "spots" }
 local function every_one(name, within, pick, verb)
 	if type(within) ~= "number" then
 		fail("The second value of " .. verb .. " is a distance in metres, got " .. kind(within) .. ".")
@@ -647,20 +656,29 @@ local function level(value, verb)
 	end
 	return value
 end
+-- A cast with more runes than practice allows goes out with fewer, and costs only those.
+local function lacks_runes(element, runes)
+	return me.runes[element] < me.costs[math.min(runes, me.most_runes[element])]
+end
 local function ready(name, s, runes)
 	if me.ghost then
 		return false, GHOST
-	elseif me.runes[s.element] < COST[runes] then
+	elseif lacks_runes(s.element, runes) then
 		return false, "out of runes"
 	elseif name == "guard" and me.broken then
 		return false, "guard is broken"
 	elseif s.page then
+		local found = false
 		for _, p in me.pages do
-			if p.spell == name then
-				return true
-			end
+			found = found or p.spell == name
 		end
-		return false, "no page"
+		if not found then
+			return false, "no page"
+		end
+	end
+	local most = me.most_runes[s.element]
+	if runes > most then
+		return true, "only with runes = " .. most .. ", for more you need practice"
 	end
 	return true
 end
@@ -735,7 +753,7 @@ function api.cast_on_me(element, given)
 	local runes = level(options("cast_on_me", given, { runes = "number" }).runes, "cast_on_me")
 	if me.ghost then
 		return no(GHOST)
-	elseif me.runes[element] < COST[runes] then
+	elseif lacks_runes(element, runes) then
 		return no("out of runes")
 	elseif me.own_rest > 0 then
 		return no("too soon")
@@ -743,6 +761,92 @@ function api.cast_on_me(element, given)
 	once({ own = { element = element, power = runes } })
 	kit.pause()
 	return true
+end
+
+-- Work at trees, rocks and plants.
+local function spot_at(at)
+	for _, s in sight.spots do
+		if apart(s.at, at) < 0.3 then
+			return s
+		end
+	end
+	return nil
+end
+-- Why nothing can be done there now.
+local function useless(spot)
+	if not spot then
+		return "nothing to gather there"
+	elseif not spot.ripe then
+		return "not ripe"
+	elseif me.skills[spot.skill].level < spot.level then
+		return "needs " .. string.upper(string.sub(spot.skill, 1, 1)) .. string.sub(spot.skill, 2) .. " " .. spot.level
+	elseif not spot.can and spot.tool then
+		return "needs " .. (if spot.tool == "axe" then "an " else "a ") .. spot.tool
+	end
+	return nil
+end
+function api.gather(...)
+	local thing, given = ...
+	local o = options("gather", given, { run = "boolean", within = "number" })
+	if me.ghost then
+		return no(GHOST)
+	end
+	if select("#", ...) == 0 then
+		thing = api.nearest("spot", huge, function(s)
+			return s.ripe and s.can
+		end)
+	end
+	local at = where(thing, "gather")
+	if not at then
+		return no("no target")
+	end
+	at = copy(at)
+	local spot = spot_at(at)
+	local why = useless(spot)
+	if why then
+		return no(why)
+	end
+	-- Close enough for hands and tools, however thick it is.
+	local close = if spot.tool == nil or spot.tool == "sickle" then 0.8 else spot.radius + 0.55
+	if apart(me.at, at) > close + 0.2 then
+		local there, stuck = api.go_to(at, { near = close, run = o.run, within = o.within })
+		if not there then
+			return false, stuck
+		end
+		why = useless(spot_at(at))
+		if why then
+			return false, why
+		end
+	end
+	clear("walk")
+	change.walk, change.hands = "stay", { work = { at = at } }
+	local began, seen, ended, hit, full = kit.now, false, nil, false, false
+	local ok, reason = work("hands", 90, function()
+		local here, refused = spot_at(at), told.refused and told.refused.why
+		full = full or refused == "the pack is full"
+		hit = hit or told.hurt ~= nil
+		if me.working then
+			seen, ended = true, nil
+		elseif seen then
+			ended = ended or kit.now
+		end
+		if here and not here.ripe then
+			return true
+		elseif me.ghost then
+			return false, GHOST
+		elseif not seen and refused then
+			return false, refused
+		elseif ended and kit.now - ended > view.lag + 0.2 then
+			return false, if hit then "you were hit" else "interrupted"
+		elseif not seen and kit.now - began > 1.6 then
+			return false, if me.helpless then "helpless" else "did not start"
+		end
+		return nil
+	end, free)
+	if ok and full then
+		return true, "the pack is full"
+	end
+	return ok, reason
 end
 
 -- Legs.
@@ -840,6 +944,27 @@ function api.put_on(item)
 	once({ put_on = id })
 	kit.pause()
 	return true
+end
+function api.hang(item)
+	local id = id_of(item, "hang")
+	if me.ghost then
+		return no(GHOST)
+	elseif carried(id) == 0 then
+		return no("not in the pack")
+	end
+	local began = kit.now
+	once({ hang = id })
+	return work("legs", 3, function()
+		for _, hung in me.belt do
+			if hung == id then
+				return true
+			end
+		end
+		if kit.now - began > 0.5 then
+			return false, "not a tool"
+		end
+		return nil
+	end)
 end
 function api.drink()
 	if me.ghost then
@@ -1042,6 +1167,9 @@ function kit.look(new, events)
 	sight[DATA] = { time = new.time, lag = new.lag }
 	me[DATA] = new.me
 	setmetatable(new.me.runes, RUNES)
+	setmetatable(new.me.most_runes, RUNES)
+	setmetatable(new.me.skills, SKILLS)
+	setmetatable(new.me.belt, BELT)
 	seen_now = {}
 	for _, p in new.others or {} do
 		seen_now[p.id] = true

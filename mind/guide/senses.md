@@ -7,12 +7,18 @@ You see what a player at your character would see: about 9 m to each side and 8 
 |---|---|
 | `at`, `speed`, `facing` | places with `x` and `y`, in metres |
 | `height` | metres of your feet above the ground outdoors. A storey has 3 |
-| `health`, `stamina` | 0 to 100. A roll needs 30 stamina |
+| `health`, `most_health` | what is left, and what it can be |
+| `stamina` | 0 to 100. A roll takes a part of it, see `can_roll` |
 | `runes` | `arcane fire ice life storm ward wind`. 999 never run out |
+| `costs` | list of the runes that a cast with `runes = 1`, `2` and `3` takes |
+| `most_runes` | by element like `runes`: the highest `runes` that your practice allows |
+| `skills` | by name, each `{ level, share }`. `share` is the way to the next level, 0 to 1. See gathering |
 | `pages` | list of `{ spell, uses }` in the held book |
 | `doing` | nil or `{ action, since, gathered, power }` |
 | `weapons` | `main` and `off`, each the action it does, or nil |
 | `pack` | list of item ids |
+| `belt` | the tools at your belt: `axe pickaxe sickle hammer knife needle chisel`, each an item id or nil |
+| `working` | true while your work at a tree, a rock or a plant goes on |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
 | `ghost` | nil, `"bound"` or `"free"`. See Dying in verbs |
@@ -49,12 +55,12 @@ Neither changes any rule. Spells hurt and heal friends, party members and everyb
 | `distance(a, b)` | metres. Without `b` from you |
 | `direction(a, b)` | a place of length 1 from a to b |
 | `place(x, y)` | a place |
-| `can_cast(spell, runes)` | true, or false and the reason |
+| `can_cast(spell, runes)` | true, or false and the reason. True and a text if it would go out with fewer runes |
 | `reach(spell)` | metres |
 | `sparring()` | your opponent in a practice fight while you see them. Nil in the world |
 | `time()` | seconds, only good for differences |
 
-`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"item"`, `"solid"` (trees and rocks), `"spell"` (those in the air, but not yours), `"ward"`.
+`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"item"`, `"solid"` (what stands in the way: trees and rocks), `"spot"` (what can be gathered: trees, rocks and plants), `"spell"` (those in the air, but not yours), `"ward"`.
 
 `choose` is a function that says yes or no to each. So you can look for whomever you mean:
 
@@ -79,10 +85,29 @@ end
 ```
 
 ## view
-`view.time`, `view.lag`, `view.others` (persons), `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`). Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
+`view.time`, `view.lag`, `view.others` (persons), `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`), `view.spots`. Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
 
 ```lua
 for _, item in view.items do
   print(item.id, distance(item))
+end
+```
+
+## Spots
+A spot is a tree, a rock or a plant that gives something. Topic gathering lists what each kind gives.
+
+| Field | Is |
+|---|---|
+| `kind` | `"tree"`, `"slate"`, `"heartleaf"` and so on |
+| `at`, `distance`, `radius` | where it is, metres from you, and how thick |
+| `ripe` | false while it is empty and grows back |
+| `skill`, `level` | what you need to work there |
+| `tool` | `"axe"`, `"pickaxe"`, `"sickle"`, or nil for bare hands |
+| `can` | true if you have the level and the tool, in the hand or on the belt |
+
+```lua
+local hemp = nearest("spot", 15, function(s) return s.kind == "hemp" and s.ripe end)
+if hemp and not hemp.can then
+  print("needs", hemp.skill, hemp.level, "and", hemp.tool)
 end
 ```

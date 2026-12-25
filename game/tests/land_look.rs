@@ -1,4 +1,5 @@
 //! Checks and timings for the drawn land of the world.
+mod fixed;
 use bellward_effects::{Frame, LIVE, sim::Server};
 use glam::{Vec2, vec2};
 use std::time::Instant;
@@ -31,7 +32,7 @@ fn report_frame_times() {
         ("farms", vec2(-28., 104.)),
         ("mine", vec2(-120., -2.)),
     ] {
-        let mut server = Server::world();
+        let mut server = fixed::world();
         for zoom in [0.79, 1.4] {
             stand(&mut server, at);
             let begin = Instant::now();

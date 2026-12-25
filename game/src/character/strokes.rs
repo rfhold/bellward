@@ -4,7 +4,7 @@
 //! A positive turn brings the leading side forward. Ticks match the simulation: a strike has its
 //! contact key on the tick when the hit counts.
 use crate::sim::{
-    CHARGE_TICKS, Spell,
+    Spell,
     arrow::draw,
     items::{CAPE, MAIN},
     play::{Action, Fighter, Hand},
@@ -977,7 +977,7 @@ pub(crate) fn act(f: &Fighter, time: f32) -> Act {
             act
         }
         Cast(Inferno) => {
-            let power = ease(0., CHARGE_TICKS as f32, h.age as f32);
+            let power = ease(0., h.full.max(1) as f32, h.age as f32);
             let thrust = ease(0., 3., release);
             let more = 1. + 0.2 * f32::from(h.power.clamp(1, 3) - 1);
             let gather = vec3(0.065, -0.25 + power * 0.26 + ripple, 0.12 - power * 0.23);

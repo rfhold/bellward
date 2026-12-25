@@ -1,0 +1,191 @@
+# The numbers that tests of the rules run on. They never change with the game: what is balanced is
+# `assets/balance.txt`. Nobody learns from a fight here, and every level casts with three runes.
+
+[levels]
+top level                                  | 50
+seconds of work from level 1 to 2          | 60
+each level needs this much more experience | 1.12
+things pay this much more for each level   | 1.04
+experience for a second of work at level 1 | 10
+
+[failing]
+percent at the level a thing needs   | 10
+percent less for each level above it | 1
+
+[fuel]
+pieces that 1 Log heats | 5
+
+[fighting]
+level for two runes                  | 1
+level for three runes                | 1
+percent more damage at the top level | 25
+percent more health at the top level | 25
+percent less suffered at the top level | 15
+
+# Experience for one point of damage or health. Health learns this many percent of what the other five learn.
+[lessons]
+Strength | 0
+Archery  | 0
+Arcana   | 0
+Devotion | 0
+Defense  | 0
+Health   | 33.3
+
+# what | with one rune | with two | with three
+[casting]
+runes                                    | 1   | 3    | 7
+seconds until Orb, Bolt or Lance flies   | 0.3 | 0.7  | 1.2
+strength                                 | 1   | 1.6  | 2.4
+strength against trees and rocks         | 1   | 1.25 | 1.5
+health when cast on yourself             | 8   | 13   | 20
+
+[holding]
+seconds of rest between two shots        | 0.15
+seconds until a Push is full             | 0.9
+seconds until a Gust bursts              | 0.6
+seconds until an Inferno is full         | 0.85
+seconds until a stream pays again        | 1
+seconds until a held spell pays again    | 2
+seconds between two tolls of a hit       | 0.25
+seconds a tapped Wall or Dome stands     | 2.45
+
+[stamina]
+all of it                                | 100
+a roll                                   | 30
+a dash                                   | 15
+a second of sprint                       | 12
+back in a second                         | 22
+seconds until it comes back              | 0.7
+needed again after it ran out            | 25
+
+# spell | damage of a hit, or of a second for a stream. Inferno: at once, and when full
+[spells]
+Beam    | 22
+Fire    | 16
+Chain   | 12
+Orb     | 9
+Bolt    | 17
+Lance   | 16
+Strike  | 35
+Nova    | 25
+Burst   | 22
+Inferno | 18 | 56
+
+[healing]
+Heal and Mend in a second                | 45
+held Revive in a second                  | 22.5
+health after a Revive                    | 50
+health after rising at a grave           | 40
+lightning through water takes            | 18
+
+# weapon | damage at tier 1. Bow: hardly drawn, and fully drawn
+[weapons]
+Sword | 24
+Knife | 14
+Staff | 18
+Wand  | 8
+Fist  | 5
+Tool  | 19
+Bow   | 7 | 28
+
+# what | tier 1 | 2 | 3 | 4 | 5
+[tiers]
+damage | 1 | 1.15 | 1.3 | 1.45 | 1.6
+
+# piece | percent of a weapon hit it stops for each tier
+[armor]
+head  | 1.2
+chest | 2.4
+legs  | 1.8
+feet  | 0.6
+hands | 0.6
+raised shield against spells | 50
+
+# what | of 100 a tree suffers | of 100 a boulder suffers. Beam: in a second
+[wear]
+Beam | 25   | 12.5
+Orb  | 25   | 12.5
+Nova | 37.5 | 18.75
+
+[burning]
+seconds a burning tree stands            | 12
+logs of a tree that no axe felled        | 3
+
+[potions]
+health of a Health potion                | 45
+seconds of a Stamina potion              | 15
+
+# page | casts it lasts
+[pages]
+Inferno page | 5
+Strike page  | 8
+Dome page    | 6
+Revive page  | 3
+Vortex page  | 8
+Lance page   | 12
+
+# metal | level | speed of its tools
+[metals]
+Bronze  | 1  | 1
+Iron    | 10 | 1.2
+Steel   | 20 | 1.4
+Mithril | 30 | 1.6
+Adamant | 40 | 1.8
+
+# Six strokes of a bronze tool, 18 of 100 each.
+[rocks]
+Boulder    | 1  | 3.4259259 | 4 | 5 | Stone
+Sandstone  | 1  | 4         | 4 | 3 | -
+Slate      | 10 | 5         | 4 | 4 | -
+Quartz     | 15 | 7         | 4 | 6 | -
+Greenstone | 25 | 8         | 4 | 6 | -
+Basalt     | 25 | 10        | 4 | 8 | -
+
+[ores]
+Copper ore  | Bronze
+Iron ore    | Iron
+Coal        | Steel
+Adamant ore | Adamant
+
+[finds]
+Boulder    | Copper ore  | 10 | 20
+Sandstone  | Copper ore  | 30 | 40
+Slate      | Iron ore    | 30 | 50
+Slate      | Coal        | 20 | 30
+Quartz     | Copper ore  | 30 | 30
+Greenstone | Iron ore    | 30 | 50
+Basalt     | Coal        | 40 | 50
+Basalt     | Adamant ore | 10 | 30
+
+[gather]
+Log         | Forestry | 1  | axe    | 3.4259259 | 4 | 10
+Ancient log | Forestry | 35 | axe    | 12 | 4 | 20
+Hemp        | Foraging | 1  | sickle | 2  | 2 | 4
+Reeds       | Foraging | 1  | sickle | 2  | 3 | 4
+Leaves      | Foraging | 1  | sickle | 2  | 3 | 4
+Heartleaf   | Foraging | 1  | -      | 2  | 2 | 5
+Flax        | Foraging | 2  | sickle | 2  | 2 | 4
+Quickroot   | Foraging | 5  | -      | 3  | 2 | 6
+Moss        | Foraging | 10 | sickle | 3  | 1 | 8
+Berries     | Foraging | 12 | -      | 3  | 3 | 6
+Pearl       | Foraging | 15 | -      | 6  | 1 | 15
+
+[animals]
+Sheep | 25 | 8
+
+[drops]
+Sheep | Fleece | 2 | 100
+
+[stations]
+Furnace | Smithing | -      | 3
+Anvil   | Smithing | hammer | 2
+
+[anvil]
+Knife | 0 | 1 | | 1 | *, *, *, *, *
+
+[make Smithing at Furnace]
+Bronze  | Bronze bar  | Copper ore           | spills: Copper ore
+Iron    | Iron bar    | Iron ore             | spills: Iron ore
+Steel   | Steel bar   | Iron ore, Coal       | spills: Iron ore
+Mithril | Mithril bar | Iron ore, 2 Coal     | spills: Iron ore
+Adamant | Adamant bar | Adamant ore, 3 Coal  | spills: Adamant ore

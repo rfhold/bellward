@@ -21,7 +21,7 @@ fn thing(id: &str) -> Thing {
 /// Runes, a book in hand with every page, and one stack of potions.
 fn outfit(gear: &mut Gear) {
     gear.equip(items::index("G02").unwrap());
-    gear.book = items::PAGES.map(|(id, _)| Page::new(id)).to_vec();
+    gear.book = items::PAGES.map(Page::new).to_vec();
     gear.equip(items::index("T01").unwrap());
 }
 pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {

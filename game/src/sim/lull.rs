@@ -66,11 +66,7 @@ impl Snapshot {
             };
             if matches!(spell, Push | Gust | Spark) {
                 if h.age < h.due {
-                    let full = if spell == Push {
-                        rules::PUSH_TICKS
-                    } else {
-                        h.due
-                    };
+                    let full = if spell == Push { h.full } else { h.due };
                     now.push(Lull { full, ..entry });
                 } else {
                     fired.push((owner, spell));

@@ -17,7 +17,7 @@ use crate::grounds::{FORMS, label};
 use bellward_effects::{
     LANTERNS, Range,
     build::{STOREY, TOWN},
-    sim::{Action, Action::*, Body, Hand, Pad, Spell, WORLD, flow, items, rules},
+    sim::{Action, Action::*, Body, Hand, Numbers, Pad, Spell, WORLD, flow, items},
 };
 use bevy::math::Vec2;
 use std::sync::{
@@ -361,7 +361,7 @@ fn shot(g: &mut Range, spec: &str, t: u32) {
         actors[0].at = me;
         actors[1].at = foe;
     }
-    let cast = rules::CAST_TICKS[usize::from(power) - 1];
+    let cast = Numbers::default().cast_ticks(Spell::Orb, power);
     let hold = match (name, mode) {
         ("Inferno", _) => 8..98,
         (_, "stop") => 8..8 + cast * 3 / 4,

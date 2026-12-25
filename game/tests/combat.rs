@@ -1,12 +1,13 @@
+mod fixed;
 use bellward_effects::{
     Frame, LIVE, Range,
     sim::{
-        BOOK, CHARGE_TICKS, Command, DT,
+        BOOK, Command, DT,
         Kind::*,
-        Server,
         Spell::{self, *},
     },
 };
+use fixed::CHARGE_TICKS;
 use glam::{Vec2, vec2};
 
 fn cast(spell: Spell, aim: Vec2) -> Command {
@@ -19,7 +20,7 @@ fn cast(spell: Spell, aim: Vec2) -> Command {
 #[test]
 fn charge_is_planted_and_scales_damage_radius_and_recoil() {
     let fire = |ticks| {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let origin = sim.snapshot().actors[0].at;
         let aim = sim.snapshot().actors[1].at;
         for _ in 0..ticks {
@@ -73,7 +74,7 @@ fn charge_is_planted_and_scales_damage_radius_and_recoil() {
 #[test]
 fn crosswind_bends_the_fireball_before_its_airburst() {
     let landing = |wind| {
-        let mut sim = Server::new(21);
+        let mut sim = fixed::new(21);
         let target = vec2(2.4, -2.8);
         for tick in 0..100 {
             let cmd = Command {
@@ -103,7 +104,7 @@ fn crosswind_bends_the_fireball_before_its_airburst() {
 #[test]
 fn a_charged_shot_keeps_its_power_when_reflected_and_stops_at_solid_cover() {
     for ward in [Shield, Wall, Dome] {
-        let mut sim = Server::new(34);
+        let mut sim = fixed::new(34);
         let origin = sim.snapshot().actors[0].at;
         let target = sim.snapshot().actors[1].at;
         for tick in 0..135 {
@@ -127,7 +128,7 @@ fn a_charged_shot_keeps_its_power_when_reflected_and_stops_at_solid_cover() {
 #[test]
 fn sprint_dodges_the_same_shot_that_hurts_a_nearby_bystander() {
     for scene in [37, 38] {
-        let mut sim = Server::new(scene);
+        let mut sim = fixed::new(scene);
         for _ in 0..121 {
             sim.demo_step();
         }
@@ -139,7 +140,7 @@ fn sprint_dodges_the_same_shot_that_hurts_a_nearby_bystander() {
 
 #[test]
 fn contact_arrivals_do_not_cancel_each_other() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let a = &sim.snapshot().actors;
     let aims = [a[1].at, a[0].at + Vec2::Y * 5., a[5].at];
     for t in 1..=9 {
@@ -173,7 +174,7 @@ fn walking_sprinting_and_strafing_use_the_same_rules_for_both_players() {
         Some(Shield),
         Some(Inferno),
     ] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let mut cmd = Command::idle(spell.unwrap_or(Beam), Vec2::Y * 8.);
         cmd.pressed = spell.is_some();
         cmd.movement = vec2(1., 1.);
@@ -210,7 +211,7 @@ fn walking_sprinting_and_strafing_use_the_same_rules_for_both_players() {
 
 #[test]
 fn frost_affects_movement_and_healing_clears_it() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let aim = sim.snapshot().actors[1].at;
     for _ in 0..65 {
         sim.step(cast(Ice, aim), None);
@@ -238,7 +239,7 @@ fn frost_affects_movement_and_healing_clears_it() {
 fn a_last_moment_guard_catches_vapor_and_wind_only_if_still_held() {
     for s in [Ice, Push, Link] {
         for late in [false, true] {
-            let mut sim = Server::new(LIVE);
+            let mut sim = fixed::new(LIVE);
             let caster = sim.snapshot().actors[0].at;
             let target = sim.snapshot().actors[1].at;
             for t in 0..23 {
@@ -275,7 +276,7 @@ fn a_last_moment_guard_catches_vapor_and_wind_only_if_still_held() {
 
 #[test]
 fn healing_clears_active_vapor_without_reapplying_frost_every_tick() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let target = sim.snapshot().actors[1].at;
     for _ in 0..20 {
         sim.step(cast(Ice, target), None);
@@ -290,7 +291,7 @@ fn healing_clears_active_vapor_without_reapplying_frost_every_tick() {
 
 #[test]
 fn tapping_orb_cannot_bypass_its_firing_interval() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     for t in 0..54 {
         let cmd = Command {
             pressed: t % 2 == 0,
@@ -321,7 +322,7 @@ fn stepping_a_paused_demo_preserves_the_scripted_charge() {
 #[test]
 fn raising_cover_behind_the_front_cannot_rewind_it() {
     for spell in [Ice, Push, Link] {
-        let mut sim = Server::new(LIVE);
+        let mut sim = fixed::new(LIVE);
         let caster = sim.snapshot().actors[0].at;
         let target = sim.snapshot().actors[1].at;
         let mut length = 0.;
@@ -348,7 +349,7 @@ fn raising_cover_behind_the_front_cannot_rewind_it() {
 
 #[test]
 fn thaw_steam_does_not_block_a_follow_up_beam() {
-    let mut sim = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
     let target = sim.snapshot().actors[1].at;
     for _ in 0..18 {
         sim.step(cast(Ice, target), None);
@@ -397,8 +398,8 @@ fn cancelling_a_charge_never_fires_a_projectile() {
 
 #[test]
 fn two_renderers_share_authoritative_snapshots_at_independent_cadences() {
-    let mut sim = Server::new(LIVE);
-    let mut reference = Server::new(LIVE);
+    let mut sim = fixed::new(LIVE);
+    let mut reference = fixed::new(LIVE);
     let mut views = [Frame::default(), Frame::default()];
     views[1].cam.yaw = 1.5;
     for t in 1..=144 {

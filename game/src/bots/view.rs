@@ -1,12 +1,17 @@
 //! What a player at one character could see and know. All of it is plain data: numbers, names
 //! and lists, with nothing that points back into the simulation.
-use super::{Bonds, Brain, Element, ItemId, orders::Word, sight::Eyes};
+use super::{
+    Bonds, Brain, Element, ItemId,
+    orders::Word,
+    sight::Eyes,
+    spots::{self, Belt, Craft, Practice, Spot},
+};
 use crate::sim::{
-    Action, BURST_RADIUS, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL, Snapshot,
+    Action, BURST_RADIUS, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL, Skill,
+    Snapshot,
     Spell::{self, *},
     items::{self, PAGES},
     land::{self, depth_at},
-    rules::ROLL_COST,
     size,
     solid::{level, reaches},
 };
@@ -36,6 +41,8 @@ pub struct View {
     pub items: Vec<Lying>,
     /// Trees and rocks.
     pub solids: Vec<Solid>,
+    /// Where something can be gathered, the nearest first.
+    pub spots: Vec<Spot>,
     /// Since the last look, oldest first.
     pub events: Vec<Event>,
     /// Who did something without being in sight.
@@ -108,13 +115,22 @@ pub struct Me {
     pub facing: Vec2,
     /// Seen as late as everything else.
     pub health: f32,
+    pub most_health: f32,
     pub stamina: f32,
     pub runes: Runes,
+    /// What a cast with one, two and three runes takes.
+    pub costs: [u16; 3],
+    /// How many runes at once my skills allow for each element.
+    pub most_runes: Runes,
     /// Spells with a page in the held book.
     pub pages: Vec<Page>,
     pub doing: Option<Doing>,
     pub weapons: Weapons,
     pub pack: Vec<ItemId>,
+    pub belt: Belt,
+    pub skills: Practice,
+    /// I work at a spot.
+    pub working: bool,
     pub can_roll: bool,
     /// Seconds until an element can be cast on myself again.
     pub own_rest: f32,
@@ -135,10 +151,14 @@ impl Me {
     pub fn has_page(&self, spell: Spell) -> bool {
         spell.page().is_none() || self.pages.iter().any(|p| p.spell == spell)
     }
-    /// Whether runes and pages allow it.
+    /// Whether runes and pages allow it. With too little practice it goes out with fewer runes.
     pub fn can(&self, spell: Spell, power: u8) -> bool {
+        let element = Element::ALL[spell.element()];
+        let power = u16::from(power)
+            .min(self.most_runes.of(element))
+            .clamp(1, 3);
         self.has_page(spell)
-            && self.runes.of(Element::ALL[spell.element()]) >= crate::sim::rules::rune_cost(power)
+            && self.runes.of(element) >= self.costs[usize::from(power) - 1]
             && !(spell == Shield && self.broken)
     }
 }
@@ -345,7 +365,22 @@ pub enum Event {
     Broken {
         what: Action,
     },
-    Refused,
+    Refused {
+        /// In plain words, if it is about a level, a tool or room.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<String>,
+    },
+    /// I reached a new level.
+    Level {
+        skill: Craft,
+        level: u8,
+    },
+    /// What my work brought. Nothing was in it if there is no item.
+    Found {
+        item: Option<ItemId>,
+        count: u8,
+        skill: Craft,
+    },
     /// What the hands did has taken effect and is over.
     Done {
         what: Action,
@@ -380,6 +415,7 @@ pub(super) struct Frame {
     wards: Vec<Ward>,
     items: Vec<Lying>,
     solids: Vec<Solid>,
+    spots: Vec<spots::Seen>,
     /// Who, by whom, with what and how much.
     touches: Vec<(usize, usize, Action, f32)>,
     /// Runes that ran out, empty stamina and refusals, by character.
@@ -532,6 +568,7 @@ impl Frame {
         };
         near.sort_unstable();
         near.dedup();
+        frame.spots = spots::around(s, play, &near, PICTURE.x + MARGIN);
         frame.solids = (near.into_iter().map(|i| &s.actors[i]))
             .filter(|a| a.kind.rooted() && a.hp > 0.)
             .map(|a| Solid {
@@ -549,8 +586,21 @@ impl Frame {
                         element: Element::ALL[*e],
                     },
                     Told::GuardBroke => Event::StaminaEmpty,
-                    Told::Refused(_) => Event::Refused,
-                    Told::Crumbled(_) => continue,
+                    Told::Refused(why) => Event::Refused {
+                        why: spots::words(*why, &play.balance),
+                    },
+                    Told::Level(skill, level) => Event::Level {
+                        skill: Craft(*skill),
+                        level: *level,
+                    },
+                    Told::Found {
+                        item, count, skill, ..
+                    } => Event::Found {
+                        item: item.map(ItemId),
+                        count: *count,
+                        skill: Craft(*skill),
+                    },
+                    Told::Crumbled(_) | Told::Fewer(..) => continue,
                 };
                 frame.told.push((id, event));
             }
@@ -667,13 +717,14 @@ impl View {
         let pages = (f.gear.book.iter())
             .filter_map(|page| {
                 let id = items::ITEMS[usize::from(page.item)].id;
-                let i = PAGES.iter().position(|p| p.0 == id)?;
+                let i = PAGES.iter().position(|p| *p == id)?;
                 Some(Page {
                     spell: [Inferno, Strike, Dome, Revive, Vortex, Lance][i],
                     uses: page.uses,
                 })
             })
             .collect();
+        let n = &play.balance;
         let me = Me {
             id,
             name: f.name.clone(),
@@ -682,13 +733,24 @@ impl View {
             speed: p.velocity + p.locomotion,
             facing: p.dir,
             health: then.people[id].health,
+            most_health: f.most_health(n),
             stamina: f.stamina,
             runes: Runes::new(if f.endless { [999; 7] } else { f.gear.runes() }),
+            costs: [1, 2, 3].map(|power| n.rune_cost(power)),
+            most_runes: Runes::new(std::array::from_fn(|e| {
+                f.most_runes(Skill::of_element(e), n).into()
+            })),
             pages,
             doing: doing(f),
             weapons: weapons(f),
             pack: f.gear.pack.iter().map(|t| ItemId(t.item)).collect(),
-            can_roll: f.roll_cd == 0 && !f.bursting() && f.stamina >= ROLL_COST && f.depth < 1.1,
+            belt: Belt::of(f),
+            skills: Practice::of(f, n),
+            working: f.toil.is_some(),
+            can_roll: f.roll_cd == 0
+                && !f.bursting()
+                && f.stamina >= n.stamina.roll
+                && f.depth < 1.1,
             own_rest: f.self_cd as f32 * DT,
             broken: f.broken,
             rolling: f.bursting(),
@@ -738,6 +800,7 @@ impl View {
                 .filter(|l| eyes.see(l.at, l.height))
                 .copied()
                 .collect(),
+            spots: spots::seen(&then.spots, p.at, f, n),
             me,
             solids,
             walls: then.walls,

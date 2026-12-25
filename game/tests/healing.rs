@@ -1,5 +1,6 @@
 //! Healing must paint repeatable geometry that matches the simulated reach and never jumps.
 //! Run with `--nocapture` for vertices per frame.
+mod fixed;
 use bellward_effects::{
     Frame, Vertex,
     sim::{Action::Cast, Kind::*, LIVE, Pad, Server, Spell, Spell::*, play::CueKind, size},
@@ -31,7 +32,7 @@ fn step(s: &mut Server, p: Pad) {
 }
 /// A scene with a fallen character when the spell needs one.
 fn scene(spell: Spell) -> Server {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     if spell == Revive {
         for t in 0..375 {
             let p = if t < 165 {
@@ -90,7 +91,7 @@ fn healing_is_repeatable_and_richer_with_power() {
 fn the_marked_edge_is_the_simulated_radius() {
     for spell in [Mend, Revive] {
         for power in 1..=3 {
-            let mut s = Server::sandbox(35);
+            let mut s = fixed::sandbox(35);
             let mut widest = 0f32;
             for t in 0..75 {
                 let p = pad(&s, 2, spell, power);
@@ -115,7 +116,7 @@ fn the_marked_edge_is_the_simulated_radius() {
 #[test]
 fn a_held_heal_widens_once() {
     let open = |power: u8| {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let mut widest = 0f32;
         for _ in 0..70 {
             let p = pad(&s, 2, Link, power);
@@ -153,7 +154,7 @@ fn largest_step(track: &[f32]) -> f32 {
 #[test]
 fn changing_the_healed_character_does_not_jump() {
     for power in 1..=3 {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let mut tracks = [vec![], vec![]];
         let mut seen = [false; 2];
         for t in 0..150 {
@@ -178,7 +179,7 @@ fn changing_the_healed_character_does_not_jump() {
 
 #[test]
 fn a_potion_glow_eases_in() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     s.equip(0, "T01");
     while s.snapshot().actors[0].hp > 60. {
         let beam = pad(&s, 0, Beam, 1);
@@ -242,7 +243,7 @@ fn a_rise_is_drawn_at_the_power_of_its_revive() {
 #[test]
 fn grass_leans_as_the_front_passes() {
     let grass = |on: bool| {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         for t in 0..20 {
             let p = pad(&s, 2, Mend, 1);
             step(&mut s, if on && t == 0 { p } else { Pad::default() });

@@ -97,8 +97,10 @@ fn trial(spell: Spell, power: u8, at: Vec2, down: bool) -> [f32; 2] {
     let mut last = at;
     // Slower casts and gathered winds act later.
     let late = match spell {
-        Push => rules::PUSH_TICKS,
-        _ => rules::cast_ticks(spell, power).saturating_sub(7),
+        Push => Numbers::default().holding.push,
+        _ => Numbers::default()
+            .cast_ticks(spell, power)
+            .saturating_sub(7),
     };
     for t in 0..75 + late {
         let on = match spell {
@@ -294,7 +296,7 @@ fn stacked_runes_strengthen_and_widen_every_form() {
             for i in 0..3 {
                 assert!((ward[i].radius() / ward[0].radius() - SIZE[i]).abs() < 0.001);
                 if spell != Shield {
-                    assert!((ward[i].life / ward[0].life - MIGHT[i]).abs() < 0.001);
+                    assert!((ward[i].life / ward[0].life - [1., 1.6, 2.4][i]).abs() < 0.001);
                 }
             }
             continue;
@@ -339,7 +341,7 @@ fn a_strong_guard_returns_shots_with_its_own_power() {
         s.play_step([shot, guard]);
     }
     let hp = s.state.actors[0].hp;
-    assert!((hp - (100. - 9. * MIGHT[2])).abs() < 0.01, "{hp}");
+    assert!((hp - (100. - 9. * 2.4)).abs() < 0.01, "{hp}");
 }
 /// Player at the origin facing character 1, `gap` away, with nothing else near.
 fn duel(gap: f32, gear: &[&str]) -> Server {
@@ -564,7 +566,7 @@ fn a_shield_blocks_the_front_only() {
                 _ => hurt(&s).max(20.),
             };
             let expected = match (facing == Vec2::NEG_X, attack) {
-                (true, Action::Cast(_)) => full * (1. - BLOCK_SPELL),
+                (true, Action::Cast(_)) => full * (1. - 0.5),
                 (true, _) => 0.,
                 _ => full,
             };
@@ -596,7 +598,9 @@ fn every_item_can_be_reached_and_taken_on_any_seed() {
     }
     let mut s = Server::sandbox(35);
     for (n, l) in items::layout().into_iter().enumerate() {
-        s.state.play.as_mut().unwrap().fighters[0].gear.pack.clear();
+        let gear = &mut s.state.play.as_mut().unwrap().fighters[0].gear;
+        gear.pack.clear();
+        gear.belt = [None; 7];
         s.state.actors[0].at = l.at;
         run(
             &mut s,
@@ -611,7 +615,8 @@ fn every_item_can_be_reached_and_taken_on_any_seed() {
         let worn = gear.worn.contains(&Some(l.item));
         let bound = gear.book.iter().any(|p| p.item == l.item);
         let got = gear.count(l.item) == l.count;
-        assert!(worn || bound || got, "{n} {l:?}");
+        let hung = gear.belt.contains(&Some(l.item));
+        assert!(worn || bound || got || hung, "{n} {l:?}");
         for (i, a) in play.items.iter().enumerate() {
             assert!(
                 play.items[..i]
@@ -671,13 +676,13 @@ fn swaps_drops_and_potions() {
         ..Default::default()
     };
     run(&mut s, sip, 1);
-    assert_eq!(s.state.actors[0].hp, 30. + POTION_HEAL);
+    assert_eq!(s.state.actors[0].hp, 30. + 45.);
     assert_eq!(fighter(&s).haste, 0);
     run(&mut s, sip, 1);
     assert!(fighter(&s).haste > 0 && fighter(&s).stamina == 100.);
     assert!(fighter(&s).gear.pack.is_empty());
     run(&mut s, sip, 1);
-    assert_eq!(s.state.actors[0].hp, 30. + POTION_HEAL);
+    assert_eq!(s.state.actors[0].hp, 30. + 45.);
 }
 
 #[test]
@@ -716,7 +721,7 @@ fn chosen_items_are_dropped_or_drunk() {
     pick(&mut s, Pick::Drink(index("T02")));
     assert!(fighter(&s).haste > 0 && s.state.actors[0].hp == 30.);
     pick(&mut s, Pick::Drink(index("T01")));
-    assert_eq!(s.state.actors[0].hp, 30. + POTION_HEAL);
+    assert_eq!(s.state.actors[0].hp, 30. + 45.);
     assert_eq!(fighter(&s).gear.pack, [Thing::new(index("R01"))]);
 }
 #[test]
@@ -845,7 +850,7 @@ fn heals_record_power_and_start_until_the_glow_fades() {
     run(&mut s, Pad::default(), 10);
     run(&mut s, sip, 1);
     assert_eq!(glow(&s, 0), (true, 1, start));
-    assert_eq!(s.state.actors[0].hp, 5. + 2. * POTION_HEAL);
+    assert_eq!(s.state.actors[0].hp, 5. + 2. * 45.);
     run(&mut s, Pad::default(), 40);
     assert_eq!(glow(&s, 0), (false, 0, start));
 }

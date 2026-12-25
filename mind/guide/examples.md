@@ -196,7 +196,7 @@ while true do
 end
 ```
 
-## Gather things
+## Pick things up
 
 ```lua
 while true do
@@ -205,6 +205,35 @@ while true do
     state.found = (state.found or 0) + 1
   else
     -- Nothing here, or the pack is full.
+    go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 12 })
+    wait(0.2)
+  end
+end
+```
+
+## Gather with tools
+Works whatever it can, goes on looking when nothing is left, and defends itself first.
+
+```lua
+on("hurt", function(e)
+  if e.by then
+    roll_away(e.by)
+    strike(e.by)
+  end
+end)
+on("level", function(e)
+  say("My " .. e.skill .. " is " .. e.level .. " now.")
+end)
+for _, tool in { "I01", "I02", "I11" } do
+  hang(tool)
+end
+while true do
+  local ok, why = gather()
+  if ok and why then
+    print(why, "so I stop here")
+    wait(60)
+  elseif not ok then
+    -- Nothing ripe here that I can work.
     go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 12 })
     wait(0.2)
   end

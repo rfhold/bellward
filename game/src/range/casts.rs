@@ -35,6 +35,7 @@ pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
         (Vec2::new(-4.2, 4.1), Vec2::new(1., -0.12))
     };
     let foe = me + way * 4.4;
+    let n = g.server.snapshot().balance();
     if t == 0 {
         let (actors, play) = g.server.stage();
         actors.truncate(6);
@@ -53,27 +54,27 @@ pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
         let f = &mut play.fighters[0];
         f.endless = !has("out");
         f.gear.equip(items::index("G02").unwrap());
-        f.gear.book = items::PAGES.map(|(id, _)| items::Page::new(id)).to_vec();
+        f.gear.book = items::PAGES.map(items::Page::new).to_vec();
         if has("out") {
             // Two payments and no more.
-            let cost = rules::RUNE_COST[usize::from(power) - 1];
+            let cost = n.rune_cost(power);
             for place in &mut f.gear.pack {
                 place.runes = place.runes.map(|_| 2 * cost);
             }
         }
     }
-    let cast = rules::CAST_TICKS[usize::from(power) - 1];
+    let cast = n.cast_ticks(Spell::Orb, power);
     let hold = match spell {
         Spell::Push if has("tap") => 1,
-        Spell::Push if has("half") => rules::PUSH_TICKS / 2,
-        Spell::Push => rules::PUSH_TICKS + 16,
-        Spell::Gust => rules::GUST_TICKS + 2 * rules::ECHO_TICKS + 25,
+        Spell::Push if has("half") => n.holding.push / 2,
+        Spell::Push => n.holding.push + 16,
+        Spell::Gust => n.holding.gust + 2 * rules::ECHO_TICKS + 25,
         Spell::Vortex => cast + 245,
         _ => cast + 1,
     };
     let full = match spell {
-        Spell::Push => rules::PUSH_TICKS,
-        Spell::Gust => rules::GUST_TICKS,
+        Spell::Push => n.holding.push,
+        Spell::Gust => n.holding.gust,
         _ => cast,
     };
     let hold = if has("stop") { full * 2 / 3 } else { hold };

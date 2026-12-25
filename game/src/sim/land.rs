@@ -1,10 +1,10 @@
 use super::{
-    Actor, Body, DT, Effect, Kind::*, Solid, Spell::*, play::Action, rules, solid::reaches,
-    ward_hit,
+    Actor, Balance, Body, DT, Effect, Kind::*, Solid, Sort, Spell::*, play::Action, rules,
+    solid::reaches, ward_hit,
 };
 use crate::terrain::TERRAIN;
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 pub(crate) const POND: Vec2 = vec2(1., -6.);
 const RADII: Vec2 = vec2(4.65, 3.55);
@@ -201,15 +201,9 @@ impl Drop {
 pub(crate) const LANDING: u16 = 55;
 pub(crate) const BREAKUP: u16 = LANDING + 12;
 pub(crate) const IGNITION: f32 = 0.56;
-/// Damage to the 100 health of trees and rocks at level 1, wood first.
-pub(crate) const BEAM_WEAR: [f32; 2] = [100. / 240., 100. / 480.];
-pub(crate) const ORB_WEAR: [f32; 2] = [25., 12.5];
-pub(crate) const NOVA_ORBS: f32 = 1.5;
-/// One swing of the right tool at tier 1.
-pub(crate) const TOOL_WEAR: f32 = 18.;
-/// Seconds a burning tree stands, once it burns fully.
-const BURN_TIME: f32 = 12.;
 const ROCK_HEATING: f32 = 0.075;
+/// Of its 100 health, what a boulder has left after each of its four pieces.
+const CRACKS: [f32; 4] = [78., 46., 18., 0.];
 pub(crate) const ROCK_CONTACT: f32 = 0.74;
 // Each cut removes the material beyond dot(out, local.xz) + slope * y = offset.
 pub(crate) const CUT_PLANES: [(f32, f32); 3] = [(0.46, 0.95), (0.25, 0.55), (0.64, 0.22)];
@@ -222,6 +216,10 @@ pub(crate) struct Damage {
     pub logs: usize,
     /// Tick after the last Nova that hit it, 0 for none.
     pub rung: u32,
+    /// Seconds since it was felled.
+    pub gone: u32,
+    /// Quarters that are off a rock.
+    pub pieces: u8,
     pub cuts: [Vec2; 3],
 }
 
@@ -232,6 +230,8 @@ pub struct Land {
     /// Walls, floors and the bounds of the world. The small field for rule tests has none.
     pub(crate) solid: Option<&'static Solid>,
     pub(crate) grove: Option<Arc<Grove>>,
+    /// Trees and rocks of the world that are no common tree and no boulder, by actor.
+    pub(crate) special: Arc<BTreeMap<usize, Sort>>,
 }
 
 /// Trees and boulders by place. They never move, so only the people are looked at one by one.
@@ -472,15 +472,25 @@ impl Land {
         actors.retain(|a| !a.kind.rooted() || !later.iter().any(|l| covers(a.at, l.at)));
     }
 
-    pub fn hit(&mut self, actors: &mut [Actor], id: usize, tool: Action, dir: Vec2, amount: f32) {
+    /// Wear something down. Tells how many pieces the right tool took off: of a rock one for each
+    /// step, of a tree all of them when it falls. What spells break lies on the ground.
+    pub fn hit(
+        &mut self,
+        actors: &mut [Actor],
+        id: usize,
+        tool: Action,
+        dir: Vec2,
+        amount: f32,
+        n: &Balance,
+    ) -> usize {
         let a = &mut actors[id];
-        if a.hp <= 0. || amount <= 0. {
-            return;
+        let Some(sort) = self.sort(id, a.kind).filter(|_| a.hp > 0. && amount > 0.) else {
+            return 0;
+        };
+        if sort == Sort::Ancient && tool != Action::Axe {
+            return 0;
         }
-        let wood = a.kind == Body::Post;
-        if !a.kind.rooted() {
-            return;
-        }
+        let wood = sort.tree();
         if self.damage.len() <= id {
             self.damage.resize(id + 1, Damage::default());
         }
@@ -491,7 +501,7 @@ impl Land {
             }
             damage.heat = (damage.heat + amount * 0.022).min(1.);
             a.heat = damage.heat;
-            return;
+            return 0;
         }
         let harvest = matches!(
             (a.kind, tool),
@@ -503,7 +513,7 @@ impl Land {
             a.heat = damage.heat;
         }
         if !(harvest || matches!(tool, Action::Cast(Beam | Orb | Nova))) {
-            return;
+            return 0;
         }
         let before = a.hp;
         a.hp = (before - amount).max(0.);
@@ -511,18 +521,34 @@ impl Land {
         a.flinch = 0.18;
         if wood {
             if a.hp == 0. {
-                damage.logs = if harvest { 4 } else { 3 };
                 damage.fall = 1;
+                damage.logs = if harvest { 0 } else { n.wear.logs };
+                return if harvest { n.work(sort).pieces } else { 0 };
             }
-            return;
+            return 0;
         }
-        for (i, threshold) in [78., 46., 18., 0.].into_iter().enumerate() {
+        let pieces = n.work(sort).pieces;
+        let mut off = 0;
+        for i in 0..pieces {
+            let threshold = if sort == Sort::Boulder && pieces == CRACKS.len() {
+                CRACKS[i]
+            } else {
+                100. * (pieces - 1 - i) as f32 / pieces as f32
+            };
             if before <= threshold || a.hp > threshold {
                 continue;
             }
-            let out = Vec2::from_angle([0.43, -0.52, 0.12, -1.05][i]).rotate(-a.dir);
+            off += 1;
+            damage.pieces = ((i + 1) * 4 / pieces) as u8;
+            if sort != Sort::Boulder {
+                continue;
+            }
+            let out = Vec2::from_angle([0.43, -0.52, 0.12, -1.05][i % 4]).rotate(-a.dir);
             if let Some(cut) = damage.cuts.get_mut(i) {
                 *cut = out;
+            }
+            if harvest {
+                continue;
             }
             let at = a.at + out * (a.radius() + 0.17);
             let v = out * (1.65 + 0.31 * i as f32);
@@ -536,9 +562,10 @@ impl Land {
                 spin: 7. - 4. * i as f32,
             });
         }
+        if harvest { off } else { 0 }
     }
 
-    pub fn step(&mut self, actors: &mut [Actor], effects: &[Effect], tick: u32) {
+    pub fn step(&mut self, actors: &mut [Actor], effects: &[Effect], tick: u32, n: &Balance) {
         self.damage.resize(actors.len(), Damage::default());
         let solid = self.solid;
         // Only few effects act on trees and boulders, and only few of those are touched at a time.
@@ -570,12 +597,12 @@ impl Land {
             }
             if a.kind == Body::Post && a.hp > 0. && damage.heat >= IGNITION {
                 damage.heat = (damage.heat + DT * 0.36).min(1.);
-                let burn = DT * 100. / BURN_TIME * (0.45 + 0.55 * damage.heat);
+                let burn = DT * 100. / n.wear.burning * (0.45 + 0.55 * damage.heat);
                 damage.charred = (damage.charred + burn * 0.01).min(1.);
                 actors[id].hp = (a.hp - burn).max(0.);
                 if actors[id].hp == 0. {
                     damage.fall = 1;
-                    damage.logs = 3;
+                    damage.logs = n.wear.logs;
                 }
             } else {
                 damage.heat = (damage.heat - DT * 0.4).max(0.);
@@ -618,7 +645,7 @@ impl Land {
                             && fx.b.distance(a.at)
                                 <= a.radius() + super::girth(fx.stack, 0.) + 0.001 =>
                     {
-                        (Beam, BEAM_WEAR[stone])
+                        (Beam, n.wear.beam[stone])
                     }
                     Ray(Fire) | Tail(Fire) if fx.direct == Some(id) => (Fire, 1.65 * fx.power),
                     Ray(Ice) | Tail(Ice) if fx.direct == Some(id) && fx.arrived() => {
@@ -635,7 +662,7 @@ impl Land {
                             s,
                             match s {
                                 Inferno => 45. + 60. * fx.charge,
-                                Orb => ORB_WEAR[stone],
+                                Orb => n.wear.orb[stone],
                                 _ => 36.,
                             },
                         )
@@ -643,14 +670,14 @@ impl Land {
                     Wave(Nova)
                         if tick >= fx.born && crossed(fx, delta.length(), delta.length()) =>
                     {
-                        (Nova, NOVA_ORBS * ORB_WEAR[stone])
+                        (Nova, n.wear.nova[stone])
                     }
                     _ => continue,
                 };
                 let mut amount = amount
                     * match spell {
-                        Beam | Orb | Nova => fx.wear(),
-                        _ => fx.might(),
+                        Beam | Orb | Nova => fx.wear(n),
+                        _ => fx.might(n),
                     };
                 if matches!(fx.kind, Wave(_) | Hit(_))
                     && effects.iter().any(|&w| {
@@ -671,11 +698,11 @@ impl Land {
                     if *rung > 0 {
                         let since = (tick + 1).saturating_sub(*rung) as f32;
                         let share = since / rules::ECHO_TICKS as f32 * rules::ECHO_MIGHT;
-                        amount *= (share * super::might(fx.stack) / fx.might()).min(1.);
+                        amount *= (share * n.strength(fx.stack) / fx.might(n)).min(1.);
                     }
                     *rung = tick + 1;
                 }
-                self.hit(actors, id, Action::Cast(spell), dir, amount);
+                self.hit(actors, id, Action::Cast(spell), dir, amount, n);
             }
         }
         let mut drops = std::mem::take(&mut self.drops);
@@ -693,7 +720,7 @@ impl Land {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::Numbers, *};
     use std::f32::consts::TAU;
 
     #[test]
@@ -727,22 +754,29 @@ mod tests {
 
     #[test]
     fn harvest_and_settle() {
+        let n = Numbers::default();
         for (kind, right, wrong) in [
             (Body::Post, Action::Axe, Action::Pick),
             (Body::Rock, Action::Pick, Action::Axe),
         ] {
             let mut land = Land::default();
             let mut actors = [Actor::new(Vec2::ZERO, Vec2::X, kind)];
-            land.hit(&mut actors, 0, wrong, Vec2::X, 100.);
+            land.hit(&mut actors, 0, wrong, Vec2::X, 100., &n);
             assert_eq!(actors[0].hp, 100.);
+            let mut pieces = 0;
             for _ in 0..6 {
-                land.hit(&mut actors, 0, right, Vec2::X, TOOL_WEAR);
+                pieces += land.hit(&mut actors, 0, right, Vec2::X, 18., &n);
             }
-            assert_eq!(actors[0].hp, 0.);
-            assert_eq!(land.drops.len(), if kind == Body::Rock { 4 } else { 0 });
+            assert_eq!((actors[0].hp, pieces), (0., 4));
+            // Who works gets them. What had no room in the pack falls out of the trunk.
+            assert!(land.drops.is_empty());
+            if kind == Body::Rock {
+                continue;
+            }
+            land.damage[0].logs = pieces;
             for tick in 1..240 {
-                land.step(&mut actors, &[], tick);
-                if kind == Body::Post && tick < LANDING as u32 {
+                land.step(&mut actors, &[], tick, &n);
+                if tick < LANDING as u32 {
                     assert!(land.drops.is_empty());
                 }
             }
@@ -807,21 +841,22 @@ mod tests {
 
     #[test]
     fn arcane_contacts_only_cut_live_trees_once() {
+        let n = Numbers::default();
         let mut land = Land::default();
         let mut actors = [Actor::new(Vec2::X * 3., Vec2::X, Body::Post)];
         let mut beam = Effect::new(Ray(Beam), 0, Vec2::ZERO, actors[0].at, DT);
         beam.direct = Some(0);
         beam.b = Vec2::X;
-        land.step(&mut actors, &[beam], 0);
+        land.step(&mut actors, &[beam], 0, &n);
         assert_eq!(actors[0].hp, 100.);
         beam.b = actors[0].at;
         for tick in 1..=241 {
-            land.step(&mut actors, &[beam], tick);
+            land.step(&mut actors, &[beam], tick, &n);
         }
         assert_eq!(actors[0].hp, 0.);
         assert!(land.drops.is_empty());
         for tick in 242..350 {
-            land.step(&mut actors, &[beam], tick);
+            land.step(&mut actors, &[beam], tick, &n);
         }
         assert_eq!(land.drops.len(), 3);
         assert!(land.drops.iter().all(|d| d.at.x > 0.));
@@ -829,6 +864,7 @@ mod tests {
 
     #[test]
     fn shields_spare_trees_and_fire_only_heats_rock() {
+        let n = Numbers::default();
         let mut land = Land::default();
         let mut actors = [
             Actor::new(Vec2::X * 1.2, Vec2::X, Body::Post),
@@ -839,49 +875,50 @@ mod tests {
         let mut fire = Effect::new(Ray(Fire), 0, Vec2::ZERO, actors[2].at, DT);
         fire.direct = Some(2);
         for t in 1..1200 {
-            land.step(&mut actors, &[ward, fire], t);
+            land.step(&mut actors, &[ward, fire], t, &n);
         }
         for spell in [Spark, Inferno] {
-            land.hit(&mut actors, 2, Action::Cast(spell), Vec2::X, 500.);
+            land.hit(&mut actors, 2, Action::Cast(spell), Vec2::X, 500., &n);
         }
         assert_eq!(actors.map(|a| a.hp), [100.; 3]);
         assert!(land.drops.is_empty() && actors[2].heat > 0.9);
         for t in 1200..1400 {
-            land.step(&mut actors, &[], t);
+            land.step(&mut actors, &[], t, &n);
         }
         assert_eq!(actors[2].heat, 0.);
     }
 
     #[test]
     fn wood_smoulders_then_burns_until_iced_or_felled() {
+        let n = Numbers::default();
         let mut land = Land::default();
         let mut actors = [Actor::new(Vec2::X, Vec2::X, Body::Post)];
         let mut fire = Effect::new(Ray(Fire), 1, Vec2::ZERO, Vec2::X, DT);
         fire.direct = Some(0);
         for t in 1..8 {
-            land.step(&mut actors, &[fire], t);
+            land.step(&mut actors, &[fire], t, &n);
         }
         assert!(actors[0].heat > 0. && actors[0].heat < IGNITION);
         for t in 8..50 {
-            land.step(&mut actors, &[], t);
+            land.step(&mut actors, &[], t, &n);
         }
         assert_eq!(actors[0].heat, 0.);
         assert_eq!(actors[0].hp, 100.);
         for t in 50..80 {
-            land.step(&mut actors, &[fire], t);
+            land.step(&mut actors, &[fire], t, &n);
         }
         let hp = actors[0].hp;
-        land.step(&mut actors, &[], 80);
+        land.step(&mut actors, &[], 80, &n);
         assert!(actors[0].hp < hp);
         let mut ice = Effect::new(Ray(Ice), 1, Vec2::ZERO, Vec2::X, DT);
         ice.direct = Some(0);
-        land.step(&mut actors, &[ice], 81);
+        land.step(&mut actors, &[ice], 81, &n);
         let cooled = actors[0].hp;
-        land.step(&mut actors, &[], 82);
+        land.step(&mut actors, &[], 82, &n);
         assert_eq!(actors[0].hp, cooled);
-        land.hit(&mut actors, 0, Action::Cast(Spark), Vec2::Y, 36.);
+        land.hit(&mut actors, 0, Action::Cast(Spark), Vec2::Y, 36., &n);
         for t in 83..1000 {
-            land.step(&mut actors, &[], t);
+            land.step(&mut actors, &[], t, &n);
         }
         assert_eq!(actors[0].hp, 0.);
         assert_eq!(land.drops.len(), 3);

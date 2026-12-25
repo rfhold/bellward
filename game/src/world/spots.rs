@@ -1,0 +1,289 @@
+//! What can be worked: the rocks, the ancient trees and the plants. Their models come from
+//! `art/world`, reeds and bushes are drawn like those of the land. Common trees and boulders are in
+//! `landscape.rs`.
+use crate::{
+    draw::*,
+    models::{Facet, facets},
+    sim::{
+        Actor, Plant, Snapshot, Sort, Spot,
+        land::{BREAKUP, Damage, LANDING},
+        play::Play,
+    },
+    terrain::Tree,
+    world::wild::{Crown, Sway},
+};
+use glam::{Quat, Vec2, Vec3};
+use std::{collections::HashMap, f32::consts::TAU, sync::OnceLock};
+
+type Model = HashMap<String, Vec<Facet>>;
+
+/// The facets of a model by state.
+fn model(sort: Sort) -> Option<&'static Model> {
+    macro_rules! file {
+        ($name:literal) => {
+            include_bytes!(concat!("../../assets/world/", $name, ".glb"))
+        };
+    }
+    static ALL: [OnceLock<Model>; Sort::ALL.len()] = [const { OnceLock::new() }; Sort::ALL.len()];
+    let data: &'static [u8] = match sort {
+        Sort::Ancient => file!("ancient-tree"),
+        Sort::Sandstone => file!("sandstone"),
+        Sort::Slate => file!("slate"),
+        Sort::Quartz => file!("quartz"),
+        Sort::Greenstone => file!("greenstone"),
+        Sort::Basalt => file!("basalt"),
+        Sort::Hemp => file!("hemp"),
+        Sort::Flax => file!("flax"),
+        Sort::Heartleaf => file!("heartleaf"),
+        Sort::Quickroot => file!("quickroot"),
+        Sort::Berries => file!("berry-bush"),
+        Sort::Moss => file!("mossy-stone"),
+        Sort::Mussels => file!("mussels"),
+        Sort::Tree | Sort::Boulder | Sort::Reeds | Sort::Bush => return None,
+    };
+    Some(ALL[sort as usize].get_or_init(|| {
+        let mut out = Model::new();
+        for f in facets(data) {
+            let state = f.part.split('/').next().unwrap_or_default().to_string();
+            out.entry(state).or_default().push(f);
+        }
+        out
+    }))
+}
+/// Numbers of plants among all that stands, beyond any actor.
+const PLANTS: usize = 1 << 20;
+/// Where the trunk of an ancient tree is cut.
+const CUT: f32 = 0.62;
+/// Height of cut reeds.
+const CUT_REEDS: f32 = 0.16;
+
+/// How a model is put down.
+struct Put<'a> {
+    at: Vec2,
+    turn: f32,
+    size: f32,
+    sway: Sway,
+    tint: &'a dyn Fn(Vec3) -> Vec3,
+}
+
+impl Frame {
+    fn put(&mut self, facets: &[Facet], how: &Put, bend: &dyn Fn(Vec3) -> Vec3) {
+        let turn = Quat::from_rotation_y(how.turn);
+        for f in facets {
+            let p = f.corners.map(|c| {
+                let mut v = bend(turn * (c * how.size));
+                if f.leaf {
+                    // The higher, the farther. Leaves of a tree do not follow it that far.
+                    let high = v.y.clamp(0., 3.);
+                    v += pos(how.sway.breeze, how.sway.gust * 0.5) * high * 0.55;
+                }
+                pos(how.at, 0.) + v
+            });
+            self.face(p, (how.tint)(f.color), 1.);
+            if p.iter().any(|v| v.y > 0.) && self.faces_light(p) {
+                self.shadow(p.map(|v| v.with_y(v.y.max(0.))));
+            }
+        }
+    }
+    /// A rock or an ancient tree. `false`: it has no model, `landscape.rs` draws it.
+    pub(crate) fn special(
+        &mut self,
+        sort: Sort,
+        key: usize,
+        a: Actor,
+        damage: Damage,
+        sway: Sway,
+    ) -> bool {
+        let Some(model) = model(sort).filter(|_| !sort.plant()) else {
+            return false;
+        };
+        let hot = a.heat.clamp(0., 1.);
+        let shake = 0.4 * a.flinch * (a.flinch * 45.).sin();
+        let put = Put {
+            at: a.at,
+            turn: rand(key + 3) * TAU,
+            size: 0.94 + 0.14 * rand(key + 5),
+            sway,
+            tint: &|c| {
+                c.lerp(rgb(0xa7d9dc), a.chill.clamp(0., 1.) * 0.4)
+                    .lerp(rgb(0xff5a1c), hot * 0.45)
+            },
+        };
+        let still = |v: Vec3| v;
+        if sort.rock() {
+            self.skirt(a.at, 1.2, 0.12, key);
+            if a.hp <= 0. {
+                self.put(&model["rubble"], &put, &still);
+            } else if damage.pieces == 0 {
+                let nudge = pos(a.dir * shake * 0.12, 0.);
+                self.put(&model["full"], &put, &|v| v + nudge * v.y);
+            } else {
+                // The highest number comes off first, or upper pieces would float.
+                for piece in 1..=4_usize.saturating_sub(damage.pieces.into()) {
+                    self.put(&model[&format!("piece{piece}")], &put, &still);
+                }
+            }
+            return true;
+        }
+        self.skirt(a.at, 1.7, 0.14, key);
+        if a.hp > 0. {
+            let lean = pos(a.dir * shake, 0.);
+            self.put(&model["full"], &put, &|v| v + lean * (v.y * 0.12).powi(2));
+            return true;
+        }
+        self.put(&model["stump"], &put, &still);
+        if damage.fall == 0 || damage.fall >= BREAKUP {
+            return true;
+        }
+        let fall = self.ticks(damage.fall.into());
+        let t = (fall / LANDING as f32).min(1.);
+        let bounce = (fall - LANDING as f32).max(0.);
+        let angle = 1.5 * t * t * (0.61 + 0.39 * t)
+            - 0.05 * (bounce * 0.43).sin().abs() * (-0.14 * bounce).exp();
+        let axis = UP.cross(pos(a.dir, 0.)).normalize_or(Vec3::Z);
+        let (over, cut) = (Quat::from_axis_angle(axis, angle), UP * CUT);
+        let tip = |v: Vec3| cut + over * (v - cut);
+        self.put(&model["trunk"], &put, &tip);
+        // The crown goes down with it.
+        let crown: Vec<Facet> = (model["full"].iter())
+            .filter(|f| f.corners.iter().all(|c| c.y > 1.6))
+            .cloned()
+            .collect();
+        self.put(&crown, &put, &tip);
+        true
+    }
+    pub(crate) fn plants(&mut self, state: &Snapshot, play: &Play) {
+        for (i, p) in play.plants.iter().enumerate() {
+            if !self.shows(p.at, 1.6, 1.8) {
+                continue;
+            }
+            let worked = (play.fighters.iter()).any(|f| {
+                f.toil
+                    .is_some_and(|t| t.spot == Spot::Plant(i) && t.age > 8)
+            });
+            let id = PLANTS + i;
+            let mut sway = self.sway(state, p.at, id);
+            if worked {
+                sway.breeze += Vec2::new(
+                    (self.time * 19.).sin() * 0.09,
+                    (self.time * 23.).cos() * 0.06,
+                );
+            }
+            let mut key = [0.; 18];
+            (key[0], key[1]) = (p.at.x, p.at.y);
+            key[2] = 1. + f32::from(u8::from(p.gone.is_some()));
+            let plant = *p;
+            self.piece(id, key, sway, true, &|f, sway| f.plant_of(&plant, id, sway));
+        }
+    }
+    fn plant_of(&mut self, p: &Plant, key: usize, sway: Sway) {
+        let picked = p.gone.is_some();
+        let turn = rand(key * 7) * TAU;
+        if let Some(model) = model(p.sort) {
+            let put = Put {
+                at: p.at,
+                turn,
+                size: if p.sort == Sort::Moss {
+                    1.
+                } else {
+                    0.92 + 0.2 * rand(key * 7 + 1)
+                },
+                sway,
+                tint: &|c| c,
+            };
+            self.put(&model[if picked { "picked" } else { "full" }], &put, &|v| v);
+            return;
+        }
+        if p.sort == Sort::Reeds {
+            for k in 0..5 {
+                let d = circle(k as f32 * 2.4 + turn) * 0.13 * k as f32;
+                self.stand_of_reeds(p.at + d, key % 97 + k, picked, sway);
+            }
+            return;
+        }
+        // Low boughs from one root, a clump of leaves on each.
+        let bark = rgb(0x5d4334);
+        let count = 5;
+        for k in 0..count {
+            let n = key * 5 + k * 31;
+            let d = circle(turn + k as f32 * TAU / count as f32 + rand(n) * 0.5);
+            let out = if k == 0 {
+                0.08
+            } else {
+                0.36 + 0.1 * rand(n + 1)
+            };
+            let high = if k == 0 {
+                0.82
+            } else {
+                0.42 + 0.2 * rand(n + 2)
+            };
+            let root = pos(p.at + d * 0.06, 0.);
+            let tip = pos(p.at + d * out + sway.breeze * high, high);
+            self.stick(root, tip, 0.026, 0.014, bark);
+            if picked {
+                let side = circle(turn + k as f32 * 1.9);
+                self.stick(
+                    root.lerp(tip, 0.6),
+                    tip + pos(side * 0.12, 0.08),
+                    0.013,
+                    0.007,
+                    bark,
+                );
+                if k > 0 {
+                    continue;
+                }
+            }
+            let still = |_: f32| Vec3::ZERO;
+            let crown = Crown {
+                key: n,
+                stem: &still,
+                trunk: &still,
+                turn: Quat::IDENTITY,
+                scale: 1.,
+                spread: 1.,
+                habit: 0.,
+                bounce: 0.,
+                charred: 0.,
+                chill: 0.,
+                bark,
+                gust: sway.gust,
+            };
+            let leaf = rgb([0x5a6b3a, 0x64713b, 0x4f6440][n % 3]).lerp(rgb(0x4f6a5c), 0.14);
+            let r = if picked {
+                0.17
+            } else {
+                0.31 + 0.07 * rand(n + 4)
+            };
+            let middle = if picked {
+                tip * Vec3::new(1., 0.5, 1.)
+            } else {
+                tip
+            };
+            self.clump(&crown, Tree::Oak, middle, pos(d, 0.), r, leaf, n);
+        }
+    }
+    fn stand_of_reeds(&mut self, at: Vec2, key: usize, picked: bool, sway: Sway) {
+        let first = self.solid.len();
+        self.reeds(at, key);
+        if picked {
+            // The sickle leaves stubble: what reaches higher is gone.
+            let blades = self.solid.split_off(first);
+            let low = |t: &&[Vertex]| t.iter().any(|v| v.position[1] < CUT_REEDS);
+            for v in blades.chunks_exact(3).filter(low).flatten() {
+                let mut v = *v;
+                v.position[1] = v.position[1].min(CUT_REEDS);
+                self.solid.push(v);
+            }
+        }
+        for v in &mut self.solid[first..] {
+            let high = v.position[1].max(0.);
+            let shift = sway.breeze * high * high;
+            v.position[0] += shift.x;
+            v.position[2] += shift.y;
+            if v.ink[2] == 146. {
+                // It sways as a whole, not blade by blade.
+                (v.ink[0], v.ink[2]) = (0., 1.);
+            }
+        }
+    }
+}

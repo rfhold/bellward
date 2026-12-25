@@ -1,10 +1,11 @@
 //! What is left of a stream after its caster let go, against a held shield.
+mod fixed;
 use bellward_effects::{
     Frame,
     sim::{
         Action::Cast,
         Kind::*,
-        LIVE, Pad, Server, Spell,
+        LIVE, Pad, Spell,
         Spell::*,
         items::{Page, index},
     },
@@ -34,7 +35,7 @@ struct Run {
 }
 /// The first character holds a shield, the second casts from the front for `press` ticks.
 fn play(ward: Option<Spell>, spell: Spell, level: u8, press: u32) -> Run {
-    let mut s = Server::grounds(35);
+    let mut s = fixed::grounds(35);
     let (actors, play) = s.stage();
     play.items.clear();
     for (i, a) in actors.iter_mut().enumerate().skip(1) {

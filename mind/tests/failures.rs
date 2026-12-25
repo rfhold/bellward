@@ -51,6 +51,12 @@ fn a_misspelled_field() {
     );
     says("print(me.runes.fir)", 1, &["Did you mean `fire`?"]);
     says("print(view.other)", 1, &["Did you mean `others`?"]);
+    says("print(me.belt.pikaxe)", 1, &["Did you mean `pickaxe`?"]);
+    says(
+        "print(me.skills.minning.level)",
+        1,
+        &["Did you mean `mining`?"],
+    );
 }
 #[test]
 fn misspelled_names_in_quotes() {

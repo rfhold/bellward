@@ -8,6 +8,7 @@ pub mod bonds;
 pub mod brains;
 mod orders;
 mod sight;
+pub mod spots;
 mod view;
 pub mod way;
 use crate::sim::{DT, Pad, Snapshot, items};

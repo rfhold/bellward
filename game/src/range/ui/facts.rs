@@ -1,6 +1,6 @@
 //! What the UI says about items. Every number comes from the simulation.
 use super::page::{BAD, GOOD, MUTED};
-use bellward_effects::sim::{Action, Fighter, Snapshot, arrow, items::*};
+use bellward_effects::sim::{Action, Fighter, Numbers, Snapshot, arrow, items::*};
 use std::cmp::Ordering;
 
 /// Seconds a line stays in the log.
@@ -69,7 +69,7 @@ pub fn no_cast(s: &Snapshot, f: &Fighter) -> Option<&'static str> {
 /// The potion Q would drink, or the one it would offer at full health.
 pub fn potion(s: &Snapshot, f: &Fighter) -> Option<u8> {
     let any = || (f.gear.pack.iter().map(|t| t.item)).find(|&i| is_potion(i));
-    f.next_potion(s.actors[0].hp).or_else(any)
+    f.next_potion(s.actors[0].hp, &s.balance()).or_else(any)
 }
 pub fn is_potion(item: u8) -> bool {
     ITEMS[usize::from(item)].kind == Kind::Potion
@@ -77,6 +77,7 @@ pub fn is_potion(item: u8) -> bool {
 
 /// Lowest and highest damage of one hit with an item.
 fn damage_of(item: &Item, ammo: Option<&Item>) -> Option<[f32; 2]> {
+    let n = Numbers::default();
     let action = match item.kind {
         Kind::Sword => Action::Sword,
         Kind::Knife => Action::Knife,
@@ -84,10 +85,10 @@ fn damage_of(item: &Item, ammo: Option<&Item>) -> Option<[f32; 2]> {
         Kind::Pick => Action::Pick,
         Kind::Staff => Action::Staff,
         Kind::Wand => Action::Wand,
-        Kind::Bow => return Some(arrow::damage(item.tier, ammo.map_or(1, |a| a.tier))),
+        Kind::Bow => return Some(arrow::damage(item.tier, ammo.map_or(1, |a| a.tier), &n)),
         _ => return None,
     };
-    Some([action.damage()? * tier_damage(item.tier); 2])
+    Some([n.strike(action)? * n.tier_damage(item.tier); 2])
 }
 fn range([low, high]: [f32; 2]) -> String {
     if low == high {
@@ -105,20 +106,32 @@ pub fn hand(gear: &Gear, hand: usize) -> String {
         Some(Action::Block) => "Blocks".into(),
         Some(action) => {
             let item = gear.item(hand).and_then(|i| damage_of(i, gear.item(AMMO)));
-            let bare = || [action.damage().unwrap_or(0.); 2];
+            let bare = || [Numbers::default().strike(action).unwrap_or(0.); 2];
             format!("{} damage", range(item.unwrap_or_else(bare)))
         }
     }
 }
+/// What a tool of the belt is for.
+pub fn job(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Axe => "Fells trees.",
+        Kind::Pick => "Breaks rocks.",
+        Kind::Sickle => "Cuts hemp, reeds, flax, leaves and moss.",
+        Kind::Hammer => "Shapes metal at an anvil.",
+        Kind::Knife => "Carves bows and arrows at a workbench.",
+        Kind::Needle => "Sews cloth and leather at a workbench.",
+        Kind::Chisel => "Cuts gems at a workbench and runes at a rune table.",
+        _ => "",
+    }
+}
 /// One or two plain sentences on what an item does now.
 pub fn about(gear: &Gear, index: u8) -> String {
+    let n = Numbers::default();
     let item = &ITEMS[usize::from(index)];
     if let Some(d) = damage_of(item, gear.item(AMMO)) {
         let what = match item.kind {
             Kind::Bow => "Hold to draw, release to shoot.",
-            Kind::Axe => "Fells trees.",
-            Kind::Pick => "Breaks boulders.",
-            _ => "",
+            _ => job(item.kind),
         };
         return format!("{} damage. {what}", range(d));
     }
@@ -129,13 +142,10 @@ pub fn about(gear: &Gear, index: u8) -> String {
         return use_of.into();
     }
     match item.kind {
-        Kind::Sickle => "Cuts hemp, reeds, flax, leaves and moss.".into(),
-        Kind::Hammer => "Shapes metal at an anvil.".into(),
-        Kind::Needle => "Sews cloth and leather at a workbench.".into(),
-        Kind::Chisel => "Cuts gems at a workbench and runes at a rune table.".into(),
+        kind if belt_place(index).is_some() => job(kind).into(),
         Kind::Shield => "Hold to stop weapons and arrows from the front and halve spells.".into(),
         Kind::Arrow => {
-            let more = (tier_damage(item.tier) - 1.) * 50.;
+            let more = (n.tier_damage(item.tier) - 1.) * 50.;
             if more > 0. {
                 format!("Arrows for a bow. {more:.0}% more damage than bronze.")
             } else {
@@ -144,8 +154,11 @@ pub fn about(gear: &Gear, index: u8) -> String {
         }
         Kind::Ring if item.id == BLINK_RING => "Blink toward the cursor.".into(),
         Kind::Ring => "This ring has no power yet.".into(),
-        Kind::Potion if item.id == "T01" => "Restores 45 health.".into(),
-        Kind::Potion => "Fills your stamina, which returns twice as fast for 15 s.".into(),
+        Kind::Potion if item.id == "T01" => format!("Restores {} health.", n.potions.health),
+        Kind::Potion => format!(
+            "Fills your stamina, which returns twice as fast for {} s.",
+            n.potions.haste / 60
+        ),
         Kind::Book if item.slot == Slot::Pack => {
             format!("Stores {} pages. It cannot be held.", book_limit(index))
         }
@@ -154,7 +167,10 @@ pub fn about(gear: &Gear, index: u8) -> String {
             book_limit(index)
         ),
         Kind::Bag => "Keeps all your runes in one place.".into(),
-        Kind::Rune => "Spells of its element cost 1, 3 or 7.".into(),
+        Kind::Rune => {
+            let [one, two, three] = [1, 2, 3].map(|power| n.rune_cost(power));
+            format!("Spells of its element cost {one}, {two} or {three}.")
+        }
         Kind::Page => {
             let spell = item.name.trim_end_matches(" page");
             format!("Lets you cast {spell} from the book in your hand.")
@@ -215,7 +231,7 @@ fn armor(item: &Item) -> Option<f32> {
         Slot::Hands => 4,
         _ => return None,
     };
-    Some(ARMOR[slot] * f32::from(item.tier))
+    Some(Numbers::default().armor[slot] * f32::from(item.tier))
 }
 
 /// What taking an item would do.
@@ -225,6 +241,12 @@ pub struct Change {
 }
 pub fn change(gear: &Gear, index: u8) -> Change {
     let item = &ITEMS[usize::from(index)];
+    if belt_place(index).is_some_and(|place| gear.belt[place].is_none()) {
+        return Change {
+            place: "Goes on your belt".into(),
+            effect: None,
+        };
+    }
     let mut after = gear.clone();
     let old: Vec<_> = after
         .equip(index)
@@ -262,7 +284,8 @@ pub fn change(gear: &Gear, index: u8) -> Change {
         let was = old.iter().filter_map(best).max_by(f32::total_cmp);
         was.map(|was| compare("Damage", was, new[1], ""))
     } else if armor(item).is_some() {
-        let stops = [gear, &after].map(|g| g.protection() * 100.);
+        let n = Numbers::default();
+        let stops = [gear, &after].map(|g| g.protection(&n) * 100.);
         Some(compare("Armor", stops[0], stops[1], "%"))
     } else if item.slot == Slot::Ammo && !old.is_empty() {
         let order = item.tier.cmp(&old[0].tier);
@@ -306,7 +329,7 @@ pub fn verdict(order: Ordering) -> &'static str {
 #[test]
 fn armor_never_shows_a_negative_zero() {
     let bare = Gear::default();
-    assert_eq!(percent(bare.protection() * 100.), "0.0%");
+    assert_eq!(percent(bare.protection(&Numbers::default()) * 100.), "0.0%");
     assert_eq!(percent(-0.04), "0.0%");
     let (_, text) = change(&bare, index("J01").unwrap()).effect.unwrap();
     assert!(text.starts_with("Armor 0.0% to "), "{text}");

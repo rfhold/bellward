@@ -9,7 +9,7 @@ use crate::{
         Friends, Temper,
         arena::{self, Entrant, Outcome, Score},
     },
-    sim::{Action, DT, rules::START_RUNES},
+    sim::{Action, DT, Skills, rules::START_RUNES},
 };
 use bellward_gate::{Refusal, Reply, SparResult};
 use bellward_mind::{Draft, Mind, Saved, Version};
@@ -36,6 +36,8 @@ pub enum Opponent {
 pub struct Job {
     pub name: String,
     pub kit: Vec<&'static str>,
+    /// Both sides are as good as the character, a yardstick too. Nothing they learn is kept.
+    pub skills: Skills,
     pub script: Arc<str>,
     pub version: u32,
     /// Both sides begin with a copy of what the character keeps.
@@ -292,9 +294,13 @@ fn bout(job: &Job, seed: u32, swapped: bool, stop: &dyn Fn() -> bool) -> Option<
         temper: Temper::default(),
         kit: job.kit.clone(),
         runes: START_RUNES,
+        skills: job.skills,
     };
     let opponent = match &job.opponent {
-        Opponent::Yardstick(name) => Entrant::named(name, 2)?,
+        Opponent::Yardstick(name) => Entrant {
+            skills: job.skills,
+            ..Entrant::named(name, 2)?
+        },
         Opponent::Script(text) => own(
             format!("old-{}", job.name),
             2,

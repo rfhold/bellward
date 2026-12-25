@@ -2,6 +2,7 @@
 //! doors, on stairs, upper storeys, bridges, docks, shores and the edge of the world.
 //! The long version, 24 minutes of play:
 //! `cargo test --release --test world_play -- --ignored --nocapture`
+mod fixed;
 use bellward_effects::{
     build::{STOREY, TOWN},
     sim::{
@@ -175,7 +176,7 @@ struct Game {
 }
 impl Game {
     fn new(seed: u32) -> Self {
-        let mut s = Server::world();
+        let mut s = fixed::world();
         s.endless(0, true);
         s.endless(1, true);
         Self {

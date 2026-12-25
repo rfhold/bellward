@@ -1,7 +1,7 @@
 //! What a character shows: body regions, worn gear and whatever the hands or the back hold.
 //! The result is a list of meshes with matrices. Nothing here touches a vertex.
 use crate::{
-    character::strokes,
+    character::{picking, strokes},
     draw::*,
     models::{
         BONES, Carriage, Corner, Human, Item as Model, Models, Region, Stance, Wear, models, point,
@@ -206,6 +206,9 @@ pub fn hold(kind: Kind, side: usize, f: &Fighter) -> Option<Hold> {
             ramp(age, 4., 1e6, 1.) * (1. - (release / 8.).min(1.)),
         )),
         (Kind::Axe | Kind::Pick, _) => Chop::current(f).map(|c| ("strike", c.weight)),
+        (Kind::Sickle, None) if !limp => {
+            (f.picks()).map(|t| ("strike", strokes::ease(0., 12., t.age as f32)))
+        }
         _ => None,
     };
     Some(Hold {
@@ -416,14 +419,17 @@ impl Frame {
         let forward = pos(a.dir, 0.);
         let left = UP.cross(forward);
         let palms = [16, 10].map(|b| bones[b].transform_point3(body.palms[usize::from(b == 10)]));
-        for (side, slot) in [(0, items::OFF), (1, items::MAIN)] {
-            let Some(item) = g.worn[slot] else { continue };
+        let own = [(0, items::OFF), (1, items::MAIN)].map(|(side, slot)| (side, g.worn[slot]));
+        let tool = (1, f.tool.filter(|_| solid));
+        for (n, (side, item)) in own.into_iter().chain([tool]).enumerate() {
+            let Some(item) = item else { continue };
             let kind = ITEMS[usize::from(item)].kind;
+            let own = n < 2;
             // A bow fills both hands but rides in the left one. Other long things ride in the right.
-            if g.two_handed() && (kind == Kind::Bow) != (side == 0) {
+            if own && g.two_handed() && (kind == Kind::Bow) != (side == 0) {
                 continue;
             }
-            let how = if solid {
+            let how = if solid && !(own && f.slung()) {
                 hold(kind, side, f)
             } else {
                 back_state(kind, side == 0, g).map(|from| Hold {
@@ -439,6 +445,10 @@ impl Frame {
             let out = left * if side == 0 { 1. } else { -1. };
             if f.gesture.lead() == side {
                 how.tip = act.tip.map(|t| out * t.x + UP * t.y + forward * t.z);
+            }
+            if let Some(t) = f.picks().filter(|_| side == 1) {
+                let t = picking::blade(t);
+                how.tip = Some(out * t.x + UP * t.y + forward * t.z);
             }
             let stance = Stance {
                 forward,
@@ -563,7 +573,7 @@ fn lower(mats: &mut [[Mat4; 2]], plain: &[[Mat4; 2]]) {
     }
 }
 fn g_kind(f: &Fighter, slot: usize) -> Option<Kind> {
-    f.gear.worn[slot].map(|i| ITEMS[usize::from(i)].kind)
+    f.held(slot).map(|i| i.kind)
 }
 /// How much of an arm's movement a cape follows. An arm swung back carries it fully.
 const DRAPE: f32 = 0.3;

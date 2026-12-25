@@ -1,6 +1,6 @@
 //! Fights without a window, for tests, tables and scripts that spar.
 use super::{Bots, Brain, Temper, brains, view, way};
-use crate::sim::{Action, DT, Part, Server};
+use crate::sim::{Action, DT, Part, Server, Skills};
 use glam::{Vec2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,6 +17,7 @@ pub struct Entrant {
     pub kit: Vec<&'static str>,
     /// Of each element.
     pub runes: u16,
+    pub skills: Skills,
 }
 impl Entrant {
     /// One of `brains::NAMES` with its usual gear.
@@ -28,6 +29,7 @@ impl Entrant {
             temper: Temper::default(),
             kit: kit(name),
             runes: RUNES,
+            skills: Skills::default(),
         })
     }
 }
@@ -104,6 +106,7 @@ pub fn stage(seed: u32, entrants: Vec<Entrant>) -> (Server, Bots) {
                 human: i,
                 kit: e.kit.clone(),
                 runes: e.runes,
+                skills: e.skills,
             }
         })
         .collect();

@@ -169,7 +169,7 @@ impl Frame {
 
     /// One mass of leaves: a dark heart under ragged sprays that lie over each other like shingles.
     #[allow(clippy::too_many_arguments)]
-    fn clump(
+    pub(crate) fn clump(
         &mut self,
         t: &Crown,
         tree: Tree,

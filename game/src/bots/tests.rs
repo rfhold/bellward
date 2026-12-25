@@ -26,6 +26,7 @@ fn part(at: Vec2, kit: &[&'static str]) -> Part {
         human: 0,
         kit: kit.to_vec(),
         runes: 50,
+        skills: Default::default(),
     }
 }
 /// Two characters on open grass, the first one with these orders.

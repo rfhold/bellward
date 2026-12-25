@@ -1,7 +1,7 @@
 //! Pines and boulders of the training grounds. `landscape.rs` owns damage, fire and falling.
 use crate::{
     draw::*,
-    sim::{Actor, Body, Snapshot, land::Damage},
+    sim::{Actor, Body, Snapshot, Sort, land::Damage},
     world::ground::{PALETTE, Sprig},
     world::kept::Rooted,
     world::landscape::{Facet, split_slab},
@@ -125,7 +125,7 @@ impl Frame {
             a.heat,
             a.flinch,
             damage.heat,
-            damage.charred,
+            damage.charred + f32::from(damage.pieces),
             if damage.fall > 0 {
                 self.ticks(damage.fall.into())
             } else {
@@ -139,22 +139,51 @@ impl Frame {
             e.x,
             e.y,
         ];
-        let sway = Sway {
-            breeze: state.airflow(a.at) * 0.25
+        let sway = self.sway(state, a.at, i);
+        // Burning, falling and shaking change every tick and may add light.
+        let rests = a.heat <= 0. && damage.heat <= 0. && a.flinch <= 0.;
+        let old = self.world.stands.get(&i);
+        let footing = match old {
+            Some(old) if old.key[..2] == key[..2] && !old.footing.is_empty() => None,
+            _ => Some(self.footing(a.at, a.kind, i)),
+        };
+        let sort = (state.play.as_ref()).and_then(|play| play.land.sort(i, a.kind));
+        self.piece(i, key, sway, rests, &|f, sway| {
+            f.stand_parts(i, a, damage, sway, sort);
+        });
+        let mut kept = self.world.stands.remove(&i).unwrap();
+        if let Some(footing) = footing {
+            kept.footing = footing;
+        }
+        if a.kind == Body::Post || a.hp > 0. {
+            self.grow(state, &kept.footing);
+        }
+        self.world.stands.insert(i, kept);
+    }
+    pub(crate) fn sway(&self, state: &Snapshot, at: Vec2, i: usize) -> Sway {
+        Sway {
+            breeze: state.airflow(at) * 0.25
                 + Vec2::X * (self.time * 1.7 + (i * 37) as f32).sin() * 0.026,
             gust: (self.time * 1.9 + (i * 37) as f32).sin() * 0.018,
-        };
-        let mut kept = self.world.stands.remove(&i).unwrap_or_default();
+        }
+    }
+    /// Draw one thing that stands, from the cache while its key is the same. `rests`: only the wind
+    /// moves it.
+    pub(crate) fn piece(
+        &mut self,
+        id: usize,
+        key: [f32; 18],
+        sway: Sway,
+        rests: bool,
+        draw: &dyn Fn(&mut Self, Sway),
+    ) {
+        let mut kept = self.world.stands.remove(&id).unwrap_or_default();
         if kept.key != key {
-            if kept.key[..2] != key[..2] || kept.footing.is_empty() {
-                kept.footing = self.footing(a.at, a.kind, i);
-            }
             kept.key = key;
             kept.corners = None;
             self.kept.drop(kept.sent.take());
-            // Burning, falling and shaking change every tick and may add light.
-            if a.heat <= 0. && damage.heat <= 0. && a.flinch <= 0. {
-                self.keep(&mut kept, i, a, damage);
+            if rests {
+                self.keep(&mut kept, draw);
             }
         }
         let first = self.solid.len();
@@ -177,15 +206,17 @@ impl Frame {
                 v
             }));
         } else {
-            self.stand_parts(i, a, damage, sway);
+            draw(self, sway);
             self.settle(first);
         }
-        if a.kind == Body::Post || a.hp > 0. {
-            self.grow(state, &kept.footing);
-        }
-        self.world.stands.insert(i, kept);
+        self.world.stands.insert(id, kept);
     }
-    fn stand_parts(&mut self, i: usize, a: Actor, damage: Damage, sway: Sway) {
+    fn stand_parts(&mut self, i: usize, a: Actor, damage: Damage, sway: Sway, sort: Option<Sort>) {
+        #[cfg(feature = "native")]
+        if sort.is_some_and(|sort| self.special(sort, i * 41, a, damage, sway)) {
+            return;
+        }
+        let _ = sort;
         if a.kind == Body::Post {
             self.skirt(a.at, 0.86, 0.13, i * 41);
             self.pine(a, i * 37, sway, damage);
@@ -203,13 +234,13 @@ impl Frame {
         }
     }
     /// Draw at rest and at two small bends, and remember how every corner follows.
-    fn keep(&mut self, kept: &mut Stand, i: usize, a: Actor, damage: Damage) {
+    fn keep(&mut self, kept: &mut Stand, draw: &dyn Fn(&mut Self, Sway)) {
         const STEP: f32 = 0.05;
         let first = self.solid.len();
         let (fx, lights) = self.mark();
         let draw = |f: &mut Self, x: f32, gust: f32| {
             let breeze = Vec2::X * x;
-            f.stand_parts(i, a, damage, Sway { breeze, gust });
+            draw(f, Sway { breeze, gust });
             f.solid.split_off(first)
         };
         let rest = draw(self, 0., 0.);

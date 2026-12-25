@@ -1,5 +1,7 @@
 //! How the character answers the movement keys: pace, turns, rolls, dashes and what is pressed early.
+mod fixed;
 use bellward_effects::sim::{Action::*, Spell::*, rules::*, *};
+use fixed::{DASH_COST, ROLL_COST, STAMINA};
 use glam::{Vec2, vec2};
 
 const WALK: f32 = 4.3;
@@ -11,7 +13,7 @@ struct Run {
 }
 impl Run {
     fn new() -> Self {
-        let mut s = Server::grounds(35);
+        let mut s = fixed::grounds(35);
         let actors = s.stage().0;
         actors.truncate(8);
         for (i, a) in actors.iter_mut().enumerate() {
@@ -219,7 +221,7 @@ fn an_empty_bar_ends_the_sprint_until_the_key_comes_up() {
     r.go(Vec2::X, false, 13);
     r.go(Vec2::X, true, 20);
     assert!((r.me().0.locomotion.length() - SPRINT).abs() < 0.01);
-    // Letting go does not help before `SECOND_WIND` points are back.
+    // Letting go does not help before enough points are back.
     let mut r = Run::new();
     stamina(&mut r, 1.);
     r.go(Vec2::X, true, 20);

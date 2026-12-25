@@ -4,9 +4,8 @@ use super::{places, sheet::Met};
 use crate::{
     bots::{Bonds, Element, reach},
     sim::{
-        BOOK, Spell,
+        BOOK, Numbers, Spell,
         items::{ITEMS, Slot},
-        rules::rune_cost,
     },
 };
 use bellward_gate::{Handbook, Shelf, Topic};
@@ -58,12 +57,14 @@ fn does(spell: Spell) -> &'static str {
     }
 }
 fn spell(s: Spell) -> Value {
+    let n = Numbers::default();
     let page = s.page().map(|i| ITEMS[usize::from(i)]);
+    let runes = [1, 2, 3].map(|power| n.rune_cost(power));
     json!({
         "name": word(s),
         "element": word(Element::ALL[s.element()]),
         "reach": tidy(json!(reach(s))),
-        "runes": [rune_cost(1), rune_cost(2), rune_cost(3)],
+        "runes": runes,
         "held": s.stream() || s.lasting(),
         "page": page.map(|p| p.id),
         "does": does(s),
@@ -213,8 +214,17 @@ pub fn look() -> Value {
             "id": int, "name": text,
             "at": place, "speed": place, "facing": place,
             "height": { "type": "number", "description": "Metres of the feet above the ground outdoors. An upper floor is about 3 higher than the one below" },
-            "health": num, "stamina": num,
+            "health": num, "most_health": num, "stamina": num,
             "runes": { "type": "object", "additionalProperties": int },
+            "costs": { "type": "array", "items": int, "description": "Runes that a cast with runes = 1, 2 and 3 takes" },
+            "most_runes": { "type": "object", "additionalProperties": int, "description": "The highest runes = that your practice allows, by element" },
+            "skills": {
+                "type": "object",
+                "additionalProperties": object(json!({ "level": int, "share": num })),
+                "description": "Skills you have practised, with the way to the next level from 0 to 1. The others are at level 1",
+            },
+            "belt": { "type": "object", "additionalProperties": text, "description": "Tools at the belt, by kind of tool" },
+            "working": yes,
             "pages": list(object(json!({ "spell": text, "uses": int }))),
             "doing": doing, "weapons": weapons, "pack": list(text.clone()),
             "can_roll": yes, "own_rest": num, "broken": yes, "rolling": yes,
@@ -236,6 +246,17 @@ pub fn look() -> Value {
         }))),
         "items": list(object(json!({ "id": text, "name": text, "at": place }))),
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
+        "spots": {
+            "type": "array",
+            "items": object(json!({
+                "kind": text, "at": place, "distance": num, "radius": num,
+                "ripe": { "type": "boolean", "description": "false: empty, it grows back" },
+                "skill": text, "level": int, "tool": or_null(text.clone()),
+                "can": { "type": "boolean", "description": "You have the level and the tool" },
+            })),
+            "description": "Trees, rocks and plants to gather from, the nearest first and at most 3 of a kind",
+        },
+        "more_spots": { "type": "integer", "description": "Spots in sight that are not in spots" },
         "same_place_for": { "type": "integer", "description": "Seconds that your body has kept within 10 m of one spot, pacing and circling included" },
         "land": object(json!({ "from": place, "to": place })),
         "places": {
@@ -271,13 +292,13 @@ pub fn handbook() -> Handbook {
             "What a script can see: me, persons, friends, party, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, speak, friends and party. Load it to look up a verb, its options or why it returned false."
+            "What a script can do: walk, cast, strike, block, roll, pick up, gather, speak, friends and party. Load it to look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."
         }
         "examples" => {
-            "Whole scripts that work: look for people, go with a party, stand by a friend, defend yourself, choose whom you fight or help, dodge, raise the fallen, gather."
+            "Whole scripts that work: look for people, go with a party, stand by a friend, defend yourself, choose whom you fight or help, dodge, raise the fallen, pick things up, gather with tools."
         }
         "mistakes" => {
             "Common errors in scripts and what helps. Load it when a script failed or does not do what you want."
@@ -289,7 +310,13 @@ pub fn handbook() -> Handbook {
         about: about(name).into(),
         text: text.into(),
     };
-    Handbook(bellward_mind::TOPICS.iter().map(topic).collect())
+    let mut all: Vec<_> = bellward_mind::TOPICS.iter().map(topic).collect();
+    all.push(Topic {
+        name: "gathering".into(),
+        about: "Skills and what teaches them, what a level brings, tools and metals, and what every tree, rock and plant gives at which level. Load it to plan what to gather or practise.".into(),
+        text: super::lore::gathering(&Numbers::default()),
+    });
+    Handbook(all)
 }
 
 /// Numbers with two digits, because an author pays for every one.

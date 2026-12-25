@@ -26,6 +26,7 @@ fn role(name: &str, human: usize, at: [f32; 2], kit: &[&'static str], goes: [f32
             human,
             kit: kit.to_vec(),
             runes: 40,
+            skills: Default::default(),
         },
         dies: false,
         gives_up: false,

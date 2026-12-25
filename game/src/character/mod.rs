@@ -6,5 +6,6 @@ pub(crate) mod gear;
 pub mod loose;
 #[cfg(feature = "native")]
 pub mod models;
+pub(crate) mod picking;
 pub mod stance;
 pub(crate) mod strokes;

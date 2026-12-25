@@ -5,16 +5,16 @@ use super::{
     hud::{Key, number, rune_key},
     layout::*,
     page::*,
+    skills,
 };
 use crate::grounds::{BASES, CAST_INPUTS, FORMS, Session, label};
 use bellward_effects::{
     Range,
     sim::{
         Action::Cast,
-        Gear,
-        items::{self, ITEMS, Kind, MAIN, OFF, RINGS, RUNES, Shelf, Thing},
+        Gear, Numbers,
+        items::{self, BELT, ITEMS, Kind, MAIN, OFF, RINGS, RUNES, Shelf, Thing},
         play::Find,
-        rules::rune_cost,
     },
 };
 use bevy::math::Vec2;
@@ -39,6 +39,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
                 books(o, p, g, all);
             }
             Screen::Worn => worn(o, p, gear, b, all),
+            Screen::Skills => skills::paint(o, p, g, b),
             Screen::Elements => elements(o, p, g, all),
             Screen::Help => help(o, p, b),
         }
@@ -52,7 +53,11 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
             o.fill(Rect::new(r.x + 1., r.y, r.w - 2., 2.), 0., BRASS, 1.);
         }
         let a = if on || over { 1. } else { 0.6 };
-        o.icon(Icon::named(icon), r.middle(), 20., a);
+        if to == Screen::Skills {
+            skills::bars(o, r.middle(), a);
+        } else {
+            o.icon(Icon::named(icon), r.middle(), 20., a);
+        }
     }
     if let Some(list) = &p.menu {
         o.sheet(menu(size, list));
@@ -228,7 +233,22 @@ fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)]) {
             o.rim_text(r.x + 4., r.y + 13., facts::RING_KEYS[n], SMALL, MUTED);
         }
     }
-    let stops = gear.protection() * 100.;
+    let y = b.y + BELT_ROW;
+    o.rule(b.x + 1., y, b.w - 2.);
+    o.text(b.x + 7., y + 16.5, "Tool belt", SMALL, CREAM);
+    let hung = gear.belt.iter().flatten().count();
+    let hung = format!("{hung} of {}", BELT.len());
+    o.right(b.x + b.w - 7., y + 16.5, &hung, SMALL, MUTED);
+    for (i, tool) in gear.belt.iter().enumerate() {
+        let r = find(all, Spot::Belt(i));
+        o.cell(r, p.hover == Some(Spot::Belt(i)));
+        match tool {
+            Some(item) => o.icon(Icon::item(*item), r.middle(), 32., lifted(p, Spot::Belt(i))),
+            None => o.shade(Icon::tool(i), r.middle(), 27., GHOST, 1.),
+        }
+    }
+    o.rule(b.x + 1., y + 64., b.w - 2.);
+    let stops = gear.protection(&Numbers::default()) * 100.;
     for (i, (name, value)) in [
         ("Main hand", facts::hand(gear, MAIN)),
         ("Off hand", facts::hand(gear, OFF)),
@@ -240,7 +260,7 @@ fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)]) {
     .into_iter()
     .enumerate()
     {
-        let y = b.y + 128. + i as f32 * 17.;
+        let y = b.y + BELT_ROW + 80. + i as f32 * 17.;
         o.text(b.x + 7., y, name, SMALL, MUTED);
         o.right(b.x + b.w - 7., y, &value, SMALL, CREAM);
     }
@@ -321,8 +341,8 @@ const HELP: [&[(&str, &str)]; 4] = [
     ],
     &[
         ("X  C", "Use a ring"),
-        ("F", "Take. Ghosts hold it"),
-        ("", "and stones"),
+        ("F", "Take. Hold: work, or"),
+        ("", "as a ghost, rise"),
         ("G", "Drop held item"),
         ("Q", "Drink a potion"),
         ("I", "Pack, book, runes"),
@@ -335,6 +355,7 @@ const HELP: [&[(&str, &str)]; 4] = [
         ("J", "Change the drill"),
         ("R", "Start again"),
         ("F1", "Hide the display"),
+        ("F5", "Read balance.txt"),
         ("Esc", "Close or pause"),
     ],
 ];
@@ -391,23 +412,23 @@ fn help(o: &mut Page, p: &Session, b: Rect) {
 
 /// What a tooltip says.
 #[derive(Default)]
-struct Note {
-    title: String,
-    lines: Vec<(String, u32)>,
+pub(super) struct Note {
+    pub title: String,
+    pub lines: Vec<(String, u32)>,
     order: Option<Ordering>,
 }
 impl Note {
-    fn new(title: impl Into<String>) -> Self {
+    pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
             ..Self::default()
         }
     }
-    fn say(mut self, line: impl Into<String>) -> Self {
+    pub fn say(mut self, line: impl Into<String>) -> Self {
         self.lines.push((line.into(), MUTED));
         self
     }
-    fn act(mut self, line: impl Into<String>) -> Self {
+    pub fn act(mut self, line: impl Into<String>) -> Self {
         self.lines.push((line.into(), CREAM));
         self
     }
@@ -431,9 +452,14 @@ fn contents(mut note: Note, thing: &Thing) -> Note {
     }
     note
 }
+/// What the three levels of a spell cost, in runes.
+fn costs(last: &str) -> String {
+    let n = Numbers::default();
+    let [one, two, three] = [1, 2, 3].map(|power| n.rune_cost(power));
+    format!("{one}, {two}{last}{three}")
+}
 fn uses(item: u8, left: u8) -> String {
-    let id = ITEMS[usize::from(item)].id;
-    let fresh = items::PAGES.iter().find(|p| p.0 == id).map_or(0, |p| p.1);
+    let fresh = items::fresh_uses(item);
     format!("{left} of {fresh} uses left")
 }
 fn slot_note(gear: &Gear, slot: usize) -> Note {
@@ -487,6 +513,19 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             }
             note
         }
+        Spot::Belt(i) => match gear.belt[i] {
+            Some(item) => item_note(gear, item)
+                .act("Click: put in the pack")
+                .say("Right click or drag for more"),
+            None => {
+                let (name, kind) = BELT[i];
+                let name = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+                Note::new(name)
+                    .say("None on the belt")
+                    .say(facts::job(kind))
+            }
+        },
+        Spot::Skill(skill) => skills::note(f, skill, &s.balance()),
         Spot::Packed(i) => {
             let thing = gear.pack.get(i)?;
             let item = thing.item;
@@ -496,6 +535,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 Kind::Page => "Click: put in a book",
                 Kind::Book | Kind::Bag if p.opened(gear) == Some(i) => "Click: close",
                 Kind::Book | Kind::Bag => "Click: open",
+                _ if items::belt_place(item).is_some() => "Click: hang on the belt",
                 _ if thing.info().slot != items::Slot::Pack => "Click: wear",
                 _ => "Click for actions",
             };
@@ -514,16 +554,20 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
         }
         Spot::Chip(i) => Note::new(facts::chips(s, f).get(i)?.0.1),
         Spot::Health => {
-            let stamina = format!("Stamina {:.0} of 100", f.stamina.floor());
+            let n = s.balance();
+            let stamina = format!("Stamina {:.0} of {:.0}", f.stamina.floor(), n.stamina.all);
             let hp = s.actors[0].hp.max(0.).ceil();
-            Note::new(format!("Health {hp:.0} of 100"))
-                .say(stamina)
-                .act("Ctrl: roll, costs 30")
-                .act("Shift: sprint, or tap to dash")
+            Note::new(format!(
+                "Health {hp:.0} of {:.0}",
+                f.most_health(&n).floor()
+            ))
+            .say(stamina)
+            .act(format!("Ctrl: roll, costs {}", n.stamina.roll))
+            .act("Shift: sprint, or tap to dash")
         }
         Spot::Rune(e) => Note::new(ITEMS[usize::from(items::index(RUNES[e])?)].name)
             .say(format!("You have {}", gear.runes()[e]))
-            .say("Levels cost 1, 3 and 7")
+            .say(format!("Levels cost {}", costs(" and ")))
             .act("Click for actions"),
         Spot::Leaf(shelf, i) => {
             let page = match shelf {
@@ -540,8 +584,8 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             let base = p.slots[i];
             let mut note = spells(base);
             if !f.endless {
-                let costs = [1, 2, 3].map(|n| rune_cost(n).to_string()).join(", ");
-                note = note.say(format!("{} runes. Levels cost {costs}", gear.runes()[base]));
+                let (have, costs) = (gear.runes()[base], costs(", "));
+                note = note.say(format!("{have} runes. Levels cost {costs}"));
             }
             if let Some(item) = FORMS[base][2].page().filter(|_| !f.endless) {
                 note = match gear.page_for(FORMS[base][2]) {

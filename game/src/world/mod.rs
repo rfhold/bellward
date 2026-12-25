@@ -12,6 +12,8 @@ pub(crate) mod kept;
 pub(crate) mod landscape;
 pub(crate) mod pond;
 pub(crate) mod spans;
+#[cfg(feature = "native")]
+pub(crate) mod spots;
 pub(crate) mod trees;
 pub(crate) mod water;
 pub(crate) mod wild;

@@ -282,6 +282,7 @@ impl Glb {
 }
 
 /// A triangle of a model without joints or textures.
+#[derive(Clone)]
 pub(crate) struct Facet {
     pub corners: [Vec3; 3],
     pub color: Vec3,

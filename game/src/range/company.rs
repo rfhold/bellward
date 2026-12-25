@@ -154,6 +154,7 @@ pub fn scene(session: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
             human,
             kit: kits[human % 3].to_vec(),
             runes: 40,
+            skills: Default::default(),
         });
         g.server = Server::crowd(session.seed, &parts);
         session.bots = default();

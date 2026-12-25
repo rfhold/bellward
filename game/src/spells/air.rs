@@ -801,7 +801,7 @@ mod tests {
         actors[0].at = HOME;
         let gear = &mut play.fighters[0].gear;
         gear.equip(items::index("G02").unwrap());
-        gear.book = items::PAGES.map(|(id, _)| items::Page::new(id)).to_vec();
+        gear.book = items::PAGES.map(items::Page::new).to_vec();
         s
     }
     fn hold(s: &mut Server, spell: crate::sim::Spell, power: u8, ticks: u32) {
@@ -912,7 +912,7 @@ mod tests {
     fn a_bolt_leaves_from_where_it_grew() {
         for power in 1..=3 {
             let mut s = field();
-            let cast = crate::sim::rules::CAST_TICKS[usize::from(power) - 1];
+            let cast = crate::sim::Numbers::default().cast_ticks(Lance, power);
             let mut last = None;
             for _ in 0..cast + 10 {
                 hold(&mut s, Spark, power, 1);

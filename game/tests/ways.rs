@@ -1,5 +1,6 @@
 //! Bots walk over the whole world with the real physics, through doors and over stairs and bridges,
 //! and know no more of it than a player.
+mod fixed;
 use bellward_effects::{
     bots::{Bots, Brain, Dice, Event, Fault, Once, Orders, Target, Temper, View, Walk, hears},
     build::{CELL, STOREY, TOWN},
@@ -37,7 +38,7 @@ struct News {
 }
 impl Trek {
     fn new(at: Vec2, lift: f32, tell: impl Fn(&mut Orders) + Send + Sync + 'static) -> Self {
-        let mut s = Server::world();
+        let mut s = fixed::world();
         put(&mut s, 0, at, lift);
         let mut bots = Bots::default();
         let news = Arc::new(Mutex::new(News::default()));
@@ -123,7 +124,7 @@ fn upstairs(label: &str, storey: usize) -> (Vec2, f32) {
 /// From the start to each thing in the world, and then it is picked up.
 #[test]
 fn a_bot_fetches_every_thing_in_the_world() {
-    let all = Server::world()
+    let all = fixed::world()
         .snapshot()
         .play
         .as_ref()
@@ -196,7 +197,7 @@ fn a_bot_fetches_every_thing_in_the_world() {
 
 #[test]
 fn a_bot_walks_to_every_person_of_the_world() {
-    let world = Server::world();
+    let world = fixed::world();
     let people = world.snapshot().play.as_ref().unwrap().fighters.len();
     let wrong = each(people - 1, |i| {
         let p = world.snapshot().actors[i + 1];
@@ -367,7 +368,7 @@ struct Eyes {
 }
 /// Puts two people somewhere and lets the second one cast at the first.
 fn look(me: (Vec2, f32), other: (Vec2, f32), cast: bool) -> (Server, Eyes) {
-    let mut s = Server::world();
+    let mut s = fixed::world();
     put(&mut s, 0, me.0, me.1);
     put(&mut s, 1, other.0, other.1);
     for item in ["A03", "G02", "X01"] {
@@ -432,7 +433,7 @@ fn a_beam_that_a_wall_stops_is_no_danger() {
 #[test]
 fn a_follower_goes_through_the_door() {
     let (to, _) = inside("inn", vec2(1.1, 2.6), 0);
-    let mut s = Server::world();
+    let mut s = fixed::world();
     put(&mut s, 0, START, 0.);
     put(&mut s, 1, START + vec2(1.5, 0.), 0.);
     let mut bots = Bots::default();
@@ -462,7 +463,7 @@ fn whoever_flees_leaves_the_room() {
         inside("inn", vec2(1.1, 2.6), 0),
         inside("inn", vec2(3.2, 1.9), 0),
     );
-    let mut s = Server::world();
+    let mut s = fixed::world();
     put(&mut s, 0, me.0, 0.);
     put(&mut s, 1, foe.0, 0.);
     let mut bots = Bots::default();

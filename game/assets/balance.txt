@@ -1,0 +1,350 @@
+# Bellward balance: damage, costs, times, levels, gathering and crafting stand here and nowhere else.
+# Not here, but in the code: speeds, dash and roll, forces, sizes and ranges, chill, and how weak the later waves of a held spell are.
+# The game reads this file when it starts, and again when F5 is pressed. A wrong line changes nothing and is named.
+# To check it without the game:  python3 -I game/tools/balance.py                    also writes recipes.md and report.md to game/target/balance
+#                                python3 -I game/tools/balance.py --against OLD.txt  also lists what moved against an older copy
+# A level is a number, or follows a metal: Iron, Mithril+4. So one number in [metals] moves everything of that metal.
+# Columns are split by |. Names are the names of the items.
+
+[levels]
+top level                                  | 50
+seconds of work from level 1 to 2          | 60
+each level needs this much more experience | 1.12
+things pay this much more for each level   | 1.04
+experience for a second of work at level 1 | 10
+
+[failing]
+percent at the level a thing needs   | 10
+percent less for each level above it | 1
+
+[fuel]
+pieces that 1 Log heats | 5
+
+[fighting]
+level for two runes                  | 10
+level for three runes                | 30
+percent more damage at the top level | 25
+percent more health at the top level | 25
+percent less suffered at the top level | 15
+
+# Experience for one point of damage or health. Health learns this many percent of what the other five learn.
+[lessons]
+Strength | 2
+Archery  | 2
+Arcana   | 2
+Devotion | 2
+Defense  | 2
+Health   | 33.3
+
+# what | with one rune | with two | with three
+[casting]
+runes                                    | 1   | 3    | 7
+seconds until Orb, Bolt or Lance flies   | 0.3 | 0.7  | 1.2
+strength                                 | 1   | 1.6  | 2.4
+strength against trees and rocks         | 1   | 1.25 | 1.5
+health when cast on yourself             | 8   | 13   | 20
+
+[holding]
+seconds of rest between two shots        | 0.15
+seconds until a Push is full             | 0.9
+seconds until a Gust bursts              | 0.6
+seconds until an Inferno is full         | 0.85
+seconds until a stream pays again        | 1
+seconds until a held spell pays again    | 2
+seconds between two tolls of a hit       | 0.25
+seconds a tapped Wall or Dome stands     | 2.45
+
+[stamina]
+all of it                                | 100
+a roll                                   | 30
+a dash                                   | 15
+a second of sprint                       | 12
+back in a second                         | 22
+seconds until it comes back              | 0.7
+needed again after it ran out            | 25
+
+# spell | damage of a hit, or of a second for a stream. Inferno: at once, and when full
+[spells]
+Beam    | 22
+Fire    | 16
+Chain   | 12
+Orb     | 9
+Bolt    | 17
+Lance   | 16
+Strike  | 35
+Nova    | 25
+Burst   | 22
+Inferno | 18 | 56
+
+[healing]
+Heal and Mend in a second                | 45
+held Revive in a second                  | 22.5
+health after a Revive                    | 50
+health after rising at a grave           | 40
+lightning through water takes            | 18
+
+# weapon | damage at tier 1. Bow: hardly drawn, and fully drawn
+[weapons]
+Sword | 24
+Knife | 14
+Staff | 18
+Wand  | 8
+Fist  | 5
+Tool  | 19
+Bow   | 7 | 28
+
+# what | tier 1 | 2 | 3 | 4 | 5
+[tiers]
+damage | 1 | 1.15 | 1.3 | 1.45 | 1.6
+
+# piece | percent of a weapon hit it stops for each tier
+[armor]
+head  | 1.2
+chest | 2.4
+legs  | 1.8
+feet  | 0.6
+hands | 0.6
+raised shield against spells | 50
+
+# what | of 100 a tree suffers | of 100 a boulder suffers. Beam: in a second
+[wear]
+Beam | 25   | 12.5
+Orb  | 25   | 12.5
+Nova | 37.5 | 18.75
+
+[burning]
+seconds a burning tree stands            | 12
+logs of a tree that no axe felled        | 3
+
+[potions]
+health of a Health potion                | 45
+seconds of a Stamina potion              | 15
+
+# page | casts it lasts
+[pages]
+Inferno page | 5
+Strike page  | 8
+Dome page    | 6
+Revive page  | 3
+Vortex page  | 8
+Lance page   | 12
+
+# metal | level | speed of its tools
+[metals]
+Bronze  | 1  | 1
+Iron    | 10 | 1.2
+Steel   | 20 | 1.4
+Mithril | 30 | 1.6
+Adamant | 40 | 1.8
+
+# A rock breaks into pieces, and luck decides for each piece what is in it.
+# rock | Mining level to break it | seconds for all of it with a bronze pickaxe | pieces | minutes until it is back | a piece without ore is, - for nothing | how it looks
+[rocks]
+Boulder    | 1  | 3.5 | 4 | 5 | Stone | gray, lies everywhere
+Sandstone  | 1  | 4   | 4 | 3 | -     | red-brown, in bands
+Slate      | 10 | 5   | 4 | 4 | -     | dark blue-gray, in thin plates
+Quartz     | 15 | 7   | 4 | 6 | -     | white, in blunt points
+Greenstone | 25 | 8   | 4 | 6 | -     | green, round and smooth
+Basalt     | 25 | 10  | 4 | 8 | -     | black, in six-sided columns
+
+# ore | Mining level from which it can be found, in any rock
+[ores]
+Copper ore     | Bronze
+Tin ore        | Bronze
+Iron ore       | Iron
+Rough amethyst | 10
+Silver ore     | 15
+Rough sapphire | 15
+Coal           | Steel
+Rough emerald  | 20
+Gold ore       | 25
+Jade           | 25
+Rough ruby     | 28
+Mithril ore    | Mithril
+Platinum ore   | 35
+Rough diamond  | 38
+Adamant ore    | Adamant
+
+# What each rock can hold. An ore that is not listed for a rock never comes from it.
+# rock | ore | percent for each piece at the level of the ore | percent at the top level, growing evenly in between
+[finds]
+Boulder    | Copper ore     | 12 | 20
+Boulder    | Tin ore        | 12 | 20
+Sandstone  | Copper ore     | 25 | 28
+Sandstone  | Tin ore        | 25 | 28
+Sandstone  | Iron ore       | 15 | 25
+Sandstone  | Rough amethyst | 2  | 6
+Slate      | Iron ore       | 35 | 42
+Slate      | Silver ore     | 6  | 10
+Slate      | Coal           | 22 | 32
+Slate      | Rough sapphire | 2  | 6
+Quartz     | Silver ore     | 22 | 32
+Quartz     | Gold ore       | 12 | 25
+Quartz     | Platinum ore   | 6  | 14
+Quartz     | Rough amethyst | 3  | 8
+Quartz     | Rough emerald  | 2  | 5
+Greenstone | Copper ore     | 15 | 18
+Greenstone | Mithril ore    | 14 | 32
+Greenstone | Jade           | 4  | 10
+Greenstone | Rough emerald  | 3  | 7
+Basalt     | Coal           | 35 | 42
+Basalt     | Adamant ore    | 12 | 28
+Basalt     | Rough ruby     | 2  | 6
+Basalt     | Rough diamond  | 1  | 4
+
+# material | skill | level | tool, - for bare hands | seconds for one spot with a bronze tool | pieces it gives | minutes until it is back | what stands in the world
+[gather]
+Log            | Forestry | 1       | axe     | 3.5 | 4 | 10 | any tree
+Ancient log    | Forestry | 35      | axe     | 12  | 4 | 20 | ancient tree
+Hemp           | Foraging | 1       | sickle  | 2   | 2 | 4  | hemp plant
+Reeds          | Foraging | 1       | sickle  | 2   | 3 | 4  | reeds at the water
+Leaves         | Foraging | 1       | sickle  | 2   | 3 | 4  | bush
+Heartleaf      | Foraging | 1       | -       | 2   | 2 | 5  | heartleaf plant
+Flax           | Foraging | 2       | sickle  | 2   | 2 | 4  | flax plant
+Quickroot      | Foraging | 5       | -       | 3   | 2 | 6  | quickroot plant
+Moss           | Foraging | 10      | sickle  | 3   | 1 | 8  | mossy stone
+Berries        | Foraging | 12      | -       | 3   | 3 | 6  | berry bush
+Pearl          | Foraging | 15      | -       | 6   | 1 | 15 | mussels in shallow water
+
+# animal | health | minutes until another comes
+[animals]
+Stag    | 40 | 8
+Sheep   | 25 | 8
+Chicken | 8  | 4
+
+# animal | what it drops | pieces | chance in percent
+[drops]
+Stag    | Stag hide | 2 | 100
+Stag    | Antler    | 1 | 50
+Sheep   | Fleece    | 2 | 100
+Chicken | Feather   | 5 | 100
+
+# station | skill | tool | seconds for each piece of the main material (the first one named)
+[stations]
+Furnace    | Smithing     | -      | 3
+Furnace    | Goldsmithing | -      | 4
+Anvil      | Smithing     | hammer | 2
+Cauldron   | Alchemy      | -      | 2
+Workbench  | Fletching    | knife  | 3
+Workbench  | Tailoring    | needle | 3
+Workbench  | Goldsmithing | chisel | 4
+Rune table | Enchanting   | chisel | 4
+
+# Anvil. A piece needs the level of its metal and these levels on top.
+# piece | levels on top | bars | also | pieces made | bronze, iron, steel, mithril, adamant; - for none, * for "Metal piece"
+[anvil]
+Knife      | 0 | 1 |              | 1  | *, *, *, *, *
+Tools      | 0 | 1 | Log          | 1  | axe, pickaxe, sickle, hammer, needle, chisel
+Arrowheads | 1 | 1 |              | 15 | *, *, *, *, *
+Sword      | 2 | 2 | Stag leather | 1  | Bronze short sword, *, Steel side sword, Mithril scimitar, Adamant estoc
+Gloves     | 3 | 1 | Stag leather | 1  | -, *, -, -, -
+Boots      | 3 | 2 | Stag leather | 1  | -, -, *, -, -
+Helm       | 4 | 2 |              | 1  | Bronze kettle helm, Iron barred helm, *, *, *
+Shield     | 5 | 3 | Log          | 1  | -, Ironbound shield, *, *, *
+Greaves    | 6 | 3 | Stag leather | 1  | *, *, *, *, *
+Cuirass    | 8 | 5 | Stag leather | 1  | *, *, *, *, *
+
+# In all lists below: level | what is made | from, main material first | what goes wrong: material that is lost
+[make Smithing at Furnace]
+Bronze  | Bronze bar   | Copper ore, Tin ore | spills: Copper ore or Tin ore
+Iron    | Iron bar     | Iron ore            | spills: Iron ore
+15      | Silver bar   | Silver ore          | spills: Silver ore
+Steel   | Steel bar    | Iron ore, Coal      | spills: Iron ore
+25      | Gold bar     | Gold ore            | spills: Gold ore
+Mithril | Mithril bar  | Mithril ore, 2 Coal | spills: Mithril ore
+35      | Platinum bar | Platinum ore        | spills: Platinum ore
+Adamant | Adamant bar  | Adamant ore, 3 Coal | spills: Adamant ore
+
+[make Fletching at Workbench]
+Bronze  | 15 Bronze arrow  | Log, 15 Bronze arrowheads, 5 Feather
+1       | Yew bow          | 2 Log, Hemp rope
+3       | Rowan wand       | Log, Stag leather
+4       | Oak buckler      | 3 Log, Bronze bar
+6       | Knotwood staff   | 2 Log, Stag leather
+Iron    | 15 Iron arrow    | Log, 15 Iron arrowheads, 5 Feather
+14      | Ivory wand       | Antler, Stag leather
+16      | Pearl staff      | 2 Log, Pearl
+Steel   | 15 Steel arrow   | Log, 15 Steel arrowheads, 5 Feather
+22      | Bone bow         | 2 Antler, Hide rope      | snaps: Antler
+24      | Amethyst wand    | Log, Amethyst
+26      | Sun staff        | 2 Log, 2 Gold bar
+Mithril | 15 Mithril arrow | Log, 15 Mithril arrowheads, 5 Feather
+35      | Jade staff       | 2 Ancient log, Jade
+Adamant | 15 Adamant arrow | Log, 15 Adamant arrowheads, 5 Feather
+42      | Ancient bow      | 2 Ancient log, Hide rope | snaps: Ancient log
+
+[make Tailoring at Workbench]
+1  | Hemp rope        | 2 Hemp
+1  | Stag leather     | Stag hide
+1  | Reed cape        | 4 Reeds, Hemp rope
+2  | Linen            | 2 Flax
+3  | Linen trousers   | 3 Linen
+4  | Linen wrap       | 4 Linen
+5  | Leather gloves   | Stag leather
+5  | Rune bag         | 2 Stag leather, Hemp rope
+6  | Trail boots      | 2 Stag leather
+7  | Leather coif     | 2 Stag leather
+8  | Hide rope        | Stag leather
+8  | Leather trousers | 3 Stag leather
+9  | Leaf cape        | 6 Leaves, Hemp rope
+10 | Leather jerkin   | 4 Stag leather
+10 | Parchment        | Stag hide
+11 | Quill book       | 3 Parchment, Stag leather
+11 | Travel book      | 3 Parchment, Stag leather
+12 | Moss gloves      | Stag leather, Moss
+13 | Moss boots       | 2 Stag leather, Moss
+14 | Herbal           | 3 Parchment, Stag leather, 3 Leaves
+15 | Wizard hat       | 3 Linen, 2 Berries
+16 | Fleece boots     | 2 Stag leather, Fleece
+18 | Plum cape        | 4 Linen, 3 Berries
+20 | Riding boots     | 3 Stag leather
+22 | Clasped book     | 3 Parchment, Stag leather, Iron bar
+26 | Lined cape       | 4 Linen, 3 Berries, 2 Fleece
+
+[make Goldsmithing at Workbench]
+1  | Single leaf  | Leaves, Hemp rope
+3  | Three leaves | 3 Leaves, Hemp rope
+10 | Amethyst     | Rough amethyst | shatters: Rough amethyst
+15 | Sapphire     | Rough sapphire | shatters: Rough sapphire
+20 | Emerald      | Rough emerald  | shatters: Rough emerald
+28 | Ruby         | Rough ruby     | shatters: Rough ruby
+38 | Diamond      | Rough diamond  | shatters: Rough diamond
+
+[make Goldsmithing at Furnace]
+5         | Twin seeds      | Bronze bar, Hemp rope                | spills: Bronze bar
+8         | Twin bells      | 2 Bronze bar, Hemp rope              | spills: Bronze bar
+Iron      | Iron band       | Iron bar                             | spills: Iron bar
+16        | Moon pendant    | Silver bar, Hemp rope                | spills: Silver bar
+18        | Amethyst signet | Bronze bar, Amethyst, 25 Arcane rune | spills: Bronze bar
+25        | Sun signet      | Gold bar                             | spills: Gold bar
+25        | Golden seed     | Gold bar, Hemp rope                  | spills: Gold bar
+27        | Braided ring    | Gold bar                             | spills: Gold bar
+28        | Pearl ring      | Gold bar, Pearl                      | spills: Gold bar
+29        | Sapphire drop   | Gold bar, Sapphire, Hemp rope        | spills: Gold bar
+Mithril+1 | Leaf band       | Mithril bar                          | spills: Mithril bar
+32        | Crown ring      | 2 Gold bar                           | spills: Gold bar
+Mithril+4 | Folded ring     | Mithril bar                          | spills: Mithril bar
+
+[make Enchanting at Rune table]
+1  | 25 Arcane rune         | Stone
+3  | 25 Wind rune           | Stone
+5  | 25 Ice rune            | Stone
+7  | 25 Fire rune           | Stone
+9  | 25 Life rune           | Stone
+14 | 25 Storm rune          | Stone
+18 | 25 Ward rune           | Stone
+6  | Castle teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+10 | Bridge teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+14 | Lighthouse teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+18 | Mine teleport tablet   | Stone, 10 Arcane rune, 10 Wind rune
+22 | Abbey teleport tablet  | Stone, 10 Arcane rune, 10 Wind rune
+16 | Lance page             | Parchment, Sapphire, 25 Ice rune
+20 | Vortex page            | Parchment, Amethyst, 25 Wind rune
+24 | Strike page            | Parchment, Sapphire, 25 Storm rune
+28 | Inferno page           | Parchment, Ruby, 25 Fire rune
+32 | Revive page            | Parchment, Emerald, 25 Life rune
+38 | Dome page              | Parchment, Diamond, 25 Ward rune
+
+[make Alchemy at Cauldron]
+1 | Health potion  | 2 Heartleaf | boils over: Heartleaf
+6 | Stamina potion | 2 Quickroot | boils over: Quickroot

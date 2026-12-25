@@ -19,6 +19,8 @@ pub enum Kind {
     Heard,
     Said,
     Printed,
+    /// A skill has reached a new level.
+    Learned,
 }
 
 impl Kind {
@@ -32,7 +34,8 @@ impl Kind {
         Kind::Won,
         Kind::Quiet,
     ];
-    pub(crate) const QUIET_ONES: [Kind; 3] = [Kind::Heard, Kind::Said, Kind::Printed];
+    pub(crate) const QUIET_ONES: [Kind; 4] =
+        [Kind::Heard, Kind::Said, Kind::Printed, Kind::Learned];
 
     pub(crate) fn urgent(self) -> bool {
         matches!(self, Kind::Asked | Kind::Failed)

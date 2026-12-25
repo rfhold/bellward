@@ -6,7 +6,10 @@ use bellward_effects::{
         moment::{Item, Lying, Moment},
         sheet::{Folder, Ground, Sheet},
     },
-    sim::{Body, HUMANS, Pad, Server, WORLD, foot, items, land::depth_at, start::*},
+    sim::{
+        Balance, Body, HUMANS, Numbers, Pad, Server, Skill, WORLD, foot, items, land::depth_at,
+        start::*,
+    },
 };
 use bellward_mind::{Draft, Mind};
 use glam::Vec2;
@@ -140,10 +143,21 @@ fn id_of(s: &Server, name: &str) -> usize {
 fn kill(s: &mut Server, id: usize) {
     s.stage().0[id].hp = 0.;
 }
+/// Tools on the belt and experience.
+fn equip(s: &mut Server, tools: &[&str], skills: &[(Skill, f64)]) {
+    let f = &mut s.stage().1.fighters[0];
+    for id in tools {
+        let item = items::index(id).unwrap();
+        f.gear.belt[items::belt_place(item).unwrap()] = Some(item);
+    }
+    for (skill, points) in skills {
+        f.skills.set(*skill, *points);
+    }
+}
 /// What somebody owns, wherever it lies.
 fn goods(s: &Server, name: &str) -> Value {
     let body = &moment(s)["people"][name];
-    serde_json::json!([body["worn"], body["pack"]])
+    serde_json::json!([body["worn"], body["pack"], body["belt"], body["experience"]])
 }
 
 #[test]
@@ -160,6 +174,11 @@ fn a_life_is_found_again_as_it_was_left() {
         (tree, at)
     };
     s.stage().0[0].hp = 61.;
+    equip(
+        &mut s,
+        &["I07", "I11"],
+        &[(Skill::Mining, 1234.5), (Skill::Arcana, 61.25)],
+    );
     // Burn a tree down, then drop what is in the hands.
     let action = bellward_effects::sim::play::Action::Cast(bellward_effects::sim::Spell::Fire);
     for _ in 0..60 {
@@ -179,6 +198,8 @@ fn a_life_is_found_again_as_it_was_left() {
     assert_eq!(ghost(&s, 0), None);
 
     let had = goods(&s, "player");
+    assert_eq!(had[2]["pickaxe"]["id"], "I07");
+    assert_eq!(had[3]["Mining"], 1234.5);
     kill(&mut s, 0);
     play(&mut w, &mut s, 200, |_, _| {});
     assert_eq!(ghost(&s, 0), Some(true));
@@ -222,11 +243,65 @@ fn a_life_is_found_again_as_it_was_left() {
     });
     assert_eq!(ghost(&s, 0), None);
     let me = &s.snapshot().actors[0];
-    assert!(me.hp == 40. && me.kind == Body::Person, "{}", me.hp);
-    assert_eq!(goods(&s, "player")[0], had[0]);
+    let risen = Numbers::default().healing.grave;
+    assert!(me.hp == risen && me.kind == Body::Person, "{}", me.hp);
+    for part in [0, 2, 3] {
+        assert_eq!(goods(&s, "player")[part], had[part]);
+    }
     let (w, s) = again(w, s, true);
     assert_eq!(ghost(&s, 0), None);
     assert!(s.snapshot().play.as_ref().unwrap().graves.is_empty());
+    w.close(&s);
+}
+
+#[test]
+fn experience_outlives_a_new_curve_and_an_old_world_starts_at_none() {
+    if !apart("experience_outlives_a_new_curve_and_an_old_world_starts_at_none") {
+        return;
+    }
+    found(&[("Ash", "")]);
+    let (w, mut s) = open(false);
+    let real = Numbers::default();
+    let points = real.levels.start(20);
+    equip(&mut s, &["I01"], &[(Skill::Forestry, points)]);
+    let level = |s: &Server| {
+        let play = s.snapshot().play.as_ref().unwrap();
+        let f = &play.fighters[0];
+        assert!((f.skills.experience(Skill::Forestry) - points).abs() < 0.001);
+        f.level(Skill::Forestry, &play.balance)
+    };
+    assert_eq!(level(&s), 20);
+    w.close(&s);
+    // Every level asks for more than before.
+    let file = include_str!("../assets/balance.txt");
+    let row = "each level needs this much more experience";
+    let steeper: Vec<_> = (file.lines())
+        .map(|l| match l.starts_with(row) {
+            true => format!("{row} | 1.5"),
+            false => l.into(),
+        })
+        .collect();
+    Numbers::from(Balance::read(&steeper.join("\n")).unwrap()).play_by();
+    let (w, s) = open(false);
+    assert!((2..20).contains(&level(&s)), "{}", level(&s));
+    w.close(&s);
+    real.play_by();
+    let (w, s) = open(false);
+    assert_eq!(level(&s), 20);
+    w.close(&s);
+
+    // As the game wrote it before there were skills and belts.
+    let mut old = world_file();
+    let ash = old["moment"]["people"]["Ash"].as_object_mut().unwrap();
+    assert!(ash.remove("experience").is_some() && ash.remove("belt").is_some());
+    std::fs::write(folder().join("world.json"), old.to_string()).unwrap();
+    let (w, s) = open(false);
+    assert!(w.news.is_empty(), "{:?}", w.news);
+    let f = &s.snapshot().play.as_ref().unwrap().fighters[0];
+    assert!(f.gear.belt.iter().all(Option::is_none));
+    let none = |k: &Skill| f.skills.experience(*k) == 0. && f.level(*k, &real) == 1;
+    assert!(Skill::ALL.iter().all(none));
+    assert_eq!(f.most_health(&real), 100.);
     w.close(&s);
 }
 
@@ -507,11 +582,11 @@ fn what_is_used_up_comes_back() {
     // The ages go on through a restart.
     let (mut w, mut s) = again(w, s, true);
     play(&mut w, &mut s, 15 * 60, |_, _| {});
-    assert!(hp(&s) > 0., "the tree does not grow");
     play(&mut w, &mut s, 290 * 60, |_, _| {});
     assert_eq!(count(&s, 0), 0);
     play(&mut w, &mut s, 15 * 60, |_, _| {});
     assert_eq!((count(&s, 0), count(&s, 1)), (1, 2));
+    assert!(hp(&s) > 0., "the tree does not grow");
     play(&mut w, &mut s, 1200 * 60, |_, _| {});
     assert_eq!((count(&s, 0), count(&s, 1)), (1, 1));
 }

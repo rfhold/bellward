@@ -18,8 +18,6 @@ use crate::{
 pub const TETHER: f32 = 3.;
 /// Ticks the pick-up key is held to give up or to rise.
 pub const HOLD_TICKS: u32 = 120;
-/// Health of somebody who rises at the grave.
-pub const RISE_HEALTH: f32 = 40.;
 /// Metres to the grave from which its owner can rise.
 pub const GRAVE_REACH: f32 = 1.9;
 /// From the middle of a grave to the place where its owner stands up.
@@ -55,7 +53,7 @@ pub struct Grave {
     pub at: Vec2,
     /// To the foot.
     pub dir: Vec2,
-    /// `Gear::worn` and `Gear::pack` still tell what was worn.
+    /// `Gear::worn`, `Gear::belt` and `Gear::pack` still tell what was worn.
     pub(crate) gear: Gear,
     /// Ticks since it was dug.
     pub age: u32,
@@ -66,7 +64,9 @@ impl Grave {
     }
     fn things(&self) -> impl Iterator<Item = u8> + '_ {
         let worn = self.gear.worn.iter().flatten().copied();
-        worn.chain(self.gear.pack.iter().map(|t| t.item))
+        let belt = self.gear.belt.iter().flatten().copied();
+        worn.chain(belt)
+            .chain(self.gear.pack.iter().map(|t| t.item))
     }
 }
 /// The one rule about who gets what out of a grave.
@@ -91,7 +91,7 @@ impl Ghost {
             previous_at: at,
             human: f.human,
             gear: f.gear.clone(),
-            stamina: rules::STAMINA,
+            stamina: balance::Numbers::default().stamina.all,
             ..Default::default()
         };
         Self {
@@ -364,7 +364,7 @@ impl Server {
             .as_ref()
             .map_or(grave.dir, |g| g.me.dir);
         s.actors[id] = Actor {
-            hp: RISE_HEALTH,
+            hp: play.balance.healing.grave,
             lift: play.land.solid.map_or(0., |s| s.stand(at, 0.)),
             ..Actor::new(at, dir, Body::Person)
         };
@@ -384,7 +384,8 @@ impl Fighter {
             led: self.led,
             endless: self.endless,
             events: std::mem::take(&mut self.events),
-            stamina: rules::STAMINA,
+            skills: self.skills,
+            stamina: balance::Numbers::default().stamina.all,
             notice: None::<Notice>,
             ..Default::default()
         };

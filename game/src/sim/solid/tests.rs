@@ -22,8 +22,7 @@ impl Walker {
         (p.at, p.lift, p.fall, p.hp) = (at, lift, 0., 100.);
         (p.velocity, p.locomotion) = (Vec2::ZERO, Vec2::ZERO);
         let f = &mut play.fighters[0];
-        (f.previous_at, f.depth, f.stamina) =
-            (at, depth_at(at, lift), super::super::rules::STAMINA);
+        (f.previous_at, f.depth, f.stamina) = (at, depth_at(at, lift), 100.);
         (f.roll, f.dash, f.start_pose, f.recovery) = (0, 0, None, 0);
         play.cues.clear();
     }

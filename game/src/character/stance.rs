@@ -4,7 +4,10 @@
 //! Whenever an action starts, stops or is cut short, `settle` keeps the difference to the last
 //! plan and lets it fade, so nothing jumps and limbs keep their length.
 use crate::{
-    character::strokes::{Act, act, ease},
+    character::{
+        picking,
+        strokes::{Act, act, ease},
+    },
     sim::{
         Actor, DASH_TICKS, ROLL_TICKS, cadence,
         items::{CAPE, CHEST, ITEMS, Kind, MAIN, OFF},
@@ -87,13 +90,13 @@ impl Chop {
     }
 }
 
-const HIPS: usize = 0;
-const UP: usize = 1;
+pub(super) const HIPS: usize = 0;
+pub(super) const UP: usize = 1;
 /// Turn of chest and hips, and pitch of the head.
-const TURN: usize = 2;
-const WRIST: usize = 3;
-const POLE: usize = 5;
-const FOOT: usize = 7;
+pub(super) const TURN: usize = 2;
+pub(super) const WRIST: usize = 3;
+pub(super) const POLE: usize = 5;
+pub(super) const FOOT: usize = 7;
 /// Hips, torso direction, turns, then left and right wrist from the shoulder, elbow poles and feet.
 pub(crate) type Plan = [Vec3; 9];
 
@@ -112,6 +115,7 @@ pub(crate) struct Moment {
     step: u8,
     age: u32,
     bursting: bool,
+    picking: bool,
     walking: bool,
     dir: Vec2,
     pace: Vec2,
@@ -125,6 +129,7 @@ impl Moment {
             step: h.step,
             age: h.age,
             bursting: f.bursting(),
+            picking: f.picks().is_some(),
             walking: walking(a, f),
             dir: a.dir,
             pace: a.locomotion,
@@ -203,7 +208,8 @@ impl Fighter {
         // The stride changes sides when the way turns round.
         let back = now.pace.dot(was.pace) < 0.5 * now.pace.length() * was.pace.length();
         let reversed = back && now.walking && was.walking;
-        if !(begun || ended || reversed || now.walking != was.walking) {
+        let bent = now.picking != was.picking;
+        if !(begun || ended || reversed || bent || now.walking != was.walking) {
             return;
         }
         self.slip = None;
@@ -214,6 +220,8 @@ impl Fighter {
         let len = match now.action {
             // The offset is gone by the tick that counts.
             Some(action) if begun => action.delay().saturating_sub(1).clamp(2, 7),
+            // Down on a knee or up again.
+            _ if bent => 16,
             _ => 9,
         };
         self.slip = Some(Slip {
@@ -328,7 +336,7 @@ fn dashing(f: &Fighter) -> f32 {
 /// Room between a carried item and the cloth around the legs.
 fn carry(f: &Fighter, slot: usize) -> Vec3 {
     let worn = |slot: usize| f.gear.worn[slot].map(|i| ITEMS[usize::from(i)]);
-    let Some(item) = worn(if slot == 0 { OFF } else { MAIN }) else {
+    let Some(item) = f.held(if slot == 0 { OFF } else { MAIN }) else {
         return Vec3::ZERO;
     };
     // Coats, robes and the plain tunic stand out over the thighs. Plates do not.
@@ -362,7 +370,7 @@ const NATURE: [[f32; 2]; 6] = [
     [0.94, 1.1],
 ];
 
-fn shoulder(p: &Plan, slot: usize) -> Vec3 {
+pub(crate) fn shoulder(p: &Plan, slot: usize) -> Vec3 {
     let up = p[UP].normalize();
     let side = turned(Vec3::X, p[TURN].x);
     let side = (side - up * side.dot(up)).normalize();
@@ -569,6 +577,9 @@ pub(crate) fn plan(actor: &Actor, body: &Fighter, tick: u32) -> Plan {
             p[WRIST + slot] = p[WRIST + slot].lerp(to, c.weight);
             p[POLE + slot] = p[POLE + slot].lerp((mid - root) * 3., c.weight);
         }
+    }
+    if let Some(t) = body.picks() {
+        picking::bend(&mut p, t);
     }
     let dash = dashing(body) * (1. - swim);
     if dash > 0. {

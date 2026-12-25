@@ -11,7 +11,7 @@ use super::{
     told::Tale,
 };
 use crate::{
-    bots::{Bonds, Bots, TEXT_MOST, Temper, arena::Entrant, brains, hears, way},
+    bots::{Bonds, Bots, TEXT_MOST, Temper, arena::Entrant, brains, hears, spots, way},
     sim::{DT, Pad, Part, Server, Snapshot, WORLD, items, rules::START_RUNES, start::START},
 };
 use bellward_gate::{
@@ -37,6 +37,9 @@ pub const PLAYER: &str = "player";
 const KEEP: u32 = 600;
 /// Things on the ground in one look, the nearest first.
 const ITEMS_SEEN: usize = 12;
+/// Spots in a look, and how many of them can be of one kind: there are trees everywhere.
+const SPOTS_SEEN: usize = 12;
+const SPOTS_ALIKE: usize = 3;
 /// Who keeps within so many metres of a spot has not left it, also when pacing or circling.
 const PLACE: f32 = 10.;
 /// Asks are answered for this long in one tick, the rest in the next.
@@ -146,6 +149,7 @@ impl World {
                 human: 0,
                 kit: Entrant::named("fighter", 0).map_or(vec![], |e| e.kit),
                 runes: START_RUNES,
+                skills: Default::default(),
             });
         }
         parts.extend(sheets.iter().map(newcomer));
@@ -458,6 +462,8 @@ impl World {
                         friends: (self.bots.bonds.friends.get(&who).cloned()).unwrap_or_default(),
                         name: who,
                         kit: kit(&soul.sheet),
+                        skills: (s.play.as_ref())
+                            .map_or_else(Default::default, |p| p.fighters[soul.id].skills),
                         script,
                         version,
                         state: lead.mind.state(),
@@ -642,12 +648,26 @@ fn meant(text: &str, who: &str, ears: usize) -> bool {
             .any(|word| word.eq_ignore_ascii_case(who))
 }
 
+/// Keep the nearest spots, but of every kind only some. Gives how many went.
+fn few(spots: &mut Vec<spots::Spot>) -> usize {
+    let all = spots.len();
+    let mut alike: HashMap<&str, usize> = HashMap::new();
+    spots.retain(|s| {
+        let n = alike.entry(s.kind.0.slug()).or_default();
+        *n += 1;
+        *n <= SPOTS_ALIKE
+    });
+    spots.truncate(SPOTS_SEEN);
+    all - spots.len()
+}
+
 impl Soul {
     fn look(&self, mut view: crate::bots::View, s: &Snapshot) -> Value {
         let me = view.me.at;
         (view.items).sort_by(|a, b| a.at.distance(me).total_cmp(&b.at.distance(me)));
         let more = view.items.len().saturating_sub(ITEMS_SEEN);
         view.items.truncate(ITEMS_SEEN);
+        let more_spots = few(&mut view.spots);
         let mut look = shelves::tidy(serde_json::to_value(view).unwrap_or_default());
         let Some(all) = look.as_object_mut() else {
             return look;
@@ -660,6 +680,11 @@ impl Soul {
         all.insert("same_place_for".into(), json!(self.spot.seconds(s.tick)));
         let lift = f64::from(s.self_of(self.id).lift);
         all["me"]["height"] = shelves::tidy(json!(lift));
+        if let Some(skills) = all["me"]["skills"].as_object_mut() {
+            // Every author pays for fifteen lines of nothing.
+            skills.retain(|_, g| g["level"] != 1 || g["share"] != 0.);
+        }
+        all.insert("more_spots".into(), json!(more_spots));
         let (from, to) = (WORLD.low, WORLD.high);
         let near = places::near(me, NEAR).map(places::Spot::brief);
         all.insert("places".into(), near.collect());
@@ -735,6 +760,7 @@ fn write(papers: mpsc::Receiver<Paper>, folder: &Folder, history: &Memory, kept:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sim::Sort;
 
     #[test]
     fn only_leaving_the_place_counts() {
@@ -746,5 +772,23 @@ mod tests {
         assert_eq!(spot.seconds(1230), 20);
         spot.keep(Vec2::new(11., 0.), 1260);
         assert_eq!((spot.seconds(1260), spot.seconds(1500)), (0, 4));
+    }
+    #[test]
+    fn a_look_has_the_nearest_spots_of_many_kinds() {
+        let spot = |(i, sort): (usize, &Sort)| {
+            let spot = json!({ "kind": sort.slug(), "at": { "x": 0., "y": 0. }, "distance": i,
+                "radius": 0.5, "ripe": true, "skill": "mining", "level": 1, "tool": null, "can": true });
+            serde_json::from_value::<spots::Spot>(spot).unwrap()
+        };
+        let trees = [Sort::Tree; 9];
+        let mut spots: Vec<_> = (trees.iter().chain(&Sort::ALL))
+            .enumerate()
+            .map(spot)
+            .collect();
+        let all = spots.len();
+        assert_eq!(few(&mut spots), all - SPOTS_SEEN);
+        assert_eq!(spots.len(), SPOTS_SEEN);
+        let trees = spots.iter().filter(|s| s.kind.0 == Sort::Tree);
+        assert_eq!(trees.map(|s| s.distance).collect::<Vec<_>>(), [0., 1., 2.]);
     }
 }

@@ -1,8 +1,9 @@
 //! What is held shows where it reaches and never stands still.
 //! `--nocapture` prints how even the pictures between two ticks are.
+mod fixed;
 use bellward_effects::{
     Frame, Vertex,
-    sim::{Action::Cast, Kind::*, LIVE, Pad, Server, Snapshot, Spell, Spell::*},
+    sim::{Action::Cast, Kind::*, LIVE, Pad, Snapshot, Spell, Spell::*},
 };
 use glam::{Vec2, Vec3};
 
@@ -29,7 +30,7 @@ fn of(f: &Frame, kind: f32) -> impl Iterator<Item = &Vertex> {
 fn a_held_field_ends_where_its_waves_reach() {
     for spell in [Nova, Burst, Flash, Mend, Revive] {
         for power in 1..=3 {
-            let mut s = Server::sandbox(35);
+            let mut s = fixed::sandbox(35);
             let (mut reach, mut drawn, mut far) = (0f32, 0f32, 0f32);
             for t in 0..260 {
                 s.play_step([hold(spell, power), Pad::default()]);
@@ -64,7 +65,7 @@ fn a_held_field_ends_where_its_waves_reach() {
 #[test]
 fn a_held_shield_moves_all_the_time() {
     for (spell, kind) in [(Shield, 9.), (Wall, 32.), (Dome, 33.)] {
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         let mut old: Option<Vec<Vec3>> = None;
         for t in 0..240 {
             s.play_step([hold(spell, 1), Pad::default()]);
@@ -105,7 +106,7 @@ fn spell_parts_follow_the_time_between_ticks() {
     ];
     for (name, spells, until, look) in cases {
         let mut shots = vec![];
-        let mut s = Server::sandbox(35);
+        let mut s = fixed::sandbox(35);
         for t in 0..67 {
             let v = s.snapshot();
             let (me, foe) = (v.actors[0].at, v.actors[1].at);
@@ -163,7 +164,7 @@ fn spell_parts_follow_the_time_between_ticks() {
 /// that stream still arrives after the hand has let go.
 #[test]
 fn a_held_guard_wears_under_a_stream_and_its_tail() {
-    let mut s = Server::sandbox(35);
+    let mut s = fixed::sandbox(35);
     let (mut held, mut tail) = (0, 0);
     for t in 0..200 {
         let v = s.snapshot();
@@ -209,7 +210,7 @@ fn a_held_guard_wears_under_a_stream_and_its_tail() {
 #[test]
 fn a_held_field_runs_out_under_a_stream() {
     for spell in [Nova, Burst, Flash, Mend] {
-        let mut s = Server::grounds(35);
+        let mut s = fixed::grounds(35);
         s.stage().1.fighters[1].endless = true;
         let me = s.snapshot().actors[0].at;
         s.stage().0[1].at = me + Vec2::new(-0.3, 3.);

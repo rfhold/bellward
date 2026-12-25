@@ -1,6 +1,6 @@
 //! How a game begins: who stands where in the world, and where trees and boulders grow.
 use super::{
-    Actor, Body, Part, Server, WORLD, foot, items,
+    Actor, Body, Numbers, Part, Plant, Server, Sort, WORLD, foot, items,
     land::{Grove, depth},
     play::*,
     rules,
@@ -210,6 +210,8 @@ pub static GROWN: LazyLock<Vec<(Vec2, Body)>> = LazyLock::new(growth);
 fn growth() -> Vec<(Vec2, Body)> {
     let t = &*TERRAIN;
     let mut out: Vec<_> = t.orchard.iter().map(|p| (*p, Body::Post)).collect();
+    let spots = t.spots.iter();
+    out.extend(spots.filter_map(|&(sort, p)| Some((p, sort.body()?))));
     let (low, high) = (t.low - BEYOND, t.high + BEYOND);
     let n = ((high - low) / PITCH).as_ivec2();
     for j in 0..n.y {
@@ -225,7 +227,17 @@ fn growth() -> Vec<(Vec2, Body)> {
             let share = (wood.share * groups).max(
                 0.9 * (1. - edge / 9.).clamp(0., 1.) * (1. + (edge + 12.) / 12.).clamp(0.45, 1.),
             );
-            if r(2) > share || !free(p) || out.iter().any(|(q, _)| q.distance(p) < 1.75) {
+            let taken = t.spots.iter().any(|(sort, q)| {
+                let room = match sort {
+                    Sort::Ancient => 3.6,
+                    _ if sort.rock() => 2.6,
+                    _ => 2.2,
+                };
+                // Nor does a crown hide it, seen from the south.
+                let d = p - *q;
+                d.length() < room || d.x.abs() < 1.4 && (0. ..4.4).contains(&d.y)
+            });
+            if r(2) > share || taken || !free(p) || out.iter().any(|(q, _)| q.distance(p) < 1.75) {
                 continue;
             }
             let stony = t.cliffs.iter().any(|c| to_rim(&c.rim, p) > -9.);
@@ -260,7 +272,7 @@ impl Server {
             let mut f = Fighter {
                 previous_at: at,
                 human: i,
-                stamina: rules::STAMINA,
+                stamina: Numbers::default().stamina.all,
                 endless: i > 0,
                 ..Default::default()
             };
@@ -289,6 +301,14 @@ impl Server {
         play.items = GOODS_LAID.clone();
         play.land.solid = Some(&WORLD);
         play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
+        play.land.special = Arc::new(
+            (TERRAIN.spots.iter().filter(|(sort, _)| !sort.plant()))
+                .zip(count + TERRAIN.orchard.len()..)
+                .map(|((sort, _), id)| (id, *sort))
+                .collect(),
+        );
+        let plants = TERRAIN.spots.iter().filter(|(sort, _)| sort.plant());
+        play.plants = plants.map(|&(sort, at)| Plant::new(sort, at)).collect();
         for p in &mut s.actors[..count] {
             p.lift = WORLD.stand(p.at, p.lift);
         }
@@ -314,7 +334,7 @@ mod tests {
         assert!(wild.iter().all(|a| a.kind != Body::Person));
         assert!((1500..4000).contains(&wild.len()), "{}", wild.len());
         let rocks = wild.iter().filter(|a| a.kind == Body::Rock).count();
-        assert!((40..220).contains(&rocks), "{rocks}");
+        assert!((90..280).contains(&rocks), "{rocks}");
         for kind in [Tree::Pine, Tree::Oak, Tree::Gold, Tree::Fruit] {
             assert!(wild.iter().any(|a| species(a.at) == kind), "{kind:?}");
         }

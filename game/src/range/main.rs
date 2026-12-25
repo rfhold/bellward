@@ -28,10 +28,12 @@ mod company;
 mod course;
 mod deaths;
 mod figures;
+mod gather;
 mod grounds;
 mod houses;
 mod kept;
 mod lineup;
+mod rebalance;
 mod rules_demo;
 mod sky;
 mod ui;
@@ -104,6 +106,7 @@ struct Capture {
     completed: usize,
 }
 fn main() {
+    rebalance::first();
     let mut app = App::new();
     let capture = std::env::var("RANGE_CAPTURE").ok();
     if let Some(path) = capture {
@@ -378,7 +381,7 @@ fn capture_frame(
             if frame < offset + *count as usize {
                 let t = (frame - offset) as u32;
                 if t == 0 {
-                    session.field = !["town/", "world/", "walk/"]
+                    session.field = !["town/", "world/", "walk/", "work/"]
                         .iter()
                         .any(|scene| name.starts_with(scene));
                     session.reset(g);

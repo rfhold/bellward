@@ -1,7 +1,7 @@
 //! Item catalog, equipment and the loose items on the ground.
 //! Models are matched by catalog index only; nothing here loads a mesh.
 use super::{
-    Actor,
+    Actor, Balance, Numbers,
     land::{Land, around, depth_at},
     level,
     play::Action,
@@ -307,13 +307,10 @@ pub fn index(id: &str) -> Option<u8> {
         .map(|i| i as u8)
 }
 
-/// Weapon damage by tier. Tier 1 is the original damage.
-pub const TIER_DAMAGE: [f32; 5] = [1., 1.15, 1.3, 1.45, 1.6];
-/// Percent of a weapon hit stopped per tier: head, chest, legs, feet, hands.
-pub const ARMOR: [f32; 5] = [1.2, 2.4, 1.8, 0.6, 0.6];
-
-pub fn tier_damage(tier: u8) -> f32 {
-    TIER_DAMAGE[usize::from(tier.clamp(1, 5)) - 1]
+/// Catalog index of an item by the name it shows.
+pub fn named(name: &str) -> Option<u8> {
+    let at = ITEMS.iter().position(|item| item.name == name);
+    at.map(|i| i as u8)
 }
 
 /// Order of `Gear::worn`.
@@ -342,15 +339,24 @@ pub const RUNE_PILE: u16 = 25;
 /// Rune items in the order of the elements: Arcane, Fire, Storm, Ward, Life, Wind, Ice.
 pub const RUNES: [&str; 7] = ["R01", "R02", "R06", "R07", "R04", "R05", "R03"];
 pub const RUNE_BAG: &str = "R08";
-/// Pages with the uses of a fresh one.
-pub const PAGES: [(&str, u8); 6] = [
-    ("X01", 5),
-    ("X02", 8),
-    ("X03", 6),
-    ("X04", 3),
-    ("X05", 8),
-    ("X06", 12),
+/// The balance says how many casts a fresh one lasts.
+pub const PAGES: [&str; 6] = ["X01", "X02", "X03", "X04", "X05", "X06"];
+/// Places of the tool belt, as the balance calls its tools.
+pub const BELT: [(&str, Kind); 7] = [
+    ("axe", Kind::Axe),
+    ("pickaxe", Kind::Pick),
+    ("sickle", Kind::Sickle),
+    ("hammer", Kind::Hammer),
+    ("knife", Kind::Knife),
+    ("needle", Kind::Needle),
+    ("chisel", Kind::Chisel),
 ];
+pub const PICKAXE: usize = 1;
+/// The place on the belt for an item.
+pub fn belt_place(item: u8) -> Option<usize> {
+    let kind = ITEMS[usize::from(item)].kind;
+    BELT.iter().position(|b| b.1 == kind)
+}
 /// Pages a book has room for.
 pub const BOOKS: [(&str, usize); 4] = [("G01", 4), ("G02", 6), ("G03", 8), ("G04", 24)];
 
@@ -371,9 +377,13 @@ pub(crate) fn book_limit_of(page: u8, id: &str) -> usize {
         _ => 0,
     }
 }
-fn fresh_uses(item: u8) -> u8 {
-    let id = ITEMS[usize::from(item)].id;
-    PAGES.iter().find(|p| p.0 == id).map_or(0, |p| p.1)
+/// Casts of a fresh page. 0 for anything else.
+pub fn fresh_uses(item: u8) -> u8 {
+    let info = &ITEMS[usize::from(item)];
+    if info.kind != Kind::Page {
+        return 0;
+    }
+    Numbers::default().page_uses(info.id)
 }
 
 /// A spell page and the uses left on it.
@@ -427,8 +437,24 @@ pub struct Gear {
     pub book: Vec<Page>,
     /// Ticks until each worn ring works again, by ring slot.
     pub rests: [u32; 2],
+    /// Catalog index per place of the tool belt, in the order of `BELT`.
+    pub belt: [Option<u8>; 7],
 }
 impl Gear {
+    /// The tool at a place of the belt.
+    pub fn tool(&self, place: usize) -> Option<&'static Item> {
+        self.belt[place].map(|i| &ITEMS[usize::from(i)])
+    }
+    /// Something from the ground: a tool goes to its empty place on the belt first.
+    pub fn pick_up(&mut self, thing: Thing) -> Result<Vec<Thing>, Thing> {
+        if let Some(place) = belt_place(thing.item)
+            && self.belt[place].is_none()
+        {
+            self.belt[place] = Some(thing.item);
+            return Ok(vec![]);
+        }
+        self.take(thing)
+    }
     /// One tick of rest for every ring, worn or packed.
     pub(crate) fn rest(&mut self) {
         let packed = self.pack.iter_mut().map(|t| &mut t.rest);
@@ -481,9 +507,9 @@ impl Gear {
             .is_some_and(|item| item.id == BLINK_RING)
     }
     /// Fraction of a weapon hit that armor stops, at most a third.
-    pub fn protection(&self) -> f32 {
+    pub fn protection(&self, n: &Balance) -> f32 {
         (HEAD..=HANDS)
-            .filter_map(|slot| Some(ARMOR[slot - HEAD] * f32::from(self.item(slot)?.tier)))
+            .filter_map(|slot| Some(n.armor[slot - HEAD] * f32::from(self.item(slot)?.tier)))
             .sum::<f32>()
             * 0.01
     }
@@ -680,6 +706,9 @@ impl Gear {
             Pick::DropWorn(slot) if slot < self.worn.len() => self.lift(slot),
             Pick::DropPack(place) if place < self.pack.len() => Some(self.split(place, 1)),
             Pick::DropStack(place) if place < self.pack.len() => Some(self.pack.remove(place)),
+            Pick::DropBelt(tool) if tool < self.belt.len() => {
+                self.belt[tool].take().map(Thing::new)
+            }
             Pick::DropPage { from, page } => {
                 let (pages, _) = self.shelf(from)?;
                 let page = (page < pages.len()).then(|| pages.remove(page))?;
@@ -720,6 +749,29 @@ impl Gear {
                 let thing = self.pack.remove(place);
                 let old = self.take(thing).unwrap_or_default();
                 Some(old.into_iter().filter_map(|t| self.stow(t).err()).collect())
+            }
+            Pick::Hang(place) => {
+                let Some(t) = self.pack.get(place) else {
+                    return Some(vec![]);
+                };
+                let Some(on) = belt_place(t.item) else {
+                    return Some(vec![]);
+                };
+                // The tool that hung there takes the place in the pack.
+                let old = self.belt[on].replace(t.item);
+                match old {
+                    Some(old) => self.pack[place] = Thing::new(old),
+                    None => drop(self.pack.remove(place)),
+                }
+                Some(vec![])
+            }
+            Pick::Unhang(tool) if tool < self.belt.len() && self.belt[tool].is_some() => {
+                if self.pack.len() >= PACK_SLOTS {
+                    return None;
+                }
+                let item = self.belt[tool].take()?;
+                self.pack.push(Thing::new(item));
+                Some(vec![])
             }
             Pick::Shelve { place, into } => {
                 let t = self.pack.get(place)?;
@@ -798,6 +850,12 @@ pub enum Pick {
     Stow(usize),
     /// Put on an item from a place in the pack.
     Wear(usize),
+    /// Hang a tool from a place in the pack on the belt.
+    Hang(usize),
+    /// Put the tool at a place of the belt in the pack.
+    Unhang(usize),
+    /// Drop from a place of the belt.
+    DropBelt(usize),
     /// Put the page at a place in the pack into a book.
     Shelve { place: usize, into: Shelf },
     /// Take a page out of a book into the pack.
@@ -1117,8 +1175,8 @@ mod tests {
         assert_eq!(g.count(index("T01").unwrap()), 2);
         assert!(g.worn.iter().all(Option::is_none));
         assert!(g.spend(index("R01").unwrap()) && !g.spend(index("R01").unwrap()));
-        let bronze = gear(&["J01", "K01", "L01"]).protection();
-        let full = gear(&["J05", "K05", "L05", "M04", "N02"]).protection();
+        let bronze = gear(&["J01", "K01", "L01"]).protection(&Numbers::default());
+        let full = gear(&["J05", "K05", "L05", "M04", "N02"]).protection(&Numbers::default());
         assert!(bronze > 0. && bronze < full && full < 0.34);
     }
 }

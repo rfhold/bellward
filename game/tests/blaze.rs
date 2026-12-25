@@ -1,8 +1,9 @@
 //! Fire must paint valid, repeatable geometry from the same snapshots.
 //! Run with `--nocapture` for vertices per frame.
+mod fixed;
 use bellward_effects::{
     Range, Vertex,
-    sim::{Action::Cast, Kind::*, LIVE, Pad, Server, Spell, Spell::*, size},
+    sim::{Action::Cast, Kind::*, LIVE, Pad, Spell, Spell::*, size},
 };
 use glam::Vec2;
 
@@ -14,7 +15,7 @@ fn drill(
     power: u8,
 ) -> Vec<(usize, usize, u64)> {
     let mut g = Range::default();
-    g.server = Server::sandbox(35);
+    g.server = fixed::sandbox(35);
     let mut out = vec![];
     for t in 0..ticks {
         let aim = g.server.snapshot().actors[target].at;
@@ -83,7 +84,7 @@ fn drawn_blast_reaches_the_simulated_radius_at_each_power() {
     for spell in [Spark, Inferno] {
         for power in 1..=3 {
             let mut g = Range::default();
-            g.server = Server::sandbox(35);
+            g.server = fixed::sandbox(35);
             let mut fire = 0f32;
             let mut seen = 0;
             for t in 0..95 {
