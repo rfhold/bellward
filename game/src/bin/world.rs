@@ -4,8 +4,9 @@ use bellward_effects::{
     link::{
         World, give, listen,
         race::{Race, Standing},
+        rename::rename,
         sheet::{self, Folder, Ground, Sheet},
-        world::{PEOPLE, PLAYER, PORT},
+        world::{PEOPLE, PORT},
     },
     sim::{DT, HUMANS, Numbers, Skill, WORLD, foot, items::ITEMS, start::GROWN},
 };
@@ -34,6 +35,7 @@ world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
 world race NAME [TEAM CHARACTER...]
 world give NAME CHARACTER ITEM
+world player NAME [NEW_NAME]
 world list NAME
 world remove NAME CHARACTER";
 
@@ -99,6 +101,8 @@ fn act(args: &[String]) -> io::Result<()> {
         ["race", name] => standing(name),
         ["race", name, team, ref who @ ..] => race(name, team, who),
         ["give", name, who, ref item @ ..] if !item.is_empty() => hand(name, who, &item.join(" ")),
+        ["player", name] => player(name),
+        ["player", name, new] => call(name, new),
         ["list", name] => list(name),
         ["remove", name, who] => remove(name, who),
         _ => Err(wrong(USAGE)),
@@ -134,10 +138,10 @@ fn run(name: &str, port: u16) -> io::Result<()> {
     Ok(())
 }
 fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -> io::Result<()> {
-    if !sheet::good_name(who) || who.eq_ignore_ascii_case(PLAYER) {
-        return Err(wrong(format!(
-            "A name is a letter, then letters, digits or -, at most 24, and not {PLAYER}"
-        )));
+    if !sheet::good_name(who) {
+        return Err(wrong(
+            "A name is a letter, then letters, digits or -, at most 24",
+        ));
     }
     if !["fighter", "healer", "guard"].contains(&kit) {
         return Err(wrong("--kit is fighter, healer or guard"));
@@ -146,18 +150,20 @@ fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -
     let folder = Folder::open(name, "world add", true)?;
     let (ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
-    if (sheets.iter()).any(|s| s.name.eq_ignore_ascii_case(who)) {
+    let new = ground.is_none();
+    let ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    if (sheets.iter().map(|s| &s.name).chain([&ground.player])).any(|n| n.eq_ignore_ascii_case(who))
+    {
         return Err(wrong(format!("{who} already lives in {name}")));
     }
     if sheets.len() >= PEOPLE {
         return Err(wrong(format!("{name} is full: it holds {PEOPLE}")));
     }
-    if ground.is_none() {
-        let seed = sheet::seed(name);
-        folder.save_ground(&Ground {
-            seed,
-            ..Ground::default()
-        })?;
+    if new {
+        folder.save_ground(&ground)?;
     }
     let human = human.map_or(sheets.len() + 1, |n| usize::from(n) - 1);
     let kit = arena::kit(kit).into_iter().map(String::from).collect();
@@ -227,7 +233,7 @@ fn race(name: &str, team: &str, who: &[&str]) -> io::Result<()> {
         seed: sheet::seed(name),
         ..Ground::default()
     });
-    let lives = |w: &str| w == PLAYER || sheets.iter().any(|s| s.name == w);
+    let lives = |w: &str| w == ground.player || sheets.iter().any(|s| s.name == w);
     if let Some(w) = who.iter().find(|w| !lives(w)) {
         return Err(wrong(format!("Nobody called {w} lives in {name}")));
     }
@@ -277,7 +283,8 @@ fn hand(name: &str, who: &str, item: &str) -> io::Result<()> {
     let folder = Folder::open(name, "world give", false)?;
     let (mut ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
-    if who != PLAYER && !sheets.iter().any(|s| s.name == who) {
+    let player = ground.as_ref().is_some_and(|g| g.player == who);
+    if !player && !sheets.iter().any(|s| s.name == who) {
         return Err(wrong(format!("Nobody called {who} lives in {name}")));
     }
     let body = (ground.as_mut())
@@ -297,6 +304,28 @@ fn hand(name: &str, who: &str, item: &str) -> io::Result<()> {
         "has it in the pack"
     };
     tell!("{what} for {who} in {name}: {who} {place}");
+    Ok(())
+}
+/// The name of whoever plays at the window.
+fn player(name: &str) -> io::Result<()> {
+    let ground = sheet::peek_ground(name)?.unwrap_or_default();
+    tell!("You are {} in {name}", ground.player);
+    Ok(())
+}
+/// Gives them another one, also in all that the characters remember.
+fn call(name: &str, new: &str) -> io::Result<()> {
+    let folder = Folder::open(name, "world player", false)?;
+    let (ground, mut sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let mut ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    let files = rename(&mut ground, &mut sheets, new).map_err(wrong)?;
+    // The world last: after a crash in between, the same command does the rest.
+    sheets.iter().try_for_each(|s| folder.save(s))?;
+    folder.save_ground(&ground)?;
+    tell!("You are {new} in {name} now. {files} files have changed");
     Ok(())
 }
 fn list(name: &str) -> io::Result<()> {

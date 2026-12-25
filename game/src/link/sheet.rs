@@ -29,6 +29,10 @@ use std::{
 /// parties in place of ties and teams. 4: the River road in place of the small field, and heights.
 const FORM: u32 = 4;
 const WORLD: &str = "world";
+/// Whoever plays at the window was called so before they had a name.
+pub const PLAYER: &str = "player";
+/// Their name in a new world. To the others it is one like any other.
+pub const NEWCOMER: &str = "Bram";
 
 /// A letter, then letters, digits or `-`, at most 24.
 pub fn good_name(name: &str) -> bool {
@@ -96,10 +100,13 @@ pub struct Met {
     pub words: u32,
 }
 /// The world itself.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Ground {
     pub form: u32,
     pub seed: u32,
+    /// The name of whoever plays at the window.
+    #[serde(default = "unnamed")]
+    pub player: String,
     /// Seconds it has run in all.
     pub clock: f64,
     /// `None`: nobody has been there yet.
@@ -114,6 +121,24 @@ pub struct Ground {
     pub race: Option<Race>,
     #[serde(flatten)]
     pub more: Map<String, Value>,
+}
+fn unnamed() -> String {
+    PLAYER.into()
+}
+impl Default for Ground {
+    fn default() -> Self {
+        Self {
+            form: FORM,
+            seed: 0,
+            player: NEWCOMER.into(),
+            clock: 0.,
+            moment: None,
+            parties: Parties::default(),
+            friends: Friends::default(),
+            race: None,
+            more: Map::default(),
+        }
+    }
 }
 impl Sheet {
     pub fn check(&self) -> Result<(), String> {

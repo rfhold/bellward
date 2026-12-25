@@ -38,9 +38,8 @@ use std::{
 };
 
 pub const PORT: u16 = 46250;
-/// The window can draw no more, with the player among them.
+/// The window can draw no more, with whoever plays there among them.
 pub const PEOPLE: usize = 15;
-pub const PLAYER: &str = "player";
 /// Ticks from one saving of a character to the next.
 const KEEP: u32 = 600;
 /// Things on the ground in one look, the nearest first.
@@ -156,7 +155,7 @@ impl World {
         let mut parts = vec![];
         if player {
             parts.push(Part {
-                name: PLAYER.into(),
+                name: ground_file.player.clone(),
                 at: START,
                 dir: Vec2::Y,
                 human: 0,
@@ -180,7 +179,7 @@ impl World {
         let mut bots = Bots::default();
         bots.bonds.parties = ground_file.parties.clone();
         let mut friends = |name: &str, all| bots.bonds.friends.insert(name.into(), all);
-        friends(PLAYER, ground_file.friends.clone());
+        friends(&ground_file.player, ground_file.friends.clone());
         for s in &mut sheets {
             friends(&s.name, std::mem::take(&mut s.friends));
         }
@@ -559,7 +558,9 @@ impl World {
         let people: Vec<_> = (self.souls.iter())
             .map(|o| (o.id, o.sheet.name.clone()))
             .collect();
-        let answers: Vec<_> = (words.iter()).map(|w| answers(w, &people, s)).collect();
+        let answers: Vec<_> = (words.iter())
+            .map(|w| answers(w, &people, &self.ground.player, s))
+            .collect();
         self.told = s.tick;
         let invitations = std::mem::take(&mut self.bots.invitations);
         let ms = clock();
@@ -668,7 +669,8 @@ impl World {
         Ground {
             clock: self.now(),
             parties: self.bots.bonds.parties.clone(),
-            friends: (self.bots.bonds.friends.get(PLAYER).cloned()).unwrap_or_default(),
+            friends: (self.bots.bonds.friends.get(&self.ground.player).cloned())
+                .unwrap_or_default(),
             moment: Some(Moment::of(
                 server.snapshot(),
                 &self.stand_in.ages,
@@ -729,14 +731,14 @@ fn named(text: &str, who: &str) -> bool {
 }
 /// Whose authors a text wakes, of these: whoever is named, or the only one who hears it. One to
 /// the party has to name somebody. The player always gets an answer, from the nearest one.
-fn answers(w: &Spoken, people: &[(usize, String)], s: &Snapshot) -> Vec<usize> {
+fn answers(w: &Spoken, people: &[(usize, String)], player: &str, s: &Snapshot) -> Vec<usize> {
     let hears = |p: &&(usize, String)| w.heard.contains(&p.0);
     let all: Vec<_> = people.iter().filter(hears).collect();
     let called: Vec<_> = (all.iter())
         .filter(|p| named(&w.text, &p.1))
         .map(|p| p.0)
         .collect();
-    let player = (s.play.as_ref()).is_some_and(|p| p.fighters[w.by].name == PLAYER);
+    let player = (s.play.as_ref()).is_some_and(|p| p.fighters[w.by].name == player);
     if !called.is_empty() {
         return called;
     }

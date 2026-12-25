@@ -4,7 +4,7 @@ use bellward_effects::{
     link::{
         World,
         moment::{Item, Lying, Moment},
-        sheet::{Folder, Ground, Sheet},
+        sheet::{Folder, Ground, NEWCOMER, Sheet},
     },
     sim::{
         Balance, Beast, Body, HUMANS, Numbers, Pad, Server, Skill, WORLD, foot, items,
@@ -197,7 +197,7 @@ fn a_life_is_found_again_as_it_was_left() {
     let (mut w, mut s) = again(w, s, true);
     assert_eq!(ghost(&s, 0), None);
 
-    let had = goods(&s, "player");
+    let had = goods(&s, NEWCOMER);
     assert_eq!(had[2]["pickaxe"]["id"], "I07");
     assert_eq!(had[3]["Mining"], 1234.5);
     kill(&mut s, 0);
@@ -220,7 +220,7 @@ fn a_life_is_found_again_as_it_was_left() {
     w.close(&s);
     let (mut w, mut s) = open(true);
     assert_eq!(ghost(&s, 0), Some(true));
-    assert_eq!(goods(&s, "player"), had);
+    assert_eq!(goods(&s, NEWCOMER), had);
 
     // A key that was down before does not count.
     play(&mut w, &mut s, 5, |_, _| {});
@@ -231,7 +231,7 @@ fn a_life_is_found_again_as_it_was_left() {
     });
     let (mut w, mut s) = again(w, s, true);
     assert_eq!(ghost(&s, 0), Some(false), "still free");
-    assert_eq!(goods(&s, "player"), had);
+    assert_eq!(goods(&s, NEWCOMER), had);
     let grave = s.snapshot().play.as_ref().unwrap().graves[0].at;
     play(&mut w, &mut s, 6000, |s, pads| {
         let to = grave - s.snapshot().self_of(0).at;
@@ -246,7 +246,7 @@ fn a_life_is_found_again_as_it_was_left() {
     let risen = Numbers::default().healing.grave;
     assert!(me.hp == risen && me.kind == Body::Person, "{}", me.hp);
     for part in [0, 2, 3] {
-        assert_eq!(goods(&s, "player")[part], had[part]);
+        assert_eq!(goods(&s, NEWCOMER)[part], had[part]);
     }
     let (w, s) = again(w, s, true);
     assert_eq!(ghost(&s, 0), None);

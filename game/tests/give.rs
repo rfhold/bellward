@@ -1,7 +1,7 @@
 //! `world give` puts one thing into a saved character, while the world is closed.
 #![cfg(feature = "minds")]
 use bellward_effects::{
-    link::World,
+    link::{World, sheet::NEWCOMER},
     sim::{
         Server,
         items::{self, Gear, NECKLACE, PACK_SLOTS, THREEFOLD},
@@ -54,19 +54,20 @@ fn a_thing_is_given_saved_and_still_worn() {
         let (good, said) = world(args);
         assert!(good && said.contains(place), "{args:?}: {said}");
     };
-    refused(&["give", "yard", "player", "Q08"], "there is no world yard");
+    refused(&["give", "yard", NEWCOMER, "Q08"], "there is no world yard");
     assert!(world(&["add", "yard", "Ash"]).0);
     refused(&["give", "yard", "Ash", "Q08"], "has not been in yard yet");
 
     let (w, s) = open();
-    let before = ["player", "Ash"].map(|who| gear(&s, who));
-    refused(&["give", "yard", "player", "Q08"], "yard is held by");
+    let before = [NEWCOMER, "Ash"].map(|who| gear(&s, who));
+    refused(&["give", "yard", NEWCOMER, "Q08"], "yard is held by");
     w.close(&s);
 
-    refused(&["give", "yard", "player"], "world give NAME");
-    refused(&["give", "yard", "player", "Q99"], "no item Q99");
+    refused(&["give", "yard", NEWCOMER], "world give NAME");
+    refused(&["give", "yard", NEWCOMER, "Q99"], "no item Q99");
     refused(&["give", "yard", "Yew", "Q08"], "Nobody called Yew");
-    given(&["give", "yard", "player", "Q08"], "player wears it");
+    refused(&["give", "yard", "player", "Q08"], "Nobody called player");
+    given(&["give", "yard", NEWCOMER, "Q08"], "Bram wears it");
     given(
         &["give", "yard", "Ash", "threefold", "pendant"],
         "Ash wears it",
@@ -79,7 +80,7 @@ fn a_thing_is_given_saved_and_still_worn() {
 
     let id = |id: &str| items::index(id).unwrap();
     let (w, s) = open();
-    for (who, before) in ["player", "Ash"].into_iter().zip(before) {
+    for (who, before) in [NEWCOMER, "Ash"].into_iter().zip(before) {
         let mut now = gear(&s, who);
         assert_eq!(now.item(NECKLACE).unwrap().id, THREEFOLD, "{who}");
         now.worn[NECKLACE] = None;
@@ -90,19 +91,19 @@ fn a_thing_is_given_saved_and_still_worn() {
     }
     w.close(&s);
     let (w, s) = open();
-    assert_eq!(gear(&s, "player").item(NECKLACE).unwrap().id, THREEFOLD);
-    let room = PACK_SLOTS - gear(&s, "player").pack.len();
+    assert_eq!(gear(&s, NEWCOMER).item(NECKLACE).unwrap().id, THREEFOLD);
+    let room = PACK_SLOTS - gear(&s, NEWCOMER).pack.len();
     w.close(&s);
 
     let data = std::env::var("XDG_DATA_HOME").unwrap();
     let file = Path::new(&data).join("bellward/worlds/yard/world.json");
     for _ in 0..room {
-        given(&["give", "yard", "player", "Q07"], "in the pack");
+        given(&["give", "yard", NEWCOMER, "Q07"], "in the pack");
     }
     let full = std::fs::read(&file).unwrap();
     refused(
-        &["give", "yard", "player", "Q07"],
-        "The pack of player is full",
+        &["give", "yard", NEWCOMER, "Q07"],
+        "The pack of Bram is full",
     );
     assert!(full == std::fs::read(&file).unwrap());
 }

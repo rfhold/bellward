@@ -5,13 +5,14 @@ use bellward_effects::{
     link::{
         World,
         race::Race,
-        sheet::{Folder, Ground, Sheet},
+        sheet::{Folder, Ground, NEWCOMER, PLAYER, Sheet},
     },
     sim::{Numbers, Pad, Play, Server, Skill, items},
 };
 use bellward_gate::{Entry, Kind};
 use bellward_mind::{Draft, Mind};
 use glam::{Vec2, vec2};
+use serde_json::json;
 use std::{process::Command, sync::Arc};
 
 /// The data folder belongs to a process, so a test runs again in one of its own.
@@ -92,7 +93,7 @@ fn whom_a_text_wakes() {
             ("Cole", IDLE, vec2(-123., 8.)),
             ("Tarn", IDLE, start + Vec2::Y * 2.),
         ],
-        &["player", "Ash", "Cole"],
+        &[NEWCOMER, "Ash", "Cole"],
     );
     let (mut w, mut s) = open(true);
     run(&mut w, &mut s, 1.);
@@ -277,7 +278,7 @@ fn a_race_is_kept_counted_and_won_one_time() {
     assert!(!world(&["race", "yard"]).0);
 
     assert!(world(&["race", "yard", "Red", "Ash", "Birk"]).0);
-    assert!(world(&["race", "yard", "Blue", "Cole", "player"]).0);
+    assert!(world(&["race", "yard", "Blue", "Cole", NEWCOMER]).0);
     for bad in [
         &["race", "yard", "Green", "Nobody"][..],
         &["race", "yard", "Green", "Ash"],
@@ -373,4 +374,94 @@ fn a_world_file_from_before_the_race_opens() {
     };
     let back: Ground = serde_json::from_str(&serde_json::to_string(&ground).unwrap()).unwrap();
     assert_eq!(back.race, Some(race));
+}
+
+/// In worlds from before, whoever played at the window was called `player`.
+#[test]
+fn a_new_name_goes_into_all_that_is_remembered() {
+    if !apart("a_new_name_goes_into_all_that_is_remembered") {
+        return;
+    }
+    let at = vec2(37.4, -5.6);
+    let text = "befriend(\"player\") -- the player is kind\n\
+        state.met = { player = 1 }\nwhile true do wait(1) end";
+    found(&[("Ash", text, at), ("Birk", IDLE, at)], &["player", "Ash"]);
+    let (mut ground, _) = load();
+    ground.player = PLAYER.into();
+    let race = ground.race.get_or_insert_with(Race::default);
+    race.set("Red", &["player", "Ash"]).unwrap();
+    let folder = Folder::open("yard", "test", false).unwrap();
+    folder.save_ground(&ground).unwrap();
+    drop(folder);
+    assert!(world(&["player", "yard"]).1.contains("You are player"));
+
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let words = "Ash, the player speaks";
+    w.bots.speak(s.snapshot(), 0, words, To::Near).unwrap();
+    run(&mut w, &mut s, 1.);
+    s.stage().1.fighters[0].gear.drop_held().unwrap();
+    s.stage().0[0].at = at + vec2(3., 1.);
+    let gear = s.snapshot().play.as_ref().unwrap().fighters[0].gear.clone();
+    w.close(&s);
+    let folder = Folder::open("yard", "test", false).unwrap();
+    let (_, mut sheets, _) = folder.load().unwrap();
+    sheets[0].notes.text = "Player hit me. Birk saw the player.".into();
+    folder.save(&sheets[0]).unwrap();
+    drop(folder);
+    let words = |of: &str| of.to_lowercase().matches("player").count();
+    let texts = |sheets: &[Sheet]| {
+        sheets
+            .iter()
+            .map(|s| json!(s).to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(texts(&load().1).iter().all(|t| words(t) > 0));
+
+    for bad in ["Ash", "birk", "a b", "9"] {
+        assert!(!world(&["player", "yard", bad]).0, "{bad}");
+    }
+    let (good, said) = world(&["player", "yard", "Edda"]);
+    assert!(good && said.contains("3 files"), "{said}");
+    assert!(!world(&["add", "yard", "Edda"]).0);
+    let (ground, sheets) = load();
+    // One is left: the field with the name.
+    assert_eq!(words(&json!(ground).to_string()), 1);
+    for text in texts(&sheets) {
+        assert_eq!(words(&text), 0, "{text}");
+    }
+    let ash = &sheets[0];
+    assert_eq!(ash.friends.all(), ["Edda"]);
+    assert_eq!(ash.notes.text, "Edda hit me. Birk saw Edda.");
+    assert!(ash.met.contains_key("Edda"));
+    let script = ash.script.as_ref().unwrap();
+    assert!(
+        script.versions[0]
+            .text
+            .starts_with("befriend(\"Edda\") -- Edda is kind")
+    );
+    assert_eq!(script.state["met"]["Edda"], 1);
+    let heard = told(&sheets, "Ash");
+    let heard = heard
+        .iter()
+        .find(|e| e.what.kind == Kind::SpokenTo)
+        .unwrap();
+    assert_eq!(heard.what.by.as_deref(), Some("Edda"));
+    assert_eq!(
+        ground.race.as_ref().unwrap().teams[0].members,
+        ["Edda", "Ash"]
+    );
+    assert!(ground.parties.together("Edda", "Ash"));
+
+    // The same body with the same things.
+    let (mut w, mut s) = open(true);
+    let me = &play(&s).fighters[0];
+    assert!(me.name == "Edda" && me.gear == gear);
+    assert!(s.snapshot().actors[0].at.distance(at + vec2(3., 1.)) < 0.5);
+    run(&mut w, &mut s, 1.);
+    w.close(&s);
+    let ash = &load().1[0];
+    assert_eq!(ash.friends.all(), ["Edda"]);
+    let failed = |e: &Arc<Entry>| e.what.kind == Kind::Failed;
+    assert!(!told(std::slice::from_ref(ash), "Ash").iter().any(failed));
 }
