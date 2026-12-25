@@ -104,6 +104,7 @@ fn giving_up_needs_the_whole_time_and_a_fresh_press() {
 #[test]
 fn a_life_goes_to_the_grave_and_back() {
     let mut s = pair(vec2(-3., 6.));
+    s.equip(ME, items::THREEFOLD);
     s.stage().1.fighters[ME].gear.belt[items::PICKAXE] = items::index("I07");
     let had = things(&play(&s).fighters[ME].gear);
     kill(&mut s);
@@ -112,6 +113,10 @@ fn a_life_goes_to_the_grave_and_back() {
     let grave = play(&s).grave_of(ME).unwrap().clone();
     assert!(grave.at.distance(body) < 1.5, "{:?} {body:?}", grave.at);
     assert_eq!(things(&grave.gear), had);
+    assert_eq!(
+        grave.gear.item(items::NECKLACE).unwrap().id,
+        items::THREEFOLD
+    );
     assert!(play(&s).fighters[ME].gear.worn.iter().all(|w| w.is_none()));
     assert!(ghost(&s).me.at.distance(Vec2::ZERO) < 0.1);
     // Not from afar.

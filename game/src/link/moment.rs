@@ -346,7 +346,7 @@ impl Strange {
     }
 }
 
-fn wear(who: &str, body: &Body, strange: &mut Strange) -> Gear {
+pub(super) fn wear(who: &str, body: &Body, strange: &mut Strange) -> Gear {
     let mut gear = Gear::default();
     let (mut odd, mut spare) = (BTreeMap::new(), vec![]);
     for (place, item) in &body.worn {
@@ -398,7 +398,11 @@ fn wear(who: &str, body: &Body, strange: &mut Strange) -> Gear {
     }
     gear
 }
-fn unwear(who: &str, gear: &Gear, strange: &Strange) -> (BTreeMap<String, Item>, Vec<Item>) {
+pub(super) fn unwear(
+    who: &str,
+    gear: &Gear,
+    strange: &Strange,
+) -> (BTreeMap<String, Item>, Vec<Item>) {
     let mut worn = BTreeMap::new();
     for (slot, item) in gear.worn.iter().enumerate() {
         let Some(item) = *item else { continue };
@@ -426,7 +430,7 @@ fn unwear(who: &str, gear: &Gear, strange: &Strange) -> (BTreeMap<String, Item>,
     }
     (worn, pack)
 }
-fn hung(gear: &Gear) -> BTreeMap<String, Item> {
+pub(super) fn hung(gear: &Gear) -> BTreeMap<String, Item> {
     (BELT.iter().zip(gear.belt))
         .filter_map(|(place, tool)| Some((place.0.into(), Item::of(&Thing::new(tool?)))))
         .collect()

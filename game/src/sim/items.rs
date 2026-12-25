@@ -102,7 +102,7 @@ const fn item(id: &'static str, name: &'static str, slot: Slot, kind: Kind, tier
 }
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 188] = [
+pub const ITEMS: [Item; 189] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -215,6 +215,13 @@ pub const ITEMS: [Item; 188] = [
     item("Q05", "Golden seed", Slot::Necklace, Kind::Necklace, 1),
     item("Q06", "Moon pendant", Slot::Necklace, Kind::Necklace, 1),
     item("Q07", "Sapphire drop", Slot::Necklace, Kind::Necklace, 1),
+    item(
+        "Q08",
+        "Threefold pendant",
+        Slot::Necklace,
+        Kind::Necklace,
+        1,
+    ),
     item("R01", "Arcane rune", Slot::Pack, Kind::Rune, 1),
     item("R02", "Fire rune", Slot::Pack, Kind::Rune, 1),
     item("R03", "Ice rune", Slot::Pack, Kind::Rune, 1),
@@ -331,6 +338,8 @@ pub const RING2: usize = 11;
 pub const RINGS: [usize; 2] = [RING, RING2];
 /// The ring that lets its wearer blink.
 pub const BLINK_RING: &str = "P08";
+/// It lies nowhere and nobody makes it: only `world give` hands it out.
+pub const THREEFOLD: &str = "Q08";
 
 /// Places in the pack.
 pub const PACK_SLOTS: usize = 28;
@@ -959,7 +968,8 @@ pub(super) fn first(start: Vec2) -> Vec<Loose> {
     book.thing.pages = FIRST_PAGES.map(Page::new).to_vec();
     vec![ring, book]
 }
-/// Every item once, grouped by kind south of the start. For the field of the rule tests.
+/// Every item but the Threefold pendant once, grouped by kind south of the start.
+/// For the field of the rule tests.
 pub fn layout() -> Vec<Loose> {
     let first = first(Vec2::ZERO);
     let mut all: Vec<_> = (ITEMS.iter().enumerate())
@@ -969,7 +979,7 @@ pub fn layout() -> Vec<Loose> {
             let n = n - ITEMS.partition_point(|i| i.id < id);
             pile(item.id, start + Vec2::X * (gap * n as f32))
         })
-        .filter(|l| first.iter().all(|f| f.item != l.item))
+        .filter(|l| l.info().id != THREEFOLD && first.iter().all(|f| f.item != l.item))
         .collect();
     all.extend(first);
     all.sort_by_key(|l| l.item);
@@ -1042,9 +1052,9 @@ mod tests {
     fn catalog_is_sorted_and_the_layout_places_each_item_once() {
         assert!(ITEMS.windows(2).all(|w| w[0].id < w[1].id));
         let all = layout();
-        assert_eq!(all.len(), ITEMS.len());
+        let laid = (0u8..).zip(&ITEMS).filter(|(_, i)| i.id != THREEFOLD);
+        assert!(laid.map(|(n, _)| n).eq(all.iter().map(|l| l.item)));
         for (i, a) in all.iter().enumerate() {
-            assert_eq!(usize::from(a.item), i);
             for b in &all[..i] {
                 assert!(a.at.distance(b.at) >= ITEM_GAP, "{a:?} {b:?}");
             }

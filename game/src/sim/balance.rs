@@ -80,6 +80,8 @@ pub struct Balance {
     pub potions: Potions,
     /// Casts of a fresh page, in the order of `items::PAGES`.
     pub pages: [u8; 6],
+    /// How many times the damage of whoever wears the Threefold pendant.
+    pub threefold: f32,
     pub metals: [Metal; 5],
     works: [Work; Sort::ALL.len()],
     animals: [Animal; Beast::ALL.len()],
@@ -726,6 +728,8 @@ impl<'a> Reader<'a> {
         let health = self.full("potions", "health of a Health potion");
         let haste = self.ticks("potions", "seconds of a Stamina potion");
         let pages = self.pages();
+        let threefold = ITEMS[usize::from(items::index(items::THREEFOLD).unwrap())].name;
+        let threefold = self.full("necklaces", threefold);
         let works = self.works();
         let animals = self.animals();
         let stations = self.stations();
@@ -754,6 +758,7 @@ impl<'a> Reader<'a> {
                 haste: haste?,
             },
             pages: pages?,
+            threefold: threefold?,
             metals: metals?,
             works: works?,
             animals: animals?,

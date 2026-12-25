@@ -1,0 +1,59 @@
+{
+ "id": "Q08",
+ "name": "Threefold pendant",
+ "triangles": 1080,
+ "size_m": [
+  0.2215,
+  0.2525,
+  0.2018
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.544
+  ],
+  "bone_local_position": [
+   0.0,
+   0.374,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 21
+ },
+ "parts": [
+  "Bar",
+  "Cord",
+  "Setting centre",
+  "Setting left",
+  "Setting right",
+  "Stone centre",
+  "Stone left",
+  "Stone right",
+  "Strap centre",
+  "Strap left",
+  "Strap right"
+ ],
+ "mesh": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": "Each stone sits in its setting, the bar runs into all three settings, and the straps dip into them. The straps are open rings round the cord.",
+ "fit": {
+  "result": "takes the numbers of Q07 in integration/fit/carried/neck.json: it hangs on the same cord loop"
+ },
+ "deviations": [
+  "There is no concept picture. It was made from a description: three red stones in a row, old, dull gold, a dark cord."
+ ]
+}

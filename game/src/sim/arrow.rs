@@ -66,7 +66,7 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
         return;
     };
     let n = &play.balance;
-    let gain = n.sharper(f.skills.level(Skill::Archery, n));
+    let gain = n.sharper(f.skills.level(Skill::Archery, n)) * f.harm(n);
     let toward = aim - from;
     let flat = toward.normalize_or(f.aim);
     let speed = mix(SPEED, draw);

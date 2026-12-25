@@ -2,11 +2,11 @@
 use bellward_effects::{
     bots::arena,
     link::{
-        World, listen,
+        World, give, listen,
         sheet::{self, Folder, Ground, Sheet},
         world::{PEOPLE, PLAYER, PORT},
     },
-    sim::{DT, HUMANS, WORLD, foot, start::GROWN},
+    sim::{DT, HUMANS, WORLD, foot, items::ITEMS, start::GROWN},
 };
 use glam::Vec2;
 use std::{
@@ -31,6 +31,7 @@ const USAGE: &str = "\
 world run NAME [--port N]
 world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
+world give NAME CHARACTER ITEM
 world list NAME
 world remove NAME CHARACTER";
 
@@ -93,6 +94,7 @@ fn act(args: &[String]) -> io::Result<()> {
             )
         }
         ["party", name, ref who @ ..] => party(name, who),
+        ["give", name, who, ref item @ ..] if !item.is_empty() => hand(name, who, &item.join(" ")),
         ["list", name] => list(name),
         ["remove", name, who] => remove(name, who),
         _ => Err(wrong(USAGE)),
@@ -210,6 +212,36 @@ fn party(name: &str, who: &[&str]) -> io::Result<()> {
         .gather(who.iter().map(|w| w.to_string()).collect());
     folder.save_ground(&ground)?;
     tell!("{} are a party in {name}", who.join(", "));
+    Ok(())
+}
+/// Puts one item on somebody, or into the pack if something is worn there already.
+fn hand(name: &str, who: &str, item: &str) -> io::Result<()> {
+    let item = give::item(item).ok_or(wrong(format!(
+        "There is no item {item}. assets/items/CATALOG.md lists all of them"
+    )))?;
+    let folder = Folder::open(name, "world give", false)?;
+    let (mut ground, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    if who != PLAYER && !sheets.iter().any(|s| s.name == who) {
+        return Err(wrong(format!("Nobody called {who} lives in {name}")));
+    }
+    let body = (ground.as_mut())
+        .and_then(|g| g.moment.as_mut())
+        .and_then(|m| m.people.get_mut(who));
+    let body = body.ok_or(wrong(format!(
+        "{who} has not been in {name} yet. Open that world once, then close it"
+    )))?;
+    let worn = (body.give(who, item)).ok_or(wrong(format!("The pack of {who} is full")))?;
+    if let Some(ground) = &ground {
+        folder.save_ground(ground)?;
+    }
+    let what = ITEMS[usize::from(item)].name;
+    let place = if worn {
+        "wears it"
+    } else {
+        "has it in the pack"
+    };
+    tell!("{what} for {who} in {name}: {who} {place}");
     Ok(())
 }
 fn list(name: &str) -> io::Result<()> {
