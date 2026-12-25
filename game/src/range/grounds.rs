@@ -209,6 +209,8 @@ pub struct Session {
     /// Shows the test world for timing on the map.
     pub large: bool,
     pub paused: bool,
+    /// The window has lost the keyboard. The world goes on, and the player stands still.
+    away: bool,
     /// What happened, with the age of each line in seconds.
     pub log: Vec<(String, f32)>,
     /// Seconds left for the line of keys at the top.
@@ -272,6 +274,7 @@ impl Default for Session {
             roofless,
             large: false,
             paused: false,
+            away: false,
             log: vec![],
             tip: TIP,
             human: 0,
@@ -515,15 +518,18 @@ impl Session {
         (self.world.as_ref()).map_or(self.race.as_ref(), World::standing)
     }
     /// Let go of everything. Inputs still down must be released before they act.
-    fn pause(&mut self, g: &mut Range) {
+    fn let_go(&mut self, g: &mut Range) {
         self.pad = default();
         self.tap = None;
         self.active = None;
         self.wait = [true; 3];
         self.menu = None;
         self.drag = None;
+        self.hover = None;
         g.server.cancel_hand(0);
-        g.server.cancel_hands();
+    }
+    fn pause(&mut self, g: &mut Range) {
+        self.let_go(g);
         g.playing = false;
         self.elapsed = 0.;
         self.paused = true;
@@ -1035,7 +1041,8 @@ impl Session {
         g.frame.cam.ratio = aspect.clamp(0.4, 3.5);
         g.frame.cam.update(LIVE, g.server.snapshot());
         if g.playing {
-            self.elapsed += dt.min(0.13);
+            // A window that nobody sees may get only one frame a second.
+            self.elapsed += dt.min(if self.away { 2.5 } else { 0.13 });
             while self.elapsed >= DT {
                 self.draw_inputs(g);
                 self.elapsed -= DT;
@@ -1396,11 +1403,16 @@ pub fn input(
     }
     p.age(time.delta_secs());
     if !window.focused {
-        if g.playing {
-            p.pause(g);
+        if !p.away {
+            p.let_go(g);
         }
+        p.away = true;
+        p.wait = [true; 3];
         return;
     }
+    // The click that comes back to the window does nothing else.
+    let hit = hit.map(|hit| hit && !p.away);
+    p.away = false;
     if let Some(xy) = window.cursor_position() {
         g.cursor = xy / window.size().max(Vec2::ONE) * 2. - Vec2::ONE;
     }
@@ -1695,7 +1707,7 @@ mod tests {
         })
     }
     #[test]
-    fn queue_latches_one_cast_and_focus_loss_cancels() {
+    fn queue_latches_one_cast_and_the_world_goes_on_without_focus() {
         use KeyCode::*;
         use MouseButton::*;
         let mut app = controls();
@@ -1743,27 +1755,71 @@ mod tests {
             .single_mut(world)
             .unwrap()
             .focused = false;
-        tick(&mut app, &[], &[Left]);
-        assert!(!game(&app).playing);
-        assert_eq!(game(&app).server.snapshot().tick, now);
+        let queued = session(&app).queued;
+        let at = game(&app).server.snapshot().actors[0].at;
+        for _ in 0..20 {
+            tick(&mut app, &[KeyD, Digit1], &[Left]);
+        }
+        let ice = |app: &App| {
+            let effects = &game(app).server.snapshot().effects;
+            effects.iter().any(|e| matches!(e.kind, Ray(Ice)))
+        };
+        assert!(game(&app).playing && !session(&app).paused);
+        assert_eq!(game(&app).server.snapshot().tick, now + 20);
+        assert!(!ice(&app));
+        assert_eq!(session(&app).queued, queued);
+        assert!(game(&app).server.snapshot().actors[0].at.distance(at) < 0.1);
+        // One late frame plays all the ticks it stands for.
+        let world = app.world_mut();
+        world.resource_scope(|world, mut game: Mut<Game>| {
+            world.resource_mut::<Session>().draw(&mut game.0, 1.01, 1.6)
+        });
+        let late = game(&app).server.snapshot().tick - now - 20;
+        assert!((60..=61).contains(&late), "{late}");
+        tick(&mut app, &[], &[]);
         let world = app.world_mut();
         world
             .query::<&mut Window>()
             .single_mut(world)
             .unwrap()
             .focused = true;
-        tick(&mut app, &[Enter], &[Left]);
+        // The click that brings the window back casts nothing. The next one does.
+        tick(&mut app, &[Digit3], &[Left]);
+        assert_eq!(session(&app).queued, Some(2));
         for _ in 0..8 {
             tick(&mut app, &[], &[Left]);
         }
-        assert!(
-            !game(&app)
-                .server
-                .snapshot()
-                .effects
-                .iter()
-                .any(|e| matches!(e.kind, Ray(Ice)))
-        );
+        assert!(!ice(&app));
+        tick(&mut app, &[], &[]);
+        for _ in 0..8 {
+            tick(&mut app, &[], &[Left]);
+        }
+        assert!(ice(&app));
+    }
+    #[test]
+    fn leaving_the_window_or_a_pause_interrupts_nobody_else() {
+        for keys in [&[][..], &[KeyCode::Escape]] {
+            let mut app = controls();
+            app.world_mut().resource_mut::<Session>().drill = 1;
+            for _ in 0..50 {
+                tick(&mut app, &[], &[]);
+            }
+            let beam = |app: &App| {
+                let play = game(app).server.snapshot().play.as_ref().unwrap();
+                let gesture = play.fighters[1].gesture;
+                gesture.action == Some(Action::Cast(Beam)) && gesture.release == 0
+            };
+            assert!(beam(&app));
+            if keys.is_empty() {
+                let world = app.world_mut();
+                let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
+                window.focused = false;
+            }
+            tick(&mut app, keys, &[]);
+            tick(&mut app, &[], &[]);
+            assert!(beam(&app), "{keys:?}");
+            assert_eq!(game(&app).playing, keys.is_empty());
+        }
     }
     #[test]
     fn keyboard_controls_and_loadout() {
@@ -1906,6 +1962,7 @@ mod tests {
             let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
             window.focused = focused;
             tick(&mut app, &[], &[]);
+            assert!(!session(&app).paused, "the world goes on");
         }
         write(&mut app, &letters(" word"));
         let typing = session(&app).chat.typing.clone().unwrap();
