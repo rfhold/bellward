@@ -17,7 +17,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
 };
-use world::{World, handbook};
+use world::{World, handbook, shelves, view};
 
 pub const VERSION: &str = "2026-07-28";
 
@@ -36,8 +36,11 @@ pub fn quick() -> Settings {
             per_hour: 100_000,
             kept_for_urgent: 0,
             hour: ms(3_600_000),
+            minute: ms(60_000),
         },
         yardsticks: vec!["duelist".into(), "bear".into()],
+        look: view(),
+        shelves: shelves(),
         ..Settings::default()
     }
 }
@@ -50,6 +53,7 @@ pub struct Yard {
     pub world: Arc<Mutex<World>>,
     pub tokens: Arc<Tokens>,
     pub history: Arc<Memory>,
+    pub kept: Arc<Keepsakes>,
     pub settings: Settings,
     pub ash: String,
     pub wren: String,
@@ -67,6 +71,7 @@ impl Yard {
             world: Arc::new(Mutex::new(World::new(&["Ash", "Wren"]))),
             tokens,
             history: Arc::default(),
+            kept: Arc::default(),
             settings,
             ash,
             wren,
@@ -79,6 +84,7 @@ impl Yard {
             self.settings.clone(),
             self.tokens.clone(),
             self.history.clone(),
+            self.kept.clone(),
             handbook(),
         )
         .unwrap();
@@ -135,7 +141,8 @@ pub fn meta() -> Value {
 
 /// A request as the specification wants it.
 pub fn req(port: u16, token: &str, method: &str, mut params: Value) -> Req {
-    let name = params["name"].as_str().map(String::from);
+    let name = params["name"].as_str().or(params["uri"].as_str());
+    let name = name.map(String::from);
     params["_meta"] = meta();
     let mut headers = vec![
         ("Host", format!("127.0.0.1:{port}")),
@@ -277,26 +284,66 @@ pub fn tool(port: u16, token: &str, name: &str, args: Value) -> Req {
     req(port, token, "tools/call", params)
 }
 
-/// The parts of a good answer.
-pub async fn good(port: u16, token: &str, name: &str, args: Value) -> Vec<String> {
+async fn structured(port: u16, token: &str, name: &str, args: Value) -> Value {
     let (status, v) = tool(port, token, name, args).send(port).await;
     assert_eq!(status, 200, "{v}");
-    assert_ne!(v["result"]["isError"], true, "{v}");
-    let parts = v["result"]["content"].as_array().expect("content");
-    let text = |p: &Value| p["text"].as_str().unwrap().to_string();
-    parts.iter().map(text).collect()
+    let r = &v["result"];
+    assert_ne!(r["isError"], true, "{v}");
+    let text = r["content"][0]["text"].as_str().unwrap();
+    let same: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(same, r["structuredContent"]);
+    fits(port, token, name, &same).await;
+    same
 }
 
-pub async fn good_json(port: u16, token: &str, name: &str, args: Value) -> Value {
-    serde_json::from_str(&good(port, token, name, args).await[0]).unwrap()
+/// Every answer in every test is held against the tool's own schema.
+async fn fits(port: u16, token: &str, name: &str, answer: &Value) {
+    let (_, v) = req(port, token, "tools/list", json!({})).send(port).await;
+    let tools = v["result"]["tools"].as_array().unwrap();
+    let schema = &tools.iter().find(|t| t["name"] == name).unwrap()["outputSchema"];
+    if let Err(e) = jsonschema::validate(schema, answer) {
+        panic!("{name}: {e}\n{answer}");
+    }
 }
 
-/// The text of an answer that must be an error.
+pub async fn good(port: u16, token: &str, name: &str, args: Value) -> Value {
+    let v = structured(port, token, name, args).await;
+    assert_eq!(v["ok"], true, "{v}");
+    assert!(v["reason"].is_null() && v["message"].is_null(), "{v}");
+    v
+}
+
+/// An expected refusal, as one text: reason, message, next and the rest.
+pub async fn no(port: u16, token: &str, name: &str, reason: &str, args: Value) -> String {
+    let v = structured(port, token, name, args).await;
+    assert_eq!(
+        (&v["ok"], &v["reason"]),
+        (&json!(false), &json!(reason)),
+        "{v}"
+    );
+    assert!(v["message"].is_string(), "{v}");
+    v.to_string()
+}
+
+/// The text of a real fault.
 pub async fn bad(port: u16, token: &str, name: &str, args: Value) -> String {
     let (status, v) = tool(port, token, name, args).send(port).await;
     assert_eq!(status, 200, "{v}");
     assert_eq!(v["result"]["isError"], true, "{v}");
     v["result"]["content"][0]["text"].as_str().unwrap().into()
+}
+
+pub async fn read(port: u16, token: &str, uri: &str) -> Result<String, Value> {
+    let params = json!({ "uri": uri });
+    let (_, v) = req(port, token, "resources/read", params).send(port).await;
+    match v["result"]["contents"][0]["text"].as_str() {
+        Some(text) => Ok(text.into()),
+        None => Err(v["error"].clone()),
+    }
+}
+
+pub async fn read_json(port: u16, token: &str, uri: &str) -> Value {
+    serde_json::from_str(&read(port, token, uri).await.unwrap()).unwrap()
 }
 
 pub async fn stream(port: u16, token: &str, more: Value) -> Open {

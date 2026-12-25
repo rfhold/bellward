@@ -12,6 +12,12 @@ fn kinds(e: &Value) -> Vec<&str> {
     all.iter().map(|k| k.as_str().unwrap()).collect()
 }
 
+/// The entry a cursor stands behind.
+fn at(cursor: &Value) -> u64 {
+    let text = cursor.as_str().unwrap();
+    text.split('.').next().unwrap().parse().unwrap()
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn shapes_of_the_stream() {
     let y = Yard::open(quick());
@@ -35,13 +41,17 @@ async fn shapes_of_the_stream() {
     y.record("Ash", Happening::new(Kind::Printed, "not for waking"));
     y.record("Wren", Happening::new(Kind::Died, "not Ash"));
     let e = s.next_event().await.unwrap();
-    assert_eq!((&e["name"], &e["cursor"]), (&json!(EVENT), &json!("2")));
+    assert_eq!((&e["name"], at(&e["cursor"])), (&json!(EVENT), 2));
     assert_eq!(e["_meta"][sub], 7);
     assert_eq!(kinds(&e), ["asked", "hurt"]);
     assert_eq!(
         (&e["data"]["count"], &e["data"]["since"]),
         (&json!(2), &json!(0))
     );
+    assert_eq!(e["data"]["counts"], json!({ "asked": 1, "hurt": 1 }));
+    let (_, list) = req(p, t, "events/list", json!({})).send(p).await;
+    let schema = &list["result"]["events"][0]["payloadSchema"];
+    assert!(jsonschema::is_valid(schema, &e["data"]));
     y.tokens.revoke("Ash");
     let end = s.next().await.unwrap();
     assert_eq!(end["method"], "notifications/events/terminated");
@@ -87,21 +97,21 @@ async fn filter_and_lost_cursors() {
     y.record("Ash", Happening::new(Kind::Hurt, "a bite"));
     let beat = s.next().await.unwrap();
     // Passed over, and the heartbeat says so.
-    assert_eq!(beat["params"]["cursor"], "1", "{beat}");
+    assert_eq!(at(&beat["params"]["cursor"]), 1, "{beat}");
     y.record("Ash", Happening::new(Kind::Won, "against a wolf"));
     assert_eq!(kinds(&s.next_event().await.unwrap()), ["won"]);
-    for (cursor, truncated, at) in [("2", false, "2"), ("99", true, "2"), ("junk", true, "2")] {
+    for (cursor, truncated) in [("2", false), ("99", true), ("junk", true), ("2.5", true)] {
         let mut s = stream(p, t, json!({ "cursor": cursor })).await;
         let v = s.next().await.unwrap();
         assert_eq!(v["params"]["truncated"], truncated);
-        assert_eq!(v["params"]["cursor"], at);
+        assert_eq!(at(&v["params"]["cursor"]), 2);
     }
     tokio::time::sleep(ms(50)).await;
     let mut s = stream(p, t, json!({ "cursor": "0", "maxAgeMs": 1 })).await;
     let v = s.next().await.unwrap();
     assert_eq!(
-        (&v["params"]["truncated"], &v["params"]["cursor"]),
-        (&json!(true), &json!("2"))
+        (&v["params"]["truncated"], at(&v["params"]["cursor"])),
+        (&json!(true), 2)
     );
     for _ in 0..1100 {
         y.record("Ash", Happening::new(Kind::Hurt, "x"));
@@ -109,8 +119,8 @@ async fn filter_and_lost_cursors() {
     let mut s = stream(p, t, json!({ "cursor": "2" })).await;
     let v = s.next().await.unwrap();
     assert_eq!(
-        (&v["params"]["truncated"], &v["params"]["cursor"]),
-        (&json!(true), &json!("102"))
+        (&v["params"]["truncated"], at(&v["params"]["cursor"])),
+        (&json!(true), 102)
     );
 }
 
@@ -139,7 +149,7 @@ async fn cut_and_taken_up_without_loss_or_doubles() {
             assert_eq!(since, wall, "a gap or a double");
             counted += e["data"]["count"].as_u64().unwrap();
             cursor = e["cursor"].as_str().unwrap().into();
-            wall = cursor.parse().unwrap();
+            wall = at(&e["cursor"]);
         }
         drop(s);
         cuts += 1;
@@ -159,6 +169,87 @@ async fn cut_and_taken_up_without_loss_or_doubles() {
     assert!(timeout(ms(300), s.next_event()).await.is_err());
 }
 
+/// As an OpenCode automation does it: a filter, a saved cursor, an hour of
+/// replay at most, and the game closed in between.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_automation_gets_all_it_missed_once() {
+    let mut y = Yard::open(quick());
+    let (p, t) = (y.port(), y.ash.clone());
+    let watch = |cursor: &Value| {
+        json!({
+            "arguments": { "kinds": ["asked", "failed"] }, "cursor": cursor, "maxAgeMs": 3_600_000
+        })
+    };
+    let mut s = stream(
+        p,
+        &t,
+        json!({ "arguments": { "kinds": ["asked", "failed"] } }),
+    )
+    .await;
+    s.next().await.unwrap();
+    y.record("Ash", Happening::new(Kind::Asked, "one"));
+    let first = s.next_event().await.unwrap();
+    let saved = first["cursor"].clone();
+    drop(s);
+
+    y.record("Ash", Happening::new(Kind::Hurt, "not wanted"));
+    y.record("Ash", Happening::new(Kind::Asked, "two"));
+    y.stop();
+    y.start();
+    y.record("Ash", Happening::new(Kind::Printed, "wakes nobody"));
+    y.record("Ash", Happening::new(Kind::Asked, "three"));
+    tokio::time::sleep(ms(200)).await;
+    let mut ids = Vec::new();
+    // Asked again with the same cursor it is the same event.
+    for _ in 0..2 {
+        let mut s = stream(p, &t, watch(&saved)).await;
+        let active = s.next().await.unwrap();
+        assert_eq!(active["params"]["truncated"], false);
+        assert_eq!(active["params"]["cursor"], saved);
+        let e = s.next_event().await.unwrap();
+        assert_eq!(e["data"]["counts"], json!({ "asked": 2 }));
+        assert_eq!((&e["data"]["since"], at(&e["cursor"])), (&json!(1), 5));
+        ids.push((e["eventId"].clone(), e["cursor"].clone()));
+    }
+    assert_eq!(ids[0], ids[1]);
+    assert_ne!(ids[0].0, first["eventId"]);
+    let mut s = stream(p, &t, watch(&ids[0].1)).await;
+    assert!(timeout(ms(300), s.next_event()).await.is_err());
+
+    // Too old to replay, but nothing wanted is among it: no gap.
+    y.record("Ash", Happening::new(Kind::Hurt, "not wanted"));
+    tokio::time::sleep(ms(60)).await;
+    let mut late = watch(&ids[0].1);
+    late["maxAgeMs"] = json!(1);
+    let active = stream(p, &t, late).await.next().await.unwrap();
+    assert_eq!(active["params"]["truncated"], false, "{active}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_save_is_noticed() {
+    let mut y = Yard::open(quick());
+    let (p, t) = (y.port(), y.ash.clone());
+    y.record("Ash", Happening::new(Kind::Asked, "kept"));
+    tokio::time::sleep(ms(100)).await;
+    let save = y.history.export("Ash").unwrap();
+    let mut s = stream(p, &t, json!({ "cursor": "1" })).await;
+    y.record("Ash", Happening::new(Kind::Asked, "forgotten"));
+    let old = s.next_event().await.unwrap();
+    y.stop();
+    y.history.import("Ash", save);
+    y.start();
+    let mut s = stream(p, &t, json!({ "cursor": "1" })).await;
+    y.record("Ash", Happening::new(Kind::Asked, "other"));
+    let new = s.next_event().await.unwrap();
+    // The same place in another history.
+    assert_eq!(at(&new["cursor"]), at(&old["cursor"]));
+    assert_ne!(new["eventId"], old["eventId"]);
+    let mut s = stream(p, &t, json!({ "cursor": old["cursor"] })).await;
+    let active = s.next().await.unwrap();
+    assert_eq!(active["params"]["truncated"], true);
+    assert_eq!(active["params"]["cursor"], new["cursor"]);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn limits_per_minute_and_hour() {
     // A minute is 200 ms here and an hour 4 s: 6 an hour, 2 kept for urgent ones.
@@ -170,6 +261,7 @@ async fn limits_per_minute_and_hour() {
         per_hour: 6,
         kept_for_urgent: 2,
         hour: ms(4000),
+        minute: ms(60_000),
     };
     let y = Yard::open(settings);
     let (p, start) = (y.port(), Instant::now());
@@ -261,18 +353,16 @@ async fn closed_streams_free_their_place() {
 async fn wait_wakes_and_times_out() {
     let y = Yard::open(quick());
     let (p, t) = (y.port(), y.ash.clone());
-    let v = good_json(p, &t, "wait", json!({ "seconds": 1 })).await;
+    let v = good(p, &t, "wait", json!({ "seconds": 1 })).await;
     assert_eq!((&v["woke"], &v["cursor"]), (&json!(false), &json!(0)));
     let r = tool(p, &t, "wait", json!({ "seconds": 30, "since": 0 }));
     let waiting = tokio::spawn(async move { r.send(p).await.1 });
     tokio::time::sleep(ms(100)).await;
     y.record("Ash", Happening::new(Kind::Risen, "back again"));
     let v = timeout(ms(2000), waiting).await.unwrap().unwrap();
-    let text = v["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(
-        text.contains("\"woke\":true") && text.contains("back again"),
-        "{text}"
-    );
-    let v = good_json(p, &t, "wait", json!({ "seconds": 1, "since": 1 })).await;
+    let v = &v["result"]["structuredContent"];
+    assert_eq!((&v["woke"], &v["cursor"]), (&json!(true), &json!(1)));
+    assert_eq!(v["counts"], json!({ "risen": 1 }));
+    let v = good(p, &t, "wait", json!({ "seconds": 1, "since": 1 })).await;
     assert_eq!(v["woke"], false);
 }

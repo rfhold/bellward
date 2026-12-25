@@ -3,13 +3,17 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 const CALLS: u32 = 60;
+/// Spars of one character that run or wait in line.
+pub const SPARS: usize = 4;
 const WINDOW: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Long {
     Stream,
+    Listen,
     Wait,
     Spar,
 }
@@ -18,8 +22,9 @@ impl Long {
     fn most(self) -> usize {
         match self {
             Long::Stream => 64,
+            Long::Listen => 16,
             Long::Wait => 8,
-            Long::Spar => 1,
+            Long::Spar => SPARS,
         }
     }
 }
@@ -34,6 +39,7 @@ struct Window {
 pub struct Load {
     running: Mutex<HashMap<(String, Long), usize>>,
     windows: Mutex<HashMap<String, Window>>,
+    lines: Mutex<HashMap<String, Arc<Semaphore>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -71,6 +77,19 @@ impl Load {
         drop(all);
         Some(Running(self.clone(), key))
     }
+
+    pub fn any(&self, who: &str, what: Long) -> bool {
+        lock(&self.running).contains_key(&(who.to_string(), what))
+    }
+
+    /// Waits until it is this one's turn, first come, first served.
+    pub async fn turn(&self, who: &str) -> Option<OwnedSemaphorePermit> {
+        let line = lock(&self.lines)
+            .entry(who.into())
+            .or_insert_with(|| Arc::new(Semaphore::new(1)))
+            .clone();
+        line.acquire_owned().await.ok()
+    }
 }
 
 pub struct Running(Arc<Load>, (String, Long));
@@ -99,10 +118,10 @@ mod tests {
         }
         assert!(load.call("Ash").is_err_and(|s| (1..=10).contains(&s)));
         assert!(load.call("Wren").is_ok());
-        let one = load.start("Ash", Long::Spar);
-        assert!(one.is_some() && load.start("Ash", Long::Spar).is_none());
+        let mut all: Vec<_> = (0..SPARS).map(|_| load.start("Ash", Long::Spar)).collect();
+        assert!(all.iter().all(Option::is_some) && load.start("Ash", Long::Spar).is_none());
         assert!(load.start("Wren", Long::Spar).is_some());
-        drop(one);
+        all.pop();
         assert!(load.start("Ash", Long::Spar).is_some());
     }
 }

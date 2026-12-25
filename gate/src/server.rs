@@ -1,10 +1,14 @@
 use crate::{
     door::{Asked, Door},
     front::{self, BODY_BYTES},
-    history::{Happening, History},
-    load::Load,
+    history::{Happening, History, Kind},
+    kept::Keepsakes,
+    load::{Load, Long},
     mcp::Handler,
     pace::Pacer,
+    resources::{self, Shelf},
+    skills::{self, Handbook, SkillFile},
+    text::now_ms,
     tokens::Tokens,
     tools,
 };
@@ -15,6 +19,7 @@ use rmcp::{
         StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
     },
 };
+use serde_json::{Value, json};
 use std::{
     io,
     net::{Ipv4Addr, TcpListener},
@@ -39,6 +44,8 @@ pub struct Limits {
     pub kept_for_urgent: usize,
     /// Shorter only in tests.
     pub hour: Duration,
+    /// The minute of `quiet_minutes`. Shorter only in tests.
+    pub minute: Duration,
 }
 
 impl Default for Limits {
@@ -50,6 +57,7 @@ impl Default for Limits {
             per_hour: 30,
             kept_for_urgent: 10,
             hour: Duration::from_secs(3600),
+            minute: Duration::from_secs(60),
         }
     }
 }
@@ -66,6 +74,10 @@ pub struct Settings {
     pub limits: Limits,
     /// Names that `spar` accepts as opponents.
     pub yardsticks: Vec<String>,
+    /// JSON Schema of what the world answers to `Ask::Look`: an object. The
+    /// clients see it as the type of `look`.
+    pub look: Value,
+    pub shelves: Vec<Shelf>,
 }
 
 impl Default for Settings {
@@ -77,21 +89,11 @@ impl Default for Settings {
             room: 256,
             limits: Limits::default(),
             yardsticks: Vec::new(),
+            look: json!({ "type": "object", "properties": {} }),
+            shelves: Vec::new(),
         }
     }
 }
-
-#[derive(Debug, Clone)]
-pub struct Topic {
-    pub name: String,
-    /// One line on what it is about.
-    pub about: String,
-    pub text: String,
-}
-
-/// What `guide` shows, in this order.
-#[derive(Debug, Clone, Default)]
-pub struct Handbook(pub Vec<Topic>);
 
 pub struct Shared {
     pub port: u16,
@@ -100,7 +102,9 @@ pub struct Shared {
     pub limits: Limits,
     pub tokens: Arc<Tokens>,
     pub history: Arc<dyn History>,
-    pub handbook: Handbook,
+    pub kept: Arc<Keepsakes>,
+    pub skills: Vec<SkillFile>,
+    pub shelves: Vec<Shelf>,
     pub yardsticks: Vec<String>,
     pub tools: Vec<Tool>,
     pub door: mpsc::Sender<Asked>,
@@ -110,6 +114,8 @@ pub struct Shared {
     pub closing: watch::Sender<bool>,
     pacer: Pacer,
     recorded: Notify,
+    /// Somebody new waits for events.
+    pub looked: Notify,
 }
 
 /// The running server. Dropping it closes the port.
@@ -122,13 +128,19 @@ pub struct Gate {
 const FAREWELL: Duration = Duration::from_millis(400);
 
 impl Gate {
-    /// Opens the port and serves from a thread of its own.
+    /// Opens the port and serves from a thread of its own. Refuses settings
+    /// or a handbook that no client could use.
     pub fn open(
         settings: Settings,
         tokens: Arc<Tokens>,
         history: Arc<dyn History>,
+        kept: Arc<Keepsakes>,
         handbook: Handbook,
     ) -> io::Result<(Self, Door)> {
+        let bad = |why: String| io::Error::new(io::ErrorKind::InvalidInput, why);
+        tools::check_look(&settings.look).map_err(bad)?;
+        resources::check(&settings.shelves).map_err(bad)?;
+        let skills = skills::common(&handbook).map_err(bad)?;
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, settings.port))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
@@ -138,10 +150,12 @@ impl Gate {
             answer_within: settings.answer_within,
             spar_within: settings.spar_within,
             limits: settings.limits,
-            tools: tools::list(&handbook, &settings.yardsticks),
+            tools: tools::list(&settings.look, &settings.yardsticks),
             tokens,
             history,
-            handbook,
+            kept,
+            skills,
+            shelves: settings.shelves,
             yardsticks: settings.yardsticks,
             door: tx,
             load: Arc::default(),
@@ -149,6 +163,7 @@ impl Gate {
             closing: watch::Sender::new(false),
             pacer: Pacer::default(),
             recorded: Notify::new(),
+            looked: Notify::new(),
         });
         for who in shared.tokens.characters() {
             shared.pacer.resume(&who, &*shared.history);
@@ -183,8 +198,10 @@ impl Gate {
 
     /// Keeps a happening and wakes the author when it is time. Returns its id.
     /// Everything that goes into the history must come through here.
-    pub fn record(&self, who: &str, what: Happening) -> u64 {
+    /// `Kind::Quiet` makes the gate itself.
+    pub fn record(&self, who: &str, mut what: Happening) -> u64 {
         let s = &self.shared;
+        what.wakes = what.wakes && s.kept.attention(who).wants(what.kind);
         let wakes = what.wakes;
         let id = s.pacer.record(who, &*s.history, what);
         if wakes {
@@ -241,14 +258,47 @@ async fn serve(shared: Arc<Shared>, listener: TcpListener) -> io::Result<()> {
 }
 
 async fn wake(s: &Shared) {
+    let opened = now_ms();
+    let (mut tokens, mut kept) = (s.tokens.watch(), s.kept.watch());
     loop {
+        let quiet = quiet(s, opened);
         let (any, next) = s.pacer.turn(&*s.history, &s.limits);
         if any {
             s.stirred.send_replace(());
         }
+        let next = next.map_or(quiet, |n| n.min(quiet));
         tokio::select! {
             _ = s.recorded.notified() => {}
-            _ = tokio::time::sleep(next.unwrap_or(Duration::from_secs(3600))) => {}
+            _ = s.looked.notified() => {}
+            _ = tokens.changed() => {}
+            _ = kept.changed() => {}
+            _ = tokio::time::sleep(next) => {}
         }
     }
+}
+
+/// Tells those whom nothing woke for as long as they chose, and returns when
+/// to look again. While nobody listens it is not told.
+fn quiet(s: &Shared, opened: u64) -> Duration {
+    let (now, minute) = (now_ms(), s.limits.minute.as_millis() as u64);
+    let mut next = minute * 60;
+    for who in s.tokens.characters() {
+        let a = s.kept.attention(&who);
+        if !a.wants(Kind::Quiet) {
+            continue;
+        }
+        let last = s.pacer.last(&who).max(opened).max(a.since);
+        let due = last + minute * u64::from(a.quiet_minutes);
+        if now < due {
+            next = next.min(due - now);
+            continue;
+        }
+        if s.load.any(&who, Long::Stream) || s.load.any(&who, Long::Wait) {
+            let text = format!("Nothing woke you for {} minutes", a.quiet_minutes);
+            s.pacer
+                .record(&who, &*s.history, Happening::new(Kind::Quiet, text));
+        }
+        next = next.min(minute);
+    }
+    Duration::from_millis(next.max(1))
 }

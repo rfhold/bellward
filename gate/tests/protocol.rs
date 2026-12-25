@@ -40,7 +40,6 @@ async fn rmcp_client_over_a_restart() {
     assert_eq!(
         names,
         [
-            "guide",
             "look",
             "read_script",
             "write_script",
@@ -49,7 +48,9 @@ async fn rmcp_client_over_a_restart() {
             "say",
             "notes",
             "write_notes",
+            "write_lesson",
             "spar",
+            "attention",
             "wait"
         ]
     );
@@ -172,7 +173,7 @@ async fn verbs_methods_and_media_types() {
     for method in [
         "no/such",
         "events/poll",
-        "subscriptions/listen",
+        "resources/subscribe",
         "prompts/list",
     ] {
         let (status, v) = req(p, &y.ash, method, json!({})).send(p).await;

@@ -35,41 +35,6 @@ pub fn cut(text: &str, most: usize) -> (String, bool) {
     }
 }
 
-pub struct Page<'a> {
-    pub text: &'a str,
-    pub first: usize,
-    pub last: usize,
-    pub total: usize,
-}
-
-/// Whole lines from line `from` (counted from 1), about `most` bytes, at
-/// least one line.
-pub fn page(text: &str, from: usize, most: usize) -> Page<'_> {
-    let total = text.lines().count();
-    let first = from.max(1);
-    let (mut at, mut start, mut end, mut last) = (0, text.len(), text.len(), first - 1);
-    for (i, line) in text.split_inclusive('\n').enumerate() {
-        let n = i + 1;
-        if n == first {
-            (start, end) = (at, at);
-        }
-        if n >= first {
-            if n > first && at + line.len() - start > most {
-                break;
-            }
-            end = at + line.len();
-            last = n;
-        }
-        at += line.len();
-    }
-    Page {
-        text: &text[start..end],
-        first,
-        last,
-        total,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,20 +47,8 @@ mod tests {
     }
 
     #[test]
-    fn pages_join_to_the_whole() {
-        let text = (1..=100).map(|i| format!("line {i}\n")).collect::<String>();
-        let (mut from, mut whole) = (1, String::new());
-        loop {
-            let p = page(&text, from, 100);
-            whole.push_str(p.text);
-            if p.last == p.total {
-                break;
-            }
-            from = p.last + 1;
-        }
-        assert_eq!(whole, text);
-        assert_eq!(page(&text, 500, 100).text, "");
-        assert_eq!(page("", 1, 100).total, 0);
+    fn cuts() {
         assert_eq!(cut("abcd", 2), ("ab...".into(), true));
+        assert_eq!(cut("abcd", 4), ("abcd".into(), false));
     }
 }

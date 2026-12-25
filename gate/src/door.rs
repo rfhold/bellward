@@ -11,13 +11,12 @@ pub struct Asked {
 
 #[derive(Debug)]
 pub enum Ask {
-    /// An object with one key per part, such as `me`, `near`, `doing`.
+    /// An object as `Settings::look` describes it.
     Look(Reply<Value>),
     /// `None` is the running version.
     ReadScript(Option<u32>, Reply<Script>),
-    /// Newest first, all below `before` when it is given.
+    /// The newest versions, newest first, at most `limit`.
     Versions {
-        before: Option<u32>,
         limit: usize,
         reply: Reply<Vec<VersionInfo>>,
     },
@@ -30,6 +29,12 @@ pub enum Ask {
         reply: Reply<u32>,
     },
     Say(String, Reply<()>),
+    /// A whole shelf, or one thing on it by its name. Refuse with `NotFound`.
+    Shelf {
+        shelf: String,
+        name: Option<String>,
+        reply: Reply<Value>,
+    },
     Notes(Reply<Notes>),
     /// Same rule for `based_on` as with scripts.
     WriteNotes {
@@ -54,6 +59,7 @@ impl Ask {
             Ask::Versions { reply, .. } => reply.gone(),
             Ask::WriteScript { reply, .. } => reply.gone(),
             Ask::Say(_, r) => r.gone(),
+            Ask::Shelf { reply, .. } => reply.gone(),
             Ask::Notes(r) => r.gone(),
             Ask::WriteNotes { reply, .. } => reply.gone(),
             Ask::Spar { reply, .. } => reply.gone(),
@@ -109,6 +115,9 @@ pub struct SparResult {
     pub hurt_most: Vec<(String, f32)>,
     /// One line each, with the line number of the script.
     pub failures: Vec<String>,
+    /// The course of the worst fight, in whatever form the world likes.
+    #[serde(default)]
+    pub worst: Value,
 }
 
 /// Why the world said no.

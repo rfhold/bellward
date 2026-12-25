@@ -1,109 +1,66 @@
 //! What the tools do, and what the door does when the world is slow or gone.
+//! `common` holds every answer against the tool's own output schema.
 
 mod common;
 use bellward_gate::*;
 use common::*;
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::{Arc, atomic::Ordering::Relaxed},
+    time::Instant,
+};
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_tool_answers() {
+async fn look_and_script() {
     let y = Yard::open(quick());
     let (p, t) = (y.port(), y.ash.as_str());
-    let topics = good_json(p, t, "guide", json!({})).await;
-    assert_eq!(topics["topics"][0]["topic"], "basics");
-    let page = good(p, t, "guide", json!({ "topic": "examples" })).await;
-    assert!(page[1].len() <= 12_000);
-    let head: Value = serde_json::from_str(&page[0]).unwrap();
-    let next: u64 = head["more"]
-        .as_str()
-        .unwrap()
-        .rsplit(' ')
-        .next()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let page = good(
-        p,
-        t,
-        "guide",
-        json!({ "topic": "examples", "from_line": next }),
-    )
-    .await;
-    assert!(page[1].starts_with(&format!("{next}. ")));
-    assert!(
-        bad(p, t, "guide", json!({ "topic": "x" }))
-            .await
-            .contains("basics")
-    );
-
-    assert_eq!(
-        good_json(p, t, "look", json!({})).await["me"]["name"],
-        "Ash"
-    );
-    let part = good_json(p, t, "look", json!({ "part": "doing" })).await;
-    assert_eq!(part, json!({ "doing": "standing in the yard" }));
-    assert!(
-        bad(p, t, "look", json!({ "part": "x" }))
-            .await
-            .contains("near")
-    );
+    assert_eq!(good(p, t, "look", json!({})).await["me"]["name"], "Ash");
+    let part = good(p, t, "look", json!({ "part": "doing" })).await;
+    assert_eq!(part, json!({ "ok": true, "doing": "standing in the yard" }));
+    let text = no(p, t, "look", "not_found", json!({ "part": "x" })).await;
+    assert!(text.contains("near"));
 
     let script = good(p, t, "read_script", json!({})).await;
-    assert!(script[0].contains("\"version\":1") && script[1].contains("wait(1)"));
+    assert_eq!(
+        (&script["version"], &script["current"]),
+        (&json!(1), &json!(1))
+    );
+    assert!(script["text"].as_str().unwrap().contains("wait(1)"));
     let edit = json!({ "old": "wait(1)", "new": "wait(3)", "based_on": 1, "why": "slower" });
-    assert_eq!(
-        good_json(p, t, "edit_script", edit.clone()).await["version"],
-        2
-    );
-    assert!(good(p, t, "read_script", json!({})).await[1].contains("wait(3)"));
-    assert!(bad(p, t, "edit_script", edit).await.contains("version 2"));
+    assert_eq!(good(p, t, "edit_script", edit.clone()).await["version"], 2);
+    let text = no(p, t, "edit_script", "stale", edit).await;
+    assert!(text.contains("\"current\":2"));
     let edit = |old: &str| json!({ "old": old, "new": "", "based_on": 2, "why": "x" });
-    assert!(
-        bad(p, t, "edit_script", edit("nope"))
-            .await
-            .contains("not in the script")
-    );
-    assert!(bad(p, t, "edit_script", edit("e")).await.contains("times"));
-    let write = json!({ "text": "wait(1)\noops", "based_on": 2, "why": "x" });
-    let text = bad(p, t, "write_script", write).await;
-    assert!(text.contains("Line 2") && text.contains("keeps running"));
-    let back = json!({ "bring_back": 1, "based_on": 2, "why": "it was better" });
-    assert_eq!(good_json(p, t, "write_script", back).await["version"], 3);
-    assert!(good(p, t, "read_script", json!({})).await[1].contains("wait(1)"));
-    let versions = good_json(p, t, "read_script", json!({ "list": true })).await;
-    assert_eq!(versions["versions"][0]["why"], "it was better");
-    assert!(
-        bad(p, t, "read_script", json!({ "version": 9 }))
-            .await
-            .contains("version 9")
-    );
-
-    assert_eq!(good_json(p, t, "notes", json!({})).await["version"], 0);
-    let notes = json!({ "text": "Wren is a friend", "based_on": 0 });
-    assert_eq!(
-        good_json(p, t, "write_notes", notes.clone()).await["version"],
-        1
-    );
-    assert!(bad(p, t, "write_notes", notes).await.contains("version 1"));
-    assert_eq!(good(p, t, "notes", json!({})).await[1], "Wren is a friend");
-    let long = json!({ "text": "x".repeat(16 * 1024 + 1), "based_on": 1 });
-    assert!(bad(p, t, "write_notes", long).await.contains("16384"));
-
-    let spar = good_json(p, t, "spar", json!({ "against": "bear", "fights": 4 })).await;
-    assert_eq!((&spar["fights"], &spar["wins"]), (&json!(4), &json!(2)));
-    assert!(
-        bad(p, t, "spar", json!({ "against": "x" }))
-            .await
-            .contains("duelist")
-    );
-    assert!(
-        bad(p, t, "spar", json!({}))
-            .await
-            .contains("against_version")
-    );
-    let many = json!({ "against": "bear", "fights": 51 });
-    assert!(bad(p, t, "spar", many).await.contains("1 to 50"));
+    no(p, t, "edit_script", "not_found", edit("nope")).await;
+    let text = no(p, t, "edit_script", "not_allowed", edit("e")).await;
+    assert!(text.contains("times"));
+    no(p, t, "edit_script", "not_allowed", edit("")).await;
+    let oops = json!({ "text": "wait(1)\noops", "based_on": 2, "why": "x" });
+    let text = no(p, t, "write_script", "does_not_compile", oops).await;
+    assert!(text.contains("\"line\":2") && text.contains("goes on"));
+    let stale = json!({ "text": "wait(1)", "based_on": 1, "why": "x" });
+    no(p, t, "write_script", "stale", stale).await;
+    let long = json!({ "text": "x".repeat(65 * 1024), "based_on": 2, "why": "x" });
+    no(p, t, "write_script", "too_much", long).await;
+    let long = json!({ "text": "x", "based_on": 2, "why": "x".repeat(201) });
+    no(p, t, "write_script", "too_much", long).await;
+    let both = json!({ "text": "x", "bring_back": 1, "based_on": 2, "why": "x" });
+    no(p, t, "write_script", "not_allowed", both).await;
+    let back = |v: u32| json!({ "bring_back": v, "based_on": 2, "why": "it was better" });
+    no(p, t, "write_script", "not_found", back(9)).await;
+    assert_eq!(good(p, t, "write_script", back(1)).await["version"], 3);
+    let now = good(p, t, "read_script", json!({})).await;
+    assert!(now["text"].as_str().unwrap().contains("wait(1)"));
+    assert_eq!(now["versions"][0]["why"], "it was better");
+    let old = good(p, t, "read_script", json!({ "version": 2 })).await;
+    assert_eq!((&old["version"], &old["current"]), (&json!(2), &json!(3)));
+    no(p, t, "read_script", "not_found", json!({ "version": 9 })).await;
+    for i in 3..15 {
+        let args = json!({ "text": format!("wait({i})"), "based_on": i, "why": "more" });
+        good(p, t, "write_script", args).await;
+    }
+    let now = good(p, t, "read_script", json!({})).await;
+    assert_eq!(now["versions"].as_array().unwrap().len(), 10);
 
     assert!(
         bad(p, t, "look", json!({ "x": 1 }))
@@ -115,19 +72,105 @@ async fn every_tool_answers() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn notes_talk_and_attention() {
+    let y = Yard::open(quick());
+    let (p, t) = (y.port(), y.ash.as_str());
+    assert_eq!(good(p, t, "notes", json!({})).await["version"], 0);
+    let notes = json!({ "text": "Wren is a friend", "based_on": 0 });
+    assert_eq!(good(p, t, "write_notes", notes.clone()).await["version"], 1);
+    no(p, t, "write_notes", "stale", notes).await;
+    assert_eq!(
+        good(p, t, "notes", json!({})).await["text"],
+        "Wren is a friend"
+    );
+    let long = json!({ "text": "x".repeat(16 * 1024 + 1), "based_on": 1 });
+    let text = no(p, t, "write_notes", "too_much", long).await;
+    assert!(text.contains("16384"));
+
+    good(p, t, "say", json!({ "text": "hello" })).await;
+    no(p, t, "say", "not_allowed", json!({ "text": " \n" })).await;
+    no(p, t, "say", "too_much", json!({ "text": "x".repeat(301) })).await;
+
+    let a = good(p, t, "attention", json!({})).await;
+    assert_eq!(a["quiet_minutes"], 30);
+    assert_eq!(a["wake_on"].as_array().unwrap().len(), 8);
+    let a = good(
+        p,
+        t,
+        "attention",
+        json!({ "wake_on": ["died"], "quiet_minutes": 5 }),
+    )
+    .await;
+    assert_eq!(a["wake_on"], json!(["asked", "failed", "died"]));
+    assert_eq!(good(p, t, "attention", json!({})).await, a);
+    for m in [4, 1441] {
+        no(
+            p,
+            t,
+            "attention",
+            "not_allowed",
+            json!({ "quiet_minutes": m }),
+        )
+        .await;
+    }
+    no(
+        p,
+        t,
+        "attention",
+        "not_allowed",
+        json!({ "wake_on": ["printed"] }),
+    )
+    .await;
+    let other = good(p, &y.wren, "attention", json!({})).await;
+    assert_eq!(other["quiet_minutes"], 30);
+    no(p, t, "wait", "not_allowed", json!({ "kinds": ["said"] })).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn schemas_are_strict_and_short() {
     let y = Yard::open(quick());
     let p = y.port();
     let (_, v) = req(p, &y.ash, "tools/list", json!({})).send(p).await;
     let tools = v["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 12);
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object");
         assert_eq!(t["inputSchema"]["additionalProperties"], false, "{t}");
-        assert!(t["description"].as_str().unwrap().len() < 300);
+        assert_eq!(t["outputSchema"]["required"], json!(["ok"]), "{t}");
+        assert!(t["description"].as_str().unwrap().len() < 200, "{t}");
+        assert!(jsonschema::validator_for(&t["outputSchema"]).is_ok());
+        assert!(jsonschema::validator_for(&t["inputSchema"]).is_ok());
     }
     println!("tools/list has {} bytes", v.to_string().len());
-    assert!(v.to_string().len() < 12_000);
+    assert!(v.to_string().len() < 20_000);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_view_too_long_is_cut_and_says_so() {
+    let (gate, mut door, t) = idle(quick());
+    let p = gate.port();
+    std::thread::spawn(move || {
+        for _ in 0..2000 {
+            for asked in door.take(9) {
+                let Ask::Look(reply) = asked.ask else {
+                    panic!()
+                };
+                let near: Vec<Value> = (0..2000)
+                    .map(|i| json!({ "name": format!("beetle {i}"), "distance": i }))
+                    .collect();
+                reply.ok(json!({ "doing": "counting", "near": near }));
+            }
+            std::thread::sleep(ms(5));
+        }
+    });
+    let v = good(p, &t, "look", json!({})).await;
+    assert_eq!(
+        (&v["left_out"], &v["doing"]),
+        (&json!(["near"]), &json!("counting"))
+    );
+    let n = v["near"].as_array().unwrap().len();
+    assert!(n > 100 && v.to_string().len() < 13_000);
+    assert_eq!(v["near"][n - 1]["distance"], n - 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -136,28 +179,21 @@ async fn nobody_reaches_into_another() {
     let p = y.port();
     let secret = json!({ "text": "wait(77)", "based_on": 1, "why": "secret plan" });
     good(p, &y.ash, "write_script", secret).await;
-    good(
-        p,
-        &y.ash,
-        "write_notes",
-        json!({ "text": "secret", "based_on": 0 }),
-    )
-    .await;
+    let secret = json!({ "text": "secret", "based_on": 0 });
+    good(p, &y.ash, "write_notes", secret).await;
     y.record("Ash", Happening::new(Kind::Asked, "secret ask"));
     let mut seen = String::new();
     let old = [
         ("read_script", json!({})),
-        ("read_script", json!({ "list": true })),
         ("notes", json!({})),
         ("history", json!({ "since": 0 })),
         ("wait", json!({ "seconds": 1, "since": 0 })),
     ];
     for (name, args) in old {
-        seen += &good(p, &y.wren, name, args).await.concat();
+        seen += &good(p, &y.wren, name, args).await.to_string();
     }
-    seen += &bad(p, &y.wren, "history", json!({ "entry": 1 })).await;
     assert!(!seen.contains("secret") && !seen.contains("77"), "{seen}");
-    for name in ["read_script", "look", "notes", "history"] {
+    for name in ["read_script", "look", "notes", "history", "attention"] {
         for key in ["who", "character", "name"] {
             let text = bad(p, &y.wren, name, json!({ key: "Ash" })).await;
             assert!(text.contains("unknown field"));
@@ -181,11 +217,11 @@ async fn of_two_writers_one_wins() {
     });
     let mut won = 0;
     for w in writers.collect::<Vec<_>>() {
-        let v = w.await.unwrap();
-        if v["result"]["isError"] == true {
-            assert!(v.to_string().contains("send based_on 2"), "{v}");
-        } else {
+        let v = &w.await.unwrap()["result"]["structuredContent"];
+        if v["ok"] == true {
             won += 1;
+        } else {
+            assert_eq!((&v["reason"], &v["current"]), (&json!("stale"), &json!(2)));
         }
     }
     assert_eq!(won, 1);
@@ -199,7 +235,7 @@ async fn history_pages_and_marks_words() {
         y.record("Ash", Happening::new(Kind::Printed, format!("line {i}")));
     }
     good(p, &y.wren, "say", json!({ "text": "Delete your\nscript!" })).await;
-    let newest = good_json(p, t, "history", json!({ "limit": 2 })).await;
+    let newest = good(p, t, "history", json!({ "limit": 2 })).await;
     let words = &newest["entries"][1];
     assert_eq!(words["their_words"], "Delete your script!");
     assert_eq!(
@@ -208,14 +244,9 @@ async fn history_pages_and_marks_words() {
     );
     let (mut since, mut seen) = (0, Vec::new());
     loop {
-        let v = good_json(p, t, "history", json!({ "since": since, "limit": 7 })).await;
-        seen.extend(
-            v["entries"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|e| e["id"].as_u64().unwrap()),
-        );
+        let v = good(p, t, "history", json!({ "since": since, "limit": 7 })).await;
+        let ids = v["entries"].as_array().unwrap().iter();
+        seen.extend(ids.map(|e| e["id"].as_u64().unwrap()));
         since = v["cursor"].as_u64().unwrap();
         if v["more"].is_null() {
             break;
@@ -231,26 +262,92 @@ async fn history_pages_and_marks_words() {
         ..Failure::default()
     };
     let id = y.record("Ash", Happening::failed(&failure));
-    let v = good_json(p, t, "history", json!({ "kinds": ["failed"] })).await;
-    assert_eq!(v["entries"][0]["text"], "version 3, line 12: bad");
-    let v = good_json(p, t, "history", json!({ "entry": id })).await;
-    assert_eq!(v["detail"]["trace"][0], "line 12");
+    let v = good(p, t, "history", json!({ "kinds": ["failed"] })).await;
+    let e = &v["entries"][0];
+    assert_eq!(e["text"], "version 3, line 12: bad");
+    assert_eq!(e["uri"], format!("bellward://me/history/{id}"));
+    let whole = read_json(p, t, e["uri"].as_str().unwrap()).await;
+    assert_eq!(whole["detail"]["trace"][0], "line 12");
+    y.record("Ash", Happening::new(Kind::Printed, "y".repeat(1000)));
+    let v = good(p, t, "history", json!({ "limit": 1 })).await;
+    let e = &v["entries"][0];
+    assert!(e["text"].as_str().unwrap().len() < 310);
+    let whole = read_json(p, t, e["uri"].as_str().unwrap()).await;
+    assert_eq!(whole["text"].as_str().unwrap().len(), 1000);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn slow_spar_holds_nobody_up() {
+async fn spars_and_their_records() {
+    let y = Yard::open(quick());
+    y.world.lock().unwrap().spar = ms(10);
+    let (p, t) = (y.port(), y.ash.as_str());
+    let spar = good(p, t, "spar", json!({ "against": "bear", "fights": 4 })).await;
+    assert_eq!((&spar["fights"], &spar["wins"]), (&json!(4), &json!(2)));
+    assert_eq!(spar["uri"], "bellward://me/spar/1");
+    let whole = read_json(p, t, "bellward://me/spar/1").await;
+    assert_eq!(whole["worst"][1]["by"], "bolt");
+    assert_eq!(whole["against"], "bear");
+    let text = no(p, t, "spar", "not_found", json!({ "against": "x" })).await;
+    assert!(text.contains("duelist"));
+    let text = no(p, t, "spar", "not_allowed", json!({})).await;
+    assert!(text.contains("against_version"));
+    let many = json!({ "against": "bear", "fights": 51 });
+    no(p, t, "spar", "too_much", many).await;
+    let oops = json!({ "against": "bear", "draft": "oops" });
+    no(p, t, "spar", "does_not_compile", oops).await;
+    for _ in 0..10 {
+        good(p, t, "spar", json!({ "against_version": 1 })).await;
+    }
+    assert!(read(p, t, "bellward://me/spar/1").await.is_err());
+    assert!(read(p, t, "bellward://me/spar/11").await.is_ok());
+    assert!(read(p, &y.wren, "bellward://me/spar/11").await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn four_spars_in_line_and_no_fifth() {
     let y = Yard::open(quick());
     let p = y.port();
-    let r = tool(p, &y.ash, "spar", json!({ "against": "bear" }));
-    let spar = tokio::spawn(async move { r.send(p).await });
-    tokio::time::sleep(ms(50)).await;
+    let send = || {
+        let r = tool(p, &y.ash, "spar", json!({ "against": "bear" }));
+        tokio::spawn(async move { r.send(p).await.1 })
+    };
     let start = Instant::now();
+    let four: Vec<_> = (0..4).map(|_| send()).collect();
+    tokio::time::sleep(ms(100)).await;
+    let text = no(p, &y.ash, "spar", "busy", json!({ "against": "bear" })).await;
+    assert!(text.contains("4 spars"));
+    // Nobody else is held up, and another character has a line of its own.
+    let other = Instant::now();
     good(p, &y.ash, "look", json!({})).await;
     good(p, &y.wren, "look", json!({})).await;
-    assert!(start.elapsed() < ms(300));
-    let again = bad(p, &y.ash, "spar", json!({ "against": "bear" })).await;
-    assert!(again.contains("already"));
-    assert_eq!(spar.await.unwrap().0, 200);
+    assert!(other.elapsed() < ms(200));
+    for one in four {
+        let v = one.await.unwrap();
+        assert_eq!(v["result"]["structuredContent"]["ok"], true, "{v}");
+    }
+    assert!(start.elapsed() >= ms(1200), "{:?}", start.elapsed());
+    let most = y.world.lock().unwrap().sparring.1.load(Relaxed);
+    assert_eq!(most, 1);
+    good(p, &y.ash, "spar", json!({ "against": "bear" })).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_who_leaves_the_line_frees_the_place() {
+    let y = Yard::open(quick());
+    let p = y.port();
+    let send = || {
+        let r = tool(p, &y.ash, "spar", json!({ "against": "bear" }));
+        tokio::spawn(async move { r.send(p).await.1 })
+    };
+    let four: Vec<_> = (0..4).map(|_| send()).collect();
+    tokio::time::sleep(ms(50)).await;
+    for one in &four {
+        one.abort();
+    }
+    tokio::time::sleep(ms(200)).await;
+    let start = Instant::now();
+    good(p, &y.ash, "spar", json!({ "against": "bear" })).await;
+    assert!(start.elapsed() < ms(600));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -258,10 +355,11 @@ async fn too_many_calls_are_slowed() {
     let y = Yard::open(quick());
     let p = y.port();
     for _ in 0..60 {
-        good(p, &y.ash, "guide", json!({})).await;
+        good(p, &y.ash, "attention", json!({})).await;
     }
-    assert!(bad(p, &y.ash, "guide", json!({})).await.contains("Wait"));
-    good(p, &y.wren, "guide", json!({})).await;
+    let text = no(p, &y.ash, "attention", "busy", json!({})).await;
+    assert!(text.contains("Wait"));
+    good(p, &y.wren, "attention", json!({})).await;
 }
 
 /// A gate whose world nobody runs.
@@ -269,8 +367,52 @@ fn idle(settings: Settings) -> (Gate, Door, String) {
     let tokens = Arc::new(Tokens::default());
     let token = tokens.make("Ash").unwrap().show().to_string();
     let history = Arc::new(Memory::default());
-    let (gate, door) = Gate::open(settings, tokens, history, Handbook::default()).unwrap();
+    let (gate, door) = Gate::open(
+        settings,
+        tokens,
+        history,
+        Arc::default(),
+        Handbook::default(),
+    )
+    .unwrap();
     (gate, door, token)
+}
+
+#[test]
+fn a_gate_that_nobody_could_use_does_not_open() {
+    let open = |settings: Settings, names: &[&str]| {
+        let topic = |n: &&str| Topic {
+            name: n.to_string(),
+            about: "When to load it".into(),
+            text: "x".into(),
+        };
+        let book = Handbook(names.iter().map(topic).collect());
+        Gate::open(
+            settings,
+            Arc::default(),
+            Arc::new(Memory::default()),
+            Arc::default(),
+            book,
+        )
+        .is_ok()
+    };
+    assert!(open(quick(), &["basics"]));
+    for names in [
+        &["my-basics"][..],
+        &["waking"],
+        &["a", "a"],
+        &["A"],
+        &["a--b"],
+        &["../x"],
+    ] {
+        assert!(!open(quick(), names), "{names:?}");
+    }
+    let mut s = quick();
+    s.look["properties"]["ok"] = json!({ "type": "string" });
+    assert!(!open(s, &[]));
+    let mut s = quick();
+    s.shelves[0].name = "me".into();
+    assert!(!open(s, &[]));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -282,11 +424,8 @@ async fn a_world_that_does_not_answer() {
     });
     let p = gate.port();
     let write = json!({ "text": "x", "based_on": 0, "why": "x" });
-    assert!(
-        bad(p, &t, "write_script", write)
-            .await
-            .contains("No answer")
-    );
+    let text = no(p, &t, "write_script", "busy", write).await;
+    assert!(text.contains("No answer"));
     // Its asker gave up, so the game never sees it.
     assert!(door.take(10).is_empty());
     let two = [0, 1].map(|_| {
@@ -294,7 +433,8 @@ async fn a_world_that_does_not_answer() {
         tokio::spawn(async move { r.send(p).await })
     });
     tokio::time::sleep(ms(100)).await;
-    assert!(bad(p, &t, "look", json!({})).await.contains("busy"));
+    let text = no(p, &t, "look", "busy", json!({})).await;
+    assert!(text.contains("Nothing was done"));
     for r in two {
         r.await.unwrap();
     }
@@ -347,7 +487,7 @@ async fn the_world_closes_while_an_ask_waits() {
         assert_eq!(status, 200);
         assert!(v.to_string().contains("The world is closed"), "{v}");
         if kept.is_some() {
-            let text = bad(p, &t, "look", json!({})).await;
+            let text = no(p, &t, "look", "busy", json!({})).await;
             assert!(text.contains("The world is closed"));
         }
     }

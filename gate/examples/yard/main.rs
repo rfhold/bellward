@@ -5,9 +5,13 @@ mod world;
 
 use bellward_gate::*;
 use std::{path::PathBuf, sync::Arc, sync::mpsc, time::Duration};
-use world::{World, handbook};
+use world::{World, handbook, shelves, view};
 
 const NAMES: [&str; 2] = ["Ash", "Wren"];
+const IDEALS: [&str; 2] = [
+    "Leave things better than you found them.",
+    "Nobody tells you where to go.",
+];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
@@ -20,17 +24,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let settings = Settings {
         port,
         yardsticks: vec!["duelist".into(), "bear".into()],
+        look: view(),
+        shelves: shelves(),
         ..Settings::default()
     };
     let (gate, mut door) = Gate::open(
         settings,
         tokens.clone(),
         Arc::new(Memory::default()),
+        Arc::new(Keepsakes::default()),
         handbook(),
     )?;
-    for name in NAMES {
+    for (name, ideal) in NAMES.into_iter().zip(IDEALS) {
         let token = tokens.make(name)?;
-        let path = write_client_config(&folder.join(name), &gate.url(), &token)?;
+        let mind = Mind {
+            name: name.into(),
+            ideal: ideal.into(),
+            ..Mind::default()
+        };
+        let path = write_client_config(&folder.join(name), &gate.url(), &token, &mind)?;
         println!("{name}: {}", path.display());
     }
     println!("Open at {}. Type quit to end.", gate.url());
@@ -44,6 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let mut world = World::new(&NAMES);
+    world.spar = Duration::from_secs(3);
     while quit.try_recv().is_err() {
         for asked in door.take(32) {
             println!("{}: {}", asked.who, name_of(&asked.ask));
@@ -63,6 +76,7 @@ fn name_of(ask: &Ask) -> &'static str {
         Ask::Versions { .. } => "list versions",
         Ask::WriteScript { .. } => "write script",
         Ask::Say(..) => "say",
+        Ask::Shelf { .. } => "read a shelf",
         Ask::Notes(_) => "read notes",
         Ask::WriteNotes { .. } => "write notes",
         Ask::Spar { .. } => "spar",

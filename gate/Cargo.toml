@@ -15,6 +15,7 @@ sha2 = "0.11"
 tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 
 [dev-dependencies]
+jsonschema = { version = "0.46", default-features = false }
 rmcp = { version = "3.17", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tokio = { version = "1", features = ["io-util", "rt-multi-thread"] }
 

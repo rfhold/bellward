@@ -15,11 +15,14 @@ struct Waiting {
     newest: u64,
     urgent_since: Option<u64>,
     other_since: Option<u64>,
+    /// When the last waking entry came, also when it is no longer waiting.
+    last: u64,
 }
 
 impl Waiting {
     fn add(&mut self, id: u64, at: u64, urgent: bool) {
         self.newest = self.newest.max(id);
+        self.last = self.last.max(at);
         let since = if urgent {
             &mut self.urgent_since
         } else {
@@ -44,6 +47,11 @@ impl Pacer {
         self.all()
             .entry(who.into())
             .or_insert_with(|| left_over(who, history));
+    }
+
+    /// When the last waking entry came, 0 if none did since the start.
+    pub fn last(&self, who: &str) -> u64 {
+        self.all().get(who).map_or(0, |w| w.last)
     }
 
     pub fn record(&self, who: &str, history: &dyn History, what: Happening) -> u64 {
@@ -75,7 +83,10 @@ impl Pacer {
                 mark.upto = waiting.newest;
                 mark.times.push(now);
                 history.set_pace(who, mark);
-                *waiting = Waiting::default();
+                *waiting = Waiting {
+                    last: waiting.last,
+                    ..Waiting::default()
+                };
                 any = true;
             } else {
                 next = Some(next.map_or(at, |n| n.min(at)));
@@ -126,6 +137,7 @@ mod tests {
             newest: 1,
             urgent_since: urgent,
             other_since: other,
+            last: 0,
         }
     }
 
