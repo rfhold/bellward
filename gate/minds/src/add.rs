@@ -1,4 +1,4 @@
-use crate::{Done, Fault, Minds, state::*};
+use crate::{Done, Fault, Minds, clean::*, state::*};
 use bellward_gate::{Mind as Who, Token, client_config, write_client_config};
 use serde_json::{Value, json};
 use std::{
@@ -48,13 +48,16 @@ impl Minds<'_> {
         self.store.save(&state)?;
 
         write_config(&folder, name, &one, &token)?;
+        let mut did = Vec::new();
+        if write_plugin(&folder)? {
+            did.push("plugin clean.js".to_string());
+        }
         let said = self.count(&mut state);
         if let Some(fault) = said[name].faults.first() {
             return Err(fault.clone());
         }
         self.store.save(&state)?;
 
-        let mut did = Vec::new();
         for (agent, there) in [("mind", &said[name].mind), ("warden", &said[name].warden)] {
             if let Some(info) = there {
                 if !same_model(&info["model"], &model) {
@@ -90,6 +93,10 @@ impl Minds<'_> {
             did.push(format!("session {agent} {id}"));
         }
         did.extend(self.ensure_watch(name, &mut state)?);
+        let now = self.count(&mut state).remove(name).unwrap_or_default();
+        if let Some(wrong) = self.unclean(name, &now).first() {
+            return Err(format!("{name} is set up, but {wrong}"));
+        }
         if did.is_empty() {
             return Ok(format!("{name}: everything was there already."));
         }

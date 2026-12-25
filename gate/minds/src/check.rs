@@ -1,4 +1,4 @@
-use crate::{Done, Minds, ledger::Seen, state::*, tame, watch::who};
+use crate::{Done, Minds, clean::*, ledger::Seen, state::*, tame, watch::who};
 use chrono::{Local, TimeZone};
 use serde_json::{Value, json};
 
@@ -21,6 +21,10 @@ impl Minds<'_> {
             did.extend(self.shorten(&mut state, &said, &mut faults)?);
         }
         self.store.save(&state)?;
+        for (name, now) in &said {
+            let wrong = self.unclean(name, now);
+            faults.extend(wrong.iter().map(|w| format!("{name}: {w}")));
+        }
 
         let wakes: u64 = state.day.by.values().map(|s| s.wakes).sum();
         let mut line = format!(
@@ -35,7 +39,7 @@ impl Minds<'_> {
         }
         match faults.first() {
             None => Ok(line),
-            Some(f) => Err(format!("{line}; not all could be done: {}", tame(f))),
+            Some(f) => Err(format!("{line}; not all is well: {}", tame(f))),
         }
     }
 
@@ -189,8 +193,8 @@ impl Minds<'_> {
         let said = self.count(&mut state);
         self.store.save(&state)?;
         let mut out = format!(
-            "{:<16} {:<20} {:<12} {:>5} {:>9} {:>8}\n",
-            "NAME", "WATCH", "LAST WAKE", "WAKES", "DOLLARS", "CONTEXT"
+            "{:<16} {:<20} {:<12} {:>5} {:>9} {:>8} {:>6}\n",
+            "NAME", "WATCH", "LAST WAKE", "WAKES", "DOLLARS", "CONTEXT", "CLEAN"
         );
         for (name, one) in &state.minds {
             let now = &said[name];
@@ -203,11 +207,20 @@ impl Minds<'_> {
             let last = now.watch.as_ref().map_or(&Value::Null, |w| &w["lastRunAt"]);
             let context = one.mind.as_ref().and_then(|id| self.context(id));
             out.push_str(&format!(
-                "{name:<16} {watch:<20} {:<12} {:>5} {:>9.4} {:>8}\n",
+                "{name:<16} {watch:<20} {:<12} {:>5} {:>9.4} {:>8} {:>6}\n",
                 clock(last),
                 share.wakes,
                 share.cost,
-                context.map_or("-".into(), |n| n.to_string())
+                context.map_or("-".into(), |n| n.to_string()),
+                match now
+                    .mind
+                    .as_ref()
+                    .map(|i| sent(&self.store.of(name), "mind", i))
+                {
+                    Some(Sent::Clean) => "yes",
+                    Some(Sent::Wrong(_)) => "no",
+                    _ => "-",
+                }
             ));
             for wrong in self.wrong(name, one, now) {
                 out.push_str(&format!("    {wrong}\n"));
@@ -228,11 +241,23 @@ impl Minds<'_> {
         Ok(out)
     }
 
+    /// Why the last requests may have held texts from outside the game.
+    pub(crate) fn unclean(&self, name: &str, now: &Seen) -> Vec<String> {
+        let folder = self.store.of(name);
+        [("mind", &now.mind), ("warden", &now.warden)]
+            .into_iter()
+            .filter_map(|(agent, info)| match sent(&folder, agent, info.as_ref()?) {
+                Sent::Wrong(why) => Some(format!("not clean, {agent}: {why}")),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn wrong(&self, name: &str, one: &Mind, now: &Seen) -> Vec<String> {
         if let Some(fault) = now.faults.first() {
             return vec![format!("OpenCode does not answer: {}", tame(fault))];
         }
-        let mut all = Vec::new();
+        let mut all = self.unclean(name, now);
         for (what, there) in [
             ("the session of the mind", now.mind.is_some()),
             ("the session of the warden", now.warden.is_some()),

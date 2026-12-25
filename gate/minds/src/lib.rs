@@ -4,6 +4,7 @@
 mod add;
 mod api;
 mod check;
+mod clean;
 mod ledger;
 mod remove;
 mod state;

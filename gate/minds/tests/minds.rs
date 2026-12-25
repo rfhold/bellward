@@ -715,3 +715,102 @@ fn the_child_process_and_its_errors() {
     };
     assert!(text.contains("in time"), "{text}");
 }
+
+const PLUGIN: &str = "Ash/.opencode/plugins/clean.js";
+
+#[test]
+fn add_writes_the_plugin_and_repairs_it() {
+    let yard = Yard::new("plugin").with(&["Ash"]);
+    let file = yard.folder.join(PLUGIN);
+    let read = || fs::read_to_string(&file).unwrap();
+    let mode = |p: PathBuf| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(read(), include_str!("../src/clean.js"));
+    assert_eq!(mode(file.clone()), 0o600);
+    assert_eq!(mode(yard.folder.join("Ash/.opencode")), 0o700);
+
+    let written = || fs::metadata(&file).unwrap().modified().unwrap();
+    let before = written();
+    let again = yard.on(DAY).add("Ash", Wish::default()).unwrap();
+    assert!(again.contains("already"), "{again}");
+    assert_eq!(written(), before);
+
+    for harm in ["change", "open", "delete"] {
+        match harm {
+            "change" => fs::write(&file, "export default {}").unwrap(),
+            "open" => fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap(),
+            _ => fs::remove_file(&file).unwrap(),
+        }
+        let list = yard.on(DAY).list().unwrap();
+        assert!(list.contains("clean.js is missing or changed"), "{list}");
+        assert!(yard.on(DAY).check(None, None).is_err());
+        let said = yard.on(DAY).add("Ash", Wish::default()).unwrap();
+        assert!(said.contains("plugin clean.js"), "{said}");
+        assert_eq!(read(), include_str!("../src/clean.js"));
+        assert!(yard.on(DAY).check(None, None).is_ok());
+    }
+}
+
+#[test]
+fn a_request_that_was_not_clean_is_shown() {
+    let yard = Yard::new("sent").with(&["Ash"]);
+    let now = fs::metadata(yard.folder.join(PLUGIN))
+        .and_then(|m| m.modified())
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let ran = |busy: i64, idle: i64| {
+        let id = yard.mind("Ash").mind.unwrap();
+        let s = &mut *yard.api.0.borrow_mut();
+        s.sessions.get_mut(&id).unwrap()["time"] = json!({ "busy": busy, "idle": idle });
+    };
+    let wrote = |report: Value| {
+        fs::write(yard.folder.join("Ash/sent-mind.json"), report.to_string()).unwrap()
+    };
+    let shows = |clean: &str, why: &str| {
+        let list = yard.on(DAY).list().unwrap();
+        let line = list.lines().nth(1).unwrap();
+        assert!(line.ends_with(&format!(" {clean}")), "{list}");
+        assert!(list.contains(why), "{list}");
+        let check = yard.on(DAY).check(None, None);
+        assert_eq!(check.is_err(), clean == "no", "{check:?}");
+        assert!(clean != "no" || check.unwrap_err().contains(why));
+        let add = yard.on(DAY).add("Ash", Wish::default());
+        assert_eq!(add.is_err(), clean == "no", "{add:?}");
+    };
+
+    shows("-", "");
+    // Before the plugin was there, and still running.
+    ran(now - 900, now - 800);
+    shows("-", "");
+    ran(now + 1000, now - 800);
+    shows("-", "");
+    // Ended without a word of the plugin, or with an old one.
+    ran(now + 1000, now + 2000);
+    shows("no", "did not see its last request");
+    wrote(json!({ "at": now + 900, "ok": true }));
+    shows("no", "did not see its last request");
+    wrote(json!({ "at": now + 1500, "ok": true, "cut": [["core/instructions", 6001]] }));
+    shows("yes", "");
+    wrote(json!({ "at": now + 1500, "ok": false, "why": "another plugin\nchanged it" }));
+    shows("no", "was stopped: another plugin changed it");
+}
+
+#[test]
+fn the_rule_of_the_plugin() {
+    let yard = Yard::new("rule");
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/clean.mjs");
+    let run = |with: &str| {
+        std::process::Command::new(with)
+            .args([script.as_ref(), yard.folder.as_os_str()])
+            .output()
+    };
+    match run("node").or_else(|_| run("bun")) {
+        Ok(out) => assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        ),
+        Err(_) => eprintln!("SKIPPED: neither node nor bun is here"),
+    }
+}

@@ -68,6 +68,12 @@ bellward-minds remove Ash
   token). In OpenCode each has two sessions, `mind` and `warden`, and one
   automation; the timer has one session and one automation. Only ids in
   `minds.json` are ever changed or deleted.
+- `add` also writes a plugin, `.opencode/plugins/clean.js`, into the folder. It
+  lets a session have only its own system text, the Code Mode guidance, the
+  server's instructions, the skill list and the date; your own AGENTS.md and
+  what other plugins add stay out. Before each request it notes names and sizes
+  in `sent-mind.json` or `sent-warden.json`. A request it cannot judge is not
+  sent. `list` shows this under CLEAN, and `check` fails when it says `no`.
 
 ## Try it without the game
 
