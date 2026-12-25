@@ -11,12 +11,13 @@ use std::{
     time::Duration,
 };
 
-#[derive(Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Someone {
     /// Text and reason; version 1 is the first.
     pub scripts: Vec<(String, String)>,
     pub notes: Notes,
     pub health: u32,
+    pub mishaps: u32,
 }
 
 #[derive(Default)]
@@ -253,18 +254,23 @@ impl World {
 
     /// Now and then something goes wrong for somebody.
     #[allow(dead_code)]
-    pub fn tick(&mut self, gate: &Gate) {
+    pub fn tick(&mut self, gate: &Gate, every: u64) {
         self.ticks += 1;
-        if !self.ticks.is_multiple_of(600) {
+        if every == 0 || !self.ticks.is_multiple_of(every) {
             return;
         }
-        let round = self.ticks / 600;
-        let (who, me) = self
-            .people
-            .iter_mut()
-            .nth(round as usize % 2)
-            .expect("two people");
-        me.health = 100 - (round * 7 % 60) as u32;
+        let round = (self.ticks / every) as usize;
+        let who = self.people.keys().nth(round % 2).cloned();
+        self.mishap(gate, &who.expect("two people"));
+    }
+
+    #[allow(dead_code)]
+    pub fn mishap(&mut self, gate: &Gate, who: &str) {
+        let Some(me) = self.people.get_mut(who) else {
+            return;
+        };
+        me.mishaps += 1;
+        me.health = 100 - me.mishaps * 7 % 60;
         gate.record(
             who,
             Happening::new(Kind::Hurt, "A thorn, 7 health").by("thorn"),
@@ -278,7 +284,7 @@ impl World {
                 trace: vec!["line 2".into(), "line 1".into()],
                 view: json!({ "me": { "health": me.health } }),
                 last_orders: json!([{ "wait": 1 }]),
-                count: round.div_ceil(2) as u32,
+                count: me.mishaps,
             }),
         );
     }

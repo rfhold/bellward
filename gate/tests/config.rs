@@ -64,7 +64,7 @@ fn mind_leads_and_warden_only_watches() {
     let warden = rules(&[
         ("*", "*", "deny"),
         ("execute", "*", "allow"),
-        ("automation_*", "*", "allow"),
+        ("automation_create", "*", "allow"),
         ("opencode_watch_mcp_event", "bellward", "allow"),
     ]);
     assert_eq!(file["permissions"], mind);
@@ -85,7 +85,7 @@ fn mind_leads_and_warden_only_watches() {
         ("opencode_read_mcp_resource", "bellward:x", true, false),
         ("opencode_read_mcp_resource", "other:x", false, false),
         ("automation_create", "*", false, true),
-        ("automation_delete", "*", false, true),
+        ("automation_delete", "*", false, false),
         ("opencode_watch_mcp_event", "bellward", false, true),
         ("opencode_watch_mcp_event", "other", false, false),
         ("opencode_session_create", "*", false, false),

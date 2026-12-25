@@ -81,7 +81,7 @@ fn warden_rules() -> Value {
     json!([
         rule("*", "*", "deny"),
         rule("execute", "*", "allow"),
-        rule("automation_*", "*", "allow"),
+        rule("automation_create", "*", "allow"),
         rule("opencode_watch_mcp_event", "bellward", "allow"),
     ])
 }

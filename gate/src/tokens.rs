@@ -16,6 +16,15 @@ impl Token {
     pub fn show(&self) -> &str {
         &self.0
     }
+    /// Takes in a token that was shown before, without its line end.
+    pub fn read(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let fits = (16..=200).contains(&text.len())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-._~+/=".contains(&b));
+        fits.then(|| Self(text.into()))
+    }
 }
 
 impl fmt::Debug for Token {
@@ -155,6 +164,21 @@ mod tests {
         assert!(!t.revoke("Ash"));
         assert!(t.find(new.show()).is_none());
         assert_eq!(t.rows().len(), 1);
+    }
+
+    #[test]
+    fn a_shown_token_can_be_taken_in_again() {
+        let made = Tokens::default().make("Ash").unwrap();
+        let again = Token::read(&format!("{}\n", made.show())).unwrap();
+        assert_eq!(again.show(), made.show());
+        for bad in [
+            "",
+            "short",
+            "two words that are long enough",
+            "\u{e4}bcdefghijklmnopqrst",
+        ] {
+            assert!(Token::read(bad).is_none(), "{bad}");
+        }
     }
 
     #[test]

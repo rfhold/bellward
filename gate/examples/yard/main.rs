@@ -1,11 +1,21 @@
 //! A world to try a real client on:
-//! `cargo run --example yard -- FOLDER [PORT]`, then `quit` to end.
+//! `cargo run --example yard -- FOLDER [PORT] [SECONDS]`. Every SECONDS
+//! somebody is hurt and fails, with 0 only on `hurt NAME`; `quit` ends it.
+//! Started again in the same folder it goes on with the same tokens.
 
 mod world;
 
 use bellward_gate::*;
-use std::{path::PathBuf, sync::Arc, sync::mpsc, time::Duration};
-use world::{World, handbook, shelves, view};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
+    time::Duration,
+};
+use world::{Someone, World, handbook, shelves, view};
 
 const NAMES: [&str; 2] = ["Ash", "Wren"];
 const IDEALS: [&str; 2] = [
@@ -13,14 +23,43 @@ const IDEALS: [&str; 2] = [
     "Nobody tells you where to go.",
 ];
 
+/// What a game has to save.
+#[derive(Default, Serialize, Deserialize)]
+struct Saved {
+    tokens: Vec<TokenRow>,
+    diaries: BTreeMap<String, Diary>,
+    kept: BTreeMap<String, Kept>,
+    people: BTreeMap<String, Someone>,
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
-    let folder = PathBuf::from(args.next().ok_or("Usage: yard FOLDER [PORT]")?);
-    let port = match args.next() {
-        Some(p) => p.to_str().ok_or("Bad port")?.parse()?,
-        None => 46260,
+    let folder = PathBuf::from(args.next().ok_or("Usage: yard FOLDER [PORT] [SECONDS]")?);
+    let mut number = |usual: u64| match args.next() {
+        Some(p) => p
+            .to_str()
+            .ok_or("Bad number")?
+            .parse()
+            .map_err(|_| "Bad number"),
+        None => Ok(usual),
     };
-    let tokens = Arc::new(Tokens::default());
+    let port = u16::try_from(number(46260)?)?;
+    let every = number(30)? * 20;
+
+    let file = folder.join("yard.json");
+    let saved: Saved = match fs::read(&file) {
+        Ok(text) => serde_json::from_slice(&text)?,
+        Err(_) => Saved::default(),
+    };
+    let tokens = Arc::new(Tokens::load(saved.tokens));
+    let history = Arc::new(Memory::default());
+    for (name, diary) in saved.diaries {
+        history.import(&name, diary);
+    }
+    let kept = Arc::new(Keepsakes::default());
+    for (name, one) in saved.kept {
+        kept.import(&name, one);
+    }
     let settings = Settings {
         port,
         yardsticks: vec!["duelist".into(), "bear".into()],
@@ -31,11 +70,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (gate, mut door) = Gate::open(
         settings,
         tokens.clone(),
-        Arc::new(Memory::default()),
-        Arc::new(Keepsakes::default()),
+        history.clone(),
+        kept.clone(),
         handbook(),
     )?;
+    let known = tokens.characters();
     for (name, ideal) in NAMES.into_iter().zip(IDEALS) {
+        if known.iter().any(|k| k == name) {
+            continue;
+        }
         let token = tokens.make(name)?;
         let mind = Mind {
             name: name.into(),
@@ -43,30 +86,58 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ..Mind::default()
         };
         let path = write_client_config(&folder.join(name), &gate.url(), &token, &mind)?;
+        private(&folder.join(name).join("token"), token.show())?;
         println!("{name}: {}", path.display());
     }
-    println!("Open at {}. Type quit to end.", gate.url());
+    println!("Open at {}. Type hurt NAME, or quit.", gate.url());
 
-    let (tx, quit) = mpsc::channel();
+    let (tx, said) = mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
-            if line.trim() == "quit" {
-                let _ = tx.send(());
-            }
+            let _ = tx.send(line.trim().to_string());
         }
     });
     let mut world = World::new(&NAMES);
     world.spar = Duration::from_secs(3);
-    while quit.try_recv().is_err() {
+    world.people.extend(saved.people);
+    loop {
+        match said.try_recv() {
+            Ok(line) if line == "quit" => break,
+            Ok(line) => {
+                if let Some(who) = line.strip_prefix("hurt ") {
+                    world.mishap(&gate, who);
+                }
+            }
+            Err(_) => {}
+        }
         for asked in door.take(32) {
             println!("{}: {}", asked.who, name_of(&asked.ask));
             world.answer(asked, &gate);
         }
-        world.tick(&gate);
+        world.tick(&gate, every);
         std::thread::sleep(Duration::from_millis(50));
     }
     gate.close();
+    let all = |n: &&str| n.to_string();
+    let saved = Saved {
+        tokens: tokens.rows(),
+        diaries: NAMES
+            .iter()
+            .filter_map(|n| Some((all(n), history.export(n)?)))
+            .collect(),
+        kept: NAMES.iter().map(|n| (all(n), kept.export(n))).collect(),
+        people: world.people,
+    };
+    private(&file, &serde_json::to_string(&saved)?)?;
     Ok(())
+}
+
+fn private(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut open = fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    open.open(path)?.write_all(text.as_bytes())
 }
 
 fn name_of(ask: &Ask) -> &'static str {

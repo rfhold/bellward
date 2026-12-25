@@ -1,0 +1,15 @@
+[package]
+name = "bellward-minds"
+version = "0.1.0"
+edition = "2024"
+description = "Sets up, limits and removes the AI sessions that lead characters in Bellward"
+publish = false
+
+[dependencies]
+bellward-gate = { path = ".." }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+getrandom = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace]

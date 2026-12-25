@@ -42,15 +42,44 @@ After a restart of the game the watch goes on from its saved cursor, with at
 most the last hour. `mind` must never get `automation_*`: with it a character
 could prompt other sessions. Clients without events call `wait`.
 
+## Set up the characters: `bellward-minds`
+
+A command of its own in `minds/`, so nothing of it reaches the game. It works
+through `opencode api`, and does its work and ends.
+
+```sh
+cargo build --release --manifest-path minds/Cargo.toml
+bellward-minds add Ash --ideal "Leave things better than you found them." --token-file FILE
+bellward-minds list
+bellward-minds pause Ash        # or resume; without a name: all
+bellward-minds check --limit 30 --compact-over 20000
+bellward-minds timer on         # OpenCode runs check every 10 minutes
+bellward-minds remove Ash
+```
+
+- `add` needs the game to be running, and one short prompt to a model for the
+  watch. Again for the same name it repairs what is missing. `--model` and
+  `--url` are optional.
+- `check` counts the cost of the local day. At the limit it pauses all; the next
+  day it starts again only what it paused. It also compacts long idle sessions.
+  Both numbers are kept. Without `timer on` nothing watches the limit.
+- In `~/.local/share/bellward/minds` lie `minds.json` (ids, pauses, cost, no
+  token) and a folder for each character with its `opencode.json` (with the
+  token). In OpenCode each has two sessions, `mind` and `warden`, and one
+  automation; the timer has one session and one automation. Only ids in
+  `minds.json` are ever changed or deleted.
+
 ## Try it without the game
 
 ```sh
 cargo run --example yard -- /tmp/yard 46260
 ```
 
-Two characters, Ash and Wren, each with a folder and an `opencode.json` in it.
-Every 30 seconds one of them is hurt and fails. Type `quit` to end. Each start
-makes new tokens.
+Two characters, Ash and Wren, each with a folder that holds an `opencode.json`
+and the file `token`. Every 30 seconds one of them is hurt and fails; a third
+argument sets other seconds, 0 for never. Type `hurt Ash` to do it at once and
+`quit` to end. The next start goes on with the same tokens and history, from
+`yard.json` in that folder.
 
 ## In the game
 
