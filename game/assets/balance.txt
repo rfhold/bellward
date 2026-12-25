@@ -129,6 +129,11 @@ Revive page  | 3
 Vortex page  | 8
 Lance page   | 12
 
+# necklace | how many times the damage its wearer deals to people and animals: strikes, arrows and spells.
+# 1 changes nothing. Healing, pushes and the work on trees and rocks stay as they are.
+[necklaces]
+Threefold pendant | 3
+
 # metal | level | speed of its tools
 [metals]
 Bronze  | 1  | 1

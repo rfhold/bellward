@@ -122,6 +122,37 @@ fn whatever_hurts_a_human_hurts_every_animal() {
 }
 
 #[test]
+fn the_threefold_pendant_counts_against_animals_too() {
+    let first = |kind, act, gap, kit: &[&'static str]| {
+        let mut s = pair(Some(kind), gap, kit);
+        let whole = hp(&s);
+        for _ in 0..200 {
+            let at = s.snapshot().actors[1].at;
+            let pad = Pad {
+                aim: at,
+                ground: at,
+                power: 1,
+                action: Some(act),
+                ..Default::default()
+            };
+            step(&mut s, pad);
+            if hp(&s) < whole {
+                return whole - hp(&s);
+            }
+        }
+        panic!("{act:?} did not hit a {}", kind.name());
+    };
+    for &kind in Beast::ALL {
+        for (act, gap) in [(Action::Punch, 0.7), (Action::Cast(Spell::Beam), 1.6)] {
+            let plain = first(kind, act, gap, &[]);
+            let worn = first(kind, act, gap, &[items::THREEFOLD]);
+            let want = (3. * plain).min(whole(kind));
+            assert!((worn - want).abs() < 0.001, "{act:?} {plain} {worn}");
+        }
+    }
+}
+
+#[test]
 fn animals_freeze_burn_fall_and_heal() {
     for &kind in Beast::ALL {
         let mut s = pair(Some(kind), 3., &[]);

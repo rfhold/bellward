@@ -6,7 +6,7 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 188 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants and the better tools have no place there yet. Hides, antlers, fleeces and feathers come from animals. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 189 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants and the better tools have no place there yet. Hides, antlers, fleeces and feathers come from animals. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
 
 Press **1** to queue Arcane, aim at the knight up the road, then hold **left click**. Press **J** once to have them fire a beam back. Aim into their beam to see the two meet.
 
@@ -103,7 +103,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. The hammer, needle and chisel have no work yet. Runes, potions, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 188 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
+The native playtest uses six humans in `assets/humans/` and 189 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
 
 ## The world
 
@@ -179,7 +179,7 @@ Two runes in one cast need level 10 of Arcana or Devotion, and three need level 
 
 ## Balance
 
-`assets/balance.txt` holds damage, costs, times, levels, gathering, animals and recipes. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
+`assets/balance.txt` holds damage, costs, times, levels, gathering, animals, recipes and what a necklace does. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
 
 `python3 -I tools/balance.py` checks the file without the game and writes tables of recipes and learning times to `target/balance`. `--against OLD.txt` lists what changed. `src/sim/balance.rs` reads the file for the game. The tests of the rules use the fixed numbers in `tests/data/balance.txt`, so a new balance breaks none of them.
 
@@ -226,7 +226,7 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, shaders, capture scenes and `ui/` |
 | `src/sim/beasts.rs`, `src/sim/beasts/` | Animals: speeds and senses of each kind, clips, brain and herds |
-| `assets/humans/`, `assets/items/` | Six humans and 188 items, listed in `assets/items/CATALOG.md` |
+| `assets/humans/`, `assets/items/` | Six humans and 189 items, listed in `assets/items/CATALOG.md` |
 | `assets/animals/` | One model for each kind of animal |
 | `tools/` | Scripts that bring in changed models |
 
@@ -284,7 +284,7 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. `player` can be in a team. `src/link/race.rs` has the rules. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. `player` can be in a team. `src/link/race.rs` has the rules. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item and `player` for you. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A saved world is the River road. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 
