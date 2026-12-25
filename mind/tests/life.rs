@@ -126,3 +126,31 @@ fn a_view_from_the_game_cannot_break_it() {
     let t = mind.think::<_, _, Change>(0., &json!({}), &none);
     assert_eq!(t.failures[0].during, "view");
 }
+#[test]
+fn the_author_sees_which_branch_waits() {
+    let stuck = r#"while true do
+  if state.never then
+    go_to(place(9, 9))
+  else
+    print("near")
+    wait(0.5)
+  end
+end"#;
+    let mut play = Play::with(World::calm(), stuck);
+    assert!(play.mind.spent().is_empty());
+    play.run(6.).fine();
+    let spent = play.mind.spent();
+    assert_eq!(spent.len(), 1, "{spent:?}");
+    assert_eq!(
+        (spent[0].line, spent[0].code.as_str()),
+        (6, "else\nprint(\"near\")\nwait(0.5)")
+    );
+    assert!((5. ..=6.1).contains(&spent[0].seconds), "{spent:?}");
+
+    // A new text starts anew, and a verb that walks counts at the author's line.
+    play.change("local far = place(400, 0)\ngo_to(far)");
+    assert!(play.mind.spent().is_empty());
+    play.run(3.).fine();
+    let spent = play.mind.spent();
+    assert_eq!((spent.len(), spent[0].line), (1, 2), "{spent:?}");
+}

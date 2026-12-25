@@ -646,6 +646,9 @@ impl Soul {
             .filter(|f| f.version == version)
             .map(|f| json!({ "line": f.line.unwrap_or(0), "message": f.message, "count": f.count }))
             .collect();
+        let spent: Vec<_> = (lead.mind.spent().into_iter())
+            .map(|s| json!({ "line": s.line, "seconds": s.seconds.round() as u32, "code": s.code }))
+            .collect();
         let lines: Vec<_> = lead.mind.lines().map(|l| &l.text).collect();
         let doing = if lead.guard { "guarding" } else { "running" };
         all.insert("more_items".into(), json!(more));
@@ -655,6 +658,7 @@ impl Soul {
             json!({
                 "version": version,
                 "doing": doing,
+                "spent": spent,
                 "failures": failures[failures.len().saturating_sub(5)..],
                 "printed": lines[lines.len().saturating_sub(5)..],
             }),

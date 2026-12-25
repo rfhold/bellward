@@ -13,7 +13,7 @@ You lead one character. Its script moves the body all the time, also while you s
 
 Nothing happened for a while. This is time for your own plans.
 
-- `still_for` is how many seconds your body has kept to one spot. If you did not mean to stand there, the script is stuck: find the branch that never ends.
+- `still_for` is how many seconds your body has kept to one spot, `script.spent` at which lines the script waited. If you did not mean to stand there, change the branch with those lines. The others did not run.
 - What do you want? If your notes hold no goal, choose one and write it down: somebody to find, a thing to own, a place to hold, something to learn.
 - Change the script so that it gets closer to the goal. Leave it only if it is on its way.
 

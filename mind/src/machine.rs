@@ -83,6 +83,7 @@ pub(crate) struct Machine {
     env: Table,
     look: Function,
     out: Function,
+    waits: Function,
     builder: Function,
     tape: Tape,
     made: Table,
@@ -152,6 +153,7 @@ impl Machine {
         Ok(Self {
             look: kit.get("look")?,
             out: kit.get("out")?,
+            waits: kit.get("waits")?,
             builder: tape::builder(&lua)?,
             tape: Tape::default(),
             made: kit.get("made")?,
@@ -498,6 +500,11 @@ impl Machine {
         Ok(names)
     }
 
+    /// The author's line at which it waits now.
+    pub fn line(&self) -> Option<u32> {
+        let top = self.tasks.last()?;
+        (self.waits.call(&top.thread).ok()).filter(|line| *line > 0)
+    }
     /// The script still has something to run.
     pub fn alive(&self) -> bool {
         !self.tasks.is_empty() || !self.handlers.is_empty()

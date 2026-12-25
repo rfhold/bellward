@@ -3,6 +3,7 @@ use crate::{
     failure::Failure,
     help,
     machine::{Fault, LINES_MOST, Machine},
+    spent::{Clock, Spent},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value as Json;
@@ -67,6 +68,7 @@ pub struct Mind {
     restart: Option<f64>,
     fails: usize,
     since: f64,
+    clock: Clock,
 }
 const _: () = {
     const fn sent<T: Send>() {}
@@ -89,6 +91,7 @@ impl Mind {
             restart: None,
             fails: 0,
             since: 0.,
+            clock: Clock::default(),
         }
     }
     /// Stop the old text and start this one from its top. `state` stays. Gives the new version.
@@ -106,6 +109,7 @@ impl Mind {
         self.versions.drain(..old);
         self.draft = Some(draft);
         self.fails = 0;
+        self.clock = Clock::default();
         self.start(now);
         number
     }
@@ -121,12 +125,14 @@ impl Mind {
         }
         let mut orders = None;
         let mut asks = vec![];
+        let mut line = None;
         if self.restart.is_none()
             && let Some(machine) = &mut self.machine
             && machine.alive()
         {
             orders = machine.think(now, view, events);
             asks = machine.asks();
+            line = machine.line();
             let lines = machine.lines();
             let faults = std::mem::take(&mut machine.faults);
             self.print(lines, now);
@@ -134,6 +140,8 @@ impl Mind {
                 self.fail(fault, now, Some(view));
             }
         }
+        self.clock
+            .waits(line.filter(|_| self.restart.is_none()), now);
         if self.fails > 0 && self.restart.is_none() && now - self.since > CALM {
             self.fails = 0;
         }
@@ -193,6 +201,11 @@ impl Mind {
     /// The newest lines, oldest first.
     pub fn lines(&self) -> impl Iterator<Item = &Line> {
         self.lines.iter()
+    }
+    /// The lines at which this version waited in the last ten minutes, the longest first.
+    pub fn spent(&self) -> Vec<Spent> {
+        self.clock
+            .most(self.versions.last().map_or("", |v| &v.text))
     }
     /// `state` as it would be saved now.
     pub fn state(&self) -> Json {

@@ -268,6 +268,14 @@ fn an_author_leads_a_character_through_a_restart() {
     // The gate names the same limit as the game.
     let long = home.call(&ash, "say", json!({ "text": "a".repeat(201) }));
     assert_eq!(long["reason"], "too_much", "{long}");
+    // Only what took a second or more is shown.
+    until("the author sees where the script waits", 5., || {
+        let look = home.good(&ash, "look", json!({ "part": "script" }));
+        let spent = &look["script"]["spent"][0];
+        spent["seconds"].as_u64().is_some_and(|s| s >= 1)
+            && spent["line"].as_u64().is_some_and(|l| l >= 4)
+            && spent["code"].as_str().is_some_and(|c| !c.is_empty())
+    });
     until("Wren hears it", 3., || {
         let heard = home.told(&wren, "spoken_to");
         heard.len() == 1 && heard[0]["by"] == "Ash" && heard[0]["their_words"].is_string()

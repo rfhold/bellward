@@ -376,6 +376,20 @@ function kit.trace(thread)
 	return found
 end
 
+-- The author's line at which a thread waits, 0 if there is none.
+function kit.waits(thread)
+	for level = 0, 400 do
+		local source, line = info(thread, level, "sl")
+		if not source then
+			break
+		end
+		if source == "script" and line > 0 then
+			return line
+		end
+	end
+	return 0
+end
+
 -- The place where the names of a script live. Its own names go in, ours cannot be replaced.
 function kit.room(state)
 	local env = { state = state }

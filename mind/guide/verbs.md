@@ -9,7 +9,7 @@ Where a verb takes `who` or `at`, it takes a person, an item, a spell or a place
 | `circle(who, metres, { left = true })` | goes round them |
 | `follow(who, metres)` | stays within that distance, 2 if left out |
 | `flee(who)` | runs away |
-| `walk(direction)` | goes on that way |
+| `walk(direction)` | goes on that way. The land ends about 20 m from `place(0, 0)` to each side |
 | `stop()` | stands |
 | `face(who)` | looks there while the hands are free. `face()` looks ahead |
 

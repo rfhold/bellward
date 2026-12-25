@@ -233,6 +233,11 @@ pub fn look() -> Value {
         "script": object(json!({
             "version": { "type": "integer", "description": "0: there is no script yet" },
             "doing": { "type": "string", "enum": ["running", "guarding"] },
+            "spent": {
+                "type": "array",
+                "items": object(json!({ "line": int, "seconds": int, "code": text })),
+                "description": "The lines at which this version waited longest in the last 10 minutes. `code` ends with that line. A branch that waits and is not here hardly ran",
+            },
             "failures": list(object(json!({ "line": int, "message": text, "count": int }))),
             "printed": list(text.clone()),
         })),
