@@ -28,7 +28,7 @@ macro_rules! complain {
 
 const USAGE: &str = "\
 world run NAME [--port N]
-world add NAME CHARACTER [--human N] [--team N] [--kit fighter|healer|guard]
+world add NAME CHARACTER [--human N] [--kit fighter|healer|guard]
 world list NAME
 world remove NAME CHARACTER";
 
@@ -62,7 +62,7 @@ fn act(args: &[String]) -> io::Result<()> {
     }
     let known: &[&str] = match plain.first() {
         Some(&"run") => &["port"],
-        Some(&"add") => &["human", "team", "kit"],
+        Some(&"add") => &["human", "kit"],
         _ => &[],
     };
     if let Some((name, _)) = options.iter().find(|o| !known.contains(&o.0)) {
@@ -82,8 +82,7 @@ fn act(args: &[String]) -> io::Result<()> {
         ["run", name] => run(name, number("port", 0, u16::MAX)?.unwrap_or(PORT)),
         ["add", name, who] => {
             let human = number("human", 1, HUMANS as u16)?;
-            let team = number("team", 1, u16::from(u8::MAX))?;
-            add(name, who, human, team, option("kit").unwrap_or("fighter"))
+            add(name, who, human, option("kit").unwrap_or("fighter"))
         }
         ["list", name] => list(name),
         ["remove", name, who] => remove(name, who),
@@ -119,7 +118,7 @@ fn run(name: &str, port: u16) -> io::Result<()> {
     tell!("{name} is saved");
     Ok(())
 }
-fn add(name: &str, who: &str, human: Option<u16>, team: Option<u16>, kit: &str) -> io::Result<()> {
+fn add(name: &str, who: &str, human: Option<u16>, kit: &str) -> io::Result<()> {
     if !sheet::good_name(who) || who.eq_ignore_ascii_case(PLAYER) {
         return Err(wrong(format!(
             "A name is a letter, then letters, digits or -, at most 24, and not {PLAYER}"
@@ -145,9 +144,8 @@ fn add(name: &str, who: &str, human: Option<u16>, team: Option<u16>, kit: &str) 
         })?;
     }
     let human = human.map_or(sheets.len() + 1, |n| usize::from(n) - 1);
-    let team = team.map_or(0, |t| t as u8);
     let kit = arena::kit(kit).into_iter().map(String::from).collect();
-    let mut sheet = Sheet::new(who, human % HUMANS, team, kit);
+    let mut sheet = Sheet::new(who, human % HUMANS, kit);
     let tokens = bellward_gate::Tokens::default();
     let token = tokens.make(who)?;
     sheet.token = tokens.rows().pop();
@@ -162,11 +160,7 @@ fn list(name: &str) -> io::Result<()> {
         let version = (s.script.as_ref())
             .and_then(|s| s.versions.last())
             .map_or("no script".into(), |v| format!("script {}", v.number));
-        let team = match s.team {
-            0 => "no team".into(),
-            n => format!("team {n}"),
-        };
-        tell!("{}  {team}  human {}  {version}", s.name, s.human + 1);
+        tell!("{}  human {}  {version}", s.name, s.human + 1);
     }
     Ok(())
 }

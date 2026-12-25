@@ -607,7 +607,6 @@ pub fn newcomer(s: &sheet::Sheet) -> Part {
         name: s.name.clone(),
         at: start_place(),
         dir: Vec2::Y,
-        team: s.team,
         human: s.human,
         kit: (s.kit.iter())
             .filter_map(|id| Some(ITEMS[usize::from(items::index(id)?)].id))

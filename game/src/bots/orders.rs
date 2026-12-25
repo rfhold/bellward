@@ -112,7 +112,7 @@ pub enum Once {
     /// Do not give up by itself.
     StayBound,
 }
-/// Short calls reach friends, a text reaches everybody who can see the speaker.
+/// Everybody who can see the speaker hears it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Word {
@@ -177,6 +177,8 @@ pub struct Orders {
     pub hands: Hands,
     pub once: Vec<Once>,
     pub say: Vec<Word>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bonds: Vec<super::Bond>,
     /// Buttons for the next tick instead of everything above.
     pub raw: Option<Buttons>,
     /// A condition the script named. It ends up with the reports.
@@ -195,8 +197,8 @@ pub struct Change {
     pub say: Vec<Word>,
     pub raw: Option<Buttons>,
     pub ask: Option<String>,
-    /// Who somebody is from now on. This is for whoever keeps the ties, not for the body.
-    pub ties: Vec<super::Choice>,
+    /// New friends, invitations and the like.
+    pub bonds: Vec<super::Bond>,
 }
 impl Orders {
     pub fn change(&mut self, new: Change) {
@@ -208,6 +210,8 @@ impl Orders {
         self.once.truncate(MANY);
         self.say.extend(new.say);
         self.say.truncate(MANY);
+        self.bonds.extend(new.bonds);
+        self.bonds.truncate(super::BONDS);
         self.raw = new.raw.or(self.raw);
         self.ask = new.ask.or(self.ask.take());
     }

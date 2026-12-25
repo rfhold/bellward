@@ -17,12 +17,12 @@ You see what a player at your character would see: about 9 m to each side and 8 
 | `ghost` | nil, `"bound"` or `"free"`. See Dying in verbs |
 | `body` | the place of your body or grave while you are a ghost |
 | `name` | your name |
-| `id`, `team` | numbers |
+| `id` | a number |
 
 ## Persons
 `nearest`, `all`, `person` and events give persons. A person always shows the newest look. If it is out of sight, it keeps the last one, and `seen` is false.
 
-Fields: `id`, `name`, `team`, `kind` (`"ally"`, `"foe"`, `"stranger"`), `at`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
+Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
 
 A `name` stays for ever, an `id` can be another one after a restart of the game. So keep names, and compare them: `who.name == "THEIR NAME"`. A name may be empty.
 
@@ -33,26 +33,38 @@ if who and who.doing then
 end
 ```
 
-## Ties
-Everybody is a `"stranger"` until your script says otherwise: `befriend(who)` makes an ally, `oppose(who)` a foe, and `forget(who)` takes it back. Only people of your own team are allies from the start. Most characters have no team, `me.team` is 0 then.
+## Friends and party
+A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
-A tie is only yours. The other one is not told and may see you differently. It changes no rule: spells hurt and heal allies, foes and strangers alike. It decides what `kind`, `nearest`, `danger` and the events `ally_hurt`, `ally_down` and `foe_down` mean. It is kept by name over new scripts, death and restarts, so a script may say it again, but does not have to. `ties` in the answer of `look` shows all of them.
+Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, and a small circle on the ground that a player sees around their own. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
 
 ## Helpers
 | Call | Gives |
 |---|---|
-| `nearest(what)`, `nearest(what, metres)` | the nearest one, or **nil** |
-| `all(what)` | a list, nearest first |
+| `nearest(what)`, `nearest(what, metres)`, `nearest(what, metres, choose)` | the nearest one, or **nil** |
+| `all(what)`, also with `metres` and `choose` | a list, nearest first |
 | `person(name)`, `person(id)` | the person, or nil if you have not seen them |
-| `danger(seconds)` | the spell of a foe or stranger that reaches you first within that time (1 if left out), or nil. It has `at`, `speed`, `owner`, `meets` |
+| `danger(seconds)` | the spell of somebody else, whoever it is, that reaches you first within that time (1 if left out), or nil. It has `at`, `speed`, `owner`, `meets` |
 | `distance(a, b)` | metres. Without `b` from you |
 | `direction(a, b)` | a place of length 1 from a to b |
 | `place(x, y)` | a place |
 | `can_cast(spell, runes)` | true, or false and the reason |
 | `reach(spell)` | metres |
+| `sparring()` | your opponent in a practice fight while you see them. Nil in the world |
 | `time()` | seconds, only good for differences |
 
-`what` is one of `"person"` (anyone alive), `"stranger"`, `"ally"`, `"foe"`, `"fallen"` (anyone but a foe who can be revived), `"item"`, `"solid"` (trees and rocks), `"spell"` (those in the air of foes and strangers), `"ward"`.
+`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"item"`, `"solid"` (trees and rocks), `"spell"` (those in the air, but not yours), `"ward"`.
+
+`choose` is a function that says yes or no to each. So you can look for whomever you mean:
+
+```lua
+state.met = state.met or {}
+local new = nearest("person", 12, function(p) return not state.met[p.name] end)
+if new then
+  state.met[new.name] = true
+  say("Good day, " .. new.name .. ".")
+end
+```
 
 Places can be added, taken from each other and multiplied by a number:
 
@@ -66,7 +78,7 @@ end
 ```
 
 ## view
-`view.time`, `view.lag`, `view.others` (persons), `view.spells`, `view.wards`, `view.items` (`{ id, at }`), `view.solids` (`{ at, radius }`).
+`view.time`, `view.lag`, `view.others` (persons), `view.spells`, `view.wards`, `view.items` (`{ id, at }`), `view.solids` (`{ at, radius }`). Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
 
 ```lua
 for _, item in view.items do

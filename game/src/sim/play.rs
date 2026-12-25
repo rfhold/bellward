@@ -155,8 +155,6 @@ pub struct Fighter {
     pub blink_cd: u32,
     pub roll_cd: u32,
     pub human: usize,
-    /// Friends share one. 0 stands alone. No rule reads it, only bots do.
-    pub team: u8,
     /// For authors and speech. Empty for the usual six.
     pub name: String,
     pub chop_reach: f32,

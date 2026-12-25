@@ -45,7 +45,7 @@ fn state_survives_as_it_was() {
 #[test]
 fn what_cannot_be_kept_is_named() {
     let mut play = Play::new(
-        r#"state.good = 1 state.run = print state.foe = nearest("foe") state.deep = { bad = 0 / 0 }
+        r#"state.good = 1 state.run = print state.foe = nearest("person") state.deep = { bad = 0 / 0 }
            state.loop = {} state.loop.again = state.loop state[me] = 1 wait(9)"#,
     );
     play.run(0.1).fine();
@@ -136,7 +136,7 @@ fn the_author_sees_which_branch_waits() {
     wait(0.5)
   end
 end"#;
-    let mut play = Play::with(World::calm(), stuck);
+    let mut play = Play::with(World::new(), stuck);
     assert!(play.mind.spent().is_empty());
     play.run(6.).fine();
     let spent = play.mind.spent();
@@ -186,7 +186,7 @@ fn no_line_is_lost_to_a_line_of_ours_with_the_same_number() {
     let ours = ours.max(include_str!("../src/prelude.luau").lines().count());
     let mut lost = vec![];
     for down in 0..=ours {
-        let mut play = Play::with(World::calm(), &format!("{}{body}", "\n".repeat(down)));
+        let mut play = Play::with(World::new(), &format!("{}{body}", "\n".repeat(down)));
         play.run(3.).fine();
         let (a, b, c) = (down + 2, down + 3, down + 4);
         let whole = format!("{a}: face(place(9, 9))\n{b}: print(\"on\")\n{c}: wait(0.5)");

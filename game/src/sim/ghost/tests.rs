@@ -4,12 +4,11 @@ use crate::sim::play::Action;
 const ME: usize = 0;
 const OTHER: usize = 1;
 
-fn part(name: &str, at: Vec2, team: u8, kit: &[&'static str]) -> Part {
+fn part(name: &str, at: Vec2, kit: &[&'static str]) -> Part {
     Part {
         name: name.into(),
         at,
         dir: Vec2::X,
-        team,
         human: 0,
         kit: kit.to_vec(),
         runes: 100,
@@ -19,8 +18,8 @@ const FULL: [&str; 9] = [
     "A03", "G02", "X01", "X02", "X03", "X04", "X05", "X06", "J07",
 ];
 fn pair(at: Vec2) -> Server {
-    let one = part("one", at, 1, &FULL);
-    Server::crowd(3, &[one, part("two", at + vec2(3., 0.), 2, &FULL)])
+    let one = part("one", at, &FULL);
+    Server::crowd(3, &[one, part("two", at + vec2(3., 0.), &FULL)])
 }
 fn play(s: &Server) -> &Play {
     s.state.play.as_ref().unwrap()

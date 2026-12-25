@@ -12,6 +12,7 @@ pub mod atlas;
 pub mod demo;
 mod facts;
 pub mod hud;
+mod invite;
 pub mod layout;
 mod map;
 pub mod page;

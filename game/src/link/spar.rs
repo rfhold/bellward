@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     bots::{
-        Temper, Ties,
+        Friends, Temper,
         arena::{self, Entrant, Outcome, Score},
     },
     sim::{Action, DT, rules::START_RUNES},
@@ -29,7 +29,7 @@ const THREADS: usize = 2;
 /// Lines in the course of the worst fight.
 const COURSE: usize = 40;
 
-pub enum Foe {
+pub enum Opponent {
     Yardstick(String),
     Script(Arc<str>),
 }
@@ -40,9 +40,9 @@ pub struct Job {
     pub version: u32,
     /// Both sides begin with a copy of what the character keeps.
     pub state: Value,
-    /// Also a copy. The opponent is a foe in it.
-    pub ties: Ties,
-    pub foe: Foe,
+    /// Also a copy.
+    pub friends: Friends,
+    pub opponent: Opponent,
     pub fights: u32,
     pub reply: Reply<SparResult>,
     pub asked: Instant,
@@ -98,8 +98,8 @@ fn run(job: Job, over: &dyn Fn() -> bool) {
             line: p.line.unwrap_or(0),
             message: super::problem(&p),
         }),
-        Ok(_) => match &job.foe {
-            Foe::Yardstick(name) if Entrant::named(name, 2).is_none() => {
+        Ok(_) => match &job.opponent {
+            Opponent::Yardstick(name) if Entrant::named(name, 2).is_none() => {
                 Some(Refusal::NotFound(format!("There is no yardstick {name}")))
             }
             _ => None,
@@ -152,8 +152,8 @@ fn spar(job: &Job, stop: &dyn Fn() -> bool) -> SparResult {
             break;
         };
         r.fights += 1;
-        let (me, foe) = (bout.me, 1 - bout.me);
-        let mine = bout.outcome.people[me].team;
+        let (me, rival) = (bout.me, 1 - bout.me);
+        let mine = bout.outcome.people[me].side;
         let last = bout.outcome.deaths.last();
         let by = |d: &arena::Death| match (d.by, d.with) {
             (Some(by), _) if by == d.who => "its own spell".into(),
@@ -179,7 +179,7 @@ fn spar(job: &Job, stop: &dyn Fn() -> bool) -> SparResult {
             }
         };
         *endings.entry(how).or_default() += 1;
-        for (what, health) in bout.taken(foe) {
+        for (what, health) in bout.taken(rival) {
             *hurt.entry(what).or_default() += health;
         }
         for f in &bout.failures {
@@ -213,10 +213,10 @@ fn spar(job: &Job, stop: &dyn Fn() -> bool) -> SparResult {
 
 impl Bout {
     /// What the other one (and I myself) took from me, by what did it.
-    fn taken(&self, foe: usize) -> Vec<(String, f32)> {
+    fn taken(&self, rival: usize) -> Vec<(String, f32)> {
         self.lost
             .iter()
-            .map(|((by, with), sum)| match *by == foe {
+            .map(|((by, with), sum)| match *by == rival {
                 true => (word(*with), *sum),
                 false => (format!("my own {}", word(*with)), *sum),
             })
@@ -251,7 +251,7 @@ impl Bout {
             "fight": number,
             "seconds": (self.outcome.seconds * 10.).round() as f64 / 10.,
             "me": side(self.me),
-            "foe": side(1 - self.me),
+            "opponent": side(1 - self.me),
             "course": course,
         })
     }
@@ -270,7 +270,7 @@ const GAP: u32 = 45;
 /// One fight. `None` when it was stopped.
 fn bout(job: &Job, seed: u32, swapped: bool, stop: &dyn Fn() -> bool) -> Option<Bout> {
     let me = usize::from(swapped);
-    let lead = |text: &Arc<str>, version, seed: u32, foe: &str| {
+    let lead = |text: &Arc<str>, version, seed: u32| {
         let saved = Saved {
             seed: u64::from(seed),
             lives: 0,
@@ -283,37 +283,37 @@ fn bout(job: &Job, seed: u32, swapped: bool, stop: &dyn Fn() -> bool) -> Option<
             state: job.state.clone(),
             printed: 0,
         };
-        let shared = Shared::new(Mind::restore(saved, 0.), 0.);
-        let mut ties = job.ties.clone();
-        ties.oppose(foe);
-        shared.lock().ties = ties;
-        shared
+        Shared::new(Mind::restore(saved, 0.), 0.)
     };
-    let own = |name: String, team, shared: &Shared| Entrant {
+    let own = |name: String, side, shared: &Shared| Entrant {
         name,
-        team,
+        side,
         brain: Some(Box::new(Script::new(shared.clone()))),
         temper: Temper::default(),
         kit: job.kit.clone(),
         runes: START_RUNES,
     };
-    let foe = match &job.foe {
-        Foe::Yardstick(name) => Entrant::named(name, 2)?,
-        Foe::Script(text) => own(
+    let opponent = match &job.opponent {
+        Opponent::Yardstick(name) => Entrant::named(name, 2)?,
+        Opponent::Script(text) => own(
             format!("old-{}", job.name),
             2,
-            &lead(text, 0, seed.wrapping_add(1), &job.name),
+            &lead(text, 0, seed.wrapping_add(1)),
         ),
     };
-    let mine = lead(&job.script, job.version, seed, &foe.name);
-    let mut entrants = vec![own(job.name.clone(), 1, &mine), foe];
+    let mine = lead(&job.script, job.version, seed);
+    let mut entrants = vec![own(job.name.clone(), 1, &mine), opponent];
     if swapped {
         entrants.reverse();
     }
     let names = [entrants[0].name.clone(), entrants[1].name.clone()];
-    let teams = [entrants[0].team, entrants[1].team];
+    let sides = [entrants[0].side, entrants[1].side];
     let (mut server, mut bots) = arena::stage(seed, entrants);
-    let mut score = Score::new(&teams);
+    for name in &names {
+        let friends = &mut bots.bonds.friends;
+        friends.insert(name.clone(), job.friends.clone());
+    }
+    let mut score = Score::new(&sides);
     let start = server.snapshot().tick;
     let mut open: BTreeMap<(usize, usize, Action, bool), Open> = BTreeMap::new();
     let mut lines: Vec<(u32, String)> = vec![];

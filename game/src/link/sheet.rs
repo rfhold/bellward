@@ -3,7 +3,10 @@
 //! A file is written beside the old one and then renamed, and the old one stays as `.old`. What
 //! cannot be read is put aside under a name of its own and never deleted.
 use super::moment::{Body, Moment};
-use crate::{bots::Ties, sim::items};
+use crate::{
+    bots::{Friends, Parties},
+    sim::items,
+};
 use bellward_gate::{Diary, Kept, Notes, TokenRow};
 use bellward_mind::Saved;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -18,8 +21,9 @@ use std::{
 };
 
 /// The form of the files. A higher one is from a newer game and is left alone.
-/// 1: without a `Moment`. 2: the world file holds everything with a place.
-const FORM: u32 = 2;
+/// 1: without a `Moment`. 2: the world file holds everything with a place. 3: friends and
+/// parties in place of ties and teams.
+const FORM: u32 = 3;
 const WORLD: &str = "world";
 
 /// A letter, then letters, digits or `-`, at most 24.
@@ -45,11 +49,8 @@ pub struct Sheet {
     pub form: u32,
     pub name: String,
     pub human: usize,
-    /// A group from the start. 0 is none.
-    pub team: u8,
-    /// Who others are to it. `None`: a file from before there were ties.
     #[serde(default)]
-    pub ties: Option<Ties>,
+    pub friends: Friends,
     /// Catalog IDs that it wears when it first comes into the world.
     pub kit: Vec<String>,
     pub token: Option<TokenRow>,
@@ -75,7 +76,6 @@ pub struct Sheet {
 /// Somebody whom a character has seen.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Met {
-    pub team: u8,
     pub first: u64,
     pub last: u64,
     pub fights: u32,
@@ -91,6 +91,11 @@ pub struct Ground {
     /// `None`: nobody has been there yet.
     #[serde(default)]
     pub moment: Option<Moment>,
+    #[serde(default)]
+    pub parties: Parties,
+    /// Those of the player, who has no file.
+    #[serde(default)]
+    pub friends: Friends,
     #[serde(flatten)]
     pub more: Map<String, Value>,
 }
@@ -176,7 +181,7 @@ impl Folder {
     /// The world and its characters, and what to tell about files that could not be read.
     pub fn load(&self) -> io::Result<(Option<Ground>, Vec<Sheet>, Vec<String>)> {
         let mut news = vec![];
-        let ground = read(&self.file(WORLD), &mut news, |_: &Ground| Ok(()))?;
+        let mut ground = read(&self.file(WORLD), &mut news, |_: &Ground| Ok(()))?;
         let mut sheets = vec![];
         for name in names(&self.path)? {
             let good = |s: &Sheet| match s.name == name {
@@ -185,7 +190,19 @@ impl Folder {
             };
             sheets.extend(read(&self.file(&name), &mut news, good)?);
         }
-        leave_lone_teams(&mut sheets);
+        let old = sheets.iter().any(|s| s.more.contains_key("team"));
+        let parties = leave_teams(&mut sheets);
+        if old {
+            let name = self.path.file_name().unwrap_or_default();
+            let ground = ground.get_or_insert_with(|| Ground {
+                seed: seed(&name.to_string_lossy()),
+                ..Ground::default()
+            });
+            parties.into_iter().for_each(|p| ground.parties.gather(p));
+            // The parties first. After a crash in between, those who are in one stay there.
+            self.save_ground(ground)?;
+            sheets.iter().try_for_each(|s| self.save(s))?;
+        }
         Ok((ground, sheets, news))
     }
     pub fn save_ground(&self, ground: &Ground) -> io::Result<()> {
@@ -224,7 +241,8 @@ impl Folder {
             })?,
         )?;
         // In this order a crash leaves everything in at least one place.
-        if let Some(ground) = &ground {
+        if let Some(ground) = &mut ground {
+            ground.parties.leave(&sheet.name);
             self.save_ground(ground)?;
         }
         let file = self.file(&sheet.name);
@@ -254,13 +272,11 @@ pub fn text(sheet: &Sheet) -> io::Result<Vec<u8>> {
     Ok(text)
 }
 impl Sheet {
-    pub fn new(name: &str, human: usize, team: u8, kit: Vec<String>) -> Self {
+    pub fn new(name: &str, human: usize, kit: Vec<String>) -> Self {
         Self {
             form: FORM,
             name: name.into(),
             human,
-            team,
-            ties: Some(Ties::default()),
             kit,
             ..Self::default()
         }
@@ -281,19 +297,26 @@ pub fn peek(name: &str) -> io::Result<Vec<Sheet>> {
             read(file.clone()).or_else(|| read(old(&file)))
         })
         .collect();
-    leave_lone_teams(&mut sheets);
+    leave_teams(&mut sheets);
     Ok(sheets)
 }
-/// Before there were ties, everybody added without `--team` got a team of its own. Such a team
-/// says nothing, but somebody could join it by chance later. A lone `--team` looks the same.
-fn leave_lone_teams(sheets: &mut [Sheet]) {
-    let teams: Vec<_> = sheets.iter().map(|s| s.team).collect();
-    for s in sheets.iter_mut().filter(|s| s.ties.is_none()) {
-        if teams.iter().filter(|t| **t == s.team).count() == 1 {
-            s.team = 0;
+/// Before form 3 a character had a team and ties by name. Allies become friends, foes are
+/// dropped, and a team that two or more share comes back as a party.
+fn leave_teams(sheets: &mut [Sheet]) -> Vec<Vec<String>> {
+    let mut teams: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+    for s in sheets {
+        let team = s.more.remove("team").and_then(|t| t.as_u64());
+        if let Some(team) = team.filter(|t| *t > 0) {
+            teams.entry(team).or_default().push(s.name.clone());
         }
-        s.ties = Some(Ties::default());
+        let ties = s.more.remove("ties");
+        for tie in ties.iter().filter_map(Value::as_array).flatten() {
+            if tie["kind"] == "ally" {
+                s.friends.add(tie["name"].as_str().unwrap_or_default());
+            }
+        }
     }
+    teams.into_values().filter(|t| t.len() > 1).collect()
 }
 /// Names of the characters, in the order of the alphabet.
 fn names(folder: &Path) -> io::Result<Vec<String>> {
@@ -367,7 +390,8 @@ fn read<T: DeserializeOwned>(
 /// Bring a file of an older form up to this one.
 fn upgrade(mut file: Value) -> Value {
     // Form 1 knew no places: the land grows anew and everybody comes in as a newcomer.
-    if file["form"] == 1 {
+    // Form 2 had ties and teams, which `leave_teams` takes out.
+    if file["form"].as_u64().is_some_and(|f| f < u64::from(FORM)) {
         file["form"] = FORM.into();
     }
     file

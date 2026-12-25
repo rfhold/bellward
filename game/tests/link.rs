@@ -301,8 +301,9 @@ fn an_author_leads_a_character_through_a_restart() {
     let met = home.read(&ash, "bellward://people/Wren");
     assert_eq!(met["name"], "Wren");
 
-    let draft = "while true do\n  local foe = nearest(\"foe\")\n  if foe then\n    keep_distance(foe, 7)\n    \
-        print(cast(\"bolt\", foe, { runes = 2 }))\n  end\n  wait(0.1)\nend";
+    let draft = "while true do\n  local who = sparring()\n  if who then\n    keep_distance(who, 7)\n    \
+        print(cast(\"bolt\", who, { runes = 2 }))\n  \
+        else\n    go_to(place(0, 0), { near = 2, within = 0.3 })\n  end\n  wait(0.1)\nend";
     let spar = json!({ "draft": draft, "against": "beam_holder", "fights": 4 });
     let spar = home.good(&ash, "spar", spar);
     assert_eq!(spar["fights"], 4);
@@ -317,10 +318,13 @@ fn an_author_leads_a_character_through_a_restart() {
         "write_notes",
         json!({ "text": "Wren is polite.", "based_on": 0 }),
     );
-    // A practice foe stays in the practice.
-    let ties = home.good(&ash, "look", json!({ "part": "ties" }));
-    assert_eq!(ties["ties"], json!({}));
-    assert_eq!(met["kind"], "stranger");
+    assert!(record["worst"]["opponent"].is_object(), "{record}");
+    let bolts = &record["worst"]["me"]["casts"]["bolt"];
+    assert!(bolts.as_u64() > Some(0), "{record}");
+    assert_eq!(
+        (&met["friend"], &met["party"]),
+        (&json!(false), &json!(false))
+    );
     let lesson =
         json!({ "name": "greeting", "about": "When you meet someone", "text": "Say the name." });
     home.good(&ash, "write_lesson", lesson);
@@ -356,7 +360,7 @@ fn an_author_leads_a_character_through_a_restart() {
     assert!(after["cursor"].as_u64() >= before["cursor"].as_u64());
     assert!(ids(&after).iter().any(|i| ids(&before).contains(i)));
     // `state` went on: its fifth start is counted on top of the ones before.
-    let show = "print(\"starts\", state.starts)\noppose(\"Wren\")\nwhile true do wait(1) end";
+    let show = "print(\"starts\", state.starts)\nbefriend(\"Wren\")\nwhile true do\n  invite(\"Wren\")\n  wait(1)\nend\nwhile true do wait(1) end";
     home.good(
         &ash,
         "write_script",
@@ -373,15 +377,38 @@ fn an_author_leads_a_character_through_a_restart() {
             })
             .any(|n| n >= 5)
     });
-    assert_eq!(
-        home.read(&ash, "bellward://people/Wren")["kind"],
-        "foe",
-        "the script chose it"
-    );
+    assert_eq!(home.read(&ash, "bellward://people/Wren")["friend"], true);
+    until("the invitation is open", 5., || {
+        home.good(&ash, "look", json!({}))["invited"] == json!(["Wren"])
+    });
     let look = home.good(&ash, "look", json!({}));
-    assert_eq!(look["ties"], json!({ "Wren": "foe" }));
+    assert_eq!(
+        (&look["friends"], &look["party"]),
+        (&json!(["Wren"]), &json!([]))
+    );
     let others = look["others"].as_array().unwrap();
-    assert!(others.iter().all(|p| p["kind"] == "foe"), "{look}");
+    assert!(
+        others
+            .iter()
+            .all(|p| p["friend"] == true && p["party"] == false)
+    );
+    // For the author it is like being spoken to by name.
+    let text = "Ash invites you into their party";
+    until("Wren's author reads it", 3., || {
+        let told = home.told(&wren, "spoken_to");
+        told.iter()
+            .any(|e| e["text"] == text || e["their_words"] == text)
+    });
+    let look = home.good(&wren, "look", json!({}));
+    assert_eq!(look["invited_by"], json!(["Ash"]));
+    let answer = "print(join(\"Ash\"))\nwhile true do wait(1) end";
+    let version = home.good(&wren, "read_script", json!({}))["version"].clone();
+    let edit = json!({ "text": answer, "based_on": version, "why": "gladly" });
+    home.good(&wren, "write_script", edit);
+    until("they are a party", 5., || {
+        home.good(&ash, "look", json!({}))["party"] == json!(["Wren"])
+    });
+    assert_eq!(home.read(&wren, "bellward://people/Ash")["party"], true);
     world.end("-INT");
 }
 

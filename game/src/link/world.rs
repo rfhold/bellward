@@ -5,12 +5,12 @@ use super::{
     script::{Script, Shared},
     sheet::{self, Folder, Ground, Sheet, clock},
     shelves,
-    spar::{Foe, Job, Ring},
+    spar::{Job, Opponent, Ring},
     stand_in::StandIn,
     told::Tale,
 };
 use crate::{
-    bots::{Bots, TEXT_MOST, Temper, arena::Entrant, brains, shown},
+    bots::{Bonds, Bots, TEXT_MOST, Temper, arena::Entrant, brains, shown},
     sim::{DT, Pad, Part, Server, ghost::start_place, items, rules::START_RUNES},
 };
 use bellward_gate::{
@@ -19,7 +19,7 @@ use bellward_gate::{
 };
 use bellward_mind::{Draft, Mind, Problem};
 use glam::Vec2;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     io,
@@ -136,7 +136,6 @@ impl World {
                 name: PLAYER.into(),
                 at: start_place(),
                 dir: Vec2::Y,
-                team: 0,
                 human: 0,
                 kit: Entrant::named("fighter", 0).map_or(vec![], |e| e.kit),
                 runes: START_RUNES,
@@ -155,6 +154,12 @@ impl World {
         let (history, kept) = (Arc::new(Memory::default()), Arc::new(Keepsakes::default()));
         let tokens = Tokens::load(sheets.iter().filter_map(|s| s.token.clone()).collect());
         let mut bots = Bots::default();
+        bots.bonds.parties = ground_file.parties.clone();
+        let mut friends = |name: &str, all| bots.bonds.friends.insert(name.into(), all);
+        friends(PLAYER, ground_file.friends.clone());
+        for s in &mut sheets {
+            friends(&s.name, std::mem::take(&mut s.friends));
+        }
         let mut souls = vec![];
         for (i, mut sheet) in sheets.into_iter().enumerate() {
             let id = i + usize::from(player);
@@ -169,7 +174,6 @@ impl World {
                 None => Mind::new(seed),
             };
             let lead = Shared::new(mind, since);
-            lead.lock().ties = sheet.ties.take().unwrap_or_default();
             let brain = Box::new(Script::new(lead.clone()));
             bots.add(id, Temper::default(), seed as u32, brain);
             // Lines go on being counted from the last life.
@@ -380,11 +384,10 @@ impl World {
                 }
             }
             Ask::Shelf { shelf, name, reply } => {
-                let lead = soul.lead.lock();
                 let eyes = shelves::Eyes {
+                    me: &who,
                     met: &soul.sheet.met,
-                    ties: &lead.ties,
-                    team: soul.sheet.team,
+                    bonds: &self.bots.bonds,
                     now: clock(),
                 };
                 match shelves::look_up(&shelf, name.as_deref(), &eyes) {
@@ -432,19 +435,19 @@ impl World {
                     ScriptChoice::Version(n) => text(n),
                     ScriptChoice::Draft(t) => Ok((current + 1, t.into())),
                 };
-                let foe = match against {
-                    Against::Yardstick(name) => Ok(Foe::Yardstick(name)),
-                    Against::MyVersion(n) => text(n).map(|t| Foe::Script(t.1)),
+                let opponent = match against {
+                    Against::Yardstick(name) => Ok(Opponent::Yardstick(name)),
+                    Against::MyVersion(n) => text(n).map(|t| Opponent::Script(t.1)),
                 };
-                match (mine, foe) {
-                    (Ok((version, script)), Ok(foe)) => self.ring.ask(Job {
+                match (mine, opponent) {
+                    (Ok((version, script)), Ok(opponent)) => self.ring.ask(Job {
+                        friends: (self.bots.bonds.friends.get(&who).cloned()).unwrap_or_default(),
                         name: who,
                         kit: kit(&soul.sheet),
                         script,
                         version,
                         state: lead.mind.state(),
-                        ties: lead.ties.clone(),
-                        foe,
+                        opponent,
                         fights,
                         reply,
                         asked: Instant::now(),
@@ -471,6 +474,7 @@ impl World {
             .cloned()
             .collect();
         self.told = s.tick;
+        let invitations = std::mem::take(&mut self.bots.invitations);
         let ms = clock();
         let count = self.souls.len() as u32;
         for (i, soul) in self.souls.iter_mut().enumerate() {
@@ -488,6 +492,10 @@ impl World {
                     soul.sheet.met.entry(by.clone()).or_default().words += 1;
                     gate.record(who, Happening::new(kind, &w.text).by(by));
                 }
+            }
+            for (by, _) in invitations.iter().filter(|i| i.1 == soul.id) {
+                let text = format!("{} invites you into their party", name(*by));
+                gate.record(who, Happening::new(Kind::SpokenTo, text).by(name(*by)));
             }
             for h in soul.tale.tick(s, soul.id, &name) {
                 if h.kind == Kind::Hurt
@@ -537,12 +545,11 @@ impl World {
                     j != soul.id && shown(me.at, s.self_of(j).at) && !names[j].is_empty()
                 });
                 for j in near {
-                    let team = s.play.as_ref().map_or(0, |p| p.fighters[j].team);
                     let met = soul.sheet.met.entry(names[j].clone()).or_default();
                     if met.first == 0 {
                         met.first = ms;
                     }
-                    (met.team, met.last) = (team, ms);
+                    met.last = ms;
                 }
             }
             if (s.tick + i as u32 * KEEP / count).is_multiple_of(KEEP) {
@@ -552,7 +559,7 @@ impl World {
         let now = self.now();
         if let Some(paper) = &self.paper {
             if let Some(soul) = self.souls.iter_mut().find(|s| s.urgent) {
-                let sheet = Box::new(soul.keep(now));
+                let sheet = Box::new(soul.keep(now, &self.bots.bonds));
                 // A slow disk only means later.
                 soul.urgent = paper.try_send(Paper::Sheet(sheet)).is_err();
             }
@@ -566,6 +573,8 @@ impl World {
     fn moment(&self, server: &Server) -> Ground {
         Ground {
             clock: self.now(),
+            parties: self.bots.bonds.parties.clone(),
+            friends: (self.bots.bonds.friends.get(PLAYER).cloned()).unwrap_or_default(),
             moment: Some(Moment::of(
                 server.snapshot(),
                 &self.stand_in.ages,
@@ -593,7 +602,7 @@ impl World {
         let now = self.now();
         let mut wrong = ground.and_then(|g| self.folder.save_ground(&g).err());
         for soul in &mut self.souls {
-            let mut sheet = soul.keep(now);
+            let mut sheet = soul.keep(now, &self.bots.bonds);
             fill(&mut sheet, &self.history, &self.kept);
             wrong = self.folder.save(&sheet).err().or(wrong);
         }
@@ -642,10 +651,6 @@ impl Soul {
             json!({ "from": { "x": -end, "y": -end }, "to": { "x": end, "y": end } }),
         );
         let lead = self.lead.lock();
-        let ties: Map<_, _> = (lead.ties.all())
-            .map(|(name, kind)| (name.to_string(), json!(kind)))
-            .collect();
-        all.insert("ties".into(), Value::Object(ties));
         let version = lead.mind.version();
         let failures: Vec<_> = (lead.mind.failures())
             .filter(|f| f.version == version)
@@ -671,11 +676,11 @@ impl Soul {
         look
     }
     /// All that the game itself knows. The scribe adds what the gate keeps.
-    fn keep(&mut self, now: f64) -> Sheet {
+    fn keep(&mut self, now: f64, bonds: &Bonds) -> Sheet {
         let mut lead = self.lead.lock();
         Sheet {
             script: Some(lead.mind.save(now)),
-            ties: Some(lead.ties.clone()),
+            friends: (bonds.friends.get(&self.sheet.name).cloned()).unwrap_or_default(),
             ..self.sheet.clone()
         }
     }

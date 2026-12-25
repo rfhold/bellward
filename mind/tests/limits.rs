@@ -235,7 +235,7 @@ fn a_thousand_changes_need_no_more_memory() {
         play.change(
             "state.n = (state.n or 0) + 1 on('hurt', print) every(1, print)
              when(function() return me.health < 50 end, print)
-             while true do cast('bolt', nearest('foe')) end",
+             while true do cast('bolt', nearest('person')) end",
         );
         play.run(0.3).fine();
         if i == 200 {

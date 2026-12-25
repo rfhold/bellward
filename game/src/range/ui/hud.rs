@@ -18,7 +18,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let f = &s.play.as_ref().unwrap().fighters[0];
     if !p.damage_only {
         graves(o, p, g);
-        foes(o, p, g);
+        others(o, p, g);
         super::talk::paint(o, p, g);
     }
     damage(o, g);
@@ -29,6 +29,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let all = spots(&view);
     runes_by_the_player(o, p, g, m);
     prompt(o, p, g, f);
+    super::invite::paint(o, p, g);
     log(o, p);
     map::paint(o, p, g, m);
     console(o, p, s, f, m, &all);
@@ -451,7 +452,7 @@ fn graves(o: &mut Page, p: &Session, g: &Range) {
         o.rimmed(at.x, at.y, &text, SMALL, CREAM);
     }
 }
-fn called<'a>(p: &Session, f: &'a Fighter) -> &'a str {
+pub fn called<'a>(p: &Session, f: &'a Fighter) -> &'a str {
     match &p.world {
         Some(_) => f.name.as_str(),
         None => HUMANS[f.human],
@@ -500,7 +501,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
     } else if s.actors[0].hp <= 0. {
         let ghost = &s.play.as_ref().unwrap().fighters[0].ghost;
         let line = match ghost {
-            Some(g) if g.bound => "You fell. A friend can still revive you",
+            Some(g) if g.bound => "You fell. Somebody can still revive you",
             Some(_) => "You are a ghost. Your grave is on the map",
             None => "You fell",
         };
@@ -541,7 +542,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
 }
 
 /// Health of the others when hurt or under the cursor.
-fn foes(o: &mut Page, p: &Session, g: &Range) {
+fn others(o: &mut Page, p: &Session, g: &Range) {
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
@@ -707,7 +708,7 @@ fn world_labels_stand_still_on_their_targets_while_walking() {
                 match k {
                     0 => runes_by_the_player(&mut o, &s, &g, &m),
                     1 => prompt(&mut o, &s, &g, &f[0]),
-                    _ => foes(&mut o, &s, &g),
+                    _ => others(&mut o, &s, &g),
                 }
                 if let Some(d) = o.dots.first() {
                     let [x, y, _] = d.position;

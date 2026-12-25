@@ -7,8 +7,8 @@ Runs when it happens. `e.by` is the person who did it.
 |---|---|
 | `hurt` | `by`, `with` (action), `amount` |
 | `healed` | `by`, `amount` |
-| `ally_hurt` | `who`, `by`. Of strangers you are not told |
-| `ally_down`, `foe_down` | `who` |
+| `other_hurt` | `who`, `by`: somebody else in sight, whoever it is. `by` can be you |
+| `other_down` | `who`: somebody else in sight fell |
 | `cast_at_me` | `by`, `spell`. They have just begun |
 | `out_of_runes` | `element` |
 | `stamina_empty` | |
@@ -16,6 +16,7 @@ Runs when it happens. `e.by` is the person who did it.
 | `done` | `what`. Your cast or blow has taken effect and is over |
 | `refused` | You tried something that is not possible |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
+| `invited` | `by`. Into their party, see `join` in verbs |
 | `died` | `by`, or nil. You are a ghost now. See Dying in verbs |
 | `risen` | `by`, the name of who revived you, or nil at your grave |
 

@@ -22,16 +22,40 @@ local SPELLS = {
 local COST = { 1, 3, 7 }
 local ELEMENTS = { arcane = true, fire = true, ice = true, life = true, storm = true, ward = true, wind = true }
 for _, name in
-	{ "hurt", "healed", "ally_hurt", "ally_down", "foe_down", "cast_at_me", "out_of_runes",
-		"stamina_empty", "broken", "done", "refused", "said", "died", "risen" }
+	{ "hurt", "healed", "other_hurt", "other_down", "cast_at_me", "out_of_runes",
+		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen" }
 do
 	kit.events[name] = true
 end
+
+-- Words of older scripts. Their authors have only these lines to go by.
+local ONLY_FRIENDS = " tells of everybody in sight. Ask `e.who.friend` or `e.who.party` if you mean only them."
+kit.gone_events.ally_hurt = "`ally_hurt` is now `other_hurt`, which" .. ONLY_FRIENDS
+kit.gone_events.ally_down = "`ally_down` is now `other_down`, which" .. ONLY_FRIENDS
+kit.gone_events.foe_down =
+	"`foe_down` is now `other_down`, which tells of everybody in sight. Nobody is marked as a foe any more. Compare `e.who.name` with the names your script fights."
+local CHOOSE = "`nearest(\"person\", 20, function(p) return state.fight[p.name] end)`"
+kit.gone.oppose =
+	"`oppose` is gone: nobody is marked as a foe any more, your script alone decides whom it fights. Keep names in `state` and look for them: "
+	.. CHOOSE .. "."
+kit.gone.forget = "`forget` is gone. `unfriend(who)` takes back `befriend(who)`. Foes are not marked any more."
+local GONE_KINDS = {
+	foe = "Nobody is marked as a foe any more, your script alone decides whom it fights. Look for them with a function: "
+		.. CHOOSE .. ". In a practice fight `sparring()` is your opponent.",
+	ally = "`\"ally\"` is gone. Use `\"friend\"` for those you befriended or `\"party\"` for those in your party.",
+	stranger = "`\"stranger\"` is gone. Use `\"person\"`, or a function: `nearest(\"person\", 20, function(p) return not p.friend end)`.",
+}
+local GONE_FIELDS = {
+	kind = "`kind` is gone: nobody is marked as ally, foe or stranger any more. A person has `friend` and `party`, true or false, and your script alone decides whom it harms or helps.",
+	team = "`team` is gone. A person has `party`, true if it is in yours, and `view.party` has the names.",
+}
 
 -- Senses ------------------------------------------------------------------
 local DATA = {} -- a key no script has
 local me, view, seen_now = {}, nil, {}
 local people, change, slots = {}, {}, {}
+-- Names, as the game keeps them and with what this script has just changed.
+local friends, party, invited = {}, {}, {}
 
 -- Places can be added, taken from each other and multiplied by a number.
 local POINT = {}
@@ -42,7 +66,7 @@ local function both(a, b)
 	local fine = type(a) == "table" and type(b) == "table"
 	-- Raw, because reading `x` of a person is an error of its own.
 	if not (fine and rawget(a, "x") and rawget(a, "y") and rawget(b, "x") and rawget(b, "y")) then
-		fail("Only places with x and y can be added or taken from each other. Use `foe.at`, not `foe`.")
+		fail("Only places with x and y can be added or taken from each other. Use `who.at`, not `who`.")
 	end
 end
 POINT.__metatable = "place"
@@ -79,14 +103,18 @@ local function has(list)
 	end
 	return set
 end
-local BODY = has({ "id", "name", "team", "at", "speed", "facing", "health", "down", "doing", "weapons",
-	"rolling", "chilled", "frozen", "seen", "kind", "ghost" })
-local MINE = has({ "id", "name", "team", "at", "speed", "facing", "health", "stamina", "runes", "pages",
+local BODY = has({ "id", "name", "at", "speed", "facing", "health", "down", "doing", "weapons",
+	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost" })
+local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
-	"ghost", "body", "seen", "kind", "down" })
-local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids" })
+	"ghost", "body", "seen", "down" })
+local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids",
+	"friends", "party", "invited_by", "invited" })
 
 local function unknown(what, key, fields)
+	if GONE_FIELDS[key] then
+		fail(GONE_FIELDS[key])
+	end
 	fail("`" .. tostring(key) .. "` is not a field of " .. what .. "." .. near(key, kit.names(fields)))
 end
 local function field(what, fields, get)
@@ -119,8 +147,10 @@ end
 local body_meta = field("a person", BODY, function(self, key, data)
 	if key == "seen" then
 		return seen_now[data.id] == true
-	elseif key == "kind" then
-		return "stranger"
+	elseif key == "friend" then
+		return friends[data.name] == true
+	elseif key == "party" then
+		return party[data.name] == true
 	end
 	return nil
 end)
@@ -132,7 +162,7 @@ kit.named.person = function(p)
 	if name == nil or name == "" then
 		name = tostring(data.id)
 	end
-	return p.kind .. " " .. name .. (data.at and " at " .. short(data.at) or "")
+	return name .. (data.at and " at " .. short(data.at) or "")
 end
 local RUNES = { __metatable = "runes" }
 function RUNES.__index(t, key)
@@ -144,8 +174,6 @@ end
 local mine_meta = field("me", MINE, function(_, key, data)
 	if key == "seen" then
 		return true
-	elseif key == "kind" then
-		return "me"
 	elseif key == "down" then
 		return data.health <= 0
 	end
@@ -173,10 +201,20 @@ local function body(id)
 	end
 	return p
 end
+local OWNED = {
+	__metatable = "owned",
+	__index = function(_, key)
+		if GONE_FIELDS[key] then
+			fail(GONE_FIELDS[key] .. " Here ask the `owner`.")
+		end
+		return nil
+	end,
+}
 -- Lists are made when a script first asks for them.
 local function owned(list)
 	for _, v in list do
 		v.owner = body(v.owner)
+		setmetatable(v, OWNED)
 	end
 	return list
 end
@@ -204,6 +242,8 @@ local view_meta = field("view", VIEW, function(self, key)
 		made = owned(placed(raw[key] or {}))
 	elseif key == "items" or key == "solids" then
 		made = placed(raw[key] or {})
+	elseif VIEW[key] then
+		made = table.clone(raw[key] or {})
 	else
 		return nil
 	end
@@ -290,34 +330,29 @@ function api.person(id)
 	return if id == me.id then me else people[id]
 end
 
+local function up(p)
+	return not p.down and not p.ghost
+end
 local KINDS = {
-	foe = function(p)
-		return p.kind == "foe" and not p.down and not p.ghost
+	person = up,
+	friend = function(p)
+		return p.friend and up(p)
 	end,
-	ally = function(p)
-		return p.kind == "ally" and not p.down and not p.ghost
+	party = function(p)
+		return p.party and up(p)
 	end,
-	stranger = function(p)
-		return p.kind == "stranger" and not p.down and not p.ghost
-	end,
+	-- Whoever can be revived.
 	fallen = function(p)
-		return p.kind ~= "foe" and (p.ghost == "bound" or p.down and not p.ghost)
-	end,
-	person = function(p)
-		return not p.down and not p.ghost
+		return p.ghost == "bound" or p.down and not p.ghost
 	end,
 }
--- Spells of strangers may hit as well.
-local function hostile(v)
-	local owner = v.owner
-	if owner == me then
-		return false
-	end
-	-- What this script has just said about the owner is newer than the view.
-	return (owner and owner[DATA].kind or v.kind) ~= "ally"
-end
 local THINGS = { item = "items", solid = "solids", spell = "spells", ward = "wards" }
-local function every_one(name, verb)
+local function every_one(name, within, pick, verb)
+	if type(within) ~= "number" then
+		fail("The second value of " .. verb .. " is a distance in metres, got " .. kind(within) .. ".")
+	elseif pick ~= nil and type(pick) ~= "function" then
+		fail("The third value of " .. verb .. " is a function that says yes or no to each, got " .. kind(pick) .. ".")
+	end
 	local found = {}
 	if KINDS[name] then
 		for _, p in sight.others do
@@ -327,7 +362,7 @@ local function every_one(name, verb)
 		end
 	elseif THINGS[name] then
 		for _, v in sight[THINGS[name]] do
-			if name ~= "spell" or hostile(v) then
+			if name ~= "spell" or v.owner ~= me then
 				found[#found + 1] = v
 			end
 		end
@@ -338,27 +373,30 @@ local function every_one(name, verb)
 		end
 		table.sort(all)
 		fail(
-			verb .. " does not know `" .. kit.show(name) .. "`." .. near(name, all) .. " It knows: "
+			GONE_KINDS[name] or verb .. " does not know `" .. kit.show(name) .. "`." .. near(name, all) .. " It knows: "
 				.. table.concat(all, ", ")
 		)
 	end
-	return found
-end
-function api.nearest(name, within)
-	local best, least = nil, within or huge
-	if type(least) ~= "number" then
-		fail("The second value of nearest is a distance in metres, got " .. kind(within) .. ".")
+	local chosen = {}
+	for _, v in found do
+		if apart(v.at, me.at) <= within and (not pick or pick(v)) then
+			chosen[#chosen + 1] = v
+		end
 	end
-	for _, v in every_one(name, "nearest") do
+	return chosen
+end
+function api.nearest(name, within, pick)
+	local best, least = nil, huge
+	for _, v in every_one(name, within or huge, pick, "nearest") do
 		local d = apart(v.at, me.at)
-		if d <= least and (d < least or not best) then
+		if d < least then
 			best, least = v, d
 		end
 	end
 	return best
 end
-function api.all(name)
-	local found, far, order = every_one(name, "all"), {}, {}
+function api.all(name, within, pick)
+	local found, far, order = every_one(name, within or huge, pick, "all"), {}, {}
 	for i, v in found do
 		far[v], order[v] = apart(v.at, me.at), i
 	end
@@ -373,11 +411,16 @@ end
 function api.danger(within)
 	local best, least = nil, within or 1
 	for _, v in sight.spells do
-		if hostile(v) and v.meets and v.meets <= least then
+		if v.owner ~= me and v.meets and v.meets <= least then
 			best, least = v, v.meets
 		end
 	end
 	return best
+end
+-- Who practises against me, as far as I see them. Nil in the world.
+function api.sparring()
+	local id = view and view.sparring
+	return if id and seen_now[id] then body(id) else nil
 end
 
 -- Verbs -------------------------------------------------------------------
@@ -623,7 +666,7 @@ function api.cast(name, ...)
 	local at
 	if thing ~= nil then
 		if type(thing) == "table" and not rawget(thing, DATA) and (thing.runes or thing.hold or thing.gather) then
-			fail("The second value of cast is the target. Write `cast(\"" .. name .. "\", foe, { ... })`.")
+			fail("The second value of cast is the target. Write `cast(\"" .. name .. "\", who, { ... })`.")
 		end
 		if not where(thing, "cast") then
 			return no("no target")
@@ -833,44 +876,81 @@ function api.rise()
 	end)
 end
 
--- Ties. The game keeps them by name and says in every view who is what.
-local function tie(verb, who, chosen)
+-- Friends and party. The game keeps them by name and says in every view how they stand.
+local function bond(what)
+	change.bonds = change.bonds or {}
+	if #change.bonds >= 50 then
+		return false, "too many at once"
+	end
+	table.insert(change.bonds, what)
+	return true
+end
+-- The name of a person or a name itself, or nil and why not.
+local function called(who, verb)
 	local name = who
 	if who == nil then
-		return false, "no target"
+		return nil, "no target"
 	elseif type(who) ~= "string" then
 		name = if who == me then me.name else someone(who, verb).name
 	end
 	if name == nil or name == "" then
-		return false, "no name"
+		return nil, "no name"
 	elseif name == me.name then
-		return false, "that is you"
+		return nil, "that is you"
 	elseif #name > 40 then
-		return false, "no such name"
+		return nil, "no such name"
 	end
-	change.ties = change.ties or {}
-	if #change.ties >= 50 then
-		return false, "too many at once"
-	end
-	table.insert(change.ties, { name = name, kind = chosen })
-	-- The next view brings the same.
-	for _, p in people do
-		local data = p[DATA]
-		if data.name == name then
-			local team = data.team == me.team and data.team ~= 0
-			data.kind = chosen or if team then "ally" else "stranger"
-		end
-	end
-	return true
+	return name
 end
 function api.befriend(who)
-	return tie("befriend", who, "ally")
+	local name, why = called(who, "befriend")
+	if not name then
+		return false, why
+	end
+	friends[name] = true
+	return bond({ befriend = name })
 end
-function api.oppose(who)
-	return tie("oppose", who, "foe")
+function api.unfriend(who)
+	local name, why = called(who, "unfriend")
+	if not name then
+		return false, why
+	end
+	friends[name] = nil
+	return bond({ unfriend = name })
 end
-function api.forget(who)
-	return tie("forget", who, nil)
+function api.invite(who)
+	local name, why = called(who, "invite")
+	if not name then
+		return false, why
+	end
+	local p = if type(who) == "string" then api.person(who) else who
+	if not p or not p.seen then
+		return false, "not in sight"
+	elseif me.ghost and not p.ghost then
+		return false, GHOST
+	elseif party[name] then
+		return false, "already in your party"
+	elseif invited[name] then
+		return false, "already invited"
+	end
+	invited[name] = true
+	return bond({ invite = name })
+end
+function api.join(who)
+	local name, why = called(who, "join")
+	if not name then
+		return false, why
+	elseif not table.find(view.invited_by or {}, name) then
+		return false, "no invitation"
+	end
+	return bond({ join = name })
+end
+function api.leave_party()
+	if next(party) == nil then
+		return false, "no party"
+	end
+	party = {}
+	return bond("leave")
 end
 
 -- Words.
@@ -905,7 +985,7 @@ end
 
 -- The host's side ----------------------------------------------------------
 local function event(e)
-	-- `risen` names the friend, all others give an id.
+	-- `risen` gives a name, all others give an id.
 	if type(e.by) == "number" then
 		e.by = body(e.by)
 	end
@@ -947,13 +1027,14 @@ function kit.look(new, events)
 	seen_now = {}
 	for _, p in new.others or {} do
 		seen_now[p.id] = true
-		p.last = kit.now
+		p.last, p.friend, p.party = kit.now, nil, nil
 		body(p.id)[DATA] = p
 	end
 	for _, p in new.known or {} do
 		local data = body(p.id)[DATA]
-		data.name, data.team, data.kind = p.name, p.team, p.kind
+		data.name = p.name
 	end
+	friends, party, invited = has(new.friends or {}), has(new.party or {}), has(new.invited or {})
 	make_room()
 	told = {}
 	for _, e in events do

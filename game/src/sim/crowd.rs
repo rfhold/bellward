@@ -12,7 +12,6 @@ pub struct Part {
     pub name: String,
     pub at: Vec2,
     pub dir: Vec2,
-    pub team: u8,
     pub human: usize,
     /// Catalog IDs, put on in this order. Pages go into the book worn before them.
     pub kit: Vec<&'static str>,
@@ -37,7 +36,6 @@ impl Server {
             let mut f = Fighter {
                 previous_at: part.at,
                 human: part.human % HUMANS,
-                team: part.team,
                 name: part.name.clone(),
                 depth: depth(part.at),
                 stamina: rules::STAMINA,

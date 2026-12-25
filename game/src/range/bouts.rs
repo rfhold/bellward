@@ -1,4 +1,4 @@
-//! Bots in the window. `--bots 1v2` puts two foes against the player, `2v2` adds a friend.
+//! Bots in the window. `--bots 1v2` puts two bots against the player, `2v2` adds one to the player's side.
 //! The capture scenes `bots-1v1` and `bots-2v2/7` have a bot in the player's place too. 7 is a seed.
 use super::*;
 use crate::grounds::Session;
@@ -31,13 +31,13 @@ pub fn wish() -> Option<Sides> {
 }
 /// Every second one of a side is a healer.
 fn entrants(sides: Sides, player: bool) -> Vec<Entrant> {
-    let team = |team: usize| {
-        (0..sides[team]).map(move |i| {
+    let side = |side: usize| {
+        (0..sides[side]).map(move |i| {
             let name = ["fighter", "healer"][i % 2];
-            Entrant::named(name, team as u8 + 1).unwrap()
+            Entrant::named(name, side as u8 + 1).unwrap()
         })
     };
-    let mut all: Vec<_> = team(0).chain(team(1)).collect();
+    let mut all: Vec<_> = side(0).chain(side(1)).collect();
     if player {
         all[0].brain = None;
         all[0].name = "player".into();

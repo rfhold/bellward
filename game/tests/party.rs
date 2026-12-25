@@ -1,27 +1,28 @@
-//! Allies, foes and strangers in saved worlds.
+//! Friends and parties in saved worlds.
 #![cfg(feature = "minds")]
 use bellward_effects::{
-    bots::{Tie, Ties, shown},
+    bots::shown,
     link::{
         World,
-        sheet::{Folder, Sheet},
+        sheet::{Folder, Ground, Sheet, home},
     },
     sim::Server,
 };
 use bellward_mind::{Draft, Mind, guide};
 use glam::Vec2;
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// The data folder belongs to a process, so a test runs again in one of its own.
 fn apart(name: &str) -> bool {
-    if std::env::var_os("TIES_APART").is_some() {
+    if std::env::var_os("PARTY_APART").is_some() {
         return true;
     }
-    let data = format!("/tmp/opencode/bellward-ties-{}-{name}", std::process::id());
+    let data = format!("/tmp/opencode/bellward-party-{}-{name}", std::process::id());
     std::fs::create_dir_all(&data).unwrap();
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", name, "--nocapture"])
-        .env("TIES_APART", "1")
+        .env("PARTY_APART", "1")
         .env("XDG_DATA_HOME", &data)
         .output()
         .unwrap();
@@ -31,9 +32,9 @@ fn apart(name: &str) -> bool {
     assert!(out.status.success(), "{wrong}");
     false
 }
-fn sheet(name: &str, team: u8, text: &str) -> Sheet {
+fn sheet(name: &str, text: &str) -> Sheet {
     let kit = ["A03", "G02", "X04", "X01"].map(String::from);
-    let mut sheet = Sheet::new(name, 0, team, kit.to_vec());
+    let mut sheet = Sheet::new(name, 0, kit.to_vec());
     let mut mind = Mind::new(
         name.bytes()
             .fold(7u64, |n, b| n.wrapping_mul(31) + u64::from(b)),
@@ -45,7 +46,7 @@ fn sheet(name: &str, team: u8, text: &str) -> Sheet {
 fn found(world: &str, people: &[(&str, &str)]) {
     let folder = Folder::open(world, "test", true).unwrap();
     for (name, text) in people {
-        folder.save(&sheet(name, 0, text)).unwrap();
+        folder.save(&sheet(name, text)).unwrap();
     }
 }
 /// The newest text of a character is replaced while nobody plays.
@@ -58,8 +59,14 @@ fn rewrite(world: &str, name: &str, text: &str) {
     sheet.script = Some(mind.save(0.));
     folder.save(&sheet).unwrap();
 }
-fn read(world: &str, name: &str) -> Sheet {
+fn ground(world: &str) -> Ground {
     let folder = Folder::open(world, "test", false).unwrap();
+    folder.load().unwrap().0.unwrap()
+}
+fn read(world: &str, name: &str) -> Sheet {
+    read_in(&Folder::open(world, "test", false).unwrap(), name)
+}
+fn read_in(folder: &Folder, name: &str) -> Sheet {
     let (_, sheets, news) = folder.load().unwrap();
     assert!(news.is_empty(), "{news:?}");
     sheets.into_iter().find(|s| s.name == name).unwrap()
@@ -76,19 +83,21 @@ fn play(w: &mut World, s: &mut Server, ticks: u32) {
 }
 
 #[test]
-fn ties_outlast_scripts_death_and_restarts() {
-    if !apart("ties_outlast_scripts_death_and_restarts") {
+fn friends_and_party_outlast_scripts_death_and_restarts() {
+    if !apart("friends_and_party_outlast_scripts_death_and_restarts") {
         return;
     }
-    let choose =
-        "befriend(\"Wren\") oppose(\"Tarn\") befriend(\"Nobody\") while true do wait(1) end";
     let idle = "while true do wait(1) end";
-    found("yard", &[("Ash", choose), ("Tarn", idle), ("Wren", idle)]);
-    let look = "on(\"ally_down\", function(e) state.ally = e.who.name end)\n\
-        on(\"foe_down\", function(e) state.foe = e.who.name end)\n\
+    let choose =
+        format!("befriend(\"Wren\") befriend(\"Nobody\") wait(0.5) invite(\"Wren\") {idle}");
+    let join = format!("on(\"invited\", function(e) state.joined = join(e.by) end) {idle}");
+    // Nobody but Wren answers.
+    found("yard", &[("Ash", &choose), ("Tarn", idle), ("Wren", &join)]);
+    let look = "on(\"other_down\", function(e) state[e.who.name] = \"down\" end)\n\
         every(0.2, function()\n\
-          state.kinds = { person(\"Wren\").kind, person(\"Tarn\").kind }\n\
-          local f = nearest(\"fallen\") state.fallen = f and f.name\n\
+          local w, t = person(\"Wren\"), person(\"Tarn\")\n\
+          state.seen = { w.friend, w.party, t.friend, t.party }\n\
+          state.fallen = #all(\"fallen\")\n\
         end)";
     for round in 0..3 {
         let (mut w, mut s) = World::open("yard", "test", 0, false).unwrap();
@@ -101,87 +110,72 @@ fn ties_outlast_scripts_death_and_restarts() {
         }
         play(&mut w, &mut s, 90);
         w.close(&s);
-        let all = read("yard", "Ash").ties.unwrap();
-        let mut all: Vec<_> = all.all().collect();
-        all.sort_by_key(|t| t.0);
-        assert_eq!(
-            all,
-            [
-                ("Nobody", Tie::Ally),
-                ("Tarn", Tie::Foe),
-                ("Wren", Tie::Ally)
-            ],
-            "round {round}"
-        );
+        assert_eq!(read("yard", "Ash").friends.all(), ["Wren", "Nobody"]);
+        assert!(read("yard", "Wren").friends.all().is_empty());
+        assert!(ground("yard").parties.together("Ash", "Wren"), "{round}");
+        assert_eq!(ground("yard").parties.with("Tarn").count(), 0);
         if round == 0 {
             // A new script that chooses nothing, and a body that lives again.
             rewrite("yard", "Ash", look);
         }
     }
     let state = state("yard", "Ash");
-    assert_eq!(state["kinds"], serde_json::json!(["ally", "foe"]));
+    assert_eq!(state["seen"], json!([true, true, false, false]));
     assert_eq!(
-        (&state["ally"], &state["foe"]),
-        (&"Wren".into(), &"Tarn".into())
+        (&state["Wren"], &state["Tarn"]),
+        (&json!("down"), &json!("down"))
     );
-    assert_eq!(state["fallen"], "Wren");
-}
+    assert_eq!(state["fallen"], 2);
 
-#[test]
-fn a_fallen_stranger_can_be_raised_and_is_no_event() {
-    if !apart("a_fallen_stranger_can_be_raised_and_is_no_event") {
-        return;
-    }
-    let look = "for _, name in { \"ally_down\", \"foe_down\" } do on(name, function() state.told = name end) end\n\
-        every(0.2, function() local f = nearest(\"fallen\") if f then state.fallen = f.kind end end)";
-    found(
-        "yard",
-        &[("Ash", look), ("Wren", "while true do wait(1) end")],
-    );
-    let (mut w, mut s) = World::open("yard", "test", 0, false).unwrap();
-    play(&mut w, &mut s, 60);
-    s.stage().0[1].hp = 0.;
-    play(&mut w, &mut s, 60);
-    w.close(&s);
-    let state = state("yard", "Ash");
-    assert_eq!(state["fallen"], "stranger");
-    assert!(state["told"].is_null(), "{state}");
-}
+    let diary = serde_json::to_value(read("yard", "Wren").diary)
+        .unwrap()
+        .to_string();
+    let told = diary.matches("Ash invites you into their party").count();
+    assert_eq!((told, diary.contains("spoken_to")), (1, true), "{diary}");
 
-#[test]
-fn old_files_open_and_lone_teams_are_dropped() {
-    if !apart("old_files_open_and_lone_teams_are_dropped") {
-        return;
-    }
-    let folder = Folder::open("yard", "test", true).unwrap();
-    for (name, team) in [("Ash", 1), ("Tarn", 2), ("Wren", 2)] {
-        let mut old = serde_json::to_value(sheet(name, team, "wait(9)")).unwrap();
-        old.as_object_mut().unwrap().remove("ties");
-        folder.save_text(name, old.to_string().as_bytes()).unwrap();
-    }
-    // Somebody added now with a team of its own keeps it.
-    folder.save(&sheet("Yew", 5, "wait(9)")).unwrap();
+    let folder = Folder::open("yard", "test", false).unwrap();
+    let (ground_file, _, _) = folder.load().unwrap();
+    folder
+        .remove(read_in(&folder, "Wren"), ground_file)
+        .unwrap();
     drop(folder);
-    let (w, s) = World::open("yard", "test", 0, true).unwrap();
-    let play = s.snapshot().play.as_ref().unwrap();
-    let teams: Vec<_> = play
-        .fighters
-        .iter()
-        .map(|f| (f.name.as_str(), f.team))
-        .collect();
-    assert_eq!(
-        teams,
-        [
-            ("player", 0),
-            ("Ash", 0),
-            ("Tarn", 2),
-            ("Wren", 2),
-            ("Yew", 5)
-        ]
-    );
-    w.close(&s);
-    assert_eq!(read("yard", "Ash").ties, Some(Ties::default()));
-    assert_eq!(read("yard", "Ash").team, 0);
+    assert_eq!(ground("yard").parties.with("Ash").count(), 0);
+}
+
+#[test]
+fn a_file_of_the_second_form_goes_on_without_foes() {
+    if !apart("a_file_of_the_second_form_goes_on_without_foes") {
+        return;
+    }
+    // Made by the game that had teams and ties. The ties were added by hand.
+    let files: BTreeMap<String, Value> =
+        serde_json::from_str(include_str!("data/form-2.json")).unwrap();
+    let folder = home().unwrap().join("yard");
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, text) in &files {
+        assert_eq!(text["form"], 2);
+        std::fs::write(folder.join(name), text.to_string()).unwrap();
+    }
+    // Ash 1, Tarn and Wren 2, Yew none.
+    for _ in 0..2 {
+        let (mut w, mut s) = World::open("yard", "test", 0, true).unwrap();
+        assert!(w.news.is_empty(), "{:?}", w.news);
+        play(&mut w, &mut s, 60);
+        w.close(&s);
+        assert_eq!(read("yard", "Ash").friends.all(), ["Yew", "player"]);
+        let ground = ground("yard");
+        assert_eq!(ground.parties.with("Wren").collect::<Vec<_>>(), ["Tarn"]);
+        for alone in ["Ash", "Yew"] {
+            assert_eq!(ground.parties.with(alone).count(), 0);
+        }
+        assert!(ground.clock > files["world.json"]["clock"].as_f64().unwrap());
+    }
+    for name in ["Ash", "Tarn", "Wren", "Yew"] {
+        let text = std::fs::read(folder.join(format!("{name}.character.json"))).unwrap();
+        let file: Value = serde_json::from_slice(&text).unwrap();
+        assert_eq!(file["form"], 3);
+        assert!(file["team"].is_null() && file["ties"].is_null(), "{name}");
+    }
 }
 
 /// The examples that attack nobody by themselves.
@@ -189,7 +183,7 @@ fn peaceful() -> Vec<String> {
     let text = guide("examples").unwrap();
     (text.split("```lua\n").skip(1))
         .map(|t| t.split("```").next().unwrap().to_string())
-        .filter(|t| !t.contains("oppose(\"THEIR NAME\")"))
+        .filter(|t| !t.contains("state.fight"))
         .collect()
 }
 #[test]
@@ -198,7 +192,7 @@ fn peaceful_examples_meet_and_hurt_nobody() {
         return;
     }
     let all = peaceful();
-    assert_eq!(all.len(), 6);
+    assert_eq!(all.len(), 7);
     let mut met = vec![];
     for (i, a) in all.iter().enumerate() {
         for (j, b) in all.iter().enumerate().skip(i) {

@@ -23,6 +23,7 @@ use bevy::{
 use std::time::Duration;
 mod bouts;
 mod casts;
+mod company;
 mod course;
 mod deaths;
 mod figures;

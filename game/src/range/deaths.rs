@@ -19,7 +19,6 @@ fn role(name: &str, human: usize, at: [f32; 2], kit: &[&'static str], goes: [f32
             name: name.into(),
             at: at.into(),
             dir: Vec2::Y,
-            team: 1,
             human,
             kit: kit.to_vec(),
             runes: 40,

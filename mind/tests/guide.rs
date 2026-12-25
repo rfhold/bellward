@@ -33,7 +33,7 @@ fn every_block_does_what_the_guide_says() {
     for (topic, _) in TOPICS {
         for (heading, words, text) in blocks(topic) {
             count += 1;
-            let mut world = World::calm();
+            let mut world = World::new();
             world.fierce = 2.;
             let mut play = Play::with(world, &text);
             play.run(3.);
@@ -65,26 +65,25 @@ fn every_block_does_what_the_guide_says() {
             }
         }
     }
-    assert_eq!(count, 27);
+    assert_eq!(count, 29);
 }
 fn example(heading: &str, world: World) -> Play {
     let found = blocks("examples").into_iter().find(|b| b.0 == heading);
     Play::with(world, &found.expect(heading).2)
 }
 #[test]
-fn the_chosen_foe_is_beaten_with_and_without_runes() {
+fn the_chosen_one_is_beaten_with_and_without_runes() {
     for runes in [60, 5] {
         let mut world = World::new();
         world.runes["fire"] = runes.into();
         world.bodies[ME].at = p(-4., 0.);
         let chosen = blocks("examples").into_iter();
-        let chosen = chosen.filter(|b| b.0 == "Attack somebody you chose");
+        let chosen = chosen.filter(|b| b.0 == "Choose whom you fight and whom you help");
         let text = chosen
             .last()
             .unwrap()
             .2
             .replace("THEIR NAME", &format!("p{FOE}"));
-        world.ties.clear();
         let mut play = Play::with(world, &text);
         play.run(40.).fine();
         assert_eq!(play.world.bodies[FOE].ghost, Some("bound"), "{runes}");
@@ -124,7 +123,7 @@ fn the_dodger_rolls_and_is_hurt_less() {
 }
 #[test]
 fn the_healer_raises_the_bound_and_leaves_the_free() {
-    let mut play = example("Raise the fallen", World::calm());
+    let mut play = example("Raise the fallen", World::new());
     play.run(1.);
     play.world.hurt(FRIEND, FOE, 1000.);
     // The ghost has drifted as far as it can.
@@ -134,7 +133,7 @@ fn the_healer_raises_the_bound_and_leaves_the_free() {
     assert_eq!(play.lines(), ["revive: true nil"]);
     assert_eq!(play.world.said, [Word::Coming(FRIEND)]);
 
-    let mut play = example("Raise the fallen", World::calm());
+    let mut play = example("Raise the fallen", World::new());
     play.world.hurt(FRIEND, FOE, 1000.);
     play.world.bodies[FRIEND].ghost = Some("free");
     play.run(10.).fine();
@@ -161,23 +160,81 @@ fn the_gatherer_carries_things() {
 }
 #[test]
 fn only_who_hits_is_hit_back() {
-    let mut play = example("Defend yourself", World::calm());
+    let mut play = example("Defend yourself", World::new());
     play.run(10.).fine();
-    assert!(play.world.casts.is_empty() && play.world.ties.is_empty());
+    assert!(play.world.casts.is_empty());
     play.world.bodies[ME].at = p(0., 0.);
     play.world.hurt(ME, FOE, 5.);
     play.run(1.).fine();
-    assert_eq!(play.world.ties[&format!("p{FOE}")], "foe");
+    assert_eq!(
+        play.mind.state()["hit_me"],
+        serde_json::json!({ "p1": true })
+    );
     play.run(30.).fine();
     assert_eq!(play.world.bodies[FOE].ghost, Some("bound"));
-    assert!(play.world.ties.is_empty(), "{:?}", play.world.ties);
+    assert_eq!(play.world.bodies[FRIEND].health, 100.);
+    assert_eq!(play.mind.state()["hit_me"], serde_json::json!({}));
+}
+#[test]
+fn a_script_alone_decides_whom_it_fights_and_helps() {
+    let found = blocks("examples").into_iter();
+    let text = found.map(|b| b.2).find(|t| t.contains("ANOTHER NAME"));
+    // A friend on the list is fought, and somebody who is none is healed.
+    let text = text.unwrap().replace("THEIR NAME", "p2");
+    let mut play = Play::with(World::new(), &text.replace("ANOTHER NAME", "p1"));
+    play.world.friends = vec!["p2".into()];
+    play.world.bodies[FOE].health = 50.;
+    play.run(3.).fine();
+    assert_eq!(play.world.casts[0], "heal");
+    play.world.bodies[FOE].health = 100.;
+    play.run(30.).fine();
+    assert_eq!(play.world.bodies[FRIEND].ghost, Some("bound"));
+    assert_eq!(play.world.bodies[FOE].health, 100.);
+    // Those on neither list are left alone, except in a practice fight.
+    for (sparring, casts) in [(None, false), (Some(FOE), true)] {
+        let mut world = World::new();
+        world.sparring = sparring;
+        let mut play = Play::with(world, &text);
+        play.world.bodies[FRIEND].at = p(-50., 0.);
+        play.run(20.).fine();
+        assert_eq!(!play.world.casts.is_empty(), casts);
+    }
 }
 #[test]
 fn company_is_greeted_once_and_never_hurt() {
-    let mut play = example("Look for people and keep company", World::calm());
+    let mut play = example("Look for people and keep company", World::new());
     play.run(60.).fine();
     let texts = play.world.said.iter();
     let texts = texts.filter(|w| matches!(w, Word::Text(_))).count();
     assert!((1..=2).contains(&texts), "{:?}", play.world.said);
-    assert!(play.world.casts.is_empty() && play.world.ties.is_empty());
+    assert!(play.world.casts.is_empty());
+}
+#[test]
+fn everybody_is_asked_once_into_the_party() {
+    let mut play = example("Go with a party", World::new());
+    play.run(60.).fine();
+    let mut asked = play.world.invited.clone();
+    asked.sort();
+    assert_eq!(asked, ["p1", "p2"]);
+    let mut play = example("Go with a party", World::new());
+    play.world.invited_by = vec!["p2".into()];
+    play.world
+        .events
+        .push(serde_json::json!({"kind": "invited", "by": FRIEND}));
+    play.run(2.).fine();
+    assert_eq!(play.world.party, ["p2"]);
+    assert_eq!(play.mind.state()["lead"], "p2");
+}
+#[test]
+fn a_friend_is_helped_against_whoever_hurts_them() {
+    let found = blocks("examples").into_iter();
+    let text = found.map(|b| b.2).find(|t| t.contains("befriend("));
+    let text = text.unwrap().replace("THEIR NAME", "p2");
+    for (hurt, by, casts) in [(FRIEND, FOE, true), (FOE, FRIEND, false)] {
+        let mut play = Play::new(&text);
+        play.run(1.);
+        play.world.hurt(hurt, by, 10.);
+        play.run(6.).fine();
+        assert_eq!(play.world.casts.iter().any(|c| c == "heal"), casts);
+    }
 }

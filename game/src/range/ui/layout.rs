@@ -138,7 +138,7 @@ pub fn panel(size: Vec2, screen: Screen) -> Rect {
         Screen::Pack => (SIDE, TITLE + (PACK_PLACES / COLUMNS) as f32 * 37. + 7.),
         Screen::Worn => (SIDE, 172.),
         Screen::Elements => (SIDE, 236.),
-        Screen::Help => (410., 383. + ROW),
+        Screen::Help => (410., 417. + ROW),
     };
     Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
 }

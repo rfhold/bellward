@@ -205,6 +205,8 @@ pub struct Session {
     pub bots: Bots,
     /// A saved world. It goes on through everything that sets the grounds back.
     pub world: Option<World>,
+    /// Seconds that P has been held over nobody.
+    pub leaving: Option<f32>,
 }
 impl Default for Session {
     fn default() -> Self {
@@ -247,6 +249,7 @@ impl Default for Session {
             sides: None,
             bots: default(),
             world: None,
+            leaving: None,
         }
     }
 }
@@ -936,6 +939,8 @@ impl Session {
         if let Some(shown) = &g.shown {
             g.frame.cam.update(LIVE, shown);
         }
+        g.frame.company = crate::company::circles(self, g);
+        let new = g.server.snapshot();
         g.frame.paint(g.shown.as_ref().unwrap_or(new));
     }
     /// Inputs held down, for tests.
@@ -973,6 +978,7 @@ impl Session {
             || crate::bouts::scene(self, g, name, t)
             || crate::worlds::scene(self, g, name, t)
             || crate::deaths::scene(self, g, name, t)
+            || crate::company::scene(self, g, name, t)
         {
             return;
         }
@@ -1321,6 +1327,13 @@ pub fn input(
         }
     }
     p.haul(g, held[0], at);
+    let company = crate::company::Keys {
+        ask: [pressed(KeyP), keys.pressed(KeyP)],
+        friend: pressed(KeyB),
+    };
+    if g.playing {
+        crate::company::keys(p, g, company, time.delta_secs());
+    }
     let num = [Digit1, Digit2, Digit3, Digit4, Digit5]
         .into_iter()
         .position(pressed);
@@ -3038,6 +3051,71 @@ mod tests {
         let p = session(&app);
         assert_eq!((p.queued, p.stack), (Some(0), 2));
         assert!(me(&app).gesture.action.is_none());
+    }
+
+    #[test]
+    fn p_and_b_make_party_and_friends_of_whoever_is_under_the_mouse() {
+        use KeyCode::*;
+        use bellward_effects::bots::Bond;
+        let mut app = controls();
+        tick(&mut app, &[], &[]);
+        tick(&mut app, &[], &[]);
+        let press = |app: &mut App, key| {
+            tick(app, &[key], &[]);
+            tick(app, &[], &[]);
+        };
+        let onto = |app: &mut App| {
+            let (g, size) = (game(app), Vec2::splat(1.));
+            let at = g.server.snapshot().actors[1].at;
+            let at = crate::ui::page::project(&g.frame.uniforms, size, Vec3::new(at.x, 0.9, at.y));
+            point(app, at);
+        };
+        let circles = |app: &App| crate::company::circles(session(app), game(app));
+        let says = |text: &str| text.replace("NAME", HUMANS[1]);
+        // Over nobody they do nothing.
+        point(&mut app, FIELD);
+        press(&mut app, KeyB);
+        press(&mut app, KeyP);
+        assert!(session(&app).log.is_empty() && circles(&app).is_empty());
+        onto(&mut app);
+        press(&mut app, KeyB);
+        assert!(logged(&app, &says("NAME is your friend now")));
+        assert_eq!(circles(&app), [(1, false)]);
+        press(&mut app, KeyB);
+        assert!(logged(&app, &says("NAME is no longer your friend")));
+        assert!(circles(&app).is_empty());
+        press(&mut app, KeyP);
+        assert!(logged(&app, &says("You invite NAME into your party")));
+        // Without an answer there is no party.
+        assert!(circles(&app).is_empty());
+        press(&mut app, KeyP);
+        assert!(logged(&app, &says("You have already invited NAME")));
+        {
+            let world = app.world_mut();
+            let state = world.resource::<Game>().0.server.snapshot().clone();
+            let mut p = world.resource_mut::<Session>();
+            p.bots.bond(&state, 1, Bond::Invite("#0".into())).unwrap();
+        }
+        press(&mut app, KeyP);
+        assert!(logged(&app, &says("You are in a party with NAME")));
+        assert_eq!(circles(&app), [(1, true)]);
+        // Held over nobody for a second it leaves, and not before.
+        let hold = |app: &mut App, ticks: usize| {
+            for _ in 0..ticks {
+                let mut time = app.world_mut().resource_mut::<Time>();
+                time.advance_by(std::time::Duration::from_secs_f32(DT));
+                tick(app, &[KeyP], &[]);
+            }
+        };
+        hold(&mut app, 70);
+        assert_eq!(circles(&app), [(1, true)], "over somebody");
+        tick(&mut app, &[], &[]);
+        point(&mut app, FIELD);
+        hold(&mut app, 50);
+        assert_eq!(circles(&app), [(1, true)]);
+        tick(&mut app, &[], &[]);
+        hold(&mut app, 65);
+        assert!(circles(&app).is_empty() && logged(&app, "You left the party"));
     }
 
     #[test]

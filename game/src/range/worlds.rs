@@ -73,18 +73,18 @@ pub fn leave(
     }
 }
 
-/// The handbook's program that attacks somebody, here a yardstick.
+/// The handbook's program that chooses whom it fights, here a yardstick.
 fn handbook() -> String {
     let text = bellward_mind::guide("examples").unwrap_or_default();
     let mut all = text.split("```lua\n");
-    let text = all.find(|t| t.contains("oppose(")).unwrap_or_default();
+    let text = all.find(|t| t.contains("state.fight")).unwrap_or_default();
     let text = text.split("```").next().unwrap_or_default();
     text.replace("THEIR NAME", "fighter")
 }
-fn led(name: &str, team: u8, text: &str) -> Entrant {
-    let mut mind = Mind::new(u64::from(team));
+fn led(name: &str, side: u8, text: &str) -> Entrant {
+    let mut mind = Mind::new(u64::from(side));
     mind.change(Draft::new(text).unwrap(), "", 0.);
-    let mut entrant = Entrant::named("fighter", team).unwrap();
+    let mut entrant = Entrant::named("fighter", side).unwrap();
     entrant.name = name.into();
     entrant.brain = Some(Box::new(Script::new(Shared::new(mind, 0.))));
     entrant
@@ -153,7 +153,7 @@ mod tests {
         let mut mind = Mind::new(1);
         let text = "state.n = 0 while true do state.n += 1 walk(place(0, 1)) wait(0.1) end";
         mind.change(Draft::new(text).unwrap(), "", 0.);
-        let mut sheet = Sheet::new("Ash", 2, 1, vec!["A03".into()]);
+        let mut sheet = Sheet::new("Ash", 2, vec!["A03".into()]);
         sheet.script = Some(mind.save(0.));
         Folder::open("yard", "test", true)
             .unwrap()

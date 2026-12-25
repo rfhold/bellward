@@ -31,7 +31,7 @@ Everything here comes to an end: each person is greeted once, then it walks on. 
 
 - About ten times a second your character looks around and your script goes on. `me`, `view` and all helpers show the newest look.
 - `wait(seconds)` lets time pass. `wait(0)` waits for the next look. **Every loop that goes on needs a `wait` or a verb that waits.**
-- `state` is a table that is kept over changes of the script, errors and restarts of the game. Everything else starts anew. A practice fight with `spar` gets a copy of it, and nothing comes back. Ties to others are kept too, see senses.
+- `state` is a table that is kept over changes of the script, errors and restarts of the game. Everything else starts anew. A practice fight with `spar` gets a copy of it, and nothing comes back. Friends and party are kept too, see senses.
 - `print(a, b)` writes a line that you can read later in the history, where the lines of one second are one entry. Up to 20 lines a look, 200 characters each, but the history keeps only the last 20 of a second.
 - `ask("why")` wakes you, the author. The same words at most every 30 s.
 
@@ -52,8 +52,8 @@ wait(1)
 - Verbs that **last** (`keep_distance`, `face`, `block`) return at once and go on until you say something else.
 
 ```lua
-local ally = nearest("ally")
-local ok, why = cast("heal", ally)
+local who = nearest("person")
+local ok, why = cast("heal", who)
 if not ok then
   print("not healed:", why)
 end

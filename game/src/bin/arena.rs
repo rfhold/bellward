@@ -1,4 +1,4 @@
-//! Lets teams of bots fight without a window and prints how it went.
+//! Lets two sides of bots fight without a window and prints how it went.
 //!
 //! `cargo run --release --bin arena -- fighter,healer quiet_fighter,quiet_fighter 200`
 use bellward_effects::bots::{
@@ -11,23 +11,23 @@ fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [left, right, rest @ ..] = &args[..] else {
         eprintln!(
-            "arena TEAM TEAM [FIGHTS] [FIRST SEED]\nA team is a list such as fighter,healer."
+            "arena SIDE SIDE [FIGHTS] [FIRST SEED]\nA side is a list such as fighter,healer."
         );
         eprintln!("Brains: {}", NAMES.join(", "));
         std::process::exit(2);
     };
     let number = |i: usize, usual: u32| rest.get(i).map_or(usual, |v| v.parse().expect("a number"));
     let (fights, first) = (number(0, 100), number(1, 1));
-    let team = |names: &str, team: u8| -> Vec<_> {
+    let side = |names: &str, side: u8| -> Vec<_> {
         (names.split(','))
-            .map(|n| Entrant::named(n, team).unwrap_or_else(|| panic!("no brain called {n}")))
+            .map(|n| Entrant::named(n, side).unwrap_or_else(|| panic!("no brain called {n}")))
             .collect()
     };
     let begun = Instant::now();
     let all: Vec<_> = (first..first + fights)
         .map(|seed| {
             // Every second fight they change seats.
-            let sides = [team(left, 1), team(right, 2)];
+            let sides = [side(left, 1), side(right, 2)];
             let turn = if seed % 2 == 1 { sides[1].len() } else { 0 };
             let mut both: Vec<_> = sides.into_iter().flatten().collect();
             both.rotate_right(turn);
@@ -41,7 +41,7 @@ fn main() {
         })
         .collect();
     let spent = begun.elapsed().as_secs_f32();
-    let wins = |team| all.iter().filter(|o| o.winner == Some(team)).count();
+    let wins = |side| all.iter().filter(|o| o.winner == Some(side)).count();
     let mean = |f: &dyn Fn(&Outcome) -> f32| all.iter().map(f).sum::<f32>() / fights.max(1) as f32;
     let length = mean(&|o| o.seconds);
     println!("{left} against {right}, {fights} fights");
@@ -55,7 +55,7 @@ fn main() {
     let names = left.split(',').chain(right.split(','));
     for (i, name) in names.enumerate() {
         println!(
-            "{i} {name}: damage {:.0}, to friends {:.1}, healed {:.0}, itself {:.0}, falls {:.2}, wasted {:.2}",
+            "{i} {name}: damage {:.0}, to its own side {:.1}, healed {:.0}, itself {:.0}, falls {:.2}, wasted {:.2}",
             mean(&|o| o.people[i].damage),
             mean(&|o| o.people[i].friendly),
             mean(&|o| o.people[i].healed),

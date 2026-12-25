@@ -26,7 +26,7 @@ fn says(text: &str, line: u32, words: &[&str]) {
 #[test]
 fn a_misspelled_verb() {
     says(
-        "wait(0)\nkeep_distanse(nearest('foe'), 5)",
+        "wait(0)\nkeep_distanse(nearest('person'), 5)",
         2,
         &["Did you mean `keep_distance`?"],
     );
@@ -45,7 +45,7 @@ fn a_misspelled_field() {
         &["`helth` is not a field of me", "Did you mean `health`?"],
     );
     says(
-        "local foe = nearest('foe')\nprint(foe.facin)",
+        "local foe = nearest('person')\nprint(foe.facin)",
         2,
         &["Did you mean `facing`?"],
     );
@@ -54,22 +54,26 @@ fn a_misspelled_field() {
 }
 #[test]
 fn misspelled_names_in_quotes() {
-    says("cast('blot', nearest('foe'))", 1, &["Did you mean `bolt`?"]);
-    says("nearest('fo')", 1, &["Did you mean `foe`?"]);
+    says(
+        "cast('blot', nearest('person'))",
+        1,
+        &["Did you mean `bolt`?"],
+    );
+    says("nearest('persn')", 1, &["Did you mean `person`?"]);
     says(
         "on('hrt', print)",
         1,
         &["Did you mean `hurt`?", "cast_at_me"],
     );
     says(
-        "cast('bolt', nearest('foe'), { rune = 2 })",
+        "cast('bolt', nearest('person'), { rune = 2 })",
         1,
         &["Did you mean `runes`?"],
     );
 }
 #[test]
-fn a_foe_that_is_nil() {
-    let text = "local foe = nearest('foe', 1)\nprint(1)\nprint(foe.at.x)";
+fn a_person_that_is_nil() {
+    let text = "local foe = nearest('person', 1)\nprint(1)\nprint(foe.at.x)";
     says(
         text,
         3,
@@ -92,12 +96,12 @@ fn values_of_the_wrong_kind() {
         &["needs a person or a place", "got 5"],
     );
     says(
-        "keep_distance(nearest('foe'), 'far')",
+        "keep_distance(nearest('person'), 'far')",
         1,
         &["needs a distance in metres, got \"far\""],
     );
     says(
-        "cast('bolt', nearest('foe'), { runes = 9 })",
+        "cast('bolt', nearest('person'), { runes = 9 })",
         1,
         &["is 1, 2 or 3, got 9"],
     );
@@ -246,15 +250,15 @@ fn a_text_that_does_not_compile_is_explained() {
 #[test]
 fn tables_and_people_print_what_they_hold() {
     let mut play = Play::new(
-        r#"print({ 1, 2, a = { b = true } }, nearest("foe"), me.at, 1 / 3)
-           print(tostring(nearest("foe")), string.format("%s", me)) wait(9)"#,
+        r#"print({ 1, 2, a = { b = true } }, person("p1"), me.at, 1 / 3)
+           print(tostring(person("p1")), string.format("%s", me)) wait(9)"#,
     );
     play.run(0.1).fine();
     assert_eq!(
         play.lines(),
         [
-            "{ 1, 2, a = { b = true } } foe p1 at (9, 0) (0, 0) 0.3333",
-            "foe p1 at (9, 0) me at (0, 0)"
+            "{ 1, 2, a = { b = true } } p1 at (9, 0) (0, 0) 0.3333",
+            "p1 at (9, 0) me at (0, 0)"
         ]
     );
 }

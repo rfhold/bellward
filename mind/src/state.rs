@@ -1,4 +1,4 @@
-//! `state` as JSON and back. Number keys become `#12`, so that `state.seen[foe.id]` survives.
+//! `state` as JSON and back. Number keys become `#12`, so that `state.seen[who.id]` survives.
 use mlua::{Lua, Table, Value};
 use serde_json::{Map, Number, Value as Json};
 

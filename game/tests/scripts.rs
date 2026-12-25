@@ -27,21 +27,20 @@ fn programs() -> Vec<(&'static str, String, String)> {
     }
     found
 }
-/// The example that attacks somebody, with these as its foes.
-fn fighter(foes: &[String]) -> String {
+/// The example that chooses whom it fights, here these.
+fn fighter(names: &[String]) -> String {
     let all = programs().into_iter();
-    let text = all
-        .map(|p| p.2)
-        .find(|t| t.contains("oppose(\"THEIR NAME\")"));
-    let foes: Vec<_> = foes.iter().map(|n| format!("oppose(\"{n}\")")).collect();
-    text.unwrap()
-        .replace("oppose(\"THEIR NAME\")", &foes.join(" "))
+    let text = all.map(|p| p.2).find(|t| t.contains("state.fight"));
+    let names: Vec<_> = names.iter().map(|n| format!("[\"{n}\"] = true")).collect();
+    let text = text.unwrap();
+    let text = text.replace("[\"THEIR NAME\"] = true", &names.join(", "));
+    text.replace("or p == sparring()", "")
 }
-fn led(text: &str, seed: u32, team: u8, kit: &str) -> (Entrant, Shared) {
+fn led(text: &str, seed: u32, side: u8, kit: &str) -> (Entrant, Shared) {
     let mut mind = Mind::new(u64::from(seed));
     mind.change(Draft::new(text).unwrap(), "", 0.);
     let lead = Shared::new(mind, 0.);
-    let mut e = Entrant::named("fighter", team).unwrap();
+    let mut e = Entrant::named("fighter", side).unwrap();
     e.name = "Ash".into();
     e.kit = arena::kit(kit);
     e.brain = Some(Box::new(Script::new(lead.clone())));
@@ -57,9 +56,9 @@ fn play(server: &mut Server, bots: &mut Bots, ticks: u32) {
 #[test]
 fn every_program_of_the_handbook_runs_in_the_game() {
     let all = programs();
-    assert_eq!(all.len(), 27);
+    assert_eq!(all.len(), 29);
     for (topic, words, text) in all {
-        // One fight against odds, and a quiet place with a friend who has fallen.
+        // One fight against odds, and a quiet place with somebody who has fallen.
         for quiet in [false, true] {
             let (ash, lead) = led(&text, 5, 1, "healer");
             let friend = Entrant::named("healer", 1).unwrap();
@@ -133,7 +132,7 @@ fn found(world: &str, people: usize, text: &str) {
         .unwrap();
     for i in 0..people {
         let kit = arena::kit("fighter").into_iter().map(String::from);
-        let mut one = Sheet::new(&format!("Ash{i}"), i, i as u8 + 1, kit.collect());
+        let mut one = Sheet::new(&format!("Ash{i}"), i, kit.collect());
         let mut mind = Mind::new(i as u64);
         mind.change(Draft::new(text).unwrap(), "", 0.);
         one.script = Some(mind.save(0.));
@@ -230,7 +229,7 @@ fn what_scripts_cost() {
     }
     let names: Vec<_> = (0..12).map(|i| format!("Ash{i}")).collect();
     let text = fighter(&names);
-    // Everybody a foe of everybody, and nobody falls, so that the work stays the same.
+    // Everybody fights everybody, and nobody falls, so that the work stays the same.
     let heal = |server: &mut Server| {
         let (actors, play) = server.stage();
         for (a, f) in actors.iter_mut().zip(&mut play.fighters) {

@@ -10,7 +10,7 @@ Play starts at once. A line at the top names the main keys; click it to dismiss 
 
 Press **1** to queue Arcane, aim at the character on your right, then hold **left click**. Press **J** once to have the character fire a beam back. Aim into their beam to see the two meet.
 
-To fight bots, name the sides at the start. You are always on the first side. `1v2` puts two foes against you, and `2v2` gives you a friend. Every second character on a side is a healer.
+To fight bots, name the sides at the start. You are always on the first side. `1v2` puts two bots against you, and `2v2` puts one on your side. Every second character on a side is a healer.
 
 ```sh
 cargo run --release --locked -j 3 --bin range -- --bots 1v2
@@ -35,6 +35,8 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Q | Drink a potion |
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
+| P | With the mouse on a character: invite them into your party, or accept their invitation. Hold for a second with the mouse on nobody to leave the party. |
+| B | With the mouse on a character: make them your friend, or take it back |
 | J / K | Cycle the practice partner’s attack / switch among six humans |
 | R / N | Reset the field / generate a new layout |
 | Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
@@ -49,6 +51,8 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The Quill book holds 4 pages, the Herbal 6 and the Clasped book 8. The Travel book stores 24, but you cannot hold it.
 * **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
+
+A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. An invitation shows beside the one who sent it and lapses after a minute.
 
 The round map keeps north up. Click the **N**, or choose **Turn with camera** at the top of the Help tab, to let it turn with the view. Green trees, grey boulders and orange lanterns stand upright on it, and pale dots are items within 3 m. The slim triangles are people and point where they look; yours is ivory. People out of reach show on the rim. The + and - buttons change how much you see.
 
@@ -201,13 +205,13 @@ The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen g
 
 A bot plays one character through the same `Pad` a player fills. The simulation cannot tell them apart. `src/bots/view.rs` holds what a bot sees: only what is inside a player's picture, and late by its reaction time. `src/bots/orders.rs` holds what it can want, such as keeping a distance or casting at somebody, and turns that into buttons with a limited turning speed and an error of the aim. `src/bots/brains.rs` holds the brains `fighter`, `quiet_fighter`, `healer`, `guard`, `grazer`, `beam_holder` and `careful`.
 
-Each character has a team. Only bots read it. Spells hurt and heal friend and foe alike.
+`src/bots/arena.rs` tells a brain at the start who is on its side and whom to fight. The world itself knows no sides.
 
 `View`, `Orders` and `Temper` can be written as JSON. Places have `x` and `y`, times are in seconds, spells have the names from the table above, and items have their catalog ID. A `Change` holds only the orders that are new. Whatever it leaves out stays as it was.
 
 A brain that returns an error stops alone. `careful` plays on in its place, and `Bots::reports` keeps the message, the line, the view and the last orders.
 
-Let teams fight without a window, here 200 times:
+Let two sides fight without a window, here 200 times:
 
 ```sh
 cargo run --release --locked -j 3 --bin arena -- fighter,healer quiet_fighter,quiet_fighter 200
@@ -225,13 +229,13 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--team` and `--kit fighter`, `healer` or `guard`. Characters of one team are allies from the start. Without `--team` a character has none, and everybody is a stranger to it until its script chooses allies and foes with `befriend` and `oppose`. These ties are kept by name in its file and change no rule of the game (`src/bots/ties.rs`). It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6` and `--kit fighter`, `healer` or `guard`. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`, with one file for each character. Changes are written at once for scripts and notes, and every 10 s for the rest. The file before stays as `.old`. A file that cannot be read is put aside with `.broken` in its name.
 
 `src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, and `src/link/shelves.rs` holds what an author can look up. The handbook for scripts is in `../mind/guide`. `src/link/moment.rs` keeps the land, the things and everybody's body as one moment in `world.json`, and `src/link/stand_in.rs` brings back runes, trees and items until gathering and crafting do.
 
-Whoever a player or a script leads becomes a ghost at health 0. It stays within 3 m of its body, where a friend can revive it. Hold F for 2 s to give up: the body becomes a grave, and the ghost begins at the start place. Hold F for 2 s at your own grave to rise with 40 health and all your things. A character with a script does both by itself after a minute unless the script decides otherwise. `src/sim/ghost.rs` has the rules and `src/world/grave.rs` the picture.
+Whoever a player or a script leads becomes a ghost at health 0. It stays within 3 m of its body, where anybody can revive it. Hold F for 2 s to give up: the body becomes a grave, and the ghost begins at the start place. Hold F for 2 s at your own grave to rise with 40 health and all your things. A character with a script does both by itself after a minute unless the script decides otherwise. `src/sim/ghost.rs` has the rules and `src/world/grave.rs` the picture.
 
 `cargo test --release --test scripts -- --ignored --nocapture` prints how the handbook's fighter does and what scripts cost.
 

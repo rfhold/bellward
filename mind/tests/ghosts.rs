@@ -26,14 +26,14 @@ fn a_script_sees_what_it_is_and_where_its_body_lies() {
 fn verbs_of_the_living_say_why_and_are_no_failure() {
     let mut play = killed(
         r#"on("died", function()
-             print(cast("bolt", nearest("foe")))
-             print(strike(nearest("foe")))
+             print(cast("bolt", nearest("person")))
+             print(strike(nearest("person")))
              print(block())
              print(cast_on_me("life"))
              print(pick_up())
              print(put_on("C02"))
              print(drink())
-             print(roll_away(nearest("foe")))
+             print(roll_away(nearest("person")))
              print(can_cast("bolt"))
              print(go_to(place(1, 0)))
            end) wait(99)"#,

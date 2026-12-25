@@ -31,6 +31,7 @@ impl Frame {
             {
                 self.loose_items(play);
                 self.arrows(play);
+                self.circles(state, play);
             }
             for (i, f) in play.fighters.iter().enumerate() {
                 let a = &state.actors[i];

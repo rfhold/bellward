@@ -32,7 +32,7 @@ const HALF: Vec2 = vec2(0.6, 0.9);
 /// Somebody whose body lies dead or is buried.
 #[derive(Clone, Debug)]
 pub struct Ghost {
-    /// Tied to the body. Only now a friend can revive it.
+    /// Tied to the body. Only now somebody can revive it.
     pub bound: bool,
     /// Where it is and how it moves.
     pub me: Actor,
@@ -281,7 +281,6 @@ impl Fighter {
         *self = Self {
             previous_at: at,
             human: self.human,
-            team: self.team,
             name: std::mem::take(&mut self.name),
             led: self.led,
             endless: self.endless,

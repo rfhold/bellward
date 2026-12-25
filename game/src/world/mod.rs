@@ -1,4 +1,6 @@
 //! The lantern dusk grounds: turf, path, pond, trees and boulders.
+#[cfg(feature = "native")]
+pub(crate) mod circles;
 pub(crate) mod field;
 #[cfg(feature = "native")]
 pub(crate) mod grave;

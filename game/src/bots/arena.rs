@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 /// One character in a fight.
 pub struct Entrant {
     pub name: String,
-    pub team: u8,
+    /// Only the fight knows the sides. The world has none.
+    pub side: u8,
     /// Without one the pads come from somewhere else, or it stands still.
     pub brain: Option<Box<dyn Brain>>,
     pub temper: Temper,
@@ -19,10 +20,10 @@ pub struct Entrant {
 }
 impl Entrant {
     /// One of `brains::NAMES` with its usual gear.
-    pub fn named(name: &str, team: u8) -> Option<Self> {
+    pub fn named(name: &str, side: u8) -> Option<Self> {
         Some(Self {
             name: name.replace('_', "-"),
-            team,
+            side,
             brain: Some(brains::named(name)?),
             temper: Temper::default(),
             kit: kit(name),
@@ -56,17 +57,17 @@ pub struct Outcome {
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tally {
-    pub team: u8,
+    pub side: u8,
     pub health: f32,
-    /// Done to other teams, and to my own.
+    /// Done to the other side, and to my own.
     pub damage: f32,
     pub friendly: f32,
-    /// Given to my team, and to myself.
+    /// Given to my side, and to myself.
     pub healed: f32,
     pub own: f32,
     /// Spells and weapon blows that took effect.
     pub casts: BTreeMap<Action, u32>,
-    /// Attacks that took effect while no foe was within their reach.
+    /// Attacks that took effect while nobody of the other side was within their reach.
     pub wasted: u32,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -78,16 +79,16 @@ pub struct Death {
     pub with: Option<Action>,
 }
 
-/// The world and the bots of a fight at its start. The teams stand on two sides.
+/// The world and the bots of a fight at its start. They stand in two lines.
 pub fn stage(seed: u32, entrants: Vec<Entrant>) -> (Server, Bots) {
     let mut dice = super::Dice::new(seed);
     let across = Vec2::from_angle(dice.roll() * std::f32::consts::TAU);
     let mut lines = BTreeMap::new();
-    let first = entrants.first().map_or(0, |e| e.team);
+    let first = entrants.first().map_or(0, |e| e.side);
     let parts: Vec<_> = (entrants.iter().enumerate())
         .map(|(i, e)| {
-            let place: &mut f32 = lines.entry(e.team).or_default();
-            let side = if e.team == first { -1. } else { 1. };
+            let place: &mut f32 = lines.entry(e.side).or_default();
+            let side = if e.side == first { -1. } else { 1. };
             let at = vec2(0., 6.) + across * (side * 5.) + across.perp() * *place;
             // To the left and to the right of the first one, in turns.
             *place = if *place > 0. { -*place } else { 1.8 - *place };
@@ -100,7 +101,6 @@ pub fn stage(seed: u32, entrants: Vec<Entrant>) -> (Server, Bots) {
                 },
                 at: way::dry(at),
                 dir: -across * side,
-                team: e.team,
                 human: i,
                 kit: e.kit.clone(),
                 runes: e.runes,
@@ -109,8 +109,12 @@ pub fn stage(seed: u32, entrants: Vec<Entrant>) -> (Server, Bots) {
         .collect();
     let server = Server::crowd(seed, &parts);
     let mut bots = Bots::default();
+    let sides: Vec<_> = entrants.iter().map(|e| e.side).collect();
     for (id, e) in entrants.into_iter().enumerate() {
-        if let Some(brain) = e.brain {
+        if let Some(mut brain) = e.brain {
+            let (mine, others): (Vec<_>, Vec<_>) =
+                (0..sides.len()).partition(|i| sides[*i] == e.side);
+            brain.sides(&mine, &others);
             bots.add(id, e.temper, seed, brain);
         }
     }
@@ -119,9 +123,9 @@ pub fn stage(seed: u32, entrants: Vec<Entrant>) -> (Server, Bots) {
 
 /// One fight, as fast as it goes. The same seed and the same entrants give the same outcome.
 pub fn fight(seed: u32, most_seconds: f32, entrants: Vec<Entrant>) -> Outcome {
-    let teams: Vec<_> = entrants.iter().map(|e| e.team).collect();
+    let sides: Vec<_> = entrants.iter().map(|e| e.side).collect();
     let (mut server, mut bots) = stage(seed, entrants);
-    let mut score = Score::new(&teams);
+    let mut score = Score::new(&sides);
     let most = (most_seconds / DT) as u32;
     let start = server.snapshot().tick;
     while score.standing(&server).len() > 1 && server.snapshot().tick - start < most {
@@ -140,26 +144,26 @@ pub struct Score {
     before: Vec<(bool, Option<view::Doing>)>,
 }
 impl Score {
-    pub fn new(teams: &[u8]) -> Self {
-        let tally = |team: &u8| Tally {
-            team: *team,
+    pub fn new(sides: &[u8]) -> Self {
+        let tally = |side: &u8| Tally {
+            side: *side,
             ..Tally::default()
         };
         Self {
-            people: teams.iter().map(tally).collect(),
+            people: sides.iter().map(tally).collect(),
             deaths: vec![],
-            before: vec![(false, None); teams.len()],
+            before: vec![(false, None); sides.len()],
         }
     }
-    /// Teams with somebody on their feet.
+    /// Sides with somebody on their feet.
     pub fn standing(&self, server: &Server) -> Vec<u8> {
-        let mut teams: Vec<_> = (self.people.iter().zip(&server.snapshot().actors))
+        let mut sides: Vec<_> = (self.people.iter().zip(&server.snapshot().actors))
             .filter(|(_, p)| p.hp > 0.)
-            .map(|(t, _)| t.team)
+            .map(|(t, _)| t.side)
             .collect();
-        teams.sort_unstable();
-        teams.dedup();
-        teams
+        sides.sort_unstable();
+        sides.dedup();
+        sides
     }
     pub fn count(&mut self, server: &Server, start: u32) {
         let s = server.snapshot();
@@ -168,7 +172,7 @@ impl Score {
             if t.id >= self.people.len() || t.by >= self.people.len() {
                 continue;
             }
-            let friend = self.people[t.id].team == self.people[t.by].team;
+            let friend = self.people[t.id].side == self.people[t.by].side;
             let by = &mut self.people[t.by];
             let sum = match (t.amount > 0., t.id == t.by) {
                 (true, _) if friend => &mut by.friendly,
@@ -203,7 +207,7 @@ impl Score {
                     // The one who falls in this very tick was still a target.
                     let near = (0..self.people.len())
                         .filter(|&j| {
-                            self.people[j].team != self.people[i].team
+                            self.people[j].side != self.people[i].side
                                 && (s.actors[j].hp > 0. || !fallen[j])
                         })
                         .map(|j| s.actors[j].at.distance(p.at))

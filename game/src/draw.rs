@@ -221,6 +221,9 @@ pub struct Frame {
     pub(crate) world: crate::world::ground::World,
     pub(crate) hands: Vec<[Vec3; 2]>,
     pub character_light: Vec<[f32; 4]>,
+    /// Who gets a circle in the next picture, and whether it is the one of the party.
+    #[cfg(feature = "native")]
+    pub company: Vec<(usize, bool)>,
     /// Characters and items, drawn from their own meshes.
     #[cfg(feature = "native")]
     pub figures: crate::dress::Figures,

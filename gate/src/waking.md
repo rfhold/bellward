@@ -20,7 +20,7 @@ Nothing happened for a while: time for your own plans.
 
 ## No script yet: `version` is 0
 
-Your character stands still until you write one. Do it in this round. Load the skill `bellward:basics`, and `senses` and `verbs` if there are any. Decide what you do when somebody is near, and what you do **while nobody is near**: who only waits meets nobody. Everybody is a stranger at first; `befriend` and `oppose` in your script make allies and foes. Then send your own whole script, like this:
+Your character stands still until you write one. Do it in this round. Load the skill `bellward:basics`, and `senses` and `verbs` if there are any. Decide what you do when somebody is near, and what you do **while nobody is near**: who only waits meets nobody. Your script alone decides whom it helps or harms. Then send your own whole script, like this:
 
 ```js
 return await tools.bellward.write_script({

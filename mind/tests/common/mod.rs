@@ -3,7 +3,6 @@
 use bellward_mind::{Draft, Failure, Mind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
-use std::collections::BTreeMap;
 
 pub const DT: f64 = 1. / 60.;
 /// Ticks from one think to the next.
@@ -112,14 +111,16 @@ pub struct Change {
     pub hands: Option<Hands>,
     pub once: Vec<Once>,
     pub say: Vec<Word>,
-    pub ties: Vec<Choice>,
+    pub bonds: Vec<Bond>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Choice {
-    pub name: String,
-    #[serde(default)]
-    pub kind: Option<String>,
+#[serde(rename_all = "snake_case")]
+pub enum Bond {
+    Befriend(String),
+    Unfriend(String),
+    Invite(String),
+    Join(String),
+    Leave,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Orders {
@@ -131,7 +132,6 @@ pub struct Orders {
 }
 #[derive(Clone, Debug)]
 pub struct Body {
-    pub team: u8,
     pub at: Point,
     pub speed: Point,
     pub facing: Point,
@@ -160,28 +160,33 @@ pub struct World {
     pub pages: Vec<String>,
     pub stamina: f64,
     pub orders: Orders,
-    /// Foes cast at me every so many seconds, 0 for never.
+    /// `FOE` casts at me every so many seconds, 0 for never.
     pub fierce: f64,
     pub events: Vec<Json>,
     pub said: Vec<Word>,
     pub done: Vec<Once>,
     pub casts: Vec<String>,
     pub bound: bool,
-    /// Who others are to me by name. The game keeps them.
-    pub ties: BTreeMap<String, String>,
+    /// By name. The game keeps them.
+    pub friends: Vec<String>,
+    pub party: Vec<String>,
+    pub invited_by: Vec<String>,
+    pub invited: Vec<String>,
+    /// As in a practice fight.
+    pub sparring: Option<usize>,
     roll: f64,
     quits: f64,
     rises: f64,
 }
 pub const ME: usize = 0;
+/// The one who casts at me if the world is fierce.
 pub const FOE: usize = 1;
 pub const FRIEND: usize = 2;
 
 impl World {
-    /// Me in the middle, a foe 9 m to the right, a friend 5 m to the left, some things.
+    /// Me in the middle, somebody 9 m to the right, somebody 5 m to the left, some things.
     pub fn new() -> Self {
-        let body = |team, x, y| Body {
-            team,
+        let body = |x, y| Body {
             at: p(x, y),
             speed: p(0., 0.),
             facing: p(1., 0.),
@@ -193,7 +198,7 @@ impl World {
         let runes = ["arcane", "fire", "storm", "ward", "life", "wind", "ice"];
         Self {
             tick: 0,
-            bodies: vec![body(1, 0., 0.), body(2, 9., 0.), body(1, -5., 0.)],
+            bodies: vec![body(0., 0.), body(9., 0.), body(-5., 0.)],
             balls: vec![],
             items: vec![("A03".into(), p(2., 3.)), ("B01".into(), p(-3., 4.))],
             pack: vec!["C02".into()],
@@ -210,22 +215,15 @@ impl World {
             done: vec![],
             casts: vec![],
             bound: false,
-            ties: [(format!("p{FOE}"), "foe".into())].into(),
+            friends: vec![],
+            party: vec![],
+            invited_by: vec![],
+            invited: vec![],
+            sparring: None,
             roll: 0.,
             quits: 0.,
             rises: 0.,
         }
-    }
-    /// The same, but nobody is my foe yet.
-    pub fn calm() -> Self {
-        let mut world = Self::new();
-        world.ties.clear();
-        world
-    }
-    pub fn kind(&self, id: usize) -> &str {
-        let team = self.bodies[id].team == self.bodies[ME].team;
-        let chosen = self.ties.get(&format!("p{id}")).map(String::as_str);
-        chosen.unwrap_or(if team { "ally" } else { "stranger" })
     }
     pub fn now(&self) -> f64 {
         self.tick as f64 * DT
@@ -243,7 +241,7 @@ impl World {
         let others: Vec<_> = (self.bodies.iter().enumerate().skip(1))
             .filter(|(_, b)| b.at.far(me.at) < 14.)
             .map(|(id, b)| {
-                json!({"id": id, "name": format!("p{id}"), "team": b.team, "kind": self.kind(id), "at": b.at, "speed": b.speed,
+                json!({"id": id, "name": format!("p{id}"), "at": b.at, "speed": b.speed,
                     "facing": b.facing, "health": b.health, "down": b.health <= 0.,
                     "doing": doing(b), "weapons": {"main": "sword", "off": null},
                     "rolling": false, "chilled": false, "frozen": false,
@@ -252,9 +250,9 @@ impl World {
             .collect();
         let spells: Vec<_> = (self.balls.iter())
             .map(|b| {
-                let hits = self.bodies[b.owner].team != me.team && me.ghost.is_none();
+                let hits = b.owner != ME && me.ghost.is_none();
                 let meets = hits.then(|| b.at.far(me.at) / BALL);
-                json!({"what": "bolt", "owner": b.owner, "team": self.bodies[b.owner].team, "kind": self.kind(b.owner),
+                json!({"what": "bolt", "owner": b.owner,
                     "at": b.at, "speed": p(b.way.x * BALL, b.way.y * BALL), "size": 0.2,
                     "shape": {"ball": {"left": b.left}}, "age": 0.1, "meets": meets})
             })
@@ -270,16 +268,18 @@ impl World {
             .map(|s| json!({"spell": s, "uses": 3}))
             .collect();
         json!({"time": self.now(), "lag": 0.,
-            "me": {"id": ME, "name": "p0", "team": me.team, "at": me.at, "speed": me.speed, "facing": me.facing,
+            "me": {"id": ME, "name": "p0", "at": me.at, "speed": me.speed, "facing": me.facing,
                 "health": me.health, "stamina": self.stamina, "runes": self.runes, "pages": pages,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
                 "pack": self.pack, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
                 "helpless": false, "ghost": me.ghost, "body": me.body},
             "others": others, "spells": spells,
-            "wards": [{"spell": "wall", "owner": FOE, "team": 2, "at": p(8., 2.),
+            "wards": [{"spell": "wall", "owner": FOE, "at": p(8., 2.),
                 "facing": p(1., 0.), "size": 1.5}],
-            "items": items, "solids": [{"at": p(4., -4.), "radius": 0.6}], "events": []})
+            "items": items, "solids": [{"at": p(4., -4.), "radius": 0.6}], "events": [],
+            "friends": self.friends, "party": self.party,
+            "invited_by": self.invited_by, "invited": self.invited, "sparring": self.sparring})
     }
     pub fn change(&mut self, c: Change) {
         let o = &mut self.orders;
@@ -294,10 +294,16 @@ impl World {
         }
         o.once.extend(c.once);
         self.said.extend(c.say);
-        for t in c.ties {
-            self.ties.remove(&t.name);
-            if let Some(kind) = t.kind {
-                self.ties.insert(t.name, kind);
+        for bond in c.bonds {
+            match bond {
+                Bond::Befriend(name) => self.friends.push(name),
+                Bond::Unfriend(name) => self.friends.retain(|n| *n != name),
+                Bond::Invite(name) => self.invited.push(name),
+                Bond::Join(name) => {
+                    self.invited_by.retain(|n| *n != name);
+                    self.party = vec![name];
+                }
+                Bond::Leave => self.party.clear(),
             }
         }
     }
@@ -311,7 +317,6 @@ impl World {
         if dead {
             (b.ghost, b.body, b.doing) = (Some("bound"), Some(b.at), None);
         }
-        let kind = self.kind(id).to_string();
         match id {
             ME => {
                 let e = json!({"kind": "hurt", "by": by, "with": "bolt", "amount": amount});
@@ -321,13 +326,15 @@ impl World {
                     self.events.push(json!({"kind": "died"}));
                 }
             }
-            _ if dead => {
-                if kind != "stranger" {
-                    let e = json!({"kind": format!("{kind}_down"), "id": id});
+            _ => {
+                if by != id {
+                    let e = json!({"kind": "other_hurt", "id": id, "by": by});
                     self.events.push(e);
                 }
+                if dead {
+                    self.events.push(json!({"kind": "other_down", "id": id}));
+                }
             }
-            _ => {}
         }
     }
     pub fn raise(&mut self, id: usize, health: f64, by: Option<&str>) {
@@ -518,9 +525,11 @@ impl World {
             "sword" if from.far(self.bodies[FOE].at) < 2. => self.hurt(FOE, ME, 15.),
             "revive" => {
                 let near = |b: &Body| b.body.is_some_and(|at| at.far(from) < 4.1);
-                let friend = &self.bodies[FRIEND];
-                if friend.ghost == Some("bound") && near(friend) {
-                    self.raise(FRIEND, 50., Some("me"));
+                for id in [FOE, FRIEND] {
+                    let b = &self.bodies[id];
+                    if b.ghost == Some("bound") && near(b) {
+                        self.raise(id, 50., Some("me"));
+                    }
                 }
             }
             _ => {}
@@ -530,9 +539,11 @@ impl World {
         for mut ball in std::mem::take(&mut self.balls) {
             ball.at.go(ball.way, BALL * DT);
             ball.left -= BALL * DT;
-            let team = self.bodies[ball.owner].team;
-            let hit = |b: &Body| b.team != team && b.ghost.is_none() && b.at.far(ball.at) < 0.6;
-            if let Some(id) = self.bodies.iter().position(hit) {
+            let hit = |id: &usize| {
+                let b = &self.bodies[*id];
+                *id != ball.owner && b.ghost.is_none() && b.at.far(ball.at) < 0.6
+            };
+            if let Some(id) = (0..self.bodies.len()).find(hit) {
                 self.hurt(id, ball.owner, ball.hurt);
             } else if ball.left > 0. {
                 self.balls.push(ball);

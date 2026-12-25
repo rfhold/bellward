@@ -332,10 +332,21 @@ local function add(kind_of, name, run, value)
 	count += 1
 	made[#made + 1] = { kind = kind_of, name = name, run = run, value = value }
 end
--- The prelude puts the names of the game's events here.
-kit.events = {}
+-- The prelude puts the names of the game's events here, and what to say about old words.
+kit.events, kit.gone_events, kit.gone = {}, {}, {}
+setmetatable(api, {
+	__index = function(_, name)
+		if kit.gone[name] then
+			fail(kit.gone[name])
+		end
+		return nil
+	end,
+})
 function api.on(name, run)
 	if type(name) ~= "string" or not kit.events[name] then
+		if kit.gone_events[name] then
+			fail(kit.gone_events[name])
+		end
 		local all = names(kit.events)
 		fail("There is no event `" .. plain(name) .. "`." .. near(name, all) .. " Events: " .. concat(all, ", "))
 	end
@@ -382,7 +393,7 @@ function kit.room(state)
 	return setmetatable(env, {
 		__index = api,
 		__newindex = function(t, name, value)
-			if api[name] ~= nil then
+			if rawget(api, name) ~= nil then
 				fail("`" .. raw_tostring(name) .. "` is built in. Choose another name for your own value.")
 			end
 			rawset(t, name, value)

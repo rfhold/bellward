@@ -46,7 +46,7 @@ fn found(people: &[(&str, &str)]) {
     let folder = Folder::open("yard", "test", true).unwrap();
     for (i, (name, text)) in people.iter().enumerate() {
         let kit = ["A03", "G02", "X01", "J07", "M01"].map(String::from);
-        let mut sheet = Sheet::new(name, i % HUMANS, i as u8 + 1, kit.to_vec());
+        let mut sheet = Sheet::new(name, i % HUMANS, kit.to_vec());
         if !text.is_empty() {
             let mut mind = Mind::new(i as u64);
             mind.change(Draft::new(text).unwrap(), "", 0.);
@@ -414,7 +414,7 @@ fn a_world_of_the_first_form_goes_on() {
     let file = world_file();
     assert_eq!(
         (&file["form"], &file["seed"]),
-        (&2.into(), &files["world.json"]["seed"])
+        (&3.into(), &files["world.json"]["seed"])
     );
     assert!(file["clock"].as_f64().unwrap() > 3.9);
     let sheet = bellward_effects::link::sheet::peek("yard")

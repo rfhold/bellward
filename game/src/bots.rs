@@ -4,16 +4,16 @@
 //! sees (`View`) is late by its reaction time and cut to the picture of a player. What it wants
 //! (`Orders`) becomes a `Pad` in every tick. The simulation cannot tell a bot from a player.
 pub mod arena;
+pub mod bonds;
 pub mod brains;
 mod orders;
-mod ties;
 mod view;
 pub mod way;
 use crate::sim::{DT, Pad, Snapshot, items};
+pub use bonds::{Bond, Bonds, Friends, Parties};
 pub use orders::{Buttons, Change, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-pub use ties::{Choice, Tie, Ties, same_team};
 #[cfg(feature = "minds")]
 pub(crate) use view::reach;
 pub use view::{
@@ -164,13 +164,11 @@ pub trait Brain: Send + Sync {
     fn haunts(&self) -> bool {
         false
     }
-    /// Who somebody is to me. The brains here know only teams.
-    fn kind(&self, mine: u8, _name: &str, theirs: u8) -> Tie {
-        match theirs {
-            0 => Tie::Stranger,
-            _ if same_team(mine, theirs) => Tie::Ally,
-            _ => Tie::Foe,
-        }
+    /// Told once before a staged fight: who stands on my side, me included, and whom I fight.
+    fn sides(&mut self, _mine: &[usize], _others: &[usize]) {}
+    /// The one I practise against, for scripts.
+    fn rival(&self) -> Option<usize> {
+        None
     }
 }
 
@@ -218,14 +216,20 @@ pub struct Spoken {
 }
 struct Said {
     tick: u32,
-    by: usize,
-    word: Word,
+    event: Event,
     to: Vec<usize>,
 }
 /// Letters in one text.
 pub const TEXT_MOST: usize = 200;
 /// Nobody says more texts than this within as many seconds.
 const TEXTS: (usize, f32) = (4, 8.);
+/// Changes of friends and party in one thought.
+const BONDS: usize = 50;
+/// Whether `id` would hear `by`: it can see it, and only ghosts hear a ghost.
+pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
+    let ghost = |i: usize| (s.play.as_ref()).is_some_and(|p| p.fighters[i].ghost.is_some());
+    id != by && shown(s.self_of(id).at, s.self_of(by).at) && (ghost(id) || !ghost(by))
+}
 
 /// Every bot of a world.
 #[derive(Default)]
@@ -237,6 +241,9 @@ pub struct Bots {
     said: Vec<Said>,
     /// The texts of the last seconds, oldest first.
     pub spoken: VecDeque<Spoken>,
+    pub bonds: Bonds,
+    /// New invitations, by whom and to whom. Whoever tells of them takes them out.
+    pub invitations: Vec<(usize, usize)>,
     /// Failures and questions, oldest first. Whoever answers them takes them out.
     pub reports: Vec<Report>,
 }
@@ -279,7 +286,11 @@ impl Bots {
         let late = ticks(b.temper.reaction) as usize;
         let newest = self.frames.len().checked_sub(1)?;
         let then = &self.frames[newest.saturating_sub(late)];
-        (id < then.people.len()).then(|| View::of(id, then, s, &*b.brain))
+        (id < then.people.len()).then(|| {
+            let mut view = View::of(id, then, s, &*b.brain);
+            view.know(then, &*b.brain, &self.bonds);
+            view
+        })
     }
     /// Everybody who can see the speaker hears it. False if it has just said too much.
     pub fn speak(&mut self, s: &Snapshot, by: usize, text: &str) -> bool {
@@ -294,23 +305,17 @@ impl Bots {
         if lately.filter(|w| since(w) < TEXTS.1).count() >= TEXTS.0 {
             return false;
         }
-        let ghost = |i: usize| {
-            s.play
-                .as_ref()
-                .is_some_and(|p| p.fighters[i].ghost.is_some())
-        };
         let people = s.play.as_ref().map_or(0, |p| p.fighters.len());
         if text.is_empty() || by >= people {
             return true;
         }
-        let near = |i: &usize| {
-            *i != by && shown(s.self_of(*i).at, s.self_of(by).at) && (ghost(*i) || !ghost(by))
-        };
-        let to: Vec<_> = (0..people).filter(near).collect();
+        let to: Vec<_> = (0..people).filter(|i| hears(s, *i, by)).collect();
         self.said.push(Said {
             tick: s.tick,
-            by,
-            word: Word::Text(text.clone()),
+            event: Event::Said {
+                by,
+                word: Word::Text(text.clone()),
+            },
             to: to.clone(),
         });
         self.spoken.push_back(Spoken {
@@ -320,6 +325,35 @@ impl Bots {
             heard: to,
         });
         true
+    }
+    /// Change the friends or the party of `by`, or say why not.
+    pub fn bond(&mut self, s: &Snapshot, by: usize, bond: Bond) -> Result<(), &'static str> {
+        let me = bonds::name(s, by);
+        let parties = &mut self.bonds.parties;
+        match bond {
+            Bond::Befriend(name) if name == me => return Err("that is you"),
+            Bond::Befriend(name) => self.bonds.friends.entry(me).or_default().add(&name),
+            Bond::Unfriend(name) => self.bonds.friends.entry(me).or_default().drop(&name),
+            Bond::Invite(name) => {
+                let people = s.play.as_ref().map_or(0, |p| p.fighters.len());
+                let to = (0..people)
+                    .find(|i| hears(s, *i, by) && bonds::name(s, *i) == name)
+                    .ok_or("not in sight")?;
+                parties.invite(&me, &name, s.tick)?;
+                self.said.push(Said {
+                    tick: s.tick,
+                    event: Event::Invited { by },
+                    to: vec![to],
+                });
+                self.invitations.push((by, to));
+                let old = self.invitations.len().saturating_sub(REPORTS);
+                self.invitations.drain(..old);
+            }
+            Bond::Join(name) => parties.join(&me, &name, s.tick)?,
+            Bond::Leave if parties.with(&me).next().is_none() => return Err("no party"),
+            Bond::Leave => parties.leave(&me),
+        }
+        Ok(())
     }
     /// One pad for each character. Those without a bot stand still.
     pub fn pads(&mut self, s: &Snapshot) -> Vec<Pad> {
@@ -337,11 +371,9 @@ impl Bots {
                 ..Pad::default()
             })
             .collect();
-        let people: Vec<_> = (self.frames.back().unwrap().people.iter())
-            .map(|p| (p.name.clone(), p.team))
-            .collect();
+        self.bonds.parties.lapse(s.tick);
         self.said.retain(|w| s.tick - w.tick <= slowest as u32);
-        let mut texts = vec![];
+        let (mut texts, mut wishes) = (vec![], vec![]);
         for b in self.bots.iter_mut().filter(|b| b.id < count) {
             // A world that just began is seen as it began.
             let late = ticks(b.temper.reaction);
@@ -349,14 +381,11 @@ impl Bots {
             let at = newest.saturating_sub(late as usize);
             let then = &self.frames[at];
             if at > 0 {
-                view::notice(&mut b.events, b.id, &self.frames[at - 1], then, &*b.brain);
+                view::notice(&mut b.events, b.id, &self.frames[at - 1], then);
             }
             let new = self.said.iter().filter(|w| w.tick + late == s.tick);
             for w in new.filter(|w| w.to.contains(&b.id)) {
-                b.events.push(Event::Said {
-                    by: w.by,
-                    word: w.word.clone(),
-                });
+                b.events.push(w.event.clone());
             }
             let mut view = View::of(b.id, then, s, &*b.brain);
             if view.me.health <= 0. && s.actors[b.id].hp <= 0. && !b.brain.haunts() {
@@ -367,7 +396,7 @@ impl Bots {
             let pause = ticks(b.temper.think).max(1);
             if s.tick % pause == b.phase % pause {
                 view.events = std::mem::take(&mut b.events);
-                view.name_unseen(then, &*b.brain);
+                view.know(then, &*b.brain, &self.bonds);
                 if let Err(fault) = b.brain.think(&view, &mut b.orders, &mut b.dice) {
                     self.reports.push(Report {
                         reason: Reason::Failed,
@@ -399,22 +428,13 @@ impl Bots {
                         texts.push((b.id, text));
                         continue;
                     }
-                    let ghosts = &s.play.as_ref().unwrap().fighters;
-                    let quiet = view.me.ghost.is_some();
-                    let mine = people[b.id].1;
-                    let friend = |i: &usize| {
-                        let (name, team) = &people[*i];
-                        *i != b.id
-                            && b.brain.kind(mine, name, *team) == Tie::Ally
-                            && (!quiet || ghosts[*i].ghost.is_some())
-                    };
                     self.said.push(Said {
                         tick: s.tick,
-                        by: b.id,
-                        word,
-                        to: (0..count).filter(friend).collect(),
+                        event: Event::Said { by: b.id, word },
+                        to: (0..count).filter(|i| hears(s, *i, b.id)).collect(),
                     });
                 }
+                wishes.extend(b.orders.bonds.drain(..).map(|w| (b.id, w)));
             }
             pads[b.id] = b
                 .body
@@ -422,6 +442,10 @@ impl Bots {
         }
         for (by, text) in texts {
             self.speak(s, by, &text);
+        }
+        for (by, wish) in wishes {
+            // A script was told already, from what it could see.
+            let _ = self.bond(s, by, wish);
         }
         pads
     }

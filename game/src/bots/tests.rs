@@ -18,12 +18,11 @@ impl<F: FnMut(&View, &mut Orders) + Send + Sync> Brain for Act<F> {
         Ok(())
     }
 }
-fn part(at: Vec2, team: u8, kit: &[&'static str]) -> Part {
+fn part(at: Vec2, kit: &[&'static str]) -> Part {
     Part {
         name: String::new(),
         at,
         dir: Vec2::X,
-        team,
         human: 0,
         kit: kit.to_vec(),
         runes: 50,
@@ -32,7 +31,7 @@ fn part(at: Vec2, team: u8, kit: &[&'static str]) -> Part {
 /// Two characters on open grass, the first one with these orders.
 fn pair(gap: f32, kit: &[&'static str], first: Orders) -> (Server, Bots) {
     let at = vec2(-4., 9.);
-    let server = Server::crowd(1, &[part(at, 1, kit), part(at + Vec2::X * gap, 2, &[])]);
+    let server = Server::crowd(1, &[part(at, kit), part(at + Vec2::X * gap, &[])]);
     let mut bots = Bots::default();
     let mut first = Some(first);
     let brain = Act(move |_: &View, orders: &mut Orders| {
@@ -62,7 +61,7 @@ fn fighter(s: &Server, id: usize) -> &crate::sim::Fighter {
 #[test]
 fn six_characters_cast_at_once() {
     let people: Vec<_> = (0..6)
-        .map(|i| part(vec2(-6. + 2.4 * i as f32, 9.), i + 1, &[]))
+        .map(|i| part(vec2(-6. + 2.4 * i as f32, 9.), &[]))
         .collect();
     let mut server = Server::crowd(1, &people);
     let spells = [Beam, Fire, Ice, Chain, Orb, Shield];
@@ -94,7 +93,7 @@ fn six_characters_cast_at_once() {
 #[test]
 fn the_twelfth_character_can_fall() {
     let people: Vec<_> = (0..12)
-        .map(|i| part(vec2(-8. + 1.4 * i as f32, 9.), 1, &[]))
+        .map(|i| part(vec2(-8. + 1.4 * i as f32, 9.), &[]))
         .collect();
     let mut server = Server::crowd(1, &people);
     server.stage().0[11].hp = 0.;
@@ -105,10 +104,7 @@ fn the_twelfth_character_can_fall() {
 }
 #[test]
 fn a_missing_pad_stands_still() {
-    let mut server = Server::crowd(
-        1,
-        &[part(vec2(-4., 9.), 1, &[]), part(vec2(0., 9.), 2, &[])],
-    );
+    let mut server = Server::crowd(1, &[part(vec2(-4., 9.), &[]), part(vec2(0., 9.), &[])]);
     let walk = Pad {
         movement: Vec2::Y,
         aim: vec2(0., 20.),
@@ -130,10 +126,7 @@ fn a_missing_pad_stands_still() {
 #[test]
 fn senses_are_late() {
     for reaction in [0.1, 0.2, 0.4] {
-        let mut server = Server::crowd(
-            1,
-            &[part(vec2(-4., 9.), 1, &[]), part(vec2(1., 9.), 2, &[])],
-        );
+        let mut server = Server::crowd(1, &[part(vec2(-4., 9.), &[]), part(vec2(1., 9.), &[])]);
         let noticed = Arc::new(Mutex::new((None, None)));
         let note = noticed.clone();
         let brain = Act(move |view: &View, _: &mut Orders| {
@@ -188,8 +181,8 @@ fn nobody_reacts_faster_than_a_tenth_of_a_second() {
 fn a_view_ends_with_the_picture() {
     let me = vec2(-4., 9.);
     let places = [vec2(9., 0.), vec2(10., 0.), vec2(0., -7.5), vec2(0., -8.5)];
-    let mut people = vec![part(me, 1, &[])];
-    people.extend(places.map(|p| part(me + p, 2, &[])));
+    let mut people = vec![part(me, &[])];
+    people.extend(places.map(|p| part(me + p, &[])));
     let server = Server::crowd(1, &people);
     let frame = view::Frame::of(server.snapshot());
     let view = View::of(0, &frame, server.snapshot(), &brains::Careful::default());
@@ -310,14 +303,14 @@ fn nonsense_from_a_script_does_no_harm() {
     });
 }
 
-fn team(names: &[&str], team: u8) -> Vec<Entrant> {
+fn side(names: &[&str], side: u8) -> Vec<Entrant> {
     (names.iter())
-        .map(|n| Entrant::named(n, team).unwrap())
+        .map(|n| Entrant::named(n, side).unwrap())
         .collect()
 }
 fn bout(seed: u32, left: &[&str], right: &[&str]) -> arena::Outcome {
-    let mut both = team(left, 1);
-    both.extend(team(right, 2));
+    let mut both = side(left, 1);
+    both.extend(side(right, 2));
     fight(seed, 120., both)
 }
 #[test]
@@ -351,10 +344,7 @@ fn a_fighter_leaves_a_vortex() {
     let me = vec2(0., 9.);
     let mut server = Server::crowd(
         1,
-        &[
-            part(me, 1, &[]),
-            part(me + Vec2::X * 6., 2, &["G02", "X05"]),
-        ],
+        &[part(me, &[]), part(me + Vec2::X * 6., &["G02", "X05"])],
     );
     let mut bots = Bots::default();
     bots.add(
@@ -378,7 +368,7 @@ fn a_fighter_leaves_a_vortex() {
 }
 
 #[test]
-fn one_order_to_revive_raises_a_friend() {
+fn one_order_to_revive_raises_who_lies_there() {
     let raise = orders(|o| o.cast(Revive, 1, Target::Ahead));
     let (mut server, mut bots) = pair(2., &["G02", "X04"], raise);
     server.stage().0[1].hp = 0.;
@@ -484,7 +474,7 @@ fn hand_verbs() {
 }
 #[test]
 fn item_verbs_and_own_casts() {
-    let mut server = Server::crowd(1, &[part(AT, 1, &["T01"]), part(AT + Vec2::X * 9., 2, &[])]);
+    let mut server = Server::crowd(1, &[part(AT, &["T01"]), part(AT + Vec2::X * 9., &[])]);
     let lying = server.snapshot().play.as_ref().unwrap().items[0].item;
     let to = server.snapshot().play.as_ref().unwrap().items[0].at;
     server.stage().0[0].at = to + Vec2::Y * 2.;
@@ -513,11 +503,8 @@ fn item_verbs_and_own_casts() {
     assert!(server.snapshot().actors[0].hp >= 38.);
 }
 #[test]
-fn friends_hear_each_other_and_foes_do_not() {
-    let mut server = Server::crowd(
-        1,
-        &[1, 1, 2].map(|t| part(AT + Vec2::X * 2. * t as f32, t, &[])),
-    );
+fn everybody_near_hears_a_short_call() {
+    let mut server = Server::crowd(1, &[1., 2., 3.].map(|n| part(AT + Vec2::X * 2. * n, &[])));
     let heard: Arc<Mutex<Vec<usize>>> = Arc::default();
     let mut bots = Bots::default();
     for id in 0..3 {
@@ -538,12 +525,14 @@ fn friends_hear_each_other_and_foes_do_not() {
         bots.add(id, Temper::default(), 1, Box::new(brain));
     }
     run(&mut server, &mut bots, 60, |_| {});
-    assert_eq!(*heard.lock().unwrap(), [1]);
+    let mut heard = heard.lock().unwrap();
+    heard.sort_unstable();
+    assert_eq!(*heard, [1, 2]);
 }
 #[test]
 fn a_text_reaches_whoever_can_see_the_speaker() {
-    // A foe near by, a friend out of sight.
-    let people = [(0., 1), (5., 2), (-11., 1)].map(|(x, t)| part(AT + Vec2::X * x, t, &[]));
+    // The third one is out of sight.
+    let people = [0., 5., -11.].map(|x| part(AT + Vec2::X * x, &[]));
     let mut server = Server::crowd(1, &people);
     let heard: Arc<Mutex<Vec<(usize, Event)>>> = Arc::default();
     let mut bots = Bots::default();
@@ -570,7 +559,7 @@ fn a_text_reaches_whoever_can_see_the_speaker() {
 fn a_walker_goes_round_a_tree_and_the_pond() {
     // The pond lies between these two places.
     let (from, to) = (vec2(-7., -6.), vec2(9., -6.));
-    let mut server = Server::crowd(1, &[part(from, 1, &[])]);
+    let mut server = Server::crowd(1, &[part(from, &[])]);
     let mut bots = Bots::default();
     let brain = Act(move |_: &View, o: &mut Orders| o.go(to, 0.5, false));
     bots.add(0, Temper::default(), 1, Box::new(brain));
@@ -656,7 +645,7 @@ fn every_word_of_the_data_survives_json() {
             with: Action::Cast(Spark),
             amount: 17.,
         },
-        Event::AllyDown { id: 1 },
+        Event::OtherDown { id: 1 },
         Event::OutOfRunes {
             element: Element::Arcane,
         },
@@ -691,4 +680,209 @@ fn what_a_change_leaves_out_stays_as_it_was() {
     assert_eq!((o.hands, o.face), (Hands::Free, Target::Who(2)));
     assert_eq!(o.once, [Once::Roll(Vec2::X)]);
     assert!(serde_json::from_str::<Change>(r#"{"wlak": "stay"}"#).is_err());
+}
+/// Brains that note what they see, one for each place.
+fn noting(places: &[Vec2], seen: &Arc<Mutex<Vec<(usize, View)>>>) -> (Server, Bots) {
+    let people: Vec<_> = (places.iter().enumerate())
+        .map(|(i, at)| Part {
+            name: format!("Ash{i}"),
+            ..part(*at, &["G02", "X04"])
+        })
+        .collect();
+    let mut bots = Bots::default();
+    for id in 0..places.len() {
+        let seen = seen.clone();
+        let brain = Act(move |view: &View, _: &mut Orders| {
+            seen.lock().unwrap().push((id, view.clone()));
+        });
+        bots.add(id, Temper::default(), 1, Box::new(brain));
+    }
+    (Server::crowd(1, &people), bots)
+}
+#[test]
+fn an_invitation_needs_sight_and_comes_as_an_event() {
+    let seen = Arc::default();
+    let (mut server, mut bots) = noting(&[AT, AT + Vec2::X * 4., AT + Vec2::X * 13.], &seen);
+    run(&mut server, &mut bots, 30, |_| {});
+    let s = server.snapshot().clone();
+    let to = |n: usize| Bond::Invite(format!("Ash{n}"));
+    assert_eq!(bots.bond(&s, 0, to(2)), Err("not in sight"));
+    assert_eq!(bots.bond(&s, 0, to(7)), Err("not in sight"));
+    assert_eq!(bots.bond(&s, 0, to(1)), Ok(()));
+    assert_eq!(bots.bond(&s, 0, to(1)), Err("already invited"));
+    assert_eq!(
+        bots.bond(&s, 0, Bond::Befriend("Ash0".into())),
+        Err("that is you")
+    );
+    bots.bond(&s, 0, Bond::Befriend("Ash2".into())).unwrap();
+    assert_eq!(bots.invitations, [(0, 1)]);
+    seen.lock().unwrap().clear();
+    run(&mut server, &mut bots, 30, |_| {});
+    let told: Vec<_> = (seen.lock().unwrap().iter())
+        .flat_map(|(id, v)| v.events.iter().map(|e| (*id, e.clone())))
+        .collect();
+    assert_eq!(told, [(1, Event::Invited { by: 0 })]);
+    {
+        let seen = seen.lock().unwrap();
+        let last = |id| &seen.iter().rfind(|s| s.0 == id).unwrap().1;
+        assert_eq!(
+            (&last(1).invited_by[..], &last(0).invited[..]),
+            (&["Ash0".into()][..], &["Ash1".into()][..])
+        );
+        assert_eq!(last(0).friends, ["Ash2"]);
+        assert!(last(2).friends.is_empty(), "it is one-sided");
+        assert!(last(0).others.iter().all(|p| !p.party && !p.friend));
+    }
+    bots.bond(&s, 1, Bond::Join("Ash0".into())).unwrap();
+    run(&mut server, &mut bots, 12, |_| {});
+    let seen = seen.lock().unwrap();
+    for (id, other) in [(0, "Ash1"), (1, "Ash0")] {
+        let v = &seen.iter().rfind(|s| s.0 == id).unwrap().1;
+        assert_eq!(v.party, [other]);
+        let p = v.others.iter().find(|p| p.name == other).unwrap();
+        assert!(p.party && !p.friend);
+    }
+}
+#[test]
+fn blows_against_others_are_told_once_a_look() {
+    // Twelve in a ring, and everybody hits somebody all the time.
+    let place = |i: usize| AT + Vec2::from_angle(i as f32 * 0.5236) * 3.5;
+    let seen = Arc::default();
+    let (mut server, mut bots) = noting(&Vec::from_iter((0..12).map(place)), &seen);
+    let cast = |i: usize| Pad {
+        aim: AT,
+        ground: AT,
+        action: Some(Action::Cast(if i % 2 == 0 { Chain } else { Fire })),
+        ..Pad::default()
+    };
+    for _ in 0..240 {
+        bots.pads(server.snapshot());
+        server.play_step((0..12).map(cast).collect::<Vec<_>>());
+    }
+    let seen = seen.lock().unwrap();
+    let hurts = |v: &View| {
+        let mine = |e: &&Event| matches!(e, Event::OtherHurt { .. });
+        v.events.iter().filter(mine).count()
+    };
+    let most = seen.iter().map(|(_, v)| hurts(v)).max().unwrap();
+    let sum: usize = seen.iter().map(|(_, v)| hurts(v)).sum();
+    println!(
+        "other_hurt in a look: at most {most}, {:.1} in the mean",
+        sum as f32 / seen.len() as f32
+    );
+    assert!((4..=22).contains(&most), "{most}");
+    for (id, v) in seen.iter() {
+        for e in &v.events {
+            if let Event::OtherHurt { id: hurt, by } = e {
+                assert!(hurt != by && hurt != id);
+            }
+        }
+    }
+    assert!(seen.iter().any(|(_, v)| {
+        v.events
+            .iter()
+            .any(|e| matches!(e, Event::OtherDown { .. }))
+    }));
+}
+/// What a spell does to somebody next to it, tick by tick, depending on what they are to each other.
+#[test]
+fn friends_and_party_change_no_number() {
+    let kit = ["G02", "X01", "X02", "X03", "X04", "X05", "X06"];
+    let run = |spell: Spell, bond: usize, scene: usize| {
+        let people = [("Ash", 0.), ("Wren", 3.), ("Tarn", 7.)].map(|(name, x)| Part {
+            name: name.into(),
+            ..part(AT + Vec2::X * x, &kit)
+        });
+        let mut server = Server::crowd(1, &people);
+        let mut bots = Bots::default();
+        for (id, first) in [
+            orders(|o| o.hold(spell, 1, Target::Who(1), 1.5)),
+            orders(|o| {
+                if scene == 1 {
+                    o.hold(Shield, 1, Target::Who(0), 9.)
+                }
+            }),
+            orders(|o| {
+                if scene == 2 {
+                    o.hold(Spark, 1, Target::Who(1), 1.)
+                }
+            }),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut first = Some(first);
+            let brain = Act(move |_: &View, o: &mut Orders| {
+                if let Some(first) = first.take() {
+                    *o = first;
+                }
+            });
+            bots.add(id, Temper::default(), 1, Box::new(brain));
+        }
+        let names = || vec!["Ash".to_string(), "Wren".into(), "Tarn".into()];
+        if bond & 1 > 0 {
+            for name in names() {
+                let friends = bots.bonds.friends.entry(name).or_default();
+                names().iter().for_each(|n| friends.add(n));
+            }
+        }
+        if bond & 2 > 0 {
+            bots.bonds.parties.gather(names());
+        }
+        server.stage().0[1].hp = if spell == Revive { 0. } else { 60. };
+        let mut course = vec![];
+        for _ in 0..150 {
+            let pads = bots.pads(server.snapshot());
+            server.play_step(pads);
+            let s = server.snapshot();
+            course.push(Vec::from_iter(s.actors[..3].iter().map(|a| (a.hp, a.at))));
+        }
+        course
+    };
+    let all = BOOK_AND_PAGES;
+    for (scene, spells) in [(0, &all[..]), (1, &[Beam, Spark, Fire]), (2, &[Dome, Wall])] {
+        for &spell in spells {
+            let nobody = run(spell, 0, scene);
+            for bond in 1..4 {
+                assert_eq!(nobody, run(spell, bond, scene), "{spell:?} {bond} {scene}");
+            }
+            let left = nobody.last().unwrap()[1].0;
+            match (scene, spell) {
+                (_, Mend | Link | Revive) => assert!(left > 60. || spell == Revive && left > 0.),
+                (0, Beam | Nova | Fire | Chain | Burst | Strike | Lance) => {
+                    assert!(left < 60., "{spell:?} {left}")
+                }
+                _ => {}
+            }
+        }
+    }
+}
+const BOOK_AND_PAGES: [Spell; 18] = [
+    Beam, Orb, Nova, Fire, Spark, Inferno, Chain, Burst, Strike, Dome, Mend, Link, Revive, Push,
+    Gust, Ice, Lance, Vortex,
+];
+#[test]
+fn careful_attacks_nobody_and_backs_off_from_who_hurt_it() {
+    let (mut server, mut bots) = noting(&[AT, AT + Vec2::X * 5.], &Arc::default());
+    bots.bots.remove(0);
+    bots.add(
+        0,
+        Temper::default(),
+        1,
+        Box::new(brains::Careful::default()),
+    );
+    let mut attacked = false;
+    let mut far: f32 = 0.;
+    for t in 0..400 {
+        let mut pads = bots.pads(server.snapshot());
+        let at = server.snapshot().actors[0].at;
+        (pads[1].aim, pads[1].ground) = (at, at);
+        pads[1].action = (t < 60).then_some(Action::Cast(Beam));
+        server.play_step(pads);
+        let me = fighter(&server, 0).gesture.action;
+        attacked |= me.is_some_and(|a| !matches!(a, Action::Cast(Shield) | Action::Block));
+        let s = server.snapshot();
+        far = far.max(s.actors[0].at.distance(s.actors[1].at));
+    }
+    assert!(!attacked && far > 8., "{attacked} {far}");
 }

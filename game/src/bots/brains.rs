@@ -31,10 +31,36 @@ pub fn named(name: &str) -> Option<Box<dyn Brain>> {
         "healer" => Box::new(Healer::default()),
         "guard" => Box::new(Guard::default()),
         "grazer" => Box::new(Grazer::default()),
-        "beam_holder" => Box::new(BeamHolder),
+        "beam_holder" => Box::new(BeamHolder::default()),
         "careful" => Box::new(Careful::default()),
         _ => return None,
     })
+}
+
+/// Whom a brain was told to fight, and who stands with it. Nobody else knows.
+#[derive(Default)]
+struct Sides {
+    mine: Vec<usize>,
+    others: Vec<usize>,
+}
+impl Sides {
+    fn new(mine: &[usize], others: &[usize]) -> Self {
+        let (mine, others) = (mine.to_vec(), others.to_vec());
+        Self { mine, others }
+    }
+    /// Those I fight who stand.
+    fn foes<'a>(&self, view: &'a View) -> impl Iterator<Item = &'a Person> {
+        let foe = |p: &&Person| self.others.contains(&p.id) && !p.down;
+        view.others.iter().filter(foe)
+    }
+    /// Those with me, also who is down.
+    fn allies<'a>(&self, view: &'a View) -> impl Iterator<Item = &'a Person> {
+        view.others.iter().filter(|p| self.mine.contains(&p.id))
+    }
+    fn nearest<'a>(&self, view: &'a View) -> Option<&'a Person> {
+        let far = |p: &Person| p.at.distance(view.me.at);
+        self.foes(view).min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
 }
 
 /// What fighting brains remember between two thoughts.
@@ -45,8 +71,9 @@ struct Wits {
     trace: Option<Vec2>,
     called: Option<(usize, f32)>,
     help: Option<(Vec2, f32)>,
-    /// Somebody without a team who hurt me.
+    /// Somebody of neither side who hurt me.
     grudge: Option<usize>,
+    sides: Sides,
     turn: f32,
     turn_until: f32,
     healed: f32,
@@ -64,10 +91,10 @@ impl Wits {
         for e in &view.events {
             match e {
                 &Event::Hurt { by, .. } if by != view.me.id => {
-                    let stranger = view.person(by).is_some_and(|p| p.team == 0);
-                    self.grudge = if stranger { Some(by) } else { self.grudge };
+                    let known = self.sides.mine.contains(&by) || self.sides.others.contains(&by);
+                    self.grudge = if known { self.grudge } else { Some(by) };
                 }
-                Event::Said { word, .. } => match word {
+                Event::Said { by, word } if self.sides.mine.contains(by) => match word {
                     Word::Attack(id) => self.called = Some((*id, view.time + 4.)),
                     Word::Help(at) => self.help = Some((*at, view.time + 3.)),
                     Word::Coming(_) | Word::Text(_) => {}
@@ -87,7 +114,7 @@ impl Wits {
                 - bonus(self.foe == Some(p.id), 1.5)
         };
         let grudge = self.grudge.and_then(|id| view.person(id));
-        let foe = (view.foes().chain(grudge.filter(|p| !p.down)))
+        let foe = (self.sides.foes(view).chain(grudge.filter(|p| !p.down)))
             .min_by(|a, b| score(a).total_cmp(&score(b)));
         self.foe = foe.map(|p| p.id);
         self.trace = foe.map(|p| p.at).or(self.trace);
@@ -133,7 +160,7 @@ impl Wits {
                 let gathers = p.doing.is_some_and(|d| {
                     d.action == Action::Cast(Inferno) && d.gathered * 0.85 + view.lag > 0.7
                 });
-                gathers && p.team != me.team && p.faces(me.at, 0.93)
+                gathers && !self.sides.mine.contains(&p.id) && p.faces(me.at, 0.93)
             });
             return slow.is_some_and(|p| steady(0.5) && ward(orders, p.id, 0.7));
         };
@@ -198,7 +225,7 @@ impl Wits {
         let me = &view.me;
         if orders.hands != Hands::Free {
             if let Some(spell) = orders.casting()
-                && !sensible(view, foe, spell)
+                && !sensible(view, &self.sides, foe, spell)
             {
                 orders.let_go();
             }
@@ -225,7 +252,7 @@ impl Wits {
             let score = weight * (0.4 + dice.roll());
             if fits
                 && me.can(spell, 1)
-                && sensible(view, foe, spell)
+                && sensible(view, &self.sides, foe, spell)
                 && best.is_none_or(|b| score > b.1)
             {
                 best = Some((spell, score));
@@ -269,7 +296,7 @@ fn shielded(view: &View, p: &Person) -> bool {
         .any(|w| w.facing.dot((view.me.at - p.at).normalize_or_zero()) > 0.45)
 }
 /// Whether a spell would arrive, and hurt nobody of mine.
-fn sensible(view: &View, foe: &Person, spell: Spell) -> bool {
+fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell) -> bool {
     let me = &view.me;
     let speed = pace(Action::Cast(spell));
     let flight = if speed > 0. {
@@ -282,7 +309,7 @@ fn sensible(view: &View, foe: &Person, spell: Spell) -> bool {
     if dist > reach(spell).min(12.) * 0.93 || foe.down {
         return false;
     }
-    let mut friends = view.allies().filter(|p| !p.down);
+    let mut friends = sides.allies(view).filter(|p| !p.down);
     if spell.radial() {
         return friends.all(|p| p.at.distance(me.at) > reach(spell) + 0.4);
     }
@@ -310,10 +337,6 @@ fn free_way(view: &View, a: Vec2, b: Vec2) -> Vec2 {
     };
     if open(a) || !open(b) { a } else { b }
 }
-fn nearest_foe(view: &View) -> Option<&Person> {
-    let far = |p: &Person| p.at.distance(view.me.at);
-    view.foes().min_by(|a, b| far(a).total_cmp(&far(b)))
-}
 
 /// Picks a foe, keeps its distance, dodges, and backs off when it is hurt.
 #[derive(Default)]
@@ -323,6 +346,9 @@ pub struct Fighter {
     pub quiet: bool,
 }
 impl Brain for Fighter {
+    fn sides(&mut self, mine: &[usize], others: &[usize]) {
+        self.wits.sides = Sides::new(mine, others);
+    }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let (w, me) = (&mut self.wits, &view.me);
         w.listen(view);
@@ -373,6 +399,9 @@ pub struct Healer {
     coming: Option<usize>,
 }
 impl Brain for Healer {
+    fn sides(&mut self, mine: &[usize], others: &[usize]) {
+        self.wits.sides = Sides::new(mine, others);
+    }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let (w, me) = (&mut self.wits, &view.me);
         w.listen(view);
@@ -382,8 +411,8 @@ impl Brain for Healer {
         let foe = w.choose(view);
         // Its life runes keep it standing, and it is the one who can raise.
         w.patch_up(view, orders, 60., 0.8);
-        let threat = nearest_foe(view);
-        let friend = (view.allies())
+        let threat = w.sides.nearest(view);
+        let friend = (w.sides.allies(view))
             .filter(|p| p.ghost != Some(Haunt::Free))
             .min_by(|a, b| a.health.total_cmp(&b.health));
         let Some(friend) = friend else {
@@ -408,7 +437,8 @@ impl Brain for Healer {
                 orders.let_go();
             }
             // Revive raises everybody near it, so not beside a fallen foe.
-            let foes = |p: &&Person| p.down && p.team != me.team && p.at.distance(me.at) < 4.6;
+            let foes =
+                |p: &&Person| p.down && !w.sides.mine.contains(&p.id) && p.at.distance(me.at) < 4.6;
             let alone = !view.others.iter().any(|p| foes(&p));
             if orders.casting() == Some(Revive) {
                 return Ok(());
@@ -483,6 +513,9 @@ pub struct Guard {
 const POST: f32 = 5.;
 const LEASH: f32 = 10.;
 impl Brain for Guard {
+    fn sides(&mut self, mine: &[usize], others: &[usize]) {
+        self.wits.sides = Sides::new(mine, others);
+    }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let (w, me) = (&mut self.wits, &view.me);
         w.listen(view);
@@ -490,12 +523,16 @@ impl Brain for Guard {
             return Ok(());
         }
         let home = *self.home.get_or_insert(me.at);
+        let foe = w.choose(view);
         let provoked = |e: &Event| match e {
             Event::Hurt { by, .. } => *by != me.id,
-            Event::AllyHurt { by, .. } => view.person(*by).is_some_and(|p| p.team != me.team),
+            Event::OtherHurt { id, by } => {
+                w.sides.mine.contains(id)
+                    && !w.sides.mine.contains(by)
+                    && view.person(*by).is_some()
+            }
             _ => false,
         };
-        let foe = w.choose(view);
         let close = foe.is_some_and(|p| p.at.distance(home) < POST);
         if close || view.events.iter().any(provoked) {
             self.angry = view.time + 4.;
@@ -562,10 +599,14 @@ impl Brain for Grazer {
 }
 
 /// Walks up to the nearest foe and holds its beam. The lowest yardstick.
-pub struct BeamHolder;
+#[derive(Default)]
+pub struct BeamHolder(Sides);
 impl Brain for BeamHolder {
+    fn sides(&mut self, mine: &[usize], others: &[usize]) {
+        self.0 = Sides::new(mine, others);
+    }
     fn think(&mut self, view: &View, orders: &mut Orders, _: &mut Dice) -> Result<(), Fault> {
-        let Some(foe) = nearest_foe(view) else {
+        let Some(foe) = self.0.nearest(view) else {
             orders.let_go();
             orders.go(way::dry(Vec2::ZERO), 1., false);
             return Ok(());
@@ -580,18 +621,30 @@ impl Brain for BeamHolder {
     }
 }
 
-/// Plays on for a brain that failed: guards itself and backs off.
+/// Plays on for a brain that failed: guards itself, attacks nobody and backs off from whoever
+/// hurt it last.
 #[derive(Default)]
 pub struct Careful {
     wits: Wits,
+    from: Option<(usize, f32)>,
 }
+/// Seconds that `Careful` keeps away from somebody after a blow.
+const WARY: f32 = 8.;
 impl Brain for Careful {
     fn think(&mut self, view: &View, orders: &mut Orders, _: &mut Dice) -> Result<(), Fault> {
         self.wits.patch_up(view, orders, LOW, REST);
-        match nearest_foe(view) {
-            Some(foe) if foe.at.distance(view.me.at) < 11. => {
-                orders.keep(foe.id, 11., 13.);
-                orders.face = Target::Who(foe.id);
+        for e in &view.events {
+            if let Event::Hurt { by, .. } = e
+                && *by != view.me.id
+            {
+                self.from = Some((*by, view.time + WARY));
+            }
+        }
+        self.from = self.from.filter(|f| f.1 > view.time);
+        match self.from.and_then(|f| view.person(f.0)) {
+            Some(p) if !p.down && p.at.distance(view.me.at) < 11. => {
+                orders.keep(p.id, 11., 13.);
+                orders.face = Target::Who(p.id);
             }
             _ => orders.stay(),
         }

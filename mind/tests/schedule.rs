@@ -22,7 +22,7 @@ when(function() return me.health < 35 end, function()
   cast("mend", me, { hold = 1.5 })
 end)
 while true do
-  foe = nearest("foe")
+  foe = nearest("person")
   if foe then
     keep_distance(foe, 7)
     cast("bolt", foe, { runes = 2 })
@@ -141,7 +141,7 @@ fn a_verb_goes_on_unless_the_handler_needs_the_same_part() {
     };
     assert_eq!(after("keep_distance(e, 5)"), ["true"]);
     assert_eq!(
-        after("cast(\"bolt\", nearest(\"foe\"))"),
+        after("cast(\"bolt\", nearest(\"person\"))"),
         ["false interrupted"]
     );
 }
@@ -149,10 +149,10 @@ fn a_verb_goes_on_unless_the_handler_needs_the_same_part() {
 fn verbs_that_wait_say_whether_it_worked() {
     let out = lines(
         r#"print(cast("bolt", nil))
-           print(cast("inferno", nearest("foe")))
+           print(cast("inferno", nearest("person")))
            print(go_to(place(2, 0)))
            print(go_to(place(200, 0), { within = 1 }))
-           print(roll_away(nearest("foe")))
+           print(roll_away(nearest("person")))
            print(pick_up())
            print(give_up())
            wait(99)"#,
@@ -176,7 +176,7 @@ fn a_loop_of_verbs_that_fail_never_hangs() {
 }
 #[test]
 fn what_lasts_stays_until_something_else_is_said() {
-    let mut play = Play::new(r#"keep_distance(nearest("foe"), 4) wait(3) stop() wait(99)"#);
+    let mut play = Play::new(r#"keep_distance(person("p1"), 4) wait(3) stop() wait(99)"#);
     play.run(2.9);
     let Walk::Around { who, .. } = play.world.orders.walk else {
         panic!()
@@ -214,7 +214,7 @@ fn only_so_many_handlers() {
 fn the_same_seed_gives_the_same_orders() {
     let text = r#"while true do
         walk(place(math.random() - 0.5, math.random() - 0.5))
-        if math.random() < 0.3 then cast("bolt", nearest("foe")) end
+        if math.random() < 0.3 then cast("bolt", nearest("person")) end
         wait(math.random())
     end"#;
     let logs = [0, 1].map(|_| {

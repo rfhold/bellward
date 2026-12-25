@@ -2,7 +2,7 @@
 //! All numbers come from the tables of the simulation.
 use super::sheet::Met;
 use crate::{
-    bots::{Element, Ties, reach, same_team},
+    bots::{Bonds, Element, reach},
     sim::{
         BOOK, Spell,
         items::{ITEMS, Slot},
@@ -36,7 +36,7 @@ fn does(spell: Spell) -> &'static str {
         Inferno => {
             "A great ball that bursts. It is gathered while you stand, flies slowly and pushes you back."
         }
-        Chain => "Held lightning that jumps from one body to the next, allies too.",
+        Chain => "Held lightning that jumps from one body to the next, whoever they are.",
         Burst => "A ring of lightning around you.",
         Strike => {
             "Lightning from the sky on a place. A roll at the right moment gets you through it."
@@ -96,16 +96,16 @@ fn item(i: usize) -> Value {
 }
 /// Whose shelf it is.
 pub struct Eyes<'a> {
+    pub me: &'a str,
     pub met: &'a BTreeMap<String, Met>,
-    pub ties: &'a Ties,
-    pub team: u8,
+    pub bonds: &'a Bonds,
     pub now: u64,
 }
 fn person(name: &str, m: &Met, eyes: &Eyes) -> Value {
     json!({
         "name": name,
-        "kind": eyes.ties.kind(name, same_team(eyes.team, m.team)),
-        "team": m.team,
+        "friend": eyes.bonds.friend(eyes.me, name),
+        "party": eyes.bonds.parties.together(eyes.me, name),
         "first_met": m.first,
         "last_met": m.last,
         "seconds_ago": eyes.now.saturating_sub(m.last) / 1000,
@@ -144,6 +144,7 @@ fn or_null(mut of: Value) -> Value {
 }
 pub fn shelves() -> Vec<Shelf> {
     let (text, int) = (json!({ "type": "string" }), json!({ "type": "integer" }));
+    let yes = json!({ "type": "boolean" });
     let shelf = |name: &str, about: &str, listed, schema| Shelf {
         name: name.into(),
         about: about.into(),
@@ -169,18 +170,15 @@ pub fn shelves() -> Vec<Shelf> {
         ),
         shelf(
             "people",
-            "Everybody this character has met: when last, and whether they are ally, foe or stranger to it",
+            "Everybody this character has met: when last, and whether they are its friend or in its party",
             false,
             object(json!({
-                "name": text, "kind": kind(), "team": int,
+                "name": text, "friend": yes, "party": yes,
                 "first_met": int, "last_met": int, "seconds_ago": int,
                 "fights": int, "texts_heard": int,
             })),
         ),
     ]
-}
-fn kind() -> Value {
-    json!({ "type": "string", "enum": ["ally", "foe", "stranger"] })
 }
 /// The JSON Schema of `Ask::Look`.
 pub fn look() -> Value {
@@ -188,6 +186,7 @@ pub fn look() -> Value {
     let (num, yes) = (json!({ "type": "number" }), json!({ "type": "boolean" }));
     let place = object(json!({ "x": num, "y": num }));
     let weapons = object(json!({ "main": or_null(text.clone()), "off": or_null(text.clone()) }));
+    let names = |about| json!({ "type": "array", "items": text, "description": about });
     let ghost = json!({
         "type": ["string", "null"],
         "description": "bound: dead, anybody can revive it. free: it walks back to its grave",
@@ -200,7 +199,7 @@ pub fn look() -> Value {
         "time": num,
         "lag": { "type": "number", "description": "Everything but me is seen this many seconds late" },
         "me": object(json!({
-            "id": int, "name": text, "team": int,
+            "id": int, "name": text,
             "at": place, "speed": place, "facing": place,
             "health": num, "stamina": num,
             "runes": { "type": "object", "additionalProperties": int },
@@ -211,28 +210,27 @@ pub fn look() -> Value {
             "ghost": ghost, "body": or_null(place.clone()),
         })),
         "others": list(object(json!({
-            "id": int, "name": text, "team": int, "kind": kind(),
+            "id": int, "name": text, "friend": yes, "party": yes,
             "at": place, "speed": place, "facing": place,
             "health": num, "down": yes, "doing": doing, "weapons": weapons,
             "rolling": yes, "chilled": yes, "frozen": yes, "ghost": ghost,
         }))),
         "spells": list(object(json!({
-            "what": text, "owner": int, "team": int, "kind": kind(), "at": place, "speed": place,
+            "what": text, "owner": int, "at": place, "speed": place,
             "size": num, "age": num, "meets": or_null(num.clone()),
         }))),
         "wards": list(object(json!({
-            "spell": text, "owner": int, "team": int, "at": place, "facing": place, "size": num,
+            "spell": text, "owner": int, "at": place, "facing": place, "size": num,
         }))),
         "items": list(object(json!({ "id": text, "name": text, "at": place }))),
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
         "same_place_for": { "type": "integer", "description": "Seconds that your body has kept within 10 m of one spot, pacing and circling included" },
         "land": object(json!({ "from": place, "to": place })),
         "solids": list(object(json!({ "at": place, "radius": num }))),
-        "ties": {
-            "type": "object",
-            "additionalProperties": kind(),
-            "description": "Whom you chose as ally or foe, by name. The script does it with befriend, oppose and forget",
-        },
+        "friends": names("Whom you call a friend. They are not told. The script does it with befriend and unfriend"),
+        "party": names("The others in your party"),
+        "invited_by": names("Who has invited you into their party and waits for join. It lapses after 60 seconds"),
+        "invited": names("Whom you have invited and who has not joined yet"),
         "script": object(json!({
             "version": { "type": "integer", "description": "0: there is no script yet" },
             "doing": { "type": "string", "enum": ["running", "guarding"] },
@@ -253,16 +251,16 @@ pub fn handbook() -> Handbook {
             "How a script runs: the loop, wait, state, print, ask, handlers, errors and limits. Load it before you write your first script."
         }
         "senses" => {
-            "What a script can see: me, persons, who is ally, foe or stranger, nearest, danger, places. Load it to look up a field or a helper."
+            "What a script can see: me, persons, friends, party, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, speak, choose allies and foes. Load it to look up a verb, its options or why it returned false."
+            "What a script can do: walk, cast, strike, block, roll, pick up, speak, friends and party. Load it to look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."
         }
         "examples" => {
-            "Whole scripts that work: look for people, keep company, stand by somebody, defend yourself, attack somebody, dodge, raise the fallen, gather. Load it to start from one."
+            "Whole scripts that work: look for people, go with a party, stand by a friend, defend yourself, choose whom you fight or help, dodge, raise the fallen, gather."
         }
         "mistakes" => {
             "Common errors in scripts and what helps. Load it when a script failed or does not do what you want."
@@ -299,11 +297,11 @@ mod tests {
 
     #[test]
     fn a_shelf_has_every_spell_and_item() {
-        let (met, ties) = (BTreeMap::new(), Ties::default());
+        let (met, bonds) = (BTreeMap::new(), Bonds::default());
         let eyes = Eyes {
             met: &met,
-            ties: &ties,
-            team: 0,
+            bonds: &bonds,
+            me: "Ash",
             now: 0,
         };
         let all = |shelf| look_up(shelf, None, &eyes).unwrap();

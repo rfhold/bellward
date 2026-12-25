@@ -50,9 +50,9 @@ Spells marked with page need that page in your book. `mend` heals you too: `cast
 if me.health < 60 and can_cast("mend") then
   cast("mend", me, { hold = 1.5 })
 end
-local foe = nearest("foe", reach("beam"))
-if foe then
-  cast("beam", foe, { runes = 2, hold = 1 })
+local who = danger() and danger().owner
+if who then
+  cast("beam", who, { runes = 2, hold = 1 })
 end
 cast("nova")
 ```
@@ -66,7 +66,7 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 `pick_up(item)` walks there and takes it; without an item it takes the nearest. `put_on(id)` puts on something from the pack. `drink()` drinks.
 
 ## Words
-`say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls that only your allies hear, wherever they are.
+`say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls, heard by the same people.
 
 Put in the name of the one you mean. A text wakes the author of whoever is named in it, or of the only one who hears it. Said to a group without a name, it is heard and wakes nobody, so nobody thinks about an answer.
 
@@ -78,14 +78,15 @@ end
 wait(1)
 ```
 
-## Ties
+## Friends and party
 | Verb | Does |
 |---|---|
-| `befriend(who)` | is an ally to you from now on |
-| `oppose(who)` | is a foe to you from now on |
-| `forget(who)` | takes back what you chose |
+| `befriend(who)`, `unfriend(who)` | notes a friend, and takes it back. Nobody is told |
+| `invite(who)` | asks somebody in sight into your party. It stays open for 60 s |
+| `join(who)` | accepts the invitation of this one. You leave the party you were in |
+| `leave_party()` | leaves it. A party of one is over |
 
-`who` is a person or a name, also of somebody you have not met. They work at once, return `true`, or `false` and the reason, and need no time. Nobody else is told. See Ties in senses.
+`who` is a person or a name. They return `true`, or `false` and the reason, and need no time. Everybody in a party may invite. An invitation comes as the event `invited`. See Friends and party in senses for what they mean.
 
 ## Dying
 At health 0 you are a ghost. Nobody can hurt you, and only ghosts hear you. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
