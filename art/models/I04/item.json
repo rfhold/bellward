@@ -1,0 +1,95 @@
+{
+ "id": "I04",
+ "name": "Steel axe",
+ "triangles": 1238,
+ "size_m": [
+  0.3285,
+  0.1182,
+  1.055
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0435,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.6861,
+   0.1711,
+   -0.1711,
+   0.6861
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "outline": {
+  "0": 0.7532,
+  "1": 0.8276,
+  "2": 0.744,
+  "3": 0.8441
+ },
+ "head_overlap": {
+  "front": 0.845,
+  "side": 0.876,
+  "rear": 0.842
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "I04 eye",
+    "I04 bit",
+    44
+   ],
+   [
+    "I04 haft",
+    "I04 bit",
+    27
+   ],
+   [
+    "I04 haft",
+    "I04 eye",
+    52
+   ],
+   [
+    "I04 rivet back",
+    "I04 eye",
+    18
+   ],
+   [
+    "I04 rivet front",
+    "I04 eye",
+    18
+   ]
+  ],
+  "reason": "haft and bit pass through the metal eye; rivets are set into it"
+ },
+ "fit": {
+  "body": "Reed Cutter, posed in memory, static only",
+  "pose_deg": {
+   "upper_arm": 24,
+   "elbow": 50,
+   "wrist": 0
+  },
+  "lowest_z": 0.708,
+  "highest_z": 1.494,
+  "body_gap_m": 0.048,
+  "body_verts_inside": 0,
+  "arm_verts_inside": 102,
+  "deepest_m": 0.0203
+ },
+ "deviations": [
+  "Same mesh for all five metals; only colors differ. Fittings of the haft have the metal of the head.",
+  "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
+  "views/1.png and 3.png both show the bit facing the camera; the model has one bit, at -X.",
+  "Light line between cheek and bevel is carried by material contrast only.",
+  "Resting mitten hand has no finger bones and cannot close, so thumb and fingers cut into the grip in the static hold."
+ ]
+}

@@ -1,0 +1,57 @@
+{
+ "id": "I20",
+ "name": "Adamant hammer",
+ "triangles": 388,
+ "size_m": [
+  0.163,
+  0.061,
+  0.4185
+ ],
+ "origin": "grip centre; business end along +Z, working edge to -X, front toward -Y (Blender)",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Taken from B01. Looked at in the right hand of one human in rest pose; no contact test."
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "I20 head",
+    "I20 handle",
+    36
+   ],
+   [
+    "I20 wedge",
+    "I20 handle",
+    22
+   ],
+   [
+    "I20 wedge",
+    "I20 head",
+    18
+   ]
+  ],
+  "reason": "handle passes through the head; the wedge is driven into its top"
+ },
+ "deviations": [
+  "Same mesh for all five metals; only colors differ."
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "id": "I24",
+ "name": "Mithril needle",
+ "triangles": 402,
+ "size_m": [
+  0.0941,
+  0.0288,
+  0.2015
+ ],
+ "origin": "grip centre; business end along +Z, front toward -Y (Blender)",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Taken from B01. Looked at in the right hand of one human in rest pose; no contact test."
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "I24 shaft",
+    "I24 eye",
+    30
+   ],
+   [
+    "I24 thread",
+    "I24 eye",
+    30
+   ]
+  ],
+  "reason": "shaft runs into the band of the eye"
+ },
+ "deviations": [
+  "Same mesh for all five metals; only colors differ.",
+  "Oversized so that it reads: 0.18 m of needle, 0.20 m with the thread."
+ ]
+}

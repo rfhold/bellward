@@ -1,0 +1,57 @@
+{
+ "id": "I28",
+ "name": "Steel chisel",
+ "triangles": 400,
+ "size_m": [
+  0.049,
+  0.0468,
+  0.264
+ ],
+ "origin": "grip centre; business end along +Z, front toward -Y (Blender)",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Taken from B01. Looked at in the right hand of one human in rest pose; no contact test."
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "I28 ferrule",
+    "I28 blade",
+    38
+   ],
+   [
+    "I28 handle",
+    "I28 ferrule",
+    24
+   ],
+   [
+    "I28 ring",
+    "I28 handle",
+    48
+   ]
+  ],
+  "reason": "blade seats in the ferrule and handle; both rings sit on the handle"
+ },
+ "deviations": [
+  "Same mesh for all five metals; only colors differ."
+ ]
+}

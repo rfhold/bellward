@@ -1,6 +1,6 @@
 {
  "id": "I01",
- "name": "Wood axe",
+ "name": "Bronze axe",
  "triangles": 1238,
  "size_m": [
   0.3285,
@@ -69,7 +69,7 @@
     18
    ]
   ],
-  "reason": "haft and bit pass through the steel eye; rivets are set into it"
+  "reason": "haft and bit pass through the metal eye; rivets are set into it"
  },
  "fit": {
   "body": "Reed Cutter, posed in memory, static only",
@@ -86,6 +86,7 @@
   "deepest_m": 0.0203
  },
  "deviations": [
+  "Same mesh for all five metals; only colors differ. The haft keeps its brass fittings.",
   "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
   "views/1.png and 3.png both show the bit facing the camera; the model has one bit, at -X.",
   "Light line between cheek and bevel is carried by material contrast only.",

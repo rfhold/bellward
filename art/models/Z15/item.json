@@ -1,0 +1,27 @@
+{
+ "id": "Z15",
+ "name": "Bronze arrowheads",
+ "triangles": 426,
+ "size_m": [
+  0.171,
+  0.1507,
+  0.1107
+ ],
+ "origin": "bottom centre",
+ "slot": "Material",
+ "attach": null,
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [],
+  "reason": "heads touch but do not cut into each other"
+ },
+ "deviations": [
+  "Head rows come from the build script of the arrow D01, at about 0.6 of its size, so that three heads fit a heap.",
+  "Two thin rings of the socket are left out to stay under 500 triangles; the socket is hollow at the end."
+ ]
+}

@@ -1,6 +1,6 @@
 {
  "id": "I02",
- "name": "Pickaxe",
+ "name": "Bronze pickaxe",
  "triangles": 1220,
  "size_m": [
   0.5465,
@@ -69,7 +69,7 @@
     18
    ]
   ],
-  "reason": "haft and picks pass through the steel eye; rivets are set into it"
+  "reason": "haft and picks pass through the metal eye; rivets are set into it"
  },
  "fit": {
   "body": "Reed Cutter, posed in memory, static only",
@@ -86,6 +86,7 @@
   "deepest_m": 0.0197
  },
  "deviations": [
+  "Same mesh for all five metals; only colors differ. The haft keeps its brass fittings.",
   "Full length follows 02.15.jpg, so the shaft is slimmer than views/*.png and the whole-item outline score is low; use head_overlap for the head.",
   "Rivet is a small stud; the icon barely shows one.",
   "Pick arms are slightly shorter and slimmer than in the views, following 02.15.jpg.",
