@@ -189,6 +189,15 @@ fn every_spot_is_where_it_belongs() {
     for sort in [Sort::Sandstone, Sort::Slate, Sort::Quartz, Sort::Greenstone] {
         assert!(count(sort) >= 7, "{sort:?}");
     }
+    for p in &play(&s).plants {
+        // A tree to the south would hide it from the player.
+        let hides = |a: &&Actor| {
+            let d = a.at - p.at;
+            a.kind == Body::Post && d.x.abs() < 2.4 && (0. ..5.9).contains(&d.y)
+        };
+        let tree = actors.iter().find(hides).map(|a| a.at);
+        assert_eq!(tree, None, "{:?} at {}", p.sort, p.at);
+    }
     for &(sort, at) in &spots {
         assert!(
             place_beside(&s, sort, at).is_some(),

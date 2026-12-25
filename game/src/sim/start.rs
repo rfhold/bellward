@@ -233,9 +233,11 @@ fn growth() -> Vec<(Vec2, Body)> {
                     _ if sort.rock() => 2.6,
                     _ => 2.2,
                 };
-                // Nor does a crown hide it, seen from the south.
+                // Nor does a crown hide it, seen from the south. Plants are lower than rocks.
+                let plant = sort.body().is_none();
+                let (side, south) = if plant { (2.5, 6.) } else { (1.4, 4.4) };
                 let d = p - *q;
-                d.length() < room || d.x.abs() < 1.4 && (0. ..4.4).contains(&d.y)
+                d.length() < room || d.x.abs() < side && (0. ..south).contains(&d.y)
             });
             if r(2) > share || taken || !free(p) || out.iter().any(|(q, _)| q.distance(p) < 1.75) {
                 continue;
