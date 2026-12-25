@@ -1,6 +1,8 @@
-//! Where one gets on foot from the start: dry ground, bridges, docks and the ground floors. A grave
-//! and a newcomer need such a place, or nobody could walk away from it.
+//! Where one gets on foot from the start: dry ground, bridges, docks and the floors of the houses.
+//! A grave and a newcomer need such a place on foot level, or nobody could walk away from it. What
+//! lies in a house needs one on its own floor.
 use super::{WORLD, land::depth_at, solid::GIRTH, start::START};
+use crate::build::STOREY;
 use glam::{IVec2, Vec2};
 use std::{collections::VecDeque, sync::LazyLock};
 
@@ -10,10 +12,18 @@ const PACE: f32 = 0.5;
 const HIGH: f32 = 1.6;
 /// Deeper water is swum.
 const WADE: f32 = 0.5;
+/// Nobody climbs back up a higher step.
+const FALL: f32 = 0.7;
+
+/// The floor a height belongs to: 0 for foot level.
+fn storey(lift: f32) -> usize {
+    ((lift - HIGH) / STOREY).ceil().clamp(0., 7.) as usize
+}
 
 struct Foot {
     size: IVec2,
-    open: Vec<bool>,
+    /// A bit for each storey.
+    open: Vec<u8>,
 }
 impl Foot {
     fn index(&self, p: Vec2) -> Option<usize> {
@@ -26,16 +36,22 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
     let size = ((WORLD.high - WORLD.low) / PACE).ceil().as_ivec2();
     let mut foot = Foot {
         size,
-        open: vec![false; (size.x * size.y) as usize],
+        open: vec![0; (size.x * size.y) as usize],
     };
+    // Foot level comes first, then what is above.
     let mut next = VecDeque::from([(START, WORLD.stand(START, 0.))]);
-    while let Some((from, lift)) = next.pop_front() {
+    let mut above = VecDeque::new();
+    while let Some((from, lift)) = next.pop_front().or_else(|| above.pop_front()) {
         for way in [Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y] {
             let cell = ((from - WORLD.low) / PACE).floor() + way;
             let middle = WORLD.low + (cell + 0.5) * PACE;
-            let Some(i) = foot.index(middle).filter(|i| !foot.open[*i]) else {
+            let Some(i) = foot.index(middle) else {
                 continue;
             };
+            // From here nothing leads to another storey.
+            if lift < HIGH - FALL && foot.open[i] & 1 != 0 {
+                continue;
+            }
             let mut to = middle;
             if !WORLD.room(to, WORLD.stand(to, lift)) || !WORLD.clear(from, to, lift) {
                 // Beside a wall or in a narrow door there is room only off the middle.
@@ -45,12 +61,16 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
                 }
             }
             let ground = WORLD.stand(to, lift);
-            let falls = lift - ground > 0.7;
-            if falls || ground > HIGH || depth_at(to, ground) > WADE || !WORLD.room(to, ground) {
+            let bit = 1 << storey(ground);
+            if foot.open[i] & bit != 0
+                || lift - ground > FALL
+                || depth_at(to, ground) > WADE
+                || !WORLD.room(to, ground)
+            {
                 continue;
             }
-            foot.open[i] = true;
-            next.push_back((to, ground));
+            foot.open[i] |= bit;
+            if bit == 1 { &mut next } else { &mut above }.push_back((to, ground));
         }
     }
     foot
@@ -60,9 +80,14 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
 pub(super) fn prepare() {
     LazyLock::force(&FOOT);
 }
-/// Can one walk here from the start?
+/// Can one walk here from the start, on foot level?
 pub fn walkable(p: Vec2) -> bool {
-    FOOT.index(p).is_some_and(|i| FOOT.open[i])
+    reached(p, 0)
+}
+/// The same for any storey of a house.
+pub(super) fn reached(p: Vec2, storey: usize) -> bool {
+    FOOT.index(p)
+        .is_some_and(|i| FOOT.open[i] & (1 << storey) != 0)
 }
 /// Places around one, the nearest first, as far as the world is wide.
 pub(crate) fn around(at: Vec2) -> impl Iterator<Item = Vec2> {
@@ -86,8 +111,11 @@ mod tests {
     fn every_house_and_bank_is_reached_and_nothing_else() {
         let began = std::time::Instant::now();
         prepare();
-        let all = FOOT.open.iter().filter(|o| **o).count();
-        println!("{all} places in {:.0?}", began.elapsed());
+        for n in 0..8 {
+            let all = FOOT.open.iter().filter(|o| **o & (1 << n) != 0).count();
+            println!("storey {n}: {all} places");
+        }
+        println!("{:.0?}", began.elapsed());
         for d in &TERRAIN.decks {
             assert!(walkable(d.a.lerp(d.b, 0.5)), "{d:?}");
         }

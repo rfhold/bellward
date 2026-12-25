@@ -1,6 +1,6 @@
 //! How a game begins: who stands where in the world, and where trees and boulders grow.
 use super::{
-    Actor, Body, Part, Server, WORLD, items,
+    Actor, Body, Part, Server, WORLD, foot, items,
     land::{Grove, depth},
     play::*,
     rules,
@@ -103,8 +103,8 @@ const GOODS: [(&str, usize, &[&str]); 56] = [
 const PITCH: f32 = 2.75;
 const BEYOND: f32 = 32.;
 
-/// Free places on the floor of a building, along its walls, away from each other and from what
-/// lies there already.
+/// Free places on the floor of a building that one can walk to, along its walls, away from each other
+/// and from what lies there already.
 fn shelves(place: &Place, storey: usize, count: usize, lying: &[items::Loose]) -> Vec<Vec2> {
     let Some(s) = place.site.plan.storeys.get(storey) else {
         return vec![];
@@ -135,6 +135,7 @@ fn shelves(place: &Place, storey: usize, count: usize, lying: &[items::Loose]) -
                 && wall > 0.45
                 && prop > 0.75
                 && steps.iter().all(|q| q.distance(p) > 1.5)
+                && foot::reached(place.site.to_world(p), storey)
                 && (lying.iter()).all(|l| l.at.distance(place.site.to_world(p)) > items::ITEM_GAP)
             {
                 spots.push((p, (wall - 0.7).abs()));
@@ -273,7 +274,7 @@ impl Server {
     }
     /// The same world with these people, on foot level.
     pub fn river(people: &[Part]) -> Self {
-        super::foot::prepare();
+        foot::prepare();
         Self::settled(people.iter().map(Part::begin).collect())
     }
     fn settled(people: Vec<(Actor, Fighter)>) -> Self {
@@ -320,6 +321,11 @@ mod tests {
         let lying = &s.state.play.as_ref().unwrap().items;
         assert_eq!(lying.len(), 124);
         assert!(lying.windows(2).all(|w| w[0].item < w[1].item));
+        for l in lying {
+            let floor = (l.lift / STOREY).round() as usize;
+            println!("{} {floor} {:.2} {:.2}", l.info().id, l.at.x, l.at.y);
+            assert!(foot::reached(l.at, floor), "{l:?}");
+        }
         for (i, a) in lying.iter().enumerate() {
             let id = a.info().id;
             assert!(!("I03".."J").contains(&id) && id < "Y", "{id}");
