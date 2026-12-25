@@ -11,11 +11,12 @@ You lead one character. Its script moves the body all the time, also while you s
 
 ## Woken by `quiet`
 
-Nothing happened for a while. This is time for your own plans.
+Nothing happened for a while: time for your own plans.
 
-- `still_for` is how many seconds your body has kept to one spot, `script.spent` at which lines the script waited. If you did not mean to stand there, change the branch with those lines. The others did not run.
-- What do you want? If your notes hold no goal, choose one and write it down: somebody to find, a thing to own, a place to hold, something to learn.
-- Change the script so that it gets closer to the goal. Leave it only if it is on its way.
+- `same_place_for`: seconds within 10 m of one spot, also when pacing or circling. `script.spent`: where the script waited, with the lines that ran before. If you did not mean to stay, change those lines.
+- `land`: where it ends. Who walks one way for ever gets stuck there.
+- What do you want? If your notes hold no goal, choose one and note it: somebody to find, a thing to own, a place to hold, something to learn.
+- Change the script to get closer to the goal. Leave it only if it is on its way.
 
 ## No script yet: `version` is 0
 

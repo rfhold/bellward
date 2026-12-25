@@ -223,7 +223,8 @@ pub fn look() -> Value {
         }))),
         "items": list(object(json!({ "id": text, "name": text, "at": place }))),
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
-        "still_for": { "type": "integer", "description": "Seconds that your body has kept within 4 m of one spot" },
+        "same_place_for": { "type": "integer", "description": "Seconds that your body has kept within 10 m of one spot, pacing and circling included" },
+        "land": object(json!({ "from": place, "to": place })),
         "solids": list(object(json!({ "at": place, "radius": num }))),
         "ties": {
             "type": "object",
@@ -236,7 +237,7 @@ pub fn look() -> Value {
             "spent": {
                 "type": "array",
                 "items": object(json!({ "line": int, "seconds": int, "code": text })),
-                "description": "The lines at which this version waited longest in the last 10 minutes. `code` ends with that line. A branch that waits and is not here hardly ran",
+                "description": "Where this version waited longest in the last 10 minutes. `code` has the lines that ran just before, each with its number, and ends with the line that waited. A branch that is not here hardly ran",
             },
             "failures": list(object(json!({ "line": int, "message": text, "count": int }))),
             "printed": list(text.clone()),

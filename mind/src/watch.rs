@@ -3,7 +3,7 @@
 //! The stop makes the script yield for good, which `pcall` cannot catch. Where a yield is not
 //! possible, as inside `table.sort`, it is an error that comes again at the next instruction.
 use mlua::{Lua, Thread, ffi, lua_State};
-use std::{cell::Cell, ffi::c_int, time::Duration, time::Instant};
+use std::{cell::Cell, ffi::CStr, ffi::c_int, time::Duration, time::Instant};
 
 /// Instructions in one think.
 pub const STEPS_MOST: u32 = 30_000;
@@ -15,6 +15,9 @@ pub const MEMORY_MOST: usize = 3 << 20;
 const SPARE: usize = 1 << 20;
 /// Cycles after which the clock is read even between the usual looks at it.
 const LONG: u64 = 40_000;
+
+/// The author's lines that ran last, the newest first, 0 where there is none.
+pub(crate) type Trail = [u32; 8];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stop {
@@ -34,6 +37,9 @@ struct Watch {
     longest: Cell<u64>,
     /// The longest step of the pieces before.
     held: Cell<Duration>,
+    /// Line and depth of the last step. Steps in different texts follow each other only at different depths.
+    place: Cell<(c_int, c_int)>,
+    trail: Cell<Trail>,
 }
 thread_local! {
     static WATCH: Watch = const {
@@ -47,6 +53,8 @@ thread_local! {
             from: Cell::new(0),
             longest: Cell::new(0),
             held: Cell::new(Duration::ZERO),
+            place: Cell::new((0, 0)),
+            trail: Cell::new([0; 8]),
         }
     };
 }
@@ -84,6 +92,8 @@ pub(crate) fn during<R>(run: impl FnOnce() -> R) -> R {
         w.cycles.set(cycles());
         w.from.set(w.cycles.get());
         w.longest.set(0);
+        w.place.set((0, 0));
+        w.trail.set(Trail::default());
         w.on.set(true);
         let result = run();
         w.on.set(false);
@@ -99,13 +109,18 @@ pub(crate) fn during<R>(run: impl FnOnce() -> R) -> R {
         result
     })
 }
+/// The author's lines in the piece that ran last.
+pub(crate) fn trail() -> Trail {
+    WATCH.with(|w| w.trail.get())
+}
 pub(crate) fn stopped() -> Option<Stop> {
     WATCH.with(|w| w.stop.get())
 }
 
-unsafe extern "C-unwind" fn step(state: *mut lua_State, _: *mut ffi::lua_Debug) {
-    // SAFETY: called by the machine with its running thread.
+unsafe extern "C-unwind" fn step(state: *mut lua_State, at: *mut ffi::lua_Debug) {
+    // SAFETY: called by the machine with its running thread, and `at` has the line filled in.
     unsafe {
+        trace(state, at);
         if over(state) {
             halt(state);
         }
@@ -118,6 +133,27 @@ unsafe extern "C-unwind" fn interrupt(state: *mut lua_State, gc: c_int) {
             halt(state);
         }
     }
+}
+/// Remember the author's lines, not those of our own Luau.
+unsafe fn trace(state: *mut lua_State, at: *mut ffi::lua_Debug) {
+    WATCH.with(|w| {
+        // SAFETY: the machine is running this thread, and `at` has the line filled in.
+        let (line, depth) = unsafe { ((*at).currentline, ffi::lua_stackdepth(state)) };
+        if w.place.replace((line, depth)) == (line, depth) {
+            return;
+        }
+        // SAFETY: `s` only writes into `at`, and the name of a text lives as long as the text.
+        let theirs = unsafe {
+            ffi::lua_getinfo(state, 0, c"s".as_ptr(), at) != 0
+                && CStr::from_ptr((*at).source) == c"=script"
+        };
+        let mut trail = w.trail.get();
+        if theirs && trail[0] != line as u32 {
+            trail.rotate_right(1);
+            trail[0] = line as u32;
+            w.trail.set(trail);
+        }
+    });
 }
 unsafe fn over(state: *mut lua_State) -> bool {
     WATCH.with(|w| {

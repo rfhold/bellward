@@ -125,14 +125,14 @@ impl Mind {
         }
         let mut orders = None;
         let mut asks = vec![];
-        let mut line = None;
+        let mut trail = None;
         if self.restart.is_none()
             && let Some(machine) = &mut self.machine
             && machine.alive()
         {
             orders = machine.think(now, view, events);
             asks = machine.asks();
-            line = machine.line();
+            trail = machine.trail();
             let lines = machine.lines();
             let faults = std::mem::take(&mut machine.faults);
             self.print(lines, now);
@@ -141,7 +141,7 @@ impl Mind {
             }
         }
         self.clock
-            .waits(line.filter(|_| self.restart.is_none()), now);
+            .waits(trail.filter(|_| self.restart.is_none()), now);
         if self.fails > 0 && self.restart.is_none() && now - self.since > CALM {
             self.fails = 0;
         }
@@ -202,7 +202,7 @@ impl Mind {
     pub fn lines(&self) -> impl Iterator<Item = &Line> {
         self.lines.iter()
     }
-    /// The lines at which this version waited in the last ten minutes, the longest first.
+    /// Where this version waited in the last ten minutes, the longest first.
     pub fn spent(&self) -> Vec<Spent> {
         self.clock
             .most(self.versions.last().map_or("", |v| &v.text))

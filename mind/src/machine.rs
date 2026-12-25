@@ -77,13 +77,14 @@ struct Task {
     wake: f64,
     /// The think it last ran in.
     ran: u64,
+    /// What it did since its last wait.
+    trail: watch::Trail,
 }
 pub(crate) struct Machine {
     kit: Table,
     env: Table,
     look: Function,
     out: Function,
-    waits: Function,
     builder: Function,
     tape: Tape,
     made: Table,
@@ -153,7 +154,6 @@ impl Machine {
         Ok(Self {
             look: kit.get("look")?,
             out: kit.get("out")?,
-            waits: kit.get("waits")?,
             builder: tape::builder(&lua)?,
             tape: Tape::default(),
             made: kit.get("made")?,
@@ -167,6 +167,7 @@ impl Machine {
                 handler: None,
                 wake: now,
                 ran: 0,
+                trail: Default::default(),
             }],
             events: VecDeque::new(),
             last: None,
@@ -318,6 +319,7 @@ impl Machine {
                     handler: Some(i),
                     wake: self.now,
                     ran: 0,
+                    trail: Default::default(),
                 });
                 self.go(self.tasks.len() - 1, event);
             }
@@ -336,6 +338,11 @@ impl Machine {
             Some(e) => thread.resume::<Value>(e),
             None => thread.resume::<Value>(()),
         });
+        // A verb that goes on waiting runs none of the author's lines.
+        let trail = watch::trail();
+        if trail[0] > 0 {
+            task.trail = trail;
+        }
         if let Err(e) = self.adopt() {
             self.fault("handlers", &e, None);
         }
@@ -500,10 +507,9 @@ impl Machine {
         Ok(names)
     }
 
-    /// The author's line at which it waits now.
-    pub fn line(&self) -> Option<u32> {
-        let top = self.tasks.last()?;
-        (self.waits.call(&top.thread).ok()).filter(|line| *line > 0)
+    /// The author's lines that ran since the last wait. It waits at the first of them.
+    pub fn trail(&self) -> Option<watch::Trail> {
+        (self.tasks.last()).map(|t| t.trail).filter(|t| t[0] > 0)
     }
     /// The script still has something to run.
     pub fn alive(&self) -> bool {

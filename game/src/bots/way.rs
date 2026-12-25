@@ -8,7 +8,7 @@ const AHEAD: f32 = 2.4;
 const GAP: f32 = 0.1;
 /// Turns tried on each side, in radians.
 const TURN: f32 = 0.26;
-const EDGE: f32 = 20.6;
+pub(crate) const EDGE: f32 = 20.6;
 
 /// The direction to walk from `from` to reach `goal` around trees, rocks, people and water.
 /// `side` remembers which way round was taken, so the walker does not waver.

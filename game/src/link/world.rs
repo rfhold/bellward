@@ -36,8 +36,8 @@ pub const PLAYER: &str = "player";
 const KEEP: u32 = 600;
 /// Things on the ground in one look, the nearest first.
 const ITEMS_SEEN: usize = 12;
-/// Who keeps within so many metres of a spot stands still for the author.
-const STILL: f32 = 4.;
+/// Who keeps within so many metres of a spot has not left it, also when pacing or circling.
+const PLACE: f32 = 10.;
 /// Asks are answered for this long in one tick, the rest in the next.
 const ASKS: Duration = Duration::from_millis(1);
 /// Printed lines in one entry of the history.
@@ -60,7 +60,7 @@ struct Soul {
 struct Spot(Option<(Vec2, u32)>);
 impl Spot {
     fn keep(&mut self, at: Vec2, tick: u32) {
-        if self.0.is_none_or(|(spot, _)| spot.distance(at) > STILL) {
+        if self.0.is_none_or(|(spot, _)| spot.distance(at) > PLACE) {
             self.0 = Some((at, tick));
         }
     }
@@ -635,7 +635,12 @@ impl Soul {
         for thing in things.into_iter().flatten() {
             thing["name"] = shelves::name_of(thing["id"].as_str().unwrap_or_default()).into();
         }
-        all.insert("still_for".into(), json!(self.spot.seconds(tick)));
+        all.insert("same_place_for".into(), json!(self.spot.seconds(tick)));
+        let end = crate::bots::way::EDGE.floor();
+        all.insert(
+            "land".into(),
+            json!({ "from": { "x": -end, "y": -end }, "to": { "x": end, "y": end } }),
+        );
         let lead = self.lead.lock();
         let ties: Map<_, _> = (lead.ties.all())
             .map(|(name, kind)| (name.to_string(), json!(kind)))
@@ -710,14 +715,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_leaving_the_spot_ends_standing_still() {
+    fn only_leaving_the_place_counts() {
         let mut spot = Spot::default();
         assert_eq!(spot.seconds(500), 0);
         for t in 0..=20 {
-            spot.keep(Vec2::new((t % 4) as f32, 0.), 60 * t);
+            spot.keep(Vec2::new((t % 9) as f32, 0.), 60 * t);
         }
         assert_eq!(spot.seconds(1230), 20);
-        spot.keep(Vec2::new(5., 0.), 1260);
+        spot.keep(Vec2::new(11., 0.), 1260);
         assert_eq!((spot.seconds(1260), spot.seconds(1500)), (0, 4));
     }
 }

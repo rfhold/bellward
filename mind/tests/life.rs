@@ -143,9 +143,33 @@ end"#;
     assert_eq!(spent.len(), 1, "{spent:?}");
     assert_eq!(
         (spent[0].line, spent[0].code.as_str()),
-        (6, "else\nprint(\"near\")\nwait(0.5)")
+        (6, "5: print(\"near\")\n6: wait(0.5)")
     );
     assert!((5. ..=6.1).contains(&spent[0].seconds), "{spent:?}");
+
+    // One wait behind both branches: each is told by the lines that ran, not by those above it.
+    play.change(
+        r#"while true do
+  if view.time % 6 < 4 then
+    face(place(9, 9))
+    print("near")
+  else
+    print("far")
+  end
+  wait(0.5)
+end"#,
+    );
+    play.run(12.).fine();
+    let spent = play.mind.spent();
+    let code: Vec<_> = spent.iter().map(|s| s.code.as_str()).collect();
+    assert_eq!(
+        code,
+        [
+            "3: face(place(9, 9))\n4: print(\"near\")\n8: wait(0.5)",
+            "6: print(\"far\")\n8: wait(0.5)"
+        ]
+    );
+    assert!(spent.iter().all(|s| s.line == 8), "{spent:?}");
 
     // A new text starts anew, and a verb that walks counts at the author's line.
     play.change("local far = place(400, 0)\ngo_to(far)");
@@ -153,4 +177,23 @@ end"#;
     play.run(3.).fine();
     let spent = play.mind.spent();
     assert_eq!((spent.len(), spent[0].line), (1, 2), "{spent:?}");
+}
+#[test]
+fn no_line_is_lost_to_a_line_of_ours_with_the_same_number() {
+    // Moved down line by line, the text meets every line number of our own Luau.
+    let body = "while true do\nface(place(9, 9))\nprint(\"on\")\nwait(0.5)\nend";
+    let ours = include_str!("../src/library.luau").lines().count();
+    let ours = ours.max(include_str!("../src/prelude.luau").lines().count());
+    let mut lost = vec![];
+    for down in 0..=ours {
+        let mut play = Play::with(World::calm(), &format!("{}{body}", "\n".repeat(down)));
+        play.run(3.).fine();
+        let (a, b, c) = (down + 2, down + 3, down + 4);
+        let whole = format!("{a}: face(place(9, 9))\n{b}: print(\"on\")\n{c}: wait(0.5)");
+        let spent = play.mind.spent();
+        if spent.len() != 1 || spent[0].code != whole {
+            lost.push((down, spent));
+        }
+    }
+    assert!(lost.is_empty(), "{} lost, first {:?}", lost.len(), lost[0]);
 }
