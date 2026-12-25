@@ -1,4 +1,7 @@
-use crate::sim::{GUARD_BASE, GUARD_HEIGHT, Kind, Snapshot, Spell, WARD_FLOOR};
+use crate::{
+    build::{STOREY, TOWN},
+    sim::{GUARD_BASE, GUARD_HEIGHT, Kind, Snapshot, Spell, WARD_FLOOR, level},
+};
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3, Vec4, vec2, vec3, vec4};
 use std::f32::consts::TAU;
@@ -66,6 +69,9 @@ pub struct Camera {
     pub up: Vec3,
     pub eye: Vec3,
     pub width: f32,
+    /// Height that the view follows, and when it did so last, in seconds.
+    pub lift: f32,
+    pub seen: f32,
 }
 impl Default for Camera {
     fn default() -> Self {
@@ -78,9 +84,13 @@ impl Default for Camera {
             up: UP,
             eye: Vec3::Z,
             width: 12.,
+            lift: 0.,
+            seen: 0.,
         }
     }
 }
+/// How fast the view closes in on the height of the player, per second.
+const FOLLOW: f32 = 9.;
 impl Camera {
     pub fn update(&mut self, scene: usize, state: &Snapshot) {
         let horiz = circle(self.yaw - if scene == 9 { 0.12 } else { 0. });
@@ -124,7 +134,9 @@ impl Camera {
         };
         self.width = (w as f32).max((h + orbit) * self.ratio) / self.zoom;
         self.center = match scene {
-            _ if state.play.is_some() => state.actors[0].at,
+            _ if state.play.is_some() => {
+                state.actors[0].at - flat(self.eye) * (self.lift / self.eye.y)
+            }
             crate::LIVE => state.actors[0].at * 0.64,
             9 => flat(self.eye) * 0.83,
             25 | 28 => state.actors[0].at - flat(self.eye) * 0.42,
@@ -145,6 +157,18 @@ impl Camera {
             _ => Vec2::ZERO,
         }
     }
+    /// Lets the view rise and sink with the player. Call it once for each picture.
+    pub fn follow(&mut self, state: &Snapshot) {
+        let now = (state.tick as f32 - state.lag) / 60.;
+        let (gap, dt) = (state.actors[0].lift - self.lift, now - self.seen);
+        self.seen = now;
+        if gap.abs() < 0.002 || gap.abs() > 4. || !(0. ..0.5).contains(&dt) {
+            self.lift += gap;
+        } else {
+            self.lift += gap * (1. - (-FOLLOW * dt).exp());
+        }
+    }
+    /// The place at this height above ground 0 that lies under the cursor.
     pub fn mouse(&self, uv: Vec2, height: f32) -> Vec2 {
         self.center
             + flat(self.right) * uv.x * self.width * 0.5
@@ -156,10 +180,14 @@ impl Camera {
         flat(self.right) * v.x + flat(self.eye).normalize() * v.y
     }
     pub fn strike_aim(&self, uv: Vec2, state: &Snapshot) -> Vec2 {
-        let ground = self.mouse(uv, 0.);
-        let along = self.mouse(uv, 1.) - ground;
+        let lift = state.actors[0].lift;
+        let ground = self.mouse(uv, lift);
+        let along = self.mouse(uv, lift + 1.) - ground;
         let mut highest = 0.;
         for &ward in &state.effects {
+            if !level(ward.lift, lift) {
+                continue;
+            }
             if matches!(ward.kind, Kind::Ward(Spell::Shield)) {
                 // Both sides of the open shell are visible. Its cut edges are not a roof.
                 let (width, height) = (GUARD_BASE * ward.size(), GUARD_HEIGHT * ward.size());
@@ -214,16 +242,30 @@ pub struct Frame {
     /// How far this picture lies before its tick, 0 to 1.
     pub(crate) lag: f32,
     lights: usize,
+    /// Height of the floor that the current thing stands on, and where its pieces begin.
+    pub(crate) base: f32,
+    raised: [usize; 4],
+    /// The building that the player is in, by its place in `TOWN`, and the storey.
+    pub open: Option<(usize, u8)>,
+    /// Every building that is drawn without what is above a storey, with that storey.
+    pub cut: Vec<(usize, u8)>,
+    /// The lamps along the roads shine from the list in `src/range/sky.rs`.
+    pub lamplit: bool,
     /// Width multiplier for lightning, so strong bolts thicken without wider zigzags.
     pub(crate) bulk: f32,
     pub(crate) arcane_study: bool,
     pub(crate) grounds: bool,
     pub(crate) world: crate::world::ground::World,
+    pub kept: crate::world::kept::Kept,
     pub(crate) hands: Vec<[Vec3; 2]>,
     pub character_light: [[f32; 4]; 6],
     /// Characters and items, drawn from their own meshes.
     #[cfg(feature = "native")]
     pub figures: crate::dress::Figures,
+}
+/// Whoever stands higher than this is above the storey.
+fn ceiling(storey: u8) -> f32 {
+    f32::from(storey) * STOREY + 2.2
 }
 impl Frame {
     /// A count of ticks as this picture shows it.
@@ -237,9 +279,12 @@ impl Frame {
     pub fn paint(&mut self, state: &Snapshot) {
         self.solid.clear();
         self.fx.clear();
+        self.keep_people(state);
         #[cfg(feature = "native")]
         self.figures.clear();
         self.lights = 0;
+        (self.base, self.raised) = (0., [0; 4]);
+        self.enter(state);
         self.bulk = 1.;
         self.hands.resize(state.actors.len(), [Vec3::ZERO; 2]);
         self.character_light.fill([0.; 4]);
@@ -249,10 +294,13 @@ impl Frame {
         self.grounds = state.play.is_some();
         let cam = self.cam;
         let center = pos(cam.center, 0.8);
+        // Depths count from the player. High on a tower they leave room for the ground far below.
+        let high = cam.lift / cam.eye.y;
+        let high = high.min(10.).max(high - 15.);
         for (i, (dir, s, off)) in [
             (cam.right, 2. / cam.width, 0.),
             (cam.up, 2. * cam.ratio / cam.width, 0.),
-            (cam.eye, 0.02, 0.5),
+            (cam.eye, 0.02, 0.5 - high * 0.02),
         ]
         .into_iter()
         .enumerate()
@@ -261,6 +309,8 @@ impl Frame {
         }
         self.field(state);
         self.magic(state);
+        self.level(0.);
+        self.beacon(state);
         self.uniforms[3] = [
             self.time,
             (self.time * 12.).floor() / 12.,
@@ -271,6 +321,99 @@ impl Frame {
                 u8::from(self.arcane_study) as f32
             },
         ];
+    }
+    /// Finds the building and storey that lie open. A margin on both keeps them from flickering.
+    pub(crate) fn enter(&mut self, state: &Snapshot) {
+        let me = &state.actors[0];
+        if state.solid().is_none() {
+            self.open = None;
+            return;
+        }
+        let mut storey = match self.open {
+            Some((_, storey)) => storey,
+            None => crate::build::storey_at(me.lift),
+        };
+        while me.lift > f32::from(storey) * STOREY + 1.9 {
+            storey += 1;
+        }
+        while storey > 0 && me.lift < f32::from(storey) * STOREY - 1.4 {
+            storey -= 1;
+        }
+        let inside = |p: Vec2| {
+            let mut all = TOWN.iter();
+            all.position(|b| b.is_building() && b.inside(p, storey.into()))
+        };
+        let found = inside(me.at).or_else(|| {
+            let (last, _) = self.open?;
+            [Vec2::X, Vec2::Y, Vec2::NEG_X, Vec2::NEG_Y]
+                .iter()
+                .any(|way| TOWN[last].inside(me.at + *way * 0.4, storey.into()))
+                .then_some(last)
+        });
+        self.open = found.map(|i| (i, storey));
+    }
+    /// Whether this place is on a storey that is taken off, because the player is below it.
+    pub fn covered(&self, at: Vec2, lift: f32) -> bool {
+        self.open.iter().chain(&self.cut).any(|&(i, s)| {
+            let s = usize::from(s);
+            lift > ceiling(s as u8) && (TOWN[i].inside(at, s) || TOWN[i].inside(at, s + 1))
+        })
+    }
+    /// All triangles but those on a storey that is taken off.
+    fn uncovered(&self, all: &[Vertex], from: usize) -> Vec<Vertex> {
+        let mut left = all[..from].to_vec();
+        for t in all[from..].chunks(3) {
+            let [x, _, z] = t[0].position;
+            if !self.covered(vec2(x, z), self.base) {
+                left.extend_from_slice(t);
+            }
+        }
+        left
+    }
+    /// What is drawn from here on stands on a floor at this height. All drawing code works as if
+    /// that floor were at 0.
+    pub(crate) fn level(&mut self, lift: f32) {
+        if lift == self.base {
+            return;
+        }
+        let [solid, fx, _mats, lights] = self.raised;
+        let mut cut = self.open.iter().chain(&self.cut);
+        if cut.any(|&(_, s)| self.base > ceiling(s)) {
+            self.solid = self.uncovered(&self.solid, solid);
+            self.fx = self.uncovered(&self.fx, fx);
+            let light = 4 + lights * 2;
+            if self.lights > lights
+                && self.covered(
+                    vec2(self.uniforms[light][0], self.uniforms[light][1]),
+                    self.base,
+                )
+            {
+                self.lights = lights;
+            }
+        }
+        if self.base != 0. {
+            for v in self.solid[solid..].iter_mut().chain(&mut self.fx[fx..]) {
+                v.position[1] += self.base;
+            }
+            #[cfg(feature = "native")]
+            for m in &mut self.figures.mats[_mats..] {
+                m[0].w_axis.y += self.base;
+            }
+        }
+        self.raised = [self.solid.len(), self.fx.len(), 0, self.lights];
+        #[cfg(feature = "native")]
+        {
+            self.raised[2] = self.figures.mats.len();
+        }
+        self.base = lift;
+    }
+    /// Depth of the water here, for something on the current floor.
+    pub(crate) fn depth(&self, at: Vec2) -> f32 {
+        crate::sim::land::depth_at(at, self.base)
+    }
+    /// Whether no grass grows here: in water, on paving and on floors.
+    pub(crate) fn bare(&self, at: Vec2) -> bool {
+        self.base > 0.03 || self.depth(at) > 0.
     }
     pub fn glow(&mut self, a: Vec2, b: Vec2, c: Vec3, r: f32) {
         if self.lights == self.light_limit() || r <= 0. {
@@ -286,9 +429,9 @@ impl Frame {
         if self.grounds { 0.86 } else { sun(n) }
     }
     /// Whether something at `p`, this wide and tall, can reach the screen.
-    pub(crate) fn shows(&self, p: Vec2, reach: f32, tall: f32) -> bool {
+    pub fn shows(&self, p: Vec2, reach: f32, tall: f32) -> bool {
         let cam = &self.cam;
-        let d = pos(p - cam.center, -0.8);
+        let d = pos(p - cam.center, self.base - 0.8);
         let half = cam.width * 0.5;
         let (x, y) = (d.dot(cam.right), d.dot(cam.up));
         x.abs() < half + reach

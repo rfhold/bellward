@@ -2,8 +2,7 @@
 use crate::{
     draw::*,
     sim::{
-        BEAM_COOLING, BEAM_REACH, Body, DT, Effect, End, Flow, Grain, Snapshot, Spell, flow,
-        land::depth, size,
+        BEAM_COOLING, BEAM_REACH, Body, DT, Effect, End, Flow, Grain, Snapshot, Spell, flow, size,
     },
     spells::beam::{PINK, smooth},
     spells::magic::FROST,
@@ -143,6 +142,7 @@ impl Frame {
             .iter()
             .filter(|f| f.spell == Spell::Beam && !f.turned)
         {
+            self.level(f.ray.lift);
             self.plasma_flow(state, f);
         }
         self.plasma_scraps(state);
@@ -272,6 +272,7 @@ impl Frame {
     fn plasma_scraps(&mut self, state: &Snapshot) {
         for g in state.grains.iter().filter(|g| g.spell == Spell::Beam) {
             let Some(loose) = g.loose else { continue };
+            self.level(g.lift);
             let since = self.ticks(state.tick - loose);
             let key = g.born as usize % 8192 * 13 + g.owner * 7;
             let at = |age: f32| {
@@ -318,6 +319,7 @@ impl Frame {
                 .filter(|g| g.owner == owner && g.spell == Spell::Beam)
                 .max_by_key(|g| g.born);
             if let Some(g) = last.filter(|_| !held) {
+                self.level(g.lift);
                 let left = 1. - smooth(self.ticks(state.tick - g.born) / 9.);
                 let grow = size(g.stack);
                 self.beam_star(
@@ -358,6 +360,7 @@ impl Frame {
                 continue;
             }
             seen.push(*v);
+            self.level(v.lift);
             if state
                 .flows
                 .iter()
@@ -397,6 +400,7 @@ impl Frame {
 
     pub(crate) fn breath(&mut self, state: &Snapshot) {
         for f in &state.frost {
+            self.level(f.lift);
             let old = self.ticks(state.tick - f.last) / flow::FROST_TICKS as f32;
             let grow = smooth(self.ticks(state.tick - f.born + 1) / 16.);
             let a = f.amount * grow * (1. - smooth((old - 0.35) / 0.65));
@@ -417,6 +421,7 @@ impl Frame {
             );
         }
         for f in state.flows.iter().filter(|f| f.spell == Spell::Ice) {
+            self.level(f.ray.lift);
             let v = f.ray;
             let path = airway(self, f, crate::spells::magic::stream_end(v));
             let left = if f.held {
@@ -434,6 +439,7 @@ impl Frame {
         }
         for (i, g) in state.grains.iter().enumerate() {
             if g.spell == Spell::Ice {
+                self.level(g.lift);
                 self.rime_trail(state, g);
                 // The breath between two grains fills the turn between them.
                 let older = state.grains[..i]
@@ -654,7 +660,7 @@ impl Frame {
             1. - self.ticks(state.tick - t) / flow::BREATH_LINGER as f32
         });
         let a = 0.62 * smooth(since / 16.) * smooth(left * 2.2);
-        if a > 0.02 && depth(at) <= 0. {
+        if a > 0.02 && self.depth(at) <= 0. {
             let r = (0.46 + 0.07 * run) * (0.7 + 0.8 * rand(k + 2)) * size(g.stack);
             let turn = pos(circle(rand(k + 3) * TAU), 0.);
             let c = vec4(1., 1., 1., a);

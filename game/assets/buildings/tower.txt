@@ -1,0 +1,25 @@
+# Eight sides: two storeys of rough blocks, timber on top, one cone of slate.
+ground grass
+storey
+  room flag rough 1,0 3,0 4,1 4,3 3,4 1,4 0,3 0,1
+  door 1.5,4
+  slit 2.5,4 4,1.5 0,1.5
+  stairs plank 1,1 e
+  table 1.4,3
+  candle 1.4,3 0 0.82
+  barrel 3.3,2.8
+  crate 2.8,3.4 40
+  lantern 3,4.4
+storey
+  room plank rough 1,0 3,0 4,1 4,3 3,4 1,4 0,3 0,1
+  window 1.5,4 2.5,4 4,2.5 0,2.5
+  stairs plank 1,2 e
+  chest 0.6,1.4 90
+  lantern 2.6,3.4
+storey
+  room plank hewn 1,0 3,0 4,1 4,3 3,4 1,4 0,3 0,1
+  window 1.5,4 2.5,4 3.5,3.5 0.5,3.5 4,1.5 0,2.5
+  roof slate
+  table 2,1
+  chair 2,1.4 180
+  candle 2,1 0 0.82

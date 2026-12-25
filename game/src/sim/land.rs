@@ -1,5 +1,10 @@
-use super::{Actor, Body, DT, Effect, Kind::*, Spell::*, play::Action, rules, ward_hit};
+use super::{
+    Actor, Body, DT, Effect, Kind::*, Solid, Spell::*, play::Action, rules, solid::reaches,
+    ward_hit,
+};
+use crate::terrain::TERRAIN;
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
+use std::sync::Arc;
 
 pub(crate) const POND: Vec2 = vec2(1., -6.);
 const RADII: Vec2 = vec2(4.65, 3.55);
@@ -23,8 +28,16 @@ fn fraction(at: Vec2) -> f32 {
     p.length() / shore(p.to_angle())
 }
 
+/// Depth of the water: pond, river and sea.
 pub fn depth(at: Vec2) -> f32 {
-    ((1. - fraction(at)) * 3.4).clamp(0., 2.)
+    ((1. - fraction(at)) * 3.4)
+        .clamp(0., 2.)
+        .max(TERRAIN.depth(at))
+}
+
+/// The same for feet at a height. On a bridge or a floor the water below does not count.
+pub fn depth_at(at: Vec2, lift: f32) -> f32 {
+    if lift < 0.03 { depth(at) } else { 0. }
 }
 
 /// The items a log and a stone become when taken.
@@ -61,7 +74,8 @@ impl Drop {
         other.velocity += impulse;
     }
 
-    fn step(&mut self, actors: &[Actor], effects: &[Effect]) {
+    fn step(&mut self, actors: &[Actor], effects: &[Effect], land: Option<&Land>) {
+        let solid = land.and_then(|l| l.solid);
         let mut p = vec2(self.at.x, self.at.z);
         let mut v = vec2(self.velocity.x, self.velocity.z);
         let r = if self.wood { 0.145 } else { 0.18 };
@@ -77,6 +91,9 @@ impl Drop {
                 }
                 Wave(Gust | Nova) if crossed(fx, dist, dist) => outward * 4. * fx.force(),
                 Wave(Vortex) => {
+                    if dist > 6. || !reaches(solid, fx.a, fx.lift, p, self.at.y - r) {
+                        continue;
+                    }
                     let flow = fx.circulation(p);
                     v += flow * (22. * DT);
                     self.spin += flow.length() * 9. * DT;
@@ -95,12 +112,19 @@ impl Drop {
                 }
                 _ => continue,
             };
+            if !reaches(solid, fx.a, fx.lift, p, self.at.y - r) {
+                continue;
+            }
             v += kick;
             self.velocity.y += 0.4 * kick.length();
         }
         p += v.clamp_length_max(12.) * DT;
-        for a in actors {
-            if a.hp <= 0. || self.at.y > 1.6 && a.kind != Body::Post {
+        for a in around(land, actors.len(), p, p, 1.4)
+            .into_iter()
+            .map(|j| &actors[j])
+        {
+            let above = self.at.y - a.lift;
+            if a.hp <= 0. || above < -0.5 || above > 1.6 && a.kind != Body::Post {
                 continue;
             }
             let delta = p - a.at;
@@ -114,14 +138,26 @@ impl Drop {
             }
         }
         let edge = 21. - r;
-        let bounded = p.clamp(Vec2::splat(-edge), Vec2::splat(edge));
-        if bounded.x != p.x {
-            v.x *= -0.38;
+        let (bounded, ground);
+        if let Some(solid) = solid {
+            // Out of walls and furniture, and down on the floor below it.
+            let under = self.at.y - r;
+            let (at, out) = solid.clear_of(p, r, under + 0.12, under + 2. * r);
+            if let Some(n) = out {
+                v -= n * (1.38 * v.dot(n).min(0.));
+            }
+            (bounded, ground) = (at, solid.floor(at, under + 0.14));
+        } else {
+            bounded = p.clamp(Vec2::splat(-edge), Vec2::splat(edge));
+            ground = 0.;
+            if bounded.x != p.x {
+                v.x *= -0.38;
+            }
+            if bounded.y != p.y {
+                v.y *= -0.38;
+            }
         }
-        if bounded.y != p.y {
-            v.y *= -0.38;
-        }
-        let water = depth(bounded);
+        let water = depth_at(bounded, ground);
         let submerged = ((water.min(r - self.at.y)) / (2. * r)).clamp(0., 1.);
         self.heat = (self.heat - DT * (0.53 + 8. * submerged)).max(0.);
         self.velocity.y += DT
@@ -133,8 +169,8 @@ impl Drop {
         self.velocity.y *= 1. - submerged * 0.23;
         v *= 1. - submerged * 0.15;
         self.at = vec3(bounded.x, self.at.y + self.velocity.y * DT, bounded.y);
-        if self.at.y <= r - water {
-            self.at.y = r - water;
+        if self.at.y <= r + ground - water {
+            self.at.y = r + ground - water;
             self.velocity.y = if self.velocity.y < -0.65 {
                 -0.33 * self.velocity.y
             } else {
@@ -180,9 +216,80 @@ pub(crate) struct Damage {
 pub struct Land {
     pub(crate) drops: Vec<Drop>,
     pub(crate) damage: Vec<Damage>,
+    /// Walls, floors and the bounds of the world. The small field for rule tests has none.
+    pub(crate) solid: Option<&'static Solid>,
+    pub(crate) grove: Option<Arc<Grove>>,
 }
 
+/// Trees and boulders by place. They never move, so only the people are looked at one by one.
+#[derive(Debug)]
+pub(crate) struct Grove {
+    people: usize,
+    low: Vec2,
+    wide: usize,
+    cells: Vec<Vec<u32>>,
+}
+/// Width of its cells in metres.
+const PLOT: f32 = 4.;
+impl Grove {
+    pub(super) fn new(actors: &[Actor]) -> Self {
+        let people = actors.iter().take_while(|a| a.kind == Body::Person).count();
+        let wild = &actors[people..];
+        let low = wild.iter().map(|a| a.at).fold(Vec2::MAX, Vec2::min);
+        let high = wild.iter().map(|a| a.at).fold(low, Vec2::max);
+        let size = ((high - low) / PLOT).max(Vec2::ZERO).as_uvec2() + 1;
+        let mut cells = vec![vec![]; (size.x * size.y) as usize];
+        for (i, a) in wild.iter().enumerate() {
+            let at = ((a.at - low) / PLOT).as_uvec2();
+            cells[(at.y * size.x + at.x) as usize].push((people + i) as u32);
+        }
+        Self {
+            people,
+            low,
+            wide: size.x as usize,
+            cells,
+        }
+    }
+}
+/// The actors that can touch a line or something `by` wide round it, in their order. Without a
+/// grove these are all.
+pub(crate) fn around(land: Option<&Land>, count: usize, a: Vec2, b: Vec2, by: f32) -> Vec<usize> {
+    let Some(grove) = land.and_then(|l| l.grove.as_deref()) else {
+        return (0..count).collect();
+    };
+    let mut out: Vec<usize> = (0..grove.people.min(count)).collect();
+    let deep = grove.cells.len() / grove.wide;
+    let from = ((a.min(b) - by - grove.low) / PLOT).floor().max(Vec2::ZERO);
+    let to = ((a.max(b) + by - grove.low) / PLOT).floor();
+    if to.min_element() < 0. {
+        return out;
+    }
+    for z in from.y as usize..=(to.y as usize).min(deep - 1) {
+        for x in from.x as usize..=(to.x as usize).min(grove.wide - 1) {
+            let ids = grove.cells[z * grove.wide + x].iter();
+            out.extend(ids.map(|i| *i as usize).filter(|i| *i < count));
+        }
+    }
+    out[grove.people.min(count)..].sort_unstable();
+    out
+}
+
+/// Where a ray touches a body, if no wall stands between that place and the body.
 pub(super) fn ray_actor(
+    land: Option<&Land>,
+    id: usize,
+    actor: &Actor,
+    from: Vec2,
+    dir: Vec2,
+    radius: f32,
+) -> Option<f32> {
+    let near = touched(land, id, actor, from, dir, radius)?;
+    let solid = land.and_then(|l| l.solid);
+    solid
+        .is_none_or(|s| s.clear(from + dir * near, actor.at, actor.lift))
+        .then_some(near)
+}
+fn touched(
     land: Option<&Land>,
     id: usize,
     actor: &Actor,
@@ -268,28 +375,38 @@ impl Land {
     }
 
     /// The closest log or stone on the ground within reach.
-    pub(crate) fn nearest(&self, at: Vec2) -> Option<(usize, f32)> {
+    pub(crate) fn nearest(&self, at: Vec2, lift: f32) -> Option<(usize, f32)> {
         self.drops
             .iter()
             .enumerate()
-            .filter(|(_, d)| d.at.y < 0.7)
+            .filter(|(_, d)| (-2.2..0.7).contains(&(d.at.y - lift)))
+            .filter(|(_, d)| reaches(self.solid, at, lift, d.at.xz(), d.at.y.max(lift)))
             .map(|(i, d)| (i, d.at.xz().distance(at)))
             .filter(|(_, d)| *d <= super::items::PICKUP_REACH)
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
     /// Its catalog item and place.
-    pub(crate) fn chunk(&self, i: usize) -> (u8, Vec2) {
+    pub(crate) fn chunk(&self, i: usize) -> (u8, Vec3) {
         let d = &self.drops[i];
         let id = CHUNKS[usize::from(!d.wood)];
-        (super::items::index(id).unwrap(), d.at.xz())
+        let radius = if d.wood { 0.145 } else { 0.18 };
+        let lift = if self.solid.is_some() {
+            d.at.y - radius
+        } else {
+            0.
+        };
+        (
+            super::items::index(id).unwrap(),
+            vec3(d.at.x, lift.max(0.), d.at.z),
+        )
     }
     pub(crate) fn pick(&mut self, i: usize) {
         self.drops.remove(i);
     }
     /// Let a log or stone fall from hand height.
-    pub(crate) fn lay(&mut self, wood: bool, at: Vec2) {
+    pub(crate) fn lay(&mut self, wood: bool, at: Vec2, lift: f32) {
         self.drops.push(Drop {
-            at: vec3(at.x, 0.45, at.y),
+            at: vec3(at.x, lift + 0.45, at.y),
             wood,
             heat: 0.,
             angle: at.x * 7. + at.y * 3.,
@@ -405,9 +522,28 @@ impl Land {
 
     pub fn step(&mut self, actors: &mut [Actor], effects: &[Effect], tick: u32) {
         self.damage.resize(actors.len(), Damage::default());
+        let solid = self.solid;
+        // Only few effects act on trees and boulders, and only few of those are touched at a time.
+        let acting: Vec<Effect> = effects
+            .iter()
+            .copied()
+            .filter(|fx| fx.struck.is_none() && fx.power > 0. && !fx.quenched)
+            .filter(|fx| match fx.kind {
+                Ray(Beam | Fire | Ice) | Tail(Beam | Fire | Ice) => {
+                    fx.direct.is_some_and(|j| actors[j].kind != Body::Person)
+                }
+                Hit(Spark | Inferno | Orb) => fx.age == 0.,
+                Wave(Nova) => true,
+                _ => false,
+            })
+            .collect();
         for id in 0..actors.len() {
             let a = actors[id];
             if a.kind == Body::Person {
+                continue;
+            }
+            let calm = acting.is_empty() && a.hp > 0. && a.heat == 0. && a.chill == 0.;
+            if calm && self.damage[id].heat == 0. {
                 continue;
             }
             let damage = &mut self.damage[id];
@@ -448,11 +584,11 @@ impl Land {
                 }
                 continue;
             }
-            for &fx in effects {
-                if fx.struck.is_some() || fx.power <= 0. || fx.quenched {
+            for &fx in &acting {
+                let delta = a.at - fx.a;
+                if matches!(fx.kind, Wave(_) | Hit(_)) && delta.length_squared() > 400. {
                     continue;
                 }
-                let delta = a.at - fx.a;
                 let dir = delta.normalize_or(fx.b);
                 let stone = usize::from(a.kind == Body::Rock);
                 let (spell, amount) = match fx.kind {
@@ -501,9 +637,13 @@ impl Land {
                     && effects.iter().any(|&w| {
                         matches!(w.kind, Ward(_))
                             && w.owner != fx.owner
-                            && ward_hit(fx.a, dir, w).is_some_and(|(d, _)| d <= delta.length())
+                            && ward_hit(fx.a, dir, fx.lift, w)
+                                .is_some_and(|(d, _)| d <= delta.length())
                     })
                 {
+                    continue;
+                }
+                if fx.direct != Some(id) && !reaches(solid, fx.a, fx.lift, a.at, a.lift) {
                     continue;
                 }
                 if spell == Nova {
@@ -519,14 +659,16 @@ impl Land {
                 self.hit(actors, id, Action::Cast(spell), dir, amount);
             }
         }
-        for i in 0..self.drops.len() {
-            let (earlier, rest) = self.drops.split_at_mut(i);
+        let mut drops = std::mem::take(&mut self.drops);
+        for i in 0..drops.len() {
+            let (earlier, rest) = drops.split_at_mut(i);
             let drop = &mut rest[0];
-            drop.step(actors, effects);
+            drop.step(actors, effects, Some(self));
             for other in earlier {
                 drop.collide(other);
             }
         }
+        self.drops = drops;
     }
 }
 
@@ -610,8 +752,8 @@ mod tests {
             let mut outside = drop.clone();
             outside.at.x = 2.7;
             for _ in 0..41 {
-                drop.step(&[], &[vortex]);
-                outside.step(&[], &[vortex]);
+                drop.step(&[], &[vortex], None);
+                outside.step(&[], &[vortex], None);
                 vortex.age += DT;
             }
             assert!(drop.at.x < 1. && drop.at.z > 0.3 && drop.angle > 0.);
@@ -632,7 +774,7 @@ mod tests {
                 velocity: Vec3::ZERO,
             };
             for _ in 0..360 {
-                drop.step(&[], &[]);
+                drop.step(&[], &[], None);
             }
             if wood {
                 assert!(drop.at.y.abs() < 0.03);

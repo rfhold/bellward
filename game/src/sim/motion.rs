@@ -101,8 +101,33 @@ pub(super) fn pace(c: Command) -> f32 {
     if c.sprint { SPRINT } else { WALK }
 }
 
+/// More pace along something that stops the way, so that one goes round it instead of rubbing along.
+/// `n` is the way out of it.
+pub(super) fn skirt(way: Vec2, n: Vec2) -> Vec2 {
+    let along = n.perp() * way.dot(n.perp()).signum();
+    let (pace, past) = (way.length(), way.dot(along));
+    if past > 0.02 * pace && way.dot(n) < 0. {
+        along * ((past * SKIRT).min(pace) - past)
+    } else {
+        Vec2::ZERO
+    }
+}
+
+/// How far from the middle a character may walk in the small field for rule tests.
+pub(super) const EDGE: f32 = 21.;
 pub(super) fn integrate(actors: &mut [Actor], orders: &[Command; 2], play: Option<&Play>) {
-    let limit = Vec2::splat(if play.is_some() { 21. } else { 7. });
+    let limit = Vec2::splat(if play.is_some() { EDGE } else { 7. });
+    let land = play.map(|p| &p.land);
+    let solid = land.and_then(|l| l.solid);
+    // A step that nobody can use to get through a wall.
+    let go = |p: &Actor, to: Vec2| match solid {
+        Some(solid) => solid.slide(p.at, to, p.lift).0,
+        None => to.clamp(-limit, limit),
+    };
+    let lies = |id: usize| {
+        let f = play.and_then(|v| v.fighters.get(id));
+        f.is_some_and(|f| f.doll.is_some())
+    };
     let mut pinned = [false; 2];
     let mut from = vec![Vec2::ZERO; actors.len()];
     let mut stuck = vec![false; actors.len()];
@@ -132,13 +157,26 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command; 2], play: Optio
         }
         p.speed = p.locomotion.length() / WALK;
         from[id] = p.at;
-        p.at = (p.at + (p.velocity + p.locomotion) * DT).clamp(-limit, limit);
+        match solid {
+            // Whoever has fallen moves with the limbs.
+            Some(_) if lies(id) => {}
+            Some(solid) => stuck[id] = solid.walk(p).is_some(),
+            None => p.at = go(p, p.at + (p.velocity + p.locomotion) * DT),
+        }
         p.velocity *= 0.9;
     }
     // Separate moving bodies without letting a sprint displace a planted guard.
     for i in 0..actors.len() {
-        for j in i + 1..actors.len() {
+        if play.is_some() && actors[i].kind != Body::Person {
+            // Characters come first. What follows stands still.
+            break;
+        }
+        let near = land::around(land, actors.len(), actors[i].at, actors[i].at, 1.4);
+        for j in near.into_iter().filter(|j| *j > i) {
             let (a, b) = (actors[i], actors[j]);
+            if !level(a.lift, b.lift) {
+                continue;
+            }
             if (a.hp <= 0. && !play.is_some_and(|v| v.land.falling(i)))
                 || (b.hp <= 0. && !play.is_some_and(|v| v.land.falling(j)))
             {
@@ -166,17 +204,13 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command; 2], play: Optio
                     continue;
                 }
                 let p = &mut actors[id];
-                p.at = (p.at + n * overlap * weight).clamp(-limit, limit);
+                p.at = go(p, p.at + n * overlap * weight);
                 p.velocity -= n * p.velocity.dot(n).min(0.);
                 let other = if id == i { b } else { a };
                 if other.kind != Body::Person {
                     // Go round it instead of rubbing along.
-                    let along = n.perp() * p.locomotion.dot(n.perp()).signum();
-                    let (pace, past) = (p.locomotion.length(), p.locomotion.dot(along));
-                    if past > 0.02 * pace && p.locomotion.dot(n) < 0. {
-                        let more = (past * SKIRT).min(pace) - past;
-                        p.at = (p.at + along * more * DT).clamp(-limit, limit);
-                    }
+                    let more = skirt(p.locomotion, n);
+                    p.at = go(p, p.at + more * DT);
                     stuck[id] = true;
                 }
             }
@@ -189,6 +223,11 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command; 2], play: Optio
         if stuck[id] {
             // Legs keep to the way really made.
             p.speed = p.speed.min(p.at.distance(from[id]) / (DT * WALK));
+        }
+        if let Some(solid) = solid
+            && !lies(id)
+        {
+            solid.settle(p);
         }
         p.stride += DT * cadence(p.speed);
     }

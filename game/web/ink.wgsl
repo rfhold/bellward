@@ -67,6 +67,8 @@ fn brush(p: vec2f) -> f32 {
 
 // Lantern dusk: the training grounds, where scene.row[3].w is 2.
 // Kinds: 0 ground, 1 solids, 14 shadows, 140 pond bed, 141 water, 142 haze, 145 raised turf, 146 leaves.
+// The world outside the training grounds: 147 river and sea, 148 their bed, 149 ground, 150 shadows, 151 raised
+// turf, 152 rock walls. 148 to 151 are 140, 0, 14 and 145 with what the land is in their corners.
 const SUN=vec3f(0.420,0.840,0.344);     // toward the moon, shared with Rust shadows and figure.wesl
 const KEY=vec3f(0.23,0.30,0.66);
 const FILL=vec3f(0.085,0.090,0.225);
@@ -75,11 +77,23 @@ const LOW=vec3f(0.028,0.058,0.062);     // grass in hollows, then on rises
 const HIGH=vec3f(0.056,0.092,0.066);
 const CLAY=vec3f(0.098,0.092,0.086);    // path
 const SOIL=vec3f(0.042,0.045,0.050);
+const PEBBLE=vec3f(0.118,0.114,0.116);
+const LOAM=vec3f(0.050,0.037,0.031);
 const DEEP=vec3f(0.010,0.030,0.085);    // colour of thick water
 const FADE=vec3f(0.52,0.36,0.20);       // absorption per metre
 const BED=vec3f(0.120,0.115,0.120);
 const SHELF=vec3f(0.27,0.25,0.25);      // pale stone and the sandy shelf
 const FOAM=vec3f(0.50,0.55,0.85);
+const SAND=vec3f(0.176,0.156,0.132);
+const NEEDLE=vec3f(0.080,0.064,0.049);
+const MOSS=vec3f(0.046,0.080,0.034);
+const STRAW=vec3f(0.112,0.100,0.060);
+
+// What the land is here: metres from the shore (more than 0 in the water), share of sea, share of
+// wood, metres to a dug field. The fragment stage fills it in; anything else stands on plain turf.
+var<private> lay: vec4f=vec4f(-12.,0.,0.,4.);
+// Stones (more than 0) or dry earth (less), then moss, then 1 in the world.
+var<private> skin: vec3f=vec3f(0.);
 
 // Port of shore() and depth() in src/sim/land.rs.
 fn tarn(at:vec2f) -> f32 {
@@ -96,11 +110,6 @@ fn lit(v:vec2f) -> f32 {
     let c=brush(q*vec2f(0.23,0.27)+vec2f(3.3,8.2))*0.54+0.46*brush(askew(q)*0.58+2.);
     return smoothstep(0.40,0.62,c);
 }
-// How trodden the ground is.
-fn track(v:vec2f) -> f32 { return v.y-0.24-0.64*sin(v.x*0.64)+0.21*v.x; }
-fn wear(v:vec2f) -> f32 {
-    return abs(track(v))+0.52*(brush(v*0.83+4.)-0.5);
-}
 fn steps(x:f32) -> f32 {
     return 0.40*smoothstep(0.02,0.10,x)+0.34*smoothstep(0.36,0.43,x)+0.26*smoothstep(0.70,0.76,x);
 }
@@ -108,48 +117,132 @@ fn steps(x:f32) -> f32 {
 fn pool(e:vec3f) -> vec3f {
     return e*mix(0.30,1.,smoothstep(0.,1.3,max(e.r,max(e.g,e.b))));
 }
-// Open sky over the item rows: more moonlight there, fading out over 2.6 metres.
-// ROWS in src/sim/items.rs sets the place. Repeated in figure.wesl.
-fn glade(p:vec2f) -> f32 {
-    return 1.-smoothstep(0.,2.6,length(max(abs(p-vec2f(0.25,6.1))-vec2f(6.4,3.2),vec2f(0.))));
+// The native game puts src/range/sky.wgsl here: shadows, lamps and ground of buildings. The browser
+// has none.
+fn cover(p:vec3f, slack:f32) -> f32 { return 1.; }
+fn hearth(p:vec3f) -> vec3f { return vec3f(0.); }
+fn land(p:vec2f) -> vec4f { return vec4f(4.); }
+// End of the sky.
+// Small stones side by side: where one is, its tone, and its luck.
+fn pebble(q:vec2f) -> vec3f {
+    let cell=floor(q);
+    var best=vec3f(9.,0.,0.);
+    var second=9.;
+    for(var j=-1;j<2;j++) {
+        for(var i=-1;i<2;i++) {
+            let c=cell+vec2f(f32(i),f32(j));
+            let luck=vec2f(grain(c+3.7),grain(c+91.3));
+            let d=length(c+0.15+0.7*luck-q)*(0.8+0.5*luck.y);
+            if d<best.x {second=best.x;best=vec3f(d,luck.y,luck.x);} else {second=min(second,d);}
+        }
+    }
+    return vec3f(smoothstep(0.04,0.16,second-best.x),best.y,fract(best.y*7.3+best.z*3.1));
 }
-
+// How trodden the ground is.
+fn trodden(p:vec2f) -> f32 { return land(p).x; }
+// Beach sand, ribbed by the water, with a wet dark rim.
+fn beach(q:vec2f, d:f32) -> vec3f {
+    let grit=0.6*brush(q*1.3+9.)+0.4*brush(vec2f(q.x*2.2,q.y*7.)+3.);
+    let shells=smoothstep(0.80,0.86,brush(q*13.));
+    let wet=smoothstep(-1.1,-0.35,d+0.5*(brush(q*0.7+3.)-0.5));
+    return SAND*(0.80+0.34*smoothstep(0.38,0.62,grit)+0.35*shells)*mix(vec3f(1.),vec3f(0.60,0.62,0.68),wet);
+}
+// What grows or lies on open ground in place of plain turf.
+fn cover_of(turf:vec3f, q:vec2f, chip:f32, rise:f32) -> vec3f {
+    var c=turf;
+    let dry=max(-skin.x,0.);
+    let some=0.55*brush(q*0.8+31.)+0.45*brush(q*2.3+5.);
+    if dry>0. {
+        let straw=STRAW*(0.62+0.55*smoothstep(0.45,0.60,brush(vec2f(q.x*5.,q.y*16.))));
+        c=mix(c,straw,dry*(0.30+0.55*smoothstep(0.42,0.60,some+0.2*chip)));
+    }
+    if lay.z>0. {
+        // Needles and old leaves under the trees, in drifts with turf between.
+        let drift=smoothstep(0.60,0.88,some+0.46*lay.z+0.25*chip);
+        let lie=brush(q*3.4);
+        let bits=mix(brush(vec2f(q.x*13.,q.y*37.)),brush(vec2f(q.x*37.,q.y*13.)),smoothstep(0.44,0.56,lie));
+        c=mix(c,NEEDLE*(0.86+0.20*smoothstep(0.42,0.58,bits)+0.18*smoothstep(0.62,0.76,bits)+0.4*(some-0.5)),0.80*drift);
+    }
+    let moss=max(skin.y,0.75*lay.z);
+    if moss>0. {
+        let pad=smoothstep(0.52,0.80,0.75*brush(q*0.8+57.)+0.25*brush(q*3.3+7.)+0.22*chip+0.16*moss);
+        c=mix(c,MOSS*(0.92+0.30*smoothstep(0.36,0.66,brush(q*6.+2.))),0.85*pad*min(1.,1.5*moss));
+    }
+    let stony=max(skin.x,0.);
+    if stony>0. {
+        let bit=pebble(q*5.2);
+        let where_=smoothstep(0.50,0.72,some*0.8+0.42*stony+0.22*chip);
+        let rock=PEBBLE*(0.52+0.34*bit.y)*mix(vec3f(1.10,1.,0.86),vec3f(1.,0.98,0.96),bit.z);
+        let bare=mix(SOIL,CLAY,0.45)*(0.80+0.30*smoothstep(0.44,0.58,rise+0.2*chip));
+        c=mix(c,mix(bare,rock,bit.x*smoothstep(0.52,0.60,bit.z+0.35*(some-0.5))),where_);
+    }
+    return c;
+}
 fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec3f {
     let q=askew(p.xz);
     let rise=0.72*brush(q*0.40+6.)+0.28*brush(q*1.15+2.);
     let chip=0.62*brush(q*2.7+11.)+0.38*brush(q*6.1+3.)-0.5;
     // Broad bites of turf reach into the clay, so the path has no outline.
     let rough=0.24*chip+0.34*(brush(q*1.5+17.)-0.5);
-    let k=wear(p.xz)+rough;
-    let grass=mix(LOW,HIGH,0.55*smoothstep(0.42,0.50,rise+0.10*chip)+0.45*smoothstep(0.56,0.65,rise+0.10*chip));
+    let by=land(p.xz);
+    // Paths: more bites, some grass in them, and no dark outline.
+    let weeds=0.62*smoothstep(0.56,0.74,brush(q*1.25+23.))*smoothstep(-0.25,0.45,by.x)*(1.-smoothstep(0.75,1.2,by.x));
+    let k=by.x+rough+0.36*(brush(q*3.6+41.)-0.5)+weeds;
+    var grass=mix(LOW,HIGH,0.55*smoothstep(0.42,0.50,rise+0.10*chip)+0.45*smoothstep(0.56,0.65,rise+0.10*chip));
+    if skin.z>0. {grass=cover_of(grass*vec3f(1.56,1.40,1.02),q,chip,rise);}
     let turf=smoothstep(0.78,1.00,k);
     let worn=1.-smoothstep(0.58,0.85,k);
     let heart=1.-smoothstep(0.14,0.46,k);
-    var albedo=mix(mix(SOIL,LOW,0.45),grass,turf);
+    var albedo=mix(mix(CLAY,HIGH,0.52)*0.94,grass,turf);
+    // Grass that is walked on is dry and short.
+    albedo*=mix(vec3f(1.),vec3f(1.32,1.14,0.86),turf*(1.-smoothstep(0.95,1.75,k+0.5*(rise-0.5))));
     albedo=mix(albedo,CLAY*(0.84+0.20*heart+0.16*smoothstep(0.45,0.52,rise)),worn);
     // The path sits a hand lower than the turf: one bank catches light, the other shades.
-    let lip=0.45*band(k-0.74,0.,0.13)*(1.-dirt);
+    let lip=0.18*band(k-0.74,0.,0.13)*(1.-dirt);
     var bank=1.;
     if lip>0.01 {
-        let away=normalize(vec2f(wear(p.xz+vec2f(0.05,0.)),wear(p.xz+vec2f(0.,0.05)))-k+rough+0.0001);
+        let away=normalize(vec2f(trodden(p.xz+vec2f(0.05,0.)),trodden(p.xz+vec2f(0.,0.05)))-by.x+0.0001);
         bank=clamp(1.-1.0*dot(away,SUN.xz),0.50,1.5);
     }
     if worn>0. {
-        // Two cart ruts, broken where the ground is hard. One wall is dark, the other lit.
-        let lane=track(p.xz);
-        let rut=abs(lane)-0.33;
-        let press=worn*smoothstep(0.40,0.56,brush(vec2f(p.x*0.75,sign(lane)*3.+9.)))*step(abs(lane),0.6);
-        let groove=band(rut,0.045,0.060+px)*press;
-        let wall=band(rut-0.066*sign(lane),0.014,0.022+px)*press;
-        albedo=mix(albedo,SOIL*0.95,groove*0.55)*(1.+0.4*wall);
+        // Cart ruts, as far apart as the road is wide, broken where the ground is hard.
+        let rut=by.x+0.16+0.10*(brush(q*0.9+13.)-0.5);
+        let press=worn*smoothstep(0.50,0.62,brush(q*0.42+9.))*smoothstep(0.4,1.,by.y);
+        let groove=band(rut,0.045,0.070+px)*press;
+        let wall=band(rut-0.085,0.014,0.026+px)*press;
+        albedo=mix(albedo,SOIL*0.95,groove*0.50)*(1.+0.15*wall);
     }
+    if min(by.y,by.z)<0.6 {
+        // Single grains lie further out than the rest.
+        let grain_at=pebble(q*8.5);
+        let far=by.y+0.7*rough+0.75*(grain_at.z-0.5)*smoothstep(-0.55,0.1,by.y);
+        let gravel=(1.-smoothstep(-0.03,0.03,far))*(1.-0.75*smoothstep(0.57,0.70,rise));
+        let stones=PEBBLE*mix(vec3f(1.05,1.,0.94),vec3f(0.93,1.,1.10),grain_at.y)*(0.72+0.62*grain_at.y);
+        albedo=mix(albedo,mix(albedo*0.74,stones,grain_at.x),gravel);
+        let mulch=1.-smoothstep(-0.03,0.03,by.z+0.5*rough+0.5*(brush(q*9.+2.)-0.5)*smoothstep(-0.4,0.1,by.z));
+        let chips=brush(vec2f(q.x*9.,q.y*25.))*step(0.5,brush(q*3.))+brush(vec2f(q.x*25.,q.y*9.))*step(brush(q*3.),0.5);
+        albedo=mix(albedo,LOAM*(0.60+0.55*smoothstep(0.44,0.52,chips)+0.5*smoothstep(0.66,0.72,chips)),mulch);
+    }
+    if skin.z>0. {
+        // Dug earth, then the shore: mud and trodden sedge at the river, a beach at the sea.
+        let dug=1.-smoothstep(-0.10,0.10,lay.w+0.8*rough);
+        albedo=mix(albedo,LOAM*vec3f(1.46,1.44,1.32)*(1.05+0.55*smoothstep(0.36,0.66,rise+0.5*chip)),dug);
+        let mud=smoothstep(-1.5,-0.35,lay.x+1.1*(brush(q*1.05+29.)-0.5)+0.6*chip)*(1.-lay.y);
+        let silt=mix(SOIL,CLAY,0.35)*(0.86+0.5*smoothstep(0.42,0.60,brush(q*3.1+7.)));
+        albedo=mix(albedo,silt,0.86*mud);
+        let sandy=smoothstep(0.35,0.62,lay.y*smoothstep(-5.4,-2.2,lay.x+2.6*(brush(q*0.55+5.)-0.5))+0.30*chip);
+        albedo=mix(albedo,beach(q,lay.x),sandy);
+    }
+    // Ground at a wall is damp and sees less of the sky.
+    let near=1.-smoothstep(0.15,1.5,by.w);
+    albedo*=1.-0.34*near;
     // Damp ground darkens toward the water and sets off the bright shoreline.
-    let damp=1.-smoothstep(1.030,1.060,tarn(p.xz)+0.03*chip);
+    let damp=max(1.-smoothstep(1.030,1.060,tarn(p.xz)+0.03*chip),smoothstep(-0.55,-0.30,lay.x+0.3*chip)*(1.-lay.y));
     albedo*=mix(1.,0.80,damp);
     // The cut bank is pale sand by the water, so no dark band sits under the shoreline.
     albedo=mix(albedo,mix(SOIL*0.8,SHELF*0.42,damp),dirt);
     let bright=clamp(dot(normal,SUN)/SUN.y,0.,1.5);
-    let open=glade(p.xz);
+    let open=select(0.,0.74-0.34*lay.z,skin.z>0.);
     let light=KEY*bright*mix(0.42,1.,max(lit(p.xz),0.85*open))*shade;
     return albedo*mix(1.,bank,lip)*(light+FILL*(1.+0.30*open))+pool(ember)*(0.026+albedo*2.4)*mix(1.,0.88,damp);
 }
@@ -157,11 +250,16 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
 fn floor_of(p:vec3f, shade:f32, ember:vec3f) -> vec3f {
     let q=askew(p.xz);
     let drift=0.7*brush(q*0.62+3.)+0.3*brush(q*1.7+8.);
-    let f=tarn(p.xz)+0.05*(drift-0.5);
+    let f=select(tarn(p.xz),1.-0.235*lay.x,skin.z>0. && lay.x>-1.)+0.05*(drift-0.5);
     var albedo=mix(BED*0.52,BED*1.05,smoothstep(0.44,0.50,drift));
     // A pale shelf under the bank, then a clear step down into the dark.
     albedo=mix(albedo,mix(BED,SHELF,0.62),smoothstep(0.80,0.83,f));
     albedo=mix(albedo,SHELF,0.45*smoothstep(0.905,0.925,f));
+    // The bottom of the sea is sand, with weed on it further out.
+    if lay.y>0. {
+        let weed=smoothstep(0.50,0.62,brush(q*0.45+19.))*smoothstep(1.2,3.5,lay.x);
+        albedo=mix(albedo,mix(beach(q,0.)*1.05,LOW*0.8,0.8*weed),lay.y);
+    }
     let light=KEY*1.05*mix(0.62,1.,lit(p.xz))*shade;
     return albedo*(light+FILL*1.05)+pool(ember)*(0.02+albedo*2.6);
 }
@@ -170,8 +268,18 @@ fn sunken(col:vec3f, y:f32, ember:vec3f) -> vec3f {
     let keep=exp(-FADE*max(-y,0.)*1.3);
     return col*keep+(DEEP*(KEY*0.62+FILL)+ember*DEEP*1.6)*(1.-keep);
 }
+// Anything seen this low lies in the water, for the ground would hide it.
+fn under(p:vec3f) -> bool { return p.y<-0.05 || (p.y<-0.004 && (tarn(p.xz)<1.01 || lay.x>0.)); }
 // Distance is up the screen; the player's ground stays clean.
-fn distance_of(col:vec3f, p:vec3f, ember:vec3f) -> vec3f {
+fn distance_of(clear:vec3f, p:vec3f, near_ember:vec3f) -> vec3f {
+    var col=clear;
+    var ember=near_ember;
+    if under(p) {
+        // The sea goes on down where the rules call it two metres deep.
+        let more=lay.y*0.42*max(lay.x-2.5,0.);
+        col=sunken(col,p.y-more,ember);
+        ember*=0.4;
+    }
     let q=vec4f(p,1.);
     let screen=vec2f(dot(scene.row[0],q),dot(scene.row[1],q));
     let far=smoothstep(0.10,1.35,screen.y+0.16*abs(screen.x));
@@ -179,9 +287,8 @@ fn distance_of(col:vec3f, p:vec3f, ember:vec3f) -> vec3f {
     let side=smoothstep(0.55,1.35,length(screen*vec2f(0.9,0.72)));
     let grey=dot(col,vec3f(0.25,0.6,0.15));
     var c=mix(col,mix(vec3f(grey),AIR,0.62)+ember*0.10,far*0.40);
-    let open=1.-0.7*glade(p.xz);
-    c*=1.-(0.24*near+0.24*side)*open;
-    return mix(c,c*vec3f(0.82,0.90,1.10),near*open)+vec3f(0.0015,0.003,0.006);
+    c*=1.-(0.24*near+0.24*side);
+    return mix(c,c*vec3f(0.82,0.90,1.10),near)+vec3f(0.0015,0.003,0.006);
 }
 // Rocks, bark, needles and props. mat: 1 stone.
 fn solid_of(p:vec3f, base:vec3f, normal:vec3f, mat:f32, light:vec3f) -> vec3f {
@@ -191,7 +298,7 @@ fn solid_of(p:vec3f, base:vec3f, normal:vec3f, mat:f32, light:vec3f) -> vec3f {
     let facing=dot(normal,SUN);
     var tone=steps(facing)+0.10*facing;
     var albedo=min(base,vec3f(1.25));
-    let shaft=mix(0.74,1.,lit(p.xz-SUN.xz/SUN.y*p.y));
+    let shaft=mix(0.74,1.,lit(p.xz-SUN.xz/SUN.y*p.y))*mix(0.24,1.,cover(p,0.08));
     var fill=(FILL+KEY*0.06)*(0.78+0.38*normal.y);
     // Cold stone stays grey in any light. Heated stone keeps its red.
     let cold=1.-smoothstep(1.25,2.0,base.r/max(base.b,0.001));
@@ -217,29 +324,28 @@ fn solid_of(p:vec3f, base:vec3f, normal:vec3f, mat:f32, light:vec3f) -> vec3f {
 }
 // Blades, reeds, weeds and lilies: one tone per leaf, lit as if they face the light.
 fn blade_of(p:vec3f, base:vec3f, light:vec3f) -> vec3f {
-    let shaft=mix(0.34,1.,lit(p.xz-SUN.xz/SUN.y*p.y));
+    let shaft=mix(0.34,1.,lit(p.xz-SUN.xz/SUN.y*p.y))*mix(0.24,1.,cover(p,0.08));
     return base*(KEY*0.86*shaft+FILL*1.1)+pool(light)*(0.015+base*1.7);
 }
 fn vista(p:vec3f, base:vec3f, kind:i32, mat:f32, normal:vec3f) -> vec3f {
     let px=2.4/(length(scene.row[0].xyz)*1280.);
-    let ember=spill(p);
+    let ember=spill(p)+hearth(p);
     var col=vec3f(0.);
+    var shade=1.;
+    if kind==0 || kind==140 || kind==145 {shade=mix(0.20,1.,cover(p,0.08));}
     if kind==140 {
-        col=floor_of(p,1.,ember);
+        col=floor_of(p,shade,ember);
     } else if kind==14 {
         if p.y<-0.004 {col=floor_of(p-vec3f(0.,0.03,0.),0.20,ember);}
         else {col=earth(p,vec3f(0.,1.,0.),0.20,0.,ember,px);}
     } else if kind==0 {
-        col=earth(p,vec3f(0.,1.,0.),1.,0.,ember,px);
+        col=earth(p,vec3f(0.,1.,0.),shade,0.,ember,px);
     } else if kind==145 {
-        col=earth(p,normal,1.,mat,ember,px)*mix(1.,0.84+0.26*max(normal.y,0.),mat);
+        col=earth(p,normal,shade,mat,ember,px)*mix(1.,0.84+0.26*max(normal.y,0.),mat);
     } else if kind==146 {
         col=blade_of(p,base,ember);
     } else {
         col=solid_of(p,base,normal,mat,ember);
-    }
-    if p.y<-0.004 && tarn(p.xz)<1.01 {
-        return distance_of(sunken(col,p.y,ember),p,ember*0.4);
     }
     return distance_of(col,p,ember);
 }
@@ -252,7 +358,8 @@ fn surface(p:vec3f, time:f32) -> vec4f {
     let d=clamp((1.-f)*3.4,0.,2.);
     let px=2.4/(length(scene.row[0].xyz)*1280.);
     let ember=spill(p);
-    let forward=normalize(scene.row[2].xz);
+    // Fixed to the ground, so that nothing slides when the camera turns.
+    let forward=vec2f(0.,1.);
     let off=q-vec2f(1.6,-6.);
     let v=dot(off,forward);
     let u=dot(off,vec2f(forward.y,-forward.x));
@@ -288,6 +395,87 @@ fn surface(p:vec3f, time:f32) -> vec4f {
     let alpha=1.-(1.-line)*(1.-glare)*(1.-veil);
     let col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);
     return vec4f(distance_of(col,p,vec3f(0.)),alpha);
+}
+// River and sea, in the hand of surface(). c: metres from the shore, share of sea, metres down the
+// river and metres to the right of its middle.
+fn water(p:vec3f, c:vec4f, time:f32) -> vec4f {
+    let q=p.xz;
+    let salt=c.y;
+    let px=2.4/(length(scene.row[0].xyz)*1280.);
+    // The sea breathes on the beach.
+    let wash=salt*(0.20*sin(time*0.52+q.x*0.23+q.y*0.11)+0.12*sin(time*0.81+q.y*0.49)+0.5*(brush(q*0.42+3.)-0.5));
+    let d=c.x+wash+0.05*sin(time*0.9+q.x*2.3)*sin(q.y*3.1-time*0.7);
+    if d<0. || tarn(q)<1. {discard;}
+    let ember=spill(p)+hearth(p);
+    let forward=vec2f(0.,1.);
+    let v=dot(q,forward);
+    let u=dot(q,vec2f(forward.y,-forward.x));
+    // Everything on the river is carried down it. The sea only drifts.
+    let run=vec2f(c.z-time*0.62,c.w);
+    let tide=q+vec2f(-0.20,0.05)*time;
+    let deep=smoothstep(0.2,1.8,d);
+    // Moonlight lies in broad reaches.
+    let reach=smoothstep(0.42,0.66,brush(askew(q)*0.13+vec2f(5.,time*0.01)));
+    var dash=0.;
+    for(var n=0;n<2;n++) {
+        let fine=n==1;
+        let rate=select(1.35,2.7,fine);
+        let bent=brush(vec2f(u*0.42+f32(n)*9.,v*0.35))+0.5*mix(brush(run*vec2f(0.4,0.3)+4.),0.4*brush(tide*vec2f(0.4,0.3)+4.),salt);
+        let row_at=(v+0.30*sin(u*0.13+v*0.21+2.))*rate+0.36*bent;
+        let row=floor(row_at);
+        let shift=vec2f(row*3.7,row*1.9);
+        let gate=mix(brush(run*vec2f(0.62,1.0)*select(1.,1.6,fine)+shift),brush(tide*vec2f(0.55,0.55)*select(1.,1.7,fine)+shift+time*0.08)-0.05,salt);
+        let open=smoothstep(0.80-0.17*reach,0.92-0.12*reach,gate-0.055*(1.-salt))*smoothstep(0.1,0.5,d);
+        let thick=select(0.026,0.014,fine)*open;
+        dash=max(dash,band((fract(row_at)-0.5)/rate,thick,thick+px)*step(0.03,open)*(0.30+0.46*open)*(1.-0.35*salt));
+    }
+    // Broad flat pieces of sky, long along the stream.
+    let pane=mix(brush(run*vec2f(0.17,0.62)+7.),brush(askew(tide)*vec2f(0.16,0.42)+3.),salt);
+    var sky=smoothstep(0.50,0.62,pane)*0.55+smoothstep(0.64,0.74,pane)*0.35;
+    // Slack threads of current between the banks.
+    let thread=brush(run*vec2f(0.30,2.4)+vec2f(0.,1.2*brush(run*vec2f(0.24,0.5))));
+    let current=band(thread-0.5,0.010,0.022)*smoothstep(0.50,0.66,brush(run*vec2f(0.21,0.55)+17.))*(1.-smoothstep(0.02,0.30,salt))*deep;
+    // Long low waves run in from the open sea. They stand up and break near the beach.
+    let warp=brush(q*0.10+3.)*1.3+0.30*brush(q*0.34);
+    let phase=fract(dot(q,vec2f(-0.155,-0.062))+warp-time*0.085);
+    let back=smoothstep(0.,0.55,phase)*(1.-smoothstep(0.55,0.62,phase));
+    // A crest swells and tapers along its length, so it never looks like a dashed line.
+    let stand=smoothstep(0.50,0.74,brush(q*0.42+vec2f(time*0.05,9.)));
+    let crest=band(phase-0.57+0.024*(brush(q*0.9+13.)-0.5),0.008*stand,0.004+0.018*stand+0.1*px)*stand*(0.45+0.55*smoothstep(0.30,0.62,brush(q*1.7)));
+    sky=mix(sky,0.45*sky+0.55*back,salt*deep);
+    let lift=salt*deep*crest;
+    // The waterline is one clear stroke; a thin broken echo follows it.
+    let hem=d-0.020*sin(time*0.9+q.x*2.3)-0.018*sin(q.y*3.1-time*0.7);
+    let breaks=brush(q*1.6+vec2f(time*0.05,3.));
+    let swell=smoothstep(0.30,0.72,breaks);
+    let torn=smoothstep(0.34,0.60,brush(q*3.7+vec2f(3.,time*0.06)));
+    let first=band(hem-0.050,0.004+0.022*swell,0.012+0.026*swell+px)*(0.14+0.56*swell*(0.35+0.65*torn));
+    let second=band(hem-0.33,0.010,0.012+px)*smoothstep(0.55,0.66,breaks);
+    // Foam on the beach: a torn sheet that thins out, and one line that rolls in.
+    let lace=brush(q*2.3+vec2f(0.,time*0.07))*0.6+0.4*brush(q*5.3-time*0.05);
+    let sheet=smoothstep(0.48,0.72,lace+0.14*(1.-d/0.6))*(1.-smoothstep(0.10,0.75,d));
+    let rolling=fract(d*0.34+time*0.10+0.5*brush(q*0.30));
+    let roll=band(rolling-0.5,0.012,0.035)*smoothstep(0.46,0.66,brush(q*1.3+vec2f(time*0.04,1.)))*smoothstep(0.5,1.,d)*(1.-smoothstep(1.8,3.4,d));
+    let foam=salt*max(0.22*sheet,0.30*roll);
+    let line=max(max(dash*0.60,max(first*0.52,second*0.24)),max(max(0.085*current,0.26*lift),foam));
+    let glare=(0.17*sky+0.08*reach)*smoothstep(0.1,0.7,d);
+    let veil=0.05+0.07*deep+0.08*salt*smoothstep(2.,7.,d);
+    let light=FOAM*(0.56+0.34*reach)+ember*1.2;
+    let body=DEEP*(KEY+FILL)+ember*0.10;
+    let skyward=AIR*1.7+KEY*0.22+ember*0.5;
+    let alpha=1.-(1.-line)*(1.-glare)*(1.-veil);
+    let col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);
+    return vec4f(distance_of(col,p,vec3f(0.)),alpha);
+}
+// True where something between the player and the camera opens up.
+fn parted(p:vec3f, wide:f32) -> bool {
+    let q=vec4f(p,1.);
+    let screen=vec2f(dot(scene.row[0],q)/length(scene.row[0].xyz),
+                     dot(scene.row[1],q)/length(scene.row[1].xyz));
+    let ahead=(dot(scene.row[2],q)-0.5)*50.;
+    let radius=length((screen-vec2f(0.,0.11))*vec2f(1.13,0.83))/wide;
+    let open=(1.-smoothstep(0.45,0.93,radius))*smoothstep(0.24,0.75,ahead);
+    return open>0.5;
 }
 // A flat sheet of haze at a fixed height. It thins out over the play area.
 fn haze(p:vec3f, layer:f32, density:f32, time:f32) -> vec4f {
@@ -1570,13 +1758,20 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     let aa=clamp(fwidth(y)*0.48,0.015,0.42);
     let geom=cross(dpdy(p),dpdx(p));
     let normal=geom/max(0.00000001,length(geom));
-    let k = i32(v.ink.z+0.5);
+    var k = i32(v.ink.z+0.5);
     let offset = v.ink.w;
     let time = scene.row[3].x;
     // Derivatives must be taken before any branch on the kind.
     let texel=length(dpdx(p));
     let map=vec4f(dpdx(v.ink.xy),dpdy(v.ink.xy));
     let slip=mat2x3f(dpdx(p),dpdy(p));
+    if k>=148 && k<=151 {
+        lay=c;
+        skin=vec3f(y,offset,1.);
+        // The top of a cliff opens before the player, like its walls.
+        if p.y>1. && parted(p,1.9) {discard;}
+        if k==148 {k=140;} else if k==149 {k=0;} else if k==150 {k=14;} else {k=145;}
+    }
     if k==105 || k==106 || k==107 { return rime(k,p,vec2f(x*2.-1.,y),c,offset,time); }
     if k >= 160 && k <= 168 { return ice(k,p,x,y,c,offset,time,map,slip); }
     if k==172 { return charged(vec2f(x,y),c,offset,time); }
@@ -1595,6 +1790,11 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     if scene.row[3].w>1.5 && (k==0 || k==1 || k==14 || k>=140) {
         if k==141 {return surface(p,time);}
         if k==142 {return haze(p,x,c.a,time);}
+        if k==147 {return water(p,c,time);}
+        if k==152 {
+            if parted(p,1.9) {discard;}
+            return vec4f(vista(p,c.rgb,1,x,normal),1.);
+        }
         if (k==0 || k==14) && p.y>-0.004 && tarn(p.xz)<1. {discard;}
         return vec4f(vista(p,c.rgb,k,x,normal),1.);
     }
@@ -1703,16 +1903,6 @@ fn fragment(v: Surface) -> @location(0) vec4f {
         return vec4f(mix(c.rgb*(0.26+rim*0.54),vec3f(0.94,1.18,1.24),glint),c.a*(1.-smoothstep(0.68,1.,drop)));
     }
     if k == 42 {
-        // Stipple only the needles between the player and the camera.
-        let q = vec4f(p,1.);
-        let screen = vec2f(dot(scene.row[0],q)/length(scene.row[0].xyz),
-                           dot(scene.row[1],q)/length(scene.row[1].xyz));
-        let ahead = (dot(scene.row[2],q)-0.5)*50.;
-        let radius = length((screen-vec2f(0.,0.11))*vec2f(1.13,0.83));
-        let open = (1.-smoothstep(0.45,0.93,radius))*smoothstep(0.24,0.75,ahead);
-        let cell = floor(v.clip.xy);
-        let threshold = fract(52.982*fract(dot(cell,vec2f(0.06711,0.00584))));
-        if threshold < open*0.88 {discard;}
         return vec4f(vista(p,c.rgb,1,0.,normal),1.);
     }
     if k == 0 || k == 1 || k == 14 {

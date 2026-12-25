@@ -139,7 +139,7 @@ impl Frame {
             .filter(|f| f.stopped.is_none() || f.target.is_none() && f.surface.is_none())
             .map(|f| {
                 let v = f.ray;
-                let mut at = pos(v.b, parcel_height(f));
+                let mut at = pos(v.b, parcel_height(f) + v.lift - self.base);
                 if state.play.is_some() {
                     // Fire starts in the palm and joins its straight path after a step.
                     let palm = self.hands[owner][v.hand] - pos(v.a, 1.3);
@@ -287,6 +287,7 @@ impl Frame {
 
     pub(crate) fn fire(&mut self, state: &Snapshot) {
         for (i, actor) in state.actors.iter().enumerate() {
+            self.level(actor.lift);
             if actor.charge > 0. {
                 self.charging(state, i);
             }
@@ -332,6 +333,9 @@ impl Frame {
             }
         }
         for owner in 0..2 {
+            // One stream may cross a few steps of a stair. All of it hangs on the height of its caster.
+            let base = state.actors.get(owner).map_or(0., |a| a.lift);
+            self.level(base);
             let mut hot: Option<(Vec2, f32)> = None;
             let mut landings = vec![];
             // Oldest first, so fresh fire paints over the fading pieces.
@@ -343,7 +347,7 @@ impl Frame {
                 let age = self.ticks(state.tick - stop) * DT;
                 hot = Some((f.ray.b, age));
                 let order = f.ray.born as usize;
-                let mut at = pos(f.ray.b, parcel_height(f));
+                let mut at = pos(f.ray.b, parcel_height(f) + f.ray.lift - base);
                 let mut target = f.target;
                 if let Some(a) = target.map(|j| state.actors[j]) {
                     // Fire clings to a character who walks on. A blink leaves it behind to fray.
@@ -366,7 +370,7 @@ impl Frame {
                         let a = &state.actors[j];
                         let character = a.kind == Body::Person;
                         let h = if character { 0.95 } else { 0.62 };
-                        (pos(a.at, h), a.radius(), character)
+                        (pos(a.at, h + a.lift - base), a.radius(), character)
                     }),
                     power: f.ray.stack,
                 };
@@ -390,6 +394,7 @@ impl Frame {
             self.blaze_stream(&flames);
         }
         for &v in &state.effects {
+            self.level(v.lift);
             match v.kind {
                 Shot(s @ (Spark | Inferno)) => {
                     let heavy = s == Inferno;

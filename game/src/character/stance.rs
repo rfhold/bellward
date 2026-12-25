@@ -784,6 +784,8 @@ mod tests {
             pose: 0.,
             stride: 1.24,
             speed: 1.66,
+            lift: 0.,
+            fall: 0.,
             locomotion: Vec2::Y,
             charge: 0.,
             casting: Spell::Beam,

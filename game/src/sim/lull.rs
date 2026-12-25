@@ -26,6 +26,7 @@ pub(crate) struct Lull {
     /// Ticks until it is full.
     pub full: u32,
     pub at: Vec2,
+    pub lift: f32,
     pub dir: Vec2,
     pub radius: f32,
     /// The casting hand. Only kept for a Bolt.
@@ -52,6 +53,7 @@ impl Snapshot {
                 ended: None,
                 full: h.due,
                 at: p.at,
+                lift: p.lift,
                 dir: f.aim,
                 radius: 0.,
                 palm: if spell == Spark {
@@ -95,6 +97,7 @@ impl Snapshot {
                     .then(|| tick - ((v.age - v.life + rules::FADE) / DT).round() as u32),
                 full: 0,
                 at: v.a,
+                lift: v.lift,
                 dir: v.b,
                 radius: v.radius(),
                 palm: glam::Vec3::ZERO,

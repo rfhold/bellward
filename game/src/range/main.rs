@@ -14,6 +14,7 @@ use bevy::{
             AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureFormat,
             TextureUsages, VertexFormat,
         },
+        storage::ShaderBuffer,
         view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     },
     shader::ShaderRef,
@@ -25,8 +26,11 @@ mod casts;
 mod course;
 mod figures;
 mod grounds;
+mod houses;
+mod kept;
 mod lineup;
 mod rules_demo;
+mod sky;
 mod ui;
 
 const INK: Handle<Shader> = uuid_handle!("02e9ecd1-bc03-4e26-802c-828f21963f37");
@@ -37,6 +41,12 @@ const STROKE: MeshVertexAttribute =
 struct Ink {
     #[uniform(0)]
     rows: [Vec4; 28],
+    #[storage(3, read_only)]
+    sky: Handle<ShaderBuffer>,
+    #[texture(4)]
+    moon: Handle<Image>,
+    #[texture(5, sample_type = "float", filterable = false)]
+    ground: Handle<Image>,
     transparent: bool,
 }
 impl Material for Ink {
@@ -132,10 +142,32 @@ fn main() {
             completed: 0,
         })
         .add_systems(Update, capture_frame.before(render));
+    } else if let Some(bench) = Bench::read() {
+        app.add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: None,
+                    exit_condition: ExitCondition::DontExit,
+                    ..default()
+                })
+                .disable::<WinitPlugin>(),
+        )
+        .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
+        .insert_resource(Capture {
+            path: String::new(),
+            frame: 0,
+            target: default(),
+            size: capture_size(),
+            last: false,
+            series: vec![],
+            completed: 0,
+        })
+        .insert_resource(bench)
+        .add_systems(Update, bench_frame.before(render));
     } else {
         app.add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "Bellward  /  The training grounds".into(),
+                title: "Bellward".into(),
                 resolution: (1280, 780).into(),
                 ..default()
             }),
@@ -145,6 +177,8 @@ fn main() {
     app.add_plugins((
         MaterialPlugin::<Ink>::default(),
         MaterialPlugin::<figures::Figure>::default(),
+        MaterialPlugin::<houses::Masonry>::default(),
+        MaterialPlugin::<kept::Grown>::default(),
         MaterialPlugin::<ui::Paint>::default(),
     ))
     .init_resource::<Game>()
@@ -152,8 +186,11 @@ fn main() {
     .add_systems(
         Startup,
         (
-            setup,
-            figures::setup,
+            sky::setup,
+            setup.after(sky::setup),
+            figures::setup.after(sky::setup),
+            houses::setup.after(sky::setup),
+            kept::setup.after(sky::setup),
             ui::setup.after(setup),
             grounds::start.after(setup),
         ),
@@ -165,10 +202,84 @@ fn main() {
                 .before(render)
                 .run_if(not(resource_exists::<Capture>)),
             render,
-            (figures::update, ui::update).after(render),
+            (figures::update, houses::update, kept::update, ui::update).after(render),
         ),
     )
     .run();
+}
+/// `RANGE_BENCH="9,-1,0.4;44,6,0.8"` plays at these places and zooms without a window and prints how
+/// long the frames take. A fourth number runs east at that pace. `RANGE_SHOTS=path` saves a picture
+/// of live play now and then.
+#[derive(Resource)]
+struct Bench {
+    places: Vec<[f32; 4]>,
+    shots: Option<String>,
+    frame: usize,
+    last: std::time::Instant,
+    times: Vec<f32>,
+}
+impl Bench {
+    const WARM: usize = 240;
+    const COUNT: usize = 900;
+    fn read() -> Option<Self> {
+        let spec = std::env::var("RANGE_BENCH").ok()?;
+        let places = spec.split(';').map(|place| {
+            let mut n = place.split(',').map(|v| v.parse().unwrap());
+            std::array::from_fn(|_| n.next().unwrap_or(0.))
+        });
+        Some(Self {
+            places: places.collect(),
+            shots: std::env::var("RANGE_SHOTS").ok(),
+            frame: 0,
+            last: std::time::Instant::now(),
+            times: vec![],
+        })
+    }
+}
+fn bench_frame(
+    mut b: ResMut<Bench>,
+    mut game: ResMut<Game>,
+    mut commands: Commands,
+    capture: Res<Capture>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let took = b.last.elapsed().as_secs_f32() * 1000.;
+    b.last = std::time::Instant::now();
+    let length = Bench::WARM + Bench::COUNT;
+    let (place, k) = (b.frame / length, b.frame % length);
+    let Some(&[x, z, zoom, pace]) = b.places.get(place) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let g = &mut game.0;
+    if k == 0 {
+        g.server.stage().0[0].at = Vec2::new(x, z);
+        g.frame.cam.zoom = zoom;
+        g.playing = true;
+        b.times.clear();
+    } else if k > Bench::WARM {
+        b.times.push(took);
+    }
+    if pace > 0. && k > Bench::WARM {
+        g.server.stage().0[0].at.x += pace * took / 1000.;
+    }
+    if let Some(path) = b.shots.as_ref().filter(|_| k > Bench::WARM && k % 37 == 0) {
+        commands
+            .spawn(Screenshot::image(capture.target.clone()))
+            .observe(save_to_disk(format!("{path}-{place}-{k:04}.png")));
+    }
+    if k + 1 == length {
+        b.times.sort_by(f32::total_cmp);
+        let at = |share: f32| b.times[(share * (b.times.len() - 1) as f32) as usize];
+        println!(
+            "BENCH {x},{z} zoom {zoom} pace {pace}: median {:.2} ms, 99% {:.2} ms, worst {:.2} ms, {} vertices",
+            at(0.5),
+            at(0.99),
+            at(1.),
+            g.frame.solid.len()
+        );
+    }
+    b.frame += 1;
 }
 /// `GROUNDS_SIZE=2560x1440`, or the size of the default window.
 fn capture_size() -> UVec2 {
@@ -186,13 +297,11 @@ fn setup(
     mut materials: ResMut<Assets<Ink>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
+    sky: Res<sky::Sky>,
     capture: Option<ResMut<Capture>>,
 ) {
     shaders
-        .insert(
-            INK.id(),
-            Shader::from_wgsl(include_str!("../../web/ink.wgsl"), "ink.wgsl"),
-        )
+        .insert(INK.id(), Shader::from_wgsl(ink(), "ink.wgsl"))
         .unwrap();
     let mut camera = commands.spawn((
         Camera3d::default(),
@@ -232,6 +341,9 @@ fn setup(
             NoFrustumCulling,
             MeshMaterial3d(materials.add(Ink {
                 rows: [Vec4::ZERO; 28],
+                sky: sky.data.clone(),
+                moon: sky.moon.clone(),
+                ground: sky.ground.clone(),
                 transparent,
             })),
         ));
@@ -255,8 +367,16 @@ fn capture_frame(
             if frame < offset + *count as usize {
                 let t = (frame - offset) as u32;
                 if t == 0 {
+                    session.field = !["town/", "world/", "walk/"]
+                        .iter()
+                        .any(|scene| name.starts_with(scene));
                     session.reset(g);
                     session.overlay(*overlay);
+                    session.roofless = name.ends_with("/off");
+                    let map = std::env::var("GROUNDS_MAP").ok();
+                    if let Some(step) = map.and_then(|v| v.parse().ok()) {
+                        session.zoom = step;
+                    }
                     g.frame.cam.zoom = *zoom;
                     g.frame.cam.yaw = *yaw;
                 }
@@ -313,7 +433,17 @@ fn write_vertices(mesh: &mut Mesh, vertices: &[Vertex]) {
     );
     mesh.insert_attribute(STROKE, vertices.iter().map(|v| v.ink).collect::<Vec<_>>());
 }
-type RenderKey = (u32, f32, f32, f32, u32, usize);
+/// The browser shader with the light of buildings in place of its two plain stand-ins.
+fn ink() -> String {
+    let text = include_str!("../../web/ink.wgsl");
+    let from = text.find("fn cover(").expect("cover in ink.wgsl");
+    let to = from
+        + text[from..]
+            .find("// End of the sky.")
+            .expect("sky in ink.wgsl");
+    format!("{}{}{}", &text[..from], sky::TEXT, &text[to..])
+}
+type RenderKey = (u32, f32, f32, f32, usize);
 fn render(
     mut state: ResMut<Game>,
     (time, window): (Res<Time>, Option<Single<&Window>>),
@@ -323,6 +453,7 @@ fn render(
     mut previous: Local<Option<RenderKey>>,
     mut session: ResMut<grounds::Session>,
     capture: Option<Res<Capture>>,
+    mut plain: Local<Option<bool>>,
 ) {
     let still = capture.map_or(1280. / 780., |c| c.size.x as f32 / c.size.y as f32);
     let aspect = window.map_or(still, |w| w.width() / w.height().max(1.));
@@ -332,13 +463,14 @@ fn render(
         g.frame.cam.yaw,
         g.frame.cam.zoom,
         aspect,
-        session.seed,
         session.human,
     );
     if !g.playing && *previous == Some(key) {
         return;
     }
     *previous = Some(key);
+    // RANGE_PLAIN sends everything with every frame, to compare.
+    g.frame.kept.on = !*plain.get_or_insert_with(|| std::env::var_os("RANGE_PLAIN").is_some());
     session.draw(g, time.delta_secs(), aspect);
     for (layer, mesh, mat, mut visible) in layers.iter_mut() {
         let v = if layer.0 { &g.frame.fx } else { &g.frame.solid };

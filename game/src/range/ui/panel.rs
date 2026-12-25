@@ -332,17 +332,13 @@ const HELP: [&[(&str, &str)]; 4] = [
         ("K", "Change human"),
         ("J", "Change the drill"),
         ("R", "Start again"),
-        ("N", "New layout"),
         ("F1", "Hide the display"),
         ("Esc", "Close or pause"),
     ],
 ];
 fn help(o: &mut Page, p: &Session, b: Rect) {
-    o.text(b.x + 7., b.y + TITLE + 15.5, "Minimap", SMALL, CREAM);
-    for (turning, name) in [(false, "North up"), (true, "Turn with camera")] {
-        let r = bearing(b, turning);
-        let on = p.turning == turning;
-        let over = p.hover == Some(Spot::Bearing(turning));
+    let mut choice = |r: Rect, name: &str, on: bool, spot: Spot| {
+        let over = p.hover == Some(spot);
         if on || over {
             o.fill(r, 0., if over { LIFT } else { CELL_TONE }, 1.);
         }
@@ -350,13 +346,24 @@ fn help(o: &mut Page, p: &Session, b: Rect) {
             o.fill(Rect { w: 2., ..r }, 0., BRASS, 1.);
         }
         let tone = if on || over { CREAM } else { MUTED };
-        o.text(r.x + 8., b.y + TITLE + 15.5, name, SMALL, tone);
+        o.text(r.x + 8., r.y + 14.5, name, SMALL, tone);
+    };
+    for (turning, name) in [(false, "North up"), (true, "Turn with camera")] {
+        let on = p.turning == turning;
+        choice(bearing(b, turning), name, on, Spot::Bearing(turning));
     }
-    o.rule(b.x + 1., b.y + TITLE + ROW - 1., b.w - 2.);
+    for (off, name) in [(false, "Off when they hide you"), (true, "Always off")] {
+        choice(roofs(b, off), name, p.roofless == off, Spot::Roofs(off));
+    }
+    for (row, name) in ["Minimap", "Roofs"].iter().enumerate() {
+        let y = b.y + TITLE + ROW * row as f32;
+        o.text(b.x + 7., y + 15.5, name, SMALL, CREAM);
+        o.rule(b.x + 1., y + ROW - 1., b.w - 2.);
+    }
     let mut end = 0f32;
     for (column, groups) in HELP.chunks(2).enumerate() {
         let x = b.x + 7. + column as f32 * 208.;
-        let mut y = b.y + TITLE + ROW + 16.;
+        let mut y = b.y + TITLE + 2. * ROW + 16.;
         for rows in groups {
             for (key, what) in *rows {
                 o.text(x, y, key, SMALL, CREAM);
@@ -374,8 +381,7 @@ fn help(o: &mut Page, p: &Session, b: Rect) {
         spells(o, b.x, y + 30. + key as f32 * 19., base, Some(key));
     }
     // Beside the spells, in what is left of the width.
-    let ring =
-        "Only the Amethyst signet has a power so far. It blinks, and lies just south of the start.";
+    let ring = "Only the Amethyst signet has a power so far. It blinks, and lies beside the start.";
     for (n, line) in Page::lines(122., ring, SMALL).iter().enumerate() {
         o.text(b.x + 281., y + 17. + 16. * n as f32, line, SMALL, MUTED);
     }
@@ -463,7 +469,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                     .say("Right click or drag for more");
             }
             // The item underfoot, if it would go in this slot.
-            if let Some(Find::Item(i)) = play.within_reach(s.actors[0].at) {
+            if let Some(Find::Item(i)) = play.reachable(s.actors[0].at, s.actors[0].lift) {
                 let item = play.items[i].item;
                 let mut after = gear.clone();
                 after.equip(item);

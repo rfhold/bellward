@@ -367,6 +367,12 @@ impl Fighter {
     }
 }
 
+/// The bag a game begins with.
+pub(super) fn rune_bag() -> items::Thing {
+    let mut bag = items::Thing::new(items::index(items::RUNE_BAG).unwrap());
+    bag.runes = [START_RUNES; RUNES.len()];
+    bag
+}
 impl Server {
     /// Never run out of runes or pages.
     pub fn endless(&mut self, id: usize, on: bool) {
@@ -377,9 +383,7 @@ impl Server {
         let mut server = Self::sandbox(seed);
         let f = &mut server.state.play.as_mut().unwrap().fighters[0];
         f.endless = false;
-        let mut bag = items::Thing::new(items::index(items::RUNE_BAG).unwrap());
-        bag.runes = [START_RUNES; RUNES.len()];
-        f.gear.pack.push(bag);
+        f.gear.pack.push(rune_bag());
         server
     }
     /// Settle what shields and held area spells stopped or took in this tick.

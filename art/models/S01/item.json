@@ -1,7 +1,7 @@
 {
  "id": "S01",
- "name": "Gate teleport tablet",
- "triangles": 544,
+ "name": "Castle teleport tablet",
+ "triangles": 664,
  "size_m": [
   0.1231,
   0.0311,
@@ -11,114 +11,15 @@
  "slot": "Binding",
  "attach": null,
  "attach_note": "Pickup shown in the open hand. No bone offset was fitted; the rest pose has no holding grip.",
- "outline_scores": {
-  "0": 0.9815,
-  "1": 0.9129,
-  "2": 0.9661,
-  "3": 0.9273
- },
  "defects": {
   "nonmanifold": 0,
   "selfhits": 0,
   "inverted": 0,
   "degenerate": 0
  },
- "part_overlaps": [
-  {
-   "parts": [
-    "S01 Pillar left",
-    "S01 Arch left"
-   ],
-   "triangle_pairs": 14,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S01 Pillar right",
-    "S01 Arch right"
-   ],
-   "triangle_pairs": 14,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S01 Step middle",
-    "S01 Step lower"
-   ],
-   "triangle_pairs": 14,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S01 Step upper",
-    "S01 Step middle"
-   ],
-   "triangle_pairs": 14,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S01 Stone",
-    "S01 Arch left"
-   ],
-   "triangle_pairs": 40,
-   "reason": "Arch left is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S01 Stone",
-    "S01 Arch right"
-   ],
-   "triangle_pairs": 42,
-   "reason": "Arch right is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S01 Stone",
-    "S01 Pillar left"
-   ],
-   "triangle_pairs": 26,
-   "reason": "Pillar left is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S01 Stone",
-    "S01 Pillar right"
-   ],
-   "triangle_pairs": 28,
-   "reason": "Pillar right is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S01 Stone",
-    "S01 Step lower"
-   ],
-   "triangle_pairs": 16,
-   "reason": "Step lower is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S01 Stone",
-    "S01 Step middle"
-   ],
-   "triangle_pairs": 10,
-   "reason": "Step middle is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S01 Stone",
-    "S01 Step upper"
-   ],
-   "triangle_pairs": 10,
-   "reason": "Step upper is seated 1.2 icon pixels into the stone face"
-  }
- ],
  "fit": {
-  "body": "Reed Cutter, first rig, rest pose, static only",
+  "body": "keeper-01-rig-01 rest pose, static only",
   "result": "Placed against the open right palm for size: item 0.120 m tall, hand 0.146 m long. Grip and motion were not tested."
  },
- "deviations": [
-  "Step edges are crisp chamfers; the icon shows softer worn edges.",
-  "Thickness, sides and back are estimates: views 1-3 are flat templates. Chamfers and the raised pictogram lower the side outline scores."
- ]
+ "picture": "The castle of the world map River road."
 }

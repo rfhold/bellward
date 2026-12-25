@@ -81,7 +81,12 @@ fn pick(s: &mut Server, pick: Choice) -> Vec<Event> {
 /// Put things on the ground right here and press the pickup key once for each.
 fn take(s: &mut Server, thing: Thing) -> Vec<Event> {
     let here = s.snapshot().actors[0].at;
-    s.stage().1.items.push(Loose { thing, at: here });
+    let lift = 0.;
+    s.stage().1.items.push(Loose {
+        thing,
+        at: here,
+        lift,
+    });
     let pad = Pad {
         pickup: true,
         ..Default::default()

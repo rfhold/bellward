@@ -1,6 +1,6 @@
 use crate::{
     draw::*,
-    sim::{DT, Snapshot, land::depth, play::CueKind},
+    sim::{DT, Snapshot, play::CueKind},
     spells::beam::smooth,
     spells::lance::marks,
 };
@@ -20,7 +20,7 @@ impl Frame {
         for cue in play.cues.iter().filter(|c| c.owner == id && c.age < 43) {
             if matches!(cue.kind, CueKind::Thaw) {
                 self.shed_ice(
-                    pos(cue.at, 0.),
+                    pos(cue.at, cue.lift - self.base),
                     self.ticks(cue.age) * DT,
                     seed,
                     fighter.start_pose.as_ref(),
@@ -83,7 +83,7 @@ impl Frame {
             self.ice_card(168., at, right, up, [-reach, reach], reach, scale, c, mark);
         }
         let at = flat(joints[7]).lerp(flat(joints[13]), 0.5);
-        if depth(at) <= 0. {
+        if self.depth(at) <= 0. {
             let c = vec4(
                 smooth(age / 0.2),
                 0.,
@@ -107,7 +107,7 @@ impl Frame {
 
     fn shed_ice(&mut self, at: Vec3, t: f32, seed: usize, pose: Option<&[Vec3; 17]>) {
         // Launch in world space so a departing character leaves the fragments behind.
-        let height = (1.36 - depth(flat(at))).max(0.37);
+        let height = (1.36 - self.depth(flat(at))).max(0.37);
         for i in 0..19 {
             let k = seed + i * 37;
             let age = (t - 0.052 * rand(k + 3)).max(0.);

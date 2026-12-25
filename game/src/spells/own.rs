@@ -41,7 +41,7 @@ impl Frame {
         self.glow(flat(foot), flat(foot), AIR * (0.16 * hump(t)), 1.3);
         // One broad turn of air climbs the body, at higher levels a second one after it. Like a Gust it
         // shows by the dust it carries.
-        let tint = Soil::at(flat(foot)).tint().lerp(PALE, 0.72);
+        let tint = Soil::at(self.base, flat(foot)).tint().lerp(PALE, 0.72);
         // Dust jumps from the feet at once, so that the cast answers before the air has climbed.
         let n = 5 + 2 * level;
         for i in 0..n {

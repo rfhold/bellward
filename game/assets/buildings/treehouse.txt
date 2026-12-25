@@ -1,0 +1,50 @@
+# Two cabins of the foresters, each at a thick trunk, with a bridge on ropes between them.
+path dirt 1 1.5,5.1 1.7,6.4
+storey
+  stairs plank 1,4 n
+  trunk 1,0.05
+  trunk 7,0.05
+  firewood 2.6,1.4 40
+  barrel 0.5,1.9
+  barrel 0.8,2.2
+  crate 6.4,1.5 20
+  sack 6.9,1.6
+  logs 6.6,3.8 -14
+  campfire 4,3.4
+  bench 4,4.1
+  stump 3.2,3.2
+  stump 4.8,3.1
+  bush 7.7,0.8
+  bush 0.1,0.6
+  grass 5.4,1
+  grass 2.6,3.8
+  lantern 2.3,4.8
+storey
+  room plank upright 0,0 2,0 2,2 0,2
+  room plank hewn 6,0 8,0 8,2 6,2
+  deck plank 0,0 3,0 3,3 0,3
+  deck slats 3,1 5,1 5,2 3,2
+  deck plank 5,0 8,0 8,3 5,3
+  gap 1.5,3
+  door 1.5,2 6.5,2
+  window 0.5,2 2,0.5 7.5,2 6,0.5 8,0.5
+  roof moss
+  trunk 1,0.05
+  trunk 7,0.05
+  crown 1,0.05
+  crown 7,0.05 130
+  bed-green 0.45,0.75
+  table 1.5,0.5
+  candle 1.4,0.5 0 0.82
+  stool 1.5,0.95
+  chest 0.4,1.65 90
+  bed-blue 7.55,0.75
+  table 6.42,0.8 90
+  stool 6.88,0.8
+  candle 6.42,0.7 0 0.82
+  chest 7.6,1.7 -90
+  lantern 2.6,2.6
+  lantern 5.4,2.6
+  barrel 2.6,0.4
+  basket 2.5,0.9
+  crate 5.4,0.4 8

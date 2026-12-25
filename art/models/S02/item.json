@@ -1,7 +1,7 @@
 {
  "id": "S02",
  "name": "Bridge teleport tablet",
- "triangles": 454,
+ "triangles": 770,
  "size_m": [
   0.1167,
   0.0321,
@@ -11,90 +11,15 @@
  "slot": "Binding",
  "attach": null,
  "attach_note": "Pickup shown in the open hand. No bone offset was fitted; the rest pose has no holding grip.",
- "outline_scores": {
-  "0": 0.987,
-  "1": 0.8565,
-  "2": 0.9843,
-  "3": 0.8565
- },
  "defects": {
   "nonmanifold": 0,
   "selfhits": 0,
   "inverted": 0,
   "degenerate": 0
  },
- "part_overlaps": [
-  {
-   "parts": [
-    "S02 Bridge leg left",
-    "S02 Bridge frame"
-   ],
-   "triangle_pairs": 16,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S02 Bridge leg right",
-    "S02 Bridge frame"
-   ],
-   "triangle_pairs": 16,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S02 Stone",
-    "S02 Bridge frame"
-   ],
-   "triangle_pairs": 38,
-   "reason": "Bridge frame is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S02 Stone",
-    "S02 Bridge leg left"
-   ],
-   "triangle_pairs": 12,
-   "reason": "Bridge leg left is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S02 Stone",
-    "S02 Bridge leg right"
-   ],
-   "triangle_pairs": 12,
-   "reason": "Bridge leg right is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S02 Water",
-    "S02 Bridge leg left"
-   ],
-   "triangle_pairs": 22,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S02 Water",
-    "S02 Bridge leg right"
-   ],
-   "triangle_pairs": 20,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S02 Water",
-    "S02 Stone"
-   ],
-   "triangle_pairs": 60,
-   "reason": "Water is seated 1.2 icon pixels into the stone face"
-  }
- ],
  "fit": {
-  "body": "Reed Cutter, first rig, rest pose, static only",
+  "body": "keeper-01-rig-01 rest pose, static only",
   "result": "Placed against the open right palm for size: item 0.120 m tall, hand 0.146 m long. Grip and motion were not tested."
  },
- "deviations": [
-  "Water is one flat blue; the icon fades to grey at both ends.",
-  "Thickness, sides and back are estimates: views 1-3 are flat templates. Chamfers and the raised pictogram lower the side outline scores."
- ]
+ "picture": "The bridge of the world map River road."
 }

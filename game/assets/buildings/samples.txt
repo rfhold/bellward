@@ -1,0 +1,27 @@
+# Every material once, meeting the next one at a slant, with a different one on top.
+storey
+  wall dress 0,0 2,0
+  wall mud 2,0 4,2
+  wall field 4,2 6,2
+  wall hewn 6,2 8,0
+  wall brick 8,0 10,0
+  wall upright 10,0 12,2
+  wall rough 12,2 14,2
+  wall earth 14,2 16,0
+  wall round 16,0 18,0
+  roof none
+  lantern 3,2.4
+  lantern 9,1
+  lantern 13,3
+  lantern 17,1
+storey
+  wall hewn 0,0 2,0
+  wall brick 2,0 4,2
+  wall round 4,2 6,2
+  wall mud 6,2 8,0
+  wall upright 8,0 10,0
+  wall hewn 10,0 12,2
+  wall dress 12,2 14,2
+  wall field 14,2 16,0
+  wall earth 16,0 18,0
+  roof none

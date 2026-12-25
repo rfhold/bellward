@@ -1,0 +1,25 @@
+# A lookout on posts: an empty storey below, so the floor above brings its own.
+yard gravel 0.4,4.6 2.4,4.6 2.7,5.6 2.2,6.5 0.6,6.5 0.1,5.4
+storey
+  stairs plank 0,4 n
+  crate 2.4,1 20
+  crate 2.4,1.5 -5
+  barrel 1.8,1.2
+  campfire 1.5,5.4
+  bench 1.5,6
+  bench 2.3,5.4 -90
+  barrel 2.7,2.6
+storey
+  room plank upright 1,0 4,0 4,2 1,2
+  deck plank 0,0 1,0 1,2 4,2 4,3 0,3
+  gap 0.5,3
+  door 2.5,2
+  window 1.5,2 3.5,2 4,1.5
+  dark 1,0.5
+  roof board
+  bed-red 3.5,0.7
+  table 2.2,0.7
+  chair 2.2,1.1 180
+  candle 2.2,0.7 0 0.82
+  chest 3,1.7 180
+  lantern 3.6,2.6

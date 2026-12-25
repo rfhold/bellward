@@ -16,10 +16,14 @@
 use crate::grounds::{FORMS, label};
 use bellward_effects::{
     LANTERNS, Range,
-    sim::{Action, Action::*, Body, Hand, Pad, Spell, flow, items, rules},
+    build::{STOREY, TOWN},
+    sim::{Action, Action::*, Body, Hand, Pad, Spell, WORLD, flow, items, rules},
 };
 use bevy::math::Vec2;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicU32, Ordering::Relaxed},
+};
 
 const PLACES: [f32; 6] = [0., 1., 2., 3., -2., -1.];
 
@@ -195,6 +199,7 @@ fn act(g: &mut Range, spec: &str, t: u32) {
                 g.server.stage().1.items.push(items::Loose {
                     thing: items::Thing::new(item),
                     at,
+                    lift: 0.,
                 });
             }
             p.pickup = t == 8;
@@ -379,6 +384,115 @@ fn shot(g: &mut Range, spec: &str, t: u32) {
     };
     g.server.play_step([p, rival]);
 }
+/// `town/inn` looks into a building, `town/inn/1` into its upper floor, `town/inn//3/8` with the
+/// player 3 m right of and 8 m below its middle. The player stands on the nearest free place there.
+fn town(g: &mut Range, spec: &str) {
+    let mut parts = spec.split('/');
+    let name = parts.next().unwrap();
+    let place = TOWN
+        .iter()
+        .find(|p| p.label == name)
+        .expect("a building in town.txt");
+    let storey: usize = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let mut next = || parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.);
+    let middle = place.middle() + Vec2::new(next(), next());
+    let height = storey as f32 * STOREY + 0.1;
+    let stood = middle != place.middle();
+    let free = (0..4000)
+        .map(|i| middle + Vec2::from_angle(i as f32 * 2.4) * (0.2 * (i as f32).sqrt()))
+        .find(|&p| {
+            let lift = WORLD.stand(p, height);
+            (stood || place.inside(p, storey)) && (lift - height).abs() < 0.2 && WORLD.room(p, lift)
+        });
+    let at = free.unwrap_or(middle);
+    put(g, 0, at, WORLD.stand(at, height));
+}
+fn put(g: &mut Range, id: usize, at: Vec2, lift: f32) {
+    let a = &mut g.server.stage().0[id];
+    (a.at, a.lift) = (at, lift);
+    if id == 0 {
+        g.frame.cam.lift = lift;
+    }
+}
+fn numbers(text: &str) -> Option<Vec<f32>> {
+    text.split(':').map(|v| v.parse().ok()).collect()
+}
+/// Plays real input along a list of steps. `walk/29:-5/27:-15` starts at the first place, given as
+/// x:z or x:z:height, and walks to the others. `run` and `stroll` change the pace, `wait:30` stands
+/// still, `roll` rolls on, `push:90:27:-15` heads for a place for 90 ticks whatever is in the way,
+/// `foe:2:27:-15:3` puts character 2 at a place, and `Beam*2:40` does that with two runes for 40
+/// ticks, aimed at the nearest character on the storey.
+fn walk(g: &mut Range, spec: &str, t: u32) {
+    // Which step is played, and since when.
+    static STEP: Mutex<(usize, u32)> = Mutex::new((1, 0));
+    let steps: Vec<&str> = spec.split('/').collect();
+    let mut now = STEP.lock().unwrap();
+    if t == 0 {
+        *now = (1, 0);
+        let start = numbers(steps[0]).expect("a place to start from");
+        let place = |n: &[f32]| {
+            let (at, lift) = (Vec2::new(n[0], n[1]), n.get(2).copied().unwrap_or(0.));
+            (at, WORLD.stand(at, lift))
+        };
+        let (at, lift) = place(&start);
+        put(g, 0, at, lift);
+        for foe in steps.iter().filter_map(|s| s.strip_prefix("foe:")) {
+            let n = numbers(foe).expect("foe:number:x:z:height");
+            let (at, lift) = place(&n[1..]);
+            put(g, n[0] as usize, at, lift);
+        }
+    }
+    let state = g.server.snapshot();
+    let me = state.actors[0];
+    let foe = state.actors[1..6]
+        .iter()
+        .filter(|a| a.hp > 0. && (a.lift - me.lift).abs() < 1.5)
+        .min_by(|a, b| a.at.distance(me.at).total_cmp(&b.at.distance(me.at)));
+    let mut p = Pad {
+        aim: me.at + me.dir * 4.,
+        ..Pad::default()
+    };
+    while let Some(&step) = steps.get(now.0) {
+        let since = t - now.1;
+        if let Some(n) = numbers(step) {
+            let way = Vec2::new(n[0], n[1]) - me.at;
+            if way.length() > 0.25 {
+                p.movement = way.normalize();
+                p.aim = me.at + way.normalize() * 4.;
+                break;
+            }
+        } else if let Some(n) = step.strip_prefix("push:").and_then(numbers) {
+            if since < n[0] as u32 {
+                p.movement = (Vec2::new(n[1], n[2]) - me.at).normalize_or(me.dir);
+                p.aim = me.at + p.movement * 4.;
+                break;
+            }
+        } else if let Some((what, ticks)) = step.split_once(':').filter(|s| s.0 != "foe") {
+            if since < ticks.parse().unwrap() {
+                let (name, power) = what.split_once('*').unwrap_or((what, "1"));
+                p.action = action(name);
+                p.power = power.parse().unwrap();
+                if let Some(foe) = foe {
+                    p.aim = foe.at;
+                }
+                break;
+            }
+        } else if step == "roll" && since == 0 {
+            let ahead = steps[now.0..].iter().find_map(|s| numbers(s));
+            let to = ahead.map_or(me.dir, |n| Vec2::new(n[0], n[1]) - me.at);
+            (p.roll, p.movement) = (true, to.normalize_or(me.dir));
+            break;
+        }
+        *now = (now.0 + 1, t);
+    }
+    let paces = steps[..now.0.min(steps.len())].iter().rev();
+    p.sprint = paces.copied().find(|s| matches!(*s, "run" | "stroll")) == Some("run");
+    p.ground = p.aim;
+    drop(now);
+    g.server.play_step([p, Pad::default()]);
+}
+/// `world/53/90` looks at the place x 53, z 90 of the world, with the player there. A third number
+/// is the height to stand at. `/off` at the end takes all roofs off.
 pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
     if let Some(spec) = name.strip_prefix("shot/") {
         shot(g, spec, t);
@@ -390,6 +504,21 @@ pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
     }
     if let Some(spec) = name.strip_prefix("act/") {
         act(g, spec, t);
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("town/") {
+        town(g, spec);
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("walk/") {
+        walk(g, spec, t);
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("world/") {
+        let mut parts = spec.split('/').filter_map(|v| v.parse().ok());
+        let at = Vec2::new(parts.next().unwrap_or(0.), parts.next().unwrap_or(0.));
+        let height = parts.next().unwrap_or(0.);
+        put(g, 0, at, WORLD.stand(at, height));
         return true;
     }
     if name == "tour" {

@@ -1,0 +1,63 @@
+# The land, in metres. North is up the page, which is -z. Buildings and paths stand in buildings/town.txt.
+# Read by src/terrain.rs for the rules, the drawing and the map.
+bounds -140,-38 120,124
+# Width at the source and at the mouth, then its middle.
+river 8 15 -100,-58 -100,-46 -103,-18 -90,6 -68,28 -40,42 -6,46 28,50 58,61 82,74 110,88
+sea 160,32 135,46 116,58 106,72 101,88 92,104 82,116 76,137 72,162 160,162
+# Height, then the outline. Nobody walks on them.
+cliff 10 -160,-60 -160,-2 -148,-4 -136,-2 -131,-13 -120,-20 -109,-26 -107,-46 -108,-60
+cliff 8 -93,-60 -95,-46 -94,-31 -82,-27 -66,-33 -62,-46 -60,-60
+# Kind, width, then one end and the other.
+bridge wood 3.2 -89,-7.5 -109,-7.5
+bridge stone 4 33,40.5 27,61
+bridge wood 2.2 74.5,58.5 65.3,76.2
+dock 2.2 93,90 112,96
+dock 2.2 89,108 109,114
+# Place and turn.
+boat 109,104 10 sail
+boat 114,90 -15 sail
+boat 13,47.5 -8
+boat 107,119 20
+# Share of the ground that trees take, kinds, then the outline. The last one that holds a place counts.
+wood 0.24 pine,oak,gold -176,-74 156,-74 156,160 -176,160
+wood 0.72 pine,pine,oak -176,24 -100,22 -80,42 -78,72 -86,160 -176,160
+wood 0.06 oak -76,58 32,58 32,122 -76,122
+wood 0.05 oak 32,62 100,62 92,122 32,122
+wood 0.45 gold,gold,oak -80,6 -28,12 10,36 -30,36 -64,20
+# Crop, middle, width, depth, turn.
+field wheat -62,102 26 16 6
+field green -28,111 26 13 2
+field cabbage 7,111 20 18 -8
+field soil 18,86 16 10 -8
+# Middle, columns, rows, turn.
+orchard -76,80 4 3 8
+
+# Lamps on posts along the roads, at bridges, docks and in the yards. The village has its own.
+lantern 8.9,0.2 -21,6.2 -34.5,8.9 -47,3.4 -61.5,-1.7 -76.5,-7.6 -88,-10.2 -110.6,-10.2 -114.6,-3.4
+lantern -124.5,1.5 -120.4,14 -110.2,36.5 -109.8,45 -48.5,-8.2 -54.5,-7.4
+lantern 31.2,39.2 24.2,61.8 21.6,71.2 -0.5,70.6 -21,71.6 -46,67.7 -70,61.8 -89,57.7 -103,52 -110,58
+lantern -27,97 -48.4,77 38,75.6 55.4,88.2 66.6,91
+lantern 57,-2.4 70.4,3.2 37.8,15.6 33.2,29 60.5,18.2 83.6,33.4 81,49 73,57.6 67,77.6 61.4,82.8 74,93.4 92,50.6
+lantern 91.6,91.6 87.2,106.6 71,99.2 110.65,94.57 107.66,112.6
+lantern -47.4,95.5 -61,90.2 -13.2,109 18.4,100.6 8.2,82.6
+# Low fences round the fields and yards, a post about every two metres.
+fence -76.4,91.6 -76.6,102 -75.6,111.5
+fence -74,93 -62,91.9 -50,90.6
+fence -39.6,103.4 -27,103.8 -16,103.6
+fence -5.4,103 -5.8,108 -7,117
+fence 9.2,80.2 17,79.2 26.8,77.9 28,85
+fence -86,74 -86.8,80 -85.6,87
+fence -85,72.6 -76,71.4 -68,70.2
+bench -23,2.6 200
+bench 6.9,-3.3 70
+bench 22.4,72.4 160
+bench -46.4,-7.4 60
+scarecrow -58,100 10,106
+# Ground that is not plain turf: middle and radius.
+ground stony -120,-3 13
+ground stony -126,4 8
+ground dry -17,90 13
+ground dry -48,82 8
+ground dry -104,55 9
+ground mossy -50,-18 14
+ground mossy -30,30 9

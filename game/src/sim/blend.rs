@@ -44,6 +44,7 @@ fn effect(old: &Effect, new: &mut Effect, t: f32) {
     if (new.height - old.height).abs() < JUMP {
         new.height = mix(old.height, new.height, t);
     }
+    new.lift = mix(old.lift, new.lift, t);
 }
 
 /// The line of a stream on its way. Places keep their order from the hand outward, so each one
@@ -76,6 +77,7 @@ fn flow(old: Option<&Flow>, new: &mut Flow, t: f32) {
     new.ray.a = new.points[0].at;
     new.ray.b = new.points[last].at;
     new.ray.way = turn(old.ray.way, new.ray.way, t);
+    new.ray.lift = mix(old.ray.lift, new.ray.lift, t);
 }
 
 impl Snapshot {
@@ -99,6 +101,12 @@ impl Snapshot {
             if blinked || a.at.distance(b.at) > JUMP {
                 continue;
             }
+            // Even the way between two equal places rounds a little, and the look of a tree hangs on
+            // its exact place.
+            let rests = pair.is_none() && a.at == b.at;
+            if rests && a.lift == b.lift && a.dir == b.dir {
+                continue;
+            }
             if let Some((f, g)) = pair {
                 // Limbs lie between two poses that fit together, whatever the body does.
                 let (p, q) = (f.joints(a, old.tick), g.joints(&self.actors[i], self.tick));
@@ -116,7 +124,10 @@ impl Snapshot {
                     *yaw = mix(from, *yaw, t);
                 }
             }
-            b.at = a.at.lerp(b.at, t);
+            if !rests {
+                b.at = a.at.lerp(b.at, t);
+            }
+            b.lift = mix(a.lift, b.lift, t);
             b.dir = turn(a.dir, b.dir, t);
             b.stride = count(a.stride, b.stride, t);
             b.speed = mix(a.speed, b.speed, t);
@@ -189,6 +200,7 @@ impl Snapshot {
             if let Some(old) = was.cues.iter().find(from) {
                 new.at = old.at.lerp(new.at, t);
                 new.height = mix(old.height, new.height, t);
+                new.lift = mix(old.lift, new.lift, t);
             }
         }
         // Logs and stones have no name. One that was taken shifts the rest of the list.
@@ -282,12 +294,17 @@ mod tests {
         let mut s = Server::grounds(35);
         let land = &mut s.state.play.as_mut().unwrap().land;
         for x in [5., 7., 9.] {
-            land.lay(true, vec2(x, 9.));
+            land.lay(true, vec2(x, 9.), 0.);
         }
         for _ in 0..200 {
             step(&mut s, Pad::default());
         }
-        s.state.play.as_mut().unwrap().land.lay(false, vec2(6., 9.));
+        s.state
+            .play
+            .as_mut()
+            .unwrap()
+            .land
+            .lay(false, vec2(6., 9.), 0.);
         step(&mut s, Pad::default());
         let old = step(&mut s, Pad::default());
         let drops = |s: &Snapshot| -> Vec<Vec3> {

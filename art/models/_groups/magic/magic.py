@@ -8,7 +8,9 @@ from shapes import NAMES, STONE, GLYPH
 COL = {'Rune stone': (112,107,108), 'Rune stone edge': (121,115,116), 'Moss stone': (102,115,90), 'Moss stone edge': (120,125,104),
        'Tablet stone': (113,109,109), 'Tablet stone edge': (123,117,118), 'Glyph arcane': (212,155,226), 'Glyph fire': (255,174,102),
        'Glyph ice': (156,193,250), 'Glyph wind': (156,193,250), 'Glyph life': (190,229,146), 'Glyph water': (122,157,212),
-       'Relief stone': (180,174,172), 'Peak stone': (192,180,190), 'Relief timber': (203,169,131), 'Offering stone': (158,149,143), 'Offering shade': (136,129,126)}
+       'Relief stone': (180,174,172), 'Peak stone': (192,180,190), 'Relief timber': (203,169,131), 'Offering stone': (158,149,143), 'Offering shade': (136,129,126),
+       'Slate roof': (97,108,134), 'Violet roof': (117,93,150), 'Banner red': (150,74,68), 'Lit window': (226,186,112), 'Lamp light': (222,200,232), 'Beam light': (158,150,172),
+       'Peak shade': (150,140,152), 'Iron wheel': (84,84,96), 'Ivy': (100,120,88), 'Bronze bell': (170,134,82)}
 lin = lambda c: tuple((((v/255 + .055)/1.055)**2.4 if v > 10 else v/255/12.92) for v in c) + (1,)
 
 
@@ -90,6 +92,7 @@ def zipper(A, B, pa, pb, m):
 def relief(item, name, P, mat, h, b, holes=(), sink=1.2):
     """Raised prism with a chamfered front, seated in the stone face."""
     V, F, front, back = [], [], [], []
+    if name.startswith(('Ridge', 'Ivy')): P = inset(P, -.35)  # its sides must not lie in the sides of what it covers
     if name.startswith(('Glyph', 'Arch')): P = smooth(P)
     for k, L in enumerate([P, *holes]):
         I = inset(L, b if k == 0 else -b*.6); s = []

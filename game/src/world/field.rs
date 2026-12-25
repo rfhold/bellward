@@ -23,18 +23,34 @@ impl Frame {
             + 1.7;
         let extent = limit.ceil() as i32;
         if let Some(play) = &state.play {
+            // The training field holds a handful of bodies, the world many hundreds.
+            let wide = state.actors.len() > 200;
+            if wide != self.world.wide {
+                self.renew(wide);
+            }
             self.ground(state, extent);
             self.landscape(state);
-            self.lanterns();
+            if wide {
+                self.features(state);
+            } else {
+                self.lanterns();
+            }
             self.air();
+            let first = self.solid.len();
             #[cfg(feature = "native")]
             {
-                self.loose_items(play);
+                self.loose_items(play, &state.actors[0]);
                 self.arrows(play);
             }
+            self.settle(first);
             for (i, f) in play.fighters.iter().enumerate() {
                 let a = &state.actors[i];
+                if self.covered(a.at, a.lift) {
+                    continue;
+                }
+                self.level(a.lift);
                 let joints = f.joints(a, state.tick);
+                let first = self.solid.len();
                 self.equipment(i, &joints, f, a);
                 #[cfg(feature = "native")]
                 self.dress(i, &joints, f, a);
@@ -42,7 +58,12 @@ impl Frame {
                 self.rime(state, i, &joints);
                 self.lance_grip(state, i, &joints);
                 self.character_impact(state, i, &joints);
+                // Most characters are out of sight, and their shadows with them.
+                if a.at.distance(focus) < limit + 3. {
+                    self.settle(first);
+                }
             }
+            self.level(0.);
             return;
         }
         let forward = flat(self.cam.eye).normalize();

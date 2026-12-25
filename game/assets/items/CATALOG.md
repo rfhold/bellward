@@ -96,11 +96,11 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | R06 | Storm rune | Pack |
 | R07 | Ward rune | Pack |
 | R08 | Rune bag | Pack |
-| S01 | Gate teleport tablet | Binding |
+| S01 | Castle teleport tablet | Binding |
 | S02 | Bridge teleport tablet | Binding |
-| S03 | Tower teleport tablet | Binding |
-| S04 | Peaks teleport tablet | Binding |
-| S05 | Shrine teleport tablet | Binding |
+| S03 | Lighthouse teleport tablet | Binding |
+| S04 | Mine teleport tablet | Binding |
+| S05 | Abbey teleport tablet | Binding |
 | T01 | Health potion | Consumable |
 | T02 | Stamina potion | Consumable |
 | U01 | Hemp rope | Material |

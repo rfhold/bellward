@@ -28,6 +28,21 @@ struct Vertex {
     @location(4) color: vec4f,
     @location(5) @interpolate(flat) owner: u32,
 }
+// The player behind a tree or a wall: one quiet color, and only where something at least a metre
+// nearer to the camera covers them.
+@vertex fn behind(@builtin(instance_index) instance: u32,
+                  @location(0) p: vec3f, @location(4) idx: vec4u, @location(5) weights: vec4f) -> @builtin(position) vec4f {
+    let at=idx+vec4u(get_tag(instance)&0xffffffu);
+    var skin=figures.slots[at.x].posed*weights.x;
+    if weights.x<1. {
+        skin+=figures.slots[at.y].posed*weights.y+figures.slots[at.z].posed*weights.z+figures.slots[at.w].posed*weights.w;
+    }
+    let v=skin*vec4f(p,1.);
+    return project(v+vec4f(normalize(figures.rows[2].xyz),0.),figures.rows[0],figures.rows[1],figures.rows[2]);
+}
+@fragment fn silhouette()->@location(0) vec4f {
+    return vec4f(0.105,0.235,0.270,1.);
+}
 @vertex fn vertex(@builtin(instance_index) instance: u32,
                   @location(0) p: vec3f, @location(1) n: vec3f, @location(2) color: vec4f,
                   @location(3) uv: vec2f, @location(4) idx: vec4u, @location(5) weights: vec4f) -> Vertex {
@@ -46,7 +61,7 @@ struct Vertex {
     let y=skin[1].xyz;
     let z=skin[2].xyz;
     let normal=cross(y,z)*n.x+cross(z,x)*n.y+cross(x,y)*n.z;
-    let clip=vec4f(dot(figures.rows[0],v),dot(figures.rows[1],v),dot(figures.rows[2],v),1.);
+    let clip=project(v,figures.rows[0],figures.rows[1],figures.rows[2]);
     return Vertex(clip,uv,normal,v.xyz,(rest*vec4f(p,1.)).xyz,color,tag>>24u);
 }
 // Dusk light and water, as SUN, DEEP and FADE in ink.wgsl; key and fill are brighter on characters.
@@ -55,16 +70,12 @@ const KEY=vec3f(0.72,0.74,1.16);
 const FILL=vec3f(0.15,0.13,0.28);
 const DEEP=vec3f(0.010,0.030,0.085);
 const FADE=vec3f(0.52,0.36,0.20);
-fn dusk(base:vec3f, n:vec3f, eye:vec3f, face:f32, gain:f32, rim:f32) -> vec3f {
+fn dusk(base:vec3f, n:vec3f, eye:vec3f, face:f32, gain:f32, rim:f32, open:f32) -> vec3f {
     // A soft front light keeps faces readable when the light comes from behind.
     let front=max(dot(n,normalize(eye+vec3f(0.,0.35,0.))),0.);
     let lit=0.62*max(dot(n,SUN),0.)+0.38*smoothstep(0.10,0.30,dot(n,SUN));
-    return base*(FILL*(1.1+0.5*n.y)+KEY*(0.94*lit+0.34*front*(1.+0.4*face)))*gain
+    return base*(FILL*(1.1+0.5*n.y)+KEY*(0.94*lit*open+0.34*front*(1.+0.4*face)*(0.45+0.55*open)))*gain
         +KEY*rim*(0.05+0.42*max(dot(n,normalize(SUN-eye*0.6)),0.));
-}
-// Open sky over the item rows, as glade() in ink.wgsl.
-fn glade(p:vec2f) -> f32 {
-    return 1.-smoothstep(0.,2.6,length(max(abs(p-vec2f(0.25,6.1))-vec2f(6.4,3.2),vec2f(0.))));
 }
 fn waterline(at:vec2f) -> f32 {
     let q=(at-vec2f(1.,-6.))/vec2f(4.65,3.55);
@@ -74,7 +85,8 @@ fn waterline(at:vec2f) -> f32 {
 }
 // Clear water tints what is below it and draws a pale line at the surface.
 fn submerged(c:vec3f, p:vec3f) -> vec3f {
-    if p.y>=0.03 || waterline(p.xz)>=1. {return c;}
+    // Outside the pond only what is well under the ground must be in the river or the sea.
+    if p.y>=0.03 || (waterline(p.xz)>=1. && p.y>-0.05) {return c;}
     let keep=exp(-FADE*max(-p.y,0.)*1.3);
     let deep=c*keep+DEEP*(KEY*0.62+FILL)*(1.-keep);
     return mix(deep,KEY*0.55+FILL,0.55*(1.-smoothstep(0.010,0.020,abs(p.y-0.006))));
@@ -87,6 +99,7 @@ fn sheen(n:vec3f, eye:vec3f, base:vec3f, polish:f32) -> vec3f {
     return polish*(base*1.5+0.04)*(KEY*(1.15*moon+0.20*sky));
 }
 @fragment fn fragment(v:Vertex)->@location(0) vec4f {
+    if from_moon() {return vec4f(dot(sky.sun,vec4f(v.world,1.)),0.,0.,1.);}
     let owner=figures.owners[v.owner];
     let status=owner.status;
     let dye=owner.dye;
@@ -105,13 +118,14 @@ fn sheen(n:vec3f, eye:vec3f, base:vec3f, polish:f32) -> vec3f {
     let rim=pow(saturate(1.-abs(dot(n,eye))),3.);
     let moon=max(dot(n,vec3f(-0.52,0.69,0.49)),0.);
     let face=smoothstep(1.39,1.56,h)*body;
-    let raised=mix(0.62,smoothstep(0.03,1.13,v.world.y),owner.look.z);
+    // Height above the floor under the character.
+    let above=v.world.y-owner.look.w;
+    let raised=mix(0.62,smoothstep(0.03,1.13,above),owner.look.z);
     let key=0.66+0.33*owner.look.y+0.24*face+0.20*(1.-owner.look.z);
-    var c=dusk(base,n,eye,face,key,rim)*(0.62+0.38*raised);
+    // Slack of a metre, so that nobody stands in their own shadow.
+    let sunlit=mix(0.12,1.,cover(v.world,1.));
+    var c=dusk(base,n,eye,face,key,rim,sunlit)*(0.62+0.38*raised);
     c+=sheen(n,eye,base,polish);
-    // Items on the open ground get more light, nearly white, so that every color keeps its depth.
-    let open=(1.-owner.look.z)*(1.-smoothstep(0.6,0.9,v.world.y))*glade(v.world.xz);
-    c+=base*open*vec3f(0.50,0.48,0.56)*(0.45+0.55*max(dot(n,SUN),0.));
     let time=figures.rows[3].x;
     if status.y>0. {
         let runoff=sin(v.rest.x*47.+v.rest.z*29.+h*2.8+fold*0.54);
@@ -143,10 +157,18 @@ fn sheen(n:vec3f, eye:vec3f, base:vec3f, polish:f32) -> vec3f {
         let d=span.zw-span.xy;
         let to=delta-d*saturate(dot(delta,d)/max(dot(d,d),0.0001));
         let dist=select(length(to),length(delta)-span.z,light.w<0.);
-        let dir=normalize(vec3f(-to.x,1.28-v.world.y+0.001,-to.y));
+        let dir=normalize(vec3f(-to.x,1.28-above+0.001,-to.y));
         let incidence=max(dot(n,dir),0.);
         let shine=pow(max(dot(n,normalize(dir+eye)),0.),20.);
         lamp+=light.rgb*exp2(-2.5*dist*dist/(light.w*light.w))*(0.018+base*0.27+incidence*(0.22+base*1.75)+shine*(0.29+status.y+0.5*polish));
+    }
+    for(var i=0u;i<u32(sky.info.x);i++){
+        let lantern=sky.lamps[i];
+        let to=lantern.xyz-v.world;
+        let dist=dot(to,to);
+        if dist>30. {continue;}
+        let incidence=max(dot(n,to/sqrt(max(dist,0.0001))),0.);
+        lamp+=vec3f(1.16,0.62,0.27)*abs(lantern.w)*exp2(-0.42*dist)*(0.018+base*0.27+incidence*(0.14+base*1.5));
     }
     // Close to a flame, white hair and pale cloth level off before they lose their planes.
     let full=c+lamp;

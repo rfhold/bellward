@@ -2,8 +2,9 @@ use super::{
     arrow::{self, Arrow},
     doll::Doll,
     items::{self, Gear, Loose, MAIN, OFF, Thing},
-    land::{Land, depth},
+    land::{Land, depth, depth_at},
     rules::{self, Blow, Event, Refusal},
+    solid::reaches,
     *,
 };
 use crate::{draw::pos, stance};
@@ -154,6 +155,8 @@ pub struct Fighter {
     pub human: usize,
     pub chop_reach: f32,
     pub start_pose: Option<[Vec3; 17]>,
+    /// Where the feet stood when the body fell, and how high.
+    pub fell: (Vec2, f32),
     /// How many ticks getting up from `start_pose` takes. Only the pose depends on it.
     pub(crate) rising: u32,
     /// Direction of each foot against the aim, left first, and the tick of a step on the spot.
@@ -223,6 +226,8 @@ pub(crate) struct Later {
     off: bool,
     power: u8,
 }
+/// How fast somebody sinks into water, in metres a second.
+const SINK: f32 = 5.;
 /// Longest press of the sprint key that counts as a dash: 0.18 seconds.
 pub const DASH_TAP: u32 = 11;
 /// How early a roll or dash can be pressed: 0.2 seconds.
@@ -271,7 +276,9 @@ pub struct Cue {
     pub shown: f32,
     pub impact_age: u32,
     pub elapsed: u32,
+    /// Above `lift`, the floor where it happened.
     pub height: f32,
+    pub lift: f32,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Play {
@@ -295,30 +302,49 @@ pub enum Find {
     Chunk(usize),
 }
 
-/// The closest loose item within reach.
-pub fn nearest(items: &[Loose], at: Vec2) -> Option<usize> {
+/// The closest loose item within reach on this floor.
+pub fn nearest(items: &[Loose], at: Vec2, lift: f32) -> Option<usize> {
     items
         .iter()
         .enumerate()
+        .filter(|(_, l)| level(l.lift, lift))
         .map(|(i, l)| (i, l.at.distance(at)))
         .filter(|(_, d)| *d <= items::PICKUP_REACH)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
 }
 impl Play {
-    /// The closest thing that can be taken from here.
+    /// The closest thing that can be taken from here, on the open ground.
     pub fn within_reach(&self, at: Vec2) -> Option<Find> {
-        let item = nearest(&self.items, at).map(|i| (Find::Item(i), self.items[i].at.distance(at)));
-        let chunk = self.land.nearest(at).map(|(i, d)| (Find::Chunk(i), d));
+        self.reachable(at, 0.)
+    }
+    /// The closest thing that can be taken by someone who stands at this height.
+    pub fn reachable(&self, at: Vec2, lift: f32) -> Option<Find> {
+        let item = nearest(&self.items, at, lift)
+            .filter(|&i| {
+                reaches(
+                    self.land.solid,
+                    at,
+                    lift,
+                    self.items[i].at,
+                    self.items[i].lift,
+                )
+            })
+            .map(|i| (Find::Item(i), self.items[i].at.distance(at)));
+        let chunk = self.land.nearest(at, lift);
+        let chunk = chunk.map(|(i, d)| (Find::Chunk(i), d));
         item.into_iter()
             .chain(chunk)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(find, _)| find)
     }
     /// Catalog index and place of something within reach.
-    pub fn found(&self, find: Find) -> (u8, Vec2) {
+    pub fn found(&self, find: Find) -> (u8, Vec3) {
         match find {
-            Find::Item(i) => (self.items[i].item, self.items[i].at),
+            Find::Item(i) => {
+                let l = &self.items[i];
+                (l.item, pos(l.at, l.lift))
+            }
             Find::Chunk(i) => self.land.chunk(i),
         }
     }
@@ -327,18 +353,18 @@ impl Play {
         self.land.drops.iter().map(|d| vec2(d.at.x, d.at.z))
     }
     /// Lay something down. Logs and stones look as they did when they fell.
-    pub(crate) fn lay(&mut self, thing: Thing, at: Vec2, actors: &[Actor]) {
+    pub(crate) fn lay(&mut self, thing: Thing, at: Vec2, lift: f32, actors: &[Actor]) {
         if let Some(wood) = land::chunk_kind(thing.item) {
-            self.land.lay(wood, at);
+            self.land.lay(wood, at, lift);
         } else {
-            items::settle(&mut self.items, thing, at, actors);
+            items::settle(&mut self.items, thing, at, lift, &self.land, actors);
         }
     }
     /// A carried shield stopped this much damage.
     pub(crate) fn parry(&mut self, id: usize, p: &Actor, damage: f32) {
         if self.fighters[id].strain(damage) {
             self.cues
-                .push(Cue::new(CueKind::Break, id, p.at, p.at + p.dir));
+                .push(Cue::new(CueKind::Break, id, p.at, p.at + p.dir).on(p.lift));
         }
     }
 }
@@ -395,12 +421,16 @@ impl Play {
         }
         let run = p.at.distance(q.at) - q.radius();
         let dir = (q.at - p.at).normalize_or(p.dir);
-        let blocked = actors.iter().enumerate().any(|(j, b)| {
-            b.kind != Body::Person
-                && b.hp > 0.
-                && land::ray_actor(Some(&self.land), j, b, p.at, dir, b.radius() + 0.035)
-                    .is_some_and(|d| d < run)
-        });
+        let near = land::around(Some(&self.land), actors.len(), p.at, q.at, 1.5);
+        let blocked = !reaches(self.land.solid, p.at, p.lift, q.at, q.lift)
+            || near.into_iter().any(|j| {
+                let b = &actors[j];
+                b.kind != Body::Person
+                    && b.hp > 0.
+                    && level(b.lift, p.lift)
+                    && land::ray_actor(Some(&self.land), j, b, p.at, dir, b.radius() + 0.035)
+                        .is_some_and(|d| d < run)
+            });
         t.lost = if blocked || run > HEAL_REACH {
             t.lost + 1
         } else {
@@ -528,9 +558,15 @@ impl Cue {
             impact_age: 0,
             elapsed: 0,
             height: 0.,
+            lift: 0.,
             hand: 0,
             age: 0,
         }
+    }
+    /// The height of the floor where it happened.
+    pub(super) fn on(mut self, lift: f32) -> Self {
+        self.lift = lift;
+        self
     }
 }
 
@@ -547,17 +583,20 @@ impl Play {
         match spell {
             Fire | Spark | Inferno | Push | Gust | Vortex => {
                 if f.wet > 0. && f.dry == 0 {
-                    self.cues.push(Cue::new(CueKind::Dry, j, p.at, p.at));
+                    self.cues
+                        .push(Cue::new(CueKind::Dry, j, p.at, p.at).on(p.lift));
                 }
                 f.wet = 0.;
                 f.dry = 30;
                 if matches!(spell, Fire | Spark | Inferno) && f.frozen > 0. {
-                    self.cues.push(Cue::new(CueKind::Thaw, j, p.at, p.at));
+                    self.cues
+                        .push(Cue::new(CueKind::Thaw, j, p.at, p.at).on(p.lift));
                     f.frozen = 0.;
                 }
             }
             Ice | Flash | Lance if f.wet > 0. && f.frozen == 0. => {
-                self.cues.push(Cue::new(CueKind::Freeze, j, p.at, p.at));
+                self.cues
+                    .push(Cue::new(CueKind::Freeze, j, p.at, p.at).on(p.lift));
                 f.frozen = 1.25;
                 f.wet = 0.;
                 f.dry = 115;
@@ -577,7 +616,7 @@ impl Play {
         let falloff = (1. - p.at.distance(v.a) / v.radius().max(0.1)).clamp(0., 1.);
         // Knockback follows its own gentler curve instead of the damage curve.
         let damage = damage / v.might();
-        let (force, lift) = match spell {
+        let (force, up) = match spell {
             Push => (325., 104.),
             Gust => (160. + 170. * falloff, 70. + 70. * falloff),
             Nova => (310. + 225. * falloff, 150. + 390. * falloff),
@@ -585,13 +624,13 @@ impl Play {
             Spark if damage > 0. => (damage * 9., damage * 4.),
             _ => return,
         };
-        let (force, lift) = (force * v.force(), lift * v.force());
+        let (force, up) = (force * v.force(), up * v.force());
         if f.doll.is_some()
             || matches!(spell, Push | Gust) && v.wane == 0.
             || force > 390.
             || p.hp <= damage * v.might()
         {
-            f.impulse += pos(dir * force, lift);
+            f.impulse += pos(dir * force, up);
             p.velocity = Vec2::ZERO;
         }
     }
@@ -625,10 +664,13 @@ impl Play {
     /// Take, drop, wear, sort and drink. True if the hands were busy with it.
     fn handle(&mut self, id: usize, pad: &Pad, actors: &mut [Actor], tick: u32) -> bool {
         let p = actors[id];
-        let ahead = p.at + (pad.aim - p.at).normalize_or(p.dir) * 0.8;
+        let mut ahead = p.at + (pad.aim - p.at).normalize_or(p.dir) * 0.8;
+        if let Some(solid) = self.land.solid {
+            ahead = solid.slide(p.at, ahead, p.lift).0;
+        }
         let mut busy = false;
         if pad.pickup
-            && let Some(find) = self.within_reach(p.at)
+            && let Some(find) = self.reachable(p.at, p.lift)
         {
             let (item, at) = self.found(find);
             let thing = match find {
@@ -645,7 +687,7 @@ impl Play {
                     Find::Chunk(i) => self.land.pick(i),
                 }
                 for old in old {
-                    self.lay(old, at, actors);
+                    self.lay(old, at.xz(), at.y, actors);
                 }
             } else {
                 f.events.push(Event::Refused(Refusal::PackFull));
@@ -654,7 +696,7 @@ impl Play {
             && let Some(old) = self.fighters[id].gear.drop_held()
         {
             self.fighters[id].tell(Deed::Dropped, old.item);
-            self.lay(old, ahead, actors);
+            self.lay(old, ahead, p.lift, actors);
             busy = true;
         }
         let f = &mut self.fighters[id];
@@ -663,13 +705,13 @@ impl Play {
                 f.drink(&mut actors[id], item, tick + 1);
             } else if let Some(old) = f.gear.drop_pick(pick) {
                 f.tell(Deed::Dropped, old.item);
-                self.lay(old, ahead, actors);
+                self.lay(old, ahead, p.lift, actors);
                 busy = true;
             } else if let Some(rest) = f.gear.arrange(pick) {
                 busy |= matches!(pick, items::Pick::Stow(_) | items::Pick::Wear(_));
                 for old in rest {
                     self.fighters[id].tell(Deed::Dropped, old.item);
-                    self.lay(old, ahead, actors);
+                    self.lay(old, ahead, p.lift, actors);
                 }
             } else {
                 let why = if matches!(
@@ -721,7 +763,7 @@ impl Server {
     pub fn stand_on(&mut self, item: u8) {
         let play = self.state.play.as_mut().unwrap();
         if let Some(l) = play.items.iter().find(|l| l.item == item) {
-            self.state.actors[0].at = l.at;
+            (self.state.actors[0].at, self.state.actors[0].lift) = (l.at, l.lift);
             play.fighters[0].previous_at = l.at;
         }
     }
@@ -887,7 +929,8 @@ impl Server {
                 let wet = f.wet;
                 match f.self_cast(&mut s.actors[id], element, level, s.tick + 1) {
                     Ok(()) => {
-                        let mut cue = Cue::new(CueKind::Own(element as u8, level), id, p.at, p.at);
+                        let kind = CueKind::Own(element as u8, level);
+                        let mut cue = Cue::new(kind, id, p.at, p.at).on(p.lift);
                         // The picture shows the water that leaves the clothes.
                         cue.amount = wet;
                         play.cues.push(cue);
@@ -907,18 +950,31 @@ impl Server {
                 let dist = p.at.distance(pad.ground).clamp(0.7, 5.2);
                 let dir = (pad.ground - p.at).normalize_or(aim);
                 for k in (1..=24).rev() {
-                    let to = (p.at + dir * (dist * k as f32 / 24.))
-                        .clamp(Vec2::splat(-21.), Vec2::splat(21.));
+                    let mut to = p.at + dir * (dist * k as f32 / 24.);
+                    let mut lift = p.lift;
+                    if let Some(solid) = play.land.solid {
+                        let Some(there) = solid.blink(p.at, to, p.lift) else {
+                            continue;
+                        };
+                        lift = there;
+                    } else {
+                        let edge = Vec2::splat(super::motion::EDGE);
+                        to = to.clamp(-edge, edge);
+                    }
+                    let near = land::around(Some(&play.land), s.actors.len(), to, to, 1.4);
                     if to.distance(p.at) > 0.45
-                        && !s.actors.iter().enumerate().any(|(j, b)| {
+                        && !near.into_iter().any(|j| {
+                            let b = &s.actors[j];
                             j != id
                                 && (b.hp > 0. || play.land.falling(j))
+                                && level(b.lift, lift)
                                 && b.at.distance(to) < b.radius() + p.radius()
                         })
                     {
-                        s.actors[id].at = to;
+                        (s.actors[id].at, s.actors[id].lift) = (to, lift);
                         f.previous_at = to;
-                        play.cues.push(Cue::new(CueKind::Blink, id, p.at, to));
+                        play.cues
+                            .push(Cue::new(CueKind::Blink, id, p.at, to).on(lift));
                         f.blink_cd = rules::BLINK_TICKS;
                         f.gear.rests[ring] = rules::BLINK_TICKS;
                         (f.roll, f.dash, f.soon) = (0, 0, [0; 2]);
@@ -946,7 +1002,7 @@ impl Server {
                     f.dash = 1;
                     f.begin_burst(&p, pad, aim);
                     play.cues
-                        .push(Cue::new(CueKind::Dash, id, p.at, f.roll_dir));
+                        .push(Cue::new(CueKind::Dash, id, p.at, f.roll_dir).on(p.lift));
                 }
             }
             if enabled
@@ -1014,16 +1070,17 @@ impl Server {
                 }
             }
             if pad.action.is_some_and(Action::tool) {
-                let reach = s
-                    .actors
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(other, target)| {
+                let end = p.at + aim * 3.;
+                let reach = land::around(Some(&play.land), s.actors.len(), p.at, end, 1.5)
+                    .into_iter()
+                    .filter_map(|other| {
+                        let target = &s.actors[other];
                         let delta = target.at - p.at;
                         let along = delta.dot(aim);
                         let cross = delta.perp_dot(aim).abs();
                         (other != id
                             && target.hp > 0.
+                            && level(target.lift, p.lift)
                             && along > 0.
                             && cross < target.radius() + 0.14)
                             .then_some(along - target.radius() * 0.81)
@@ -1315,8 +1372,8 @@ impl Server {
             self.swing(id, hand)
         }
         for (id, aim, draw) in shots {
-            let from = self.state.actors[id].at;
-            arrow::loose(self.state.play.as_mut().unwrap(), id, from, aim, draw);
+            let p = self.state.actors[id];
+            arrow::loose(self.state.play.as_mut().unwrap(), id, &p, aim, draw);
         }
     }
 
@@ -1325,7 +1382,7 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         let mut p = s.actors[id];
-        if depth(p.at) > 1.04 {
+        if p.depth() > 1.04 {
             return;
         }
         p.dir = play.fighters[id].aim;
@@ -1340,23 +1397,23 @@ impl Server {
         } else {
             items::tier_damage(tier)
         };
-        let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range);
+        let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range).on(p.lift);
         cue.hand = hand.lead();
         cue.height = f32::from(hand.step);
         if !a.tool() {
             play.cues.push(cue);
         }
-        let mut targets: Vec<_> = s
-            .actors
-            .iter()
-            .enumerate()
-            .filter_map(|(j, b)| {
+        let mut targets: Vec<_> = land::around(Some(&play.land), s.actors.len(), p.at, p.at, 3.5)
+            .into_iter()
+            .filter_map(|j| {
+                let b = &s.actors[j];
                 let diff = b.at - p.at;
                 (id != j
                     && b.hp > 0.
                     && diff.length() <= range + b.radius() * 0.62
-                    && diff.dot(p.dir) > diff.length() * hit.cos)
-                    .then_some((j, diff.length()))
+                    && diff.dot(p.dir) > diff.length() * hit.cos
+                    && reaches(play.land.solid, p.at, p.lift, b.at, b.lift))
+                .then_some((j, diff.length()))
             })
             .collect();
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -1365,14 +1422,14 @@ impl Server {
             if let Some(w) = s.effects.iter().find(|w| {
                 matches!(w.kind, Ward(_))
                     && w.owner != id
-                    && ward_hit(p.at, d, **w).is_some_and(|(t, _)| t < dist)
+                    && ward_hit(p.at, d, p.lift, **w).is_some_and(|(t, _)| t < dist)
             }) {
                 play.blows.push(Blow {
                     owner: w.owner,
                     born: w.born,
                     damage: hit.damage * scale,
-                    at: p.at + d * ward_hit(p.at, d, *w).map_or(dist, |(t, _)| t),
-                    height: 1.1,
+                    at: p.at + d * ward_hit(p.at, d, p.lift, *w).map_or(dist, |(t, _)| t),
+                    height: 1.1 + p.lift - w.lift,
                 });
                 continue;
             }
@@ -1393,7 +1450,8 @@ impl Server {
                 let q = &mut s.actors[j];
                 let contact = q.at - d * 0.45;
                 q.velocity += d * hit.push * 0.4;
-                play.cues.push(Cue::new(CueKind::Block, j, contact, p.at));
+                play.cues
+                    .push(Cue::new(CueKind::Block, j, contact, p.at).on(q.lift));
                 play.parry(j, &s.actors[j], hit.damage * scale);
                 break;
             }
@@ -1410,18 +1468,24 @@ impl Server {
         }
     }
 
+    /// What fights and falls leave behind in a tick.
     fn aftermath(&mut self, before: &[(Vec2, f32)]) {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         play.land.step(&mut s.actors, &s.effects, s.tick);
+        let solid = play.land.solid;
+        // From a dock or a bridge it strikes the water below.
+        let wet = |at: Vec2, lift: f32| {
+            depth_at(at, solid.map_or(lift, |solid| solid.floor(at, lift))) > 0.
+        };
         let source = s.effects.iter().find_map(|v| match v.kind {
-            Hit(Strike) if v.struck.is_none() && v.age == 0. && depth(v.a) > 0. => {
+            Hit(Strike) if v.struck.is_none() && v.age == 0. && wet(v.a, v.lift) => {
                 Some((v.a, v.might()))
             }
-            Wave(Burst) if s.tick - v.born == BURST_TICKS && depth(v.a) > 0. => {
+            Wave(Burst) if s.tick - v.born == BURST_TICKS && wet(v.a, v.lift) => {
                 Some((v.a, v.might()))
             }
-            Ray(Chain) if v.struck.is_none() && depth(v.b) > 0. => Some((v.b, v.might())),
+            Ray(Chain) if v.struck.is_none() && wet(v.b, v.lift) => Some((v.b, v.might())),
             _ => None,
         });
         for (id, f) in play.fighters.iter_mut().enumerate() {
@@ -1429,11 +1493,16 @@ impl Server {
             // Save the last collision sample before ragdoll physics moves the body.
             f.previous_at = p.at;
             let (prev, hp) = before[id];
-            let depth = depth(p.at);
+            let mut depth = p.depth();
+            if play.land.solid.is_some() {
+                // From a dock one sinks in within a few ticks.
+                depth = f.depth + (depth - f.depth).clamp(-SINK * DT, SINK * DT);
+            }
             if (depth > 0.) != (f.depth > 0.)
                 || depth > 0. && p.speed > 0.1 && s.tick.is_multiple_of(16)
             {
-                play.cues.push(Cue::new(CueKind::Splash, id, p.at, prev));
+                play.cues
+                    .push(Cue::new(CueKind::Splash, id, p.at, prev).on(p.lift));
             }
             f.depth = depth;
             f.wet = (f.wet - DT).max(0.);
@@ -1444,7 +1513,8 @@ impl Server {
                 }
                 f.frozen = (f.frozen - DT).max(0.);
                 if f.frozen == 0. {
-                    play.cues.push(Cue::new(CueKind::Thaw, id, p.at, p.at));
+                    play.cues
+                        .push(Cue::new(CueKind::Thaw, id, p.at, p.at).on(p.lift));
                 }
             }
             if f.frozen == 0.
@@ -1468,11 +1538,12 @@ impl Server {
                     }
                     let d = (p.at - prev).normalize_or_zero();
                     [(prev, d), (p.at, -d)].into_iter().any(|(a, dir)| {
-                        ward_hit(a, dir, *w).is_some_and(|(t, _)| t <= prev.distance(p.at))
+                        ward_hit(a, dir, p.lift, *w).is_some_and(|(t, _)| t <= prev.distance(p.at))
                     })
                 })
             {
-                play.cues.push(Cue::new(CueKind::Dry, id, p.at, p.at));
+                play.cues
+                    .push(Cue::new(CueKind::Dry, id, p.at, p.at).on(p.lift));
                 f.wet = 0.;
                 f.dry = 30;
             }
@@ -1493,7 +1564,7 @@ impl Server {
                     };
                     if root.y > 0.1 {
                         let velocity = (p.velocity + p.locomotion) * 0.43 + out.xz() * 0.34;
-                        let mut drip = Cue::new(CueKind::Drip, id, root.xz(), velocity);
+                        let mut drip = Cue::new(CueKind::Drip, id, root.xz(), velocity).on(p.lift);
                         drip.height = root.y;
                         play.cues.push(drip);
                     }
@@ -1501,18 +1572,21 @@ impl Server {
             }
             if let Some((at, might)) = source
                 && f.depth > 0.
+                && (solid.is_none() || at.distance(p.at) < CONDUCTS)
                 && p.hp > 0.
                 && f.conduct == 0
-                && !s
-                    .effects
-                    .iter()
-                    .any(|w| matches!(w.kind, Ward(Dome | Shield)) && w.roof(p.at).is_some())
+                && !s.effects.iter().any(|w| {
+                    matches!(w.kind, Ward(Dome | Shield))
+                        && level(w.lift, p.lift)
+                        && w.roof(p.at).is_some()
+                })
             {
                 p.hp = (p.hp - 18. * might).max(0.);
                 p.shock = 0.34;
                 p.flinch = 0.15;
                 f.conduct = 26;
-                play.cues.push(Cue::new(CueKind::Shock, id, p.at, at));
+                play.cues
+                    .push(Cue::new(CueKind::Shock, id, p.at, at).on(p.lift));
             }
             let delta = hp - p.hp;
             if delta > 0.0001 {
@@ -1524,14 +1598,14 @@ impl Server {
                     .find(|c| matches!(c.kind, CueKind::Hit) && c.owner == id && c.age < 48)
                 {
                     last.amount += delta;
-                    last.at = p.at;
+                    (last.at, last.lift) = (p.at, p.lift);
                     last.height += (height - last.height) * 0.24;
                     last.age = 0;
                     if delta >= 3. {
                         last.impact_age = 0;
                     }
                 } else {
-                    let mut cue = Cue::new(CueKind::Hit, id, p.at, prev);
+                    let mut cue = Cue::new(CueKind::Hit, id, p.at, prev).on(p.lift);
                     cue.amount = delta;
                     cue.shown = delta.min(1.);
                     cue.height = height;
@@ -1539,19 +1613,26 @@ impl Server {
                 }
             }
             if (p.hp <= 0. || f.impulse != Vec3::ZERO) && f.doll.is_none() {
-                let initial = f.joints(p, s.tick);
+                let mut initial = f.joints(p, s.tick);
+                if let Some(solid) = play.land.solid {
+                    // A roll carries the hips ahead of the feet, maybe into a wall.
+                    let hips = initial[0].xz();
+                    let ahead = hips - p.at;
+                    let len = ahead.length();
+                    if len > 0.05
+                        && let Some((t, _)) = solid.reach(p.at, ahead / len, len + 0.2, p.lift)
+                    {
+                        let back = pos(ahead / len * ((t - 0.2).max(0.) - len), 0.);
+                        initial = initial.map(|q| q + back);
+                    }
+                }
                 let physics = self
                     .physics
-                    .get_or_insert_with(|| Box::new(doll::Physics::new(&s.actors)));
-                f.doll = Some(physics.fall(
-                    id,
-                    initial,
-                    pos(
-                        (s.actors[id].locomotion + s.actors[id].velocity).clamp_length_max(8.),
-                        0.,
-                    ),
-                ));
-                f.down_ticks = 0;
+                    .get_or_insert_with(|| Box::new(doll::Physics::of(&play.land, &s.actors)));
+                let p = &s.actors[id];
+                let way = (p.locomotion + p.velocity).clamp_length_max(8.);
+                f.doll = Some(physics.fall(id, initial, p.lift, pos(way, 0. - p.fall)));
+                (f.down_ticks, f.fell) = (0, (p.at, p.lift));
                 (f.roll, f.dash) = (0, 0);
                 f.start_pose = None;
                 f.ice_pose = None;
@@ -1561,11 +1642,22 @@ impl Server {
         }
         if let Some(physics) = &mut self.physics {
             physics.step(&s.actors, &mut play.fighters);
+            physics.surround(&play.land, &s.actors, &play.fighters);
         }
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
-            if let Some(doll) = &f.doll {
+            if let Some(doll) = &mut f.doll {
                 p.at = doll.joints[0].xz();
+                if let Some(solid) = play.land.solid {
+                    p.at =
+                        p.at.clamp(crate::terrain::TERRAIN.low, crate::terrain::TERRAIN.high);
+                    // The limbs count from the floor under the hips.
+                    let under = solid.floor(p.at, p.lift + doll.joints[0].y + 0.1);
+                    for q in &mut doll.joints {
+                        q.y += p.lift - under;
+                    }
+                    (p.lift, p.fall) = (under, 0.);
+                }
                 p.velocity = Vec2::ZERO;
                 p.locomotion = Vec2::ZERO;
                 p.charge = 0.;
@@ -1573,9 +1665,26 @@ impl Server {
                 if p.hp > 0.
                     && f.frozen == 0.
                     && (before[id].1 <= 0.
-                        || f.down_ticks >= 44 && (doll.joints[0].y < 0.42 || doll.resting()))
+                        || f.down_ticks >= 44
+                            && (doll.joints[0].y < 0.42
+                                || doll.resting()
+                                // Draped over furniture a body may never come to rest.
+                                || f.down_ticks >= LIE_TICKS))
                 {
-                    f.start_pose = Some(doll.joints);
+                    let mut from = doll.joints;
+                    if let Some(solid) = play.land.solid {
+                        // Between a wall and a table there is room to lie, but not to stand.
+                        // Wedged into a wall, one gets up where one fell.
+                        let (at, lift) = solid
+                            .beside(p.at, p.lift)
+                            .map_or(f.fell, |at| (at, solid.stand(at, p.lift)));
+                        for q in &mut from {
+                            // The rising pose brings the body over to its feet.
+                            q.y += p.lift - lift;
+                        }
+                        (p.at, p.lift) = (at, lift);
+                    }
+                    f.start_pose = Some(from);
                     (f.recovery, f.rising) = (RISE_TICKS, RISE_TICKS);
                     self.physics.as_mut().unwrap().remove(id);
                     f.doll = None;
@@ -1589,6 +1698,11 @@ impl Server {
         }
     }
 }
+
+/// Ticks after which someone gets up however the body lies.
+const LIE_TICKS: u32 = 150;
+/// Metres that lightning goes through water.
+const CONDUCTS: f32 = 12.;
 
 impl Action {
     pub(crate) fn lead(self) -> usize {

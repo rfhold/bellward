@@ -14,6 +14,7 @@ pub(crate) struct Field {
     /// Tick and place of the first burst.
     pub born: u32,
     pub at: Vec2,
+    pub lift: f32,
     /// Hits that cost a rune: the side they came from and their age in ticks.
     pub hits: Vec<(Vec2, u32)>,
 }
@@ -42,6 +43,7 @@ pub(crate) struct Growth {
     pub age: u32,
     pub due: u32,
     pub at: Vec3,
+    pub lift: f32,
     pub dir: Vec2,
 }
 #[derive(Clone, Debug, Default)]
@@ -132,6 +134,7 @@ impl Snapshot {
                         end: 0,
                         born: first.map_or(self.tick, |e| e.born),
                         at: first.map_or(self.actors[id].at, |e| e.a),
+                        lift: first.map_or(self.actors[id].lift, |e| e.lift),
                         hits: vec![],
                     });
                 }
@@ -148,6 +151,7 @@ impl Snapshot {
                         age: h.age,
                         due: h.due,
                         at: joints[arm + 1],
+                        lift: self.actors[id].lift,
                         dir: self.actors[id].dir,
                     })
                 }

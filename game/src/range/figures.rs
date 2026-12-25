@@ -8,7 +8,7 @@ use bellward_effects::{
 use bevy::{
     image::{CompressedImageFormats, ImageSampler, ImageSamplerDescriptor, ImageType},
     mesh::{Indices, MeshTag, VertexAttributeValues},
-    render::storage::ShaderBuffer,
+    render::{render_resource::CompareFunction, storage::ShaderBuffer},
 };
 use std::collections::HashMap;
 
@@ -32,14 +32,38 @@ const HEAD: usize = (28 + 7 * 4) * 16;
 const MOST: usize = 3072;
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(Behind)]
 pub struct Figure {
+    /// Shows only what is hidden.
+    behind: bool,
     #[storage(0, read_only)]
     data: Handle<ShaderBuffer>,
     #[texture(1)]
     #[sampler(2)]
     texture: Handle<Image>,
+    #[storage(3, read_only)]
+    sky: Handle<ShaderBuffer>,
+    #[texture(4)]
+    moon: Handle<Image>,
+    #[texture(5, sample_type = "float", filterable = false)]
+    ground: Handle<Image>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Behind(bool);
+impl From<&Figure> for Behind {
+    fn from(f: &Figure) -> Self {
+        Self(f.behind)
+    }
 }
 impl Material for Figure {
+    fn alpha_mode(&self) -> AlphaMode {
+        // Blended things come after all solid ones.
+        if self.behind {
+            AlphaMode::Blend
+        } else {
+            AlphaMode::Opaque
+        }
+    }
     fn vertex_shader() -> ShaderRef {
         FIGURE.into()
     }
@@ -56,7 +80,7 @@ impl Material for Figure {
         _: &MaterialPipeline,
         d: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         d.vertex.buffers = vec![layout.0.get_layout(&[
             Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
@@ -67,6 +91,21 @@ impl Material for Figure {
             WEIGHTS.at_shader_location(5),
         ])?];
         d.primitive.cull_mode = None;
+        let behind = key.bind_group_data.0;
+        let (vertex, fragment) = if behind {
+            ("behind", "silhouette")
+        } else {
+            ("vertex", "fragment")
+        };
+        d.vertex.entry_point = Some(vertex.into());
+        if let Some(f) = &mut d.fragment {
+            f.entry_point = Some(fragment.into());
+        }
+        if behind {
+            let depth = d.depth_stencil.as_mut().unwrap();
+            depth.depth_write_enabled = Some(false);
+            depth.depth_compare = Some(CompareFunction::Less);
+        }
         Ok(())
     }
 }
@@ -152,13 +191,14 @@ fn upload(model: &Model) -> Mesh {
 #[derive(Resource)]
 pub struct Stock {
     meshes: HashMap<Shape, Handle<Mesh>>,
-    /// One material per human, then the one all items share.
+    /// One material per human, then the one all items share, then the one for what is hidden.
     materials: Vec<Handle<Figure>>,
     data: Handle<ShaderBuffer>,
     /// Brightness of plain cloth per human.
     plain: [f32; 6],
-    /// Entities to draw with. The list grows to the most that one frame has needed.
-    pool: Vec<Entity>,
+    /// Entities to draw with, and those for the hidden player. The lists grow to the most that one
+    /// frame has needed.
+    pools: [Vec<Entity>; 2],
 }
 
 pub fn setup(
@@ -167,12 +207,16 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut materials: ResMut<Assets<Figure>>,
+    mut figures: ResMut<Assets<Figure>>,
+    sky: Res<sky::Sky>,
 ) {
     shaders
         .insert(
             FIGURE.id(),
-            Shader::from_wesl(include_str!("figure.wesl"), "figure.wesl"),
+            Shader::from_wesl(
+                include_str!("figure.wesl").replacen('\n', &format!("\n{}", sky::native()), 1),
+                "figure.wesl",
+            ),
         )
         .unwrap();
     let paints = std::thread::spawn(|| {
@@ -231,20 +275,27 @@ pub fn setup(
         RenderAssetUsages::RENDER_WORLD,
     );
     let textures = paints.into_iter().map(|(image, _)| image).chain([white]);
-    let materials = textures
+    let mut materials: Vec<_> = textures
         .map(|image| {
-            materials.add(Figure {
+            figures.add(Figure {
+                behind: false,
                 data: data.clone(),
                 texture: images.add(image),
+                sky: sky.data.clone(),
+                moon: sky.moon.clone(),
+                ground: sky.ground.clone(),
             })
         })
         .collect();
+    let mut behind = figures.get(&materials[6]).unwrap().clone();
+    behind.behind = true;
+    materials.push(figures.add(behind));
     commands.insert_resource(Stock {
         meshes: stock,
         materials,
         data,
         plain,
-        pool: vec![],
+        pools: default(),
     });
 }
 
@@ -288,7 +339,7 @@ pub fn update(
                 burn * bellward_effects::FIRE_TINT,
                 f32::from(u8::from(id == 0)),
                 1.,
-                0.,
+                a.lift,
             ),
         ];
     }
@@ -304,15 +355,33 @@ pub fn update(
     buffer.resize_buffer((HEAD + MOST * 128) as u64);
     let _ = buffers.insert(stock.data.id(), buffer);
 
-    for (n, draw) in figures.draws.iter().enumerate() {
-        let mesh = &stock.meshes[&draw.shape];
-        let material = match draw.shape {
-            Shape::Body { human, .. } => usize::from(human),
-            _ => 6,
-        };
-        let material = &stock.materials[material];
-        let tag = draw.first | u32::from(draw.owner) << 24;
-        if let Some(&entity) = stock.pool.get(n) {
+    let stock = &mut *stock;
+    for (behind, pool) in stock.pools.iter_mut().enumerate() {
+        let behind = behind == 1;
+        let mut n = 0;
+        for draw in figures.draws.iter().filter(|d| !behind || d.owner == 0) {
+            let mesh = &stock.meshes[&draw.shape];
+            let material = match draw.shape {
+                _ if behind => 7,
+                Shape::Body { human, .. } => usize::from(human),
+                _ => 6,
+            };
+            let material = &stock.materials[material];
+            let tag = draw.first | u32::from(draw.owner) << 24;
+            n += 1;
+            let Some(&entity) = pool.get(n - 1) else {
+                let mut one = commands.spawn((
+                    Mesh3d(mesh.clone()),
+                    MeshMaterial3d(material.clone()),
+                    MeshTag::new(tag),
+                    NoFrustumCulling,
+                ));
+                if !behind {
+                    one.insert(sky::casts());
+                }
+                pool.push(one.id());
+                continue;
+            };
             let Ok((mut m, mut mat, mut t, mut v)) = shown.get_mut(entity) else {
                 continue;
             };
@@ -326,21 +395,11 @@ pub fn update(
                 *t = MeshTag::new(tag);
             }
             v.set_if_neq(Visibility::Visible);
-        } else {
-            let entity = commands
-                .spawn((
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(material.clone()),
-                    MeshTag::new(tag),
-                    NoFrustumCulling,
-                ))
-                .id();
-            stock.pool.push(entity);
         }
-    }
-    for &entity in stock.pool.iter().skip(figures.draws.len()) {
-        if let Ok((.., mut v)) = shown.get_mut(entity) {
-            v.set_if_neq(Visibility::Hidden);
+        for &entity in pool.iter().skip(n) {
+            if let Ok((.., mut v)) = shown.get_mut(entity) {
+                v.set_if_neq(Visibility::Hidden);
+            }
         }
     }
 }

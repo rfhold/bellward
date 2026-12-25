@@ -3,7 +3,7 @@
 //! Air itself is hardly seen. It shows by what it moves: dust, leaves, spray and bent grass.
 use crate::{
     draw::*,
-    sim::{DT, Effect, Lull, Snapshot, Spell::*, Stage, land::depth, size},
+    sim::{DT, Effect, Lull, Snapshot, Spell::*, Stage, land::depth_at, size},
     spells::beam::smooth,
     world::ground::wear,
 };
@@ -31,10 +31,11 @@ pub(crate) enum Soil {
     Water,
 }
 impl Soil {
-    pub(crate) fn at(p: Vec2) -> Self {
-        if depth(p) > 0. {
+    /// `base` is the height of the floor.
+    pub(crate) fn at(base: f32, p: Vec2) -> Self {
+        if depth_at(p, base) > 0. {
             Self::Water
-        } else if wear(p) < 1. {
+        } else if base > 0.03 || wear(p) < 1. {
             Self::Path
         } else {
             Self::Grass
@@ -210,9 +211,11 @@ impl Frame {
             let mut l = *l;
             if l.ended.is_none() && l.stage != Stage::Whirl {
                 l.at = state.actors[l.owner].at;
+                l.lift = state.actors[l.owner].lift;
                 l.dir = state.play.as_ref().unwrap().fighters[l.owner].aim;
             }
             let (t, gone) = clock(self, &l, state.tick);
+            self.level(l.lift);
             match (l.stage, l.spell) {
                 (Stage::Gather, Push | Gust) => self.draw_in(&l, t, gone),
                 (Stage::Hold, _) => self.steady(&l, t, gone),
@@ -262,7 +265,7 @@ impl Frame {
             };
             let p = path(u);
             let way = (path((u + 0.04).min(1.)) - path((u - 0.04).max(0.))) / 0.08;
-            let soil = Soil::at(flat(path(0.)));
+            let soil = Soil::at(self.base, flat(path(0.)));
             let show = smooth(u * 5.) * smooth((1. - u) * 5.);
             if gone > 0. {
                 // Let go: it slides on a little and drops.
@@ -304,7 +307,7 @@ impl Frame {
         // The turning body of air. It closes when it is full.
         let spin = 5.5 * t + 3.2 * t * t.min(full);
         let shut = smooth((t - full + 0.08) / 0.14);
-        let here = Soil::at(l.at);
+        let here = Soil::at(self.base, l.at);
         let tint = here.tint().lerp(PALE, 0.45);
         let thick = grip * smooth(t / 0.16) * (0.40 + 0.42 * q + 0.45 * shut);
         let burst = 1. + 1.1 * smooth(gone / LET_GO);
@@ -389,7 +392,8 @@ impl Frame {
         let seed = v.born as usize % 4096 * 41 + v.owner * 613;
         let half = |d: f32| (0.40 + 0.15 * d) * s;
         let deep = (0.75 + 1.25 * g) * smooth(0.25 + run / 1.6);
-        let tint = |p: Vec2| Soil::at(p).tint().lerp(PALE, 0.3);
+        let base = self.base;
+        let tint = |p: Vec2| Soil::at(base, p).tint().lerp(PALE, 0.3);
         // The pressed front, in two sheets that lean differently.
         let hold = (1. - smooth(over / 0.17)) * smooth(run / 0.5);
         for (i, (rise, wide)) in [(0.34, 1.), (0.12, 0.8)].into_iter().enumerate() {
@@ -441,7 +445,7 @@ impl Frame {
             let u = age / life;
             let x = 2. * rand(k + 2) - 1.;
             let from = v.a + dir * d + side * (x * half(d));
-            let soil = Soil::at(from);
+            let soil = Soil::at(self.base, from);
             let speed = 4. + 7. * rand(k + 3);
             let at = from + dir * (speed * slowed(age)).min(len + 0.6 - d) + side * (x * 0.9 * age);
             let up = (0.25 + 0.8 * rand(k + 4)) * (PI * u.powf(0.7)).sin().max(0.);
@@ -508,7 +512,7 @@ impl Frame {
             let r = front * (0.93 + 0.07 * rand(k + 2));
             let deep = (0.7 + 0.8 * rand(k + 3)) * s.sqrt() * smooth(front / 1.5);
             let rise = 0.1 + 0.14 * rand(k + 5);
-            let c = Soil::at(v.a + circle(from + 0.5 * span) * r)
+            let c = Soil::at(self.base, v.a + circle(from + 0.5 * span) * r)
                 .tint()
                 .lerp(PALE, 0.4);
             let a = 0.5 * force * open * fade * (0.6 + 0.4 * rand(k + 4));
@@ -541,7 +545,14 @@ impl Frame {
                 0.12 + (0.16 + 0.3 * rand(k + 4) + 0.1 * roll) * (1. - 0.6 * smooth(over / life));
             let size = (0.22 + 0.2 * rand(k + 5) + 0.05 * front / s) * s.sqrt() * (1. + 0.5 * over);
             let a = 0.36 * force * dense * left;
-            self.dust(pos(at, h), pos(d, 0.), size, Soil::at(at).tint(), a, k);
+            self.dust(
+                pos(at, h),
+                pos(d, 0.),
+                size,
+                Soil::at(self.base, at).tint(),
+                a,
+                k,
+            );
         }
         // Thrown up by the front, then drifting out and settling.
         for j in 0..(if soft { 20. } else { 72. } * s) as usize {
@@ -556,7 +567,7 @@ impl Frame {
             let u = age / life;
             let d = circle(angle + 0.25 * u);
             let from = v.a + d * r;
-            let soil = Soil::at(from);
+            let soil = Soil::at(self.base, from);
             let speed = (3.5 + 3.5 * rand(k + 3)) * (1. - 0.6 * r / far);
             let at = v.a + d * (r + speed * slowed(age)).min(far);
             let up = (0.2 + 0.7 * rand(k + 4)) * (PI * u.powf(0.75)).sin().max(0.);
@@ -607,7 +618,7 @@ impl Frame {
             };
             let p = path(u);
             let way = path((u + 0.05).min(1.)) - path((u - 0.05).max(0.));
-            let soil = Soil::at(flat(p));
+            let soil = Soil::at(self.base, flat(p));
             // A few strong, many faint, some hardly there.
             let force = 0.42 + 1.2 * rand(k + 11).powf(1.6);
             let show = on * smooth(u * 3.5) * smooth((1. - u) * 6.);
@@ -650,7 +661,7 @@ impl Frame {
         let wide = 1. + 0.45 * smooth(gone / UNWIND);
         let time = t + 0.55 * slowed(gone);
         let spin = 5.2 * time;
-        let here = Soil::at(l.at);
+        let here = Soil::at(self.base, l.at);
         let tint = here.tint().lerp(PALE, 0.25);
         // Pull along the ground.
         for j in 0..(26. * s) as usize {
@@ -669,7 +680,7 @@ impl Frame {
             };
             let p = path(u);
             let way = path((u + 0.05).min(1.)) - path((u - 0.05).max(0.));
-            let soil = Soil::at(flat(p));
+            let soil = Soil::at(self.base, flat(p));
             let show = force * left * smooth(u * 6.) * smooth((1. - u) * 5.);
             let arc = [path((u - 0.42).max(0.)), path((u - 0.20).max(0.)), p];
             self.streak(

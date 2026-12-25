@@ -1,4 +1,4 @@
-# Bellward training grounds
+# Bellward
 
 Run the native Bevy playtest from `game/`:
 
@@ -6,9 +6,9 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. All 124 items lie just south of you, most of them in rows: walk up to one and press **F** to take it. The Herbal nearest the start holds four spell pages.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. All 124 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
 
-Press **1** to queue Arcane, aim at the character on your right, then hold **left click**. Press **J** once to have the character fire a beam back. Aim into their beam to see the two meet.
+Press **1** to queue Arcane, aim at the knight up the road, then hold **left click**. Press **J** once to have them fire a beam back. Aim into their beam to see the two meet.
 
 Press the same number again to stack up to three runes. More runes make the cast stronger and larger. A different number starts over with one rune.
 
@@ -28,10 +28,10 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
 | J / K | Cycle the practice partner’s attack / switch among six humans |
-| R / N | Reset the field / generate a new layout |
+| R | Start again |
 | Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
 
-You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor, then rests for five seconds. Two of them rest separately. It lies a few steps south of the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
+You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor, then rests for five seconds. Two of them rest separately. It lies a few steps from the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
 
 The bar at the bottom shows health, stamina, your five elements with the runes you have, both rings, the next potion and your arrows. The queued element has a brass frame. The tag above it shows the level, its cost, and the uses left of the page that Space would take, or **No page**. It turns red when you press Space without one. A stone that is dim and struck through cannot be cast now: you have too few runes, or you are frozen or knocked down. The stamina bar gets a red frame and says **Winded** or **Guard broken** until it passes the pale mark. It says **Release Shift** for as long as you hold Shift after a sprint emptied it. A ring counts down its seconds. A thin line above health fills while a spell is cast or gathers, and stays full while you hold one. Rest the mouse on anything for details.
 
@@ -42,7 +42,7 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 
-The round map keeps north up. Click the **N**, or choose **Turn with camera** at the top of the Help tab, to let it turn with the view. Green trees, grey boulders and orange lanterns stand upright on it, and pale dots are items within 3 m. The slim triangles are people and point where they look; yours is ivory. People out of reach show on the rim. The + and - buttons change how much you see.
+The round map keeps north up. Click the **N**, or choose **Turn with camera** at the top of the Help tab, to let it turn with the view. It shows the river and the sea, cliffs, fields, roads, bridges, docks and every building with its outer walls. Green trees, grey boulders and orange lanterns stand upright on it, and pale dots are items within 3 m. The slim triangles are people and point where they look; yours is ivory. People out of reach show on the rim. The + and - buttons change how much you see, up to 44 m around you.
 
 Choose five different elements from seven. Queue one with a number, then choose its cast:
 
@@ -74,7 +74,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Press Ctrl up to 0.2 seconds early and the roll starts as soon as it can. Press an action during a roll or dash and it starts at the end.
 * With free hands you turn toward your running direction. Any action turns you back.
 * Roll under beams, small orbs and swords. Knives and wind can still hit you. A blink cancels a charge.
-* Aim Heal at the wounded character left of the pond and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay.
+* Aim Heal at a wounded character and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.
 * Wet clothes darken and drip. Ice locks a wet character in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.
 * Take the axe, clear the queue and hold **left click** near a pine. It falls after six swings, and logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
@@ -84,7 +84,54 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 124 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. The field is a single movement plane with a depth map for the pond. There are no mobs.
+The native playtest uses six humans in `assets/humans/` and 124 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. There are no mobs.
+
+## The world
+
+260 by 162 m, five times the size of the old training grounds. One screen shows about 20 by 15 m, and 50 by 38 m zoomed all the way out; a walk from end to end takes about a minute.
+
+| Area | Where | What stands there |
+| --- | --- | --- |
+| Village | middle | Inn, square, market, smithy, watchtower, houses, barn, pond |
+| Castle | east | The castle on its rise above the village |
+| Mine | north-west, across the bridge | Headframe, smelter, miners' row, cliffs |
+| Abbey | north, between mine and village | A ruin with its graves |
+| Timber camp | south-west | Sawmill, lodge, huts, tree houses |
+| Farms | south, across the river | Two mills, farmhouse, long barn, granary, fields, orchard |
+| Harbor | south-east, across the stone bridge | Guildhall, warehouse, town houses, boathouse, docks |
+| Lighthouse | on the eastern headland | A wizard lives in it, from the hall up to the lamp |
+
+`assets/world.txt` describes the land: river, sea, cliffs, bridges, docks, boats, woods, fields and the orchard. `src/terrain.rs` reads it once for the rules, the drawing and the map, so they cannot disagree. Buildings, roads and yards are in `assets/buildings/town.txt`. `src/sim/start.rs` says who stands where, which items lie in which building, and where trees and boulders grow. `tests/layout.rs` checks that buildings keep clear of each other, the water, the cliffs, the fields and the roads.
+
+The old field with its rows of items is still there for the rule tests and the capture scenes of spells (`Server::grounds`).
+
+## Buildings
+
+Walk into a building, or behind one that hides you, and it opens up at the floor you stand on. **Roofs** at the top of the Help tab can keep all buildings open. Behind a tree you show as a plain silhouette. Walls, furniture and rails are solid, doors let you through, and stairs lead to every floor. Spells and arrows stop at walls and act only on their own floor.
+
+A building is a text file in `assets/buildings/`: rooms, walls, openings, stairs, roof and furniture on a 2 m grid, with straight and 45 degree walls. The commands are listed at the top of `src/build/plan.rs`. `town.txt` says what stands where, turned by any angle; add a new plan's name to `PLANS` in `src/build/town.rs`.
+
+Everything else follows from the plan: corners, sill beams and stone ledges between materials, gables, valleys, chimneys, rails, posts, battlements and door stones. A wall material is one row of `MATERIALS` in `src/build/material.rs` with a family (hard, framed or loose), a rank and a way to lay it. The joins look only at family and rank, so a new row works with every other material at once. `tests/buildings.rs` checks every pair.
+
+`ruin field 6 2 0,0 5,0` makes a broken wall that goes from six courses down to two. `roof violet skirt` lays a ledge of roof round a narrower storey. `ground water` lets a building stand in the river or the sea. `hang` leaves out the posts under a storey.
+
+Props for one trade, such as a miner's cart or a wizard's globe, are in `src/build/crafts.rs`. `tests/buildings.rs` walks through every plan and names each door, bed or stair that nobody can reach.
+
+The ground follows too. Every outer wall gets a bank of soil with stones and weeds, open at the doors. Without a word in the plan the wall material decides how it looks; `ground gravel` changes it for the whole building and `ground flags 0,4 4,4` for one side. `bed`, `yard` and `path` lines add the rest:
+
+| Line | Choices |
+| --- | --- |
+| `ground SOIL`, `yard SOIL`, `path SOIL WIDTH` | `dirt`, `grass`, `gravel`, `mulch`, `tilled`, `flags`, `cobbles`; paths also `steps` and `planks`; `ground` also `water` |
+| `bed PLANTS EDGING` | `flowers`, `herbs`, `shrubs`, `greens`, `mixed`, `bare`; held by `stones`, `logs`, `boards` or `open` |
+| Single plants, placed like furniture | `bush`, `grass`, `flowers-gold`, `lavender`, `cabbage`, `leek`, `ivy` |
+
+Paths between buildings are lines in `town.txt`, such as `path cobbles 2.4 inn square@3.5,0.2`: from a door to a place in another plan. `src/build/land.rs` bakes all of it into one map that the ground shader, the planting and the minimap read. The plan `paths` shows every kind once.
+
+Paths and yards wander off the lines you give them: the rim strays, the width changes and an end that leads nowhere gets narrow. Stones of all plans lie on one pattern, so a path runs into a yard without a seam, and they are cut to fit round walls, floors and beds. Beds held by logs or boards stay straight. A room with the floor `bare` has the ground as its floor, so a yard can run on under a roof.
+
+Each part is a recipe plus a place. Equal recipes share one mesh across all buildings, and an edit replaces only the parts it changes.
+
+Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town/inn//3/8` moves the player 3 m right and 8 m down from its middle.
 
 ## Where things are
 
@@ -92,7 +139,8 @@ The native playtest uses six humans in `assets/humans/` and 124 item models in `
 | --- | --- |
 | `src/sim.rs`, `src/sim/` | Rules: movement, spells, weapons, items, falls, damage |
 | `src/spells/` | One file per spell family, plus shared strokes and the extras for stacked runes |
-| `src/world/` | Ground, pond, trees, boulders and lanterns |
+| `src/build/` | Buildings: plans, materials, joins, roofs, furniture and the village |
+| `src/world/` | Ground, water, cliffs, bridges, docks, boats, fields, trees, boulders and lanterns |
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, capture scenes and `ui/` |
 | `web/` | Shaders for both renderers, and the browser spell viewer |
@@ -181,6 +229,8 @@ Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the for
 RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
 ```
 
+`RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
+
 The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `src/range/lineup.rs` lists the variants.
 
 ## Bring in changed models
@@ -189,7 +239,7 @@ The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen g
 
 ## Scope
 
-`src/sim.rs` resolves two players’ commands at 60 ticks per second. In the training grounds, `src/range/grounds.rs` supplies player and drill input to `Server::play_step` in `src/sim/play.rs`. The server owns movement, charge, projectile paths, collisions, damage and recovery. Renderers read snapshots and draw smoke, sparks and light locally. The client and server run in one process. Multiplayer transport is still future work. Only the earlier spell viewer keeps the player at one health point.
+`src/sim.rs` resolves two players’ commands at 60 ticks per second. In the native game, `src/range/grounds.rs` supplies player and drill input to `Server::play_step` in `src/sim/play.rs`. The server owns movement, charge, projectile paths, collisions, damage and recovery. Renderers read snapshots and draw smoke, sparks and light locally. The client and server run in one process. Multiplayer transport is still future work. Only the earlier spell viewer keeps the player at one health point.
 
 ### Multiple clients
 
@@ -201,7 +251,7 @@ Send each client the last accepted input number and the authoritative state. Inc
 
 ### Renderer
 
-The training grounds are lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light. The other browser scenes keep their own backdrop.
+The world is lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light. The other browser scenes keep their own backdrop.
 
 `src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
 

@@ -4,7 +4,7 @@ use crate::{
     dress::NOBODY,
     models::{models, skin},
     sim::{
-        Arrow, Item, Play,
+        Actor, Arrow, Item, Play,
         items::{ITEMS, Kind},
     },
 };
@@ -115,17 +115,20 @@ pub fn arrow_place(tip: Vec3, dir: Vec3) -> Mat4 {
 }
 
 impl Frame {
-    pub(crate) fn loose_items(&mut self, play: &Play) {
+    pub(crate) fn loose_items(&mut self, play: &Play, me: &Actor) {
         let near = play.fighters.first().filter(|f| f.doll.is_none());
-        let target = near.and_then(|_| play.within_reach(self.cam.center));
+        let target = near.and_then(|_| play.reachable(me.at, me.lift));
         if let Some(find) = target {
-            let at = pos(play.found(find).1, 0.);
+            let at = play.found(find).1;
+            self.level(at.y);
+            let at = pos(flat(at), 0.);
             let beat = 0.75 + 0.25 * (self.time * 5.).sin();
             self.ring(at + UP * 0.03, 0.36, 0.022, vec4(1.5, 1.1, 0.45, beat), 2.);
             self.halo(at + UP * 0.1, 0.5, vec4(1., 0.7, 0.25, 0.25 * beat));
         }
         for l in &play.items {
-            if !self.shows(l.at, 1.1, 0.6) {
+            self.level(l.lift);
+            if !self.shows(l.at, 1.1, 0.6) || self.covered(l.at, l.lift) {
                 continue;
             }
             let at = pos(l.at, 0.);
@@ -176,7 +179,10 @@ impl Frame {
     }
     pub(crate) fn arrows(&mut self, play: &Play) {
         for a in &play.arrows {
-            let Arrow { at, dir, .. } = *a;
+            let Arrow { mut at, dir, .. } = *a;
+            let low = play.land.solid.map_or(0., |s| s.floor(flat(at), at.y));
+            self.level(low);
+            at.y -= low;
             if !self.shows(flat(at), 1.1, at.y.max(0.) + 0.5) {
                 continue;
             }

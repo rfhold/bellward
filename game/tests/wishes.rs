@@ -144,10 +144,11 @@ fn casts_from_one_fresh_page() {
         y.gear().book.clear();
         // Taken from the ground like any other page.
         let thing = Thing::new(index(id).unwrap());
-        y.0.stage()
-            .1
-            .items
-            .push(items::Loose { thing, at: Vec2::X });
+        y.0.stage().1.items.push(items::Loose {
+            thing,
+            at: Vec2::X,
+            lift: 0.,
+        });
         y.step(Pad {
             pickup: true,
             ..Default::default()

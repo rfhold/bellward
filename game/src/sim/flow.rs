@@ -44,6 +44,8 @@ pub(crate) struct Grain {
     pub hand: usize,
     pub stack: u8,
     pub from: Vec2,
+    /// Height of the floor it was thrown on.
+    pub lift: f32,
     pub dir: Vec2,
     pub born: u32,
     /// Ticks of flight. Loose plasma flies slower.
@@ -199,6 +201,7 @@ impl Flow {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Frost {
     pub at: Vec2,
+    pub lift: f32,
     pub born: u32,
     /// Last tick breath reached it.
     pub last: u32,
@@ -215,13 +218,14 @@ pub(super) fn flame_pad(flight: f32) -> f32 {
     (0.045 + 0.004 * flight) * flight
 }
 
-/// The first body or ward on a short straight stretch.
+/// The first body, ward or wall on a short straight stretch.
 fn obstacle(
     s: &Snapshot,
     spell: Spell,
     owner: usize,
     stack: u8,
     from: Vec2,
+    lift: f32,
     dir: Vec2,
     len: f32,
     flight: f32,
@@ -229,9 +233,18 @@ fn obstacle(
     let play = s.play.as_ref()?;
     let mut near = len;
     let mut found = None;
-    for (j, q) in s.actors.iter().enumerate() {
+    let wide = 2.2 + girth(stack, breath_pad(flight));
+    for j in land::around(
+        Some(&play.land),
+        s.actors.len(),
+        from,
+        from + dir * len,
+        wide,
+    ) {
+        let q = &s.actors[j];
         if j == owner
             || q.hp <= 0.
+            || !level(q.lift, lift)
             || spell == Beam && play.fighters.get(j).is_some_and(Fighter::evading)
         {
             continue;
@@ -267,12 +280,15 @@ fn obstacle(
     for &w in &s.effects {
         if let Ward(kind) = w.kind
             && w.owner != owner
-            && let Some((t, n)) = ward_hit(from, dir, w)
+            && let Some((t, n)) = ward_hit(from, dir, lift, w)
             && t <= near
         {
             near = t;
             found = Some((t, Contact::Ward(w.owner, kind), Some((w, n))));
         }
+    }
+    if let Some((t, _)) = s.wall(from, dir, near, lift) {
+        found = Some((t, Contact::Wall, None));
     }
     found
 }
@@ -326,6 +342,7 @@ impl Server {
             hand,
             stack,
             from,
+            lift: self.state.actors[owner].lift,
             dir: self.state.actors[owner].dir,
             born: self.state.tick,
             age: 0.,
@@ -366,6 +383,7 @@ impl Server {
                 g.owner,
                 g.stack,
                 from,
+                g.lift,
                 g.dir,
                 now - was,
                 was,
@@ -380,7 +398,12 @@ impl Server {
                 && let Some((_, run, _)) = g.end
                 && g.born.is_multiple_of(2)
             {
-                frost(&mut self.state.frost, g.from + g.dir * run, g.stack, tick);
+                let at = g.from + g.dir * run;
+                let lift = match self.state.solid() {
+                    Some(solid) => solid.stand(at, g.lift),
+                    None => 0.,
+                };
+                frost(&mut self.state.frost, at, lift, g.stack, tick);
             }
         }
         let past = std::mem::take(&mut self.state.flows);
@@ -448,7 +471,9 @@ impl Server {
             if line.len() > 1 {
                 let kind = if held { Ray(spell) } else { Tail(spell) };
                 let (a, b) = (line[0].at, line[line.len() - 1].at);
-                let mut ray = Effect::new(kind, owner, a, b, DT).stacked(g.stack);
+                let mut ray = Effect::new(kind, owner, a, b, DT)
+                    .stacked(g.stack)
+                    .on(g.lift);
                 ray.hand = g.hand;
                 ray.born = tick;
                 ray.ward_normal = hit.and_then(|h| h.1).map(|(_, n)| n);
@@ -479,6 +504,7 @@ impl Server {
                     && p.dir.angle_to(g.dir).abs() < TEAR
                     // A blink leaves its stream behind.
                     && p.from.distance(g.from) < 0.9
+                    && level(p.lift, g.lift)
             });
             if !linked && !line.is_empty() {
                 finish(&mut line, held, open, &grains[newest], hit.take());
@@ -500,8 +526,8 @@ impl Server {
                         born: tick as f32 + 1.,
                     });
                     let run = g.reach(1.);
-                    let block =
-                        obstacle(&self.state, spell, owner, g.stack, g.from, g.dir, run, 0.);
+                    let s = &self.state;
+                    let block = obstacle(s, spell, owner, g.stack, g.from, g.lift, g.dir, run, 0.);
                     let stop = block.map_or(run, |b| b.0);
                     line.push(Point {
                         at: g.from + g.dir * stop,
@@ -528,8 +554,9 @@ impl Server {
                 let q = line[line.len() - 1];
                 let span = p.at.distance(q.at);
                 let dir = (p.at - q.at).normalize_or(g.dir);
+                let s = &self.state;
                 if let Some((t, c, w)) =
-                    obstacle(&self.state, spell, owner, g.stack, q.at, dir, span, q.run)
+                    obstacle(s, spell, owner, g.stack, q.at, g.lift, dir, span, q.run)
                 {
                     let u = t / span.max(0.0001);
                     line.push(Point {
@@ -615,14 +642,17 @@ impl Server {
                 .max()
                 .unwrap_or(1);
         }
+        if f.contact == Some(Contact::Wall) {
+            ray.height = WALL_CONTACT;
+        }
         if let Some(Contact::Actor(j)) = f.contact {
             ray.direct = Some(j);
             let q = &s.actors[j];
             if q.kind == Body::Rock {
                 ray.height = land::ROCK_CONTACT;
             } else if let Some(fighter) = play.fighters.get(j) {
-                let chest = fighter.joints(q, s.tick)[2];
-                ray.height = (chest.y + if f.spell == Ice { -0.12 } else { 0.09 }).max(0.12);
+                let chest = fighter.joints(q, s.tick)[2].y + q.lift - ray.lift;
+                ray.height = (chest + if f.spell == Ice { -0.12 } else { 0.09 }).max(0.12);
             }
         }
         f.ray.way = f.heading();
@@ -637,7 +667,18 @@ impl Server {
         let x = (f.ray.contact_ticks as f32 / (self.plasma * 0.5)).min(1.);
         let mut len = BEAM_REACH * 0.5 * x * (2. - x);
         let stack = f.stack.max(w.stack);
-        let hit = obstacle(&self.state, Beam, w.owner, stack, start.at, dir, len, 0.);
+        let lift = f.ray.lift;
+        let hit = obstacle(
+            &self.state,
+            Beam,
+            w.owner,
+            stack,
+            start.at,
+            lift,
+            dir,
+            len,
+            0.,
+        );
         if let Some((t, ..)) = hit {
             len = t;
         }
@@ -649,7 +690,9 @@ impl Server {
             run: start.run + len,
             born: start.born,
         };
-        let mut ray = Effect::new(f.ray.kind, w.owner, start.at, end.at, DT).stacked(stack);
+        let mut ray = Effect::new(f.ray.kind, w.owner, start.at, end.at, DT)
+            .stacked(stack)
+            .on(lift);
         ray.hand = f.hand;
         ray.born = self.state.tick;
         ray.ward_normal = hit.and_then(|h| h.2).map(|(_, n)| n);
@@ -675,11 +718,17 @@ impl Server {
             }
             let other = (0..flows.len()).find_map(|j| {
                 let o = &flows[j];
-                let apart = o.spell == Beam && o.source != flows[i].source && !o.ray.quenched;
+                let apart = o.spell == Beam
+                    && o.source != flows[i].source
+                    && !o.ray.quenched
+                    && level(o.ray.lift, flows[i].ray.lift);
                 apart.then(|| flows[i].clash(o)).flatten().map(|at| (j, at))
             });
             let heal = self.state.effects.iter().enumerate().find_map(|(j, v)| {
-                let apart = v.kind == Ray(Link) && v.source != flows[i].source && !v.quenched;
+                let apart = v.kind == Ray(Link)
+                    && v.source != flows[i].source
+                    && !v.quenched
+                    && level(v.lift, flows[i].ray.lift);
                 apart
                     .then(|| flows[i].meet(v.a, v.b, 0.14))
                     .flatten()
@@ -698,7 +747,8 @@ impl Server {
             let run = flows[i].cut(at, 1.25);
             stop_grains(grains, &flows[i], run, tick);
             let way = (from - at).normalize_or(Vec2::X);
-            let mut contact = Effect::new(Clash(spell), flows[i].ray.owner, at, way, DT);
+            let mut contact =
+                Effect::new(Clash(spell), flows[i].ray.owner, at, way, DT).on(flows[i].ray.lift);
             contact.born = tick;
             self.state.effects.push(contact);
         }
@@ -730,18 +780,22 @@ fn stop_grains(grains: &mut [Grain], f: &Flow, run: f32, tick: u32) {
         }
     }
 }
-fn frost(list: &mut Vec<Frost>, at: Vec2, stack: u8, tick: u32) {
-    if land::depth(at) > 0. {
+fn frost(list: &mut Vec<Frost>, at: Vec2, lift: f32, stack: u8, tick: u32) {
+    if land::depth_at(at, lift) > 0. {
         return;
     }
     let gap = FROST_GAP * size(stack).sqrt();
-    if let Some(f) = list.iter_mut().find(|f| f.at.distance(at) < gap) {
+    if let Some(f) = list
+        .iter_mut()
+        .find(|f| f.at.distance(at) < gap && (f.lift - lift).abs() < 0.3)
+    {
         f.amount = (f.amount + 0.2).min(1.);
         f.last = tick;
         f.stack = f.stack.max(stack);
     } else {
         list.push(Frost {
             at,
+            lift,
             born: tick,
             last: tick,
             amount: 0.35,

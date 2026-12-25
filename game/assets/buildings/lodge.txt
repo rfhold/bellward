@@ -1,0 +1,44 @@
+# The hall of the foresters: whole logs, a long table and beds behind a wall of boards.
+bed shrubs logs 0.2,4.15 2.6,4.15 2.6,4.65 0.2,4.65
+bed mixed logs 5.6,4.15 7.8,4.15 7.8,4.65 5.6,4.65
+path steps 1.1 4,5.3 4.1,6.6
+storey
+  room plank round/field:2 0,0 8,0 8,4 0,4
+  room plank round 3,4 5,4 5,5 3,5
+  none 3,4 3,5 5,5 5,4
+  wall upright 2,0 2,4
+  open 2,2.5
+  door 4.5,4
+  window 0.5,4 1.5,4 5.5,4 6.5,4 7.5,4 8,2.5
+  dark 0.5,0 6.5,0
+  roof shake
+  hearth 4.5,0.14
+  firewood 5.7,0.14
+  table 4.2,2.1
+  table 5.2,2.1
+  bench 4.2,1.7
+  bench 5.2,1.7
+  bench 4.2,2.5
+  bench 5.2,2.5
+  candle 4.1,2.1 0 0.82
+  candle 5.3,2.1 0 0.82
+  rug-green 4.5,3.2 90
+  counter 7.3,1.5 90
+  shelf 7.86,1.5 -90
+  barrel 7.6,0.4
+  barrel 7.1,0.35
+  candle 7.3,1.8 0 1.11
+  crate 7.5,3.5 14
+  drape-green 3,0.15 0 2.75
+  bed-green 0.45,0.75
+  bed-red 1.2,0.75
+  bed-blue 0.45,3.25 180
+  chest 1.55,3.6 180
+  candle 1.55,3.6 0 0.66
+  rug-gold 1,2
+  bench 3.4,4.3
+  lantern 5.35,5.25
+  firewood 3.14,4.6 90
+  stump 6.4,5.3
+  logs 7.6,5.6 12
+  ivy 8.14,1 -90

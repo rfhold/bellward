@@ -1,0 +1,502 @@
+//! What the land is: river, sea, cliffs, bridges, docks, woods and fields, from `assets/world.txt`.
+//! The rules, the drawing and the map all ask here, so they agree.
+use crate::build::land::wave;
+use glam::{Vec2, vec2};
+use std::sync::LazyLock;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Span {
+    Wood,
+    Stone,
+    Dock,
+}
+/// A bridge or a dock: flat boards or stones from `a` to `b`.
+#[derive(Clone, Copy, Debug)]
+pub struct Deck {
+    pub span: Span,
+    pub width: f32,
+    pub a: Vec2,
+    pub b: Vec2,
+}
+impl Deck {
+    pub fn length(&self) -> f32 {
+        self.a.distance(self.b)
+    }
+    /// Metres from `a` along the deck, and to the side of its middle line.
+    pub fn along(&self, p: Vec2) -> Vec2 {
+        let way = (self.b - self.a).normalize_or(Vec2::X);
+        vec2((p - self.a).dot(way), way.perp_dot(p - self.a))
+    }
+    /// Height of the walking surface, `along` metres from `a`. Bridges rise in the middle, a dock
+    /// stays level once it has left the bank.
+    pub fn rise(&self, along: f32) -> f32 {
+        let t = (along / self.length()).clamp(0., 1.);
+        let ramp = |d: f32| (d / 2.2).clamp(0., 1.);
+        match self.span {
+            Span::Dock => 0.04 + 0.4 * ramp(along),
+            Span::Wood => 0.04 + 0.85 * (std::f32::consts::PI * t).sin(),
+            Span::Stone => 0.04 + 1.25 * (std::f32::consts::PI * t).sin(),
+        }
+    }
+    pub fn height(&self, p: Vec2) -> Option<f32> {
+        let at = self.along(p);
+        ((0. ..=self.length()).contains(&at.x) && at.y.abs() <= self.width / 2.)
+            .then(|| self.rise(at.x))
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Cliff {
+    pub height: f32,
+    pub rim: Vec<Vec2>,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Boat {
+    pub at: Vec2,
+    pub turn: f32,
+    pub sail: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tree {
+    Pine,
+    Oak,
+    /// A birch in autumn leaves.
+    Gold,
+    Fruit,
+}
+#[derive(Clone, Debug)]
+pub struct Wood {
+    pub share: f32,
+    pub trees: Vec<Tree>,
+    pub rim: Vec<Vec2>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Crop {
+    Wheat,
+    Green,
+    Cabbage,
+    Soil,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Field {
+    pub crop: Crop,
+    pub at: Vec2,
+    pub size: Vec2,
+    pub turn: f32,
+}
+impl Field {
+    /// Place in the field, its middle at 0. The rows run along x.
+    pub fn local(&self, p: Vec2) -> Vec2 {
+        Vec2::from_angle(self.turn.to_radians()).rotate(p - self.at)
+    }
+    /// Metres inside the field, less than zero outside.
+    pub fn inside(&self, p: Vec2) -> f32 {
+        (self.size / 2. - self.local(p).abs()).min_element()
+    }
+}
+/// What open ground is made of where it is not plain turf.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Skin {
+    Stony,
+    Dry,
+    Mossy,
+}
+pub struct Terrain {
+    pub low: Vec2,
+    pub high: Vec2,
+    /// Middle line of the river with its half width.
+    pub river: Vec<(Vec2, f32)>,
+    pub sea: Vec<Vec2>,
+    pub cliffs: Vec<Cliff>,
+    pub decks: Vec<Deck>,
+    pub boats: Vec<Boat>,
+    pub woods: Vec<Wood>,
+    pub fields: Vec<Field>,
+    /// Fruit trees in rows.
+    pub orchard: Vec<Vec2>,
+    /// Lamps on posts. The village has its own.
+    pub lanterns: Vec<Vec2>,
+    /// Low fences, each a line of posts.
+    pub fences: Vec<Vec<Vec2>>,
+    /// Seats with the turn of their front, in degrees.
+    pub benches: Vec<(Vec2, f32)>,
+    pub scarecrows: Vec<Vec2>,
+    /// Round pieces of other ground: middle and radius.
+    pub skins: Vec<(Skin, Vec2, f32)>,
+    /// The river without its small bends: a place and the metres from the source.
+    flow: Vec<(Vec2, f32)>,
+    /// Metres from the shore, more than zero in the water. See `shore`.
+    shore: Vec<f32>,
+    size: (usize, usize),
+}
+/// Cells of the shore map per metre, how far it reaches past the bounds, and what counts as far.
+const FINE: f32 = 2.;
+const ROOM: f32 = 24.;
+const FAR: f32 = 12.;
+
+/// A round line through the points, about one point a metre.
+pub fn curve(points: &[Vec2], closed: bool) -> Vec<Vec2> {
+    let n = points.len() as i32;
+    let get = |i: i32| {
+        let i = if closed {
+            i.rem_euclid(n)
+        } else {
+            i.clamp(0, n - 1)
+        };
+        points[i as usize]
+    };
+    let mut out = vec![];
+    for i in 0..if closed { n } else { n - 1 } {
+        let [a, b, c, d] = [-1, 0, 1, 2].map(|k| get(i + k));
+        let steps = b.distance(c).ceil().max(1.);
+        for k in 0..steps as usize {
+            let t = k as f32 / steps;
+            out.push(
+                (2. * b
+                    + (c - a) * t
+                    + (2. * a - 5. * b + 4. * c - d) * t * t
+                    + (3. * b - a - 3. * c + d) * t * t * t)
+                    / 2.,
+            );
+        }
+    }
+    if !closed {
+        out.push(get(n - 1));
+    }
+    out
+}
+/// Is the place inside the outline?
+pub fn within(rim: &[Vec2], p: Vec2) -> bool {
+    let mut inside = false;
+    for (i, a) in rim.iter().enumerate() {
+        let b = rim[(i + 1) % rim.len()];
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            inside = !inside;
+        }
+    }
+    inside
+}
+fn to_segment(p: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
+    let t = ((p - a).dot(b - a) / a.distance_squared(b).max(1e-6)).clamp(0., 1.);
+    (p.distance(a.lerp(b, t)), t)
+}
+/// Metres to the outline, more than zero inside.
+pub fn to_rim(rim: &[Vec2], p: Vec2) -> f32 {
+    let far = (0..rim.len())
+        .map(|i| to_segment(p, rim[i], rim[(i + 1) % rim.len()]).0)
+        .fold(f32::MAX, f32::min);
+    if within(rim, p) { far } else { -far }
+}
+/// Bends a line like something that grew.
+fn stray(line: Vec<Vec2>, by: f32) -> Vec<Vec2> {
+    let shift = |p: Vec2, salt| wave(p * 0.14, salt) + 0.5 * wave(p * 0.4, salt + 2);
+    line.into_iter()
+        .map(|p| p + by * vec2(shift(p, 41), shift(p, 42)))
+        .collect()
+}
+
+impl Terrain {
+    fn parse(text: &str) -> Result<Self, String> {
+        let mut out = Self {
+            low: Vec2::ZERO,
+            high: Vec2::ZERO,
+            river: vec![],
+            sea: vec![],
+            cliffs: vec![],
+            decks: vec![],
+            boats: vec![],
+            woods: vec![],
+            fields: vec![],
+            orchard: vec![],
+            lanterns: vec![],
+            fences: vec![],
+            benches: vec![],
+            scarecrows: vec![],
+            skins: vec![],
+            flow: vec![],
+            shore: vec![],
+            size: (0, 0),
+        };
+        let rows = text.lines().map(|l| l.split('#').next().unwrap().trim());
+        for row in rows.filter(|l| !l.is_empty()) {
+            out.read(row).ok_or(format!("bad row: {row}"))?;
+        }
+        out.bake();
+        Ok(out)
+    }
+    fn read(&mut self, row: &str) -> Option<()> {
+        let words: Vec<&str> = row.split_whitespace().collect();
+        let number = |i: usize| words.get(i)?.parse::<f32>().ok();
+        let place = |t: &str| {
+            let (x, z) = t.split_once(',')?;
+            Some(vec2(x.parse().ok()?, z.parse().ok()?))
+        };
+        let places = |from: usize| -> Option<Vec<Vec2>> {
+            words.get(from..)?.iter().map(|t| place(t)).collect()
+        };
+        match words[0] {
+            "bounds" => [self.low, self.high] = places(1)?.try_into().ok()?,
+            "river" => {
+                let (from, to) = (number(1)?, number(2)?);
+                let line = stray(curve(&places(3)?, false), 1.2);
+                let last = (line.len() - 1) as f32;
+                self.river = line
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, p)| {
+                        let wide = from + (to - from) * i as f32 / last;
+                        (p, wide / 2. * (1. + 0.14 * wave(p * 0.11, 7)))
+                    })
+                    .collect();
+            }
+            "sea" => self.sea = stray(curve(&places(1)?, true), 1.4),
+            "cliff" => self.cliffs.push(Cliff {
+                height: number(1)?,
+                rim: stray(curve(&places(2)?, true), 1.),
+            }),
+            "bridge" | "dock" => {
+                let dock = words[0] == "dock";
+                let span = match words[1] {
+                    _ if dock => Span::Dock,
+                    "wood" => Span::Wood,
+                    "stone" => Span::Stone,
+                    _ => return None,
+                };
+                let first = if dock { 1 } else { 2 };
+                let [a, b] = places(first + 1)?.try_into().ok()?;
+                let width = number(first)?;
+                self.decks.push(Deck { span, width, a, b });
+            }
+            "boat" => self.boats.push(Boat {
+                at: place(words.get(1)?)?,
+                turn: number(2)?,
+                sail: words.get(3) == Some(&"sail"),
+            }),
+            "wood" => self.woods.push(Wood {
+                share: number(1)?,
+                trees: words
+                    .get(2)?
+                    .split(',')
+                    .map(|t| match t {
+                        "pine" => Some(Tree::Pine),
+                        "oak" => Some(Tree::Oak),
+                        "gold" => Some(Tree::Gold),
+                        _ => None,
+                    })
+                    .collect::<Option<_>>()?,
+                rim: places(3)?,
+            }),
+            "field" => self.fields.push(Field {
+                crop: match words[1] {
+                    "wheat" => Crop::Wheat,
+                    "green" => Crop::Green,
+                    "cabbage" => Crop::Cabbage,
+                    "soil" => Crop::Soil,
+                    _ => return None,
+                },
+                at: place(words.get(2)?)?,
+                size: vec2(number(3)?, number(4)?),
+                turn: number(5)?,
+            }),
+            "orchard" => {
+                let (at, n) = (place(words.get(1)?)?, vec2(number(2)?, number(3)?));
+                let turn = Vec2::from_angle(-number(4)?.to_radians());
+                for i in 0..n.x as i32 {
+                    for j in 0..n.y as i32 {
+                        let p = (vec2(i as f32, j as f32) - (n - 1.) / 2.) * 4.2;
+                        self.orchard.push(at + turn.rotate(p));
+                    }
+                }
+            }
+            "lantern" => self.lanterns.extend(places(1)?),
+            "fence" => self.fences.push(places(1)?),
+            "bench" => self.benches.push((place(words.get(1)?)?, number(2)?)),
+            "ground" => self.skins.push((
+                match words[1] {
+                    "stony" => Skin::Stony,
+                    "dry" => Skin::Dry,
+                    "mossy" => Skin::Mossy,
+                    _ => return None,
+                },
+                place(words.get(2)?)?,
+                number(3)?,
+            )),
+            "scarecrow" => self.scarecrows.extend(places(1)?),
+            _ => return None,
+        }
+        Some(())
+    }
+    fn bake(&mut self) {
+        let mut along = 0.;
+        let middle = |i: usize| {
+            let near = &self.river[i.saturating_sub(9)..(i + 10).min(self.river.len())];
+            near.iter().map(|r| r.0).sum::<Vec2>() / near.len() as f32
+        };
+        for i in (0..self.river.len()).step_by(3) {
+            let p = middle(i);
+            along += self.flow.last().map_or(0., |l| l.0.distance(p));
+            self.flow.push((p, along));
+        }
+        let n = ((self.high - self.low + 2. * ROOM) * FINE).ceil();
+        self.size = (n.x as usize + 1, n.y as usize + 1);
+        self.shore = vec![-FAR; self.size.0 * self.size.1];
+        let from = self.low - ROOM;
+        let mut stamp = |low: Vec2, high: Vec2, of: &dyn Fn(Vec2) -> f32| {
+            let a = ((low - FAR - from) * FINE).floor().max(Vec2::ZERO);
+            let b = ((high + FAR - from) * FINE).ceil().max(Vec2::ZERO);
+            for z in a.y as usize..(b.y as usize).min(self.size.1) {
+                for x in a.x as usize..(b.x as usize).min(self.size.0) {
+                    let p = from + vec2(x as f32, z as f32) / FINE;
+                    let old = &mut self.shore[z * self.size.0 + x];
+                    *old = old.max(of(p).min(FAR));
+                }
+            }
+        };
+        for w in self.river.windows(2) {
+            let [(a, r), (b, s)] = [w[0], w[1]];
+            stamp(a.min(b), a.max(b), &|p| {
+                let (d, t) = to_segment(p, a, b);
+                r + (s - r) * t - d
+            });
+        }
+        if let (Some(low), Some(high)) = (
+            self.sea.iter().copied().reduce(Vec2::min),
+            self.sea.iter().copied().reduce(Vec2::max),
+        ) {
+            stamp(low, high, &|p| to_rim(&self.sea, p));
+        }
+    }
+    /// Metres from the shore of the river or the sea, more than zero in the water, up to 12.
+    pub fn shore(&self, p: Vec2) -> f32 {
+        let q = (p - self.low + ROOM) * FINE;
+        let cell = q.floor();
+        if cell.min_element() < 0.
+            || cell.x as usize + 1 >= self.size.0
+            || cell.y as usize + 1 >= self.size.1
+        {
+            return -FAR;
+        }
+        let f = q - cell;
+        let i = cell.y as usize * self.size.0 + cell.x as usize;
+        let row = |i: usize| self.shore[i] + (self.shore[i + 1] - self.shore[i]) * f.x;
+        let (a, b) = (row(i), row(i + self.size.0));
+        a + (b - a) * f.y
+    }
+    /// Depth of the river and the sea. `sim::land::depth` adds the pond.
+    pub fn depth(&self, p: Vec2) -> f32 {
+        (self.shore(p) * 0.8).clamp(0., 2.)
+    }
+    /// How much of the water at or near this place is sea: 0 in the river, 1 in the sea.
+    pub fn salt(&self, p: Vec2) -> f32 {
+        let river = self.river.windows(2).map(|w| {
+            let (d, t) = to_segment(p, w[0].0, w[1].0);
+            w[0].1 + (w[1].1 - w[0].1) * t - d
+        });
+        let more = to_rim(&self.sea, p) - river.fold(f32::MIN, f32::max);
+        let t = ((more + 4.) / 9.).clamp(0., 1.);
+        t * t * (3. - 2. * t)
+    }
+    /// Place in the river: metres from the source, and to the right of its middle.
+    pub fn stream(&self, p: Vec2) -> Vec2 {
+        let last = self.flow.len().saturating_sub(2);
+        let legs = self.flow.windows(2).enumerate().map(|(i, w)| {
+            let [(a, from), (b, _)] = [w[0], w[1]];
+            let long = a.distance(b);
+            let way = (b - a) / long;
+            let ahead = (p - a).dot(way).max(0.);
+            // The river runs on into the sea.
+            let ahead = if i == last { ahead } else { ahead.min(long) };
+            let off = p - a - way * ahead;
+            (off.length(), vec2(from + ahead, way.perp_dot(p - a)))
+        });
+        legs.min_by(|a, b| a.0.total_cmp(&b.0))
+            .map_or(Vec2::ZERO, |l| l.1)
+    }
+    /// Small things of the land that a body should not walk through, with their radius: lamp
+    /// posts, benches, scarecrows and mooring posts.
+    pub fn posts(&self) -> Vec<(Vec2, f32)> {
+        let mut out: Vec<_> = self.lanterns.iter().map(|p| (*p, 0.14)).collect();
+        for (at, turn) in &self.benches {
+            let side = Vec2::from_angle(-turn.to_radians());
+            out.extend([-0.5, 0., 0.5].map(|x| (*at + side * x, 0.25)));
+        }
+        out.extend(self.scarecrows.iter().map(|p| (*p, 0.14)));
+        out.extend(self.moorings().map(|p| (p, 0.13)));
+        out
+    }
+    /// Metres to the nearest of `posts` or to a fence.
+    pub fn clutter(&self, p: Vec2) -> f32 {
+        let posts = self.posts().into_iter().map(|(at, r)| at.distance(p) - r);
+        let rails = self.fences.iter().flat_map(|f| f.windows(2));
+        let rails = rails.map(|w| to_segment(p, w[0], w[1]).0);
+        posts.chain(rails).fold(f32::MAX, f32::min)
+    }
+    /// The posts of docks that boats are tied to.
+    pub fn moorings(&self) -> impl Iterator<Item = Vec2> + '_ {
+        let docks = self.decks.iter().filter(|d| d.span == Span::Dock);
+        docks.flat_map(|d| {
+            let way = (d.b - d.a).normalize_or(Vec2::X);
+            let long = d.length();
+            [
+                (long - 0.16, 1.),
+                (long - 0.16, -1.),
+                (long * 0.55, 1.),
+                (long * 0.55, -1.),
+            ]
+            .map(|(x, side)| d.a + way * x + way.perp() * side * (d.width / 2. - 0.02))
+        })
+    }
+    /// The bridge or dock over or under this place, with the height of its surface.
+    pub fn deck(&self, p: Vec2) -> Option<(&Deck, f32)> {
+        self.decks.iter().find_map(|d| Some((d, d.height(p)?)))
+    }
+    /// The cliff this place lies in.
+    pub fn cliff(&self, p: Vec2) -> Option<&Cliff> {
+        self.cliffs.iter().find(|c| within(&c.rim, p))
+    }
+    pub fn field(&self, p: Vec2) -> Option<&Field> {
+        self.fields.iter().find(|f| f.inside(p) > 0.)
+    }
+    /// The wood that says how many trees stand here, and which.
+    pub fn wood(&self, p: Vec2) -> Option<&Wood> {
+        self.woods.iter().rev().find(|w| within(&w.rim, p))
+    }
+}
+pub static TERRAIN: LazyLock<Terrain> = LazyLock::new(|| {
+    Terrain::parse(include_str!("../assets/world.txt")).expect("assets/world.txt")
+});
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_river_reaches_the_sea_and_every_bridge_both_banks() {
+        let t = &*TERRAIN;
+        assert!(t.river.iter().all(|(p, _)| t.shore(*p) > 2.));
+        assert!(t.shore(t.river.last().unwrap().0) > 5.);
+        for d in &t.decks {
+            let middle = d.a.lerp(d.b, 0.5);
+            assert!(t.depth(middle) > 1., "no water under {d:?}");
+            assert_eq!(t.depth(d.a), 0., "{d:?} starts in the water");
+            assert_eq!(t.depth(d.b) == 0., d.span != Span::Dock, "{d:?}");
+            assert!(t.deck(middle).unwrap().1 > 0.4);
+        }
+        assert!(t.boats.iter().all(|b| t.depth(b.at) > 0.9));
+    }
+    #[test]
+    fn land_is_land() {
+        let t = &*TERRAIN;
+        // The field for rule tests, and every building but the ones on the bank.
+        for i in 0..42 {
+            for j in 0..42 {
+                assert_eq!(t.depth(vec2(i as f32, j as f32) - 21.), 0.);
+            }
+        }
+        for f in &t.fields {
+            assert_eq!(t.depth(f.at), 0.);
+            assert!(t.cliff(f.at).is_none());
+        }
+        assert!(t.cliff(vec2(-145., -30.)).is_some());
+        assert!(t.wood(vec2(-120., 70.)).unwrap().share > 0.7);
+    }
+}

@@ -1,0 +1,67 @@
+# Goods from the ships: heavy things below, dry things above, and a beam to lift them.
+ground cobbles 0,5 8,5
+yard cobbles 2.2,5 5.8,5 5.6,6.6 2.4,6.6
+storey
+  room flag brick/rough:2 0,0 8,0 8,5 0,5
+  gate 4,5
+  door 8,3.5
+  window 1.5,5 6.5,5 0,2.5
+  dark 2.5,0 5.5,0
+  stairs plank 6,0 w
+  crate 0.5,0.5 4
+  crate 1,0.5 -6
+  crate 0.6,1 10
+  crate 0.7,0.6 24 0.7
+  crate 1.6,0.5 14
+  barrel 2.4,0.4
+  barrel 2.8,0.4
+  barrel 2.6,0.8
+  sack 0.5,3.3
+  sack 0.5,3.7 40
+  sack 0.8,3.5 80
+  sack 0.6,3.5 20 0.35
+  barrel 0.4,4.6
+  barrel 0.8,4.6
+  crate 0.45,1.8 4
+  crate 0.45,2.3 -3
+  crate 0.47,2.05 12 0.7
+  crate 0.95,2.05 9
+  crate 7.5,1.5 -5
+  barrel 7.2,2.2
+  barrel 7.6,2.4
+  barrel 7.6,2
+  table 7.2,4.4
+  stool 7.2,4
+  candle 7.3,4.4 0 0.82
+  lantern 4,2
+  basket 6.7,4.6
+  lantern 2.8,5.35
+  crate 6.2,5.45 12
+  crate 6.7,5.4 -8
+  barrel 7.3,5.35
+  sack 1.4,5.4
+  sack 1.1,5.35 50
+storey
+  room plank brick 0,0 8,0 8,5 0,5
+  gate 4,5
+  window 1.5,5 6.5,5 0,2.5 8,2.5
+  dark 1.5,0 7.5,0
+  roof slate
+  boom 4,5.1 0 2.9
+  sack 1.4,1
+  sack 1.8,1.1 40
+  sack 1.5,1.4 80
+  sack 1.6,1.2 10 0.35
+  crate 0.6,3.4 8
+  crate 0.6,3.9 -10
+  crate 0.7,3.6 24 0.7
+  barrel 6.8,3.6
+  barrel 7.2,3.8
+  crate 7.5,2.7 4
+  crate 7.5,3.2 -6
+  basket 2.6,3.4
+  basket 2.9,3.1
+  net 7.4,1.2 90
+  sack 7.4,4.5
+  crate 0.6,2.9 12
+  candle 7.5,2.7 0 0.7

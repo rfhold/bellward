@@ -4,10 +4,11 @@ use crate::{
         Actor, Body, Snapshot,
         land::{BREAKUP, CUT_PLANES, Damage, IGNITION, LANDING, POND},
     },
+    terrain::Tree,
     world::wild::{Crown, Sway},
 };
 use glam::{Quat, Vec2, Vec3};
-use std::{f32::consts::TAU, ops::Range};
+use std::f32::consts::TAU;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Facet {
@@ -109,10 +110,29 @@ impl Frame {
                 self.stand(i, a, damage, state);
             }
         }
+        if self.world.stands.len() > 900 {
+            let kept = &mut self.kept;
+            self.world.stands.retain(|&i, stand| {
+                let stays = state
+                    .actors
+                    .get(i)
+                    .is_some_and(|a| a.at.distance_squared(cam.center) < 4900.);
+                if !stays {
+                    kept.drop(stand.sent.take());
+                }
+                stays
+            });
+        }
         for (i, d) in play.land.drops.iter().enumerate() {
             if flat(d.at).distance(cam.center) > reach + 1. || d.at.y < -0.2 {
                 continue;
             }
+            // Logs and stones know their height. Their shadow falls on the floor below.
+            let solid = play.land.solid;
+            let low = solid.map_or(0., |s| s.floor(flat(d.at), d.at.y));
+            self.level(low);
+            let mut d = d.clone();
+            d.at.y -= low;
             if d.wood {
                 let axis = pos(circle(d.angle), 0.);
                 let a = d.at - axis * 0.38;
@@ -148,29 +168,24 @@ impl Frame {
         }
     }
 
-    /// Returns where its needles are in `solid`.
-    pub(crate) fn pine(
-        &mut self,
-        a: Actor,
-        key: usize,
-        sway: Sway,
-        damage: Damage,
-    ) -> Range<usize> {
-        let bark = rgb(0x825e46)
-            .lerp(rgb(0x725748), rand(key + 9))
+    pub(crate) fn pine(&mut self, a: Actor, key: usize, sway: Sway, damage: Damage) {
+        let habit = self.habit(a.at);
+        let (tree, g) = (habit.tree, habit.girth);
+        let bark = rgb(habit.bark[0])
+            .lerp(rgb(habit.bark[1]), rand(key + 9))
             .lerp(rgb(0x211917), damage.charred.sqrt());
         let base = pos(a.at, 0.);
         let collar = pos(a.at, 0.31);
         let cut = pos(a.at, 0.72);
-        self.log(base, collar, 0.36, 0.26, bark);
-        self.log(collar, cut, 0.261, 0.238, bark);
-        self.look_roots(a.at, key, bark);
+        self.log(base, collar, 0.36 * g, 0.26 * g, bark);
+        self.log(collar, cut, 0.261 * g, 0.238 * g, bark);
+        self.look_roots(a.at, key, bark, g);
         if a.hp <= 0. {
             let heart = cut + UP * 0.008 + Vec3::X * 0.029;
             let rim = |j: usize| {
                 let k = j % 14;
                 cut + UP * 0.009
-                    + pos(circle(k as f32 * TAU / 14.), 0.) * (0.21 + rand(key + k) * 0.027)
+                    + pos(circle(k as f32 * TAU / 14.), 0.) * (0.21 + rand(key + k) * 0.027) * g
             };
             for j in 0..14 {
                 let (p, q) = (rim(j), rim(j + 1));
@@ -199,11 +214,12 @@ impl Frame {
                 if damage.heat > 0. {
                     self.pine_fire(cut, cut, key, damage.heat);
                 }
-                return self.solid.len()..self.solid.len();
+                return;
             }
         }
+        let tall = habit.tall;
         let habit = rand(key + 191);
-        let scale = 0.86 + rand(key) * 0.28 + 0.18 * habit;
+        let scale = (0.86 + rand(key) * 0.28 + 0.18 * habit) * tall;
         let spread = 1.1 + rand(key + 39) * 0.23 - 0.45 * habit;
         let fall = self.ticks(damage.fall.into());
         let t = (fall / LANDING as f32).min(1.);
@@ -222,11 +238,11 @@ impl Frame {
             hinge + up * (0.21 + lift + (y - 0.71) * scale) + bend * (y / 3.).powi(2)
         };
         let notch = stem(0.71);
-        self.log(hinge, notch, 0.239, 0.22, bark);
+        self.log(hinge, notch, 0.239 * g, 0.22 * g, bark);
         let middle = stem(2.1);
         let crown = stem(3.68);
-        self.log(notch, middle, 0.224, 0.106, bark);
-        self.log(middle, crown, 0.11, 0.027, bark);
+        self.log(notch, middle, 0.224 * g, 0.106 * g, bark);
+        self.log(middle, crown, 0.11 * g, 0.027 * g, bark);
         let trunk = |y: f32| {
             if y < 2.1 {
                 notch.lerp(middle, (y - 0.71) / 1.39)
@@ -236,10 +252,10 @@ impl Frame {
         };
         for j in 0..9 {
             let axis = turn * pos(circle(j as f32 * TAU / 9. + key as f32), 0.);
-            let w = axis.cross(up) * 0.035;
-            let low = hinge + axis * 0.238;
-            let mid = notch + axis * 0.225;
-            let high = trunk(1.25 + rand(key + j) * 0.59) + axis * 0.132;
+            let w = axis.cross(up) * 0.035 * g;
+            let low = hinge + axis * 0.238 * g;
+            let mid = notch + axis * 0.225 * g;
+            let high = trunk(1.25 + rand(key + j) * 0.59) + axis * 0.132 * g;
             self.face([low, mid - w, mid + w], bark * 0.53, 1.);
             self.face([mid - w, high, mid + w], bark * 0.67, 1.);
         }
@@ -250,8 +266,9 @@ impl Frame {
         if wound > 0.001 && damage.fall == 0 {
             let cut_edge = |j: usize| {
                 let axis = circle((j as f32 - 4.) * 0.255).rotate(-a.dir);
-                let p = cut + pos(axis * 0.258, 0.);
-                let lip = cut + pos(axis * 0.243, 0.) + up * wound * 0.25 * (j as f32 - 3.) / 4.;
+                let p = cut + pos(axis * 0.258 * g, 0.);
+                let lip =
+                    cut + pos(axis * 0.243 * g, 0.) + up * wound * 0.25 * (j as f32 - 3.) / 4.;
                 let extent = wound * (1. - (j as f32 - 4.).abs() * 0.24);
                 (
                     p - up * extent,
@@ -285,8 +302,10 @@ impl Frame {
                 }
             }
         }
-        let foliage = self.solid.len();
-        self.look_crown(Crown {
+        if tree == Tree::Gold {
+            self.birch_marks(&trunk, base, key, damage.charred);
+        }
+        let shape = Crown {
             key,
             stem: &stem,
             trunk: &trunk,
@@ -299,8 +318,12 @@ impl Frame {
             chill: a.chill,
             bark,
             gust: sway.gust,
-        });
-        foliage..self.solid.len()
+        };
+        if tree == Tree::Pine {
+            self.look_crown(shape);
+        } else {
+            self.leaf_crown(shape, tree);
+        }
     }
 
     fn pine_fire(&mut self, low: Vec3, high: Vec3, key: usize, heat: f32) {
@@ -317,7 +340,12 @@ impl Frame {
 
     fn pine_debris(&mut self, a: Actor, key: usize, age: u16, charred: f32) {
         let time = self.ticks(age.into()) / 60.;
-        let needles = rgb(0x36584c).lerp(rgb(0x2e2422), charred);
+        let needles = match self.habit(a.at).tree {
+            Tree::Pine => rgb(0x36584c),
+            Tree::Gold => rgb(0xa87a30),
+            _ => rgb(0x4c5f38),
+        };
+        let needles = needles.lerp(rgb(0x2e2422), charred);
         for i in 0..8 {
             let k = key + i * 47;
             let side = if i % 2 == 0 { 1. } else { -1. };
