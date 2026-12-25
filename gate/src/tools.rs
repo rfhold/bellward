@@ -215,7 +215,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
         },
         Make {
             name: "say",
-            about: "Speak in the world, once, now. Characters near yours hear it.".into(),
+            about: "Speak in the world, once, now. Characters near yours hear it. In a group, put in the name of the one you mean, else it may wake nobody.".into(),
             reads: false,
             takes: json!({ "text": { "type": "string", "description": format!("Up to {say} characters") } }),
             needs: &["text"],

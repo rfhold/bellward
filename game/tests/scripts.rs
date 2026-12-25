@@ -57,7 +57,7 @@ fn play(server: &mut Server, bots: &mut Bots, ticks: u32) {
 #[test]
 fn every_program_of_the_handbook_runs_in_the_game() {
     let all = programs();
-    assert_eq!(all.len(), 26);
+    assert_eq!(all.len(), 27);
     for (topic, words, text) in all {
         // One fight against odds, and a quiet place with a friend who has fallen.
         for quiet in [false, true] {

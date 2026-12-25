@@ -68,6 +68,16 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 ## Words
 `say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls that only your allies hear, wherever they are.
 
+Put in the name of the one you mean. A text wakes the author of whoever is named in it, or of the only one who hears it. Said to a group without a name, it is heard and wakes nobody, so nobody thinks about an answer.
+
+```lua
+local who = nearest("person")
+if who then
+  say(who.name .. ", where are you going?")
+end
+wait(1)
+```
+
 ## Ties
 | Verb | Does |
 |---|---|
