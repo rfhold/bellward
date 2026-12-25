@@ -1977,7 +1977,7 @@ impl Server {
                 {
                     continue;
                 }
-                if matches!(spell, Beam | Orb | Spark | Lance)
+                if matches!(spell, Beam | Orb | Spark | Lance | Strike)
                     && self
                         .state
                         .play

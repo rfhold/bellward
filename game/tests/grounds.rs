@@ -270,6 +270,30 @@ fn a_rolling_target_can_evade_projectiles_and_beams_but_wind_topples_it() {
     }
 }
 #[test]
+fn only_a_roll_under_way_gets_you_through_a_strike() {
+    // The tick on which the roll starts, if any. The bolt falls within the first ten.
+    for (start, safe) in [(Some(0), true), (None, false), (Some(12), false)] {
+        let mut s = Server::sandbox(35);
+        let away = -target(&s, 1).normalize();
+        for tick in 0..16 {
+            let a = target(&s, 0);
+            s.play_step([
+                Pad {
+                    roll: start == Some(tick),
+                    movement: if start.is_some_and(|t| tick >= t) {
+                        away
+                    } else {
+                        Vec2::ZERO
+                    },
+                    ..Default::default()
+                },
+                cast(a, Cast(Strike)),
+            ]);
+        }
+        assert_eq!(hp(&s, 0) == 100., safe, "{start:?}: {}", hp(&s, 0));
+    }
+}
+#[test]
 fn one_spell_has_startup_sustain_and_immediate_release() {
     let mut s = Server::sandbox(35);
     let mut p = cast(target(&s, 1), Cast(Beam));

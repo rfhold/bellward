@@ -68,7 +68,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 
 * Levels one, two and three cost 1, 3 and 7 runes of the element. A stream pays this every second. A held area spell or shield pays it every two seconds, and one more rune for a hit, at most one each quarter second. A cast that is cut short before it goes off costs nothing.
 * Inferno, Strike, Dome, Revive, Vortex and Lance need their page in the book you hold. Each cast wears it. A fresh page lasts for 5, 8, 6, 3, 8 and 12 casts in that order, then crumbles. The most worn page goes first.
-* Middle click with Fire queued dries, warms and thaws you. Wind only dries you. Life heals 25, 40 or 60 health by level. The other elements do nothing on yourself and cost nothing.
+* Middle click with Fire queued dries, warms and thaws you. Wind only dries you. Life heals 8, 13 or 20 health by level. The other elements do nothing on yourself and cost nothing.
 * Aim Ice, Fire and Beam directly at your target. Sweep across a character to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
 * Fire a Lance to strike one target. It freezes a wet character and reflects off Guard. Frost spreads around you.
 * Push gathers wind while you hold it and goes off on release. A longer hold sends it farther. Gust gathers, bursts, then blows a weaker steady wind for as long as you hold it.
@@ -81,7 +81,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * A dash is shorter than a roll and does not protect you. Both cut a cast short.
 * Press Ctrl up to 0.2 seconds early and the roll starts as soon as it can. Press an action during a roll or dash and it starts at the end.
 * With free hands you turn toward your running direction. Any action turns you back.
-* Roll under beams, small orbs and swords. Knives and wind can still hit you. A blink cancels a charge.
+* Roll under beams, small orbs and swords, and through a Strike that lands meanwhile. Knives and wind can still hit you. A blink cancels a charge.
 * Aim Heal at the wounded character left of the pond and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.
 * Wet clothes darken and drip. Ice locks a wet character in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.

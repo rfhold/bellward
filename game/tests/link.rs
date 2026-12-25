@@ -24,7 +24,8 @@ impl Home {
         let (n, id) = (NEXT.fetch_add(1, Ordering::Relaxed), std::process::id());
         let data = PathBuf::from(format!("/tmp/opencode/bellward-link-{id}-{n}"));
         std::fs::create_dir_all(&data).unwrap();
-        let port = 46270 + (id % 200) as u16 * 16 + n;
+        // Below the ports that Linux gives to outgoing connections.
+        let port = 28000 + (id % 200) as u16 * 16 + n;
         Self { data, port }
     }
     fn command(&self, args: &[&str]) -> Command {

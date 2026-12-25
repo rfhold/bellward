@@ -67,7 +67,7 @@ pub const ROLL_GAP: u32 = 42;
 pub const BLINK_TICKS: u32 = 300;
 
 /// Middle mouse: healing, and ticks nothing can wet the caster, by level.
-pub const SELF_HEAL: [f32; 3] = [25., 40., 60.];
+pub const SELF_HEAL: [f32; 3] = [8., 13., 20.];
 pub const SELF_DRY: [u32; 3] = [60, 180, 420];
 pub const SELF_REST: u32 = 24;
 

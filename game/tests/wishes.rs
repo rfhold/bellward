@@ -483,7 +483,7 @@ fn wind_fire_and_life_on_yourself() {
             assert_eq!(y.me().gear.runes()[element], 100 - cost);
         }
     }
-    for (level, cost, heal) in [(1, 1, 25.), (2, 3, 40.), (3, 7, 60.)] {
+    for (level, cost, heal) in [(1, 1, 8.), (2, 3, 13.), (3, 7, 20.)] {
         let mut y = Yard::new(12.);
         y.0.stage().0[0].hp = 20.;
         y.step(own(4, level));

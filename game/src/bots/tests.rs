@@ -510,7 +510,7 @@ fn item_verbs_and_own_casts() {
     let (mut server, mut bots) = pair(9., &[], heal);
     server.stage().0[0].hp = 30.;
     run(&mut server, &mut bots, 60, |_| {});
-    assert!(server.snapshot().actors[0].hp > 50.);
+    assert!(server.snapshot().actors[0].hp >= 38.);
 }
 #[test]
 fn friends_hear_each_other_and_foes_do_not() {

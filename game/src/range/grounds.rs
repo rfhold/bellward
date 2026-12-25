@@ -1836,7 +1836,7 @@ mod tests {
             tick(&mut app, keys, &[]);
         }
         tick(&mut app, &[], &[Middle]);
-        assert_eq!(game(&app).server.snapshot().actors[0].hp, 60.);
+        assert_eq!(game(&app).server.snapshot().actors[0].hp, 33.);
         assert_eq!(me(&app).gear.runes()[4], 97);
         assert!(session(&app).queued.is_none());
         for (key, line) in [

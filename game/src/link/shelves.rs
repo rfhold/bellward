@@ -38,7 +38,9 @@ fn does(spell: Spell) -> &'static str {
         }
         Chain => "Held lightning that jumps from one body to the next, allies too.",
         Burst => "A ring of lightning around you.",
-        Strike => "Lightning from the sky on a place. A roll does not help against it.",
+        Strike => {
+            "Lightning from the sky on a place. A roll at the right moment gets you through it."
+        }
         Shield => {
             "A held shield in front of you that throws back rays and balls. You stand while you hold it."
         }

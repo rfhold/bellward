@@ -146,7 +146,8 @@ fn tick(world: &mut World, server: &mut Server) {
     world.after(server);
 }
 fn port(n: u16) -> u16 {
-    49500 + (std::process::id() % 400) as u16 * 4 + n
+    // Below the ports that Linux gives to outgoing connections, above those of tests/link.rs.
+    31300 + (std::process::id() % 350) as u16 * 4 + n
 }
 
 #[test]
