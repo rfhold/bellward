@@ -1,0 +1,254 @@
+use crate::{
+    door::{Asked, Door},
+    front::{self, BODY_BYTES},
+    history::{Happening, History},
+    load::Load,
+    mcp::Handler,
+    pace::Pacer,
+    tokens::Tokens,
+    tools,
+};
+use axum::{Router, middleware};
+use rmcp::{
+    model::Tool,
+    transport::streamable_http_server::{
+        StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
+    },
+};
+use std::{
+    io,
+    net::{Ipv4Addr, TcpListener},
+    sync::Arc,
+    thread::JoinHandle,
+    time::Duration,
+};
+use tokio::sync::{Notify, mpsc, watch};
+
+/// How often a character's author may be woken.
+#[derive(Debug, Clone)]
+pub struct Limits {
+    /// How long after the first happening others are still taken along.
+    pub settle: Duration,
+    /// The same for `asked` and `failed`.
+    pub settle_urgent: Duration,
+    /// Least time between two events.
+    pub gap: Duration,
+    /// Most events within `hour`.
+    pub per_hour: usize,
+    /// How many of them only `asked` and `failed` may use.
+    pub kept_for_urgent: usize,
+    /// Shorter only in tests.
+    pub hour: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            settle: Duration::from_secs(5),
+            settle_urgent: Duration::from_secs(1),
+            gap: Duration::from_secs(60),
+            per_hour: 30,
+            kept_for_urgent: 10,
+            hour: Duration::from_secs(3600),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Settings {
+    /// 0 takes any free port.
+    pub port: u16,
+    /// How long an ask may wait for the game.
+    pub answer_within: Duration,
+    pub spar_within: Duration,
+    /// Asks that may wait at once; more are told that the world is busy.
+    pub room: usize,
+    pub limits: Limits,
+    /// Names that `spar` accepts as opponents.
+    pub yardsticks: Vec<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            port: 46250,
+            answer_within: Duration::from_secs(5),
+            spar_within: Duration::from_secs(180),
+            room: 256,
+            limits: Limits::default(),
+            yardsticks: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Topic {
+    pub name: String,
+    /// One line on what it is about.
+    pub about: String,
+    pub text: String,
+}
+
+/// What `guide` shows, in this order.
+#[derive(Debug, Clone, Default)]
+pub struct Handbook(pub Vec<Topic>);
+
+pub struct Shared {
+    pub port: u16,
+    pub answer_within: Duration,
+    pub spar_within: Duration,
+    pub limits: Limits,
+    pub tokens: Arc<Tokens>,
+    pub history: Arc<dyn History>,
+    pub handbook: Handbook,
+    pub yardsticks: Vec<String>,
+    pub tools: Vec<Tool>,
+    pub door: mpsc::Sender<Asked>,
+    pub load: Arc<Load>,
+    /// Changes whenever some character's author is to be woken.
+    pub stirred: watch::Sender<()>,
+    pub closing: watch::Sender<bool>,
+    pacer: Pacer,
+    recorded: Notify,
+}
+
+/// The running server. Dropping it closes the port.
+pub struct Gate {
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
+}
+
+/// How long open streams get to end by themselves.
+const FAREWELL: Duration = Duration::from_millis(400);
+
+impl Gate {
+    /// Opens the port and serves from a thread of its own.
+    pub fn open(
+        settings: Settings,
+        tokens: Arc<Tokens>,
+        history: Arc<dyn History>,
+        handbook: Handbook,
+    ) -> io::Result<(Self, Door)> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, settings.port))?;
+        listener.set_nonblocking(true)?;
+        let port = listener.local_addr()?.port();
+        let (tx, door) = Door::new(settings.room.max(1));
+        let shared = Arc::new(Shared {
+            port,
+            answer_within: settings.answer_within,
+            spar_within: settings.spar_within,
+            limits: settings.limits,
+            tools: tools::list(&handbook, &settings.yardsticks),
+            tokens,
+            history,
+            handbook,
+            yardsticks: settings.yardsticks,
+            door: tx,
+            load: Arc::default(),
+            stirred: watch::Sender::new(()),
+            closing: watch::Sender::new(false),
+            pacer: Pacer::default(),
+            recorded: Notify::new(),
+        });
+        for who in shared.tokens.characters() {
+            shared.pacer.resume(&who, &*shared.history);
+        }
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .enable_time()
+            .build()?;
+        let serving = shared.clone();
+        let thread = std::thread::Builder::new()
+            .name("gate".into())
+            .spawn(move || {
+                if let Err(e) = runtime.block_on(serve(serving, listener)) {
+                    eprintln!("The gate on port {port} stopped: {e}");
+                }
+                runtime.shutdown_background();
+            })?;
+        let gate = Self {
+            shared,
+            thread: Some(thread),
+        };
+        Ok((gate, door))
+    }
+
+    pub fn port(&self) -> u16 {
+        self.shared.port
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://127.0.0.1:{}/mcp", self.shared.port)
+    }
+
+    /// Keeps a happening and wakes the author when it is time. Returns its id.
+    /// Everything that goes into the history must come through here.
+    pub fn record(&self, who: &str, what: Happening) -> u64 {
+        let s = &self.shared;
+        let wakes = what.wakes;
+        let id = s.pacer.record(who, &*s.history, what);
+        if wakes {
+            s.recorded.notify_one();
+        }
+        id
+    }
+
+    /// Ends all streams and frees the port, within a second.
+    pub fn close(self) {}
+}
+
+impl Drop for Gate {
+    fn drop(&mut self) {
+        self.shared.closing.send_replace(true);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+async fn serve(shared: Arc<Shared>, listener: TcpListener) -> io::Result<()> {
+    let listener = tokio::net::TcpListener::from_std(listener)?;
+    let ours = ["127.0.0.1", "localhost"].map(|h| format!("{h}:{}", shared.port));
+    let config = StreamableHttpServerConfig::default()
+        .with_legacy_session_mode(false)
+        .with_json_response(true)
+        .with_stateless_protocol_metadata_required(true)
+        .with_max_request_body_bytes(BODY_BYTES)
+        .with_allowed_hosts(ours.clone())
+        .with_allowed_origins(ours.map(|h| format!("http://{h}")));
+    let handler = Handler(shared.clone());
+    let service = StreamableHttpService::new(
+        move || Ok(handler.clone()),
+        Arc::new(NeverSessionManager::default()),
+        config,
+    );
+    let app = Router::new()
+        .route_service("/mcp", service)
+        .route_layer(middleware::from_fn_with_state(shared.clone(), front::check));
+    let mut closing = shared.closing.subscribe();
+    let mut closed = shared.closing.subscribe();
+    let server = axum::serve(listener, app).with_graceful_shutdown(async move {
+        let _ = closing.wait_for(|c| *c).await;
+    });
+    tokio::select! {
+        r = server => r,
+        _ = wake(&shared) => Ok(()),
+        _ = async {
+            let _ = closed.wait_for(|c| *c).await;
+            tokio::time::sleep(FAREWELL).await;
+        } => Ok(()),
+    }
+}
+
+async fn wake(s: &Shared) {
+    loop {
+        let (any, next) = s.pacer.turn(&*s.history, &s.limits);
+        if any {
+            s.stirred.send_replace(());
+        }
+        tokio::select! {
+            _ = s.recorded.notified() => {}
+            _ = tokio::time::sleep(next.unwrap_or(Duration::from_secs(3600))) => {}
+        }
+    }
+}

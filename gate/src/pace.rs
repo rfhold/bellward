@@ -1,0 +1,173 @@
+use crate::{
+    history::{Happening, History, PaceMark},
+    server::Limits,
+    text::now_ms,
+};
+use std::{
+    collections::HashMap,
+    sync::{Mutex, MutexGuard},
+    time::Duration,
+};
+
+/// Waking entries that are not yet part of an event.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Waiting {
+    newest: u64,
+    urgent_since: Option<u64>,
+    other_since: Option<u64>,
+}
+
+impl Waiting {
+    fn add(&mut self, id: u64, at: u64, urgent: bool) {
+        self.newest = self.newest.max(id);
+        let since = if urgent {
+            &mut self.urgent_since
+        } else {
+            &mut self.other_since
+        };
+        since.get_or_insert(at);
+    }
+}
+
+/// Decides for each character when the next event is due. What it needs to
+/// go on after a restart lies in the history, not here.
+#[derive(Default)]
+pub struct Pacer(Mutex<HashMap<String, Waiting>>);
+
+impl Pacer {
+    fn all(&self) -> MutexGuard<'_, HashMap<String, Waiting>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Takes up what was waiting when the world was last closed.
+    pub fn resume(&self, who: &str, history: &dyn History) {
+        self.all()
+            .entry(who.into())
+            .or_insert_with(|| left_over(who, history));
+    }
+
+    pub fn record(&self, who: &str, history: &dyn History, what: Happening) -> u64 {
+        let (wakes, urgent, at) = (what.wakes, what.kind.urgent(), now_ms());
+        let mut all = self.all();
+        let waiting = all
+            .entry(who.into())
+            .or_insert_with(|| left_over(who, history));
+        let id = history.append(who, at, what);
+        if wakes {
+            waiting.add(id, at, urgent);
+        }
+        id
+    }
+
+    /// Marks what is due and returns whether anything was, and how long
+    /// until the next.
+    pub fn turn(&self, history: &dyn History, limits: &Limits) -> (bool, Option<Duration>) {
+        let now = now_ms();
+        let (mut any, mut next) = (false, None::<u64>);
+        for (who, waiting) in self.all().iter_mut() {
+            if waiting.newest == 0 {
+                continue;
+            }
+            let mut mark = history.pace(who);
+            mark.times.retain(|t| *t <= now && now - t < hour(limits));
+            let at = due(waiting, &mark, limits);
+            if at <= now {
+                mark.upto = waiting.newest;
+                mark.times.push(now);
+                history.set_pace(who, mark);
+                *waiting = Waiting::default();
+                any = true;
+            } else {
+                next = Some(next.map_or(at, |n| n.min(at)));
+            }
+        }
+        (any, next.map(|n| Duration::from_millis(n - now)))
+    }
+}
+
+fn hour(limits: &Limits) -> u64 {
+    limits.hour.as_millis() as u64
+}
+
+fn left_over(who: &str, history: &dyn History) -> Waiting {
+    let mut waiting = Waiting::default();
+    for e in history.after(who, history.pace(who).upto, usize::MAX) {
+        if e.what.wakes {
+            waiting.add(e.id, e.at, e.what.kind.urgent());
+        }
+    }
+    waiting
+}
+
+fn due(waiting: &Waiting, mark: &PaceMark, l: &Limits) -> u64 {
+    let ms = |d: Duration| d.as_millis() as u64;
+    let gap = mark.times.last().map_or(0, |t| t + ms(l.gap));
+    let slot = |allowed: usize| match mark.times.len().checked_sub(allowed.max(1)) {
+        Some(i) => mark.times[i] + ms(l.hour),
+        None => 0,
+    };
+    let urgent = waiting
+        .urgent_since
+        .map(|t| (t + ms(l.settle_urgent)).max(slot(l.per_hour)));
+    let other = waiting
+        .other_since
+        .map(|t| (t + ms(l.settle)).max(slot(l.per_hour.saturating_sub(l.kept_for_urgent))));
+    urgent.into_iter().chain(other).min().unwrap_or(0).max(gap)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOUR: u64 = 3_600_000;
+
+    fn waiting(urgent: Option<u64>, other: Option<u64>) -> Waiting {
+        Waiting {
+            newest: 1,
+            urgent_since: urgent,
+            other_since: other,
+        }
+    }
+
+    #[test]
+    fn a_minute_apart_and_urgent_settles_sooner() {
+        let l = Limits::default();
+        let none = PaceMark::default();
+        assert_eq!(due(&waiting(None, Some(1000)), &none, &l), 6000);
+        assert_eq!(due(&waiting(Some(2000), Some(1000)), &none, &l), 3000);
+        let mark = PaceMark {
+            upto: 0,
+            times: vec![1000],
+        };
+        assert_eq!(due(&waiting(Some(2000), None), &mark, &l), 61_000);
+    }
+
+    #[test]
+    fn thirty_an_hour_the_last_ten_for_urgent_ones() {
+        let l = Limits::default();
+        let mut now = 1_000_000;
+        let (mut others, mut urgents) = (0, 0);
+        let mut mark = PaceMark::default();
+        let start = now;
+        while now < start + HOUR {
+            mark.times.retain(|t| now - t < HOUR);
+            if due(&waiting(None, Some(now - 10_000)), &mark, &l) <= now {
+                mark.times.push(now);
+                others += 1;
+            }
+            now += 1000;
+            if others == 20 {
+                break;
+            }
+        }
+        while now < start + HOUR {
+            assert!(due(&waiting(None, Some(now - 10_000)), &mark, &l) > now);
+            if due(&waiting(Some(now - 10_000), None), &mark, &l) <= now {
+                mark.times.push(now);
+                urgents += 1;
+            }
+            now += 1000;
+        }
+        assert_eq!((others, urgents), (20, 10));
+    }
+}
