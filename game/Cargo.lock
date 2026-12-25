@@ -473,7 +473,6 @@ dependencies = [
  "bytemuck",
  "glam 0.33.12",
  "libc",
- "naga",
  "rapier3d",
  "serde",
  "serde_json",

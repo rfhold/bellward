@@ -47,7 +47,7 @@ impl Material for Grown {
         Ok(())
     }
 }
-/// web/ink.wgsl with a vertex stage that sways. It repeats `Frame::grow` and `Frame::stand`.
+/// ink.wgsl with a vertex stage that sways. It repeats `Frame::grow` and `Frame::stand`.
 fn shader() -> String {
     let text = ink()
         .replace(

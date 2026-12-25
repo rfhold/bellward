@@ -117,12 +117,7 @@ fn steps(x:f32) -> f32 {
 fn pool(e:vec3f) -> vec3f {
     return e*mix(0.30,1.,smoothstep(0.,1.3,max(e.r,max(e.g,e.b))));
 }
-// The native game puts src/range/sky.wgsl here: shadows, lamps and ground of buildings. The browser
-// has none.
-fn cover(p:vec3f, slack:f32) -> f32 { return 1.; }
-fn hearth(p:vec3f) -> vec3f { return vec3f(0.); }
-fn land(p:vec2f) -> vec4f { return vec4f(4.); }
-// End of the sky.
+// SKY: sky.wgsl goes here, with the shadows, lamps and ground of buildings.
 // Small stones side by side: where one is, its tone, and its luck.
 fn pebble(q:vec2f) -> vec3f {
     let cell=floor(q);

@@ -64,9 +64,9 @@ impl Material for Masonry {
         Ok(())
     }
 }
-/// The shared light of web/ink.wgsl with this file's own bindings.
+/// The shared light of ink.wgsl with this file's own bindings.
 fn shader() -> String {
-    let ink = include_str!("../../web/ink.wgsl");
+    let ink = include_str!("ink.wgsl");
     let from = ink.find("fn spill(").expect("spill in ink.wgsl");
     let to = ink
         .find("// End of Lantern dusk.")
@@ -76,10 +76,7 @@ fn shader() -> String {
          struct Scene {{ row: array<vec4f,28> }}\n\
          @group(3) @binding(0) var<storage, read> scene: Scene;\n{}{}",
         sky::native(),
-        ink[from..to].replace(
-            &ink[ink.find("fn cover(").unwrap()..ink.find("// End of the sky.").unwrap()],
-            ""
-        ),
+        &ink[from..to],
         include_str!("house.wesl")
     )
 }

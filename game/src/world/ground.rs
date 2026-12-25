@@ -1,6 +1,6 @@
 //! The painted ground: turf, planting, haze and shadows, on the training field and in the world.
 //! `pond.rs` holds the pond, `water.rs` the river, the sea and the lie of the open land, and
-//! `wild.rs` the trees and boulders. Shading lives in the "Lantern dusk" block of web/ink.wgsl
+//! `wild.rs` the trees and boulders. Shading lives in the "Lantern dusk" block of src/range/ink.wgsl
 //! (kinds 140-152). Only the grounds use any of it.
 use crate::{
     build::land::LAND,

@@ -444,15 +444,12 @@ fn write_vertices(mesh: &mut Mesh, vertices: &[Vertex]) {
     );
     mesh.insert_attribute(STROKE, vertices.iter().map(|v| v.ink).collect::<Vec<_>>());
 }
-/// The browser shader with the light of buildings in place of its two plain stand-ins.
+/// The main shader with the light of buildings in its place.
 fn ink() -> String {
-    let text = include_str!("../../web/ink.wgsl");
-    let from = text.find("fn cover(").expect("cover in ink.wgsl");
-    let to = from
-        + text[from..]
-            .find("// End of the sky.")
-            .expect("sky in ink.wgsl");
-    format!("{}{}{}", &text[..from], sky::TEXT, &text[to..])
+    let (start, rest) = include_str!("ink.wgsl")
+        .split_once("// SKY")
+        .expect("SKY in ink.wgsl");
+    format!("{start}{}\n//{rest}", sky::TEXT)
 }
 type RenderKey = (u32, f32, f32, f32, usize);
 fn render(

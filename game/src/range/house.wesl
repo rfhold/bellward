@@ -1,4 +1,4 @@
-// Buildings. houses.rs puts the scene, spill, grain and Lantern dusk parts of web/ink.wgsl before
+// Buildings. houses.rs puts the scene, spill, grain and Lantern dusk parts of ink.wgsl before
 // this text, so walls stand in the same light as the ground.
 struct Wall {
     @builtin(position) clip: vec4f,

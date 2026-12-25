@@ -5,18 +5,10 @@ edition = "2024"
 publish = false
 default-run = "range"
 
-[lib]
-crate-type = ["rlib", "cdylib"]
-
 [[bin]]
 name = "range"
 path = "src/range/main.rs"
 required-features = ["native"]
-
-[[bin]]
-name = "webgl-shaders"
-path = "src/webgl_shaders.rs"
-required-features = ["webgl"]
 
 [[bin]]
 name = "world"
@@ -28,10 +20,8 @@ default = ["native"]
 native = ["dep:bevy", "minds"]
 # Scripts for characters, saved worlds and the MCP server.
 minds = ["dep:serde_json", "dep:bellward-mind", "dep:bellward-gate", "dep:tokio", "dep:libc"]
-webgl = ["dep:naga", "dep:serde_json"]
 
 [dependencies]
-naga = { version = "30.0.2", optional = true, features = ["wgsl-in", "glsl-out"] }
 serde_json = { version = "1", optional = true }
 serde = { version = "1", features = ["derive"] }
 glam = "0.33.2"

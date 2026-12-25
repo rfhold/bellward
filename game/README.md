@@ -156,84 +156,9 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 | `src/build/` | Buildings: plans, materials, joins, roofs, furniture and the village |
 | `src/world/` | Ground, water, cliffs, bridges, docks, boats, fields, trees, boulders and lanterns |
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
-| `src/range/` | The native game: window, input, capture scenes and `ui/` |
-| `web/` | Shaders for both renderers, and the browser spell viewer |
+| `src/range/` | The native game: window, input, shaders, capture scenes and `ui/` |
 | `assets/humans/`, `assets/items/` | Six humans and 124 items, listed in `assets/items/CATALOG.md` |
 | `tools/` | Scripts that bring in changed models |
-
-## Earlier browser spell viewer
-
-The viewer retains the staged effects, mannequins and single-hand controls. Use the native game above for the terrain, character movement and elemental loadout.
-
-Use Python 3, Rust with the `wasm32-unknown-unknown` target, and a browser with WebGPU or WebGL 2.
-
-```sh
-python3 preview.py
-```
-
-Open [the range](http://127.0.0.1:46240/). The range automatically uses WebGL 2 when WebGPU is unavailable, including in LibreWolf. Both renderers use the same simulation and shaders. Browsers without floating-point color targets use a narrower brightness range.
-
-The local server builds the WebAssembly client and translates the WGSL shaders to GLSL with Naga at startup. It keeps the browser files together in memory so a rebuild cannot mix new geometry with old shaders. Restart `preview.py` after editing the range, then refresh open tabs.
-
-* **Spells** opens each cast on a key pose. Press Space to play, or drag the timeline. The diamond restores that pose.
-* **Interactions** pairs spells. Try [beam deflection](http://127.0.0.1:46240/#beam-deflection) or [steam](http://127.0.0.1:46240/#steam-cloud).
-* **[Free cast](http://127.0.0.1:46240/#cast/arcane-beam)** lets you move with WASD and aim with the mouse. Left-click to cast. Pick a rival spell to test a counter. The gold practice dome starts above and left of your character and stays up independently of the rival. Walk inside to cast through it.
-
-Hold Shift while moving to sprint. Choose **Sprint drill** in the Rival list to practice leading a moving target.
-
-| Cast | Movement |
-| --- | --- |
-| Arcane beam, Fire stream, Lightning chain, Arcane orb | Hold to channel at reduced speed. The orb fires every 0.45 seconds. |
-| Forward shield | Hold to plant your feet and lock your facing. |
-| Large fireball | Stand still while charging. Adjust your aim and release to fire. |
-| Other spells | Tap once. You can keep moving. |
-
-Use Q and E to rotate, the wheel to zoom and R to reset the camera. Press F to expand the browser view.
-
-The [Arcane beam study](http://127.0.0.1:46240/#arcane-beam) uses a darker meadow so you can see the reflected light. Restart plays the 3.5-second cast from the windup. The beam hits the stone at 0.35 seconds and cuts off at 2.2 seconds. Free cast skips the windup. The beam travels fastest at launch and reaches full range in seven ticks. Release stops damage immediately. The core fades over four frames, then the cracks cool.
-
-Stone hits throw chips and dust, then settle into a smaller spray of sparks. Shield hits scatter gold sparks along the ward. Pause and press `.` to inspect the impact one frame at a time.
-
-The [Arcane orb](http://127.0.0.1:46240/#arcane-orb) launches at 55 world units per second and slows to 37 over 0.15 seconds. It reaches the boulder in nine ticks. In [Bolt rebound](http://127.0.0.1:46240/#bolt-rebound), the shield redirects the shot and gives it a fresh burst of speed.
-
-[Arcane nova](http://127.0.0.1:46240/#arcane-nova) sends streaks of the orb’s plasma outward from the caster. The blast slows as it reaches its full radius of 4.25 units in 0.26 seconds. All three arcane spells shed small embers that float upward and fade. The embers deal no damage.
-
-### Fire
-
-* Hold [Fire stream](http://127.0.0.1:46240/#fire-stream) near a target to catch it. Sweep past the target to break the lock. New fire follows your hand. Fire already in flight keeps traveling and can hit while you hold the button. Release stops damage immediately.
-* In [Free cast](http://127.0.0.1:46240/#cast/fire-stream), sweep across the practice dome or aim at the boulder. Fire splits around stone and rolls back from shields.
-* Tap [Quick fireball](http://127.0.0.1:46240/#quick-fireball) for a fast shot. The forward shield reflects both fireballs. Walls and domes absorb them.
-* Hold [Large fireball](http://127.0.0.1:46240/#cast/large-fireball) for up to 0.85 seconds. Charge increases speed, recoil, damage and blast radius. The fireball explodes on contact or at the aimed distance, up to 12 units from the hand.
-* Compare [Direct and splash](http://127.0.0.1:46240/#direct-and-splash) with [Sprint dodge](http://127.0.0.1:46240/#sprint-dodge). A fully charged direct hit costs 56 health. Splash starts at 70% of direct damage and falls to zero at the edge. The direct target takes one hit.
-* [Wind](http://127.0.0.1:46240/#fanned-flame) widens the jet and bends it downwind. [Ice](http://127.0.0.1:46240/#steam-cloud) turns incoming flames to steam where the spells meet.
-
-### Wind, ice and healing
-
-* [Wind push](http://127.0.0.1:46240/#wind-push) sends a gust forward. [Wind burst](http://127.0.0.1:46240/#wind-burst) pushes outward. Watch the grass and leaves to read the direction. Crosswinds bend fireballs in flight.
-* [Ice stream](http://127.0.0.1:46240/#ice-stream) and [Cold flash](http://127.0.0.1:46240/#cold-flash) slow movement and acceleration. Fire thaws a chilled target.
-* [Heal beam](http://127.0.0.1:46240/#heal-beam) sends mist toward a target. [Heal radius](http://127.0.0.1:46240/#heal-radius) restores nearby health. Both clear heat and frost. [Revive](http://127.0.0.1:46240/#revive) also raises fallen mannequins.
-
-### Lightning
-
-* [Strike](http://127.0.0.1:46240/#lightning-strike) flashes under the cursor and leaves a temporary scorch mark. A faint return stroke deals no extra damage. Aim at the practice dome to intercept the bolt above the ground.
-* [Burst](http://127.0.0.1:46240/#lightning-burst) sends forks from both hands. They stay where you cast as you move or turn. The pulse hits exposed targets within 4.1 units once.
-* [Chain](http://127.0.0.1:46240/#lightning-chain) jumps to a fresh path when you swing your aim. Old trails fade in place without dealing damage. A chilled target extends the next jump from 4.6 to 6.5 units.
-
-The first shock causes a brief flinch. Targets keep their stance, movement and active spells.
-
-### Shields
-
-The [forward shield](http://127.0.0.1:46240/#forward-shield) forms a partial dome. Aim before you hold the button. Your position and facing lock until you release it. The curved surface reflects beams and orbs. The open back leaves you vulnerable to horizontal attacks. A strike from above cannot hurt the caster while the guard holds.
-
-The [wall](http://127.0.0.1:46240/#shield-wall) and [dome](http://127.0.0.1:46240/#dome-shield) absorb those attacks. A Nova stops wherever it meets cover. The exposed mannequin takes the hit and slides back. A shield raised after the wave passes cannot stop it.
-
-| Interactions | Forward shield | Wall | Dome |
-| --- | --- | --- | --- |
-| Beam | [Deflect](http://127.0.0.1:46240/#beam-deflection) | [Wall hit](http://127.0.0.1:46240/#beam-on-wall) | [Dome hit](http://127.0.0.1:46240/#beam-on-dome) |
-| Orb | [Rebound](http://127.0.0.1:46240/#bolt-rebound) | [Wall hit](http://127.0.0.1:46240/#orb-on-wall) | [Dome hit](http://127.0.0.1:46240/#orb-on-dome) |
-| Nova | [Guard](http://127.0.0.1:46240/#nova-guard) | [Wall hit](http://127.0.0.1:46240/#nova-on-wall) | [Dome hit](http://127.0.0.1:46240/#nova-on-dome) |
-| Lightning strike | [Overhead hit](http://127.0.0.1:46240/#strike-on-guard) | No roof | [Three roof hits](http://127.0.0.1:46240/#strike-on-dome) |
-| Fire stream | [Guard](http://127.0.0.1:46240/#fire-on-guard) | [Wall](http://127.0.0.1:46240/#fire-on-wall) | [Dome](http://127.0.0.1:46240/#fire-on-dome) |
 
 ## Capture the native game
 
@@ -303,8 +228,8 @@ Send each client the last accepted input number and the authoritative state. Inc
 
 ### Renderer
 
-The world is lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light. The other browser scenes keep their own backdrop.
+The world is lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `src/range/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light.
 
-`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
+`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. Bevy adds the bloom.
 
 Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests. `cargo test --release --test long -- --ignored` plays 24 minutes of random input and checks the rules after every tick.
