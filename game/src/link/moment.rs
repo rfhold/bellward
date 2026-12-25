@@ -502,7 +502,11 @@ impl Moment {
             let at = inside(l.at);
             let lost = pages.into_iter().map(|thing| Lying { at, age: 0, thing });
             strange.things.extend(lost);
-            let loose = Loose { thing, at };
+            let loose = Loose {
+                thing,
+                at,
+                lift: 0.,
+            };
             ages.put(&loose, l.age);
             play.items.push(loose);
         }

@@ -1,7 +1,7 @@
 //! Arrows: real projectiles with gravity that stay where they land.
 use super::{
-    Body, Cue, CueKind, DT, Kind::Ward, Play, Server, Spell::Shield, items, land, play::Action,
-    ward_hit,
+    Actor, Body, Cue, CueKind, DT, Kind::Ward, Play, Server, Spell::Shield, items, land,
+    play::Action, ward_hit,
 };
 use glam::{Vec2, Vec3, Vec3Swizzles, vec3};
 
@@ -53,7 +53,8 @@ pub fn damage(bow: u8, ammo: u8) -> [f32; 2] {
 fn mix([low, high]: [f32; 2], t: f32) -> f32 {
     low + (high - low) * t
 }
-pub(super) fn loose(play: &mut Play, id: usize, from: Vec2, aim: Vec2, draw: f32) {
+pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, draw: f32) {
+    let from = p.at;
     let f = &play.fighters[id];
     let (Some(bow), Some(ammo), Some(item)) = (
         f.gear.item(items::MAIN),
@@ -65,7 +66,12 @@ pub(super) fn loose(play: &mut Play, id: usize, from: Vec2, aim: Vec2, draw: f32
     let toward = aim - from;
     let flat = toward.normalize_or(f.aim);
     let speed = mix(SPEED, draw);
-    let start = from + flat * 0.62;
+    let mut start = from + flat * 0.62;
+    if let Some(solid) = play.land.solid
+        && let Some((t, _)) = solid.reach(from, flat, 0.62, p.lift)
+    {
+        start = from + flat * (t - 0.02).max(0.);
+    }
     let height = 1.34 - f.depth;
     // Lob just enough to reach chest height at the cursor.
     let t = ((toward.length() - 0.62).max(0.5) / speed).min(2.);
@@ -77,7 +83,7 @@ pub(super) fn loose(play: &mut Play, id: usize, from: Vec2, aim: Vec2, draw: f32
     play.arrows.push(Arrow {
         item,
         owner: id,
-        at: vec3(start.x, height, start.y),
+        at: vec3(start.x, p.lift + height, start.y),
         velocity: dir * speed,
         dir,
         damage: mix(DAMAGE, draw) * strength(bow.tier, ammo.tier),
@@ -110,8 +116,13 @@ impl Server {
             let mut near = 1.;
             let mut struck = None;
             if run > 0.0001 && !a.spent {
-                for (j, p) in s.actors.iter().enumerate() {
+                let end = from + step.xz();
+                for j in land::around(Some(&play.land), s.actors.len(), from, end, 1.5) {
+                    let p = &s.actors[j];
                     let f = play.fighters.get(j);
+                    if a.at.y + step.y < p.lift - 0.4 {
+                        continue;
+                    }
                     if j == a.owner || p.hp <= 0. || f.is_some_and(super::Fighter::evading) {
                         continue;
                     }
@@ -133,7 +144,7 @@ impl Server {
                         Body::Post => 4.,
                         Body::Rock => 1.15,
                     };
-                    if a.at.y + step.y * t < top {
+                    if a.at.y + step.y * t < p.lift + top {
                         near = t;
                         struck = Some(j);
                     }
@@ -141,7 +152,7 @@ impl Server {
                 for w in &s.effects {
                     if matches!(w.kind, Ward(_))
                         && w.owner != a.owner
-                        && let Some((t, normal)) = ward_hit(from, flat, *w)
+                        && let Some((t, normal)) = ward_hit(from, flat, (a.at.y - 1.).max(0.), *w)
                         && t / run < near
                     {
                         // Wards turn arrows aside; only a guard throws them back hard.
@@ -160,20 +171,34 @@ impl Server {
                             born: w.born,
                             damage: a.damage,
                             at: a.at.xz(),
-                            height: a.at.y,
+                            height: a.at.y - w.lift,
                         });
                         return true;
                     }
                 }
             }
-            let floor = -land::depth((a.at + step * near).xz());
+            let mut wall = false;
+            if let Some(solid) = play.land.solid
+                && run > 0.0001
+                && let Some((t, _)) = solid.ray(from, flat, run * near, a.at.y + step.y * 0.5)
+            {
+                (near, struck, wall) = (t / run, None, true);
+            }
+            let tip = (a.at + step * near).xz();
+            let floor = match play.land.solid {
+                Some(solid) => {
+                    let ground = solid.floor(tip, a.at.y + 0.05);
+                    ground - land::depth_at(tip, ground)
+                }
+                None => -land::depth(tip),
+            };
             if a.at.y + step.y * near <= floor + 0.02 {
                 let t = ((a.at.y - floor) / -step.y.min(-0.0001)).clamp(0., near);
                 a.at += step * t;
                 a.at.y = floor + 0.02;
                 a.rest = Some(Rest::Ground);
                 a.age = 0;
-                if floor < 0. {
+                if floor < -0.001 {
                     let at = a.at.xz();
                     play.cues
                         .push(Cue::new(CueKind::Splash, a.owner, at, at - flat * 0.3));
@@ -182,6 +207,12 @@ impl Server {
                 return true;
             }
             a.at += step * near;
+            if wall {
+                a.at += a.dir * 0.05;
+                a.rest = Some(Rest::Ground);
+                a.age = 0;
+                return true;
+            }
             let Some(j) = struck else { return true };
             if s.actors[j].kind != Body::Person {
                 // Sink the head in slightly so the shaft reads as stuck.
@@ -196,7 +227,8 @@ impl Server {
                 return true;
             }
             if play.fighters[j].guards(&s.actors[j], from) {
-                play.cues.push(Cue::new(CueKind::Block, j, a.at.xz(), from));
+                play.cues
+                    .push(Cue::new(CueKind::Block, j, a.at.xz(), from).on(s.actors[j].lift));
                 a.velocity = vec3(-flat.x * 2.2, 1.6, -flat.y * 2.2);
                 a.spent = true;
                 play.parry(j, &s.actors[j], a.damage);

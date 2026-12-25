@@ -1,0 +1,48 @@
+# A craftsman's house: brick below, a timber frame above, its gable to the street.
+ground flags 0,5 4,5
+bed flowers boards 2.3,5.15 3.8,5.15 3.8,5.6 2.3,5.6
+bed greens boards 0.4,-1.6 2,-1.6 2,-0.6 0.4,-0.6
+storey
+  room plank brick 0,0 4,0 4,5 0,5
+  wall frame 1,3 4,3
+  open 2.5,3
+  door 1.5,5 3.5,0
+  window 0.5,5 2.5,5 3.5,5 0,1.5 4,2.5
+  stairs plank 0,2 n
+  dark 1.5,0
+  hearth 3.86,1.6 -90
+  table 2.2,1.5
+  bench 2.2,1.1
+  bench 2.2,1.9
+  candle 2.1,1.5 0 0.82
+  shelf 1.4,0.14
+  barrel 2.6,0.35
+  counter 2.8,4
+  shelf 3.45,3.14
+  candle 2.6,4 0 1.11
+  crate 0.4,4.6 10
+  crate 2,4.62 -8
+  basket 3.6,4.6
+  sack 2.35,4.7
+  lantern 1,5.35
+  sign 2.1,5.14 0 2.8
+  barrel 4.35,4.6
+  firewood 1.2,-0.14 180
+storey
+  room plank frame 0,0 4,0 4,5 0,5
+  wall frame 0,3 4,3
+  open 1.5,3
+  window 0.5,5 1.5,5 2.5,5 3.5,5 4,3.5 0,3.5 4,0.5 2.5,0 1.5,0
+  roof shake
+  bed-red 0.45,4.2 180
+  bed-blue 3.55,4.2 180
+  chest 2,4.65 180
+  candle 2,4.65 0 0.66
+  rug-red 2,3.9
+  table 2.2,1.7
+  chair 2.2,1.3
+  chair 2.2,2.1 180
+  candle 2.3,1.7 0 0.82
+  bed-green 3.55,0.75
+  chest 1.6,0.35
+  shelf 3,2.86 180

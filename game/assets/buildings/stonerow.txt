@@ -1,0 +1,40 @@
+# A merchant's house of field stone, its eaves to the street.
+ground flags 0,4 4,4
+bed mixed stones 2.2,4.15 3.8,4.15 3.8,4.6 2.2,4.6
+storey
+  room flag field 0,0 4,0 4,4 0,4
+  door 1.5,4
+  window 2.5,4 3.5,4 0,2.5 4,1.5
+  dark 0.5,0
+  stairs plank 1,0 e
+  hearth 0.14,1.7 90
+  table 2.6,2.3
+  bench 2.6,1.9
+  bench 2.6,2.7
+  candle 2.7,2.3 0 0.82
+  counter 3.6,3 90
+  shelf 3.3,3.86 180
+  barrel 0.4,3.6
+  rug-blue 1.5,3.2
+  sack 0.45,2.9
+  lantern 1,4.35
+  bench 0.4,4.35
+  banner-green 2,4.14 0 2.8
+  barrel -0.35,3.6
+storey
+  room plank lime/field:2 0,0 4,0 4,4 0,4
+  wall frame 2,1 2,4
+  pass 2,1.5
+  window 0.5,4 1.5,4 2.5,4 3.5,4 4,2.5 0,3.5
+  dark 0.5,0
+  roof slate
+  bed-green 0.45,3.2 180
+  bed-red 3.55,3.2 180
+  chest 1.6,3.6 180
+  candle 1.6,3.6 0 0.66
+  rug-green 1.1,2.3
+  table 3.65,1.9 90
+  chair 3.25,1.9 90
+  candle 3.65,1.7 0 0.82
+  chest 2.35,3.5 90
+  rug-gold 2.8,2.8

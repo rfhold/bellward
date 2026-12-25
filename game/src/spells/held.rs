@@ -79,6 +79,7 @@ impl Frame {
     pub(crate) fn fields(&mut self, state: &Snapshot) {
         let Some(play) = &state.play else { return };
         for f in &play.memory.fields {
+            self.level(f.lift);
             let end = self.ticks(f.end);
             let on = self.ticks(f.since) - end;
             let (from, over) = opening(f);

@@ -9,7 +9,7 @@ pub(super) fn capture(
     cmd: Command,
     lock: Option<usize>,
 ) -> Option<usize> {
-    let origin = state.actors[owner].at;
+    let (origin, lift) = (state.actors[owner].at, state.actors[owner].lift);
     let dir = (cmd.aim - origin).normalize_or_zero();
     let reach = match cmd.spell {
         Fire => REACH + 0.85,
@@ -20,7 +20,7 @@ pub(super) fn capture(
     for &w in &state.effects {
         if matches!(w.kind, Ward(_))
             && w.owner != owner
-            && let Some((d, _)) = ward_hit(origin, dir, w)
+            && let Some((d, _)) = ward_hit(origin, dir, lift, w)
         {
             limit = limit.min(d);
         }
@@ -48,7 +48,7 @@ pub(super) fn capture(
         if state.effects.iter().any(|&w| {
             matches!(w.kind, Ward(_))
                 && w.owner != owner
-                && ward_hit(origin, delta.normalize_or_zero(), w)
+                && ward_hit(origin, delta.normalize_or_zero(), lift, w)
                     .is_some_and(|(t, _)| t < delta.length())
         }) {
             continue;
@@ -105,7 +105,9 @@ impl Parcel {
         let mut run = STEP.min(REACH - v.flight);
         let mut normal = None;
         // The flame widens as it flies, and what it touches grows with it.
-        for (j, q) in actors.iter().enumerate() {
+        let wide = 2.2 + girth(v.stack, flow::flame_pad(v.flight));
+        for j in land::around(land, actors.len(), from, from + self.dir * run, wide) {
+            let q = &actors[j];
             // It burns right on the face of a rock.
             let pad = if land.is_some() && q.kind != Body::Rock {
                 flow::flame_pad(v.flight)
@@ -114,6 +116,7 @@ impl Parcel {
             };
             if j != v.owner
                 && q.hp > 0.
+                && level(q.lift, v.lift)
                 && (land.is_none() || (q.at - from).dot(self.dir) - q.radius() <= REACH - v.flight)
                 && let Some(t) = land::wide_ray(
                     land,
@@ -134,7 +137,7 @@ impl Parcel {
         for &w in effects.iter() {
             if matches!(w.kind, Ward(_))
                 && w.owner != v.owner
-                && let Some((t, n)) = ward_hit(from, self.dir, w)
+                && let Some((t, n)) = ward_hit(from, self.dir, v.lift, w)
                 && t <= run
             {
                 self.target = None;
@@ -143,10 +146,18 @@ impl Parcel {
                 normal = Some(if n.dot(self.dir) > 0. { -n } else { n });
             }
         }
+        let mut walled = false;
+        if let Some(solid) = land.and_then(|l| l.solid)
+            && let Some((t, _)) = solid.reach(from, self.dir, run, v.lift)
+        {
+            (run, walled) = (t, true);
+            (self.target, self.surface, normal) = (None, None, None);
+        }
         let end = from + self.dir * run;
         for g in effects {
             if !matches!(g.kind, Ray(Ice | Push) | Tail(Ice))
                 || land.is_some() && g.owner == v.owner
+                || !level(g.lift, v.lift)
             {
                 continue;
             }
@@ -195,6 +206,8 @@ impl Parcel {
         }
         if land.is_some() && self.target.is_some_and(|j| actors[j].kind == Body::Rock) {
             v.height = land::ROCK_CONTACT;
+        } else if walled {
+            v.height = WALL_CONTACT;
         }
         v.flight += run;
         v.original_end = v.b;
@@ -203,6 +216,7 @@ impl Parcel {
         if self.target.is_some()
             || self.surface.is_some()
             || self.quenched
+            || walled
             || v.flight >= REACH - 0.001
         {
             self.stopped = Some(tick);
@@ -211,7 +225,7 @@ impl Parcel {
             0.85
         } else if self.fanned.is_some() {
             1.55
-        } else if self.target.is_some() || self.surface.is_some() {
+        } else if self.target.is_some() || self.surface.is_some() || walled {
             1.
         } else {
             0.8
@@ -231,7 +245,7 @@ impl Server {
             let held = tr.active == Some(Fire);
             let mut first = None;
             let mut steam = None;
-            let mut wind = None;
+            let mut wind: Option<(Vec2, f32)> = None;
             let mut landed = None;
             let mut barrier = None;
             // In the training grounds every flame burns what it touches, one per body and tick.
@@ -258,7 +272,7 @@ impl Server {
                     steam = Some(f.ray)
                 }
                 if let Some(at) = f.fanned {
-                    wind = Some(at)
+                    wind = Some((at, f.ray.lift))
                 }
                 if let Some(c) = f.target.map(Contact::Actor).or_else(|| {
                     f.surface.and_then(|w| match w.kind {
@@ -309,15 +323,17 @@ impl Server {
                     }) {
                         let mut mist =
                             Effect::new(Steam, i, v.b, (v.b - v.a).normalize_or(Vec2::X), 0.52)
-                                .stacked(v.stack);
+                                .stacked(v.stack)
+                                .on(v.lift);
                         mist.born = tick;
                         s.effects.push(mist);
                     }
                 } else {
                     s.effects.push(Effect::new(Steam, i, v.b, Vec2::X, DT));
                 }
-            } else if let Some(at) = wind {
-                s.effects.push(Effect::new(Flare, i, at, Vec2::X, DT));
+            } else if let Some((at, lift)) = wind {
+                s.effects
+                    .push(Effect::new(Flare, i, at, Vec2::X, DT).on(lift));
             }
             let landed = landed.filter(|_| !playing);
             if playing && (!burned.is_empty() || !held && steam.is_none()) {

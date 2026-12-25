@@ -1,7 +1,7 @@
 {
  "id": "S05",
- "name": "Shrine teleport tablet",
- "triangles": 342,
+ "name": "Abbey teleport tablet",
+ "triangles": 576,
  "size_m": [
   0.1056,
   0.0328,
@@ -11,138 +11,15 @@
  "slot": "Binding",
  "attach": null,
  "attach_note": "Pickup shown in the open hand. No bone offset was fitted; the rest pose has no holding grip.",
- "outline_scores": {
-  "0": 0.9872,
-  "1": 0.8168,
-  "2": 0.9816,
-  "3": 0.8235
- },
  "defects": {
   "nonmanifold": 0,
   "selfhits": 0,
   "inverted": 0,
   "degenerate": 0
  },
- "part_overlaps": [
-  {
-   "parts": [
-    "S05 Offering stone",
-    "S05 Offering ground"
-   ],
-   "triangle_pairs": 25,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Plinth",
-    "S05 Offering ground"
-   ],
-   "triangle_pairs": 16,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Post left",
-    "S05 Offering ground"
-   ],
-   "triangle_pairs": 16,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Post left",
-    "S05 Plinth"
-   ],
-   "triangle_pairs": 17,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Post right",
-    "S05 Offering ground"
-   ],
-   "triangle_pairs": 15,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Post right",
-    "S05 Plinth"
-   ],
-   "triangle_pairs": 18,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Roof",
-    "S05 Post left"
-   ],
-   "triangle_pairs": 16,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Roof",
-    "S05 Post right"
-   ],
-   "triangle_pairs": 16,
-   "reason": "neighbouring relief pieces tuck under each other"
-  },
-  {
-   "parts": [
-    "S05 Stone",
-    "S05 Offering ground"
-   ],
-   "triangle_pairs": 8,
-   "reason": "Offering ground is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S05 Stone",
-    "S05 Offering stone"
-   ],
-   "triangle_pairs": 18,
-   "reason": "Offering stone is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S05 Stone",
-    "S05 Plinth"
-   ],
-   "triangle_pairs": 10,
-   "reason": "Plinth is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S05 Stone",
-    "S05 Post left"
-   ],
-   "triangle_pairs": 14,
-   "reason": "Post left is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S05 Stone",
-    "S05 Post right"
-   ],
-   "triangle_pairs": 14,
-   "reason": "Post right is seated 1.2 icon pixels into the stone face"
-  },
-  {
-   "parts": [
-    "S05 Stone",
-    "S05 Roof"
-   ],
-   "triangle_pairs": 30,
-   "reason": "Roof is seated 1.2 icon pixels into the stone face"
-  }
- ],
  "fit": {
-  "body": "Reed Cutter, first rig, rest pose, static only",
+  "body": "keeper-01-rig-01 rest pose, static only",
   "result": "Placed against the open right palm for size: item 0.120 m tall, hand 0.146 m long. Grip and motion were not tested."
  },
- "deviations": [
-  "The pale shape between the posts is blurred in the icon. It is modeled as a faceted stone over a slightly paler patch.",
-  "Thickness, sides and back are estimates: views 1-3 are flat templates. Chamfers and the raised pictogram lower the side outline scores."
- ]
+ "picture": "The abbey of the world map River road."
 }

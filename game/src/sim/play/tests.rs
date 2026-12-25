@@ -467,6 +467,7 @@ fn roll_swap_knockdown_and_missing_arrows_cancel_a_draw() {
                 let item = Loose {
                     thing: Thing::new(0),
                     at: Vec2::ZERO,
+                    lift: 0.,
                 };
                 s.state.play.as_mut().unwrap().items.push(item);
                 run(
@@ -579,7 +580,10 @@ fn every_item_can_be_reached_and_taken_on_any_seed() {
         assert_eq!(play.items.len(), items::ITEMS.len());
         assert!(fighter(&s).gear == Gear::default());
         for l in &play.items {
-            assert!(items::clear(l.at, &s.state.actors), "{seed} {l:?}");
+            assert!(
+                items::clear(l.at, 0., &play.land, &s.state.actors),
+                "{seed} {l:?}"
+            );
             // Standing room at the item itself, clear of trunks and stone.
             assert!(
                 s.state
@@ -629,6 +633,7 @@ fn swaps_drops_and_potions() {
     let bow = Loose {
         thing: Thing::new(items::index("C02").unwrap()),
         at: Vec2::X * 0.5,
+        lift: 0.,
     };
     s.state.play.as_mut().unwrap().items.push(bow.clone());
     run(

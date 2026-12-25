@@ -104,13 +104,13 @@ fn valid(slots: &[usize; 5]) -> bool {
         .all(|(i, b)| *b < BASES.len() && !slots[..i].contains(b))
 }
 
-/// The element keys, and whether the map turns with the camera.
-fn read(data: &[u8]) -> ([usize; 5], bool) {
+/// The element keys, whether the map turns with the camera, and whether roofs are always off.
+fn read(data: &[u8]) -> ([usize; 5], bool, bool) {
     let all: serde_json::Value = serde_json::from_slice(data).unwrap_or_default();
     let keys = all.get("keys").unwrap_or(&all).clone();
     let keys = serde_json::from_value(keys).ok().filter(valid);
-    let turning = all.get("map_turns").and_then(|v| v.as_bool());
-    (keys.unwrap_or(DEFAULT), turning.unwrap_or(false))
+    let on = |name| all.get(name).and_then(|v| v.as_bool()).unwrap_or(false);
+    (keys.unwrap_or(DEFAULT), on("map_turns"), on("roofs_off"))
 }
 
 /// What a capture draws over the world.
@@ -174,6 +174,8 @@ pub struct Session {
     pub zoom: usize,
     /// The map turns with the camera. Otherwise north is up.
     pub turning: bool,
+    /// Whether all buildings are always drawn without their roofs and upper storeys.
+    pub roofless: bool,
     /// Shows the test world for timing on the map.
     pub large: bool,
     pub paused: bool,
@@ -183,6 +185,9 @@ pub struct Session {
     pub tip: f32,
     pub human: usize,
     pub drill: usize,
+    /// The small field of the rule tests and capture scenes, instead of the world.
+    pub field: bool,
+    /// Of the small field and the matches of bots on it.
     pub seed: u32,
     pub hud: bool,
     pub damage_only: bool,
@@ -210,7 +215,7 @@ pub struct Session {
 }
 impl Default for Session {
     fn default() -> Self {
-        let (slots, turning) = read(&std::fs::read(PATH).unwrap_or_default());
+        let (slots, turning, roofless) = read(&std::fs::read(PATH).unwrap_or_default());
         Self {
             slots,
             queued: None,
@@ -228,12 +233,14 @@ impl Default for Session {
             slot: 0,
             zoom: 1,
             turning,
+            roofless,
             large: false,
             paused: false,
             log: vec![],
             tip: TIP,
             human: 0,
             drill: 0,
+            field: cfg!(test),
             seed: 35,
             hud: true,
             damage_only: false,
@@ -302,10 +309,16 @@ fn body(gear: &Gear, slot: usize) -> usize {
         slot
     }
 }
+/// The smallest zoom shows about 50 by 38 metres.
+const FARTHEST: f32 = 0.395;
 impl Session {
     pub fn reset(&mut self, g: &mut Range) {
         if self.world.is_none() {
-            g.server = Server::grounds(self.seed);
+            g.server = if self.field {
+                Server::grounds(self.seed)
+            } else {
+                Server::world()
+            };
             self.bots = default();
             if let Some(sides) = self.sides {
                 crate::bouts::begin(self, g, sides, true);
@@ -337,6 +350,7 @@ impl Session {
         self.zoom = 1;
         self.pointer = false;
         self.turning = false;
+        self.roofless = false;
         self.large = false;
         self.paused = false;
         self.log.clear();
@@ -473,7 +487,7 @@ impl Session {
         self.save();
     }
     fn record(&self) -> Vec<u8> {
-        let all = serde_json::json!({ "keys": self.slots, "map_turns": self.turning });
+        let all = serde_json::json!({ "keys": self.slots, "map_turns": self.turning, "roofs_off": self.roofless });
         serde_json::to_vec(&all).unwrap()
     }
     fn save(&self) {
@@ -825,6 +839,10 @@ impl Session {
                 self.clear();
                 self.save();
             }
+            Spot::Roofs(off) => {
+                self.roofless = off;
+                self.save();
+            }
             Spot::North | Spot::Bearing(_) => {
                 self.turning = match spot {
                     Spot::Bearing(turning) => turning,
@@ -871,14 +889,16 @@ impl Session {
         } else {
             self.power
         };
-        pad.aim = cam.mouse(g.cursor, 1.);
+        // The cursor points at things on the storey of the player.
+        let lift = g.server.snapshot().actors[0].lift;
+        pad.aim = cam.mouse(g.cursor, lift + 1.);
         let gesture = g.server.snapshot().play.as_ref().unwrap().fighters[0].gesture;
         let strike = pad.action == Some(Cast(Strike))
             || gesture.action == Some(Cast(Strike)) && gesture.release == 0;
         pad.ground = if strike && pad.ring.is_none() {
             cam.strike_aim(g.cursor, g.server.snapshot())
         } else {
-            cam.mouse(g.cursor, 0.)
+            cam.mouse(g.cursor, lift)
         };
         pad.movement = cam.walk(pad.movement);
         let mut pads = if let Some(world) = &mut self.world {
@@ -936,9 +956,10 @@ impl Session {
         let new = g.server.snapshot();
         let old = self.before.as_ref();
         g.shown = old.and_then(|old| new.since(old, self.elapsed / DT));
-        if let Some(shown) = &g.shown {
-            g.frame.cam.update(LIVE, shown);
-        }
+        let shown = g.shown.as_ref().unwrap_or(new);
+        g.frame.cam.follow(shown);
+        g.frame.cam.update(LIVE, shown);
+        g.frame.lamplit = true;
         g.frame.company = crate::company::circles(self, g);
         let new = g.server.snapshot();
         g.frame.paint(g.shown.as_ref().unwrap_or(new));
@@ -1343,10 +1364,7 @@ pub fn input(
     if pressed(Backspace) {
         p.clear();
     }
-    if pressed(KeyR) || pressed(KeyN) {
-        if pressed(KeyN) {
-            p.seed = p.seed.wrapping_add(1)
-        }
+    if pressed(KeyR) {
         p.reset(g)
     }
     // They would take a character of a saved world away from its script.
@@ -1367,7 +1385,7 @@ pub fn input(
         let step = if wheel == 0. { 0. } else { wheel.signum() };
         p.zoom = (p.zoom as f32 - step).clamp(0., REACH.len() as f32 - 1.) as usize;
     } else if p.hover.is_none() {
-        g.frame.cam.zoom = (g.frame.cam.zoom + wheel * 0.10).clamp(0.79, 2.6);
+        g.frame.cam.zoom = (g.frame.cam.zoom * (wheel * 0.10).exp()).clamp(FARTHEST, 2.6);
     }
     if !g.playing {
         return;
@@ -1639,11 +1657,9 @@ mod tests {
         tick(&mut app, &[KeyX], &[]);
         assert!(me(&app).blink_cd > 0);
         tick(&mut app, &[KeyR], &[]);
-        assert_eq!(session(&app).seed, 35);
-        tick(&mut app, &[KeyN], &[]);
         tick(&mut app, &[Digit4], &[]);
         let p = session(&app);
-        assert_eq!((p.human, p.drill, p.seed), (1, 1, 36));
+        assert_eq!((p.human, p.drill), (1, 1));
         assert!(valid(&p.slots) && p.queued == Some(3));
         tick(&mut app, &[Backspace], &[]);
         assert!(session(&app).queued.is_none());
@@ -2489,7 +2505,7 @@ mod tests {
         let near = |app: &App| {
             let s = game(app).server.snapshot();
             let play = s.play.as_ref().unwrap();
-            bellward_effects::sim::play::nearest(&play.items, s.actors[0].at)
+            bellward_effects::sim::play::nearest(&play.items, s.actors[0].at, s.actors[0].lift)
                 .map(|i| play.items[i].item)
         };
         let worn = |app: &App| {
@@ -2742,7 +2758,6 @@ mod tests {
             }
             let mut app = ready(&["A03"], 0);
             tick(&mut app, &[shift, KeyR], &[]);
-            assert_eq!(session(&app).seed, 35);
             tick(&mut app, &[shift, KeyI], &[]);
             assert_eq!(session(&app).screen, Some(Screen::Pack));
         }
@@ -3120,19 +3135,20 @@ mod tests {
 
     #[test]
     fn settings_are_saved_and_old_files_still_load() {
-        for turning in [false, true] {
+        for (turning, roofless) in [(false, true), (true, false)] {
             let p = Session {
                 slots: [6, 5, 4, 3, 2],
                 turning,
+                roofless,
                 ..default()
             };
-            assert_eq!(read(&p.record()), ([6, 5, 4, 3, 2], turning));
+            assert_eq!(read(&p.record()), ([6, 5, 4, 3, 2], turning, roofless));
         }
-        assert_eq!(read(b"[3,1,6,4,5]"), ([3, 1, 6, 4, 5], false));
+        assert_eq!(read(b"[3,1,6,4,5]"), ([3, 1, 6, 4, 5], false, false));
         for broken in [&b""[..], b"[1,1,1,1,1]", b"{}", b"7", b"[0,1"] {
-            assert_eq!(read(broken), (DEFAULT, false));
+            assert_eq!(read(broken), (DEFAULT, false, false));
         }
         let keys_broken = br#"{"keys":[9,0,1,2,3],"map_turns":true}"#;
-        assert_eq!(read(keys_broken), (DEFAULT, true));
+        assert_eq!(read(keys_broken), (DEFAULT, true, false));
     }
 }

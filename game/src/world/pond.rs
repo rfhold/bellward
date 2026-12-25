@@ -1,4 +1,5 @@
 //! The see-through pond of the training grounds: bed, banks, plants, then the surface.
+use crate::world::kept::Patch;
 use crate::{
     draw::*,
     sim::{
@@ -28,12 +29,18 @@ fn bed(at: Vec2) -> Vec3 {
 
 impl Frame {
     pub(crate) fn pond(&mut self, state: &Snapshot) {
-        let (still, plants) = self.world.pond.take().unwrap_or_else(|| self.dig());
-        self.solid.extend_from_slice(&still);
-        self.grow(state, &plants);
-        self.world.pond = Some((still, plants));
+        let pond = self.world.pond.take();
+        let mut pond = pond.unwrap_or_else(|| {
+            let (still, plants) = self.dig();
+            Patch::new(still, plants)
+        });
+        self.patch(state, &mut pond);
+        self.world.pond = Some(pond);
         self.water_surface();
-        self.ripples(state);
+        // In the world everyone in any water makes rings. See `features`.
+        if !self.world.wide {
+            self.ripples(state);
+        }
     }
     /// The parts that never change, and the plants that bend.
     fn dig(&mut self) -> (Vec<Vertex>, Vec<Sprig>) {
@@ -42,6 +49,7 @@ impl Frame {
         self.pond_bank();
         self.pond_stones();
         self.lilies();
+        self.settle(first);
         let still = self.solid.split_off(first);
         let mut plants = vec![];
         for (n, (t, count)) in STANDS.into_iter().enumerate() {
@@ -168,7 +176,7 @@ impl Frame {
         );
     }
 
-    fn reeds(&mut self, at: Vec2, j: usize) {
+    pub(crate) fn reeds(&mut self, at: Vec2, j: usize) {
         let look = &PALETTE;
         let root = bed(at);
         for k in 0..(11 + j % 9) {
@@ -199,7 +207,7 @@ impl Frame {
         }
     }
 
-    fn pond_weed(&mut self, at: Vec2, key: usize) {
+    pub(crate) fn pond_weed(&mut self, at: Vec2, key: usize) {
         let look = &PALETTE;
         let water = depth(at);
         if water < 0.35 {
@@ -273,12 +281,14 @@ impl Frame {
         }
     }
 
-    fn ripples(&mut self, state: &Snapshot) {
+    pub(crate) fn ripples(&mut self, state: &Snapshot) {
         let tone = PALETTE.ripple;
         for a in state
             .actors
             .iter()
             .filter(|a| a.kind == Body::Person && depth(a.at) > 0.)
+            // Boards keep the feet dry.
+            .filter(|a| crate::terrain::TERRAIN.deck(a.at).is_none())
         {
             let speed = (a.speed * 1.6).min(1.);
             let travel = a.locomotion.normalize_or(a.dir);

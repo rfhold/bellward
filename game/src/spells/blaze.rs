@@ -151,7 +151,7 @@ impl Frame {
     }
     /// Grass that fire passes over: bent outward, dark, and lit at the tips while it is close.
     fn singed(&mut self, p: Vec3, out: Vec3, grow: f32, lit: f32, key: usize) {
-        if grow < 0.02 || crate::sim::land::depth(flat(p)) > 0. {
+        if grow < 0.02 || self.bare(flat(p)) {
             return;
         }
         for i in 0..2 {

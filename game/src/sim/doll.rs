@@ -1,6 +1,11 @@
-use super::{Actor, Body, DT, Fighter, land};
-use glam::{Quat, Vec2, Vec3, Vec3Swizzles, vec3};
+use super::{
+    Actor, Body, DT, Fighter,
+    land::{self, Land},
+    solid::Solid,
+};
+use glam::{IVec2, Quat, Vec2, Vec3, Vec3Swizzles, vec3};
 use rapier3d::prelude::*;
+use std::collections::HashMap;
 
 const PART: [usize; 17] = [0, 0, 1, 1, 2, 0, 3, 4, 1, 5, 6, 0, 7, 8, 1, 9, 10];
 const MASS: [f32; 11] = [13., 22., 6., 7.5, 5., 2.5, 2., 7.5, 5., 2.5, 2.];
@@ -26,23 +31,31 @@ struct Rig {
     settled: u8,
 }
 
+/// Something of the world near a fallen body: a column of `Solid`, or a tile of the ground.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Near {
+    Column(u32),
+    Ground(IVec2),
+}
+/// How far around a fallen body the world is solid, how far it moves before that is looked up
+/// again, and the side of a tile of the ground.
+const NEAR: f32 = 4.;
+const MOVED: f32 = 1.;
+const TILE: f32 = 2.;
+/// What lies closer than this is there at once. Of the rest a few pieces follow each tick, so that
+/// a blast that throws down everyone does not cost all of it in one step.
+const TOUCH: f32 = 0.6;
+const PIECES: usize = 10;
+
 pub(super) struct Physics {
     world: PhysicsWorld,
     rigs: Vec<Option<Rig>>,
     terrain: Vec<(usize, RigidBodyHandle)>,
-}
-
-fn root(world: &mut PhysicsWorld, id: usize, actor: &Actor) -> Option<(usize, RigidBodyHandle)> {
-    let h = match actor.kind {
-        Body::Post if actor.hp > 0. => 1.6,
-        Body::Rock if actor.hp > 0. => 0.61,
-        _ => return None,
-    };
-    let (handle, _) = world.insert(
-        RigidBodyBuilder::fixed().translation(vec3(actor.at.x, h, actor.at.y)),
-        ColliderBuilder::cylinder(h, actor.radius()).friction(0.62),
-    );
-    Some((id, handle))
+    near: HashMap<Near, RigidBodyHandle>,
+    /// Where each fallen body was when its surroundings were looked up.
+    seen: Vec<Option<Vec3>>,
+    /// Whether some of that is still to come.
+    more: bool,
 }
 
 /// Up, to the side and forward of a body, from its chest.
@@ -53,11 +66,122 @@ fn facing(p: &[Vec3; 17]) -> (Vec3, Vec3, Vec3) {
 }
 
 impl Physics {
-    pub fn new(actors: &[Actor]) -> Self {
+    fn empty() -> Self {
         let mut world = PhysicsWorld::new();
         world.integration_parameters.dt = DT;
         world.integration_parameters.num_solver_iterations = 9;
         world.integration_parameters.normalized_allowed_linear_error = 0.001;
+        Self {
+            world,
+            terrain: vec![],
+            rigs: Default::default(),
+            near: HashMap::new(),
+            seen: vec![],
+            more: false,
+        }
+    }
+    pub fn of(land: &Land, actors: &[Actor]) -> Self {
+        let Some(solid) = land.solid else {
+            return Self::new(actors);
+        };
+        // The rest comes with each fall.
+        let mut physics = Self::empty();
+        let (low, high) = (solid.low, solid.high);
+        for (at, out) in [
+            (low, Vec3::X),
+            (low, Vec3::Z),
+            (high, Vec3::NEG_X),
+            (high, Vec3::NEG_Z),
+        ] {
+            physics.world.insert(
+                RigidBodyBuilder::fixed().translation(vec3(at.x, 0., at.y)),
+                ColliderBuilder::halfspace(rapier3d::na::Unit::new_unchecked(out)),
+            );
+        }
+        physics
+    }
+    /// Keeps the floors, walls, trees and ground around every fallen body.
+    pub fn surround(&mut self, land: &Land, actors: &[Actor], fighters: &[Fighter]) {
+        let Some(solid) = land.solid else { return };
+        let mut moved = false;
+        self.seen.resize(fighters.len(), None);
+        for (i, f) in fighters.iter().enumerate() {
+            let hips = f
+                .doll
+                .as_ref()
+                .map(|d| d.joints[0] + Vec3::Y * actors[i].lift);
+            let same = match (hips, self.seen[i]) {
+                (Some(a), Some(b)) => a.distance(b) < MOVED,
+                (None, None) => true,
+                _ => false,
+            };
+            if !same {
+                (self.seen[i], moved) = (hips, true);
+            }
+        }
+        if !moved && !self.more {
+            return;
+        }
+        let mut wanted: Vec<(Near, f32)> = vec![];
+        let mut trees = vec![];
+        for hips in self.seen.iter().flatten() {
+            let at = hips.xz();
+            let columns = solid.near(at, NEAR, hips.y).into_iter();
+            wanted.extend(columns.map(|i| (Near::Column(i), solid.away(i, at))));
+            let (a, b) = [at - NEAR, at + NEAR]
+                .map(|p| (p / TILE).floor().as_ivec2())
+                .into();
+            for z in a.y..=b.y {
+                for tile in (a.x..=b.x).map(|x| IVec2::new(x, z)) {
+                    let low = tile.as_vec2() * TILE;
+                    let away = at.distance(at.clamp(low, low + TILE));
+                    wanted.push((Near::Ground(tile), away));
+                }
+            }
+            let ids = land::around(Some(land), actors.len(), at, at, NEAR);
+            trees.extend(ids.into_iter().filter(|&j| {
+                let a = &actors[j];
+                a.kind.rooted() && a.hp > 0. && a.at.distance(at) < NEAR + 1.
+            }));
+        }
+        let world = &mut self.world;
+        self.near.retain(|key, handle| {
+            let keep = wanted.iter().any(|w| w.0 == *key);
+            if !keep {
+                world.remove_body(*handle);
+            }
+            keep
+        });
+        wanted.retain(|w| !self.near.contains_key(&w.0));
+        wanted.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let count = wanted.partition_point(|w| w.1 < TOUCH) + PIECES;
+        self.more = wanted.len() > count;
+        for (key, _) in wanted.into_iter().take(count) {
+            self.near.entry(key).or_insert_with(|| {
+                let shape = match key {
+                    Near::Column(i) => column(solid, i),
+                    Near::Ground(tile) => ground(solid, tile),
+                };
+                world.insert(RigidBodyBuilder::fixed(), shape).0
+            });
+        }
+        self.terrain.retain(|(j, handle)| {
+            let keep = trees.contains(j);
+            if !keep {
+                world.remove_body(*handle);
+            }
+            keep
+        });
+        for j in trees {
+            if self.terrain.iter().all(|t| t.0 != j) {
+                let handle = tree(world, &actors[j]);
+                self.terrain.push((j, handle));
+            }
+        }
+    }
+    pub fn new(actors: &[Actor]) -> Self {
+        let mut physics = Self::empty();
+        let world = &mut physics.world;
         // Most of the ground is flat. Refine only the pond and its banks.
         let mut verts = vec![];
         let mut indices = vec![];
@@ -89,24 +213,23 @@ impl Physics {
                 ColliderBuilder::cuboid(e.x, e.y, e.z),
             );
         }
-        let mut terrain = Vec::new();
         for (id, actor) in actors.iter().enumerate() {
-            terrain.extend(root(&mut world, id, actor));
+            physics.stand(id, actor);
         }
-        Self {
-            world,
-            terrain,
-            rigs: vec![],
-        }
+        physics
     }
 
-    /// A tree or rock that stands again.
+    /// A tree or rock that stands here, also again.
     pub fn stand(&mut self, id: usize, actor: &Actor) {
-        self.terrain.extend(root(&mut self.world, id, actor));
+        if actor.kind.rooted() && actor.hp > 0. && self.terrain.iter().all(|t| t.0 != id) {
+            let handle = tree(&mut self.world, actor);
+            self.terrain.push((id, handle));
+        }
     }
 
-    pub fn fall(&mut self, id: usize, p: [Vec3; 17], velocity: Vec3) -> Doll {
-        let (up, side, forward) = facing(&p);
+    /// `low` is a pose above the floor at `lift`. The physics knows only heights in the world.
+    pub fn fall(&mut self, id: usize, low: [Vec3; 17], lift: f32, velocity: Vec3) -> Doll {
+        let (up, side, forward) = facing(&low);
         // Over backwards if thrown that way, else forwards, and a little to one side.
         let back = velocity.dot(forward) < -0.4;
         let topple = if back { -forward } else { forward } + side * 0.35;
@@ -126,22 +249,24 @@ impl Physics {
         });
         let head =
             Quat::from_mat3(&glam::Mat3::from_cols(up.cross(forward), up, forward)).normalize();
-        self.build(id, p, head, speeds, false)
+        self.build(id, low, lift, head, speeds, false)
     }
 
     /// Put somebody back who lay there before. `still`: it had come to rest.
-    pub fn lay(&mut self, id: usize, p: [Vec3; 17], head: Quat, still: bool) -> Doll {
-        self.build(id, p, head, [Vec3::ZERO; 11], still)
+    pub fn lay(&mut self, id: usize, low: [Vec3; 17], lift: f32, head: Quat, still: bool) -> Doll {
+        self.build(id, low, lift, head, [Vec3::ZERO; 11], still)
     }
 
     fn build(
         &mut self,
         id: usize,
-        p: [Vec3; 17],
+        low: [Vec3; 17],
+        lift: f32,
         head: Quat,
         speeds: [Vec3; 11],
         still: bool,
     ) -> Doll {
+        let p = low.map(|q| q + Vec3::Y * lift);
         let (up, side, _) = facing(&p);
         let mut segments = [(p[0], p[1], 0.145); 11];
         segments[0] = (p[5], p[11], 0.143);
@@ -237,7 +362,7 @@ impl Physics {
             settled: if still { 3 } else { 0 },
         });
         Doll {
-            joints: p,
+            joints: low,
             head,
             asleep: still,
         }
@@ -251,15 +376,16 @@ impl Physics {
         }
     }
 
-    fn kick(&mut self, id: usize, d: &Doll, mut impulse: Vec3) {
-        if d.joints[0].y < 0.32 && d.joints[2].y < 0.35 && land::depth(d.joints[0].xz()) < 0.3 {
+    fn kick(&mut self, id: usize, d: &Doll, lift: f32, mut impulse: Vec3) {
+        let deep = land::depth_at(d.joints[0].xz(), lift);
+        if d.joints[0].y < 0.32 && d.joints[2].y < 0.35 && deep < 0.3 {
             impulse.x *= 0.49;
             impulse.z *= 0.49;
             impulse.y = (impulse.y - 110.).max(0.) * 0.39;
         }
         let rig = self.rigs[id].as_mut().unwrap();
         rig.settled = 0;
-        let origin = d.joints[2];
+        let origin = d.joints[2] + Vec3::Y * lift;
         let weights = std::array::from_fn::<_, 11, _>(|i| {
             let dist = self.world.bodies[rig.handles[i]]
                 .translation()
@@ -282,8 +408,9 @@ impl Physics {
         });
         for (i, f) in fighters.iter_mut().enumerate() {
             let Some(doll) = &f.doll else { continue };
+            let lift = actors.get(i).map_or(0., |a| a.lift);
             if f.impulse != Vec3::ZERO {
-                self.kick(i, doll, std::mem::take(&mut f.impulse));
+                self.kick(i, doll, lift, std::mem::take(&mut f.impulse));
                 f.down_ticks = 0;
             }
             let rig = self.rigs[i].as_ref().unwrap();
@@ -309,14 +436,68 @@ impl Physics {
         }
         for (i, f) in fighters.iter_mut().enumerate() {
             let Some(doll) = &mut f.doll else { continue };
+            let lift = actors.get(i).map_or(0., |a| a.lift);
             let rig = self.rigs[i].as_ref().unwrap();
             let bodies = rig.handles.map(|h| &self.world.bodies[h]);
             doll.asleep = bodies.iter().all(|b| b.is_sleeping());
             doll.joints =
                 std::array::from_fn(|k| bodies[PART[k]].position().transform_point(rig.markers[k]));
+            for q in &mut doll.joints {
+                q.y -= lift;
+            }
             doll.head = *bodies[2].rotation() * rig.head;
         }
     }
+}
+
+fn tree(world: &mut PhysicsWorld, actor: &Actor) -> RigidBodyHandle {
+    let h = if actor.kind == Body::Rock { 0.61 } else { 1.6 };
+    let body = RigidBodyBuilder::fixed().translation(vec3(actor.at.x, h, actor.at.y));
+    let shape = ColliderBuilder::cylinder(h, actor.radius()).friction(0.62);
+    world.insert(body, shape).0
+}
+fn column(solid: &Solid, i: u32) -> ColliderBuilder {
+    let (outline, round, low, high) = solid.block(i);
+    let shape = if let [at] = outline[..] {
+        ColliderBuilder::cylinder((high - low) / 2., round).translation(vec3(
+            at.x,
+            (low + high) / 2.,
+            at.y,
+        ))
+    } else {
+        let points: Vec<_> = outline
+            .iter()
+            .flat_map(|p| [low, high].map(|y| vec3(p.x, y, p.y)))
+            .collect();
+        ColliderBuilder::convex_hull(&points).unwrap_or(ColliderBuilder::ball(0.01))
+    };
+    shape.friction(0.74)
+}
+/// A tile of the ground, with the bottom of the water in it.
+fn ground(solid: &Solid, tile: IVec2) -> ColliderBuilder {
+    const N: u32 = 4;
+    let middle = (tile.as_vec2() + 0.5) * TILE;
+    if solid.plain(middle, TILE) {
+        return ColliderBuilder::cuboid(TILE / 2., 0.5, TILE / 2.)
+            .translation(vec3(middle.x, -0.5, middle.y))
+            .friction(0.84);
+    }
+    let mut verts = vec![];
+    let mut indices = vec![];
+    for z in 0..=N {
+        for x in 0..=N {
+            let at = (tile.as_vec2() + Vec2::new(x as f32, z as f32) / N as f32) * TILE;
+            let height = solid.floor(at, 0.06) - land::depth(at);
+            verts.push(vec3(at.x, height, at.y));
+            if x < N && z < N {
+                let (i, row) = (z * (N + 1) + x, N + 1);
+                indices.extend([[i, i + row, i + 1], [i + 1, i + row, i + row + 1]]);
+            }
+        }
+    }
+    ColliderBuilder::trimesh_with_flags(verts, indices, TriMeshFlags::FIX_INTERNAL_EDGES)
+        .unwrap()
+        .friction(0.84)
 }
 
 #[cfg(test)]
@@ -334,7 +515,7 @@ mod tests {
         };
         let pose = stance::pose(&a, &f, 0);
         let mut world = Physics::new(&[]);
-        f.doll = Some(world.fall(0, pose, Vec3::ZERO));
+        f.doll = Some(world.fall(0, pose, 0., Vec3::ZERO));
         (world, [f], pose)
     }
 
@@ -382,7 +563,7 @@ mod tests {
             let pose = stance::pose(&a, &f[0], k * 7);
             let mut w = Physics::new(&[]);
             let push = Vec2::from_angle(k as f32 * 2.1) * (k % 4) as f32;
-            f[0].doll = Some(w.fall(0, pose, vec3(push.x, 0., push.y)));
+            f[0].doll = Some(w.fall(0, pose, 0., vec3(push.x, 0., push.y)));
             for _ in 0..240 {
                 w.step(&[], &mut f)
             }

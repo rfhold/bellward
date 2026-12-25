@@ -5,7 +5,6 @@ use crate::{
         Kind::{Ward, Wave},
         Snapshot,
         Spell::Burst,
-        land::depth,
         ward_hit,
     },
     spells::beam::smooth,
@@ -52,7 +51,7 @@ impl Frame {
     /// Chest height of a character, or just above the water for a swimmer.
     pub(crate) fn chest(&self, at: glam::Vec2, height: f32) -> f32 {
         if self.grounds {
-            (height - depth(at)).max(0.34)
+            (height - self.depth(at)).max(0.34)
         } else {
             height
         }
@@ -165,7 +164,7 @@ impl Frame {
         let guarded = v.struck.is_some();
         let s = v.size();
         // Water leaves nothing to scorch.
-        if !guarded && !(self.grounds && depth(v.a) > 0.) {
+        if !guarded && !(self.grounds && self.depth(v.a) > 0.) {
             let fade = smooth(v.age / 0.13) * (1. - smooth((v.progress() - 0.57) / 0.43));
             self.card(
                 pos(v.a, 0.012),
@@ -397,7 +396,7 @@ impl Frame {
                 .effects
                 .iter()
                 .filter(|w| matches!(w.kind, Ward(_)) && w.owner != v.owner)
-                .filter_map(|w| ward_hit(v.a, dir, *w))
+                .filter_map(|w| ward_hit(v.a, dir, v.lift, *w))
                 .map(|(d, _)| d)
                 .fold(radius * (0.67 + rand(n + 18) * 0.33), f32::min);
             let source = Self::burst_origin(v, dir);

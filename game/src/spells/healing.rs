@@ -97,7 +97,7 @@ fn fallen(v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
         })
         .map(|((i, a), f)| {
             let j = f.joints(a, state.tick);
-            let middle = (j[0] + j[3]) * 0.5;
+            let middle = (j[0] + j[3]) * 0.5 + UP * (a.lift - v.lift);
             let since = v.age - front_delay(a.at.distance(v.a), reach);
             (i, middle, since)
         })
@@ -837,8 +837,8 @@ impl Frame {
                 a.heal > 0. && a.heal_soft && a.at.distance(v.a) <= reach
             };
             let ids = (0..state.actors.len()).filter(near);
-            ids.filter_map(|i| Body::of(state, i))
-                .map(Body::chest)
+            ids.filter_map(|i| Some((i, Body::of(state, i)?)))
+                .map(|(i, body)| body.chest() + UP * (state.actors[i].lift - v.lift))
                 .collect()
         } else {
             vec![]

@@ -1,0 +1,44 @@
+# The long barn: stalls at one end, hay at the other, and a gate wide enough for a loaded cart.
+ground dirt
+yard dirt 3.6,5 6.4,5 6.8,6.6 3.2,6.6
+storey
+  room dirt upright/field:2 0,0 11,0 11,4 0,4
+  room dirt upright/field:2 4,4 6,4 6,5 4,5
+  none 4,4 6,4
+  gate 5,5
+  door 9.5,4
+  dark 1.5,4 2.5,4 7.5,4 8.5,4 0,1.5 11,2.5 2.5,0 8.5,0
+  roof shake
+  gable weathered
+  hurdle 1,1.5 90
+  hurdle 1,0.5 90
+  hurdle 2,1.5 90
+  hurdle 2,0.5 90
+  hurdle 3,1.5 90
+  hurdle 3,0.5 90
+  trough 0.5,0.35
+  trough 1.5,0.35
+  trough 2.5,0.35
+  hay 0.6,3.4
+  hay 1.7,3.5 14
+  barrel 3.4,3.5
+  hay 8,0.7
+  hay 9.2,0.6 10
+  hay 10.2,0.8 80
+  hay 10.3,1.9 95
+  hay 8.8,0.8 40 0.8
+  sack 7.6,3.5
+  sack 7.9,3.6 40
+  sack 7.7,3.2 70
+  crate 8.6,3.5 8
+  cart 5.4,1.7 80
+  lantern 3.7,2.3
+  lantern 7.2,2.4
+  lantern 6.3,5.3
+  fence 1,4.9
+  fence 2,4.9
+  fence 0,4.9 4
+  hay 3.2,4.7 20
+  barrel 6.5,4.4
+  bush 11.4,0.7
+  grass 10.6,4.4

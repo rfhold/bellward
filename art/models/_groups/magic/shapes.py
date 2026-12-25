@@ -77,3 +77,75 @@ GLYPH = {
   'Offering ground': ([(27.5,48.4),(47.5,48.4),(47.5,58),(27.5,58)], 'Offering shade', .5, .3),
   'Offering stone': ([(28.4,47.4),(33,45.1),(37.8,43.4),(42.5,45.3),(46.8,46.6),(42.8,50.6),(38,53),(32.6,50.6)], 'Offering stone', 1.4, 1)},
 }
+
+# River road: every tablet shows the real place in the world.
+import math
+def arc(a, b, foot, top, n=8):
+    """An arch from x a to x b, both on the line z foot."""
+    return [((a+b)/2 - (b-a)/2*math.cos(math.pi*i/n), foot - (foot-top)*math.sin(math.pi*i/n)) for i in range(n+1)]
+def merlons(a, b, top, deep, n):
+    """The upper rim of a wall from a to b: n merlons with gaps between."""
+    w = (b-a)/(2*n-1); out = []
+    for i in range(n): x = a+2*i*w; out += [(x, top+deep), (x, top), (x+w, top), (x+w, top+deep)]
+    return out[1:-1]
+ring = lambda x, z, r, n=10: [(x+r*math.sin(math.tau*i/n), z-r*math.cos(math.tau*i/n)) for i in range(n)]
+wave = lambda a, b, z, h, n: [(a+(b-a)*i/n, z-(1.7 if i % 2 else 0)) for i in range(n+1)] + [(b-(b-a)*i/n, z+h-(1.7 if (n-i) % 2 else 0)) for i in range(n+1)]
+
+NAMES.update(S01='Castle teleport tablet', S03='Lighthouse teleport tablet', S04='Mine teleport tablet', S05='Abbey teleport tablet')
+crown = merlons(10, 31, 33, 4.5, 3) + [(31, 43), (10, 43)]
+shaft = [(12, 42), (29, 42), (30, 75), (11, 75)]
+flag = [(33, 55), (37, 55), (37, 64), (35, 66), (33, 64)]
+beam = [(27, 25.6), (27, 28.6), (10, 33), (11.5, 21.5)]
+GLYPH.update({
+ 'S01': {
+  'Keep': (rect(32, 30, 59, 50), 'Relief stone', 1.5, .5),
+  'Keep roof': ([(28.5, 31.5), (37.5, 17), (53.5, 17), (62.5, 31.5)], 'Slate roof', 2.8, .9),
+  'Window left': (rect(37, 35.5, 41.5, 40.5), 'Lit window', 2.2, .4), 'Window right': (rect(49.5, 35.5, 54, 40.5), 'Lit window', 2.2, .4),
+  'Curtain wall': (merlons(29, 62, 45, 4.5, 5) + [(62, 75), (51.5, 75), (51.5, 59), (39.5, 59), (39.5, 75), (29, 75)], 'Relief stone', 2.5, .6),
+  'Gate lintel': (rect(37.5, 56.5, 53.5, 60.2), 'Relief timber', 3.6, .6),
+  'Banner left': (flag, 'Banner red', 3.3, .5), 'Banner right': (mirror(flag, 45.5), 'Banner red', 3.3, .5),
+  'Tower left': (shaft, 'Relief stone', 3.4, .8), 'Tower right': (mirror(shaft, 45.5), 'Relief stone', 3.4, .8),
+  'Crown left': (crown, 'Relief stone', 4.2, .7), 'Crown right': (mirror(crown, 45.5), 'Relief stone', 4.2, .7),
+  'Ground': (rect(8.5, 74.5, 82.5, 78.5), 'Relief stone', 4.2, .9)},
+ 'S02': {
+  'Bridge': ([(8.5, 46), (19, 40.5), (30, 36.8), (41, 35.5), (52, 36.8), (63, 40.5), (73.5, 46), (73.5, 63)]
+             + [(2*41-x, z) for x, z in arc(12.5, 25.5, 63, 51.5)] + arc(32, 50, 63, 46.5)[::-1] + arc(12.5, 25.5, 63, 51.5)[::-1] + [(8.5, 63)], 'Relief stone', 2.5, .6),
+  'Parapet': ([(7, 43.5), (18.5, 37.6), (30, 33.8), (41, 32.4), (52, 33.8), (63.5, 37.6), (75, 43.5), (75, 48), (63, 42.3), (52, 38.6), (41, 37.3), (30, 38.6), (19, 42.3), (7, 48)], 'Relief stone', 3.9, .8),
+  'Pier left': ([(28.8, 50), (32.3, 54), (32.3, 66), (25.2, 66), (25.2, 54)], 'Relief stone', 4, .8), 'Pier right': ([(53.2, 50), (56.8, 54), (56.8, 66), (49.7, 66), (49.7, 54)], 'Relief stone', 4, .8),
+  'Water': (wave(8, 74, 64.5, 4.6, 12), 'Glyph water', 3, .7), 'Water low': (wave(20, 62, 72, 3.4, 8), 'Glyph water', 2, .6)},
+ 'S03': {
+  'Beam left': (beam, 'Beam light', 1, .4), 'Beam right': (mirror(beam, 36), 'Beam light', 1, .4),
+  'Shaft': ([(26.5, 34), (45.5, 34), (48, 56), (24, 56)], 'Relief stone', 2.6, .7),
+  'Foot': ([(19, 60), (53, 60), (54.8, 76.5), (40.6, 76.5)] + arc(31.4, 40.6, 70.5, 65, 6)[::-1] + [(31.4, 76.5), (17.2, 76.5)], 'Relief stone', 3.3, .8),
+  'Skirt roof': ([(14.5, 62), (22.5, 53.5), (49.5, 53.5), (57.5, 62)], 'Violet roof', 4.3, 1),
+  'Window high': (rect(34, 38.5, 38, 43.5), 'Lit window', 3.2, .4), 'Window low': (rect(34, 46.5, 38, 51.5), 'Lit window', 3.2, .4),
+  'Gallery': (rect(21, 30.8, 51, 35.2), 'Relief timber', 4.2, .8),
+  'Lamp': (rect(29, 21.5, 43, 31.5), 'Lamp light', 2.4, .5),
+  'Post left': (rect(26.8, 21.5, 30, 31.5), 'Relief stone', 3.2, .6), 'Post right': (rect(42, 21.5, 45.2, 31.5), 'Relief stone', 3.2, .6),
+  'Roof': ([(23.5, 23), (36, 8), (48.5, 23)], 'Violet roof', 4.2, 1)},
+ 'S04': {
+  'Peaks': ([(6.5, 70), (9.5, 52), (16, 45), (21, 35), (27.5, 39), (37, 17.5), (44, 24), (50, 37), (55.5, 34), (62, 47), (66, 53), (69.5, 70)], 'Peak stone', 1.6, .6),
+  'Ridge middle': ([(37, 17.5), (44, 24), (50, 37), (47, 48), (52, 70), (39, 70), (41, 45), (36.5, 33)], 'Peak shade', 2.3, .6),
+  'Ridge left': ([(21, 35), (27.5, 39), (25, 50), (29, 70), (18, 70), (20.5, 52)], 'Peak shade', 2.3, .6),
+  'Ridge right': ([(55.5, 34), (62, 47), (66, 53), (69.5, 70), (59.5, 70), (59, 52)], 'Peak shade', 2.3, .6),
+  'Headframe': ([(24, 73), (33.5, 38), (42.5, 38), (52, 73), (47, 73), (38, 45), (29, 73)], 'Relief timber', 4, .8),
+  'Brace': (rect(30.5, 56.5, 45.5, 60), 'Relief timber', 3.4, .6),
+  'Wheel': (ring(38, 37, 8.2), 'Iron wheel', 5.2, .6, [ring(38, 37, 5)]), 'Hub': (ring(38, 37, 2, 6), 'Iron wheel', 5.2, .4),
+  'Spoke': (rect(37.2, 30, 38.8, 44), 'Iron wheel', 4.7, .3), 'Spoke across': (rect(31, 36.2, 45, 37.8), 'Iron wheel', 4.7, .3),
+  'Platform': (rect(17, 71.5, 59, 75), 'Relief timber', 4.6, .8)},
+ 'S05': {
+  'Broken wall': ([(28, 41), (33, 41), (33, 44.5), (38.5, 44.5), (38.5, 41.5), (44, 41.5), (44, 48), (49, 48), (49, 52.5), (54, 52.5), (54, 60), (58, 60), (58, 73), (42.5, 73)]
+                  + arc(33, 42.5, 63, 55, 6)[::-1] + [(33, 73), (28, 73)], 'Relief stone', 2.3, .6, [[(46.5, 65), (46.5, 59), (49, 55.8), (51.5, 59), (51.5, 65)]]),
+  'Bell tower': (rect(12.5, 31, 29.5, 73), 'Relief stone', 3.3, .8, [[(17.8, 46), (17.8, 40.5), (21, 37), (24.2, 40.5), (24.2, 46)]]),
+  'Bell': ([(20, 40.5), (22, 40.5), (23.3, 45.5), (18.7, 45.5)], 'Bronze bell', 2.2, .4),
+  'Roof': ([(9.5, 32), (21, 13), (32.5, 32)], 'Slate roof', 4.3, 1),
+  'Ivy': ([(12.5, 73), (12.5, 55), (15, 52), (17, 57), (19.5, 59), (19, 64), (23, 67), (24.5, 73)], 'Ivy', 4, .7),
+  'Ivy wall': ([(43.5, 48), (47, 48), (48, 52.5), (46, 56), (44, 53)], 'Ivy', 3.1, .5),
+  'Grave': ([(61.3, 59), (64, 59), (64, 62), (66.8, 62), (66.8, 64.6), (64, 64.6), (64, 73), (61.3, 73), (61.3, 64.6), (58.8, 64.6), (58.8, 62), (61.3, 62)], 'Relief stone', 3.4, .5),
+  'Ground': (rect(9, 72.3, 67.5, 76.2), 'Relief stone', 4.2, .8)},
+})
+GLYPH['S05']['Grave'] = ([(x-1, z) for x, z in GLYPH['S05']['Grave'][0]],) + GLYPH['S05']['Grave'][1:]
+GLYPH['S02'] = {k: ([(x, z-5) for x, z in g[0]], *g[1:]) for k, g in GLYPH['S02'].items()}
+# Points exactly in one line make triangles without area.
+for t, k in (('S01', 'Curtain wall'), ('S02', 'Water'), ('S02', 'Water low'), ('S05', 'Grave')):
+    g = GLYPH[t][k]; GLYPH[t][k] = ([(x + .12*math.sin(i*1.7), z + .16*math.sin(i*2.4 + 1)) for i, (x, z) in enumerate(g[0])], *g[1:])

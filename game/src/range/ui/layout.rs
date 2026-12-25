@@ -55,6 +55,8 @@ pub enum Spot {
     North,
     /// Whether the map turns, on the Help tab.
     Bearing(bool),
+    /// Whether roofs are always off, on the Help tab.
+    Roofs(bool),
     ZoomIn,
     ZoomOut,
     Map,
@@ -138,7 +140,7 @@ pub fn panel(size: Vec2, screen: Screen) -> Rect {
         Screen::Pack => (SIDE, TITLE + (PACK_PLACES / COLUMNS) as f32 * 37. + 7.),
         Screen::Worn => (SIDE, 172.),
         Screen::Elements => (SIDE, 236.),
-        Screen::Help => (410., 417. + ROW),
+        Screen::Help => (410., 417. + 2. * ROW),
     };
     Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
 }
@@ -208,6 +210,11 @@ pub fn north(size: Vec2, dir: Vec2) -> Rect {
 pub fn bearing(panel: Rect, turning: bool) -> Rect {
     let (x, w) = if turning { (146., 122.) } else { (71., 74.) };
     Rect::new(panel.x + x, panel.y + TITLE + 1., w, ROW - 3.)
+}
+/// The two choices for roofs, below those for the map.
+pub fn roofs(panel: Rect, off: bool) -> Rect {
+    let (x, w) = if off { (238., 84.) } else { (71., 166.) };
+    Rect::new(panel.x + x, panel.y + TITLE + ROW + 1., w, ROW - 3.)
 }
 /// The level of the queued element, over its slot.
 pub fn tag(size: Vec2, slot: Rect, w: f32) -> Rect {
@@ -292,6 +299,7 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
             }
             Screen::Help => {
                 all.extend([false, true].map(|t| (Spot::Bearing(t), bearing(b, t))));
+                all.extend([false, true].map(|t| (Spot::Roofs(t), roofs(b, t))));
             }
         }
         all.push((Spot::Panel, b));

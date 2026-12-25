@@ -1,0 +1,409 @@
+//! How a game begins: who stands where in the world, and where trees and boulders grow.
+use super::{
+    Actor, Body, Server, WORLD, items,
+    land::{Grove, depth},
+    play::*,
+    rules,
+};
+use crate::{
+    build::{
+        CELL, Place, STOREY, TOWN,
+        land::{LAND, metres, to_segment},
+        plan::{border, covers, step},
+    },
+    draw::rand,
+    terrain::{TERRAIN, Tree, to_rim},
+};
+use glam::{Vec2, vec2};
+use std::sync::Arc;
+
+/// Where the player begins: on the road through the village, between the inn and the square.
+pub const START: Vec2 = vec2(37.4, -5.6);
+/// The other humans, by their number, with the way they look.
+const PEOPLE: [(Vec2, Vec2); 5] = [
+    // The Hearth Tender, in front of the inn.
+    (vec2(41.2, -9.4), vec2(-0.7, 0.7)),
+    // The Reed Cutter, at the first dock.
+    (vec2(90.6, 92.8), vec2(0.9, 0.4)),
+    // The Potter, at the market.
+    (vec2(48.4, 9.6), vec2(-0.7, 0.7)),
+    // The Drover, on the farm.
+    (vec2(-17.6, 90.), vec2(-0.8, 0.6)),
+    // The Ferryman, at the stone bridge.
+    (vec2(29.5, 66.5), vec2(0.4, -0.9)),
+];
+/// What lies in which building, by its label and the storey from the ground up.
+const GOODS: [(&str, usize, &[&str]); 56] = [
+    ("inn", 0, &["T01", "N01"]),
+    ("inn", 1, &["T02", "M03"]),
+    ("townhouse", 0, &["Q01"]),
+    ("townhouse", 1, &["L06", "P04"]),
+    ("cottage", 0, &["K06", "G01"]),
+    ("market", 0, &["Q04", "M01", "R08"]),
+    ("tower", 0, &["H02", "D03"]),
+    ("tower", 1, &["J02"]),
+    ("smithy", 0, &["A01", "A02", "A03", "B01", "B02", "B03"]),
+    ("cabin", 0, &["M05", "N03"]),
+    ("barn", 0, &["L07", "U02"]),
+    ("stilts", 1, &["U01"]),
+    ("castle", 0, &["J03", "K03", "L03", "H03", "M04", "N02"]),
+    ("castle", 1, &["J04", "K04", "L04", "H04", "A04", "O03"]),
+    ("headframe", 0, &["I02", "U06"]),
+    (
+        "smelter",
+        0,
+        &["V01", "V02", "V03", "V04", "V05", "V06", "V07", "V08"],
+    ),
+    ("minerow", 0, &["J01", "K01", "L01"]),
+    ("abbey", 0, &["S05", "X04", "Q05"]),
+    ("sawmill", 0, &["I01", "U05"]),
+    ("lodge", 0, &["C01", "D01", "D02", "K07"]),
+    ("hut", 0, &["U04"]),
+    ("hut-b", 0, &["J07"]),
+    ("treehouse", 1, &["C02", "O02"]),
+    ("watermill", 0, &["H01"]),
+    ("watermill", 1, &["O01"]),
+    ("windmill", 0, &["P03"]),
+    ("windmill", 1, &["X05"]),
+    ("farmhouse", 0, &["Q02"]),
+    ("longbarn", 0, &["M02"]),
+    ("granary", 1, &["B04"]),
+    ("guildhall", 0, &["G03", "W01"]),
+    ("guildhall", 1, &["S01", "P05"]),
+    ("warehouse", 0, &["U03", "O04"]),
+    ("warehouse", 1, &["W02", "D04"]),
+    ("stonerow", 0, &["J05"]),
+    ("stonerow", 1, &["W04"]),
+    ("stonerow-b", 0, &["K02"]),
+    ("stonerow-b", 1, &["P02"]),
+    ("timberrow", 0, &["L02"]),
+    ("timberrow", 1, &["Q03"]),
+    ("timberrow-b", 0, &["K05"]),
+    ("timberrow-b", 1, &["P07"]),
+    ("timberrow-c", 0, &["L05"]),
+    ("timberrow-c", 1, &["P01"]),
+    ("fishhouse", 0, &["B05"]),
+    ("boathouse", 0, &["S02"]),
+    ("netshed", 1, &["P06"]),
+    ("netshed-b", 1, &["Q06"]),
+    ("castle", 2, &["A05", "H05", "S04"]),
+    ("beacon", 0, &["J06"]),
+    ("beacon", 1, &["G04", "E01", "F01"]),
+    (
+        "beacon",
+        2,
+        &["R01", "R02", "R03", "R04", "R05", "R06", "R07"],
+    ),
+    ("beacon", 3, &["E02", "F02", "Q07"]),
+    ("beacon", 4, &["X01", "X02", "X03", "X06", "S03"]),
+    ("beacon", 5, &["E03", "E04", "F03", "W05", "W03"]),
+    ("tower", 2, &["C03", "D05"]),
+];
+/// Metres between two places where a tree can stand, and how far the woods go on past the bounds.
+const PITCH: f32 = 2.75;
+const BEYOND: f32 = 32.;
+
+/// Free places on the floor of a building, along its walls, away from each other and from what
+/// lies there already.
+fn shelves(place: &Place, storey: usize, count: usize, lying: &[items::Loose]) -> Vec<Vec2> {
+    let Some(s) = place.site.plan.storeys.get(storey) else {
+        return vec![];
+    };
+    let cells = if s.rooms.is_empty() {
+        &s.decks
+    } else {
+        &s.rooms
+    };
+    let steps: Vec<_> = (s.stairs.iter())
+        .flat_map(|s| [s.cell, step(s.cell, s.way, 1)])
+        .map(|c| metres(c) + CELL / 2.)
+        .collect();
+    let rim: Vec<_> = (border(cells).into_iter().map(|(e, _)| e))
+        .chain(s.walls.keys().copied())
+        .collect();
+    let mut spots = vec![];
+    for &c in cells.keys() {
+        for k in 0..16 {
+            let p = metres(c) + (vec2((k % 4) as f32, (k / 4) as f32) + 0.5) * CELL / 4.;
+            let wall = (rim.iter())
+                .map(|e| to_segment(p, metres(e.0), metres(e.1)))
+                .fold(f32::MAX, f32::min);
+            let prop = (s.props.iter())
+                .map(|q| q.at.distance(p))
+                .fold(f32::MAX, f32::min);
+            if covers(cells, p / CELL)
+                && wall > 0.45
+                && prop > 0.75
+                && steps.iter().all(|q| q.distance(p) > 1.5)
+                && (lying.iter()).all(|l| l.at.distance(place.site.to_world(p)) > items::ITEM_GAP)
+            {
+                spots.push((p, (wall - 0.7).abs()));
+            }
+        }
+    }
+    let mut out: Vec<Vec2> = vec![];
+    while out.len() < count && !spots.is_empty() {
+        // Near a wall, but not next to the last one.
+        let worth = |(p, wall): &(Vec2, f32)| {
+            let near = out.iter().map(|q| q.distance(*p)).fold(4., f32::min);
+            near - wall * 1.5
+        };
+        let best = (0..spots.len())
+            .max_by(|a, b| worth(&spots[*a]).total_cmp(&worth(&spots[*b])))
+            .unwrap();
+        out.push(spots.swap_remove(best).0);
+        spots.retain(|(p, _)| p.distance(*out.last().unwrap()) >= items::ITEM_GAP);
+    }
+    out.into_iter().map(|p| place.site.to_world(p)).collect()
+}
+/// Every item once, in the building it belongs to. Two wait at the start.
+fn goods() -> Vec<items::Loose> {
+    let mut all = items::first(START);
+    for (label, storey, ids) in GOODS {
+        let place = TOWN.iter().find(|p| p.label == label);
+        let place = place.unwrap_or_else(|| panic!("no building {label}"));
+        // A storey without a free floor leaves its goods to the next one with room.
+        let n = place.site.plan.storeys.len();
+        let spots = (storey..n)
+            .chain((0..storey.min(n)).rev())
+            .map(|s| (s, shelves(place, s, ids.len(), &all)))
+            .find(|(_, spots)| spots.len() == ids.len());
+        let (storey, spots) = spots.unwrap_or_else(|| panic!("no room in {label} for {ids:?}"));
+        all.extend(ids.iter().zip(spots).map(|(id, at)| items::Loose {
+            lift: WORLD.floor(at, storey as f32 * STOREY + 0.45),
+            ..items::pile(id, at)
+        }));
+    }
+    all.sort_by_key(|l| l.item);
+    all
+}
+/// Room for a trunk or a boulder: dry, open ground, off the roads and away from walls.
+fn free(p: Vec2) -> bool {
+    let [trodden, gravel, mulch, _] = LAND.at(p);
+    // From the south a tree covers what lies behind it, so the front of a house stays clear.
+    // The same goes for paved yards and gates.
+    let hides = (0..10).any(|k| {
+        let [_, paved, _, wall] = LAND.at(p - vec2(0., k as f32));
+        k < 5 && wall < 1.7 || paved < 0.4
+    });
+    TERRAIN.shore(p) < -1.3
+        && depth(p) == 0.
+        && trodden > 1.9
+        && gravel.min(mulch) > 1.4
+        && !hides
+        && TERRAIN.cliffs.iter().all(|c| to_rim(&c.rim, p) < -1.4)
+        && TERRAIN.fields.iter().all(|f| f.inside(p) < -1.2)
+        && TERRAIN.decks.iter().all(|d| {
+            let at = d.along(p);
+            at.y.abs() > d.width / 2. + 2.6 || at.x < -2.5 || at.x > d.length() + 2.5
+        })
+        // Lamps, benches, moorings and fences keep a clear space.
+        && TERRAIN.clutter(p) > 1.5
+        && START.distance(p) > 4.
+        && PEOPLE.iter().all(|(at, _)| at.distance(p) > 2.4)
+}
+/// Every place in the world where a tree or a boulder stands.
+fn growth() -> Vec<(Vec2, Body)> {
+    let t = &*TERRAIN;
+    let mut out: Vec<_> = t.orchard.iter().map(|p| (*p, Body::Post)).collect();
+    let (low, high) = (t.low - BEYOND, t.high + BEYOND);
+    let n = ((high - low) / PITCH).as_ivec2();
+    for j in 0..n.y {
+        for i in 0..n.x {
+            let key = (j * 977 + i) as usize * 5;
+            let r = |k: usize| rand(key + k);
+            let shift = vec2(r(0), r(1)) * 0.72 + vec2(0.5 * (j % 2) as f32, 0.);
+            let p = low + (vec2(i as f32, j as f32) + shift) * PITCH;
+            let Some(wood) = t.wood(p) else { continue };
+            // Woods come in groups with glades between them, and close the edge of the world.
+            let groups = 1. + 0.55 * crate::build::land::wave(p * 0.09, 11);
+            let edge = (p - t.low).min(t.high - p).min_element();
+            let share = (wood.share * groups).max(
+                0.9 * (1. - edge / 9.).clamp(0., 1.) * (1. + (edge + 12.) / 12.).clamp(0.45, 1.),
+            );
+            if r(2) > share || !free(p) || out.iter().any(|(q, _)| q.distance(p) < 1.75) {
+                continue;
+            }
+            let stony = t.cliffs.iter().any(|c| to_rim(&c.rim, p) > -9.);
+            let rock = r(3) < if stony { 0.38 } else { 0.045 };
+            out.push((p, if rock { Body::Rock } else { Body::Post }));
+        }
+    }
+    out
+}
+/// A tree or a boulder that nothing has touched, for places outside the rules.
+pub(crate) fn untouched(at: Vec2, kind: Body) -> Actor {
+    Actor::new(at, Vec2::X, kind)
+}
+/// What kind of tree stands here. The same place always has the same kind.
+pub fn species(at: Vec2) -> Tree {
+    if TERRAIN.orchard.iter().any(|p| p.distance(at) < 0.1) {
+        return Tree::Fruit;
+    }
+    let key = (at.x * 31.).to_bits() as usize ^ (at.y * 17.).to_bits() as usize;
+    match TERRAIN.wood(at) {
+        Some(w) => w.trees[key / 7 % w.trees.len()],
+        None => Tree::Pine,
+    }
+}
+
+impl Server {
+    /// The world, with its people, woods and stones.
+    pub fn world() -> Self {
+        let mut server = Self::new(super::LIVE);
+        let s = &mut server.state;
+        s.effects.clear();
+        s.actors.clear();
+        let mut play = Play::default();
+        let me = [(START, vec2(0.8, 0.5))];
+        for (i, (at, dir)) in me.into_iter().chain(PEOPLE).enumerate() {
+            s.actors.push(Actor::new(at, dir.normalize(), Body::Person));
+            let mut f = Fighter {
+                previous_at: at,
+                human: i,
+                stamina: rules::STAMINA,
+                endless: i > 0,
+                ..Default::default()
+            };
+            for id in i.checked_sub(1).map_or(&[][..], |i| items::OUTFITS[i]) {
+                f.gear.equip(items::index(id).unwrap());
+            }
+            play.fighters.push(f);
+        }
+        play.fighters[0].gear.pack.push(rules::rune_bag());
+        let grown = growth().into_iter();
+        s.actors
+            .extend(grown.map(|(at, kind)| Actor::new(at, Vec2::X, kind)));
+        play.items = goods();
+        play.land.solid = Some(&WORLD);
+        play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
+        for p in &mut s.actors[..6] {
+            p.lift = WORLD.stand(p.at, p.lift);
+        }
+        s.play = Some(play);
+        server
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_world_is_grown_and_leaves_room() {
+        let s = Server::world();
+        let actors = &s.state.actors;
+        let (people, wild) = actors.split_at(6);
+        assert!(
+            people
+                .iter()
+                .all(|a| a.kind == Body::Person && depth(a.at) == 0.)
+        );
+        assert!(wild.iter().all(|a| a.kind != Body::Person));
+        assert!((1500..4000).contains(&wild.len()), "{}", wild.len());
+        let rocks = wild.iter().filter(|a| a.kind == Body::Rock).count();
+        assert!((40..220).contains(&rocks), "{rocks}");
+        for kind in [Tree::Pine, Tree::Oak, Tree::Gold, Tree::Fruit] {
+            assert!(wild.iter().any(|a| species(a.at) == kind), "{kind:?}");
+        }
+        let lying = &s.state.play.as_ref().unwrap().items;
+        assert_eq!(lying.len(), items::ITEMS.len());
+        for (i, a) in lying.iter().enumerate() {
+            assert_eq!(usize::from(a.item), i);
+            for b in &lying[..i] {
+                assert!(a.at.distance(b.at) >= items::ITEM_GAP, "{a:?} {b:?}");
+            }
+        }
+        for a in people {
+            assert!(TOWN.iter().all(|p| !p.inside(a.at, 0)), "{}", a.at);
+        }
+    }
+
+    /// Prints how long a step takes in the village. Run it with `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn step_time() {
+        // The same run five times. The fastest of each tick counts, so that other work on the
+        // machine does not.
+        let runs: Vec<_> = (0..5).map(|_| timed_run()).collect();
+        let ticks: Vec<f64> = (0..runs[0].len())
+            .map(|t| runs.iter().map(|r| r[t]).fold(f64::MAX, f64::min))
+            .collect();
+        for (name, k) in [("walking", 0), ("casting", 1), ("falling", 2)] {
+            let mut v = ticks[k * 1000..(k + 1) * 1000].to_vec();
+            v.sort_by(f64::total_cmp);
+            let mean = v.iter().sum::<f64>() / v.len() as f64;
+            println!(
+                "{name}: mean {mean:.3} ms, 99% {:.3} ms, longest {:.3} ms",
+                v[989], v[999]
+            );
+        }
+    }
+    /// How long each tick takes: six characters walk, then cast, then fall again and again.
+    fn timed_run() -> Vec<f64> {
+        use crate::sim::{Spell::*, play::Action};
+        let mut s = Server::world();
+        for (i, a) in s.state.actors.iter_mut().take(6).enumerate() {
+            a.at = START + Vec2::from_angle(i as f32 * 1.05) * if i == 0 { 0. } else { 3.2 };
+        }
+        for f in &mut s.state.play.as_mut().unwrap().fighters {
+            f.endless = true;
+        }
+        s.play_step([Pad::default(); 2]);
+        let spells = [
+            Beam, Fire, Spark, Nova, Ice, Strike, Vortex, Orb, Chain, Dome,
+        ];
+        let mut took = vec![];
+        for t in 0..3000usize {
+            let way = Vec2::from_angle(t as f32 * 0.013);
+            let mut pad = Pad {
+                aim: way,
+                ground: way * 3.,
+                movement: way,
+                sprint: t % 400 > 200,
+                ..Default::default()
+            };
+            if t >= 1000 && t % 50 < 40 {
+                pad.action = Some(Action::Cast(spells[t / 50 % spells.len()]));
+                pad.power = 1 + (t / 50 % 3) as u8;
+            }
+            if t >= 2000 {
+                for a in s.state.actors.iter_mut().take(6) {
+                    a.hp = if t % 240 < 120 { 0. } else { 100. };
+                }
+            }
+            let start = std::time::Instant::now();
+            s.play_step([pad, pad]);
+            took.push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        took
+    }
+}
+
+#[cfg(test)]
+mod steady {
+    use super::*;
+
+    #[test]
+    fn a_resting_tree_is_the_same_between_two_ticks() {
+        let mut s = Server::world();
+        s.play_step([Pad::default()]);
+        let old = s.snapshot().clone();
+        s.play_step([Pad::default()]);
+        let new = s.snapshot();
+        let (mut moved, mut changed) = (0, 0);
+        for k in 0..50 {
+            let shown = new.since(&old, k as f32 / 50.).unwrap();
+            for (a, b) in new.actors.iter().zip(&shown.actors).skip(6) {
+                moved += u32::from(a.at != b.at);
+                changed += u32::from(species(a.at) != species(b.at));
+            }
+        }
+        assert_eq!(
+            (moved, changed),
+            (0, 0),
+            "of {}",
+            50 * (new.actors.len() - 6)
+        );
+    }
+}

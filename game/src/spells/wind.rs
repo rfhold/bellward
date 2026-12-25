@@ -1,9 +1,5 @@
 //! The whirl of the staged range. The training grounds draw wind in `air.rs`.
-use crate::{
-    draw::*,
-    sim::{Effect, land::depth},
-    spells::beam::smooth,
-};
+use crate::{draw::*, sim::Effect, spells::beam::smooth};
 use glam::vec3;
 use std::f32::consts::{PI, TAU};
 
@@ -58,7 +54,7 @@ impl Frame {
             let reach = pickup.radius() * (0.33 + 0.67 * rand(k + 3));
             let alpha = fade * smooth(u * 9.) * smooth((1. - u) * 3.2);
             let start = aim + TAU * rand(k + 2) + turn.floor() * 2.4;
-            let water = depth(v.a + circle(start) * reach) > 0.;
+            let water = self.depth(v.a + circle(start) * reach) > 0.;
             let lift = (0.72 + rand(k + 4) * 1.72) * v.size();
             let sweep = 3.6 + rand(k + 5) * 2.3;
             let path = |t: f32| {

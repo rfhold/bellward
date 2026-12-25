@@ -1,7 +1,7 @@
 //! The ice lance. Every piece is a card that the shader fills with traced ice, kinds 160 to 165.
 use crate::{
     draw::*,
-    sim::{Body, DT, Effect, Kind, Snapshot, Spell, land::depth},
+    sim::{Body, DT, Effect, Kind, Snapshot, Spell},
     spells::beam::smooth,
     spells::magic::FROST,
 };
@@ -257,7 +257,7 @@ impl Frame {
         let grown = (1. - (1. - (t / 0.22).min(1.)).powi(3)) * (0.35 + 0.65 * melt);
         let bulk = 1. + 0.14 * f32::from(a.grip.clamp(1, 3) - 1);
         let eye = self.cam.eye;
-        if depth(a.at) <= 0. {
+        if self.depth(a.at) <= 0. {
             let mid = flat(j[7]).lerp(flat(j[13]), 0.5);
             let c = vec4(grown, 0., marks(id * 17 + 5, 0.), 0.9 * melt);
             let r = 0.78 * bulk;

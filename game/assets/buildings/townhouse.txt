@@ -1,0 +1,40 @@
+# Brick below and timber above, with the front door on a cut corner.
+ground flags 0,4 4,4 5,3 5,0
+bed shrubs boards -0.6,0.4 -0.14,0.4 -0.14,3.8 -0.6,3.8
+storey
+  room plank brick 0,0 5,0 5,3 4,4 0,4
+  wall hewn 3,0 3,4
+  open 3,2.5
+  door 4.5,3.5
+  window 0.5,4 1.5,4 2.5,4 5,1.5 0,2.5
+  dark 0.5,0
+  stairs plank 0,0 e
+  hearth 4,0.2
+  counter 4,1.8
+  candle 4.2,1.8 0 1.11
+  shelf 3.18,1.2 90
+  table 1.3,2.8
+  bench 1.3,2.4
+  bench 1.3,3.2
+  candle 1.4,2.8 0 0.82
+  rug-gold 4,2.7 45
+  barrel 0.35,3.6
+  lantern 5.55,3.5
+  banner-blue 3.5,4.14 0 2.8
+  ivy 0.15,4.12
+storey
+  room plank hewn 0,0 5,0 5,3 4,4 0,4
+  wall hewn 3,0 3,4
+  open 3,2.5
+  window 0.5,4 1.5,4 2.5,4 3.5,4 4.5,3.5 5,1.5 0,2.5
+  dark 5,0.5
+  roof shake
+  bed-blue 0.5,3.3 180
+  bed-red 4.5,2.4 180
+  chest 1.3,3.5 180
+  candle 1.3,3.5 0 0.66
+  rug-red 1.7,2.7
+  shelf 3.18,0.8 90
+  table 4.1,1.7
+  chair 4.1,1.3
+  candle 4.1,1.7 0 0.82

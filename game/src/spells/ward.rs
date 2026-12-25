@@ -85,7 +85,10 @@ fn contact(v: Effect, state: &Snapshot) -> Option<Impact> {
             _ => continue,
         };
         return Some(Impact {
-            point: pos(at, if hit.height > 0. { hit.height } else { 1.29 }),
+            point: pos(
+                at,
+                hit.lift - v.lift + if hit.height > 0. { hit.height } else { 1.29 },
+            ),
             age,
             sustained,
             nova: false,

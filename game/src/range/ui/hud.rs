@@ -305,7 +305,11 @@ fn runes_by_the_player(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let Some(slot) = p.queued else { return };
     let me = super::state(g).self_of(0);
     let size = Vec2::new(o.w, o.h);
-    let body = project(&g.frame.uniforms, size, Vec3::new(me.at.x, 0.95, me.at.y));
+    let body = project(
+        &g.frame.uniforms,
+        size,
+        Vec3::new(me.at.x, me.lift + 0.95, me.at.y),
+    );
     let metre = o.w / g.frame.cam.width;
     let reach = Vec2::new(0.72, 1.0) * metre + 12.;
     let r = (0.15 * metre).clamp(9., 14.);
@@ -337,7 +341,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
     }
-    let Some(find) = play.within_reach(s.actors[0].at) else {
+    let Some(find) = play.reachable(s.actors[0].at, s.actors[0].lift) else {
         return;
     };
     let (index, place) = play.found(find);
@@ -371,7 +375,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     let w = (Page::width(item.name, SMALL) + 24. + mark).max(widest) + 16.;
     let h = 25. + 15. * lines.len() as f32;
     let size = Vec2::new(o.w, o.h);
-    let at = project(&g.frame.uniforms, size, Vec3::new(place.x, 0., place.y));
+    let at = project(&g.frame.uniforms, size, place);
     let x = at.x + 0.62 * o.w / g.frame.cam.width;
     // On whole pixels of the display, so it keeps to the item while the view moves.
     let r = Rect {
@@ -546,26 +550,33 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
-    let cursor = g.frame.cam.mouse(g.cursor, 0.9);
     // A bound ghost is found at its body, a free one where it walks.
     let seen = |j: usize| match s.actors[j].kind {
         Body::Gone => s.self_of(j),
         _ => &s.actors[j],
     };
+    let lift = s.self_of(0).lift;
+    let cursor = g.frame.cam.mouse(g.cursor, lift + 0.9);
     let near = (1..play.fighters.len())
+        .filter(|j| (seen(*j).lift - lift).abs() < 1.5)
         .map(|j| (j, seen(j).at.distance(cursor)))
         .filter(|(_, d)| *d < 0.75 && p.hover.is_none())
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(j, _)| j);
     for (j, f) in play.fighters.iter().enumerate().skip(1) {
-        let hp = s.actors[j].hp;
+        let a = &s.actors[j];
+        let hp = a.hp;
         let aimed = near == Some(j);
+        if g.frame.covered(a.at, a.lift) {
+            continue;
+        }
         if hp >= 100. && !aimed || hp <= 0. && !aimed {
             continue;
         }
         let free = f.ghost.as_ref().filter(|g| !g.bound);
-        let head = free.map_or(f, |g| &g.form).joints(seen(j), s.tick)[4];
-        let at = project(&g.frame.uniforms, size, head + Vec3::Y * 0.42);
+        let me = seen(j);
+        let head = free.map_or(f, |g| &g.form).joints(me, s.tick)[4];
+        let at = project(&g.frame.uniforms, size, head + Vec3::Y * (me.lift + 0.42));
         if at.min(size - at).min_element() < 12. {
             continue;
         }
@@ -607,7 +618,10 @@ fn splat(o: &mut Page, g: &Range, c: &Cue) {
     let play = s.play.as_ref().unwrap();
     let size = Vec2::new(o.w, o.h);
     let onto = |p: Vec3| project(&g.frame.uniforms, size, p);
-    let head = Vec3::new(c.at.x, c.height, c.at.y);
+    if g.frame.covered(c.at, c.lift) {
+        return;
+    }
+    let head = Vec3::new(c.at.x, c.lift + c.height, c.at.y);
     let since = |ticks: u32| (ticks as f32 - s.lag).max(0.);
     let t = since(c.age);
     let impact = (c.impact_age as f32 / 10.).min(1.);
@@ -619,7 +633,7 @@ fn splat(o: &mut Page, g: &Range, c: &Cue) {
         if j == c.owner {
             continue;
         }
-        let other = fighter.joints(&s.actors[j], s.tick)[4];
+        let other = fighter.joints(&s.actors[j], s.tick)[4] + Vec3::Y * s.actors[j].lift;
         let delta = center - onto(other);
         let weight = (1. - delta.length() / 72.).clamp(0., 1.);
         center += delta.normalize_or(Vec2::NEG_Y) * weight.powi(2) * 34.;

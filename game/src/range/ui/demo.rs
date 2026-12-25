@@ -352,6 +352,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
                         } else {
                             Vec2::new((i - 4) as f32 * 0.5 - 1.25, 2.35)
                         },
+                        lift: 0.,
                     })
                     .collect();
             }
@@ -373,6 +374,10 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         }
         "large" => p.large = true,
         "map-turn" => p.turning = true,
+        "help-roofs" => {
+            p.roofless = true;
+            p.screen = Some(Screen::Help);
+        }
         // Along the path and back over the field while the camera turns.
         "walk" | "walk-turn" => {
             p.turning = name == "walk-turn";

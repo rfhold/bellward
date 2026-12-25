@@ -10,22 +10,30 @@ use super::{
 };
 use crate::grounds::Session;
 use bellward_effects::{
-    Camera, LANTERNS, Range, path,
+    Camera, Range,
+    build::{
+        Place, TOWN,
+        land::{self as ground, Soil},
+        plan::{Cells, border},
+    },
     sim::{Body, Snapshot, land},
+    terrain::{Crop, Span, TERRAIN},
 };
 use bevy::math::{Vec2, Vec3};
 
 /// Metres from the middle of the map to its rim, per zoom step.
-pub const REACH: [f32; 3] = [8., 13., 21.];
+pub const REACH: [f32; 4] = [8., 13., 21., 44.];
 /// Items further away than this, in metres, are not on the map.
 const ITEMS_NEAR: f32 = 3.;
-/// Half the width of the path, in metres.
-const PATH_HALF: f32 = 0.78;
-/// The path runs on past the edge of the field.
-const PATH_END: f32 = 45.;
+/// Metres between two points of a road.
 const PATH_STEP: f32 = 0.75;
+/// Narrower patches of ground, in metres, are not on the map.
+const SMALLEST: f32 = 1.6;
 /// Points in one feature of a long line.
 const PIECE: usize = 16;
+/// The river and the sea come in square pieces of this many cells, each this many metres wide.
+const BLOCK: i32 = 16;
+const CELL: f32 = 1.;
 /// Page units.
 const SHORE_WIDTH: f32 = 2.2;
 const SYMBOL: f32 = 12.8;
@@ -36,6 +44,12 @@ const LAND: u32 = 0x2d3c39;
 const WATER: u32 = 0x294864;
 const SHORE: u32 = 0x74958e;
 const PATH: u32 = 0x655757;
+const PAVED: u32 = 0x777278;
+const BOARDS: u32 = 0x8b7058;
+const HOUSE: u32 = 0x9b8672;
+const WALLS: u32 = 0x3a2f30;
+const ROCK: u32 = 0x55585c;
+const CLIFF: u32 = 0x85868a;
 const ITEM: u32 = 0xdfc091;
 const FALLEN: u32 = 0x9a928a;
 const PLAYER: u32 = 0xfff0cf;
@@ -147,13 +161,52 @@ impl Chart {
         let outline: Vec<_> = (0..72)
             .map(|i| land::contour(i as f32 * std::f32::consts::TAU / 72., 1.))
             .collect();
-        let mut features = vec![water(&outline)];
-        let steps = (2. * PATH_END / PATH_STEP) as usize;
-        let line: Vec<_> = (0..=steps)
-            .map(|i| -PATH_END + i as f32 * PATH_STEP)
-            .map(|x| Vec2::new(x, path(x)))
-            .collect();
-        features.extend(road(&line));
+        let mut features = open_water();
+        features.push(water(&outline));
+        for c in &TERRAIN.cliffs {
+            features.push(plot(&c.rim, ROCK, CLIFF));
+        }
+        for f in &TERRAIN.fields {
+            let (x, z) = (f.size.x * 0.5, f.size.y * 0.5);
+            let turn = Vec2::from_angle(-f.turn.to_radians());
+            let rim =
+                [(-x, -z), (x, -z), (x, z), (-x, z)].map(|p| f.at + turn.rotate(Vec2::from(p)));
+            let tone = match f.crop {
+                Crop::Wheat => 0x857248,
+                Crop::Soil => 0x5b483f,
+                _ => 0x4c6241,
+            };
+            features.push(plot(&rim, tone, tone));
+        }
+        let ways = TOWN.iter().flat_map(|p| &p.patches).filter(|p| !p.foot);
+        for p in ways {
+            let (low, high) = p.shape.bounds();
+            if (high - low).min_element() < SMALLEST {
+                // The ground at the foot of a post.
+                continue;
+            }
+            let tone = match p.soil {
+                Soil::Dirt | Soil::Gravel | Soil::Steps => PATH,
+                Soil::Flags | Soil::Cobbles => PAVED,
+                Soil::Planks => BOARDS,
+                Soil::Grass | Soil::Mulch | Soil::Tilled | Soil::Water => continue,
+            };
+            match &p.shape {
+                ground::Shape::Line(points, half) => {
+                    features.extend(road(&steps(points), *half, tone));
+                }
+                ground::Shape::Area(points) => features.push(plot(points, tone, tone)),
+            }
+        }
+        for d in &TERRAIN.decks {
+            let tone = if matches!(d.span, Span::Stone) {
+                PAVED
+            } else {
+                BOARDS
+            };
+            features.extend(road(&steps(&[d.a, d.b]), d.width * 0.5, tone));
+        }
+        features.extend(TOWN.iter().filter(|p| p.is_building()).filter_map(house));
         let people = s.play.as_ref().unwrap().fighters.len();
         for (i, (kind, at)) in scenery(s).enumerate() {
             let mark = match kind {
@@ -163,7 +216,12 @@ impl Chart {
             };
             features.push(Feature::symbol(mark, at, Some(people + i)));
         }
-        features.extend(LANTERNS.map(|at| Feature::symbol(Mark::Lantern, at, None)));
+        features.extend(
+            TERRAIN
+                .lanterns
+                .iter()
+                .map(|at| Feature::symbol(Mark::Lantern, *at, None)),
+        );
         Self {
             features,
             scenery: scenery(s).collect(),
@@ -195,7 +253,7 @@ impl Chart {
                 .map(|i| -250. + i as f32 * PATH_STEP)
                 .map(|x| Vec2::new(x, y + 9. * (x * 0.05 + y).sin()))
                 .collect();
-            features.extend(road(&line));
+            features.extend(road(&line, 0.78, PATH));
         }
         while features.len() < 5000 {
             let mark = match features.len() % 25 {
@@ -241,16 +299,9 @@ fn water(outline: &[Vec2]) -> Feature {
         .collect();
     let n = outline.len();
     let ring = |i: usize| {
-        let at = outline[i % n];
         let along = outline[(i + 1) % n] - outline[(i + n - 1) % n];
         let normal = along.perp().normalize_or_zero();
-        [(-1., 1.), (-1., 0.), (1., 0.), (1., 1.)].map(|(side, soft)| Corner {
-            normal,
-            out: side * SHORE_WIDTH * 0.5,
-            soft: side * soft,
-            a: 1. - soft,
-            ..corner(at, SHORE)
-        })
+        edge(outline[i % n], normal, SHORE_WIDTH, SHORE)
     };
     for i in 0..n {
         let (a, b) = (ring(i), ring(i + 1));
@@ -260,8 +311,145 @@ fn water(outline: &[Vec2]) -> Feature {
     }
     Feature::area(all)
 }
+/// The water of the river and the sea, from the same map as the game's.
+fn open_water() -> Vec<Feature> {
+    let n = ((TERRAIN.high - TERRAIN.low) / CELL).ceil().as_ivec2() + 24;
+    let from = TERRAIN.low - 12. * CELL;
+    let place = |i: i32, j: i32| from + Vec2::new(i as f32, j as f32) * CELL;
+    // Away from the water.
+    let out = |p: Vec2| {
+        let d = |step: Vec2| TERRAIN.shore(p - step) - TERRAIN.shore(p + step);
+        Vec2::new(d(Vec2::X * 0.5), d(Vec2::Y * 0.5)).normalize_or_zero()
+    };
+    let mut features = vec![];
+    for block in 0..(n.x / BLOCK + 1) * (n.y / BLOCK + 1) {
+        let (bx, by) = (block % (n.x / BLOCK + 1), block / (n.x / BLOCK + 1));
+        let (mut fill, mut rim) = (vec![], vec![]);
+        for j in by * BLOCK..(by + 1) * BLOCK {
+            // Whole cells of a row go together.
+            let mut whole: Option<i32> = None;
+            for i in bx * BLOCK..=(bx + 1) * BLOCK {
+                let ring = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(x, y)| place(i + x, j + y));
+                let deep = ring.map(|p| TERRAIN.shore(p));
+                let wet = deep.iter().filter(|d| **d > 0.).count();
+                if wet == 4 && i < (bx + 1) * BLOCK {
+                    whole.get_or_insert(i);
+                    continue;
+                }
+                if let Some(first) = whole.take() {
+                    let [a, b] = [first, i].map(|i| [place(i, j), place(i, j + 1)]);
+                    join(
+                        &mut fill,
+                        a.map(|p| corner(p, WATER)),
+                        b.map(|p| corner(p, WATER)),
+                    );
+                }
+                if wet == 0 || i == (bx + 1) * BLOCK {
+                    continue;
+                }
+                let (mut wetted, mut cuts) = (vec![], vec![]);
+                for k in 0..4 {
+                    let l = (k + 1) % 4;
+                    if deep[k] > 0. {
+                        wetted.push(ring[k]);
+                    }
+                    if (deep[k] > 0.) != (deep[l] > 0.) {
+                        let p = ring[k].lerp(ring[l], deep[k] / (deep[k] - deep[l]));
+                        wetted.push(p);
+                        cuts.push(p);
+                    }
+                }
+                for k in 1..wetted.len() - 1 {
+                    let points = [wetted[0], wetted[k], wetted[k + 1]];
+                    fill.extend(points.map(|p| corner(p, WATER)));
+                }
+                for pair in cuts.chunks_exact(2) {
+                    let [a, b] = [pair[0], pair[1]].map(|p| edge(p, out(p), SHORE_WIDTH, SHORE));
+                    for k in 0..3 {
+                        join(&mut rim, [a[k], a[k + 1]], [b[k], b[k + 1]]);
+                    }
+                }
+            }
+        }
+        fill.extend(rim);
+        if !fill.is_empty() {
+            features.push(Feature::area(fill));
+        }
+    }
+    features
+}
+/// Across a line on the map: soft, full, full, soft.
+fn edge(at: Vec2, normal: Vec2, width: f32, rgb: u32) -> [Corner; 4] {
+    [(-1., 1.), (-1., 0.), (1., 0.), (1., 1.)].map(|(side, soft)| Corner {
+        normal,
+        out: side * width * 0.5,
+        soft: side * soft,
+        a: 1. - soft,
+        ..corner(at, rgb)
+    })
+}
+fn stroke(all: &mut Vec<Corner>, a: Vec2, b: Vec2, width: f32, rgb: u32) {
+    let normal = (b - a).perp().normalize_or_zero();
+    let [a, b] = [a, b].map(|p| edge(p, normal, width, rgb));
+    for k in 0..3 {
+        join(all, [a[k], a[k + 1]], [b[k], b[k + 1]]);
+    }
+}
+/// An outline filled with one tone and drawn round with another.
+fn plot(outline: &[Vec2], fill: u32, rim: u32) -> Feature {
+    let mut all: Vec<_> = triangles(outline)
+        .into_iter()
+        .map(|i| corner(outline[i], fill))
+        .collect();
+    for (i, &a) in outline.iter().enumerate() {
+        stroke(&mut all, a, outline[(i + 1) % outline.len()], 1.4, rim);
+    }
+    Feature::area(all)
+}
+/// All floors and walls of a building seen from above.
+fn house(p: &Place) -> Option<Feature> {
+    let mut rooms = Cells::new();
+    let mut decks = Cells::new();
+    for s in &p.site.plan.storeys {
+        for (from, to) in [(&s.rooms, &mut rooms), (&s.decks, &mut decks)] {
+            for (at, c) in from {
+                to.entry(*at).and_modify(|a| a.0 |= c.0).or_insert(*c);
+            }
+        }
+    }
+    let mut all = vec![];
+    for (cells, tone, width) in [(&decks, BOARDS, 0.8), (&rooms, HOUSE, 1.6)] {
+        for piece in ground::pieces(cells) {
+            let points: Vec<_> = piece.iter().map(|q| p.site.to_world(*q)).collect();
+            all.extend(
+                triangles(&points)
+                    .into_iter()
+                    .map(|i| corner(points[i], tone)),
+            );
+        }
+        for (e, _) in border(cells) {
+            let [a, b] = [e.0, e.1].map(|q| p.site.to_world(ground::metres(q)));
+            stroke(&mut all, a, b, width, WALLS);
+        }
+    }
+    // A ruin may have nothing but walls.
+    for e in p.site.plan.storeys.iter().flat_map(|s| s.walls.keys()) {
+        let [a, b] = [e.0, e.1].map(|q| p.site.to_world(ground::metres(q)));
+        stroke(&mut all, a, b, 1.6, WALLS);
+    }
+    (!all.is_empty()).then(|| Feature::area(all))
+}
+/// A line with a point at least every `PATH_STEP` metres.
+fn steps(points: &[Vec2]) -> Vec<Vec2> {
+    let mut line = vec![points[0]];
+    for w in points.windows(2) {
+        let n = (w[0].distance(w[1]) / PATH_STEP).ceil().max(1.);
+        line.extend((1..=n as usize).map(|i| w[0].lerp(w[1], i as f32 / n)));
+    }
+    line
+}
 /// A line of even width, cut into short features so that only the near ones are drawn.
-fn road(line: &[Vec2]) -> Vec<Feature> {
+fn road(line: &[Vec2], half: f32, rgb: u32) -> Vec<Feature> {
     let last = line.len() - 1;
     let cut = |i: usize| {
         let along = line[(i + 1).min(last)] - line[i.saturating_sub(1)];
@@ -270,7 +458,7 @@ fn road(line: &[Vec2]) -> Vec<Feature> {
             normal,
             soft: side * soft,
             a: 1. - soft,
-            ..corner(line[i] + normal * (side * PATH_HALF), PATH)
+            ..corner(line[i] + normal * (side * half), rgb)
         })
     };
     let piece = |first: usize| {
@@ -333,7 +521,10 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
         .collect();
     // The nearer to the lower side, the further in front.
     all.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
-    let close = play.items.iter().filter(|l| l.at.distance(me) < ITEMS_NEAR);
+    let close = play
+        .items
+        .iter()
+        .filter(|l| l.at.distance(me) < ITEMS_NEAR && (l.lift - s.actors[0].lift).abs() < 1.5);
     all.extend(close.map(|l| (Mark::Item, near(l.at))));
     all.extend(play.graves.iter().filter_map(|g| {
         let at = near(g.at);
@@ -371,9 +562,11 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
         }
     }
     let all = marks(s, chart, lie, reach);
+    // Far out, whole woods are in view.
+    let symbol = SYMBOL * (REACH[2] / reach.max(REACH[2])).powf(0.75);
     for &(mark, at) in &all {
         if let Some(name) = mark.picture() {
-            o.sharp(Icon::named(name), c + at * r, SYMBOL, 1.);
+            o.sharp(Icon::named(name), c + at * r, symbol, 1.);
         }
     }
     o.cut(first, c, r);
@@ -587,8 +780,8 @@ mod tests {
         assert!(out > 0);
     }
     #[test]
-    fn the_map_shows_the_pond_and_path_of_the_game() {
-        let server = Server::grounds(35);
+    fn the_map_shows_the_water_and_the_buildings_of_the_game() {
+        let server = Server::world();
         let chart = Chart::new(server.snapshot());
         let of = |rgb: u32| {
             let color = linear(rgb);
@@ -602,21 +795,30 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         for c in of(SHORE) {
-            assert!(land::depth(c.at) < 0.01);
-            let inside = c.at.lerp(land::contour(0., 0.), 0.05);
-            assert!(land::depth(inside) > 0.05);
+            assert!(land::depth(c.at) < 0.08, "{} {}", c.at, land::depth(c.at));
         }
-        // The triangles of the water cover its outline once.
-        let all = of(WATER);
-        let area: f32 = (all.chunks(3))
-            .map(|t| (t[1].at - t[0].at).perp_dot(t[2].at - t[0].at) * 0.5)
+        // The triangles of the water cover it once.
+        let within = |p: Vec2| p.cmpge(TERRAIN.low).all() && p.cmplt(TERRAIN.high).all();
+        let area: f32 = (of(WATER).chunks(3))
+            .filter(|t| within((t[0].at + t[1].at + t[2].at) / 3.))
+            .map(|t| ((t[1].at - t[0].at).perp_dot(t[2].at - t[0].at) * 0.5).abs())
             .sum();
-        let cells = (0..200 * 200)
-            .map(|i| Vec2::new((i % 200) as f32, (i / 200) as f32) * 0.08 + Vec2::new(-7., -14.))
-            .filter(|&at| land::depth(at) > 0.);
-        let real = cells.count() as f32 * 0.08 * 0.08;
-        assert!((area - real).abs() < 0.03 * real, "{area} {real}");
-        assert!(of(PATH).len() > 100);
+        let size = (TERRAIN.high - TERRAIN.low) * 2.;
+        let cells = (0..size.x as usize * size.y as usize)
+            .map(|i| Vec2::new((i % size.x as usize) as f32, (i / size.x as usize) as f32))
+            .filter(|p| land::depth(TERRAIN.low + (p + 0.5) * 0.5) > 0.);
+        let real = cells.count() as f32 * 0.25;
+        assert!((area - real).abs() < 0.01 * real, "{area} {real}");
+        assert!(of(PATH).len() > 1000 && of(BOARDS).len() > 100);
+        // Every building lies where the game has it.
+        for p in TOWN.iter().filter(|p| p.is_building()) {
+            let all = of(HOUSE);
+            assert!(
+                all.iter().any(|c| c.at.distance(p.middle()) < p.reach),
+                "{}",
+                p.label
+            );
+        }
     }
     #[test]
     fn a_bent_outline_is_cut_into_triangles() {

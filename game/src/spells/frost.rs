@@ -2,7 +2,7 @@
 //! sheet of frost that only needs an amount. Shader kinds 166 and 167; chips and puffs from the lance.
 use crate::{
     draw::*,
-    sim::{Effect, Snapshot, land::depth},
+    sim::{Effect, Snapshot},
     spells::beam::smooth,
     spells::lance::marks,
     spells::magic::FROST,
@@ -75,7 +75,7 @@ impl Frame {
             if left <= 0. || rand(k + 3) < 0.16 {
                 continue;
             }
-            let land = depth(g) <= 0.;
+            let land = !self.bare(g);
             if land && rand(k + 4) < 0.36 {
                 for j in 0..5 {
                     let k = k + 7 * j;

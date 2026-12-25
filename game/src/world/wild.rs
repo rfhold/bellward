@@ -3,10 +3,11 @@ use crate::{
     draw::*,
     sim::{Actor, Body, Snapshot, land::Damage},
     world::ground::{PALETTE, Sprig},
+    world::kept::Rooted,
     world::landscape::{Facet, split_slab},
 };
 use glam::{Quat, Vec2, Vec3, vec2};
-use std::{collections::HashMap, f32::consts::TAU, ops::Range, sync::Arc};
+use std::{collections::HashMap, f32::consts::TAU, sync::Arc};
 
 /// Carved blocks by seed and size.
 pub(crate) type Shapes = HashMap<(usize, [u32; 3]), Arc<Vec<Facet>>>;
@@ -28,8 +29,9 @@ struct Corner {
 pub(crate) struct Stand {
     key: [f32; 18],
     corners: Option<Vec<Corner>>,
-    needles: Range<usize>,
     footing: Vec<Sprig>,
+    /// The piece on the graphics card.
+    pub(crate) sent: Option<u64>,
 }
 
 /// Rebuild each plane of a convex block as one outward fan. Carving leaves many slivers.
@@ -143,20 +145,31 @@ impl Frame {
             gust: (self.time * 1.9 + (i * 37) as f32).sin() * 0.018,
         };
         let mut kept = self.world.stands.remove(&i).unwrap_or_default();
-        let near = a.at.distance_squared(self.cam.center) < 49.;
         if kept.key != key {
             if kept.key[..2] != key[..2] || kept.footing.is_empty() {
                 kept.footing = self.footing(a.at, a.kind, i);
             }
             kept.key = key;
             kept.corners = None;
+            self.kept.drop(kept.sent.take());
             // Burning, falling and shaking change every tick and may add light.
             if a.heat <= 0. && damage.heat <= 0. && a.flinch <= 0. {
                 self.keep(&mut kept, i, a, damage);
             }
         }
         let first = self.solid.len();
-        if let Some(corners) = &kept.corners {
+        if self.kept.on
+            && let Some(corners) = &kept.corners
+        {
+            let id = *kept.sent.get_or_insert_with(|| {
+                let corners = corners.iter().map(|c| Rooted {
+                    corner: c.rest,
+                    bend: c.lift.extend(c.lean).to_array(),
+                });
+                self.kept.send(corners.collect())
+            });
+            self.kept.shown.push((id, pos(sway.breeze, sway.gust)));
+        } else if let Some(corners) = &kept.corners {
             self.solid.extend(corners.iter().map(|c| {
                 let shift = pos(sway.breeze * c.lean, 0.) + c.lift * sway.gust;
                 let mut v = c.rest;
@@ -164,29 +177,19 @@ impl Frame {
                 v
             }));
         } else {
-            kept.needles = self.stand_parts(i, a, damage, sway);
+            self.stand_parts(i, a, damage, sway);
+            self.settle(first);
         }
-        self.thin(first + kept.needles.start..first + kept.needles.end, near);
         if a.kind == Body::Post || a.hp > 0. {
             self.grow(state, &kept.footing);
         }
         self.world.stands.insert(i, kept);
     }
-    /// Needles close to the player turn see-through in front of the camera.
-    fn thin(&mut self, needles: Range<usize>, near: bool) {
-        if near {
-            for v in self.solid[needles].iter_mut().filter(|v| v.ink[2] == 1.) {
-                v.ink[2] = 42.;
-            }
-        }
-    }
-    /// Returns where the needles are, counted from the first vertex drawn.
-    fn stand_parts(&mut self, i: usize, a: Actor, damage: Damage, sway: Sway) -> Range<usize> {
-        let first = self.solid.len();
+    fn stand_parts(&mut self, i: usize, a: Actor, damage: Damage, sway: Sway) {
         if a.kind == Body::Post {
             self.skirt(a.at, 0.86, 0.13, i * 41);
-            let needles = self.pine(a, i * 37, sway, damage);
-            return needles.start - first..needles.end - first;
+            self.pine(a, i * 37, sway, damage);
+            return;
         }
         if a.hp > 0. {
             self.skirt(a.at, 1.3, 0.12, i * 41);
@@ -198,16 +201,15 @@ impl Frame {
                 v.ink[0] = 1.;
             }
         }
-        0..0
     }
     /// Draw at rest and at two small bends, and remember how every corner follows.
     fn keep(&mut self, kept: &mut Stand, i: usize, a: Actor, damage: Damage) {
         const STEP: f32 = 0.05;
         let first = self.solid.len();
         let (fx, lights) = self.mark();
-        let mut draw = |f: &mut Self, x: f32, gust: f32| {
+        let draw = |f: &mut Self, x: f32, gust: f32| {
             let breeze = Vec2::X * x;
-            kept.needles = f.stand_parts(i, a, damage, Sway { breeze, gust });
+            f.stand_parts(i, a, damage, Sway { breeze, gust });
             f.solid.split_off(first)
         };
         let rest = draw(self, 0., 0.);
@@ -219,6 +221,10 @@ impl Frame {
             self.rewind(lights);
             return;
         }
+        // Only the corners at rest are drawn, so only they need the ground under their shadow.
+        self.solid.extend(rest);
+        self.settle(first);
+        let rest = self.solid.split_off(first);
         let at = |v: &Vertex| Vec3::from_array(v.position);
         kept.corners = Some(
             rest.into_iter()
@@ -234,7 +240,7 @@ impl Frame {
     }
 
     /// Broad buttress roots with a lit back and two dark cheeks.
-    pub(crate) fn look_roots(&mut self, at: Vec2, key: usize, bark: Vec3) {
+    pub(crate) fn look_roots(&mut self, at: Vec2, key: usize, bark: Vec3, girth: f32) {
         let base = pos(at, 0.);
         let count = 5 + key % 3;
         for j in 0..count {
@@ -242,15 +248,15 @@ impl Frame {
             let angle = key as f32 + (j as f32 + 0.5 * rand(k)) * TAU / count as f32;
             let d = pos(circle(angle), 0.);
             let side = d.cross(UP);
-            let long = 0.52 + 0.30 * rand(k + 1);
+            let long = (0.52 + 0.30 * rand(k + 1)) * girth;
             let bend = side * (rand(k + 2) - 0.5) * 0.30;
-            let top = base + d * 0.20 + UP * (0.50 + 0.16 * rand(k + 3));
+            let top = base + d * 0.20 * girth + UP * (0.50 + 0.16 * rand(k + 3));
             let knee = base + d * long * 0.56 + UP * 0.15 + bend * 0.4;
             let toe = base + d * long - UP * 0.015 + bend;
-            let wide = 0.15 + 0.05 * rand(k + 4);
+            let wide = (0.15 + 0.05 * rand(k + 4)) * girth;
             for sign in [-1., 1.] {
                 let w = side * sign;
-                let hip = base + d * 0.16 + w * wide - UP * 0.01;
+                let hip = base + d * 0.16 * girth + w * wide - UP * 0.01;
                 let foot = base + d * long * 0.62 + w * wide * 0.62 + bend * 0.4 - UP * 0.01;
                 let c = bark * if sign > 0. { 0.95 } else { 0.72 };
                 self.face([top, hip, knee], c, 1.);

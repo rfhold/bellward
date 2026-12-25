@@ -1,0 +1,18 @@
+# Every kind of path and bed once.
+path dirt 1.6 0,0 0.2,1.6 -0.1,3
+path gravel 1.6 1.4,0 1.6,1.6 1.3,3
+path mulch 1.6 2.8,0 3,1.6 2.7,3
+path cobbles 1.6 4.2,0 4.4,1.6 4.1,3
+path flags 1.6 5.6,0 5.8,1.6 5.5,3
+path steps 0.9 7,0 7.2,1.6 6.9,3
+path planks 1.2 8.2,0 8.4,1.6 8.1,3
+bed flowers stones -0.4,4 1,4 1,4.7 -0.4,4.7
+bed mixed logs 1.5,4 2.9,4 2.9,4.7 1.5,4.7
+bed greens boards 3.4,4 4.8,4 4.8,4.8 3.4,4.8
+bed herbs open 5.3,4 6.7,4 6.7,4.7 5.3,4.7
+bed shrubs stones 7.2,4 8.6,4 8.6,4.7 7.2,4.7
+storey
+  lantern 2.1,0.3
+  lantern 5,3.4
+  lantern 7.7,0.4
+  lantern 1.2,3.6

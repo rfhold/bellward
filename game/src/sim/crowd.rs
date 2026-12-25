@@ -77,7 +77,8 @@ impl Server {
     pub(crate) fn lay(&mut self, id: usize, joints: [Vec3; 17], head: Quat, still: bool) -> bool {
         const PARENT: [usize; 17] = [0, 0, 1, 2, 3, 0, 5, 6, 2, 8, 9, 0, 11, 12, 2, 14, 15];
         let s = &mut self.state;
-        let f = &mut s.play.as_mut().expect("nobody plays here").fighters[id];
+        let play = s.play.as_mut().expect("nobody plays here");
+        let f = &mut play.fighters[id];
         let p = &s.actors[id];
         let stands = f.joints(p, s.tick);
         let whole = (0..17).all(|i| {
@@ -90,8 +91,9 @@ impl Server {
         if !whole || !near || !(head.length() - 1.).abs().lt(&0.01) {
             return false;
         }
-        let physics = (self.physics).get_or_insert_with(|| Box::new(doll::Physics::new(&s.actors)));
-        f.doll = Some(physics.lay(id, joints, head.normalize(), still));
+        let physics = (self.physics)
+            .get_or_insert_with(|| Box::new(doll::Physics::of(&play.land, &s.actors)));
+        f.doll = Some(physics.lay(id, joints, p.lift, head.normalize(), still));
         true
     }
     /// The people and the land, between two ticks.

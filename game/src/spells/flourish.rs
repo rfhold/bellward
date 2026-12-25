@@ -25,6 +25,7 @@ impl Frame {
     pub(crate) fn flourish(&mut self, state: &Snapshot) {
         let Some(play) = &state.play else { return };
         for (id, (p, body)) in state.actors.iter().zip(&play.fighters).enumerate() {
+            self.level(p.lift);
             let foot = pos(p.at, 0.05);
             if body.doll.is_none() && p.hp > 0. {
                 self.gathering(body, foot, state.tick);
@@ -48,9 +49,14 @@ impl Frame {
             }
         }
         for &(cast, age) in &play.memory.broken {
+            self.level(cast.lift);
             self.broken_cast(cast, age);
         }
         for &cue in &play.cues {
+            // What follows a body stays at its feet.
+            let follows = matches!(cue.kind, CueKind::Own(..) | CueKind::Rise(_));
+            let body = state.actors.get(cue.owner).filter(|_| follows);
+            self.level(body.map_or(cue.lift, |a| a.lift));
             let age = self.ticks(cue.age);
             let seed = cue.owner * 107 + cue.hand * 13;
             let at = pos(cue.at, 0.09);
@@ -114,7 +120,7 @@ impl Frame {
                             12.,
                             0.,
                         );
-                        if age < 0.16 && crate::sim::land::depth(flat(p)) > 0. {
+                        if age < 0.16 && self.depth(flat(p)) > 0. {
                             self.strip(12, WATER.extend(0.32 * (1. - age / 0.16)), 11., age, |u| {
                                 let d = pos(circle(u * TAU), 0.);
                                 (p + d * (age * 0.97 + 0.022) + UP * 0.01, d * 0.015)
@@ -125,7 +131,7 @@ impl Frame {
                 CueKind::Dash if age < 26. => {
                     // Dust stays where the foot pushed off and thins out along the way.
                     let d = pos(cue.end, 0.);
-                    let wet = crate::sim::land::depth(cue.at) > 0.;
+                    let wet = self.depth(cue.at) > 0.;
                     let tint = if wet { WATER } else { rgb(0xe8c38d) };
                     for i in 0..9 {
                         let u = i as f32 / 8.;

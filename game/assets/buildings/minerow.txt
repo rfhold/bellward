@@ -1,0 +1,45 @@
+# Three dwellings of miners under one roof. The middle one stands forward.
+ground dirt
+bed greens boards 0.2,3.7 1,3.7 1,5 0.2,5
+bed mixed stones 6.8,3.15 8,3.15 8,3.6 6.8,3.6
+bed shrubs stones -0.65,0.5 -0.15,0.5 -0.15,2.5 -0.65,2.5
+path dirt 0.9 1.5,3.3 1.7,5 4.6,5.6 7.6,4.8 8.5,3.3
+storey
+  room plank field 0,0 3,0 3,3 0,3
+  room plank field 3,0 6,0 6,4 3,4
+  room plank field 6,0 9,0 9,3 6,3
+  door 1.5,3 4.5,4 8.5,3
+  window 0.5,3 2.5,3 3.5,4 5.5,4 6.5,3 9,1.5
+  dark 0.5,0 7.5,0
+  roof slate
+  hearth 2,0.14
+  bed-red 0.45,0.75
+  chest 0.4,1.75 90
+  table 1.5,1.9
+  bench 1.5,1.5
+  candle 1.6,1.9 0 0.82
+  barrel 2.6,2.6
+  hearth 4.1,0.14
+  bed-green 5.6,0.75
+  bed-blue 5.6,2.1
+  chest 5.6,2.95 180
+  table 3.9,2.6
+  chair 3.9,2.2
+  chair 3.9,3 180
+  candle 3.8,2.6 0 0.82
+  rug-red 4.6,1.7
+  hearth 6.95,0.14
+  bed-gold 8.55,0.75
+  table 7.3,1.9
+  bench 7.3,1.5
+  candle 7.2,1.9 0 0.82
+  shelf 8.86,1.8 -90
+  sack 6.4,2.6
+  bench 2.45,3.35
+  firewood 6.14,3.6 90
+  lantern 4.05,4.4
+  lantern 1.05,3.3
+  barrel 8.05,3.35
+  fence 0.5,5.4
+  fence 1.4,5.4
+  crate 5.4,4.35 12

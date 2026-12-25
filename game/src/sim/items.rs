@@ -1,6 +1,12 @@
 //! Item catalog, equipment and the loose items on the ground.
 //! Models are matched by catalog index only; nothing here loads a mesh.
-use super::{Actor, land::depth, play::Action};
+use super::{
+    Actor,
+    land::{Land, around, depth_at},
+    level,
+    play::Action,
+    solid::reaches,
+};
 use glam::{Vec2, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,11 +174,17 @@ pub const ITEMS: [Item; 124] = [
     item("R06", "Storm rune", Slot::Pack, Kind::Rune, 1),
     item("R07", "Ward rune", Slot::Pack, Kind::Rune, 1),
     item("R08", "Rune bag", Slot::Pack, Kind::Bag, 1),
-    item("S01", "Gate teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item("S01", "Castle teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S02", "Bridge teleport tablet", Slot::Pack, Kind::Tablet, 1),
-    item("S03", "Tower teleport tablet", Slot::Pack, Kind::Tablet, 1),
-    item("S04", "Peaks teleport tablet", Slot::Pack, Kind::Tablet, 1),
-    item("S05", "Shrine teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item(
+        "S03",
+        "Lighthouse teleport tablet",
+        Slot::Pack,
+        Kind::Tablet,
+        1,
+    ),
+    item("S04", "Mine teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item("S05", "Abbey teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
     item("T02", "Stamina potion", Slot::Pack, Kind::Potion, 1),
     item("U01", "Hemp rope", Slot::Pack, Kind::Material, 1),
@@ -724,6 +736,8 @@ pub enum Shelf {
 pub struct Loose {
     pub thing: Thing,
     pub at: Vec2,
+    /// Height of the floor it lies on.
+    pub lift: f32,
 }
 impl std::ops::Deref for Loose {
     type Target = Thing;
@@ -770,50 +784,78 @@ const FIRST_BOOK: &str = "G02";
 pub(crate) const FIRST_BOOK_AT: Vec2 = vec2(-0.9, 1.75);
 const FIRST_PAGES: [&str; 4] = ["X01", "X02", "X04", "X06"];
 
-/// Every item once, grouped by kind south of the start.
+/// An item as it lies in the world, runes in a pile.
+pub(super) fn pile(id: &str, at: Vec2) -> Loose {
+    let mut thing = Thing::new(index(id).unwrap());
+    if ITEMS[usize::from(thing.item)].kind == Kind::Rune {
+        thing.count = RUNE_PILE;
+    }
+    Loose {
+        thing,
+        at,
+        lift: 0.,
+    }
+}
+/// The blink ring and the filled Herbal, a few steps from the start.
+pub(super) fn first(start: Vec2) -> Vec<Loose> {
+    let ring = pile(BLINK_RING, start + BLINK_RING_AT);
+    let mut book = pile(FIRST_BOOK, start + FIRST_BOOK_AT);
+    book.thing.pages = FIRST_PAGES.map(Page::new).to_vec();
+    vec![ring, book]
+}
+/// Every item once, grouped by kind south of the start. For the field of the rule tests.
 pub fn layout() -> Vec<Loose> {
+    let first = first(Vec2::ZERO);
     let mut all: Vec<_> = ROWS
         .into_iter()
         .flat_map(|(letter, start, gap)| {
-            (0..ITEMS.len())
-                .filter(move |&i| ITEMS[i].id.starts_with(letter))
+            (ITEMS.iter().filter(move |i| i.id.starts_with(letter)))
                 .enumerate()
-                .map(move |(n, i)| Loose {
-                    thing: Thing {
-                        count: if ITEMS[i].kind == Kind::Rune {
-                            RUNE_PILE
-                        } else {
-                            1
-                        },
-                        ..Thing::new(i as u8)
-                    },
-                    at: start + Vec2::X * (gap * n as f32),
-                })
+                .map(move |(n, i)| pile(i.id, start + Vec2::X * (gap * n as f32)))
         })
+        .filter(|l| first.iter().all(|f| f.item != l.item))
         .collect();
+    all.extend(first);
     all.sort_by_key(|l| l.item);
-    all[usize::from(index(BLINK_RING).unwrap())].at = BLINK_RING_AT;
-    let book = &mut all[usize::from(index(FIRST_BOOK).unwrap())];
-    book.at = FIRST_BOOK_AT;
-    book.thing.pages = FIRST_PAGES.map(Page::new).to_vec();
     all
 }
 
-pub(crate) fn clear(at: Vec2, actors: &[Actor]) -> bool {
-    at.abs().max_element() < 20.
-        && depth(at) == 0.
-        && !actors
+pub(crate) fn clear(at: Vec2, lift: f32, land: &Land, actors: &[Actor]) -> bool {
+    let inside = match land.solid {
+        Some(solid) => (solid.stand(at, lift) - lift).abs() < 0.3 && solid.room(at, lift),
+        None => at.abs().max_element() < 20.,
+    };
+    inside
+        && depth_at(at, lift) == 0.
+        && !around(Some(land), actors.len(), at, at, 1.4)
             .iter()
-            .any(|a| a.kind.rooted() && a.at.distance(at) < a.radius() + 0.3)
+            .any(|&j| {
+                let a = &actors[j];
+                a.kind.rooted() && a.at.distance(at) < a.radius() + 0.3
+            })
 }
 
 /// The closest free spot to `at`, so dropped items never pile up.
-pub(crate) fn settle(items: &mut Vec<Loose>, thing: Thing, at: Vec2, actors: &[Actor]) {
-    let spot = (0..400)
+/// It stays on its floor and on its side of a wall.
+pub(crate) fn settle(
+    items: &mut Vec<Loose>,
+    thing: Thing,
+    at: Vec2,
+    lift: f32,
+    land: &Land,
+    actors: &[Actor],
+) {
+    let apart = |p: Vec2, l: &Loose| l.at.distance(p) >= ITEM_GAP || !level(l.lift, lift);
+    let at = (0..400)
         .map(|i| at + Vec2::from_angle(i as f32 * 2.4) * (0.17 * (i as f32).sqrt()))
-        .find(|&p| clear(p, actors) && items.iter().all(|l| l.at.distance(p) >= ITEM_GAP))
+        .find(|&p| {
+            items.iter().all(|l| apart(p, l))
+                && clear(p, lift, land, actors)
+                && reaches(land.solid, at, lift, p, lift)
+        })
         .unwrap_or(at);
-    items.push(Loose { thing, at: spot });
+    let lift = land.solid.map_or(0., |solid| solid.stand(at, lift));
+    items.push(Loose { thing, at, lift });
 }
 
 /// Starting equipment of the five other humans.

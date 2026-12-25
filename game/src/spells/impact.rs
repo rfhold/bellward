@@ -59,7 +59,7 @@ impl Frame {
         let dir = pos(ray.heading(), 0.);
         let across = up.cross(dir).normalize_or(self.cam.right);
         let forward = across.cross(up).normalize_or(dir);
-        let origin = entry(ray);
+        let origin = entry(ray) + UP * (ray.lift - self.base);
         let time = self.time + id as f32 * 0.71;
         let energy = intensity * fade;
         self.halo(

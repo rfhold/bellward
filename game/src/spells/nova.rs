@@ -1,6 +1,6 @@
 use crate::{
     draw::*,
-    sim::{Effect, Kind::Ward, NOVA_RADIUS, NOVA_TRAVEL, NovaCut, Snapshot},
+    sim::{Effect, Kind::Ward, NOVA_RADIUS, NOVA_TRAVEL, NovaCut, Snapshot, level},
     spells::beam::{PINK, smooth},
 };
 use glam::{Vec3, vec4};
@@ -81,7 +81,7 @@ impl Frame {
             .collect();
         // The longest painted tips lead the damaging radius. Clip those against live wards too.
         for &ward in &state.effects {
-            if matches!(ward.kind, Ward(_)) && ward.owner != v.owner {
+            if matches!(ward.kind, Ward(_)) && ward.owner != v.owner && level(ward.lift, v.lift) {
                 cover.push(NovaCut {
                     wave: v,
                     ward,

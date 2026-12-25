@@ -1,0 +1,24 @@
+# A forester's hut under moss.
+bed greens logs 3.3,0.9 4.4,0.9 4.4,2.2 3.3,2.2
+path dirt 0.9 1.5,3.3 1.7,4.6
+storey
+  room plank round/field:1 0,0 3,0 3,3 0,3
+  door 1.5,3
+  window 0.5,3 2.5,3 0,1.5
+  dark 2.5,0
+  roof moss
+  hearth 1.5,0.14
+  bed-green 2.55,0.8
+  chest 2.55,1.75 -90
+  table 0.7,1.8 90
+  stool 1.15,1.6
+  stool 1.15,2.05
+  candle 0.7,1.6 0 0.82
+  shelf 0.14,0.7 90
+  barrel 2.6,2.6
+  rug-red 1.8,2.1 90
+  firewood 0.55,3.14
+  stump 2.7,3.9
+  lantern 2.05,3.3
+  bush -0.35,0.8
+  grass 3.3,2.9

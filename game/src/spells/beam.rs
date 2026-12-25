@@ -119,6 +119,7 @@ impl Frame {
 
     pub(crate) fn arcane(&mut self, state: &Snapshot) {
         for &(tick, ray) in &state.beam_history {
+            self.level(ray.lift);
             let dt = self.ticks(state.tick - tick) * DT;
             let seed = tick as usize * 19 + ray.source * 5 + ray.owner * 11;
             let fraction = rand(seed + 35);
@@ -174,6 +175,7 @@ impl Frame {
         }
         // Thrown plasma follows its own path; a beam turned by a guard stays straight.
         for v in rays(state).filter(|v| state.play.is_none() || v.owner != v.source) {
+            self.level(v.lift);
             let mark = self.mark();
             self.beam_ray(state, v);
             let end = pos(v.b, if v.height > 0. { v.height } else { 1.29 });

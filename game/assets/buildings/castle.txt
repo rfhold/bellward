@@ -1,0 +1,72 @@
+# Rough curtain walls, two eight-sided towers, and a keep of dressed blocks with a timber top.
+ground grass
+bed shrubs stones 4.35,11.12 5.7,11.12 5.7,11.55 4.35,11.55
+bed shrubs stones 8.3,11.12 9.65,11.12 9.65,11.55 8.3,11.55
+yard cobbles 4.2,11.1 9.8,11.1 9.8,12.4 8.7,13.4 5.3,13.4 4.2,12.4
+yard cobbles 2,2 4,2 4,5 10,5 10,2 12,2 12,8 11,8 10,9 10,10 4,10 4,9 3,8 2,8
+storey
+  room flag rough 1,8 3,8 4,9 4,11 3,12 1,12 0,11 0,9
+  room flag rough 11,8 13,8 14,9 14,11 13,12 11,12 10,11 10,9
+  room flag dress 4,0 10,0 10,5 4,5
+  room flag rough 1,1 4,1 4,2 2,2 2,8 1,8
+  room flag rough 10,1 13,1 13,8 12,8 12,2 10,2
+  room flag rough 4,10 10,10 10,11 4,11
+  gate 7,11 7,10
+  door 6.5,5 3.5,8.5 10.5,8.5
+  window 4.5,5 5.5,5 8.5,5 9.5,5
+  slit 1.5,12 2.5,12 0,10.5 11.5,12 12.5,12 14,10.5 1,3.5 1,5.5 13,3.5 13,5.5 5.5,11 8.5,11
+  roof flat
+  stairs flag 9,2 s
+  hearth 6,0.16
+  table 6,2.6
+  bench 6,2.25
+  bench 6,2.95
+  candle 6.1,2.6 0 0.82
+  table 7.2,2.6
+  bench 7.2,2.25
+  bench 7.2,2.95
+  rug-red 6.5,4
+  banner-red 4.14,2.5 90 2.8
+  shelf 5,0.18
+  barrel 9.6,4.5
+  barrel 9.6,4.05
+  candle 7.2,2.6 0 0.82
+  banner-red 5.95,11.19 0 2.9
+  banner-red 8.05,11.19 0 2.9
+  banner-gold 7.5,5.19 0 2.9
+  lantern 5.5,12.7
+  lantern 8.5,12.7
+  lantern 6,5.5
+  lantern 9,7.5
+  lantern 5,7.5
+  well 4.3,7.6
+  cart 9.6,6.4 -30
+  campfire 5.7,8.7
+  bench 5.7,9.3
+  crate 11.4,3 14
+  crate 11.4,3.5 -4
+  barrel 2.5,3
+  barrel 2.9,2.7
+storey
+  room plank rough 1,8 3,8 4,9 4,11 3,12 1,12 0,11 0,9
+  room plank rough 11,8 13,8 14,9 14,11 13,12 11,12 10,11 10,9
+  room plank dress 4,0 10,0 10,5 4,5
+  slit 1.5,12 2.5,12 0,10.5 11.5,12 12.5,12 14,10.5
+  door 1.5,8 12.5,8 4,10.5 10,10.5 4,1.5 10,1.5
+  window 4.5,5 5.5,5 6.5,5 7.5,5 8.5,5 9.5,5
+  roof flat
+  stairs plank 5,1 e
+  bed-red 7.6,0.7
+  rug-blue 7.5,3.5
+  table 5.2,3.6
+  chair 5.2,3.2
+  candle 5.2,3.6 0 0.82
+storey
+  room plank hewn 4,0 10,0 10,5 4,5
+  window 4.5,5 5.5,5 6.5,5 7.5,5 8.5,5 9.5,5 4,2.5 10,2.5
+  roof slate hip
+  table 7,3
+  bench 7,2.6
+  bench 7,3.4
+  candle 7,3 0 0.82
+  chest 9.5,1

@@ -1,0 +1,16 @@
+# The village square.
+yard flags 1.1,0.1 5.9,0 6.9,1.1 7,3.9 5.9,4.9 1.2,5 0.1,4 0,1.1
+yard cobbles 0.8,-0.7 6.3,-0.7 7.7,0.7 7.7,4.4 6.3,5.7 0.7,5.7 -0.7,4.3 -0.7,0.6
+storey
+  well 3.5,2.5
+  stall-red 1.6,1.2 20
+  stall-blue 5.4,1.2 -20
+  stall-gold 1.4,3.9 160
+  cart 5.6,3.9 30
+  bench 3.5,1.2
+  bench 2.2,2.5 90
+  lantern 3.5,4.4
+  lantern 0.8,2.5
+  lantern 6.3,2.5
+  barrel 4.7,4.2
+  crate 5,4.4 20

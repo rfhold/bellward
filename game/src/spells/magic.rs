@@ -10,6 +10,8 @@ use std::f32::consts::{PI, TAU};
 pub(crate) const MINT: Vec3 = vec3(0.048, 1.14, 0.43);
 pub(crate) const FROST: Vec3 = vec3(0.17, 0.71, 1.26);
 const DUST: Vec3 = vec3(0.58, 0.39, 0.19);
+/// Paving lies this high. On the floors of buildings nobody raises dust.
+const PAVED: f32 = 0.06;
 const JADE: Vec3 = vec3(0.015, 1.32, 0.49);
 
 pub(crate) fn stream_contact(v: Effect) -> bool {
@@ -31,6 +33,7 @@ impl Frame {
     pub fn magic(&mut self, state: &Snapshot) {
         if state.play.is_some() {
             for &v in &state.stream_history {
+                self.level(v.lift);
                 if v.kind == Ray(Link) {
                     self.heal_drift(v, state);
                 }
@@ -39,6 +42,7 @@ impl Frame {
             self.lulls(state);
         }
         for &v in &state.effects {
+            self.level(v.lift);
             match v.kind {
                 Shot(Orb) => self.along(v, |f| f.orb_wake(v, 0.)),
                 OrbWard | Hit(Orb) if v.power > 0. => self.along(v, |f| f.orb_wake(v, v.age)),
@@ -47,6 +51,7 @@ impl Frame {
         }
         self.fields(state);
         for &v in &state.effects {
+            self.level(v.lift);
             match v.kind {
                 // A held spell shows its weaker waves in its field.
                 Wave(Nova | Burst | Flash | Mend | Revive) if v.wane > 0. => {}
@@ -66,6 +71,7 @@ impl Frame {
             }
         }
         for (j, p) in state.actors.iter().enumerate() {
+            self.level(p.lift);
             let center = pos(p.at, 0.03);
             if p.chill > 0. && (state.play.is_none() || p.kind != Body::Person) {
                 if p.grip > 0 {
@@ -93,7 +99,7 @@ impl Frame {
                     .play
                     .as_ref()
                     .and_then(|play| play.fighters.get(j))
-                    .is_some_and(|f| f.depth > 0. || f.roll > 0)
+                    .is_some_and(|f| f.depth > 0. || f.roll > 0 || p.lift > PAVED)
             {
                 let dir = pos(p.locomotion.normalize_or_zero(), 0.);
                 for i in 0..5 {
@@ -112,6 +118,7 @@ impl Frame {
             }
         }
         for &v in &state.effects {
+            self.level(v.lift);
             match v.kind {
                 Ward(Dome) if v.born == 0 => continue,
                 Ward(s) => self.shield(v, s, state),
@@ -122,10 +129,12 @@ impl Frame {
         self.arcane(state);
         self.fire(state);
         for &arc in &state.discharges {
+            self.level(arc.ray.lift);
             self.lightning_chain(arc, state);
         }
         self.bulk = 1.;
         for &v in &state.effects {
+            self.level(v.lift);
             match v.kind {
                 Hit(Strike) => self.lightning_strike(v),
                 Hit(Burst) => self.burst_target(v, state),
@@ -165,6 +174,7 @@ impl Frame {
         }
         for &v in &state.effects {
             if matches!(v.kind, Ward(Dome)) && v.born == 0 {
+                self.level(v.lift);
                 self.shield(v, Dome, state);
             }
         }
