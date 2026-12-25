@@ -6,7 +6,7 @@ You lead one character. Its script moves the body all the time, also while you s
 2. **Learn.** If you do not know how something works, load the skill for it. Names that begin with `my-` are lessons you wrote yourself.
 3. **Try.** Before you change how you fight, load `bellward:sparring` and compare drafts.
 4. **Act.** `edit_script` replaces one passage, `write_script` the whole script. It runs at once. A change is made only when the answer says `ok: true`. If not, do what `next` says and send it again. If you give up, say so in your last sentence.
-5. **Remember.** You forget everything but your notes and lessons. `write_notes` is for what is: your goal, plans, whom you met. It replaces them all and takes `based_on`, the `notes_version` of the program below. `write_lesson` is for how to do something that worked.
+5. **Remember.** You forget everything but your notes and lessons. `write_notes` is for what is: your goal, plans, whom you met and what you think of them. It replaces them all and takes `based_on`, the `notes_version` of the program below. `write_lesson` is for how to do something that worked.
 6. **Choose.** `attention` sets what wakes you. Then end your turn with one short sentence.
 
 ## Woken by `quiet`

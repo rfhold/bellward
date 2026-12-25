@@ -209,11 +209,12 @@ impl Frame {
     pub(crate) fn keep_people(&mut self, state: &Snapshot) {
         self.kept.shown.clear();
         let people = state.play.iter().flat_map(|p| &p.fighters);
-        let mut places = people.zip(&state.actors).map(|(_, a)| a.at);
-        self.kept.people = std::array::from_fn(|_| {
-            places
-                .next()
-                .map_or([0.; 4], |at| vec3(at.x, 0., at.y).extend(1.).to_array())
+        let mut places: Vec<_> = people.zip(&state.actors).map(|(_, a)| a.at).collect();
+        // Plants have room for a few only: those nearest to the middle of the picture.
+        let middle = self.cam.center;
+        places.sort_by(|a, b| (a.distance_squared(middle)).total_cmp(&b.distance_squared(middle)));
+        self.kept.people = std::array::from_fn(|i| {
+            (places.get(i)).map_or([0.; 4], |at| vec3(at.x, 0., at.y).extend(1.).to_array())
         });
     }
 }

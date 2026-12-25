@@ -97,13 +97,13 @@ fn cast(name: &str) -> Option<Vec<Role>> {
                 ),
             ]
         }
-        "crowd" => (0..12)
+        "crowd" => (0..16)
             .map(|i| {
                 let at = Vec2::new((i % 4) as f32 * 2.2 - 3.3, (i / 4) as f32 * 1.7 + 4.);
                 let kit = [PLATE, CLOTH, GUARD][i % 3];
                 let names = [
                     "player", "Wren", "Ash", "Reed", "Tarn", "Birk", "Cole", "Dorn", "Esk", "Finn",
-                    "Gale", "Holt",
+                    "Gale", "Holt", "Ives", "Jory", "Kell", "Lark",
                 ];
                 let to = at + Vec2::new(0.9, 0.7);
                 let r = role(names[i], i % 6, at.into(), kit, to.into());

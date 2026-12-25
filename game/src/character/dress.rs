@@ -29,7 +29,7 @@ pub enum Shape {
     Under { item: u8 },
 }
 /// Owner of the first character's ghost. As many characters can be drawn.
-pub const GHOST: u8 = 12;
+pub const GHOST: u8 = 16;
 /// Owner of a draw that belongs to nobody.
 pub const NOBODY: u8 = 2 * GHOST;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

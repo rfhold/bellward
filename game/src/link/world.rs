@@ -30,7 +30,7 @@ use std::{
 
 pub const PORT: u16 = 46250;
 /// The window can draw no more, with the player among them.
-pub const PEOPLE: usize = 11;
+pub const PEOPLE: usize = 15;
 pub const PLAYER: &str = "player";
 /// Ticks from one saving of a character to the next.
 const KEEP: u32 = 600;

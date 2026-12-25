@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-/// Trees and rocks of one world. With 12 people there is one bit for each in `Effect::affected`.
+/// Trees and rocks of one world. With 12 people there was one bit for each in `Effect::affected`.
 const ROOTED: usize = 52;
 /// Logs and stones on the ground.
 const DROPS: usize = 2000;
