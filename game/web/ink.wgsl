@@ -1572,6 +1572,7 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     let texel=length(dpdx(p));
     let map=vec4f(dpdx(v.ink.xy),dpdy(v.ink.xy));
     let slip=mat2x3f(dpdx(p),dpdy(p));
+    if k==105 || k==106 || k==107 { return rime(k,p,vec2f(x*2.-1.,y),c,offset,time); }
     if k >= 160 && k <= 168 { return ice(k,p,x,y,c,offset,time,map,slip); }
     if k==172 { return charged(vec2f(x,y),c,offset,time); }
     if k==173 { return strand(x,y,c,offset,time); }
@@ -1579,7 +1580,6 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     if k==175 { return ball(vec2f(x,y),c,offset); }
     if k==170 || k==171 { return breath(k,x,y,c,offset,time); }
     if k==109 || k==110 { return blast(vec2f(x*2.-1.,y),c,offset,k==110); }
-    if k==105 || k==106 || k==107 { return rime(k,p,vec2f(x*2.-1.,y),c,offset,time); }
     if k>=111 && k<=114 { return air(k,p,x,y,c,offset); }
     if (k >= 100 && k <= 104) || k==108 { return fire(k,p,x,y,c,offset,time,texel); }
     let beat = scene.row[3].y;

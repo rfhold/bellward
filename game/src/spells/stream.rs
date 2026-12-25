@@ -17,10 +17,10 @@ const BLOBS: f32 = 2.7;
 /// Seconds that mist hangs once it has slowed down.
 const MIST_HANGS: f32 = 0.72;
 /// How much further out the lumps left over lie.
-const SIDES: f32 = 0.5;
+const SIDES: f32 = 0.35;
 /// Share of the lumps of breath that drop out toward its far end, by level. Most of the
 /// drawing time is there.
-const FAR_LUMPS: [f32; 3] = [0.66, 0.82, 0.91];
+const FAR_LUMPS: [f32; 3] = [0.5, 0.82, 0.91];
 
 /// A line through the air, measured from its start.
 pub(crate) struct Path {
@@ -556,7 +556,12 @@ impl Frame {
         for j in 0..lumps {
             let k = key + j * 13;
             let heart = j % 3 == 0;
-            let part = (j as f32 + rand(k)) / lumps as f32;
+            // Evenly spread numbers in place of chance, which clumps the lumps and leaves holes.
+            let even = |step: f32| ((g.born % 4096) as f32 * lumps as f32 + j as f32) * step % 1.;
+            // How far a swing pulls the lumps apart, against the width of the breath there.
+            let gap = turn.abs() * g.reach(age) / lumps as f32;
+            let swung = smooth(gap / (0.045 + 0.055 * g.reach(age)));
+            let part = (j as f32 + 0.5 + (rand(k) - 0.5) * (1. - 0.7 * swung)) / lumps as f32;
             let dir = circle(turn * part).rotate(g.dir);
             let normal = dir.perp();
             let a = (age + part).max(0.);
@@ -566,7 +571,7 @@ impl Frame {
             };
             let blocked = matches!(g.end, Some((_, _, End::Struck | End::Clash)));
             // Some of it tires early, so the far end is ragged and not a wall.
-            let run = g.reach(a) * (1. - 0.3 * rand(k + 9));
+            let run = g.reach(a) * (1. - 0.3 * even(0.549_700_5) * (1. - 0.4 * swung));
             let run = stop.map_or(run, |s| run.min(s));
             let hang = if blocked { 0.3 } else { MIST_HANGS } * (0.7 + 0.3 * rand(k + 1));
             let u = rest / hang;
@@ -578,11 +583,12 @@ impl Frame {
             let near = smooth(run * 1.1 + 0.1);
             let open = 1. + 1.35 * (grow - 1.) * (0.2 + 0.8 * smooth(run / 1.7));
             let w = (0.075 + run * 0.16 / (1. + run * 0.108)) * open;
-            let shift = (rand(k + 2) - 0.5) * if heart { 0.55 } else { 1.8 };
+            let shift = (even(0.671_043_6) - 0.5) * if heart { 0.55 } else { 1.8 };
+            let shift = shift * (1. - 0.75 * swung);
             // Far out the lumps are wide and lie many deep. A share of them drops out there and
             // the others take over their cover. A swing spreads them, so then more stay.
             let deep = 1. - smooth(turn.abs() * run / (0.22 * w));
-            let far = smooth((run - 0.7) / 3.) * (0.85 + 0.15 * smooth(u * 2.));
+            let far = smooth((run - 1.3) / 2.7) * (0.85 + 0.15 * smooth(u * 2.));
             let share = 1. - FAR_LUMPS[usize::from(g.stack.clamp(1, 3)) - 1] * far * deep;
             // Fewer lumps reach the sides by chance, so those left lie further out.
             let shift = shift * (1. + SIDES * (1. - share));
@@ -606,20 +612,22 @@ impl Frame {
                 * (1. - 0.45 * smooth(slack / 0.5))
                 * smooth(a * 0.5)
                 // Slow matter crowds together. Thin it so the plume stays even.
-                * (1. - 0.78 * smooth((run - 2.) / 5.5));
+                * (1. - 0.78 * smooth((run - 2.) / 5.5))
+                // The tip would fade out before its reach.
+                * (1. + 0.5 * smooth((run - 6.) / 1.5));
             let alpha = if heart { 0.92 } else { 0.46 } * thin;
-            // The golden ratio spreads the gaps evenly without a rhythm.
-            let rank = ((g.born % 4096) as f32 * 0.618_034 + j as f32 * 0.7549).fract();
-            let kept = smooth((share * 1.1 - rank) / 0.1);
+            let kept = smooth((share * 1.1 - even(0.819_172_5)) / 0.1);
             let alpha = kept * (1. - (1. - alpha).powf(1. / share));
-            let long = (0.24 + r * 1.35) * (1. - 0.35 * smooth(u));
-            let along = pos(dir, 0.);
-            let x = along * long;
+            let long = (0.24 + r * 1.25) * (1. - 0.35 * smooth(u));
+            // In a swing the lumps lean along the plume and reach each other.
+            let r = r.max(1.5 * gap * swung);
+            let lean = circle(1.1 * swung * turn.signum()).rotate(dir);
+            let x = pos(lean, 0.) * long;
             let tone = (1. - 0.25 * smooth(u * 1.5)) * if heart { 1. } else { 0.74 };
             self.mist(
                 pos(at, h.max(0.16)),
                 x,
-                r * 1.12,
+                r * 1.05,
                 tone,
                 alpha,
                 rand(k + 6) * 47.,

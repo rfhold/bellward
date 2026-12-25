@@ -616,9 +616,13 @@ impl Frame {
         let on = smooth(q * 7.);
         let bulk = r * (1.15 + 0.1 * level);
         let core = bulk * 0.76 * on * (0.22 + 0.50 * q + 0.28 * smooth((q - 0.6) / 0.4));
-        // One rune makes a small fire. It starts larger, and ends at the size of the shot.
+        // Each level shows its size early in the cast, and all end at the size of the shot.
         let small = f32::from(power == 1);
-        let core = core * (1. + 0.75 * small * (1. - smooth((q - 0.35) / 0.65)));
+        let early = [0.6, 0.85, 0.8][usize::from(power.clamp(1, 3)) - 1];
+        let fade = 1. - smooth((q - 0.35) / 0.65);
+        // The tongues of the higher levels stay short, away from the face.
+        let lick = core * (1. + 0.6 * small * fade);
+        let core = core * (1. + early * fade);
         let wide = (0.42 + 0.36 * q) * (1. + 0.42 * level + 0.15 * small);
         // Strands are drawn in from around the hand and swallowed.
         for j in 0..3 + 3 * usize::from(power) {
@@ -656,7 +660,7 @@ impl Frame {
             let u = beat.fract();
             let s = rand(k) * 2. - 1.;
             let side = pos(away.perp(), 0.) * s;
-            let long = core * (1.4 + 1.9 * rand(k + 1).powi(2)) * calm;
+            let long = lick * (1.4 + 1.9 * rand(k + 1).powi(2)) * calm;
             let root = p + side * (0.65 * core) - UP * (core * (0.4 - 0.6 * u));
             let lean = UP * long - pos(away, 0.) * (0.45 * long) + side * (0.35 * long);
             let bow = side * ((rand(k + 2) - 0.5) * long);
