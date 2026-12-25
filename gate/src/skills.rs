@@ -12,13 +12,15 @@ pub struct Topic {
     pub text: String,
 }
 
-/// The game's own skills. `waking` is there already.
+/// The game's own skills. `waking` and `sparring` are there already.
 #[derive(Debug, Clone, Default)]
 pub struct Handbook(pub Vec<Topic>);
 
 const WAKING: &str = "waking";
 const WAKING_ABOUT: &str =
     "How to do one round when you are woken, with ready programs. Load it first, every time.";
+const SPARRING: &str = "sparring";
+const SPARRING_ABOUT: &str = "How to try drafts in practice fights and keep the better one, with a ready program. Load it before you change how you fight.";
 /// Every lesson's name begins with this and no chapter's does.
 pub const MINE: &str = "my-";
 pub const ABOUT: usize = 200;
@@ -83,11 +85,10 @@ pub fn good_about(about: &str) -> bool {
 
 /// The skills that everybody sees, or what is wrong with the handbook.
 pub fn common(book: &Handbook) -> Result<Vec<SkillFile>, String> {
-    let mut all = vec![SkillFile::new(
-        WAKING,
-        WAKING_ABOUT,
-        include_str!("waking.md"),
-    )];
+    let mut all = vec![
+        SkillFile::new(WAKING, WAKING_ABOUT, include_str!("waking.md")),
+        SkillFile::new(SPARRING, SPARRING_ABOUT, include_str!("sparring.md")),
+    ];
     for t in &book.0 {
         if !good_name(&t.name) || t.name.starts_with(MINE) {
             return Err(format!(

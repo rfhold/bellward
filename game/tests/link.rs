@@ -195,6 +195,10 @@ fn an_author_leads_a_character_through_a_restart() {
         (&json!("Ash"), &json!("Ash"))
     );
     assert_eq!(look["script"]["version"], 0);
+    assert_eq!(look["still_for"], 0);
+    let things = look["items"].as_array().unwrap();
+    assert!(!things.is_empty() && things.len() <= 12);
+    assert!(things.iter().all(|t| t["name"].as_str().unwrap().len() > 2));
 
     let bad = json!({ "text": "while true do\n  wait(1\nend", "based_on": 0, "why": "first try" });
     let bad = home.call(&ash, "write_script", bad);
@@ -235,7 +239,8 @@ fn an_author_leads_a_character_through_a_restart() {
     );
     let record = home.read(&ash, failed[0]["uri"].as_str().unwrap());
     assert!(record["detail"]["view"]["me"].is_object(), "{record}");
-    let look = home.good(&ash, "look", json!({ "part": "script" }));
+    let look = home.good(&ash, "look", json!({}));
+    assert!(look["still_for"].as_u64().unwrap() >= 2, "{look}");
     assert!(
         look["script"]["failures"][0]["count"].as_u64().unwrap() > 1,
         "{look}"

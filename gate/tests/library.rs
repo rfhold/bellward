@@ -119,7 +119,10 @@ async fn skills_match_their_entries() {
     let odd = json!({ "name": "odd", "about": "When \"quoted\": it's # odd \\ - ä", "text": "---\nname: waking\n---\nx" });
     good(p, t, "write_lesson", odd).await;
     let all = skills(p, t).await;
-    assert_eq!(names(&all), ["waking", "basics", "examples", "my-odd"]);
+    assert_eq!(
+        names(&all),
+        ["waking", "sparring", "basics", "examples", "my-odd"]
+    );
     for s in &all {
         let uri = s["uri"].as_str().unwrap();
         let (_, got) = req(p, t, "skills/get", json!({ "uri": uri })).send(p).await;

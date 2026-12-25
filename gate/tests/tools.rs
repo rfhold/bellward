@@ -397,6 +397,7 @@ fn a_gate_that_nobody_could_use_does_not_open() {
     for names in [
         &["my-basics"][..],
         &["waking"],
+        &["sparring"],
         &["a", "a"],
         &["A"],
         &["a--b"],

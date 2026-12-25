@@ -67,6 +67,9 @@ fn spell(s: Spell) -> Value {
         "does": does(s),
     })
 }
+pub fn name_of(id: &str) -> &'static str {
+    (ITEMS.iter().find(|i| i.id == id)).map_or("", |i| i.name)
+}
 /// In words that a script does not need, so they are only for reading.
 fn item(i: usize) -> Value {
     let it = &ITEMS[i];
@@ -218,8 +221,9 @@ pub fn look() -> Value {
         "wards": list(object(json!({
             "spell": text, "owner": int, "team": int, "at": place, "facing": place, "size": num,
         }))),
-        "items": list(object(json!({ "id": text, "at": place }))),
+        "items": list(object(json!({ "id": text, "name": text, "at": place }))),
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
+        "still_for": { "type": "integer", "description": "Seconds that your body has kept within 4 m of one spot" },
         "solids": list(object(json!({ "at": place, "radius": num }))),
         "ties": {
             "type": "object",

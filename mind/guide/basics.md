@@ -3,16 +3,31 @@
 Your character is moved by one script in Luau, a small dialect of Lua. The script runs from its top and usually stays in a loop.
 
 ```lua
+state.met = state.met or {}
+
+local function somebody_new()
+  for _, who in view.others do
+    if not who.ghost and not state.met[who.name] then
+      return who
+    end
+  end
+end
+
 while true do
-  local who = nearest("person")
+  local who = somebody_new()
   if who then
-    face(who)
+    state.met[who.name] = true
+    go_to(who, { near = 3, within = 5 })
+    say("Good day, " .. who.name .. ".")
+    wait(5)
   else
-    go_to(place(math.random(-16, 16), math.random(-16, 16)), { within = 5 })
+    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 6 })
   end
   wait(0.1)
 end
 ```
+
+Everything here comes to an end: each person is greeted once, then it walks on. A loop that faces or follows whoever is near stands still for ever once two have met.
 
 - About ten times a second your character looks around and your script goes on. `me`, `view` and all helpers show the newest look.
 - `wait(seconds)` lets time pass. `wait(0)` waits for the next look. **Every loop that goes on needs a `wait` or a verb that waits.**

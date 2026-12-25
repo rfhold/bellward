@@ -53,6 +53,7 @@ Senses only show. Keep your own values in `state` or in local variables.
 ## Mistakes without an error
 - **`nearest("foe")` without a foe.** Nobody is one until you `oppose` them. `nearest("person")` finds everybody.
 - **Only waiting.** If the script does nothing while nobody is in sight, nobody will come into sight.
+- **Standing with the first person you meet.** `if nearest("person") then face(...) else go_to(...) end` never walks again while somebody is near, and the other one waits just the same. Give everything an end: a greeting once, a few seconds together, a place reached.
 - **A long handler.** While a handler waits, the main loop stands still.
 - **Not looking at the answer.** `cast` does not fail loudly. `print(cast("bolt", foe))` shows the reason.
 - **Asking too often.** `ask` wakes you. Use it for what only you can decide.

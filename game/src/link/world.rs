@@ -35,7 +35,9 @@ pub const PLAYER: &str = "player";
 /// Ticks from one saving of a character to the next.
 const KEEP: u32 = 600;
 /// Things on the ground in one look, the nearest first.
-const ITEMS_SEEN: usize = 30;
+const ITEMS_SEEN: usize = 12;
+/// Who keeps within so many metres of a spot stands still for the author.
+const STILL: f32 = 4.;
 /// Asks are answered for this long in one tick, the rest in the next.
 const ASKS: Duration = Duration::from_millis(1);
 /// Printed lines in one entry of the history.
@@ -51,6 +53,21 @@ struct Soul {
     printed: Vec<String>,
     /// Something was written that must not get lost.
     urgent: bool,
+    spot: Spot,
+}
+/// Where a body keeps to, and since which tick.
+#[derive(Default)]
+struct Spot(Option<(Vec2, u32)>);
+impl Spot {
+    fn keep(&mut self, at: Vec2, tick: u32) {
+        if self.0.is_none_or(|(spot, _)| spot.distance(at) > STILL) {
+            self.0 = Some((at, tick));
+        }
+    }
+    fn seconds(&self, tick: u32) -> u32 {
+        self.0
+            .map_or(0, |(_, since)| tick.saturating_sub(since) / 60)
+    }
 }
 struct Written {
     who: String,
@@ -165,6 +182,7 @@ impl World {
                 line,
                 printed: vec![],
                 urgent: false,
+                spot: Spot::default(),
             });
         }
         bots.spread();
@@ -298,7 +316,7 @@ impl World {
         };
         match ask {
             Ask::Look(reply) => {
-                match self.bots.view(soul.id, s).map(|v| soul.look(v)) {
+                match self.bots.view(soul.id, s).map(|v| soul.look(v, s.tick)) {
                     Some(look) => reply.ok(look),
                     None => {
                         reply.refuse(Refusal::No("The world has just begun. Look again".into()))
@@ -514,6 +532,7 @@ impl World {
             }
             let me = s.self_of(soul.id);
             if (s.tick + i as u32).is_multiple_of(30) {
+                soul.spot.keep(me.at, s.tick);
                 let near = (0..names.len()).filter(|&j| {
                     j != soul.id && shown(me.at, s.self_of(j).at) && !names[j].is_empty()
                 });
@@ -602,7 +621,7 @@ fn meant(text: &str, who: &str, ears: usize) -> bool {
 }
 
 impl Soul {
-    fn look(&self, mut view: crate::bots::View) -> Value {
+    fn look(&self, mut view: crate::bots::View, tick: u32) -> Value {
         let me = view.me.at;
         (view.items).sort_by(|a, b| a.at.distance(me).total_cmp(&b.at.distance(me)));
         let more = view.items.len().saturating_sub(ITEMS_SEEN);
@@ -612,6 +631,11 @@ impl Soul {
             return look;
         };
         all.remove("events");
+        let things = all.get_mut("items").and_then(Value::as_array_mut);
+        for thing in things.into_iter().flatten() {
+            thing["name"] = shelves::name_of(thing["id"].as_str().unwrap_or_default()).into();
+        }
+        all.insert("still_for".into(), json!(self.spot.seconds(tick)));
         let lead = self.lead.lock();
         let ties: Map<_, _> = (lead.ties.all())
             .map(|(name, kind)| (name.to_string(), json!(kind)))
@@ -674,5 +698,22 @@ fn write(papers: mpsc::Receiver<Paper>, folder: &Folder, history: &Memory, kept:
             super::complain!("The world cannot be saved now: {e}");
         }
         trouble = done.is_err();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_leaving_the_spot_ends_standing_still() {
+        let mut spot = Spot::default();
+        assert_eq!(spot.seconds(500), 0);
+        for t in 0..=20 {
+            spot.keep(Vec2::new((t % 4) as f32, 0.), 60 * t);
+        }
+        assert_eq!(spot.seconds(1230), 20);
+        spot.keep(Vec2::new(5., 0.), 1260);
+        assert_eq!((spot.seconds(1260), spot.seconds(1500)), (0, 4));
     }
 }

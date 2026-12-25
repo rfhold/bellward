@@ -24,7 +24,7 @@ What a client finds:
 - **Resources**: `bellward://me/script/{version}`, `bellward://me/history/{id}`,
   `bellward://me/spar/{id}`, and the shelves of the world, `bellward://SHELF`
   and `bellward://SHELF/{name}`. `me` is the character of the token.
-- **Skills**: `waking` (one round, with programs), the handbook, and as `my-NAME`
+- **Skills**: `waking` (one round, with programs), `sparring`, the handbook, and as `my-NAME`
   the lessons the character wrote. A new lesson is announced at once.
 - **Events**: `bellward.stirred`, by push, at most one a minute and 30 an hour.
   It holds kinds, numbers and addresses, never a word that somebody said.
