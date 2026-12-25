@@ -171,10 +171,15 @@ Berries     | Foraging | 12 | -      | 3  | 3 | 6
 Pearl       | Foraging | 15 | -      | 6  | 1 | 15
 
 [animals]
-Sheep | 25 | 8
+Stag    | 40 | 8 | 14
+Sheep   | 25 | 8 | 6
+Chicken | 8  | 4 | 1
 
 [drops]
-Sheep | Fleece | 2 | 100
+Stag    | Stag hide | 2 | 100
+Stag    | Antler    | 1 | 50
+Sheep   | Fleece    | 2 | 100
+Chicken | Feather   | 5 | 100
 
 [stations]
 Furnace | Smithing | -      | 3

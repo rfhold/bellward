@@ -12,6 +12,8 @@ const GRAVITY: f32 = 9.81;
 const SPEED: [f32; 2] = [13., 34.];
 const LASTING: u32 = 1200;
 const MOST: usize = 48;
+/// Arrows that come lower than this hit whatever small animal is in their way.
+const LOW: f32 = 1.25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rest {
@@ -52,7 +54,8 @@ pub fn damage(bow: u8, ammo: u8, n: &Balance) -> [f32; 2] {
 fn mix([low, high]: [f32; 2], t: f32) -> f32 {
     low + (high - low) * t
 }
-pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, draw: f32) {
+/// `high` is the height that the arrow should have at the cursor.
+pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32, draw: f32) {
     let from = p.at;
     let f = &play.fighters[id];
     let (Some(bow), Some(ammo), Some(item)) = (
@@ -74,9 +77,9 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, draw: f32)
         start = from + flat * (t - 0.02).max(0.);
     }
     let height = 1.34 - f.depth;
-    // Lob just enough to reach chest height at the cursor.
+    // Lob just enough to reach this height at the cursor.
     let t = ((toward.length() - 0.62).max(0.5) / speed).min(2.);
-    let rise = ((1. - height + 0.5 * GRAVITY * t * t) / t / speed).clamp(-0.35, 0.42);
+    let rise = ((high - height + 0.5 * GRAVITY * t * t) / t / speed).clamp(-0.35, 0.42);
     let dir = vec3(flat.x, rise, flat.y).normalize();
     if play.arrows.len() >= MOST {
         play.arrows.remove(0);
@@ -129,6 +132,8 @@ impl Server {
                     }
                     let radius = match p.kind {
                         Body::Person | Body::Gone => 0.3,
+                        // From above nobody sees that an arrow passes just over a small back.
+                        Body::Beast(_) => p.radius().max(0.2),
                         Body::Post => 0.27,
                         Body::Rock => p.radius(),
                     };
@@ -142,6 +147,7 @@ impl Server {
                         Body::Person | Body::Gone => {
                             f.map_or(1.8, |f| f.joints(p, s.tick)[4].y + 0.24)
                         }
+                        Body::Beast(b) => b.model().height.max(LOW),
                         Body::Post => 4.,
                         Body::Rock => 1.15,
                     };
@@ -215,7 +221,7 @@ impl Server {
                 return true;
             }
             let Some(j) = struck else { return true };
-            if s.actors[j].kind != Body::Person {
+            if !s.actors[j].kind.living() {
                 // Sink the head in slightly so the shaft reads as stuck.
                 a.at += a.dir
                     * if s.actors[j].kind == Body::Post {

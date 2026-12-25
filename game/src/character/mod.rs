@@ -1,4 +1,5 @@
 //! Characters and what they wear, hold and leave on the ground.
+pub(crate) mod beast;
 #[cfg(feature = "native")]
 pub mod dress;
 pub(crate) mod gear;

@@ -8,7 +8,7 @@ use crate::ui::{
 use bellward_effects::sim::{
     Action,
     Action::*,
-    DT, Deed, Event, Gear, MAX_STACK, Numbers, Pad, Refusal, Server, Skill, Snapshot, Spell,
+    Beast, DT, Deed, Event, Gear, MAX_STACK, Numbers, Pad, Refusal, Server, Skill, Snapshot, Spell,
     Spell::*,
     items::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
@@ -40,6 +40,7 @@ pub fn label(action: Action) -> &'static str {
         Wand => "Wand",
         Bow => "Bow",
         Block => "Block",
+        Butt => "Butt",
         Cast(spell) => match spell {
             Beam => "Beam",
             Orb => "Orb",
@@ -232,6 +233,8 @@ pub struct Session {
     drill_start: u32,
     /// Bots against each other and the player, if the start asked for them.
     pub sides: Option<crate::bouts::Sides>,
+    /// The animal that the player is, if the start asked for one.
+    pub animal: Option<Beast>,
     pub bots: Bots,
     /// A saved world. It goes on through everything that sets the grounds back.
     pub world: Option<World>,
@@ -279,6 +282,7 @@ impl Default for Session {
             noted: None,
             drill_start: 0,
             sides: None,
+            animal: None,
             bots: default(),
             world: None,
             leaving: None,
@@ -349,6 +353,9 @@ impl Session {
                 crate::bouts::begin(self, g, sides, true);
             }
             g.server.choose_human(self.human);
+            if let Some(kind) = self.animal {
+                g.server.become_beast(kind);
+            }
         }
         self.pad = default();
         self.elapsed = 0.;
@@ -486,8 +493,9 @@ impl Session {
                 .map(|i| (i, book_limit(f.gear.pack[i].item))),
             chips: crate::ui::chips(s, f).len(),
             menu: self.menu.as_ref(),
-            tip: self.tip > 0.,
+            tip: self.tip > 0. && f.beast.is_none(),
             north: Lie::new(self.turning, &g.frame.cam).north(),
+            animal: f.beast.is_some(),
         }
     }
     /// Let go of everything. Inputs still down must be released before they act.
@@ -1062,6 +1070,7 @@ impl Session {
             || crate::deaths::scene(self, g, name, t)
             || crate::company::scene(self, g, name, t)
             || crate::gather::scene(self, g, name, t)
+            || crate::beasts::scene(self, g, name, t)
         {
             return;
         }
@@ -1374,12 +1383,14 @@ pub fn input(
     if pressed(F5) {
         p.tell(&crate::rebalance::again(g));
     }
+    // An animal has no use for them, and says nothing about it.
+    let animal = p.animal.is_some();
     for (screen, key) in [
         (Screen::Pack, KeyI),
         (Screen::Elements, Tab),
         (Screen::Help, KeyH),
     ] {
-        if pressed(key) {
+        if pressed(key) && !animal {
             p.toggle(screen);
             if screen == Screen::Help {
                 p.tip = 0.;
@@ -1417,13 +1428,13 @@ pub fn input(
         ask: [pressed(KeyP), keys.pressed(KeyP)],
         friend: pressed(KeyB),
     };
-    if g.playing {
+    if g.playing && !animal {
         crate::company::keys(p, g, company, time.delta_secs());
     }
     let num = [Digit1, Digit2, Digit3, Digit4, Digit5]
         .into_iter()
         .position(pressed);
-    if let Some(n) = num {
+    if let Some(n) = num.filter(|_| !animal) {
         p.queue(n);
     }
     if pressed(Backspace) {
@@ -1433,7 +1444,7 @@ pub fn input(
         p.reset(g)
     }
     // They would take a character of a saved world away from its script.
-    let free = p.world.is_none();
+    let free = p.world.is_none() && !animal;
     if pressed(KeyK) && free {
         p.human = (p.human + 1) % 6;
         g.server.choose_human(p.human)
@@ -1458,7 +1469,12 @@ pub fn input(
     if p.active.is_some_and(|(i, _)| !held[i]) {
         p.active = None;
     }
-    if !taken {
+    if animal && !taken {
+        // It strikes with its head, whatever the action is called.
+        if hit[0] && !p.wait[0] {
+            p.tap = Some(Butt);
+        }
+    } else if !taken {
         let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
         if p.active.is_none()
             && let Some(i) = (0..3).find(|&i| hit[i] && !p.wait[i])

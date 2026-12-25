@@ -206,11 +206,11 @@ Moss           | Foraging | 10      | sickle  | 3   | 1 | 8  | mossy stone
 Berries        | Foraging | 12      | -       | 3   | 3 | 6  | berry bush
 Pearl          | Foraging | 15      | -       | 6   | 1 | 15 | mussels in shallow water
 
-# animal | health | minutes until another comes
+# animal | health | minutes until another comes | damage of a butt
 [animals]
-Stag    | 40 | 8
-Sheep   | 25 | 8
-Chicken | 8  | 4
+Stag    | 40 | 8 | 14
+Sheep   | 25 | 8 | 6
+Chicken | 8  | 4 | 1
 
 # animal | what it drops | pieces | chance in percent
 [drops]

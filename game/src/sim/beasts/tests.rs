@@ -1,0 +1,643 @@
+//! What animals do in the game.
+use super::{ground::open, herds::*, mind::watched, *};
+use crate::{
+    build::TOWN,
+    sim::{
+        Actor, BOOK, Body, DT, Numbers, Part, Server, Snapshot, Spell, WORLD,
+        items::{self, Thing},
+        play::{Action, Fighter, Pad},
+        start::START,
+    },
+    terrain::TERRAIN,
+};
+use glam::{Vec2, Vec3, vec2};
+
+const AT: Vec2 = Vec2::new(-1., 1.2);
+
+fn whole(kind: Beast) -> f32 {
+    Numbers::default().animal(kind).health
+}
+
+fn part(name: &str, at: Vec2, kit: &[&'static str]) -> Part {
+    Part {
+        name: name.into(),
+        at,
+        dir: Vec2::X,
+        human: 0,
+        kit: kit.to_vec(),
+        runes: 0,
+        skills: Default::default(),
+    }
+}
+/// Two people on the small field, without trees between them. The second is an animal if asked for.
+fn pair(kind: Option<Beast>, gap: f32, kit: &[&'static str]) -> Server {
+    let people = [part("One", AT, kit), part("Two", AT + Vec2::X * gap, &[])];
+    let mut s = Server::crowd(5, &people);
+    s.endless(0, true);
+    let (actors, play) = s.stage();
+    play.items.clear();
+    for a in actors.iter_mut().filter(|a| a.kind.rooted()) {
+        (a.kind, a.hp) = (Body::Gone, 0.);
+    }
+    if let Some(kind) = kind {
+        let at = actors[1].at;
+        actors[1] = body(kind, at, Vec2::Y, 0., &Numbers::default());
+        play.fighters[1] = fighter(Animal::new(kind, 1), at);
+    }
+    s
+}
+/// Leads the first one as an animal.
+fn led(kind: Beast) -> Server {
+    let mut s = pair(None, 6., &[]);
+    s.become_beast(kind);
+    s
+}
+fn step(s: &mut Server, pad: Pad) {
+    s.play_step([pad, Pad::default()]);
+}
+fn hp(s: &Server) -> f32 {
+    s.snapshot().actors[1].hp
+}
+/// How much health the first takes from the second with this, in three seconds.
+fn harm(kind: Option<Beast>, act: Action, gap: f32, kit: &[&'static str]) -> f32 {
+    let mut s = pair(kind, gap, kit);
+    let first = hp(&s);
+    let mut low = first;
+    for t in 0..240 {
+        let at = s.snapshot().actors[1].at;
+        let pad = Pad {
+            aim: at,
+            ground: at,
+            power: 1,
+            action: (t % 100 < 70).then_some(act),
+            ..Default::default()
+        };
+        step(&mut s, pad);
+        low = low.min(hp(&s));
+    }
+    first - low
+}
+
+#[test]
+fn whatever_hurts_a_human_hurts_every_animal() {
+    let mut hurting = 0;
+    let all = BOOK.into_iter().chain([Spell::Lance, Spell::Vortex]);
+    for spell in all {
+        for gap in [1.1, 3.2] {
+            let human = harm(None, Action::Cast(spell), gap, &["G04"]);
+            if human <= 0. {
+                continue;
+            }
+            hurting += 1;
+            for &kind in Beast::ALL {
+                let got = harm(Some(kind), Action::Cast(spell), gap, &["G04"]);
+                println!(
+                    "{spell:?} at {gap}: human {human:.1}, {} {got:.1}",
+                    kind.name()
+                );
+                assert!(
+                    got > 0.,
+                    "{spell:?} does nothing to a {} at {gap}",
+                    kind.name()
+                );
+            }
+        }
+    }
+    assert!(hurting > 14, "{hurting}");
+    let arms: [(Action, f32, &[&str]); 4] = [
+        (Action::Sword, 0.9, &["A03"]),
+        (Action::Knife, 0.8, &["B03"]),
+        (Action::Punch, 0.7, &[]),
+        (Action::Bow, 5., &["C01", "D01"]),
+    ];
+    for (act, gap, kit) in arms {
+        let human = harm(None, act, gap, kit);
+        assert!(human > 0., "{act:?} does nothing to a human");
+        for &kind in Beast::ALL {
+            let got = harm(Some(kind), act, gap, kit);
+            println!("{act:?}: human {human:.1}, {} {got:.1}", kind.name());
+            assert!(got > 0., "{act:?} does nothing to a {}", kind.name());
+        }
+    }
+}
+
+#[test]
+fn animals_freeze_burn_fall_and_heal() {
+    for &kind in Beast::ALL {
+        let mut s = pair(Some(kind), 3., &[]);
+        s.stage().1.fighters[1].frozen = 1.2;
+        step(&mut s, Pad::default());
+        let at = s.snapshot().actors[1].at;
+        assert!(s.snapshot().play.as_ref().unwrap().fighters[1].frozen > 0.);
+        s.stage().1.fighters[1].frozen = 0.;
+        for _ in 0..60 {
+            let pad = Pad {
+                aim: at,
+                ground: at,
+                action: Some(Action::Cast(Spell::Fire)),
+                ..Default::default()
+            };
+            step(&mut s, pad);
+            s.stage().0[1].hp = whole(kind);
+        }
+        assert!(
+            s.snapshot().actors[1].heat > 0.,
+            "a {} does not burn",
+            kind.name()
+        );
+        (0..120).for_each(|_| step(&mut s, Pad::default()));
+        s.stage().0[1].hp = whole(kind) * 0.4;
+        let mass = kind.model().mass;
+        s.shove(1, Vec3::new(3., 2., 0.) * mass);
+        step(&mut s, Pad::default());
+        let doll = |s: &Server| {
+            s.snapshot().play.as_ref().unwrap().fighters[1]
+                .doll
+                .is_some()
+        };
+        assert!(doll(&s), "{} stands like a rock", kind.name());
+        let up = (0..400).find(|_| {
+            step(&mut s, Pad::default());
+            !doll(&s)
+        });
+        assert!(up.is_some(), "{} never gets up", kind.name());
+        // Healing works, and stops at its own health.
+        for _ in 0..600 {
+            let at = s.snapshot().actors[1].at;
+            let pad = Pad {
+                aim: at,
+                ground: at,
+                power: 3,
+                action: Some(Action::Cast(Spell::Link)),
+                ..Default::default()
+            };
+            step(&mut s, pad);
+        }
+        assert_eq!(hp(&s), whole(kind), "{}", kind.name());
+    }
+}
+
+/// The corners of each hoof or claw, against its joint.
+fn soles(kind: Beast) -> Vec<(usize, Vec<Vec3>)> {
+    let m = kind.model();
+    let foot = |name: &str| match m.build {
+        Build::FourLegs => name.starts_with("ForeFoot") || name.starts_with("Foot"),
+        Build::Bird => name.starts_with("Toes"),
+    };
+    let glb = Glb::open(kind.file());
+    let mut out: Vec<(usize, Vec<Vec3>)> = (m.joints.iter().enumerate())
+        .filter(|(_, j)| foot(&j.name))
+        .map(|(i, _)| (i, vec![]))
+        .collect();
+    for piece in glb.pieces() {
+        let from = &piece["attributes"];
+        let places = glb.vectors(&from["POSITION"]);
+        let slots = glb.slots(&from["JOINTS_0"]);
+        let weights = glb.floats::<4>(&from["WEIGHTS_0"]);
+        for ((p, slots), weights) in places.into_iter().zip(slots).zip(weights) {
+            for (joint, corners) in &mut out {
+                let mine = (0..4).any(|k| usize::from(slots[k]) == *joint && weights[k] > 0.95);
+                if mine {
+                    corners.push(p - m.joints[*joint].rest);
+                }
+            }
+        }
+    }
+    out
+}
+/// How far a hoof on the ground moves over it, at an even speed.
+#[test]
+fn feet_do_not_slide() {
+    for &kind in Beast::ALL {
+        let row = kind.row();
+        let m = kind.model();
+        let soles = soles(kind);
+        assert!(soles.len() == if m.build == Build::Bird { 2 } else { 4 });
+        assert!(soles.iter().all(|(_, corners)| corners.len() > 5));
+        for (speed, sprint, share) in [
+            (row.paces[0], false, row.paces[0] / row.paces[1]),
+            (m.walk.speed, false, m.walk.speed / row.paces[1]),
+            (row.paces[1], false, 1.),
+            (row.paces[2], true, 1.),
+        ] {
+            let mut s = led(kind);
+            s.stage().0[1].at = vec2(9., 9.);
+            // Limbs of two ticks, and how far each foot slid since it came down.
+            let mut old: Option<Vec<Limb>> = None;
+            let mut slid = vec![0f32; soles.len()];
+            let mut most = 0f32;
+            let mut steps = 0;
+            for t in 0..150 {
+                let a = s.snapshot().actors[0];
+                if t > 60 {
+                    let f = &s.snapshot().play.as_ref().unwrap().fighters[0];
+                    let limbs = f.limbs(&a);
+                    if let Some(old) = &old {
+                        for (slid, (joint, corners)) in slid.iter_mut().zip(&soles) {
+                            let two = corners
+                                .iter()
+                                .map(|c| [old, &limbs].map(|l| l[*joint].point(*c)));
+                            let low =
+                                two.min_by(|a, b| (a[0].y + a[1].y).total_cmp(&(b[0].y + b[1].y)));
+                            let [was, now] = low.unwrap();
+                            // The corner that carries it stays where it is.
+                            if was.y.max(now.y) < 0.004 * m.shoulder.max(0.5) {
+                                *slid += now.x - was.x;
+                                most = most.max(slid.abs());
+                                steps += 1;
+                            } else {
+                                *slid = 0.;
+                            }
+                        }
+                    }
+                    old = Some(limbs);
+                    assert!((a.locomotion.length() - speed).abs() < 0.1 * speed, "{a:?}");
+                }
+                // A field without an end.
+                s.stage().0[0].at.x = 0.;
+                for limb in old.iter_mut().flatten() {
+                    limb.at.x -= a.at.x;
+                }
+                let pad = Pad {
+                    movement: Vec2::X * share,
+                    aim: Vec2::X * 50.,
+                    sprint,
+                    ..Default::default()
+                };
+                step(&mut s, pad);
+            }
+            assert!(steps > 40, "{steps}");
+            println!("{} at {speed:.2} m/s: {:.1} cm", kind.name(), most * 100.);
+            assert!(most < 0.02, "a {} slides {most} at {speed}", kind.name());
+        }
+    }
+}
+
+#[test]
+fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
+    for &kind in Beast::ALL {
+        let row = kind.row();
+        let mut s = led(kind);
+        s.stage().0[1].at = vec2(9., 9.);
+        let me = |s: &Server| s.snapshot().actors[0];
+        let body = |s: &Server| {
+            let f = &s.snapshot().play.as_ref().unwrap().fighters[0];
+            (*f.beast.clone().unwrap(), f.gear.clone())
+        };
+        let go = |sprint| Pad {
+            movement: Vec2::X,
+            sprint,
+            ..Default::default()
+        };
+        for (sprint, pace) in [(false, row.paces[1]), (true, row.paces[2])] {
+            s.stage().0[0].at = vec2(-7., 1.2);
+            (0..50).for_each(|_| step(&mut s, go(sprint)));
+            let speed = me(&s).locomotion.length();
+            assert!((speed - pace).abs() < 0.05 * pace, "{speed} for {pace}");
+        }
+        s.stage().0[0].at = AT;
+        (0..60).for_each(|_| step(&mut s, Pad::default()));
+        // A leap on the roll key.
+        let from = me(&s).at;
+        let roll = Pad {
+            roll: true,
+            ..Default::default()
+        };
+        step(&mut s, roll);
+        assert!(body(&s).0.leaping());
+        (0..90).for_each(|_| step(&mut s, Pad::default()));
+        assert!(me(&s).at.distance(from) > 0.2 * row.paces[1], "no leap");
+        // It eats on the key that picks up, and the thing stays where it is.
+        let thing = Thing::new(items::index("A02").unwrap());
+        let (p, lift) = (me(&s).at, me(&s).lift);
+        let (actors, play) = s.stage();
+        play.lay(thing, p, lift, actors);
+        let lying = play.items.len();
+        let pickup = Pad {
+            pickup: true,
+            ..Default::default()
+        };
+        step(&mut s, pickup);
+        (0..40).for_each(|_| step(&mut s, Pad::default()));
+        assert!(body(&s).0.eating);
+        assert_eq!(s.snapshot().play.as_ref().unwrap().items.len(), lying);
+        // No spell, no weapon, no guard, no ring, no potion.
+        let effects = s.snapshot().effects.len();
+        for act in [
+            Action::Cast(Spell::Fire),
+            Action::Cast(Spell::Mend),
+            Action::Block,
+        ] {
+            for _ in 0..40 {
+                let pad = Pad {
+                    action: Some(act),
+                    ring: Some(0),
+                    quaff: true,
+                    power: 3,
+                    ..Default::default()
+                };
+                step(&mut s, pad);
+            }
+        }
+        let (b, gear) = body(&s);
+        assert_eq!(s.snapshot().effects.len(), effects);
+        assert!(gear.pack.is_empty() && b.striking().is_none());
+        // Its blow lands and throws nobody's gear about.
+        let (at, dir) = (me(&s).at, me(&s).dir);
+        let reach = kind.model().reach[1] + row.blow.reach;
+        s.stage().0[1].at = at + dir * (reach + 0.1);
+        (0..60).for_each(|_| step(&mut s, Pad::default()));
+        for t in 0..100 {
+            let pad = Pad {
+                aim: s.snapshot().actors[1].at,
+                action: (t == 0).then_some(Action::Sword),
+                ..Default::default()
+            };
+            step(&mut s, pad);
+        }
+        let took = 100. - hp(&s);
+        assert!(
+            (took - Numbers::default().animal(kind).butt).abs() < 0.01,
+            "{} takes {took}",
+            kind.name()
+        );
+    }
+}
+
+/// The world with the player far off.
+fn world() -> Server {
+    Server::river(&[part("One", START, &[])])
+}
+fn animals(s: &Snapshot) -> impl Iterator<Item = (usize, &Actor, &Fighter)> {
+    let play = s.play.as_ref().unwrap();
+    let all = s.actors.iter().zip(&play.fighters).enumerate();
+    all.filter(|(_, (_, f))| f.beast.is_some())
+        .map(|(i, (a, f))| (i, a, f))
+}
+
+#[test]
+fn herds_stand_on_free_ground() {
+    let s = world();
+    let count: usize = HERDS.iter().map(|h| h.count).sum();
+    assert_eq!(animals(s.snapshot()).count(), count);
+    for (_, a, f) in animals(s.snapshot()) {
+        let kind = f.beast.as_ref().unwrap().kind;
+        assert_eq!((a.kind, a.hp), (Body::Beast(kind), whole(kind)));
+        assert!(open(a.at) && START.distance(a.at) > 12., "{}", a.at);
+        assert!(f.name.is_empty() && !f.led && f.gear.pack.is_empty());
+    }
+}
+#[test]
+#[should_panic(expected = "are too many")]
+fn no_more_than_an_effect_can_count() {
+    let count: usize = HERDS.iter().map(|h| h.count).sum();
+    assert_eq!(settle(MOST_LIVING - 1 - count).len(), count);
+    settle(MOST_LIVING - count);
+}
+
+#[test]
+fn a_dead_animal_gives_what_it_has_goes_away_and_another_comes() {
+    let mut s = world();
+    let herds: Vec<usize> = vec![0, 3, 5];
+    let first: Vec<usize> = herds
+        .iter()
+        .map(|h| 1 + HERDS[..*h].iter().map(|h| h.count).sum::<usize>())
+        .collect();
+    for &id in &first {
+        s.stage().0[id].hp = 0.;
+    }
+    let lying = s.snapshot().play.as_ref().unwrap().items.len();
+    let at: Vec<Vec2> = first.iter().map(|&i| s.snapshot().actors[i].at).collect();
+    (0..60 * 5).for_each(|_| s.play_step([Pad::default()]));
+    for &id in &first {
+        let play = s.snapshot().play.as_ref().unwrap();
+        assert!(play.fighters[id].doll.is_some() && play.fighters[id].ghost.is_none());
+        assert_eq!(play.items.len(), lying);
+        assert!(play.graves.is_empty());
+    }
+    (0..60 * 5).for_each(|_| s.play_step([Pad::default()]));
+    let play = s.snapshot().play.as_ref().unwrap();
+    let n = Numbers::default();
+    for ((&id, &at), &h) in first.iter().zip(&at).zip(&herds) {
+        let kind = HERDS[h].kind;
+        assert_eq!(s.snapshot().actors[id].kind, Body::Gone);
+        assert!(play.fighters[id].doll.is_none());
+        for y in (n.animal(kind).drops.iter()).filter(|y| y.percent == 100.) {
+            let near = |l: &&items::Loose| l.item == y.item && l.at.distance(at) < 4.;
+            let there: u16 = (play.items[lying..].iter().filter(near))
+                .map(|l| l.count)
+                .sum();
+            let name = items::ITEMS[usize::from(y.item)].name;
+            assert_eq!(there, y.pieces, "{name} of a {}", kind.name());
+        }
+    }
+    // Nobody comes while somebody looks.
+    let soon = |s: &mut Server, id: usize| {
+        let f = &mut s.stage().1.fighters[id];
+        f.beast.as_mut().unwrap().dead += 60. * 8.;
+    };
+    let home = HERDS[0].at;
+    s.stage().0[0].at = home;
+    soon(&mut s, first[0]);
+    (0..130).for_each(|_| s.play_step([Pad::default()]));
+    assert_eq!(s.snapshot().actors[first[0]].kind, Body::Gone);
+    s.stage().0[0].at = START;
+    first.iter().for_each(|&id| soon(&mut s, id));
+    (0..130).for_each(|_| s.play_step([Pad::default()]));
+    for (&id, &h) in first.iter().zip(&herds) {
+        let (a, herd) = (s.snapshot().actors[id], &HERDS[h]);
+        assert_eq!((a.kind, a.hp), (Body::Beast(herd.kind), whole(herd.kind)));
+        assert!(a.at.distance(herd.at) < herd.radius + 2.);
+        let play = s.snapshot().play.as_ref().unwrap();
+        assert!(!watched(
+            &s.snapshot().actors[..1],
+            &play.fighters[..1],
+            a.at,
+            40.
+        ));
+    }
+}
+#[test]
+fn half_of_the_stags_give_an_antler() {
+    let n = Numbers::default();
+    let given = |k: usize| {
+        let mut b = Animal::new(Beast::Stag, k);
+        b.born = vec2(k as f32 * 0.37, 3.);
+        leaves(&b, 7 + k % 5, Vec2::ZERO, &n).len() - 2
+    };
+    let antlers: usize = (0..2000).map(given).sum();
+    assert!((900..1100).contains(&antlers), "{antlers}");
+}
+
+/// Twelve people walk about among the animals for ten minutes. Nobody runs into a river or a wall.
+#[test]
+fn animals_run_only_where_they_can() {
+    let around: Vec<Vec2> = HERDS.iter().map(|h| h.at).collect();
+    let mut people = vec![part("One", START, &[])];
+    for i in 0..12 {
+        let near = around[i % around.len()] + Vec2::from_angle(i as f32) * 14.;
+        let at = crate::sim::foot::nearest(near, open).unwrap().0;
+        people.push(part(&format!("P{i}"), at, &[]));
+    }
+    let mut s = Server::river(&people);
+    let first = people.len();
+    let (mut fled, mut stuck) = (0u32, 0u32);
+    let mut still = vec![0u32; 64];
+    let (mut shoved, mut astray) = (vec![false; 64], 0u32);
+    let mut way = vec![Vec2::X; first];
+    let mut dice = 1usize;
+    for t in 0..36_000u32 {
+        let pads: Vec<Pad> = (0..first)
+            .map(|i| {
+                let p = &s.snapshot().actors[i];
+                if (t + i as u32 * 17).is_multiple_of(110) {
+                    dice += 1;
+                    let roll = crate::draw::rand(dice);
+                    way[i] = if i == 0 {
+                        Vec2::ZERO
+                    } else if roll < 0.55 {
+                        let to = animals(s.snapshot()).min_by(|a, b| {
+                            (a.1.at.distance(p.at)).total_cmp(&b.1.at.distance(p.at))
+                        });
+                        (to.unwrap().1.at - p.at).normalize_or(Vec2::X)
+                    } else {
+                        Vec2::from_angle(roll * 40.)
+                    };
+                }
+                Pad {
+                    movement: way[i],
+                    aim: p.at + way[i],
+                    sprint: (t / 300 + i as u32).is_multiple_of(3),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let old: Vec<Vec2> = s.snapshot().actors[..still.len()]
+            .iter()
+            .map(|a| a.at)
+            .collect();
+        s.play_step(pads);
+        for (i, a, f) in animals(s.snapshot()) {
+            let kind = f.beast.as_ref().unwrap();
+            let who = kind.kind.name();
+            assert!(a.hp > 0., "{who} died at {} in {t}", a.at);
+            let inside = a.at.cmpge(WORLD.low).all() && a.at.cmple(WORLD.high).all();
+            assert!(inside, "{who} left the world at {}", a.at);
+            let house = TOWN.iter().any(|t| t.is_building() && t.inside(a.at, 0));
+            let wrong = house || f.depth > 0. || TERRAIN.shore(a.at) >= 0.;
+            // Somebody who runs into it may push it in. Then it has to come out by itself.
+            let touched = s.snapshot().actors[..first].iter().any(|q| {
+                let gap = q.at.distance(a.closest(q.at));
+                gap < q.radius() + a.radius() + 0.1
+            });
+            shoved[i] = !open(a.at) && (shoved[i] || touched);
+            assert!(!wrong || shoved[i], "{who} {i} went to {} in {t}", a.at);
+            astray += u32::from(wrong);
+            if kind.doing == Doing::Fleeing {
+                fled += 1;
+                let slow = a.at.distance(old[i]) / DT < 0.15 * kind.kind.row().paces[2];
+                still[i] = if slow { still[i] + 1 } else { 0 };
+                stuck += u32::from(still[i] > 45);
+            } else {
+                still[i] = 0;
+            }
+        }
+    }
+    println!("ticks of flight {fled}, against something {stuck}, pushed into water {astray}");
+    assert!(astray < fled / 200, "{astray}");
+    assert!(fled > 5000, "{fled}");
+    assert!((stuck as f32) < 0.01 * fled as f32, "{stuck} of {fled}");
+    // They have not run away for good.
+    for (_, a, f) in animals(s.snapshot()) {
+        let kind = f.beast.as_ref().unwrap();
+        let home = &HERDS[kind.mind.as_ref().unwrap().home];
+        let far = a.at.distance(home.at) - home.radius;
+        assert!(far < 45., "{} is {far} m from home", kind.kind.name());
+    }
+}
+
+#[test]
+fn the_same_seed_gives_the_same_course() {
+    let run = || {
+        let near = HERDS[3].at + Vec2::X * 9.;
+        let mut s = Server::river(&[part("One", near, &[])]);
+        s.endless(0, true);
+        for t in 0..900 {
+            let to = s.snapshot().actors[2].at;
+            let pad = Pad {
+                aim: to,
+                ground: to,
+                movement: Vec2::from_angle(t as f32 * 0.01),
+                power: 2,
+                action: (t % 90 > 40).then_some(Action::Cast(Spell::Fire)),
+                ..Default::default()
+            };
+            s.play_step([pad]);
+        }
+        let all = animals(s.snapshot()).map(|(_, a, f)| (a.at, a.dir, a.hp, f.limbs(a)));
+        format!("{:?}", all.collect::<Vec<_>>())
+    };
+    assert!(run() == run());
+}
+
+/// Prints what animals add to a tick. Run it with `--ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn tick_cost() {
+    let people: Vec<Part> = (0..12)
+        .map(|i| {
+            part(
+                &format!("P{i}"),
+                START + Vec2::from_angle(i as f32) * 6.,
+                &[],
+            )
+        })
+        .collect();
+    let near: Vec<Part> = (0..12)
+        .map(|i| {
+            let h = &HERDS[i % HERDS.len()];
+            let at = crate::sim::foot::nearest(h.at + Vec2::from_angle(i as f32) * 13., open);
+            part(&format!("P{i}"), at.unwrap().0, &[])
+        })
+        .collect();
+    let took = |people: &[Part], with: bool| {
+        let mut best = vec![f64::MAX; 3000];
+        for _ in 0..5 {
+            let mut s = Server::river(people);
+            if !with {
+                let (actors, play) = s.stage();
+                let n = play.fighters.len();
+                play.fighters.truncate(people.len());
+                actors.drain(people.len()..n);
+                play.land.grove = Some(std::sync::Arc::new(crate::sim::land::Grove::new(actors)));
+            }
+            for (t, best) in best.iter_mut().enumerate() {
+                let pads: Vec<Pad> = (0..people.len())
+                    .map(|i| Pad {
+                        movement: Vec2::from_angle(t as f32 * 0.013 + i as f32),
+                        ..Default::default()
+                    })
+                    .collect();
+                let start = std::time::Instant::now();
+                s.play_step(pads);
+                *best = best.min(start.elapsed().as_secs_f64() * 1e3);
+            }
+        }
+        best.sort_by(f64::total_cmp);
+        let mean = best.iter().sum::<f64>() / best.len() as f64;
+        (mean, best[best.len() * 99 / 100], best[best.len() - 1])
+    };
+    for (name, people) in [("around the start", &people), ("among the herds", &near)] {
+        for with in [false, true] {
+            let (mean, most, worst) = took(people, with);
+            let what = if with {
+                "with 24 animals"
+            } else {
+                "without animals"
+            };
+            println!(
+                "12 characters {name}, {what}: mean {mean:.3} ms, 99% {most:.3} ms, longest {worst:.3} ms"
+            );
+        }
+    }
+}

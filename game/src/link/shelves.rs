@@ -237,6 +237,17 @@ pub fn look() -> Value {
             "health": num, "down": yes, "doing": doing, "weapons": weapons,
             "rolling": yes, "chilled": yes, "frozen": yes, "ghost": ghost,
         }))),
+        "animals": {
+            "type": "array",
+            "items": object(json!({
+                "id": int, "kind": text, "at": place, "speed": place, "facing": place,
+                "distance": num,
+                "health": { "type": "number", "description": "Share of its full health, 1 to 0" },
+                "down": yes,
+                "doing": { "type": "string", "description": "standing, eating, walking, watching, fleeing, fighting or down" },
+            })),
+            "description": "Animals in sight. They are no persons and never among the others",
+        },
         "spells": list(object(json!({
             "what": text, "owner": int, "at": place, "speed": place,
             "size": num, "age": num, "meets": or_null(num.clone()),
@@ -289,7 +300,7 @@ pub fn handbook() -> Handbook {
             "How a script runs: the loop, wait, state, print, ask, handlers, errors and limits. Load it before you write your first script."
         }
         "senses" => {
-            "What a script can see: me, persons, friends, party, nearest, danger, places. Load it to look up a field or a helper."
+            "What a script can see: me, persons, friends, party, animals, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
             "What a script can do: walk, cast, strike, block, roll, pick up, gather, speak, friends and party. Load it to look up a verb, its options or why it returned false."

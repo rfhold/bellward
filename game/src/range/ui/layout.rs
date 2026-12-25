@@ -109,6 +109,8 @@ pub struct View<'a> {
     pub tip: bool,
     /// The direction of north on the map.
     pub north: Vec2,
+    /// The player is an animal, which has health and a map and nothing else.
+    pub animal: bool,
 }
 
 /// The worn slots, row by row: what the hands use, then clothes.
@@ -135,6 +137,10 @@ pub const ROW: f32 = 23.;
 pub const MAP: f32 = 86.;
 pub const RIM: f32 = 2.5;
 
+/// The bar of a player without hands: health alone.
+pub fn bare(size: Vec2) -> Rect {
+    Rect::new(((size.x - 212.) * 0.5).round(), size.y - 25., 212., 25.)
+}
 pub fn console(size: Vec2) -> Rect {
     let (w, h) = CONSOLE.into();
     Rect::new(((size.x - w) * 0.5).round(), size.y - h, w, h)
@@ -275,6 +281,16 @@ pub fn menu(size: Vec2, menu: &Menu) -> Rect {
 /// Every part, the topmost first.
 pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
     let mut all = vec![];
+    if v.animal {
+        let c = bare(v.size);
+        all.push((
+            Spot::Health,
+            Rect::new(c.x + PAD, c.y + 6., c.w - 2. * PAD, 13.),
+        ));
+        all.push((Spot::Console, c));
+        all.extend(charts(v));
+        return all;
+    }
     if let Some(list) = v.menu {
         let r = menu(v.size, list);
         for i in 0..list.deeds.len() {
@@ -364,15 +380,21 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
         x += SLOT + if i == 4 || i == 6 { GROUP } else { 1. };
     }
     all.push((Spot::Console, c));
-    all.push((Spot::North, north(v.size, v.north)));
-    all.push((Spot::ZoomIn, zoom_button(v.size, true)));
-    all.push((Spot::ZoomOut, zoom_button(v.size, false)));
-    let (m, r) = map(v.size);
-    all.push((Spot::Map, Rect::new(m.x, m.y, 0., 0.).grow(r + RIM)));
+    all.extend(charts(v));
     if v.tip {
         all.push((Spot::Tip, tip(v.size)));
     }
     all
+}
+/// The map and what is on it.
+fn charts(v: &View) -> [(Spot, Rect); 4] {
+    let (m, r) = map(v.size);
+    [
+        (Spot::North, north(v.size, v.north)),
+        (Spot::ZoomIn, zoom_button(v.size, true)),
+        (Spot::ZoomOut, zoom_button(v.size, false)),
+        (Spot::Map, Rect::new(m.x, m.y, 0., 0.).grow(r + RIM)),
+    ]
 }
 #[track_caller]
 pub fn find(all: &[(Spot, Rect)], spot: Spot) -> Rect {
@@ -400,6 +422,7 @@ mod tests {
             menu: None,
             tip: true,
             north: Vec2::NEG_Y,
+            animal: false,
         }
     }
     #[test]

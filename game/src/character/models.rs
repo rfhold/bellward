@@ -413,7 +413,7 @@ fn fits(v: &Value) -> Vec<HashMap<String, Pose>> {
 }
 
 /// Corners that stick out in 26 directions.
-fn outline(corners: &[Corner]) -> Vec<Corner> {
+pub(crate) fn outline(corners: &[Corner]) -> Vec<Corner> {
     let mut keep: Vec<usize> = vec![];
     for i in 0..27 {
         let d = Vec3::new((i % 3) as f32, (i / 3 % 3) as f32, (i / 9) as f32) - 1.;

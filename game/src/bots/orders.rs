@@ -552,13 +552,14 @@ impl Body {
             pad.movement = Vec2::ZERO;
         }
     }
-    /// Trees, and people as obstacles too, except the one who is the goal.
+    /// Trees, and people and animals as obstacles too, except the one who is the goal.
     fn solids(view: &View, goal: Vec2) -> Vec<Solid> {
         let mut solids = view.solids.clone();
         let height = view.me.height;
         let near =
             |p: &&super::Person| !p.down && p.at.distance(goal) > 0.9 && level(p.height, height);
-        solids.extend(view.others.iter().filter(near).map(|p| Solid {
+        let bodies = view.others.iter().chain(&view.bodies);
+        solids.extend(bodies.filter(near).map(|p| Solid {
             at: view.guess(p, 0.),
             radius: 0.38,
         }));

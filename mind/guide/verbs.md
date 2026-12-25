@@ -1,6 +1,6 @@
 # Verbs
 
-Where a verb takes `who` or `at`, it takes a person, an item, a spell or a place. With nil it does nothing and returns `false, "no target"`. Options come last, in a table: `{ run = true }`.
+Where a verb takes `who` or `at`, it takes a person, an animal, an item, a spell or a place. With nil it does nothing and returns `false, "no target"`. Options come last, in a table: `{ run = true }`.
 
 ## Walking that lasts
 | Verb | Does |

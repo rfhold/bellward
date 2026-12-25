@@ -117,7 +117,7 @@ pub(crate) struct Moment {
     bursting: bool,
     picking: bool,
     walking: bool,
-    dir: Vec2,
+    pub dir: Vec2,
     pace: Vec2,
 }
 impl Moment {
@@ -160,7 +160,8 @@ const SURGE: f32 = 1.2;
 impl Fighter {
     /// The pose this tick, before it is bent into limbs. None while something else holds the body.
     pub(crate) fn outline(&self, a: &Actor, tick: u32) -> Option<Plan> {
-        (self.doll.is_none() && self.frozen == 0.).then(|| settled(a, self, tick))
+        (self.doll.is_none() && self.frozen == 0. && self.beast.is_none())
+            .then(|| settled(a, self, tick))
     }
     /// Turn the feet after the aim, and carry the old pose into a new action.
     pub(crate) fn settle(&mut self, was: Moment, old: Option<Plan>, a: &Actor, tick: u32) {

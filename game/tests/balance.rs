@@ -16,7 +16,7 @@ fn with(section: &str, row: &str, new: &str) -> (String, usize) {
     (lines.join("\n"), at + 1)
 }
 /// Section, start of the row, what stands there instead, and what has to be said about it.
-const WRONG: [(&str, &str, &str, &str); 59] = [
+const WRONG: [(&str, &str, &str, &str); 61] = [
     (
         "[levels]",
         "top level",
@@ -260,7 +260,19 @@ const WRONG: [(&str, &str, &str, &str); 59] = [
         "Hemp | Foraging | 1 | sickle",
         "4 columns, 7 needed",
     ),
-    ("[animals]", "Stag", "Stag | 0 | 8", "more than 0"),
+    ("[animals]", "Stag", "Stag | 0 | 8 | 14", "more than 0"),
+    (
+        "[animals]",
+        "Stag",
+        "Goat | 40 | 8 | 14",
+        "the game has no animal Goat",
+    ),
+    (
+        "[animals]",
+        "Chicken",
+        "Sheep | 8 | 4 | 1",
+        "Sheep is already on line",
+    ),
     (
         "[drops]",
         "Sheep",
@@ -358,6 +370,8 @@ fn what_is_missing_is_named_and_so_is_every_wrong_line_at_once() {
         said.contains("[other] is not a section the game knows"),
         "{said}"
     );
+    let said = Balance::read(&with("[animals]", "Stag", "").0).unwrap_err();
+    assert!(said.contains("[animals] has no stag"), "{said}");
     let said = Balance::read(&format!("a | 1\n{REAL}")).unwrap_err();
     assert_eq!(said, "line 1: a row before the first [section]");
     let (text, first) = with("[spells]", "Beam", "Beam | a");

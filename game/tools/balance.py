@@ -11,7 +11,7 @@ OUT = GAME_DIR / 'target' / 'balance'
 ITEMS = GAME_DIR / 'src' / 'sim' / 'items.rs'
 MAKING = ['Smithing', 'Fletching', 'Tailoring', 'Goldsmithing', 'Enchanting', 'Alchemy']
 GATHERING = ['Mining', 'Forestry', 'Foraging']
-GAME = {m[2]: (m[1], m[3]) for m in re.finditer(r'item\("([A-Z]\d\d)", "([^"]+)", Slot::\w+, Kind::(\w+), \d\)', ITEMS.read_text())}
+GAME = {m[2]: (m[1], m[3]) for m in re.finditer(r'item\(\s*"([A-Z]\d\d)",\s*"([^"]+)",\s*Slot::\w+,\s*Kind::(\w+),\s*\d,?\s*\)', ITEMS.read_text())}
 
 class Wrong(Exception): pass
 class Row(dict): __getattr__ = dict.__getitem__
@@ -35,7 +35,7 @@ class Balance:
             if m := re.fullmatch(r'\[(.+)\]', s): part = self.sections.setdefault(m[1], []); continue
             if part is None: raise Wrong(f'line {i}: a row before the first [section]')
             part.append((i, [c.strip() for c in s.split('|')]))
-        columns = dict(levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=3, drops=4, stations=4, anvil=6, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2)
+        columns = dict(levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=4, drops=4, stations=4, anvil=6, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2)
         plain = ('fighting', 'lessons', 'casting', 'holding', 'stamina', 'spells', 'healing', 'weapons', 'tiers', 'armor', 'wear', 'burning', 'potions', 'pages')
         for name, rows in self.sections.items():
             low = columns.get(name) or (3 if name.startswith('make ') else 0)

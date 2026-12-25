@@ -7,6 +7,8 @@ const GAIN: f32 = 52.;
 const BRAKE: f32 = 74.;
 /// Share of the pace kept along an obstacle, for each part of the way that points past it.
 const SKIRT: f32 = 1.7;
+/// Share of a person's gain and brake that an animal has.
+const HEAVY: f32 = 0.32;
 
 /// Ticks of a roll and a dash, and their length in metres.
 pub(crate) const ROLL_TICKS: u32 = 25;
@@ -132,11 +134,14 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
     let mut from = vec![Vec2::ZERO; actors.len()];
     let mut stuck = vec![false; actors.len()];
     for (id, p) in actors.iter_mut().enumerate() {
-        if p.kind != Body::Person {
+        if !p.kind.living() {
             continue;
         }
         if let Some(&cmd) = orders.get(id) {
-            let cap = pace(cmd);
+            let (cap, grip) = match p.kind {
+                Body::Beast(b) => (b.row().paces[1 + usize::from(cmd.sprint)], HEAVY),
+                _ => (pace(cmd), 1.),
+            };
             pinned[id] = cap == 0.;
             if pinned[id] || p.hp <= 0. {
                 p.locomotion = Vec2::ZERO;
@@ -146,7 +151,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
             } else {
                 let cold = p.chill.min(1.);
                 let target = cmd.movement.clamp_length_max(1.) * cap * (1. - cold * 0.46);
-                p.locomotion = steer(p.locomotion, target, 1. - cold * 0.5);
+                p.locomotion = steer(p.locomotion, target, grip * (1. - cold * 0.5));
             }
         }
         if let Some(f) = play.and_then(|v| v.fighters.get(id))
@@ -191,7 +196,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
                 continue;
             }
             let movable = |id: usize, p: Actor| {
-                p.kind == Body::Person
+                p.kind.living()
                     && !pinned.get(id).copied().unwrap_or(false)
                     && (p.locomotion.length_squared() + p.velocity.length_squared() > 0.)
             };
@@ -210,7 +215,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
                 p.at = go(p, p.at + n * overlap * weight);
                 p.velocity -= n * p.velocity.dot(n).min(0.);
                 let other = if id == i { b } else { a };
-                if other.kind != Body::Person {
+                if !other.kind.living() {
                     // Go round it instead of rubbing along.
                     let more = skirt(p.locomotion, n);
                     p.at = go(p, p.at + more * DT);
@@ -220,7 +225,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
         }
     }
     for (id, p) in actors.iter_mut().enumerate() {
-        if p.kind != Body::Person {
+        if !p.kind.living() {
             continue;
         }
         if stuck[id] {

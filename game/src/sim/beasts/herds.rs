@@ -1,0 +1,293 @@
+//! Where animals live, what is left of a dead one, and when the next one comes.
+use super::{
+    Beast,
+    ground::{open, pasture},
+    mind::{Mind, Scene, attacker, think, watched},
+    pose::Animal,
+};
+use crate::{
+    draw::rand,
+    sim::{
+        Actor, Balance, Body, DT, Numbers, Server, Snapshot, WORLD,
+        items::{self, Thing},
+        play::{Fighter, Pad},
+    },
+    terrain::TERRAIN,
+};
+use glam::{Vec2, vec2};
+use std::sync::LazyLock;
+
+/// People and animals together stay below this. An effect remembers in 64 bits whom it has hit.
+pub const MOST_LIVING: usize = 64;
+/// Seconds a dead animal lies before what it gives lies beside it, and seconds until it is gone then.
+const LIES: f32 = 7.;
+const FADES: f32 = 1.6;
+/// Metres within which somebody would see an animal come.
+const SEEN: f32 = 42.;
+/// Ticks from one look for lost animals to the next.
+const ASTRAY: u32 = 1800;
+/// Seconds until an animal that a player leads is back.
+const LED: f32 = 6.;
+/// Metres between two animals at the beginning.
+const APART: f32 = 1.3;
+
+/// One line of the world file, with the places where its animals can stand.
+#[derive(Debug)]
+pub struct Herd {
+    pub kind: Beast,
+    pub count: usize,
+    pub at: Vec2,
+    pub radius: f32,
+    pub spots: Vec<Vec2>,
+}
+pub static HERDS: LazyLock<Vec<Herd>> = LazyLock::new(|| {
+    let lines = TERRAIN.herds.iter();
+    lines
+        .map(|&(kind, count, at, radius)| {
+            let n = radius as i32;
+            let all = (-n..=n).flat_map(|z| (-n..=n).map(move |x| vec2(x as f32, z as f32)));
+            let near = all.filter(|p| p.length() <= radius).map(|p| at + p);
+            let spots: Vec<_> = near.filter(|p| pasture(*p)).collect();
+            assert!(
+                spots.len() >= count * 4,
+                "no room for a herd: {} at {at}",
+                kind.name()
+            );
+            Herd {
+                kind,
+                count,
+                at,
+                radius,
+                spots,
+            }
+        })
+        .collect()
+});
+/// A place in the herd where nobody stands yet.
+fn spot(herd: &Herd, salt: usize, taken: impl Fn(Vec2) -> bool) -> Option<Vec2> {
+    // Close together first, then wherever there is room.
+    let pick = |k: usize| herd.spots[(rand(salt + k) * herd.spots.len() as f32) as usize];
+    let all = (0..60).map(pick).filter(|p| !taken(*p));
+    let close = |p: &Vec2| p.distance_squared(herd.at) + 40. * rand(p.x.to_bits() as usize);
+    all.min_by(|a, b| close(a).total_cmp(&close(b)))
+}
+/// The body of an animal in full health.
+pub(super) fn body(kind: Beast, at: Vec2, dir: Vec2, lift: f32, n: &Balance) -> Actor {
+    let mut out = Actor::new(at, dir, Body::Beast(kind));
+    (out.hp, out.lift) = (n.animal(kind).health, lift);
+    out
+}
+fn wild(kind: Beast, home: usize, salt: usize, at: Vec2, n: &Balance) -> (Actor, Fighter) {
+    let dir = Vec2::from_angle(rand(salt + 77) * std::f32::consts::TAU);
+    let mut beast = Animal::new(kind, salt);
+    beast.mind = Some(Mind::new(home, salt));
+    let actor = body(kind, at, dir, WORLD.stand(at, 0.), n);
+    (actor, fighter(beast, at))
+}
+pub(super) fn fighter(mut beast: Animal, at: Vec2) -> Fighter {
+    beast.born = at;
+    Fighter {
+        previous_at: at,
+        beast: Some(Box::new(beast)),
+        ..Default::default()
+    }
+}
+/// All animals of the world, for a world with so many people.
+pub(crate) fn settle(people: usize) -> Vec<(Actor, Fighter)> {
+    let count: usize = HERDS.iter().map(|h| h.count).sum();
+    assert!(
+        people + count < MOST_LIVING,
+        "{people} people and {count} animals are too many"
+    );
+    let n = Numbers::default();
+    let mut out: Vec<(Actor, Fighter)> = vec![];
+    for (home, herd) in HERDS.iter().enumerate() {
+        for k in 0..herd.count {
+            let salt = home * 7919 + k * 131;
+            let taken = |p: Vec2| out.iter().any(|(a, _)| a.at.distance(p) < APART);
+            let at = spot(herd, salt, taken).unwrap_or(herd.at);
+            out.push(wild(herd.kind, home, salt, at, &n));
+        }
+    }
+    out
+}
+/// What the wild ones do in the next tick goes behind the pads of the people.
+pub(crate) fn think_all(s: &mut Snapshot, pads: &mut Vec<Pad>) {
+    let play = s.play.as_ref().unwrap();
+    let Some(last) = play.fighters.iter().rposition(Beast::wild) else {
+        return;
+    };
+    let scene = Scene::of(s, &HERDS);
+    let hurt: Vec<_> = (0..=last).map(|id| attacker(play, id)).collect();
+    for id in pads.len()..=last {
+        let p = &s.actors[id];
+        pads.push(Pad {
+            aim: p.at + p.dir * 10.,
+            ..Default::default()
+        });
+    }
+    for (id, f) in s.play.as_mut().unwrap().fighters[..=last]
+        .iter_mut()
+        .enumerate()
+    {
+        if Beast::wild(f) {
+            pads[id] = think(id, s.tick, f, &scene, hurt[id]);
+        }
+    }
+}
+
+impl Server {
+    /// Dead animals leave what they give, go away, and others come.
+    pub(crate) fn tend(&mut self) {
+        let s = &mut self.state;
+        let play = s.play.as_mut().unwrap();
+        let n = play.balance.clone();
+        for id in 0..play.fighters.len() {
+            let Some(b) = &mut play.fighters[id].beast else {
+                continue;
+            };
+            let p = s.actors[id];
+            if p.hp > 0. {
+                b.dead = 0.;
+                let home = b.mind.as_ref().map(|m| m.home);
+                // One that was thrown into a house or a river goes home once nobody looks.
+                if let Some(home) = home
+                    && (s.tick + id as u32).is_multiple_of(ASTRAY)
+                    && !open(p.at)
+                {
+                    let seen = |at: Vec2| watched(&s.actors, &play.fighters, at, SEEN);
+                    let to = spot(&HERDS[home], id + s.tick as usize, seen);
+                    if let Some(at) = to.filter(|_| !seen(p.at)) {
+                        (s.actors[id].at, s.actors[id].lift) = (at, WORLD.stand(at, 0.));
+                        play.fighters[id].previous_at = at;
+                    }
+                }
+                continue;
+            }
+            b.dead += DT;
+            let (kind, led) = (b.kind, b.mind.is_none());
+            if p.kind != Body::Gone && b.dead >= LIES {
+                // From now on nothing touches it.
+                s.actors[id].kind = Body::Gone;
+                for (thing, at) in leaves(b, id, p.at, &n) {
+                    play.lay(thing, at, p.lift, &s.actors);
+                }
+                continue;
+            }
+            if p.kind != Body::Gone {
+                continue;
+            }
+            b.left = b.left.min((1. - (b.dead - LIES) / FADES).max(0.));
+            if b.left > 0. {
+                continue;
+            }
+            if play.fighters[id].doll.take().is_some()
+                && let Some(physics) = &mut self.physics
+            {
+                physics.remove(id);
+            }
+            let b = play.fighters[id].beast.as_ref().unwrap();
+            let wait = if led { LED } else { n.animal(kind).back as f32 };
+            // Trying every second is enough.
+            if b.dead < LIES + wait || !(s.tick + id as u32).is_multiple_of(60) {
+                continue;
+            }
+            let salt = id * 131 + s.tick as usize;
+            let next = if let Some(mind) = &b.mind {
+                let herd = &HERDS[mind.home];
+                let there = |at: Vec2| {
+                    watched(&s.actors, &play.fighters, at, SEEN)
+                        || (s.actors[..play.fighters.len()].iter())
+                            .any(|a| a.hp > 0. && a.at.distance(at) < APART)
+                };
+                spot(herd, salt, there).map(|at| wild(kind, mind.home, salt, at, &n))
+            } else {
+                let a = body(kind, b.born, p.dir, p.lift, &n);
+                Some((a, fighter(Animal::new(kind, salt), b.born)))
+            };
+            if let Some((a, f)) = next {
+                (s.actors[id], play.fighters[id]) = (a, f);
+            }
+        }
+    }
+    /// Turn the first character into an animal that is led by its pad.
+    pub fn become_beast(&mut self, kind: Beast) {
+        let n = self.state.balance();
+        let s = &mut self.state;
+        let p = &mut s.actors[0];
+        let a = body(kind, p.at, p.dir, p.lift, &n);
+        *p = a;
+        s.play.as_mut().unwrap().fighters[0] = fighter(Animal::new(kind, 1), a.at);
+    }
+}
+/// Every dead wild animal for a saved world: its herd, the seconds until another one comes, and
+/// what it has still to give.
+#[cfg(feature = "minds")]
+pub(crate) fn lost(s: &Snapshot) -> Vec<(&'static Herd, f32, Vec<items::Loose>)> {
+    let play = s.play.as_ref().unwrap();
+    let all = play.fighters.iter().zip(&s.actors).enumerate();
+    all.filter_map(|(id, (f, p))| {
+        let b = f.beast.as_ref().filter(|_| p.hp <= 0.)?;
+        let mut given = vec![];
+        if p.kind != Body::Gone {
+            let all = leaves(b, id, p.at, &play.balance).into_iter();
+            given.extend(all.map(|(thing, at)| items::Loose {
+                thing,
+                at,
+                lift: p.lift,
+            }));
+        }
+        let wait = play.balance.animal(b.kind).back as f32 - (b.dead - LIES).max(0.);
+        Some((&HERDS[b.mind.as_ref()?.home], wait.max(0.), given))
+    })
+    .collect()
+}
+/// One animal of this herd is dead, and another comes after so many seconds.
+#[cfg(feature = "minds")]
+pub(crate) fn lose(
+    actors: &mut [Actor],
+    fighters: &mut [Fighter],
+    n: &Balance,
+    kind: Beast,
+    at: Vec2,
+    back: f32,
+) {
+    let Some(home) = (HERDS.iter()).position(|h| h.kind == kind && h.at.distance(at) < 1.) else {
+        return;
+    };
+    let mut alive = fighters.iter_mut().zip(actors).filter(|(f, p)| {
+        let mind = f.beast.as_ref().and_then(|b| b.mind.as_ref());
+        p.hp > 0. && mind.is_some_and(|m| m.home == home)
+    });
+    if let Some((f, p)) = alive.next() {
+        let b = f.beast.as_mut().unwrap();
+        (p.hp, p.kind, b.left) = (0., Body::Gone, 0.);
+        b.dead = LIES + (n.animal(kind).back as f32 - back).max(0.);
+    }
+}
+/// What a dead animal gives, and where that lies around it. Asked twice, it gives the same.
+pub(super) fn leaves(b: &Animal, id: usize, at: Vec2, n: &Balance) -> Vec<(Thing, Vec2)> {
+    let kind = b.kind;
+    let salt =
+        id * 31 + (b.born.x * 100.) as i32 as u16 as usize + (b.born.y * 9.) as i32 as u16 as usize;
+    let mut out = vec![];
+    for (k, y) in n.animal(kind).drops.iter().enumerate() {
+        if rand(salt * 5 + k) * 100. >= y.percent {
+            continue;
+        }
+        let mut thing = Thing::new(y.item);
+        // Only what shares a place in the pack lies in one pile.
+        let piles = if thing.info().kind.counted() {
+            thing.count = y.pieces;
+            1
+        } else {
+            y.pieces
+        };
+        for _ in 0..piles {
+            let angle = rand(salt * 5 + k + 90) * 3. + out.len() as f32 * 2.1;
+            let way = Vec2::from_angle(angle) * (kind.model().radius + 0.35);
+            out.push((thing.clone(), at + way));
+        }
+    }
+    out
+}

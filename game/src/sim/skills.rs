@@ -117,8 +117,11 @@ impl Fighter {
     pub fn level(&self, skill: Skill, n: &Balance) -> u8 {
         self.skills.level(skill, n)
     }
-    /// A lesson of a fight: points of damage or health.
+    /// A lesson of a fight: points of damage or health. Animals learn nothing.
     pub(crate) fn learn(&mut self, skill: Skill, points: f32, n: &Balance) {
+        if self.beast.is_some() {
+            return;
+        }
         let l = &n.lessons;
         let each = match skill {
             Skill::Strength => l.strength,
@@ -142,7 +145,10 @@ impl Fighter {
     }
     /// Full health.
     pub fn most_health(&self, n: &Balance) -> f32 {
-        n.health(self.level(Skill::Health, n))
+        match &self.beast {
+            Some(b) => n.animal(b.kind).health,
+            None => n.health(self.level(Skill::Health, n)),
+        }
     }
     /// The part of damage that practice in Defense leaves.
     pub(crate) fn suffers(&self, n: &Balance) -> f32 {

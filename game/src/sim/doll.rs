@@ -1,5 +1,6 @@
 use super::{
-    Actor, Body, DT, Fighter,
+    Actor, Beast, Body, DT, Fighter,
+    beasts::{Limb, rigged},
     land::{self, Land},
     solid::Solid,
 };
@@ -14,6 +15,8 @@ const MASS: [f32; 11] = [13., 22., 6., 7.5, 5., 2.5, 2., 7.5, 5., 2.5, 2.];
 pub struct Doll {
     pub joints: [Vec3; 17],
     pub head: Quat,
+    /// Every joint of an animal. Empty for people.
+    pub(crate) limbs: Vec<Limb>,
     asleep: bool,
 }
 
@@ -23,10 +26,34 @@ impl Doll {
     }
 }
 
+/// A stiff part of a fallen body: capsules from end to end with their radius.
+pub(crate) struct Piece {
+    pub segments: Vec<(Vec3, Vec3, f32)>,
+    pub mass: f32,
+    pub speed: Vec3,
+}
+/// What holds two parts together.
+pub(crate) struct Bond {
+    pub parts: [usize; 2],
+    pub at: Vec3,
+    pub axis: Vec3,
+    /// How far it turns around the axis, and how far the axis may lean. 0 makes a hinge.
+    pub limits: [f32; 2],
+    pub cone: f32,
+}
+/// How the joints follow the parts: each has its part and its place there.
+enum Follow {
+    Person([Vec3; 17], Quat),
+    Beast(Beast, Vec<(usize, Limb)>),
+}
 struct Rig {
-    handles: [RigidBodyHandle; 11],
-    markers: [Vec3; 17],
-    head: Quat,
+    handles: Vec<RigidBodyHandle>,
+    masses: Vec<f32>,
+    follow: Follow,
+    /// Share of a blast that this body takes, against a person.
+    force: f32,
+    /// Heights of hips and chest below which it lies.
+    flat: [f32; 2],
     /// Steps in which new contacts may not wake it.
     settled: u8,
 }
@@ -64,6 +91,77 @@ fn facing(p: &[Vec3; 17]) -> (Vec3, Vec3, Vec3) {
     let up = (p[3] - p[2]).normalize_or(Vec3::Y);
     let side = (p[14] - p[8]).normalize_or(Vec3::X);
     (up, side, side.cross(up).normalize_or(Vec3::Z))
+}
+
+impl Piece {
+    pub fn center(&self) -> Vec3 {
+        let (a, b, _) = self.segments[0];
+        (a + b) * 0.5
+    }
+}
+/// The parts of a person, from its joints.
+fn person(p: &[Vec3; 17], speeds: &[Vec3; 11]) -> (Vec<Piece>, Vec<Bond>) {
+    let (up, side, _) = facing(p);
+    let mut segments = [(p[0], p[1], 0.145); 11];
+    segments[0] = (p[5], p[11], 0.143);
+    segments[1] = (p[2] - up * 0.05, p[3] - up * 0.09, 0.153);
+    segments[2] = (p[4] + up * 0.07, p[4] + up * 0.156, 0.128);
+    for (i, j) in [
+        (3, 5),
+        (4, 6),
+        (5, 8),
+        (6, 9),
+        (7, 11),
+        (8, 12),
+        (9, 14),
+        (10, 15),
+    ] {
+        let r = [0.099, 0.082, 0.072, 0.063][(i - 3) % 4];
+        let d = (p[j + 1] - p[j]).normalize_or(-up);
+        segments[i] = (p[j] + d * r * 0.75, p[j + 1] - d * r * 0.32, r);
+    }
+    let pieces = (0..11).map(|i| Piece {
+        segments: vec![segments[i]],
+        mass: MASS[i],
+        speed: speeds[i],
+    });
+    let mut bonds = vec![];
+    let mut connect = |i, j, at, axis: Vec3, limits, cone| {
+        bonds.push(Bond {
+            parts: [i, j],
+            at,
+            axis: axis.normalize_or(side),
+            limits,
+            cone,
+        });
+    };
+    connect(0, 1, p[1].lerp(p[2], 0.46), up, [-0.35, 0.35], 0.34);
+    connect(1, 2, p[3], up, [-0.6, 0.6], 0.5);
+    for (part, j) in [(3, 5), (5, 8), (7, 11), (9, 14)] {
+        let leg = j == 5 || j == 11;
+        let a = (p[j + 1] - p[j]).normalize_or(-up);
+        let b = (p[j + 2] - p[j + 1]).normalize_or(-up);
+        let twist = if leg { 0.53 } else { 0.98 };
+        connect(
+            usize::from(!leg),
+            part,
+            p[j],
+            a,
+            [-twist, twist],
+            if leg { 0.9 } else { 1.7 },
+        );
+        let angle = a.angle_between(b);
+        let axis = a.cross(b).normalize_or(if leg { side } else { -side });
+        connect(
+            part,
+            part + 1,
+            p[j + 1],
+            axis,
+            [-angle, ((if leg { 1.95 } else { 2.1 }) - angle).max(0.)],
+            0.,
+        );
+    }
+    (pieces.collect(), bonds)
 }
 
 impl Physics {
@@ -250,15 +348,15 @@ impl Physics {
         });
         let head =
             Quat::from_mat3(&glam::Mat3::from_cols(up.cross(forward), up, forward)).normalize();
-        self.build(id, low, lift, head, speeds, false)
+        self.person(id, low, lift, head, speeds, false)
     }
 
     /// Put somebody back who lay there before. `still`: it had come to rest.
     pub fn lay(&mut self, id: usize, low: [Vec3; 17], lift: f32, head: Quat, still: bool) -> Doll {
-        self.build(id, low, lift, head, [Vec3::ZERO; 11], still)
+        self.person(id, low, lift, head, [Vec3::ZERO; 11], still)
     }
 
-    fn build(
+    fn person(
         &mut self,
         id: usize,
         low: [Vec3; 17],
@@ -268,106 +366,121 @@ impl Physics {
         still: bool,
     ) -> Doll {
         let p = low.map(|q| q + Vec3::Y * lift);
-        let (up, side, _) = facing(&p);
-        let mut segments = [(p[0], p[1], 0.145); 11];
-        segments[0] = (p[5], p[11], 0.143);
-        segments[1] = (p[2] - up * 0.05, p[3] - up * 0.09, 0.153);
-        segments[2] = (p[4] + up * 0.07, p[4] + up * 0.156, 0.128);
-        for (i, j) in [
-            (3, 5),
-            (4, 6),
-            (5, 8),
-            (6, 9),
-            (7, 11),
-            (8, 12),
-            (9, 14),
-            (10, 15),
-        ] {
-            let r = [0.099, 0.082, 0.072, 0.063][(i - 3) % 4];
-            let d = (p[j + 1] - p[j]).normalize_or(-up);
-            segments[i] = (p[j] + d * r * 0.75, p[j + 1] - d * r * 0.32, r);
-        }
-        let centers = segments.map(|(a, b, _)| (a + b) * 0.5);
-        let handles = std::array::from_fn(|i| {
-            let (a, b, r) = segments[i];
-            let c = centers[i];
-            self.world
-                .insert(
-                    RigidBodyBuilder::dynamic()
-                        .translation(c)
-                        .linvel(speeds[i])
-                        .sleeping(still)
-                        .angular_damping(1.83)
-                        .linear_damping(0.14)
-                        .ccd_enabled(true),
-                    ColliderBuilder::capsule_from_endpoints(a - c, b - c, r)
-                        .mass(MASS[i])
-                        .friction(0.82),
-                )
-                .0
-        });
-        let mut connect =
-            |i: usize, j: usize, at: Vec3, axis: Vec3, limits: [f32; 2], cone: f32| {
-                let mask = if cone == 0. {
-                    JointAxesMask::LOCKED_REVOLUTE_AXES
-                } else {
-                    JointAxesMask::LOCKED_SPHERICAL_AXES
-                };
-                let q = Quat::from_rotation_arc(Vec3::X, axis.normalize_or(side));
-                let mut joint = GenericJointBuilder::new(mask)
-                    .local_frame1(Pose::from_parts(at - centers[i], q))
-                    .local_frame2(Pose::from_parts(at - centers[j], q))
-                    .contacts_enabled(false)
-                    .limits(JointAxis::AngX, limits);
-                if cone > 0. {
-                    joint = joint
-                        .coupled_axes(JointAxesMask::ANG_Y | JointAxesMask::ANG_Z)
-                        .limits(JointAxis::AngY, [0., cone]);
-                }
-                self.world
-                    .insert_impulse_joint(handles[i], handles[j], joint);
-            };
-        connect(0, 1, p[1].lerp(p[2], 0.46), up, [-0.35, 0.35], 0.34);
-        connect(1, 2, p[3], up, [-0.6, 0.6], 0.5);
-        for (part, j) in [(3, 5), (5, 8), (7, 11), (9, 14)] {
-            let leg = j == 5 || j == 11;
-            let a = (p[j + 1] - p[j]).normalize_or(-up);
-            let b = (p[j + 2] - p[j + 1]).normalize_or(-up);
-            let twist = if leg { 0.53 } else { 0.98 };
-            connect(
-                usize::from(!leg),
-                part,
-                p[j],
-                a,
-                [-twist, twist],
-                if leg { 0.9 } else { 1.7 },
-            );
-            let angle = a.angle_between(b);
-            let axis = a.cross(b).normalize_or(if leg { side } else { -side });
-            connect(
-                part,
-                part + 1,
-                p[j + 1],
-                axis,
-                [-angle, ((if leg { 1.95 } else { 2.1 }) - angle).max(0.)],
-                0.,
-            );
-        }
-        if self.rigs.len() <= id {
-            self.rigs.resize_with(id + 1, || None);
-        }
-        self.rigs[id] = Some(Rig {
-            handles,
-            markers: std::array::from_fn(|i| p[i] - centers[PART[i]]),
-            head,
-            // Until all of the land around has come, which would wake it.
-            settled: if still { 60 } else { 0 },
-        });
+        let (pieces, bonds) = person(&p, &speeds);
+        let centers: Vec<_> = pieces.iter().map(Piece::center).collect();
+        let markers = std::array::from_fn(|i| p[i] - centers[PART[i]]);
+        let handles = self.build(&pieces, &bonds, still);
+        self.keep(
+            id,
+            Rig {
+                handles,
+                masses: MASS.to_vec(),
+                follow: Follow::Person(markers, head),
+                force: 1.,
+                flat: [0.32, 0.35],
+                // Until all of the land around has come, which would wake it.
+                settled: if still { 60 } else { 0 },
+            },
+        );
         Doll {
             joints: low,
             head,
+            limbs: vec![],
             asleep: still,
         }
+    }
+
+    /// The same for an animal, from every joint of it.
+    pub fn topple(
+        &mut self,
+        id: usize,
+        kind: Beast,
+        limbs: Vec<Limb>,
+        lift: f32,
+        velocity: Vec3,
+    ) -> Doll {
+        let raise = |l: &Limb| Limb {
+            at: l.at + Vec3::Y * lift,
+            ..*l
+        };
+        let high: Vec<_> = limbs.iter().map(raise).collect();
+        let rigged = rigged(kind, &high, velocity);
+        let markers = (high.iter().zip(&rigged.part)).map(|(l, &part)| {
+            let at = l.at - rigged.pieces[part].center();
+            (part, Limb { at, ..*l })
+        });
+        let handles = self.build(&rigged.pieces, &rigged.bonds, false);
+        self.keep(
+            id,
+            Rig {
+                handles,
+                masses: rigged.pieces.iter().map(|p| p.mass).collect(),
+                follow: Follow::Beast(kind, markers.collect()),
+                force: rigged.force,
+                flat: rigged.flat,
+                settled: 0,
+            },
+        );
+        Doll {
+            joints: kind.model().usual(&limbs),
+            head: Quat::IDENTITY,
+            limbs,
+            asleep: false,
+        }
+    }
+
+    fn keep(&mut self, id: usize, rig: Rig) {
+        if self.rigs.len() <= id {
+            self.rigs.resize_with(id + 1, || None);
+        }
+        self.rigs[id] = Some(rig);
+    }
+
+    fn build(&mut self, pieces: &[Piece], bonds: &[Bond], still: bool) -> Vec<RigidBodyHandle> {
+        let centers: Vec<_> = pieces.iter().map(Piece::center).collect();
+        let mut handles = vec![];
+        for (piece, &c) in pieces.iter().zip(&centers) {
+            let share = piece.mass / piece.segments.len() as f32;
+            let mut shapes = (piece.segments.iter()).map(|&(a, b, r)| {
+                ColliderBuilder::capsule_from_endpoints(a - c, b - c, r)
+                    .mass(share)
+                    .friction(0.82)
+            });
+            let body = RigidBodyBuilder::dynamic()
+                .translation(c)
+                .linvel(piece.speed)
+                .sleeping(still)
+                .angular_damping(1.83)
+                .linear_damping(0.14)
+                .ccd_enabled(true);
+            let handle = self.world.insert(body, shapes.next().unwrap()).0;
+            for shape in shapes {
+                self.world.insert_collider(shape, Some(handle));
+            }
+            handles.push(handle);
+        }
+        for bond in bonds {
+            let mask = if bond.cone == 0. {
+                JointAxesMask::LOCKED_REVOLUTE_AXES
+            } else {
+                JointAxesMask::LOCKED_SPHERICAL_AXES
+            };
+            let [i, j] = bond.parts;
+            let q = Quat::from_rotation_arc(Vec3::X, bond.axis);
+            let mut joint = GenericJointBuilder::new(mask)
+                .local_frame1(Pose::from_parts(bond.at - centers[i], q))
+                .local_frame2(Pose::from_parts(bond.at - centers[j], q))
+                .contacts_enabled(false)
+                .limits(JointAxis::AngX, bond.limits);
+            if bond.cone > 0. {
+                joint = joint
+                    .coupled_axes(JointAxesMask::ANG_Y | JointAxesMask::ANG_Z)
+                    .limits(JointAxis::AngY, [0., bond.cone]);
+            }
+            self.world
+                .insert_impulse_joint(handles[i], handles[j], joint);
+        }
+        handles
     }
 
     pub fn remove(&mut self, id: usize) {
@@ -380,23 +493,25 @@ impl Physics {
 
     fn kick(&mut self, id: usize, d: &Doll, lift: f32, mut impulse: Vec3) {
         let deep = land::depth_at(d.joints[0].xz(), lift);
-        if d.joints[0].y < 0.32 && d.joints[2].y < 0.35 && deep < 0.3 {
+        let rig = self.rigs[id].as_mut().unwrap();
+        if d.joints[0].y < rig.flat[0] && d.joints[2].y < rig.flat[1] && deep < 0.3 {
             impulse.x *= 0.49;
             impulse.z *= 0.49;
             impulse.y = (impulse.y - 110.).max(0.) * 0.39;
         }
-        let rig = self.rigs[id].as_mut().unwrap();
+        impulse *= rig.force;
         rig.settled = 0;
         let origin = d.joints[2] + Vec3::Y * lift;
-        let weights = std::array::from_fn::<_, 11, _>(|i| {
-            let dist = self.world.bodies[rig.handles[i]]
-                .translation()
-                .distance_squared(origin);
-            MASS[i] * (0.65 + 0.35 / (1. + dist * 6.))
-        });
+        let bodies = &mut self.world.bodies;
+        let weights: Vec<f32> = (rig.handles.iter().zip(&rig.masses))
+            .map(|(h, mass)| {
+                let dist = bodies[*h].translation().distance_squared(origin);
+                mass * (0.65 + 0.35 / (1. + dist * 6.))
+            })
+            .collect();
         let total = weights.iter().sum::<f32>();
-        for (i, h) in rig.handles.into_iter().enumerate() {
-            self.world.bodies[h].apply_impulse(impulse * (weights[i] / total), true);
+        for (h, weight) in rig.handles.iter().zip(weights) {
+            bodies[*h].apply_impulse(impulse * (weight / total), true);
         }
     }
 
@@ -416,7 +531,7 @@ impl Physics {
                 f.down_ticks = 0;
             }
             let rig = self.rigs[i].as_ref().unwrap();
-            for h in rig.handles {
+            for &h in &rig.handles {
                 let b = &mut self.world.bodies[h];
                 let p = b.translation();
                 let submerged = if land::depth(p.xz()) > 0. {
@@ -435,7 +550,7 @@ impl Physics {
         self.world.step();
         for rig in self.rigs.iter_mut().flatten().filter(|r| r.settled > 0) {
             rig.settled -= 1;
-            for h in rig.handles {
+            for &h in &rig.handles {
                 self.world.bodies[h].sleep();
             }
         }
@@ -443,14 +558,29 @@ impl Physics {
             let Some(doll) = &mut f.doll else { continue };
             let lift = actors.get(i).map_or(0., |a| a.lift);
             let rig = self.rigs[i].as_ref().unwrap();
-            let bodies = rig.handles.map(|h| &self.world.bodies[h]);
+            let bodies: Vec<_> = (rig.handles.iter())
+                .map(|h| &self.world.bodies[*h])
+                .collect();
             doll.asleep = bodies.iter().all(|b| b.is_sleeping());
-            doll.joints =
-                std::array::from_fn(|k| bodies[PART[k]].position().transform_point(rig.markers[k]));
-            for q in &mut doll.joints {
-                q.y -= lift;
+            match &rig.follow {
+                Follow::Person(markers, head) => {
+                    doll.joints = std::array::from_fn(|k| {
+                        bodies[PART[k]].position().transform_point(markers[k])
+                    });
+                    for q in &mut doll.joints {
+                        q.y -= lift;
+                    }
+                    doll.head = *bodies[2].rotation() * *head;
+                }
+                Follow::Beast(kind, markers) => {
+                    let limbs = markers.iter().map(|(part, marker)| Limb {
+                        at: bodies[*part].position().transform_point(marker.at) - Vec3::Y * lift,
+                        turn: *bodies[*part].rotation() * marker.turn,
+                    });
+                    doll.limbs = limbs.collect();
+                    doll.joints = kind.model().usual(&doll.limbs);
+                }
             }
-            doll.head = *bodies[2].rotation() * rig.head;
         }
     }
 }

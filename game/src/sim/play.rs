@@ -1,5 +1,6 @@
 use super::{
     arrow::{self, Arrow},
+    beasts::{self, Animal, Limb, MOST_LIVING, drive},
     doll::Doll,
     items::{self, Gear, Loose, MAIN, OFF, Thing},
     land::{Land, depth, depth_at},
@@ -18,6 +19,8 @@ pub enum Action {
     Axe,
     Pick,
     Punch,
+    /// An animal strikes with its head.
+    Butt,
     Staff,
     Wand,
     /// Held: age counts the draw, release looses.
@@ -239,6 +242,8 @@ pub struct Fighter {
     pub(crate) balked: Option<usize>,
     /// Skills whose level for two and for three runes was already told, a bit for each.
     pub(crate) hinted: u8,
+    /// The body of an animal instead of a person's.
+    pub beast: Option<Box<Animal>>,
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Later {
@@ -476,7 +481,7 @@ impl Play {
         let blocked = !reaches(self.land.solid, p.at, p.lift, q.at, q.lift)
             || near.into_iter().any(|j| {
                 let b = &actors[j];
-                b.kind != Body::Person
+                !b.kind.living()
                     && b.hp > 0.
                     && level(b.lift, p.lift)
                     && land::ray_actor(Some(&self.land), j, b, p.at, dir, b.radius() + 0.035)
@@ -552,7 +557,9 @@ impl Fighter {
     }
     /// Velocity of a roll or a dash.
     pub(super) fn burst(&self) -> Option<Vec2> {
-        let speed = if self.roll != 0 {
+        let speed = if let Some(b) = &self.beast {
+            return b.aloft().then_some(self.roll_dir * self.enter);
+        } else if self.roll != 0 {
             motion::roll_speed(self.roll, self.enter, self.leave)
         } else if self.dash != 0 {
             motion::dash_speed(self.dash, self.leave)
@@ -568,6 +575,9 @@ impl Fighter {
         if let Some(doll) = &self.doll {
             return doll.joints;
         }
+        if let Some(b) = &self.beast {
+            return b.model().usual(&b.limbs(p, self.depth));
+        }
         if self.frozen > 0.
             && let Some(joints) = self.ice_pose
         {
@@ -577,6 +587,22 @@ impl Fighter {
         match self.start_pose {
             Some(rest) => stance::rise(&rest, &live, self.risen()),
             None => live,
+        }
+    }
+    /// Every joint of an animal, with heights from the floor as in `joints`.
+    pub(crate) fn limbs(&self, p: &Actor) -> Vec<Limb> {
+        let Some(b) = &self.beast else { return vec![] };
+        match (&b.shown, &self.doll) {
+            (Some(limbs), _) => limbs.clone(),
+            (_, Some(doll)) => doll.limbs.clone(),
+            _ => b.limbs(p, self.depth),
+        }
+    }
+    /// How high the body reaches over its floor.
+    pub fn crown(&self, p: &Actor, tick: u32) -> f32 {
+        match &self.beast {
+            Some(b) => b.model().top(&self.limbs(p)).y.max(0.05) + 0.12,
+            None => self.joints(p, tick)[4].y.max(0.05) + 0.29,
         }
     }
     fn begin_burst(&mut self, p: &Actor, pad: &Pad, aim: Vec2) {
@@ -801,7 +827,8 @@ impl Play {
 impl Server {
     pub fn choose_human(&mut self, index: usize) {
         let fighters = &mut self.state.play.as_mut().unwrap().fighters;
-        if let Some(i) = fighters.iter().position(|f| f.human == index) {
+        let person = |f: &Fighter| f.beast.is_none() && f.human == index;
+        if let Some(i) = fighters.iter().position(person) {
             fighters[i].human = fighters[0].human;
             fighters[0].human = index;
         }
@@ -895,6 +922,7 @@ impl Server {
     }
     fn step_pads(&mut self, mut pads: Vec<Pad>) {
         let s = &mut self.state;
+        beasts::think_all(s, &mut pads);
         let play = s
             .play
             .as_mut()
@@ -956,6 +984,10 @@ impl Server {
             .collect();
         let mut commands = vec![Command::idle(Beam, Vec2::ZERO); pads.len()];
         for (id, pad) in pads.iter_mut().enumerate() {
+            if play.fighters[id].beast.is_some() {
+                commands[id] = drive(&mut s.actors[id], &mut play.fighters[id], pad);
+                continue;
+            }
             let tether = play.follow(&s.actors, id, pad.action);
             if let Some(t) = tether {
                 pad.aim = s.actors[t.target].at;
@@ -1250,10 +1282,18 @@ impl Server {
         let s = &mut self.state;
         let fighters = &mut s.play.as_mut().unwrap().fighters;
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
+            if let Some(b) = &mut f.beast {
+                if f.gesture.action == Some(Action::Butt) && f.gesture.age == 1 {
+                    b.begin(beasts::Clip::Striking);
+                }
+                b.settle(a, was.dir.angle_to(a.dir));
+                continue;
+            }
             f.settle(was, old, a, s.tick);
         }
         self.state.play.as_mut().unwrap().teach();
         self.ghosts(&wishes);
+        self.tend();
         let s = &mut self.state;
         s.follow();
         let land = &s.play.as_ref().unwrap().land;
@@ -1275,7 +1315,21 @@ impl Server {
             let planted = f.gesture.action == Some(Action::Cast(Shield))
                 && f.gesture.release == 0
                 && pad.action == f.gesture.action;
-            if f.bursting() {
+            if let Some(b) = &f.beast {
+                // An animal goes where it faces, and turns there in its own time.
+                let goal = if pad.action.is_some() || b.striking().is_some() {
+                    pad.aim - p.at
+                } else {
+                    pad.movement
+                };
+                let able =
+                    b.free() || b.leaping() || b.striking().is_some_and(|t| t < b.model().contact);
+                if f.doll.is_none() && f.frozen == 0. && p.hp > 0. && able {
+                    let most = b.kind.row().turn * DT * if b.leaping() { 0.3 } else { 1. };
+                    let turn = p.dir.angle_to(goal.normalize_or(p.dir)).clamp(-most, most);
+                    p.dir = Vec2::from_angle(turn).rotate(p.dir).normalize();
+                }
+            } else if f.bursting() {
                 f.veer = true;
             } else if !planted && f.doll.is_none() && f.frozen == 0. && p.hp > 0. {
                 let aim = (pad.aim - p.at).normalize_or(p.dir);
@@ -1301,6 +1355,8 @@ impl Server {
             p.charge = 0.;
             f.draw = 0.;
             f.aim = (pad.aim - p.at).normalize_or(p.dir);
+            let kind = f.beast.as_ref().map(|b| b.kind);
+            let delay = |a: Action| kind.map_or_else(|| a.delay(), |b| b.strike_ticks());
             let request = pad.action;
             let free = f.endless;
             let tr = &mut self.triggers[i];
@@ -1341,7 +1397,7 @@ impl Server {
             let pending = live
                 && hand
                     .action
-                    .is_some_and(|a| hand.age < hand.due.max(a.delay()) && !a.channel());
+                    .is_some_and(|a| hand.age < hand.due.max(delay(a)) && !a.channel());
             if request.is_none() && !pending || start && *cd > 0 && !pending {
                 hand.release = hand.release.saturating_add(1);
                 if hand.release > 16 {
@@ -1366,6 +1422,7 @@ impl Server {
                         | Action::Pick
                         | Action::Axe
                         | Action::Punch
+                        | Action::Butt
                         | Action::Staff
                         | Action::Wand
                 )
@@ -1408,7 +1465,7 @@ impl Server {
                     Action::Cast(Push) => 0,
                     Action::Cast(Orb | Spark | Lance) => hand.due + n.holding.rest,
                     Action::Cast(Gust) => hand.due + 13,
-                    _ => action.interval(),
+                    _ => kind.map_or_else(|| action.interval(), Beast::strike_pause),
                 };
             }
             hand.age += 1;
@@ -1483,7 +1540,7 @@ impl Server {
                 }
             } else if action == Action::Bow {
                 f.draw = arrow::draw(age);
-            } else if age == action.delay() && action != Action::Block {
+            } else if age == delay(action) && action != Action::Block {
                 swings.push((i, *hand))
             }
         }
@@ -1502,7 +1559,12 @@ impl Server {
         }
         for (id, aim, draw) in shots {
             let p = self.state.actors[id];
-            arrow::loose(self.state.play.as_mut().unwrap(), id, &p, aim, draw);
+            // Low animals are aimed at, not over.
+            let near = self.state.actors.iter().take(MOST_LIVING).filter(|a| {
+                matches!(a.kind, Body::Beast(_)) && a.hp > 0. && a.closest(aim).distance(aim) < 0.9
+            });
+            let high = near.map(Actor::waist).fold(1., f32::min);
+            arrow::loose(self.state.play.as_mut().unwrap(), id, &p, aim, high, draw);
         }
     }
 
@@ -1514,29 +1576,45 @@ impl Server {
         if p.depth() > 1.04 {
             return;
         }
-        p.dir = play.fighters[id].aim;
-        let hit = a.melee(hand.step);
+        if play.fighters[id].beast.is_none() {
+            p.dir = play.fighters[id].aim;
+        }
+        let hit = match p.kind {
+            Body::Beast(b) => {
+                let blow = b.row().blow;
+                Melee {
+                    range: b.model().reach[1] + blow.reach,
+                    cos: 0.55,
+                    push: blow.push,
+                    sweep: false,
+                }
+            }
+            _ => a.melee(hand.step),
+        };
         let range = hit.range;
         let tier = play.fighters[id]
             .held(if hand.off { OFF } else { MAIN })
             .map_or(1, |item| item.tier);
         let n = play.balance.clone();
-        let mut damage = n.strike(a).unwrap_or(0.);
-        if a != Action::Punch {
+        let mut damage = match p.kind {
+            Body::Beast(b) => n.animal(b).butt,
+            _ => n.strike(a).unwrap_or(0.),
+        };
+        if !matches!(a, Action::Punch | Action::Butt) {
             damage *= n.tier_damage(tier);
         }
         damage *= n.sharper(play.fighters[id].skills.level(Skill::Strength, &n));
         let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range).on(p.lift);
         cue.hand = hand.lead();
         cue.height = f32::from(hand.step);
-        if !a.tool() {
+        if !a.tool() && a != Action::Butt {
             play.cues.push(cue);
         }
         let mut targets: Vec<_> = land::around(Some(&play.land), s.actors.len(), p.at, p.at, 3.5)
             .into_iter()
             .filter_map(|j| {
                 let b = &s.actors[j];
-                let diff = b.at - p.at;
+                let diff = b.closest(p.at) - p.at;
                 (id != j
                     && b.hp > 0.
                     && diff.length() <= range + b.radius() * 0.62
@@ -1562,7 +1640,7 @@ impl Server {
                 });
                 continue;
             }
-            if s.actors[j].kind != Body::Person {
+            if !s.actors[j].kind.living() {
                 let hp = s.actors[j].hp;
                 play.strike(id, j, a, d, &mut s.actors);
                 if s.actors[j].hp < hp {
@@ -1646,6 +1724,9 @@ impl Server {
             if f.frozen > 0. {
                 if f.ice_pose.is_none() && f.doll.is_none() {
                     f.ice_pose = Some(f.joints(p, s.tick).map(|q| q - pos(p.at, 0.)));
+                    if let Some(b) = &mut f.beast {
+                        b.freeze(p, f.depth);
+                    }
                     (f.roll, f.dash) = (0, 0);
                 }
                 f.frozen = (f.frozen - DT).max(0.);
@@ -1658,8 +1739,12 @@ impl Server {
                 && let Some(pose) = f.ice_pose.take()
                 && f.doll.is_none()
             {
-                f.start_pose = Some(pose.map(|q| q + pos(p.at, 0.)));
-                (f.recovery, f.rising) = (18, 18);
+                if let Some(b) = &mut f.beast {
+                    b.thaw(p);
+                } else {
+                    f.start_pose = Some(pose.map(|q| q + pos(p.at, 0.)));
+                    (f.recovery, f.rising) = (18, 18);
+                }
             }
             f.conduct = f.conduct.saturating_sub(1);
             f.dry = f.dry.saturating_sub(1);
@@ -1731,7 +1816,12 @@ impl Server {
             }
             let delta = hp - p.hp;
             if delta > 0.0001 {
-                let height = f.joints(p, s.tick)[4].y.max(0.05) + 0.29;
+                let height = f.crown(p, s.tick);
+                if delta >= 1.
+                    && let Some(b) = &mut f.beast
+                {
+                    b.hurts();
+                }
                 if let Some(last) = play
                     .cues
                     .iter_mut()
@@ -1755,6 +1845,7 @@ impl Server {
             }
             if (p.hp <= 0. || f.impulse != Vec3::ZERO) && f.doll.is_none() {
                 let mut initial = f.joints(p, s.tick);
+                let mut limbs = f.limbs(p);
                 if let Some(solid) = play.land.solid {
                     // A roll carries the hips ahead of the feet, maybe into a wall.
                     let hips = initial[0].xz();
@@ -1765,6 +1856,9 @@ impl Server {
                     {
                         let back = pos(ahead / len * ((t - 0.2).max(0.) - len), 0.);
                         initial = initial.map(|q| q + back);
+                        for l in &mut limbs {
+                            l.at += back;
+                        }
                     }
                 }
                 let physics = self
@@ -1772,7 +1866,14 @@ impl Server {
                     .get_or_insert_with(|| Box::new(doll::Physics::of(&play.land, &s.actors)));
                 let p = &s.actors[id];
                 let way = (p.locomotion + p.velocity).clamp_length_max(8.);
-                f.doll = Some(physics.fall(id, initial, p.lift, pos(way, 0. - p.fall)));
+                let way = pos(way, 0. - p.fall);
+                f.doll = Some(match &mut f.beast {
+                    Some(b) => {
+                        b.topple();
+                        physics.topple(id, b.kind, limbs, p.lift, way)
+                    }
+                    None => physics.fall(id, initial, p.lift, way),
+                });
                 (f.down_ticks, f.fell) = (0, (p.at, p.lift));
                 (f.roll, f.dash) = (0, 0);
                 f.start_pose = None;
@@ -1802,6 +1903,9 @@ impl Server {
                     for q in &mut doll.joints {
                         q.y += p.lift - under;
                     }
+                    for l in &mut doll.limbs {
+                        l.at.y += p.lift - under;
+                    }
                     (p.lift, p.fall) = (under, 0.);
                 }
                 p.velocity = Vec2::ZERO;
@@ -1812,12 +1916,13 @@ impl Server {
                     && f.frozen == 0.
                     && (before[id].1 <= 0.
                         || f.down_ticks >= 44
-                            && (doll.joints[0].y < 0.42
+                            && (doll.joints[0].y < p.low()
                                 || doll.resting()
                                 // Draped over furniture a body may never come to rest.
                                 || f.down_ticks >= LIE_TICKS))
                 {
                     let mut from = doll.joints;
+                    let mut limbs = std::mem::take(&mut doll.limbs);
                     if let Some(solid) = play.land.solid {
                         // Between a wall and a table there is room to lie, but not to stand.
                         // Wedged into a wall, one gets up where one fell.
@@ -1828,10 +1933,17 @@ impl Server {
                             // The rising pose brings the body over to its feet.
                             q.y += p.lift - lift;
                         }
+                        for l in &mut limbs {
+                            l.at.y += p.lift - lift;
+                        }
                         (p.at, p.lift) = (at, lift);
                     }
-                    f.start_pose = Some(from);
-                    (f.recovery, f.rising) = (RISE_TICKS, RISE_TICKS);
+                    if let Some(b) = &mut f.beast {
+                        p.dir = b.rise(limbs, p.dir);
+                    } else {
+                        f.start_pose = Some(from);
+                        (f.recovery, f.rising) = (RISE_TICKS, RISE_TICKS);
+                    }
                     self.physics.as_mut().unwrap().remove(id);
                     f.doll = None;
                 }
@@ -1860,6 +1972,7 @@ impl Action {
                 | Self::Axe
                 | Self::Pick
                 | Self::Punch
+                | Self::Butt
                 | Self::Staff
                 | Self::Wand
                 | Self::Bow
@@ -1909,6 +2022,7 @@ impl Action {
             Self::Knife => 11,
             Self::Sword => 20,
             Self::Punch => 15,
+            Self::Butt => 40,
             Self::Wand => 16,
             Self::Staff => 32,
             Self::Bow | Self::Block => 0,
@@ -1925,6 +2039,8 @@ impl Action {
             Self::Bow => arrow::NOCK,
             Self::Block => 1,
             Self::Punch => 4,
+            // Every animal has its own time.
+            Self::Butt => 20,
             Self::Staff => 10,
             _ => 6,
         }

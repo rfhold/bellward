@@ -113,7 +113,10 @@ fn a_full_house_is_found_again_as_it_was_left() {
     assert!(!went && said.lines().count() == 1, "{said}");
 
     let (mut w, mut s) = open(true);
-    let people = |s: &Server| s.snapshot().play.as_ref().unwrap().fighters.len();
+    let people = |s: &Server| {
+        let all = &s.snapshot().play.as_ref().unwrap().fighters;
+        all.iter().filter(|f| f.beast.is_none()).count()
+    };
     assert_eq!(people(&s), 16);
     let all = &s.snapshot().actors[..16];
     assert_eq!(all[0].at, START);

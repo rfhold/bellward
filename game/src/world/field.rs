@@ -46,15 +46,25 @@ impl Frame {
             self.settle(first);
             for (i, f) in play.fighters.iter().enumerate() {
                 let a = &state.actors[i];
-                if a.kind == Body::Gone || self.covered(a.at, a.lift) {
+                // A dead animal is still seen while it goes.
+                let going = f.beast.as_ref().is_some_and(|b| b.left > 0.);
+                if a.kind == Body::Gone && !going || self.covered(a.at, a.lift) {
                     continue;
                 }
                 self.level(a.lift);
+                // A herd out of the picture costs nothing. The reach leaves room for shadows.
+                if f.beast.is_some() && !self.shows(a.at, 5., 3.) {
+                    continue;
+                }
                 let joints = f.joints(a, state.tick);
                 let first = self.solid.len();
-                self.equipment(i, &joints, f, a);
-                #[cfg(feature = "native")]
-                self.dress(i, &joints, f, a);
+                if f.beast.is_some() {
+                    self.beast(i, f, a);
+                } else {
+                    self.equipment(i, &joints, f, a);
+                    #[cfg(feature = "native")]
+                    self.dress(i, &joints, f, a);
+                }
                 self.burning_character(state, i, &joints);
                 self.rime(state, i, &joints);
                 self.lance_grip(state, i, &joints);
@@ -219,7 +229,8 @@ impl Frame {
                         );
                     }
                 }
-                Body::Gone => {}
+                // Animals are only in games with characters.
+                Body::Gone | Body::Beast(_) => {}
                 Body::Person => {
                     let mut actor = p;
                     if state.beam_study && state.tick <= BEAM_WINDUP {

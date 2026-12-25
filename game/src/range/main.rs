@@ -22,6 +22,7 @@ use bevy::{
     winit::WinitPlugin,
 };
 use std::time::Duration;
+mod beasts;
 mod bouts;
 mod casts;
 mod company;
@@ -185,6 +186,7 @@ fn main() {
     let mut game = Game::default();
     let mut session = grounds::Session::default();
     session.sides = bouts::wish();
+    session.animal = beasts::wish();
     session.world = worlds::wish(&mut game.0, &over);
     app.add_plugins((
         MaterialPlugin::<Ink>::default(),
@@ -381,7 +383,7 @@ fn capture_frame(
             if frame < offset + *count as usize {
                 let t = (frame - offset) as u32;
                 if t == 0 {
-                    session.field = !["town/", "world/", "walk/", "work/"]
+                    session.field = !["town/", "world/", "walk/", "work/", "herd/"]
                         .iter()
                         .any(|scene| name.starts_with(scene));
                     session.reset(g);

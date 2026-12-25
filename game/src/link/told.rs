@@ -33,6 +33,13 @@ pub fn word(what: Action) -> String {
         _ => "a blow".into(),
     }
 }
+/// A line that may begin with "a stag".
+fn opening(text: String) -> String {
+    match text.strip_prefix("a ") {
+        Some(rest) => format!("A {rest}"),
+        None => text,
+    }
+}
 fn whole(n: f32) -> i64 {
     n.round() as i64
 }
@@ -103,7 +110,10 @@ impl Tale {
             *fight.taken.entry((t.by, t.with)).or_default() += t.amount;
             if !std::mem::replace(&mut fight.told, true) {
                 let who = name(t.by);
-                let text = format!("{who} hit you with {}: a fight begins", word(t.with));
+                let text = opening(format!(
+                    "{who} hit you with {}: a fight begins",
+                    word(t.with)
+                ));
                 let health = whole(s.actors[id].hp.max(0.));
                 news.push(
                     Happening::new(Kind::Hurt, text)
@@ -133,11 +143,11 @@ impl Tale {
             let mut died = match blow.filter(|t| t.by != id) {
                 Some(t) => {
                     let who = name(t.by);
-                    news_of(format!(
+                    news_of(opening(format!(
                         "{who} felled you with {}: {}",
                         word(t.with),
                         fight.sums()
-                    ))
+                    )))
                     .by(who)
                 }
                 None => news_of(format!("You fell: {}", fight.sums())),
@@ -166,7 +176,14 @@ impl Tale {
                 } else {
                     let names: Vec<_> = fight.fallen.iter().map(|i| name(*i)).collect();
                     let text = format!("You won against {}: {}", names.join(", "), fight.sums());
-                    Happening::new(Kind::Won, text)
+                    let won = Happening::new(Kind::Won, text);
+                    // An animal that did nothing is no news worth waking for.
+                    let harmless = |i: &usize| play.fighters[*i].beast.is_some();
+                    if fight.taken.is_empty() && fight.fallen.iter().all(harmless) {
+                        won.without_waking()
+                    } else {
+                        won
+                    }
                 }
                 .detail(account),
             );

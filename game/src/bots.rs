@@ -227,8 +227,11 @@ pub const TEXT_MOST: usize = 200;
 const TEXTS: (usize, f32) = (4, 8.);
 /// Changes of friends and party in one thought.
 const BONDS: usize = 50;
-/// Whether `id` would hear `by`: it can see it, and only ghosts hear a ghost.
+/// Whether `id` would hear `by`: it can see it, and only ghosts hear a ghost. Animals do not count.
 pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
+    if s.actors[id].kind.beast().is_some() {
+        return false;
+    }
     let ghost = |i: usize| (s.play.as_ref()).is_some_and(|p| p.fighters[i].ghost.is_some());
     let (me, other) = (s.self_of(id), s.self_of(by));
     let eyes = || sight::Eyes::new(s.solid().is_some(), me.at, me.lift);

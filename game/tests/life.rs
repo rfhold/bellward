@@ -7,8 +7,8 @@ use bellward_effects::{
         sheet::{Folder, Ground, Sheet},
     },
     sim::{
-        Balance, Body, HUMANS, Numbers, Pad, Server, Skill, WORLD, foot, items, land::depth_at,
-        start::*,
+        Balance, Beast, Body, HUMANS, Numbers, Pad, Server, Skill, WORLD, foot, items,
+        land::depth_at, start::*,
     },
 };
 use bellward_mind::{Draft, Mind};
@@ -328,7 +328,7 @@ fn a_body_lies_where_it_lay() {
     play(&mut w, &mut s, 600, |_, _| {});
     let bodies = |s: &Server| {
         let play = s.snapshot().play.as_ref().unwrap();
-        (play.fighters.iter())
+        (play.fighters.iter().filter(|f| f.beast.is_none()))
             .map(|f| f.doll.as_ref().expect("nobody lies there").joints)
             .collect::<Vec<_>>()
     };
@@ -816,4 +816,71 @@ fn hours_of_random_life_and_death() {
         began.elapsed().as_secs_f32()
     );
     assert!(deaths > minutes / 5, "{deaths}");
+}
+
+fn animals(s: &Server) -> Vec<(usize, Body)> {
+    let s = s.snapshot();
+    let all = s.actors.iter().zip(&s.play.as_ref().unwrap().fighters);
+    all.enumerate()
+        .filter(|(_, (_, f))| f.beast.is_some())
+        .map(|(i, (a, _))| (i, a.kind))
+        .collect()
+}
+#[test]
+fn a_dead_animal_stays_dead_until_its_time() {
+    if !apart("a_dead_animal_stays_dead_until_its_time") {
+        return;
+    }
+    found(&[("Ash", "")]);
+    let (mut w, mut s) = open(false);
+    let all = animals(&s);
+    let of = |kind| all.iter().find(|a| a.1 == Body::Beast(kind)).unwrap().0;
+    let (stag, hen) = (of(Beast::Stag), of(Beast::Chicken));
+    let lies = |s: &Server, id: &str| {
+        let item = items::index(id).unwrap();
+        let loose = &s.snapshot().play.as_ref().unwrap().items;
+        (loose.iter().filter(|l| l.item == item))
+            .map(|l| u32::from(l.count))
+            .sum::<u32>()
+    };
+    s.stage().0[stag].hp = 0.;
+    play(&mut w, &mut s, 60 * 12, |_, _| {});
+    // The hen has just died and has given nothing yet.
+    s.stage().0[hen].hp = 0.;
+    play(&mut w, &mut s, 30, |_, _| {});
+    assert_eq!((lies(&s, "Z11"), lies(&s, "Z14")), (2, 0));
+    let of_file = moment(&s)["herds"].clone();
+    let back = |kind: &str| {
+        let mut all = of_file.as_array().unwrap().iter();
+        all.find(|h| h["kind"] == kind).unwrap()["back"].as_u64()
+    };
+    assert_eq!((back("stag"), back("chicken")), (Some(475), Some(240)));
+    let (mut w, mut s) = again(w, s, false);
+    assert_eq!((lies(&s, "Z11"), lies(&s, "Z14")), (2, 5));
+    let gone = |s: &Server| (animals(s).iter()).filter(|a| a.1 == Body::Gone).count();
+    assert_eq!((animals(&s).len(), gone(&s)), (all.len(), 2));
+    play(&mut w, &mut s, 60 * 10, |_, _| {});
+    assert_eq!((lies(&s, "Z11"), lies(&s, "Z14")), (2, 5));
+    let of_file = moment(&s)["herds"].clone();
+    assert!(
+        (464..=466).contains(&of_file[0]["back"].as_u64().unwrap()),
+        "{of_file}"
+    );
+    // The hen comes when its four minutes are over, the stag later.
+    play(&mut w, &mut s, 60 * 232, |_, _| {});
+    assert_eq!((animals(&s).len(), gone(&s)), (all.len(), 1));
+    w.close(&s);
+    // A file from before the animals.
+    let path = folder().join("world.json");
+    let mut file = world_file();
+    file["moment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("herds")
+        .unwrap();
+    std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+    let (w, s) = open(false);
+    assert!(w.news.is_empty(), "{:?}", w.news);
+    assert_eq!((animals(&s).len(), gone(&s)), (all.len(), 0));
+    w.close(&s);
 }

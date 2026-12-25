@@ -3,7 +3,7 @@
 use crate::{
     bots::spots::word,
     sim::{
-        Balance, Skill, Sort,
+        Balance, Beast, Skill, Sort,
         items::{BELT, ITEMS},
     },
 };
@@ -103,6 +103,19 @@ pub fn gathering(n: &Balance) -> String {
             finds.join(", ")
         );
     }
+    o += "\n## Animals\nA dead animal leaves this on the ground. No tool is needed.\n\n| `kind` | Health | Leaves | Another one after |\n|---|---|---|---|\n";
+    for &kind in Beast::ALL {
+        let a = n.animal(kind);
+        let leaves: Vec<_> = (a.drops.iter())
+            .map(|d| {
+                let seldom = if d.percent < 100. { ", at times" } else { "" };
+                format!("{} {}{seldom}", d.pieces, item(d.item))
+            })
+            .collect();
+        let (name, back) = (kind.name(), a.back / 60);
+        let leaves = leaves.join("; ");
+        let _ = writeln!(o, "| `{name}` | {} | {leaves} | {back} min |", a.health);
+    }
     o += "\nA spell can fell a tree or break a boulder, but it teaches no gathering and brings less. `gather()` in verbs does the work, Spots in senses shows what is around you.\n";
     o
 }
@@ -126,6 +139,12 @@ mod tests {
         }
         for skill in Skill::ALL {
             assert!(text.contains(&format!("| `{}` |", word(skill))));
+        }
+        for &kind in Beast::ALL {
+            assert!(text.contains(&format!("| `{}` |", kind.name())));
+            for d in &n.animal(kind).drops {
+                assert!(text.contains(&item(d.item)));
+            }
         }
         let rocks = text.split("## Rocks").nth(1).unwrap();
         for word in ["%", "percent", "chance"] {

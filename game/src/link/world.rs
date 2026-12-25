@@ -488,7 +488,14 @@ impl World {
             return;
         };
         let names = &self.names;
-        let name = |i: usize| names.get(i).cloned().unwrap_or_else(|| "somebody".into());
+        let play = s.play.as_ref();
+        let name = |i: usize| {
+            let animal = play.and_then(|p| p.fighters.get(i)?.beast.as_ref());
+            if let Some(b) = animal {
+                return format!("a {}", b.kind.name());
+            }
+            names.get(i).cloned().unwrap_or_else(|| "somebody".into())
+        };
         let words: Vec<_> = (self.bots.spoken.iter())
             .filter(|w| w.tick >= self.told)
             .cloned()
@@ -520,7 +527,7 @@ impl World {
             for h in soul.tale.tick(s, soul.id, &name) {
                 if h.kind == Kind::Hurt
                     && h.wakes
-                    && let Some(by) = &h.by
+                    && let Some(by) = h.by.as_ref().filter(|by| names.contains(by))
                 {
                     soul.sheet.met.entry(by.clone()).or_default().fights += 1;
                 }

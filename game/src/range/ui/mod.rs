@@ -175,6 +175,7 @@ impl Motion {
             self.hit = 0.;
         }
         self.hp = hp;
+        self.trail = self.trail.min(f.most_health(&s.balance()));
         self.trail = if hp >= self.trail {
             hp
         } else if self.hit > 0.25 {

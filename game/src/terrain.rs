@@ -1,6 +1,9 @@
 //! What the land is: river, sea, cliffs, bridges, docks, woods and fields, from `assets/world.txt`.
 //! The rules, the drawing and the map all ask here, so they agree.
-use crate::{build::land::wave, sim::Sort};
+use crate::{
+    build::land::wave,
+    sim::{Beast, Sort},
+};
 use glam::{Vec2, vec2};
 use std::sync::LazyLock;
 
@@ -120,6 +123,8 @@ pub struct Terrain {
     /// Seats with the turn of their front, in degrees.
     pub benches: Vec<(Vec2, f32)>,
     pub scarecrows: Vec<Vec2>,
+    /// Animals: kind, how many, and where they stay.
+    pub herds: Vec<(Beast, usize, Vec2, f32)>,
     /// Round pieces of other ground: middle and radius.
     pub skins: Vec<(Skin, Vec2, f32)>,
     /// Rocks, ancient trees and plants to work at. Common trees and boulders grow by themselves.
@@ -213,6 +218,7 @@ impl Terrain {
             fences: vec![],
             benches: vec![],
             scarecrows: vec![],
+            herds: vec![],
             skins: vec![],
             spots: vec![],
             flow: vec![],
@@ -274,6 +280,12 @@ impl Terrain {
                 turn: number(2)?,
                 sail: words.get(3) == Some(&"sail"),
             }),
+            "herd" => self.herds.push((
+                Beast::named(words.get(1)?)?,
+                number(2)? as usize,
+                place(words.get(3)?)?,
+                number(4)?,
+            )),
             "wood" => self.woods.push(Wood {
                 share: number(1)?,
                 trees: words

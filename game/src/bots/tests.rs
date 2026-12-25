@@ -887,3 +887,89 @@ fn careful_attacks_nobody_and_backs_off_from_who_hurt_it() {
     }
     assert!(!attacked && far > 8., "{attacked} {far}");
 }
+
+/// The last view of a bot, for the test to look at.
+fn watching(bots: &mut Bots, id: usize, first: Orders) -> Arc<Mutex<Vec<View>>> {
+    let seen = Arc::new(Mutex::new(vec![]));
+    let (into, mut first) = (seen.clone(), Some(first));
+    let brain = Act(move |view: &View, orders: &mut Orders| {
+        into.lock().unwrap().push(view.clone());
+        if let Some(first) = first.take() {
+            *orders = first;
+        }
+    });
+    bots.add(id, Temper::default(), 1, Box::new(brain));
+    seen
+}
+#[test]
+fn animals_are_no_persons_in_the_view_and_verbs_reach_them() {
+    use crate::sim::{Beast, Body, beasts::HERDS};
+    let herd = HERDS.iter().find(|h| h.kind == Beast::Sheep).unwrap();
+    let mut server = Server::river(&[part(herd.at, &["A03"])]);
+    let near = (1..server.snapshot().play.as_ref().unwrap().fighters.len())
+        .find(|&i| server.snapshot().actors[i].kind == Body::Beast(Beast::Sheep))
+        .unwrap();
+    // One that cannot run away.
+    let at = server.snapshot().actors[0].at + Vec2::X * 1.1;
+    server.stage().0[near].at = at;
+    let mut bots = Bots::default();
+    let blow = orders(|o| o.strike(Target::Who(near), false));
+    let seen = watching(&mut bots, 0, blow);
+    run(&mut server, &mut bots, 90, |_| {});
+    let views = seen.lock().unwrap();
+    assert!(views.iter().all(|v| v.others.is_empty()));
+    let all = views.iter().flat_map(|v| &v.animals);
+    let first = all.clone().find(|a| a.id == near).unwrap();
+    assert_eq!(
+        (first.kind.as_str(), first.health, first.down),
+        ("sheep", 1., false)
+    );
+    assert!((first.distance - 1.1).abs() < 0.6, "{first:?}");
+    assert!(
+        all.clone().any(|a| a.id == near && a.health < 1.),
+        "no blow"
+    );
+    assert!(all.clone().any(|a| a.doing == "fleeing" || a.down));
+    #[cfg(feature = "minds")]
+    {
+        let text = serde_json::to_value(&views[views.len() - 1]).unwrap();
+        assert!(text["animals"].is_array() && text["bodies"].is_null());
+    }
+    // Nobody is told that a sheep was hurt.
+    let told = views.iter().flat_map(|v| &v.events);
+    let about = |e: &&Event| matches!(e, Event::OtherHurt { .. } | Event::OtherDown { .. });
+    assert_eq!(told.filter(about).count(), 0);
+}
+#[test]
+fn whoever_is_butted_is_told_by_what() {
+    use crate::sim::Beast;
+    let at = vec2(-4., 9.);
+    let gap = Beast::Stag.model().reach[1] + Beast::Stag.row().blow.reach;
+    let mut server = Server::crowd(1, &[part(at, &[]), part(at + Vec2::X * gap, &[])]);
+    server.become_beast(Beast::Stag);
+    let mut bots = Bots::default();
+    let seen = watching(&mut bots, 1, Orders::default());
+    for t in 0..120 {
+        let mut pads = bots.pads(server.snapshot());
+        pads[0] = Pad {
+            aim: server.snapshot().actors[1].at,
+            action: (t > 40).then_some(Action::Butt),
+            ..Pad::default()
+        };
+        server.play_step(pads);
+    }
+    let views = seen.lock().unwrap();
+    let hurt = views.iter().flat_map(|v| &v.events).find_map(|e| match e {
+        Event::Hurt { by, with, amount } => Some((*by, *with, *amount)),
+        _ => None,
+    });
+    let (by, with, amount) = hurt.expect("nobody was hurt");
+    assert_eq!((by, with), (0, Action::Butt));
+    assert!((amount - server.snapshot().balance().animal(Beast::Stag).butt).abs() < 0.01);
+    // It stands in front of them, so its kind is in the list.
+    assert!(
+        views
+            .iter()
+            .any(|v| v.animals.iter().any(|a| a.id == 0 && a.kind == "stag"))
+    );
+}

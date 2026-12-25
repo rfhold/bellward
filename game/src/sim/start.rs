@@ -1,6 +1,6 @@
 //! How a game begins: who stands where in the world, and where trees and boulders grow.
 use super::{
-    Actor, Body, Numbers, Part, Plant, Server, Sort, WORLD, foot, items,
+    Actor, Body, Numbers, Part, Plant, Server, Sort, WORLD, beasts, foot, items,
     land::{Grove, depth},
     play::*,
     rules,
@@ -289,7 +289,8 @@ impl Server {
         foot::prepare();
         Self::settled(people.iter().map(Part::begin).collect())
     }
-    fn settled(people: Vec<(Actor, Fighter)>) -> Self {
+    fn settled(mut people: Vec<(Actor, Fighter)>) -> Self {
+        people.extend(beasts::settle(people.len()));
         let mut server = Self::new(super::LIVE);
         let s = &mut server.state;
         s.effects.clear();
@@ -431,9 +432,10 @@ mod steady {
         s.play_step([Pad::default()]);
         let new = s.snapshot();
         let (mut moved, mut changed) = (0, 0);
+        let first = new.play.as_ref().unwrap().fighters.len();
         for k in 0..50 {
             let shown = new.since(&old, k as f32 / 50.).unwrap();
-            for (a, b) in new.actors.iter().zip(&shown.actors).skip(6) {
+            for (a, b) in new.actors.iter().zip(&shown.actors).skip(first) {
                 moved += u32::from(a.at != b.at);
                 changed += u32::from(species(a.at) != species(b.at));
             }
@@ -442,7 +444,7 @@ mod steady {
             (moved, changed),
             (0, 0),
             "of {}",
-            50 * (new.actors.len() - 6)
+            50 * (new.actors.len() - first)
         );
     }
 }

@@ -231,8 +231,10 @@ impl Server {
         let play = play.as_mut().unwrap();
         let n = play.balance.clone();
         let count = play.fighters.len();
+        // Animals do not keep anything from growing.
         let mut people = vec![];
-        for (f, a) in play.fighters.iter().zip(actors.iter()) {
+        let all = play.fighters.iter().zip(actors.iter());
+        for (f, a) in all.filter(|(f, _)| f.beast.is_none()) {
             people.extend(f.ghost.as_ref().map(|g| g.me.at));
             if a.kind != Body::Gone {
                 people.push(a.at);

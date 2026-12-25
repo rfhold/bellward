@@ -3,6 +3,7 @@
 //! The rules take it from the server that runs them (`Play::balance`), so that a test or a
 //! practice fight can run on numbers of its own. `Numbers::default` is what the game plays by.
 use super::{
+    Beast,
     Spell::{self, *},
     items::{self, BELT, ITEMS},
     play::Action,
@@ -81,8 +82,7 @@ pub struct Balance {
     pub pages: [u8; 6],
     pub metals: [Metal; 5],
     works: [Work; Sort::ALL.len()],
-    pub animals: Vec<Animal>,
-    pub drops: Vec<Remains>,
+    animals: [Animal; Beast::ALL.len()],
     pub stations: Vec<Station>,
     pub recipes: Vec<Recipe>,
 }
@@ -249,14 +249,16 @@ pub struct Find {
 }
 #[derive(Clone, Debug)]
 pub struct Animal {
-    pub name: String,
     pub health: f32,
     /// Seconds until another comes.
     pub back: u32,
+    /// Damage of a butt.
+    pub butt: f32,
+    pub drops: Vec<Remains>,
 }
+/// What a dead animal leaves.
 #[derive(Clone, Debug)]
 pub struct Remains {
-    pub animal: String,
     pub item: u8,
     pub pieces: u16,
     pub percent: f32,
@@ -308,6 +310,9 @@ impl Balance {
     pub fn work(&self, sort: Sort) -> &Work {
         &self.works[sort as usize]
     }
+    pub fn animal(&self, kind: Beast) -> &Animal {
+        &self.animals[kind as usize]
+    }
     pub fn tier_damage(&self, tier: u8) -> f32 {
         self.tiers[usize::from(tier.clamp(1, 5)) - 1]
     }
@@ -332,7 +337,7 @@ impl Balance {
             _ => 0.,
         }
     }
-    /// Damage of one melee hit at tier 1. Spells, bows and shields have none.
+    /// Damage of one melee hit at tier 1. Spells, bows and shields have none, and animals their own.
     pub fn strike(&self, action: Action) -> Option<f32> {
         let w = &self.weapons;
         Some(match action {
@@ -342,7 +347,7 @@ impl Balance {
             Action::Wand => w.wand,
             Action::Punch => w.fist,
             Action::Axe | Action::Pick => w.tool,
-            Action::Bow | Action::Block | Action::Cast(_) => return None,
+            Action::Bow | Action::Block | Action::Butt | Action::Cast(_) => return None,
         })
     }
     /// Ticks from the start of a cast to its effect.
@@ -723,7 +728,6 @@ impl<'a> Reader<'a> {
         let pages = self.pages();
         let works = self.works();
         let animals = self.animals();
-        let drops = self.drops();
         let stations = self.stations();
         let mut recipes = self.anvil();
         recipes.extend(self.recipes());
@@ -752,8 +756,7 @@ impl<'a> Reader<'a> {
             pages: pages?,
             metals: metals?,
             works: works?,
-            animals,
-            drops,
+            animals: animals?,
             stations,
             recipes,
         })
@@ -1122,41 +1125,58 @@ impl<'a> Reader<'a> {
             }
         }
     }
-    fn animals(&mut self) -> Vec<Animal> {
-        let mut out = vec![];
-        for (line, c) in self.rows("animals", 3) {
-            if let (Some(health), Some(back)) = (self.some(line, c[1]), self.some(line, c[2])) {
-                out.push(Animal {
-                    name: c[0].into(),
+    fn animals(&mut self) -> Option<[Animal; Beast::ALL.len()]> {
+        let named = |name: &str| {
+            let mut all = Beast::ALL.iter().copied();
+            all.find(|b| b.name().eq_ignore_ascii_case(name))
+        };
+        let mut out: [Option<Animal>; Beast::ALL.len()] = std::array::from_fn(|_| None);
+        let mut lines = [0; Beast::ALL.len()];
+        for (line, c) in self.rows("animals", 4) {
+            let Some(kind) = named(c[0]) else {
+                self.say(line, format!("the game has no animal {}", c[0]));
+                continue;
+            };
+            if lines[kind as usize] > 0 {
+                let what = format!("{} is already on line {}", c[0], lines[kind as usize]);
+                self.say(line, what);
+            }
+            lines[kind as usize] = line;
+            let health = self.some(line, c[1]);
+            let back = self.some(line, c[2]);
+            let butt = self.at_least(line, c[3], 0.);
+            if let (Some(health), Some(back), Some(butt)) = (health, back, butt) {
+                out[kind as usize] = Some(Animal {
                     health,
                     back: (back * 60.) as u32,
+                    butt,
+                    drops: vec![],
                 });
             }
         }
-        out
-    }
-    fn drops(&mut self) -> Vec<Remains> {
-        let mut out = vec![];
-        let animals: Vec<_> = (self.sections.get("animals").into_iter().flatten())
-            .map(|r| r.1[0])
-            .collect();
         for (line, c) in self.rows("drops", 4) {
-            if !animals.contains(&c[0]) {
+            let kind = named(c[0]).filter(|k| lines[*k as usize] > 0);
+            if kind.is_none() {
                 self.say(line, format!("{} is not in [animals]", c[0]));
             }
             let item = self.item(line, c[1]);
             let pieces = self.whole(line, c[2], 1);
             let percent = self.at_least(line, c[3], 0.);
-            if let (Some(item), Some(pieces), Some(percent)) = (item, pieces, percent) {
-                out.push(Remains {
-                    animal: c[0].into(),
+            if let (Some(kind), Some(item), Some(pieces), Some(percent)) =
+                (kind, item, pieces, percent)
+                && let Some(animal) = &mut out[kind as usize]
+            {
+                animal.drops.push(Remains {
                     item,
                     pieces,
                     percent,
                 });
             }
         }
-        out
+        for kind in Beast::ALL.iter().filter(|k| lines[**k as usize] == 0) {
+            self.say(0, format!("[animals] has no {}", kind.name()));
+        }
+        all(out)
     }
     fn stations(&mut self) -> Vec<Station> {
         let mut out = vec![];
@@ -1331,7 +1351,7 @@ impl Balance {
                 Yield::Luck { miss, finds } => {
                     *miss == Some(item) || finds.iter().any(|f| f.item == item)
                 }
-            }) || self.drops.iter().any(|d| d.item == item)
+            }) || (self.animals.iter().flat_map(|a| &a.drops)).any(|d| d.item == item)
         };
         for (i, x) in self.recipes.iter().enumerate() {
             let what = name(x.item);

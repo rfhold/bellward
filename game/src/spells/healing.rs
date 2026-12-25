@@ -92,9 +92,7 @@ fn fallen(v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
         .iter()
         .enumerate()
         .zip(&play.fighters)
-        .filter(|((_, a), _)| {
-            a.kind == sim::Body::Person && a.hp <= 0. && a.at.distance(v.a) <= reach
-        })
+        .filter(|((_, a), _)| a.kind.living() && a.hp <= 0. && a.at.distance(v.a) <= reach)
         .map(|((i, a), f)| {
             let j = f.joints(a, state.tick);
             let middle = (j[0] + j[3]) * 0.5 + UP * (a.lift - v.lift);
@@ -106,7 +104,7 @@ fn fallen(v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
 
 /// Whether a beam reaches a person.
 fn locked(v: &Effect, state: &Snapshot) -> bool {
-    let person = |i: usize| state.actors[i].kind == sim::Body::Person;
+    let person = |i: usize| state.actors[i].kind.living();
     stream_contact(*v) && v.direct.is_some_and(person)
 }
 /// Tick a held beam began.

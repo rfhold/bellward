@@ -6,7 +6,7 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 188 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants, hides and the better tools have no place there yet. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 188 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants and the better tools have no place there yet. Hides, antlers, fleeces and feathers come from animals. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
 
 Press **1** to queue Arcane, aim at the knight up the road, then hold **left click**. Press **J** once to have them fire a beam back. Aim into their beam to see the two meet.
 
@@ -98,7 +98,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. The hammer, needle and chisel have no work yet. Runes, potions, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 188 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. There are no mobs.
+The native playtest uses six humans in `assets/humans/` and 188 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
 
 ## The world
 
@@ -134,6 +134,38 @@ A tree or a plant always gives the same. A rock breaks into pieces, and luck dec
 
 `assets/world.txt` places the special spots with lines such as `spots slate -119.8,21.6 -121.3,24.7`. Common trees and boulders grow by themselves. `src/sim/spots.rs` knows the kinds and how they come back, `src/sim/work.rs` has the work, and `src/world/spots.rs` draws the models in `assets/world/`.
 
+## Animals
+
+Stags live in the woods, sheep on the pastures by the farms, and hens in the farm yard and at the edge of the village. An animal is a character like any other: it has its own skeleton, and every spell, blade and arrow works on it. A pad moves it. Its brain fills that pad, or a player does.
+
+`src/sim/beasts.rs` has one table with a row for each kind: speeds, senses and manners. `assets/balance.txt` holds health, damage, drops and the minutes until another one comes.
+
+| | Health | Another comes after | Drops |
+| --- | --- | --- | --- |
+| Stag | 40 | 8 min | 2 stag hides, and an antler half of the time |
+| Sheep | 25 | 8 min | 2 fleeces |
+| Chicken | 8 | 4 min | 5 feathers |
+
+* An animal watches whoever comes near. It runs from hits, from spells and arrows close by, from anybody who comes too close, and with a neighbor that runs. Walking gets you closer than running.
+* A stag that you corner or hit from close by may turn and butt. A sheep seldom does, and a hen never.
+* A dead animal lies for 7 seconds. Then it fades and its drops lie on the ground. The next one appears at the herd only while nobody is near.
+* A saved world keeps which animals are dead and when the next ones come, in the list `herds` of `world.json`.
+
+A line in `assets/world.txt` places a herd: `herd sheep 5 -46,62 11` puts five sheep within 11 m of that point. They start on free ground, away from roads, fields, houses, water and the start. Characters and animals together stay below 64, because an effect remembers whom it hit in 64 bits. The game stops at the start if there are more.
+
+A new animal with four legs, or with two legs and wings, needs four things: its model in `assets/animals/`, a row in the table, its rows in `balance.txt` and a line in `world.txt`. The game reads skeleton, clips, size and weight from the model. `../art/animals/README.md` tells how to build one.
+
+Play an animal for a trial. This does not work together with `--world`, because your saved character would lose its things.
+
+```sh
+cargo run --release --locked -j 3 --bin range -- --as stag
+cargo run --release --locked -j 3 --bin range -- --as chicken --bots 1v1
+```
+
+The first starts in the world, the second on the small field. Move and sprint as usual, leap with **Ctrl**, butt with **left click** and eat with **F**. An animal carries nothing and casts nothing, so the item bars stay away.
+
+`src/sim/beasts/mind.rs` is the brain, `herds.rs` handles places, drops and the return, `ground.rs` knows where an animal may walk, `pose.rs` and `model.rs` play the clips, and `rig.rs` lists the parts of a falling body. `src/character/beast.rs` draws them. `cargo test --release --lib tick_cost -- --ignored --nocapture` prints what they add to a tick.
+
 ## Skills
 
 You learn by doing, and nobody chooses a class. Damage teaches Strength, Archery or Arcana, and healing others teaches Devotion. What your shield and armor stop teaches Defense. All of it teaches Health a third as much. Gathering teaches Mining, Forestry and Foraging. The six making skills wait for crafting. Fists and practice fights teach nothing.
@@ -142,7 +174,7 @@ Two runes in one cast need level 10 of Arcana or Devotion, and three need level 
 
 ## Balance
 
-`assets/balance.txt` holds damage, costs, times, levels, gathering and recipes. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
+`assets/balance.txt` holds damage, costs, times, levels, gathering, animals and recipes. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
 
 `python3 -I tools/balance.py` checks the file without the game and writes tables of recipes and learning times to `target/balance`. `--against OLD.txt` lists what changed. `src/sim/balance.rs` reads the file for the game. The tests of the rules use the fixed numbers in `tests/data/balance.txt`, so a new balance breaks none of them.
 
@@ -188,7 +220,9 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 | `src/world/` | Ground, water, cliffs, bridges, docks, boats, fields, trees, boulders and lanterns |
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, shaders, capture scenes and `ui/` |
+| `src/sim/beasts.rs`, `src/sim/beasts/` | Animals: speeds and senses of each kind, clips, brain and herds |
 | `assets/humans/`, `assets/items/` | Six humans and 188 items, listed in `assets/items/CATALOG.md` |
+| `assets/animals/` | One model for each kind of animal |
 | `tools/` | Scripts that bring in changed models |
 
 ## Capture the native game
@@ -205,11 +239,15 @@ The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe f
 
 The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 
+The scene `beast/stag/run` shows one animal beside a human on the small field. In place of `run` it takes `stand`, `eat`, `walk`, `trot`, `leap`, `strike`, `hurt`, `fall`, `rise`, `dead`, `drops`, `frozen` or `burn`. `herd/-46/64` puts you among the animals of the world. `herd/-46/64/run` runs east there, and `herd/-46/64/hit` throws fire at the nearest one.
+
 ## Bring in changed models
 
 `tools/bring_in_models.py` rebuilds `assets/humans/`, `assets/items/` and `assets/placements.json` from the models that `../art/build.sh` builds. Run it without an argument after a build. It changes nothing if a built model is missing.
 
 `tools/bring_in_models.py --only I11 Y03` brings in just these items and leaves everything else as it is. Build their models first, and for held items also their fits, with `place.py I11` in `../art/integration/fit/carried/`. A new item also needs its entry in `src/sim/items.rs`, `src/character/models.rs` and `src/range/ui/atlas.rs`, and a picture in `assets/ui/items/`.
+
+Animals are not part of that script. Build one with `../art/animals/build.sh` and copy its `.glb` to `assets/animals/`.
 
 If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
 

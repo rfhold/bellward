@@ -557,13 +557,19 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             let n = s.balance();
             let stamina = format!("Stamina {:.0} of {:.0}", f.stamina.floor(), n.stamina.all);
             let hp = s.actors[0].hp.max(0.).ceil();
-            Note::new(format!(
-                "Health {hp:.0} of {:.0}",
-                f.most_health(&n).floor()
-            ))
-            .say(stamina)
-            .act(format!("Ctrl: roll, costs {}", n.stamina.roll))
-            .act("Shift: sprint, or tap to dash")
+            let most = f.most_health(&n).floor();
+            let note = Note::new(format!("Health {hp:.0} of {most:.0}"));
+            if f.beast.is_some() {
+                return Some(
+                    note.act("Shift: run")
+                        .act("Ctrl: leap")
+                        .act("Left: butt")
+                        .act("F: eat"),
+                );
+            }
+            note.say(stamina)
+                .act(format!("Ctrl: roll, costs {}", n.stamina.roll))
+                .act("Shift: sprint, or tap to dash")
         }
         Spot::Rune(e) => Note::new(ITEMS[usize::from(items::index(RUNES[e])?)].name)
             .say(format!("You have {}", gear.runes()[e]))

@@ -200,16 +200,12 @@ pub(super) fn around(s: &Snapshot, play: &Play, ids: &[usize], near: f32) -> Vec
         })
     };
     let mut all: Vec<_> = ids.iter().filter_map(rooted).collect();
-    let people = &s.actors[..play.fighters.len()];
-    let watched = |at: Vec2| {
-        (people.iter().map(|p| p.at))
-            .chain(
-                play.fighters
-                    .iter()
-                    .filter_map(|f| Some(f.ghost.as_ref()?.me.at)),
-            )
-            .any(|p| (p - at).abs().max_element() < near)
-    };
+    let people: Vec<Vec2> = (play.fighters.iter().zip(&s.actors))
+        .filter(|(f, _)| f.beast.is_none())
+        .flat_map(|(f, a)| [Some(a.at), f.ghost.as_ref().map(|g| g.me.at)])
+        .flatten()
+        .collect();
+    let watched = |at: Vec2| (people.iter()).any(|p| (p - at).abs().max_element() < near);
     all.extend(
         (play.plants.iter())
             .filter(|p| watched(p.at))
