@@ -1,6 +1,6 @@
 # Things that stand in the world
 
-Five rocks, an ancient tree, seven things to gather from and two stations.
+Five rocks, an ancient tree, seven things to gather from, two stations and a grave.
 Each folder has a `build.py` that writes `NAME.glb` and `NAME.blend`. Shared code is in `_kit`: `shape.py` for solids and export, `rock.py` for breaking rocks.
 
     ./build.sh             # all
@@ -17,11 +17,12 @@ A node name is `STATE/PART`. Solids that touch are in separate nodes: `full/rock
 | `sandstone`, `slate`, `quartz`, `greenstone`, `basalt` | `full`, `piece1` to `piece4`, `rubble` |
 | `hemp`, `flax`, `heartleaf`, `quickroot`, `berry-bush`, `mossy-stone`, `mussels` | `full`, `picked` |
 | `ancient-tree` | `full`, `stump`, `trunk` |
-| `workbench`, `rune-table` | `full` |
+| `workbench`, `rune-table`, `grave` | `full` |
 
 - Take rock pieces away from the highest number down. `piece1` stays longest. In another order, upper pieces would float.
 - `trunk` stands where it stood in the tree, with its cut at 0.62 m. Turn it round that point to let it fall.
 - The stations have two empties: `Work`, where the piece in work lies, and `Stand`, on the ground where the human stands.
+- The grave has `Stand` at its foot, where its owner rises. The slab is at the back, toward +Y.
 
 ## Materials
 
