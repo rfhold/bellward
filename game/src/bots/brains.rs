@@ -62,15 +62,15 @@ const REST: f32 = 1.5;
 impl Wits {
     fn listen(&mut self, view: &View) {
         for e in &view.events {
-            match *e {
-                Event::Hurt { by, .. } if by != view.me.id => {
+            match e {
+                &Event::Hurt { by, .. } if by != view.me.id => {
                     let stranger = view.person(by).is_some_and(|p| p.team == 0);
                     self.grudge = if stranger { Some(by) } else { self.grudge };
                 }
                 Event::Said { word, .. } => match word {
-                    Word::Attack(id) => self.called = Some((id, view.time + 4.)),
-                    Word::Help(at) => self.help = Some((at, view.time + 3.)),
-                    Word::Coming(_) => {}
+                    Word::Attack(id) => self.called = Some((*id, view.time + 4.)),
+                    Word::Help(at) => self.help = Some((*at, view.time + 3.)),
+                    Word::Coming(_) | Word::Text(_) => {}
                 },
                 _ => {}
             }
@@ -488,9 +488,9 @@ impl Brain for Guard {
             return Ok(());
         }
         let home = *self.home.get_or_insert(me.at);
-        let provoked = |e: &Event| match *e {
-            Event::Hurt { by, .. } => by != me.id,
-            Event::AllyHurt { by, .. } => view.person(by).is_some_and(|p| p.team != me.team),
+        let provoked = |e: &Event| match e {
+            Event::Hurt { by, .. } => *by != me.id,
+            Event::AllyHurt { by, .. } => view.person(*by).is_some_and(|p| p.team != me.team),
             _ => false,
         };
         let foe = w.choose(view);

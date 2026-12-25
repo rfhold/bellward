@@ -14,6 +14,8 @@ const PAUSES: [f64; 6] = [1., 2., 4., 8., 16., 30.];
 const CALM: f64 = 60.;
 const LINES_KEPT: usize = 10 * LINES_MOST;
 const FAILURES_KEPT: usize = 32;
+/// Older versions are forgotten.
+const VERSIONS_KEPT: usize = 50;
 
 /// A text that was accepted once.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,6 +102,8 @@ impl Mind {
             note: note.into(),
             since: now,
         });
+        let old = self.versions.len().saturating_sub(VERSIONS_KEPT);
+        self.versions.drain(..old);
         self.draft = Some(draft);
         self.fails = 0;
         self.start(now);

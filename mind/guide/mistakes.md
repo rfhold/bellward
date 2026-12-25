@@ -54,5 +54,5 @@ Senses only show. Keep your own values in `state` or in local variables.
 - **A long handler.** While a handler waits, the main loop stands still.
 - **Not looking at the answer.** `cast` does not fail loudly. `print(cast("bolt", foe))` shows the reason.
 - **Asking too often.** `ask` wakes you. Use it for what only you can decide.
-- **Persons or places as keys of a table.** `pairs` then has no fixed order. Use `foe.id`.
-- **Persons or functions in `state`.** They cannot be kept, and you get a report. Keep `foe.id`. A place is kept, but without `+`, `-` and `*`: use `place(p.x, p.y)` again.
+- **Persons or places as keys of a table.** `pairs` then has no fixed order. Use `foe.name`.
+- **Persons or functions in `state`.** They cannot be kept, and you get a report. Keep `foe.name` and use `person(name)`. A place is kept, but without `+`, `-` and `*`: use `place(p.x, p.y)` again.

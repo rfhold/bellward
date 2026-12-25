@@ -14,14 +14,16 @@ You see what a player at your character would see: about 9 m to each side and 8 
 | `pack` | list of item ids |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
-| `ghost` | nil while alive, `"bound"` or `"free"`. See Dying in verbs |
-| `body` | place of your body or grave, nil while alive |
+| `ghost`, `body` | always nil for now. See Dying in verbs |
+| `name` | your name |
 | `id`, `team` | numbers |
 
 ## Persons
 `nearest`, `all`, `person` and events give persons. A person always shows the newest look. If it is out of sight, it keeps the last one, and `seen` is false.
 
-Fields: `id`, `team`, `kind` (`"foe"`, `"ally"`, `"other"`), `at`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
+Fields: `id`, `name`, `team`, `kind` (`"foe"`, `"ally"`, `"other"`), `at`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
+
+A `name` stays for ever, an `id` can be another one after a restart of the game. So keep names, and compare them: `foe.name == "Wren"`. A name may be empty.
 
 ```lua
 local foe = nearest("foe")
@@ -35,7 +37,7 @@ end
 |---|---|
 | `nearest(what)`, `nearest(what, metres)` | the nearest one, or **nil** |
 | `all(what)` | a list, nearest first |
-| `person(id)` | the person, or nil |
+| `person(name)`, `person(id)` | the person, or nil if you have not seen them |
 | `danger(seconds)` | the hostile spell that reaches you first within that time (1 if left out), or nil. It has `at`, `speed`, `owner`, `meets` |
 | `distance(a, b)` | metres. Without `b` from you |
 | `direction(a, b)` | a place of length 1 from a to b |

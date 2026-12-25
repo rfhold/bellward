@@ -99,6 +99,7 @@ The native playtest uses six humans in `assets/humans/` and 124 item models in `
 | Path | Contents |
 | --- | --- |
 | `src/sim.rs`, `src/sim/` | Rules: movement, spells, weapons, items, falls, damage |
+| `src/link.rs`, `src/link/`, `src/bin/world.rs` | Saved worlds, characters with scripts, and the MCP server |
 | `src/bots.rs`, `src/bots/` | Bots: what they see, what they can want, the brains, and fights without a window |
 | `src/spells/` | One file per spell family, plus shared strokes and the extras for stacked runes |
 | `src/world/` | Ground, pond, trees, boulders and lanterns |
@@ -213,6 +214,24 @@ cargo run --release --locked -j 3 --bin arena -- fighter,healer quiet_fighter,qu
 ```
 
 `bots::arena::fight` runs one fight and returns the winner, the length, the damage and healing of each character, the falls with their cause, and the casts by kind. The capture scenes `bots-1v1` and `bots-2v2/7` show fights without a player. The number after the slash is the seed.
+
+## Worlds with characters that authors lead
+
+A saved world holds named characters. Each one is moved by a Luau script, and its author reads and changes the script over MCP while the game runs.
+
+```sh
+cargo run --release --locked -j 3 --bin world -- add yard Ash
+cargo run --release --locked -j 3 --bin world -- run yard
+cargo run --release --locked -j 3 --bin range -- --world yard
+```
+
+`add` takes `--human 1` to `6`, `--team` and `--kit fighter`, `healer` or `guard`. Without a team the character is everybody's foe. It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+
+A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`, with one file for each character. Changes are written at once for scripts and notes, and every 10 s for the rest. The file before stays as `.old`. A file that cannot be read is put aside with `.broken` in its name.
+
+`src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, and `src/link/shelves.rs` holds what an author can look up. The handbook for scripts is in `../mind/guide`. For now the fallen get up after 20 s, and places, health and gear are not saved.
+
+`cargo test --release --test scripts -- --ignored --nocapture` prints how the handbook's fighter does and what scripts cost.
 
 ## Scope
 

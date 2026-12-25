@@ -65,7 +65,7 @@ fn every_block_does_what_the_guide_says() {
             }
         }
     }
-    assert_eq!(count, 24);
+    assert_eq!(count, 23);
 }
 fn example(heading: &str, world: World) -> Play {
     let found = blocks("examples").into_iter().find(|b| b.0 == heading);
@@ -134,11 +134,10 @@ fn the_healer_raises_the_bound_and_leaves_the_free() {
 }
 #[test]
 fn the_dead_give_up_and_come_back() {
-    let found = blocks("verbs")
-        .into_iter()
-        .find(|b| b.0 == "Dying")
-        .unwrap();
-    let mut play = Play::new(&found.2);
+    // The handbook leaves this out until the game has ghosts.
+    let text = "on(\"died\", function()\n  wait(20)\n  if me.ghost == \"bound\" then\n    \
+        give_up()\n  end\n  rise()\nend)\nwait(1)";
+    let mut play = Play::new(text);
     play.run(2.);
     play.world.hurt(ME, FOE, 1000.);
     play.run(15.);
@@ -160,5 +159,5 @@ fn the_grudge_is_kept() {
     let mut play = example("Remember who hurt me", world);
     play.run(10.).fine();
     assert!(play.world.casts.len() > 3 && play.world.bodies[FOE].health < 100.);
-    assert!(play.mind.state()["grudge"][0].as_f64() > Some(0.));
+    assert!(play.mind.state()["grudge"][format!("p{FOE}")].as_f64() > Some(0.));
 }

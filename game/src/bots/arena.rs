@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 /// One character in a fight.
 pub struct Entrant {
+    pub name: String,
     pub team: u8,
     /// Without one the pads come from somewhere else, or it stands still.
     pub brain: Option<Box<dyn Brain>>,
@@ -20,6 +21,7 @@ impl Entrant {
     /// One of `brains::NAMES` with its usual gear.
     pub fn named(name: &str, team: u8) -> Option<Self> {
         Some(Self {
+            name: name.replace('_', "-"),
             team,
             brain: Some(brains::named(name)?),
             temper: Temper::default(),
@@ -89,7 +91,13 @@ pub fn stage(seed: u32, entrants: Vec<Entrant>) -> (Server, Bots) {
             let at = vec2(0., 6.) + across * (side * 5.) + across.perp() * *place;
             // To the left and to the right of the first one, in turns.
             *place = if *place > 0. { -*place } else { 1.8 - *place };
+            // The second of a name is told apart by a number.
+            let same = entrants[..i].iter().filter(|o| o.name == e.name).count();
             Part {
+                name: match same {
+                    0 => e.name.clone(),
+                    n => format!("{}-{}", e.name, n + 1),
+                },
                 at: way::dry(at),
                 dir: -across * side,
                 team: e.team,

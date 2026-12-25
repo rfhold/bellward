@@ -60,7 +60,8 @@ fn what_cannot_be_kept_is_named() {
             .any(|m| m == "state.run is a function and cannot be kept"),
         "{said:?}"
     );
-    let person = "state.foe is a person and cannot be kept. Keep its `id` and use `person(id)`.";
+    let person =
+        "state.foe is a person and cannot be kept. Keep its `name` and use `person(name)`.";
     assert!(said.iter().any(|m| m == person), "{said:?}");
     assert!(play.failures.iter().all(|f| f.during == "state"));
     // Saving again does not wake the author again.

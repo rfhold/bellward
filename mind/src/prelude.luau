@@ -23,7 +23,7 @@ local COST = { 1, 3, 7 }
 local ELEMENTS = { arcane = true, fire = true, ice = true, life = true, storm = true, ward = true, wind = true }
 for _, name in
 	{ "hurt", "healed", "ally_hurt", "ally_down", "foe_down", "cast_at_me", "out_of_runes",
-		"stamina_empty", "broken", "refused", "said", "died", "risen" }
+		"stamina_empty", "broken", "done", "refused", "said", "died", "risen" }
 do
 	kit.events[name] = true
 end
@@ -79,9 +79,9 @@ local function has(list)
 	end
 	return set
 end
-local BODY = has({ "id", "team", "at", "speed", "facing", "health", "down", "doing", "weapons",
+local BODY = has({ "id", "name", "team", "at", "speed", "facing", "health", "down", "doing", "weapons",
 	"rolling", "chilled", "frozen", "seen", "kind", "ghost" })
-local MINE = has({ "id", "team", "at", "speed", "facing", "health", "stamina", "runes", "pages",
+local MINE = has({ "id", "name", "team", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "kind", "down" })
 local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids" })
@@ -129,10 +129,14 @@ local body_meta = field("a person", BODY, function(self, key, data)
 	return nil
 end)
 body_meta.__metatable = "person"
-body_meta.__unkept = "is a person and cannot be kept. Keep its `id` and use `person(id)`."
+body_meta.__unkept = "is a person and cannot be kept. Keep its `name` and use `person(name)`."
 kit.named.person = function(p)
 	local data = p[DATA]
-	return p.kind .. " " .. data.id .. (data.at and " at " .. short(data.at) or "")
+	local name = data.name
+	if name == nil or name == "" then
+		name = tostring(data.id)
+	end
+	return p.kind .. " " .. name .. (data.at and " at " .. short(data.at) or "")
 end
 local RUNES = { __metatable = "runes" }
 function RUNES.__index(t, key)
@@ -271,8 +275,21 @@ function api.direction(a, b)
 	return nil
 end
 function api.person(id)
-	if type(id) ~= "number" then
-		fail("person needs an id as a number, got " .. kind(id) .. ".")
+	if type(id) == "string" then
+		if id == me.name then
+			return me
+		end
+		local found = nil
+		for _, p in people do
+			local data = p[DATA]
+			-- Two of one name: rather the one in sight.
+			if data.name == id and (not found or seen_now[data.id]) then
+				found = p
+			end
+		end
+		return found
+	elseif type(id) ~= "number" then
+		fail("person needs a name or an id, got " .. kind(id) .. ".")
 	end
 	return if id == me.id then me else people[id]
 end
@@ -291,6 +308,10 @@ local KINDS = {
 		return not p.down and not p.ghost
 	end,
 }
+-- Those without a team are nobody's friends.
+local function hostile(v)
+	return v.owner ~= me and (v.team ~= me.team or v.team == 0)
+end
 local THINGS = { item = "items", solid = "solids", spell = "spells", ward = "wards" }
 local function every_one(name, verb)
 	local found = {}
@@ -302,7 +323,7 @@ local function every_one(name, verb)
 		end
 	elseif THINGS[name] then
 		for _, v in sight[THINGS[name]] do
-			if name ~= "spell" or v.team ~= me.team then
+			if name ~= "spell" or hostile(v) then
 				found[#found + 1] = v
 			end
 		end
@@ -348,7 +369,7 @@ end
 function api.danger(within)
 	local best, least = nil, within or 1
 	for _, v in sight.spells do
-		if v.team ~= me.team and v.meets and v.meets <= least then
+		if hostile(v) and v.meets and v.meets <= least then
 			best, least = v, v.meets
 		end
 	end
@@ -527,6 +548,8 @@ local function act(action, element, limit)
 		local passed, doing = kit.now - began, me.doing
 		if told.broken and told.broken.what == action then
 			return false, "broken"
+		elseif told.done and told.done.what == action then
+			return true
 		elseif doing and doing.action == action and doing.since <= passed + 0.05 then
 			seen = true
 		elseif me.ghost then
@@ -814,7 +837,12 @@ local function speak(word)
 	end
 end
 function api.say(value)
-	speak({ text = string.sub(kit.show(value), 1, 200) })
+	local text = string.sub(kit.show(value), 1, 200)
+	-- Never end in the middle of a letter.
+	while #text > 0 and not utf8.len(text) do
+		text = string.sub(text, 1, -2)
+	end
+	speak({ text = text })
 end
 local CALLS = { attack = true, coming = true, help = true }
 function api.call_out(word, thing)

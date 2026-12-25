@@ -20,6 +20,7 @@ impl<F: FnMut(&View, &mut Orders) + Send + Sync> Brain for Act<F> {
 }
 fn part(at: Vec2, team: u8, kit: &[&'static str]) -> Part {
     Part {
+        name: String::new(),
         at,
         dir: Vec2::X,
         team,
@@ -540,6 +541,32 @@ fn friends_hear_each_other_and_foes_do_not() {
     assert_eq!(*heard.lock().unwrap(), [1]);
 }
 #[test]
+fn a_text_reaches_whoever_can_see_the_speaker() {
+    // A foe near by, a friend out of sight.
+    let people = [(0., 1), (5., 2), (-11., 1)].map(|(x, t)| part(AT + Vec2::X * x, t, &[]));
+    let mut server = Server::crowd(1, &people);
+    let heard: Arc<Mutex<Vec<(usize, Event)>>> = Arc::default();
+    let mut bots = Bots::default();
+    for id in 0..3 {
+        let heard = heard.clone();
+        let brain = Act(move |view: &View, o: &mut Orders| {
+            if id == 0 {
+                o.say(Word::Text("one\ntwo".into()));
+            }
+            let mut heard = heard.lock().unwrap();
+            heard.extend(view.events.iter().map(|e| (id, e.clone())));
+        });
+        bots.add(id, Temper::default(), 1, Box::new(brain));
+    }
+    run(&mut server, &mut bots, 120, |_| {});
+    let word = Word::Text("one two".into());
+    let said = (1, Event::Said { by: 0, word });
+    // Not more than a few in as many seconds.
+    assert_eq!(*heard.lock().unwrap(), vec![said; TEXTS.0]);
+    assert_eq!(bots.spoken.len(), TEXTS.0);
+    assert_eq!(bots.spoken[0].heard, [1]);
+}
+#[test]
 fn a_walker_goes_round_a_tree_and_the_pond() {
     // The pond lies between these two places.
     let (from, to) = (vec2(-7., -6.), vec2(9., -6.));
@@ -553,7 +580,7 @@ fn a_walker_goes_round_a_tree_and_the_pond() {
     assert!(place(&server).distance(to) < 1., "{}", place(&server));
 }
 
-#[cfg(feature = "native")]
+#[cfg(feature = "minds")]
 #[test]
 fn a_view_and_orders_survive_json() {
     let entrants = ["fighter", "healer", "fighter", "healer"];
@@ -593,7 +620,7 @@ fn a_view_and_orders_survive_json() {
         );
     }
 }
-#[cfg(feature = "native")]
+#[cfg(feature = "minds")]
 #[test]
 fn every_word_of_the_data_survives_json() {
     let all = orders(|o| {
@@ -608,6 +635,7 @@ fn every_word_of_the_data_survives_json() {
             .extend([Once::PickUp(item), Once::PutOn(item), Once::Drink]);
         o.say
             .extend([Word::Attack(1), Word::Help(Vec2::ONE), Word::Coming(2)]);
+        o.say(Word::Text("hello".into()));
         o.raw = Some(Buttons {
             action: Some(Action::Cast(Flash)),
             ..Buttons::default()
@@ -641,7 +669,7 @@ fn every_word_of_the_data_survives_json() {
     assert_eq!(serde_json::from_str::<[Event; 6]>(&text).unwrap(), events);
     assert_eq!(serde_json::from_str::<Spell>("\"heal\"").unwrap(), Link);
 }
-#[cfg(feature = "native")]
+#[cfg(feature = "minds")]
 #[test]
 fn what_a_change_leaves_out_stays_as_it_was() {
     let mut o = orders(|o| {

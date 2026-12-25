@@ -4,6 +4,8 @@ pub mod bots;
 mod character;
 mod client;
 mod draw;
+#[cfg(feature = "minds")]
+pub mod link;
 pub mod sim;
 mod spells;
 mod world;

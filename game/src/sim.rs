@@ -17,7 +17,7 @@ pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
 pub mod rules;
 pub use arrow::{Arrow, Rest};
-pub use crowd::Part;
+pub use crowd::{HUMANS, Part};
 pub(crate) use flame::Parcel;
 pub(crate) use flow::{End, Flow, Frost, Grain};
 pub use items::{Gear, Item, Loose};

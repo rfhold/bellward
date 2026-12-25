@@ -5,7 +5,6 @@ use crate::ui::{
     page::Page,
     state,
 };
-use bellward_effects::bots::Bots;
 use bellward_effects::sim::{
     Action,
     Action::*,
@@ -17,6 +16,7 @@ use bellward_effects::sim::{
     },
     rules::BLINK_TICKS,
 };
+use bellward_effects::{bots::Bots, link::World};
 
 pub const HUMANS: [&str; 6] = [
     "Reed Cutter",
@@ -203,6 +203,8 @@ pub struct Session {
     /// Bots against each other and the player, if the start asked for them.
     pub sides: Option<crate::bouts::Sides>,
     pub bots: Bots,
+    /// A saved world. It goes on through everything that sets the grounds back.
+    pub world: Option<World>,
 }
 impl Default for Session {
     fn default() -> Self {
@@ -244,6 +246,7 @@ impl Default for Session {
             drill_start: 0,
             sides: None,
             bots: default(),
+            world: None,
         }
     }
 }
@@ -298,12 +301,14 @@ fn body(gear: &Gear, slot: usize) -> usize {
 }
 impl Session {
     pub fn reset(&mut self, g: &mut Range) {
-        g.server = Server::grounds(self.seed);
-        self.bots = default();
-        if let Some(sides) = self.sides {
-            crate::bouts::begin(self, g, sides, true);
+        if self.world.is_none() {
+            g.server = Server::grounds(self.seed);
+            self.bots = default();
+            if let Some(sides) = self.sides {
+                crate::bouts::begin(self, g, sides, true);
+            }
+            g.server.choose_human(self.human);
         }
-        g.server.choose_human(self.human);
         self.pad = default();
         self.elapsed = 0.;
         self.before = None;
@@ -873,7 +878,9 @@ impl Session {
             cam.mouse(g.cursor, 0.)
         };
         pad.movement = cam.walk(pad.movement);
-        let mut pads = if self.bots.is_empty() {
+        let mut pads = if let Some(world) = &mut self.world {
+            world.before(&g.server)
+        } else if self.bots.is_empty() {
             vec![pad, self.rival(g)]
         } else {
             self.bots.pads(g.server.snapshot())
@@ -885,6 +892,9 @@ impl Session {
         }
         self.before = Some(g.server.snapshot().clone());
         g.server.play_step(pads);
+        if let Some(world) = &mut self.world {
+            world.after(&mut g.server);
+        }
         let state = g.server.snapshot();
         let fighter = &state.play.as_ref().unwrap().fighters[0];
         // An action held before a roll or dash ends with it. One pressed during it goes on after.
@@ -917,6 +927,8 @@ impl Session {
                 self.draw_inputs(g);
                 self.elapsed -= DT;
             }
+        } else if let Some(world) = &mut self.world {
+            world.listen(&g.server);
         }
         let new = g.server.snapshot();
         let old = self.before.as_ref();
@@ -959,6 +971,7 @@ impl Session {
             || crate::course::scene(g, name, t)
             || crate::casts::scene(g, name, t)
             || crate::bouts::scene(self, g, name, t)
+            || crate::worlds::scene(self, g, name, t)
         {
             return;
         }
@@ -1322,11 +1335,13 @@ pub fn input(
         }
         p.reset(g)
     }
-    if pressed(KeyK) {
+    // They would take a character of a saved world away from its script.
+    let free = p.world.is_none();
+    if pressed(KeyK) && free {
         p.human = (p.human + 1) % 6;
         g.server.choose_human(p.human)
     }
-    if pressed(KeyJ) {
+    if pressed(KeyJ) && free {
         g.server.cancel_drill();
         p.drill = (p.drill + 1) % DRILLS.len();
         p.drill_start = g.server.snapshot().tick;

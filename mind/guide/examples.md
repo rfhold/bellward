@@ -8,8 +8,9 @@ Each one is a whole script.
 while true do
   local foe = nearest("foe")
   if not foe then
-    stop()
-    wait(0.5)
+    -- Nobody in sight: go where others pass.
+    go_to(place(0, 6), { near = 1, within = 1 })
+    wait(0.2)
   elseif not can_cast("bolt", 2) then
     follow(foe, 1.2, { run = true })
     if distance(foe) < 1.8 then
@@ -44,12 +45,12 @@ end
 ```
 
 ## Raise fallen friends
-A friend whose `ghost` is `"bound"` can be revived, a `"free"` one cannot. The ghost stays within 3 m of its body, so go close to it.
+`revive` needs its page (`X04`) in your book and raises everybody within 4 m, foes too.
 
 ```lua
 while true do
   local friend = nearest("fallen")
-  if friend and friend.ghost == "bound" and can_cast("revive") then
+  if friend and friend.ghost ~= "free" and can_cast("revive") then
     call_out("coming", friend)
     if go_to(friend, { near = 1, run = true }) then
       local ok, why = cast("revive", friend)
@@ -77,19 +78,19 @@ end
 ```
 
 ## Remember who hurt me
-Persons cannot be kept in `state`, their ids can.
+Persons cannot be kept in `state`, their names can.
 
 ```lua
 state.grudge = state.grudge or {}
 on("hurt", function(e)
-  if e.by then
-    state.grudge[e.by.id] = (state.grudge[e.by.id] or 0) + e.amount
+  if e.by and e.by.name then
+    state.grudge[e.by.name] = (state.grudge[e.by.name] or 0) + e.amount
   end
 end)
 while true do
   local worst, most = nil, 0
-  for id, amount in state.grudge do
-    local who = person(id)
+  for name, amount in state.grudge do
+    local who = person(name)
     if who and who.seen and not who.down and amount > most then
       worst, most = who, amount
     end

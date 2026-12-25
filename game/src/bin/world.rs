@@ -1,0 +1,186 @@
+//! Saved worlds from the command line: run one without a window, or say who lives in it.
+use bellward_effects::{
+    bots::arena,
+    link::{
+        World, listen,
+        sheet::{self, Folder, Ground, Sheet},
+        world::{PEOPLE, PLAYER, PORT, free_team},
+    },
+    sim::{DT, HUMANS},
+};
+use std::{
+    io::{self, Write},
+    process::ExitCode,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+/// Nobody has to listen: a closed pipe must not end a world.
+macro_rules! tell {
+    ($($t:tt)*) => {{ let _ = writeln!(io::stdout(), $($t)*); }};
+}
+macro_rules! complain {
+    ($($t:tt)*) => {{ let _ = writeln!(io::stderr(), $($t)*); }};
+}
+
+const USAGE: &str = "\
+world run NAME [--port N]
+world add NAME CHARACTER [--human N] [--team N] [--kit fighter|healer|guard]
+world list NAME
+world remove NAME CHARACTER";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match act(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            complain!("{e}");
+            ExitCode::from(2)
+        }
+    }
+}
+fn wrong(why: impl Into<String>) -> io::Error {
+    io::Error::other(why.into())
+}
+fn act(args: &[String]) -> io::Result<()> {
+    let mut plain = vec![];
+    let mut options = vec![];
+    let mut rest = args.iter().map(String::as_str);
+    while let Some(arg) = rest.next() {
+        match arg.strip_prefix("--") {
+            Some(name) => {
+                let value = rest
+                    .next()
+                    .ok_or(wrong(format!("--{name} needs a value")))?;
+                options.push((name, value));
+            }
+            None => plain.push(arg),
+        }
+    }
+    let known: &[&str] = match plain.first() {
+        Some(&"run") => &["port"],
+        Some(&"add") => &["human", "team", "kit"],
+        _ => &[],
+    };
+    if let Some((name, _)) = options.iter().find(|o| !known.contains(&o.0)) {
+        return Err(wrong(format!("There is no option --{name} here.\n{USAGE}")));
+    }
+    let option = |name: &str| options.iter().rfind(|o| o.0 == name).map(|o| o.1);
+    let number = |name: &str, least: u16, most: u16| match option(name) {
+        None => Ok(None),
+        Some(v) => (v.parse().ok())
+            .filter(|n| (least..=most).contains(n))
+            .map(Some)
+            .ok_or(wrong(format!(
+                "--{name} is a number from {least} to {most}"
+            ))),
+    };
+    match plain[..] {
+        ["run", name] => run(name, number("port", 0, u16::MAX)?.unwrap_or(PORT)),
+        ["add", name, who] => {
+            let human = number("human", 1, HUMANS as u16)?;
+            let team = number("team", 1, u16::from(u8::MAX))?;
+            add(name, who, human, team, option("kit").unwrap_or("fighter"))
+        }
+        ["list", name] => list(name),
+        ["remove", name, who] => remove(name, who),
+        _ => Err(wrong(USAGE)),
+    }
+}
+
+fn run(name: &str, port: u16) -> io::Result<()> {
+    let over = Arc::new(AtomicBool::new(false));
+    listen(over.clone())?;
+    let (mut world, mut server) = World::open(name, "world run", port, false)?;
+    for line in &world.news {
+        complain!("{line}");
+    }
+    let who: Vec<_> = world.characters().collect();
+    tell!("{name} runs with {} at {}", who.join(", "), world.url());
+    let tick = Duration::from_secs_f32(DT);
+    let mut next = Instant::now();
+    while !over.load(Ordering::Relaxed) {
+        let pads = world.before(&server);
+        server.play_step(pads);
+        world.after(&mut server);
+        next += tick;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else if now - next > tick * 15 {
+            // After a pause of the computer the world goes on, it does not catch up.
+            next = now;
+        }
+    }
+    drop(world);
+    tell!("{name} is saved");
+    Ok(())
+}
+fn add(name: &str, who: &str, human: Option<u16>, team: Option<u16>, kit: &str) -> io::Result<()> {
+    if !sheet::good_name(who) || who.eq_ignore_ascii_case(PLAYER) {
+        return Err(wrong(format!(
+            "A name is a letter, then letters, digits or -, at most 24, and not {PLAYER}"
+        )));
+    }
+    if !["fighter", "healer", "guard"].contains(&kit) {
+        return Err(wrong("--kit is fighter, healer or guard"));
+    }
+    let folder = Folder::open(name, "world add", true)?;
+    let (ground, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    if (sheets.iter()).any(|s| s.name.eq_ignore_ascii_case(who)) {
+        return Err(wrong(format!("{who} already lives in {name}")));
+    }
+    if sheets.len() >= PEOPLE {
+        return Err(wrong(format!("{name} is full: it holds {PEOPLE}")));
+    }
+    if ground.is_none() {
+        let seed = sheet::seed(name);
+        folder.save_ground(&Ground {
+            seed,
+            ..Ground::default()
+        })?;
+    }
+    let human = human.map_or(sheets.len() + 1, |n| usize::from(n) - 1);
+    let team = team.map_or(free_team(&sheets), |t| t as u8);
+    let kit = arena::kit(kit).into_iter().map(String::from).collect();
+    let mut sheet = Sheet::new(who, human % HUMANS, team, kit);
+    let tokens = bellward_gate::Tokens::default();
+    let token = tokens.make(who)?;
+    sheet.token = tokens.rows().pop();
+    // The token first: a character without one could never be led.
+    let path = folder.save_token(who, token.show())?;
+    folder.save(&sheet)?;
+    tell!("{who} lives in {name}. Its token is in {}", path.display());
+    Ok(())
+}
+fn list(name: &str) -> io::Result<()> {
+    for s in sheet::peek(name)? {
+        let version = (s.script.as_ref())
+            .and_then(|s| s.versions.last())
+            .map_or("no script".into(), |v| format!("script {}", v.number));
+        tell!(
+            "{}  team {}  human {}  {version}",
+            s.name,
+            s.team,
+            s.human + 1
+        );
+    }
+    Ok(())
+}
+fn remove(name: &str, who: &str) -> io::Result<()> {
+    let folder = Folder::open(name, "world remove", false)?;
+    let (_, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let sheet = (sheets.into_iter().find(|s| s.name == who))
+        .ok_or(wrong(format!("Nobody called {who} lives in {name}")))?;
+    let path = folder.remove(sheet)?;
+    tell!(
+        "{who} left {name}. What it was is kept in {}",
+        path.display()
+    );
+    Ok(())
+}

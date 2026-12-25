@@ -44,6 +44,8 @@ pub enum Walk {
     },
     Way(#[serde(with = "super::point")] Vec2),
 }
+/// Of `once` and `say` at a time. A script may ask for more and does not get it.
+const MANY: usize = 8;
 fn arm() -> f32 {
     0.5
 }
@@ -104,8 +106,8 @@ pub enum Once {
         power: u8,
     },
 }
-/// What friends call to each other.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// Short calls reach friends, a text reaches everybody who can see the speaker.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Word {
     /// Let us fight this one.
@@ -114,6 +116,7 @@ pub enum Word {
     Help(#[serde(with = "super::point")] Vec2),
     /// I look after this one.
     Coming(usize),
+    Text(String),
 }
 /// The buttons of a player for one tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -142,7 +145,7 @@ impl From<Buttons> for Pad {
             ground: b.aim,
             movement: b.movement,
             action: b.action,
-            power: b.power.max(1),
+            power: b.power.clamp(1, 3),
             off: b.off,
             sprint: b.sprint,
             roll: b.roll,
@@ -193,7 +196,9 @@ impl Orders {
         self.face = new.face.unwrap_or(self.face);
         self.hands = new.hands.unwrap_or(self.hands);
         self.once.extend(new.once);
+        self.once.truncate(MANY);
         self.say.extend(new.say);
+        self.say.truncate(MANY);
         self.raw = new.raw.or(self.raw);
         self.ask = new.ask.or(self.ask.take());
     }
@@ -374,6 +379,7 @@ impl Body {
                 ticks(d.since) >= Self::blow(action) && self.held as f32 * DT > hold
             };
             if done {
+                events.push(Event::Done { what: action });
                 orders.hands = Hands::Free;
                 self.last = Hands::Free;
                 return;
@@ -514,7 +520,7 @@ impl Body {
             Once::Own { element, power } => {
                 // The level is shared with the hands, so a cast in progress keeps its own.
                 pad.own = Some(element as usize);
-                pad.power = power;
+                pad.power = power.clamp(1, 3);
                 true
             }
         };

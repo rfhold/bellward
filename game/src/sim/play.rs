@@ -157,6 +157,8 @@ pub struct Fighter {
     pub human: usize,
     /// Friends share one. 0 stands alone. No rule reads it, only bots do.
     pub team: u8,
+    /// For authors and speech. Empty for the usual six.
+    pub name: String,
     pub chop_reach: f32,
     pub start_pose: Option<[Vec3; 17]>,
     /// How many ticks getting up from `start_pose` takes. Only the pose depends on it.

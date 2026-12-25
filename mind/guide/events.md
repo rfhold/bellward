@@ -13,10 +13,10 @@ Runs when it happens. `e.by` is the person who did it.
 | `out_of_runes` | `element` |
 | `stamina_empty` | |
 | `broken` | `what`. Your cast ended early |
+| `done` | `what`. Your cast or blow has taken effect and is over |
 | `refused` | You tried something that is not possible |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
-| `died` | You are a bound ghost now |
-| `risen` | `by`, the name of the friend, or nil at your grave |
+| `died`, `risen` | Not in the game yet. See Dying in verbs |
 
 ```lua
 on("hurt", function(e)

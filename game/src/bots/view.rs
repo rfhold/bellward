@@ -42,6 +42,7 @@ pub struct View {
 #[serde(default)]
 pub struct Me {
     pub id: usize,
+    pub name: String,
     pub team: u8,
     #[serde(with = "super::point")]
     pub at: Vec2,
@@ -155,6 +156,7 @@ impl Doing {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Person {
     pub id: usize,
+    pub name: String,
     pub team: u8,
     #[serde(with = "super::point")]
     pub at: Vec2,
@@ -231,7 +233,7 @@ pub struct Solid {
     pub at: Vec2,
     pub radius: f32,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Event {
     /// Summed up since the last look.
@@ -268,6 +270,11 @@ pub enum Event {
         what: Action,
     },
     Refused,
+    /// What the hands did has taken effect and is over.
+    Done {
+        what: Action,
+    },
+    /// Words of a friend, or a text of anybody who could be seen from here.
     Said {
         by: usize,
         word: Word,
@@ -289,7 +296,7 @@ pub(super) struct Frame {
     told: Vec<(usize, Event)>,
 }
 
-pub(super) fn reach(spell: Spell) -> f32 {
+pub(crate) fn reach(spell: Spell) -> f32 {
     match spell {
         Beam | Chain | Link | Inferno | Lance => 12.,
         Fire | Ice | Push => 8.85,
@@ -342,6 +349,7 @@ impl Frame {
         let people: Vec<_> = (play.fighters.iter().zip(&s.actors).enumerate())
             .map(|(id, (f, p))| Person {
                 id,
+                name: f.name.clone(),
                 team: f.team,
                 at: p.at,
                 speed: p.velocity + p.locomotion,
@@ -532,6 +540,7 @@ impl View {
             .collect();
         let me = Me {
             id,
+            name: f.name.clone(),
             team: f.team,
             at: p.at,
             speed: p.velocity + p.locomotion,
@@ -675,5 +684,5 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
         }
     }
     let mine = new.told.iter().filter(|t| t.0 == id);
-    events.extend(mine.map(|t| t.1));
+    events.extend(mine.map(|t| t.1.clone()));
 }

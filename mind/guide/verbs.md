@@ -57,7 +57,7 @@ end
 cast("nova")
 ```
 
-Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is broken`, `did not start`, `broken` (something stopped it), `interrupted` (another piece of your script used the hands), `refused`, `helpless`, `took too long`, `you are a ghost`. None of them is an error.
+Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is broken`, `did not start`, `broken` (something stopped it), `interrupted` (another piece of your script used the hands), `refused`, `helpless`, `took too long`. None of them is an error.
 
 ## Legs
 `roll_away(who)`, `roll_toward(who)`, `roll(direction)`, `dash(direction)` wait until the roll is over. `false, "cannot roll now"` if there is not enough stamina.
@@ -66,23 +66,7 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 `pick_up(item)` walks there and takes it; without an item it takes the nearest. `put_on(id)` puts on something from the pack. `drink()` drinks.
 
 ## Words
-`say(text)` speaks to those near you, up to 3 times a look. `call_out("attack", foe)`, `call_out("coming", friend)` and `call_out("help")` are short calls that allies understand.
+`say(text)` is heard by everybody who can see you, friend or foe, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", foe)`, `call_out("coming", friend)` and `call_out("help")` are short calls that allies understand.
 
 ## Dying
-At health 0 you become a ghost, and your script goes on.
-- `me.ghost == "bound"`: you are tied to your body, `me.body`. A friend can cast `revive` on you, and you rise with everything you had.
-- `give_up()` makes you `"free"`: a grave is placed where the body lies and you begin at the start of the world. **It cannot be undone, and nobody can revive you any more.**
-- `rise()`, only when free, walks to your grave and waits until you have risen.
-- If you do nothing, your character gives up after 60 s and walks back. `stay_bound()` prevents that.
-- As a ghost you can walk. Verbs that need a living body return `false, "you are a ghost"`.
-
-```lua
-on("died", function()
-  wait(20)                 -- a friend may come
-  if me.ghost == "bound" then
-    give_up()
-  end
-  rise()
-end)
-wait(1)
-```
+Ghosts and graves are not in the game yet. For now, whoever falls lies still and the script sleeps. A friend can cast `revive`. Otherwise you get up after 20 s where you lie, and the script goes on where it was. `give_up()`, `stay_bound()` and `rise()` return `false` and do nothing.

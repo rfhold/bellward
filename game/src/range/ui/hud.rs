@@ -17,6 +17,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let f = &s.play.as_ref().unwrap().fighters[0];
     if !p.damage_only {
         foes(o, p, g);
+        super::talk::paint(o, p, g);
     }
     damage(o, g);
     if p.damage_only {
@@ -467,7 +468,10 @@ fn foes(o: &mut Page, p: &Session, g: &Range) {
         if at.min(size - at).min_element() < 12. {
             continue;
         }
-        let name = HUMANS[f.human];
+        let name = match &p.world {
+            Some(_) => f.name.as_str(),
+            None => HUMANS[f.human],
+        };
         if hp <= 0. {
             o.icon(Icon::named("fallen"), at, 22., 1.);
             o.rimmed(at.x, at.y - 18., &format!("{name}, fallen"), SMALL, CREAM);

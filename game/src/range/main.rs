@@ -29,6 +29,7 @@ mod grounds;
 mod lineup;
 mod rules_demo;
 mod ui;
+mod worlds;
 
 const INK: Handle<Shader> = uuid_handle!("02e9ecd1-bc03-4e26-802c-828f21963f37");
 const STROKE: MeshVertexAttribute =
@@ -143,17 +144,20 @@ fn main() {
             ..default()
         }));
     }
+    let over = worlds::Over::default();
+    let mut game = Game::default();
+    let mut session = grounds::Session::default();
+    session.sides = bouts::wish();
+    session.world = worlds::wish(&mut game.0, &over);
     app.add_plugins((
         MaterialPlugin::<Ink>::default(),
         MaterialPlugin::<figures::Figure>::default(),
         MaterialPlugin::<ui::Paint>::default(),
     ))
-    .init_resource::<Game>()
-    .insert_resource({
-        let mut session = grounds::Session::default();
-        session.sides = bouts::wish();
-        session
-    })
+    .insert_resource(game)
+    .insert_resource(session)
+    .insert_resource(over)
+    .add_systems(Last, (worlds::end, worlds::leave).chain())
     .add_systems(
         Startup,
         (

@@ -12,6 +12,8 @@ use crate::sim::{DT, Pad, Snapshot, items};
 pub use orders::{Buttons, Change, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+#[cfg(feature = "minds")]
+pub(crate) use view::reach;
 pub use view::{
     Doing, Event, Flying, Lying, Me, PICTURE, Page, Person, Runes, Shape, Solid, View, Ward,
     Weapons, shown,
@@ -176,14 +178,36 @@ struct Bot {
     phase: u32,
     events: Vec<Event>,
 }
+/// A text in the air, for the window and for the history of whoever heard it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spoken {
+    pub tick: u32,
+    pub by: usize,
+    pub text: String,
+    /// Everybody who could see the speaker.
+    pub heard: Vec<usize>,
+}
+struct Said {
+    tick: u32,
+    by: usize,
+    word: Word,
+    to: Vec<usize>,
+}
+/// Letters in one text.
+pub const TEXT_MOST: usize = 200;
+/// Nobody says more texts than this within as many seconds.
+const TEXTS: (usize, f32) = (4, 8.);
+
 /// Every bot of a world.
 #[derive(Default)]
 pub struct Bots {
     bots: Vec<Bot>,
     /// The newest last. It reaches back as far as the slowest reaction.
     frames: VecDeque<view::Frame>,
-    /// Tick, speaker and word of what was said, until everybody has heard it.
-    said: Vec<(u32, usize, Word)>,
+    /// What was said, until everybody has heard it.
+    said: Vec<Said>,
+    /// The texts of the last seconds, oldest first.
+    pub spoken: VecDeque<Spoken>,
     /// Failures and questions, oldest first. Whoever answers them takes them out.
     pub reports: Vec<Report>,
 }
@@ -214,6 +238,53 @@ impl Bots {
     pub fn orders(&self, id: usize) -> Option<&Orders> {
         self.bots.iter().find(|b| b.id == id).map(|b| &b.orders)
     }
+    /// Let everybody think in a tick of its own, as far as there are enough.
+    pub fn spread(&mut self) {
+        for (i, b) in self.bots.iter_mut().enumerate() {
+            b.phase = i as u32;
+        }
+    }
+    /// What a bot sees now, without its events.
+    pub fn view(&self, id: usize, s: &Snapshot) -> Option<View> {
+        let b = self.bots.iter().find(|b| b.id == id)?;
+        let late = ticks(b.temper.reaction) as usize;
+        let newest = self.frames.len().checked_sub(1)?;
+        let then = &self.frames[newest.saturating_sub(late)];
+        (id < then.people.len()).then(|| View::of(id, then, s, vec![]))
+    }
+    /// Everybody who can see the speaker hears it. False if it has just said too much.
+    pub fn speak(&mut self, s: &Snapshot, by: usize, text: &str) -> bool {
+        let plain: String = text
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
+        let text: String = plain.trim().chars().take(TEXT_MOST).collect();
+        let since = |w: &Spoken| (s.tick - w.tick) as f32 * DT;
+        self.spoken.retain(|w| since(w) < 2. * TEXTS.1);
+        let lately = self.spoken.iter().filter(|w| w.by == by);
+        if lately.filter(|w| since(w) < TEXTS.1).count() >= TEXTS.0 {
+            return false;
+        }
+        let people = s.play.as_ref().map_or(0, |p| p.fighters.len());
+        if text.is_empty() || by >= people {
+            return true;
+        }
+        let near = |i: &usize| *i != by && shown(s.actors[*i].at, s.actors[by].at);
+        let to: Vec<_> = (0..people).filter(near).collect();
+        self.said.push(Said {
+            tick: s.tick,
+            by,
+            word: Word::Text(text.clone()),
+            to: to.clone(),
+        });
+        self.spoken.push_back(Spoken {
+            tick: s.tick,
+            by,
+            text,
+            heard: to,
+        });
+        true
+    }
     /// One pad for each character. Those without a bot stand still.
     pub fn pads(&mut self, s: &Snapshot) -> Vec<Pad> {
         let slowest = self.bots.iter().map(|b| ticks(b.temper.reaction)).max();
@@ -233,7 +304,8 @@ impl Bots {
         let teams: Vec<_> = (self.frames.back().unwrap().people.iter())
             .map(|p| p.team)
             .collect();
-        self.said.retain(|w| s.tick - w.0 <= slowest as u32);
+        self.said.retain(|w| s.tick - w.tick <= slowest as u32);
+        let mut texts = vec![];
         for b in self.bots.iter_mut().filter(|b| b.id < count) {
             // A world that just began is seen as it began.
             let late = ticks(b.temper.reaction);
@@ -243,15 +315,17 @@ impl Bots {
             if at > 0 {
                 view::notice(&mut b.events, b.id, &self.frames[at - 1], then);
             }
-            for &(tick, by, word) in &self.said {
-                let friend = by != b.id && teams[b.id] != 0 && teams[by] == teams[b.id];
-                if friend && tick + late == s.tick {
-                    b.events.push(Event::Said { by, word });
-                }
+            let new = self.said.iter().filter(|w| w.tick + late == s.tick);
+            for w in new.filter(|w| w.to.contains(&b.id)) {
+                b.events.push(Event::Said {
+                    by: w.by,
+                    word: w.word.clone(),
+                });
             }
             let mut view = View::of(b.id, then, s, vec![]);
             if view.me.health <= 0. && s.actors[b.id].hp <= 0. {
                 b.orders = Orders::default();
+                b.events.clear();
                 continue;
             }
             let pause = ticks(b.temper.think).max(1);
@@ -283,12 +357,27 @@ impl Bots {
                 }
                 let more = self.reports.len().saturating_sub(REPORTS);
                 self.reports.drain(..more);
-                let words = b.orders.say.drain(..).map(|w| (s.tick, b.id, w));
-                self.said.extend(words);
+                for word in b.orders.say.drain(..) {
+                    if let Word::Text(text) = word {
+                        texts.push((b.id, text));
+                        continue;
+                    }
+                    let friend = |i: &usize| *i != b.id && teams[*i] == teams[b.id];
+                    let to = if teams[b.id] == 0 { 0 } else { count };
+                    self.said.push(Said {
+                        tick: s.tick,
+                        by: b.id,
+                        word,
+                        to: (0..to).filter(friend).collect(),
+                    });
+                }
             }
             pads[b.id] = b
                 .body
                 .pad(&mut b.orders, &view, &b.temper, &mut b.dice, &mut b.events);
+        }
+        for (by, text) in texts {
+            self.speak(s, by, &text);
         }
         pads
     }

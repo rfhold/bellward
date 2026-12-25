@@ -16,6 +16,7 @@ pub mod layout;
 mod map;
 pub mod page;
 mod panel;
+mod talk;
 pub use facts::{LOG_TIME, RING_KEYS, chips};
 pub use map::{Lie, REACH};
 use page::{Dot, Page};

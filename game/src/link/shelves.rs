@@ -1,0 +1,300 @@
+//! What an author can read about the world: the handbook, the catalogs and the form of a look.
+//! All numbers come from the tables of the simulation.
+use super::sheet::Met;
+use crate::{
+    bots::{Element, reach},
+    sim::{
+        BOOK, Spell,
+        items::{ITEMS, Slot},
+        rules::rune_cost,
+    },
+};
+use bellward_gate::{Handbook, Shelf, Topic};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+
+fn word<T: serde::Serialize>(v: T) -> String {
+    match serde_json::to_value(v) {
+        Ok(Value::String(word)) => word,
+        _ => String::new(),
+    }
+}
+/// All 21 spells.
+pub fn spells() -> impl Iterator<Item = Spell> {
+    BOOK.into_iter().chain([Spell::Lance, Spell::Vortex])
+}
+fn does(spell: Spell) -> &'static str {
+    use Spell::*;
+    match spell {
+        Beam => {
+            "A held ray that burns the first thing on its way. Two beams that meet stop each other."
+        }
+        Orb => "Quick small balls, one after the other while it is held.",
+        Nova => "A ring around you that hits everybody near.",
+        Fire => "A held stream of flames that sets a body on fire.",
+        Spark => "A ball of fire. More runes make it slower to cast and stronger.",
+        Inferno => {
+            "A great ball that bursts. It is gathered while you stand, flies slowly and pushes you back."
+        }
+        Chain => "Held lightning that jumps from one body to the next, also to friends.",
+        Burst => "A ring of lightning around you.",
+        Strike => "Lightning from the sky on a place. A roll does not help against it.",
+        Shield => {
+            "A held shield in front of you that throws back rays and balls. You stand while you hold it."
+        }
+        Wall => "A wall of light across the way that stops spells.",
+        Dome => "A shell around you and whoever is inside with you. It stops spells from outside.",
+        Mend => "A held circle around you that heals everybody in it, foes too.",
+        Link => "A held ray that heals the first body on its way, a foe too.",
+        Revive => "Raises everybody fallen near you, foes too. It takes most of a second.",
+        Push => "A gust forward that throws bodies back. Gathering makes it stronger.",
+        Gust => "A ring of wind around you that throws everybody near back.",
+        Ice => "A held stream of cold that slows and then freezes.",
+        Flash => "A ring of cold around you.",
+        Lance => "Splinters of ice that chill deeply.",
+        Vortex => "A whirl on a place that pulls everybody in.",
+    }
+}
+fn spell(s: Spell) -> Value {
+    let page = s.page().map(|i| ITEMS[usize::from(i)]);
+    json!({
+        "name": word(s),
+        "element": word(Element::ALL[s.element()]),
+        "reach": tidy(json!(reach(s))),
+        "runes": [rune_cost(1), rune_cost(2), rune_cost(3)],
+        "held": s.stream() || s.lasting(),
+        "page": page.map(|p| p.id),
+        "does": does(s),
+    })
+}
+/// In words that a script does not need, so they are only for reading.
+fn item(i: usize) -> Value {
+    let it = &ITEMS[i];
+    let slot = match it.slot {
+        Slot::Main => "main hand",
+        Slot::Off => "off hand",
+        Slot::Either => "either hand",
+        Slot::Both => "both hands",
+        Slot::Ammo => "arrows",
+        Slot::Head => "head",
+        Slot::Chest => "chest",
+        Slot::Legs => "legs",
+        Slot::Feet => "feet",
+        Slot::Hands => "gloves",
+        Slot::Cape => "cape",
+        Slot::Ring => "ring",
+        Slot::Necklace => "necklace",
+        Slot::Pack => "pack",
+    };
+    let kind = format!("{:?}", it.kind).to_lowercase();
+    json!({ "id": it.id, "name": it.name, "worn": slot, "kind": kind, "tier": it.tier })
+}
+fn person(name: &str, m: &Met, now: u64) -> Value {
+    json!({
+        "name": name,
+        "team": m.team,
+        "first_met": m.first,
+        "last_met": m.last,
+        "seconds_ago": now.saturating_sub(m.last) / 1000,
+        "fights": m.fights,
+        "texts_heard": m.words,
+    })
+}
+/// One thing, or all of them. `None`: there is no such thing.
+pub fn look_up(
+    shelf: &str,
+    name: Option<&str>,
+    met: &BTreeMap<String, Met>,
+    now: u64,
+) -> Option<Value> {
+    let Some(name) = name else {
+        return Some(match shelf {
+            "spells" => spells().map(spell).collect(),
+            "items" => (0..ITEMS.len()).map(item).collect(),
+            "people" => met.iter().map(|(n, m)| person(n, m, now)).collect(),
+            _ => return None,
+        });
+    };
+    match shelf {
+        "spells" => spells().find(|s| word(*s) == name).map(spell),
+        "items" => (0..ITEMS.len()).find(|i| ITEMS[*i].id == name).map(item),
+        "people" => met.get(name).map(|m| person(name, m, now)),
+        _ => None,
+    }
+}
+
+fn object(fields: Value) -> Value {
+    json!({ "type": "object", "properties": fields })
+}
+fn list(of: Value) -> Value {
+    json!({ "type": "array", "items": of })
+}
+fn or_null(mut of: Value) -> Value {
+    of["type"] = json!([of["type"], "null"]);
+    of
+}
+pub fn shelves() -> Vec<Shelf> {
+    let (text, int) = (json!({ "type": "string" }), json!({ "type": "integer" }));
+    let shelf = |name: &str, about: &str, listed, schema| Shelf {
+        name: name.into(),
+        about: about.into(),
+        listed,
+        schema,
+    };
+    vec![
+        shelf(
+            "spells",
+            "All spells: element, reach in metres, runes for level 1, 2 and 3, and the page it needs",
+            true,
+            object(json!({
+                "name": text, "element": text, "reach": { "type": "number" },
+                "runes": list(int.clone()), "held": { "type": "boolean" },
+                "page": or_null(text.clone()), "does": text,
+            })),
+        ),
+        shelf(
+            "items",
+            "All items by their id, as in me.pack and view.items",
+            true,
+            object(json!({ "id": text, "name": text, "worn": text, "kind": text, "tier": int })),
+        ),
+        shelf(
+            "people",
+            "Everybody this character has met, and when last",
+            false,
+            object(json!({
+                "name": text, "team": int,
+                "first_met": int, "last_met": int, "seconds_ago": int,
+                "fights": int, "texts_heard": int,
+            })),
+        ),
+    ]
+}
+/// The JSON Schema of `Ask::Look`.
+pub fn look() -> Value {
+    let (text, int) = (json!({ "type": "string" }), json!({ "type": "integer" }));
+    let (num, yes) = (json!({ "type": "number" }), json!({ "type": "boolean" }));
+    let place = object(json!({ "x": num, "y": num }));
+    let weapons = object(json!({ "main": or_null(text.clone()), "off": or_null(text.clone()) }));
+    let doing = or_null(object(
+        json!({ "action": text, "since": num, "gathered": num, "power": int }),
+    ));
+    object(json!({
+        "name": text,
+        "time": num,
+        "lag": { "type": "number", "description": "Everything but me is seen this many seconds late" },
+        "me": object(json!({
+            "id": int, "name": text, "team": int,
+            "at": place, "speed": place, "facing": place,
+            "health": num, "stamina": num,
+            "runes": { "type": "object", "additionalProperties": int },
+            "pages": list(object(json!({ "spell": text, "uses": int }))),
+            "doing": doing, "weapons": weapons, "pack": list(text.clone()),
+            "can_roll": yes, "own_rest": num, "broken": yes, "rolling": yes,
+            "wet": yes, "helpless": yes, "sliding": num,
+        })),
+        "others": list(object(json!({
+            "id": int, "name": text, "team": int,
+            "at": place, "speed": place, "facing": place,
+            "health": num, "down": yes, "doing": doing, "weapons": weapons,
+            "rolling": yes, "chilled": yes, "frozen": yes,
+        }))),
+        "spells": list(object(json!({
+            "what": text, "owner": int, "team": int, "at": place, "speed": place,
+            "size": num, "age": num, "meets": or_null(num.clone()),
+        }))),
+        "wards": list(object(json!({
+            "spell": text, "owner": int, "team": int, "at": place, "facing": place, "size": num,
+        }))),
+        "items": list(object(json!({ "id": text, "at": place }))),
+        "solids": list(object(json!({ "at": place, "radius": num }))),
+        "script": object(json!({
+            "version": { "type": "integer", "description": "0: there is no script yet" },
+            "doing": { "type": "string", "enum": ["running", "guarding", "fallen"] },
+            "failures": list(object(json!({ "line": int, "message": text, "count": int }))),
+            "printed": list(text.clone()),
+        })),
+    }))
+}
+
+pub fn handbook() -> Handbook {
+    let about = |name: &str| match name {
+        "basics" => {
+            "How a script runs: the loop, wait, state, print, ask, handlers, errors and limits. Load it before you write your first script."
+        }
+        "senses" => {
+            "What a script can see: me, persons, nearest, danger, distance, places. Load it to look up a field or a helper."
+        }
+        "verbs" => {
+            "What a script can do: walk, cast, strike, block, roll, pick up, speak. Load it to look up a verb, its options or why it returned false."
+        }
+        "events" => {
+            "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."
+        }
+        "examples" => {
+            "Whole scripts that work: fight from a distance, dodge, raise friends, gather, remember foes. Load it to start from one of them."
+        }
+        "mistakes" => {
+            "Common errors in scripts and what helps. Load it when a script failed or does not do what you want."
+        }
+        _ => "",
+    };
+    let topic = |&(name, text): &(&str, &str)| Topic {
+        name: name.into(),
+        about: about(name).into(),
+        text: text.into(),
+    };
+    Handbook(bellward_mind::TOPICS.iter().map(topic).collect())
+}
+
+/// Numbers with two digits, because an author pays for every one.
+pub fn tidy(v: Value) -> Value {
+    match v {
+        Value::Number(n) if n.is_f64() => {
+            let n = (n.as_f64().unwrap_or(0.) * 100.).round() / 100.;
+            json!(n)
+        }
+        Value::Array(all) => all.into_iter().map(tidy).collect(),
+        Value::Object(all) => {
+            let all: Map<_, _> = all.into_iter().map(|(k, v)| (k, tidy(v))).collect();
+            Value::Object(all)
+        }
+        v => v,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shelf_has_every_spell_and_item() {
+        let met = BTreeMap::new();
+        let all = |shelf| look_up(shelf, None, &met, 0).unwrap();
+        assert_eq!(all("spells").as_array().unwrap().len(), 21);
+        assert_eq!(all("items").as_array().unwrap().len(), ITEMS.len());
+        let strike = look_up("spells", Some("strike"), &met, 0).unwrap();
+        assert_eq!(
+            (&strike["element"], &strike["reach"]),
+            (&json!("storm"), &json!(10.))
+        );
+        assert_eq!(strike["runes"], json!([1, 3, 7]));
+        assert!(strike["page"].is_string());
+        assert!(look_up("spells", Some("fireball"), &met, 0).is_none());
+    }
+    #[test]
+    fn scripts_know_the_reach_and_the_price_of_the_game() {
+        let mut text = String::new();
+        for s in spells() {
+            let (name, metres) = (word(s), reach(s));
+            text += &format!("assert(math.abs(reach(\"{name}\") - {metres}) < 0.06, \"{name}\")\n");
+        }
+        text += "print(\"fine\")\nwhile true do wait(1) end";
+        let mut mind = bellward_mind::Mind::new(1);
+        mind.change(bellward_mind::Draft::new(&text).unwrap(), "", 0.);
+        let view = crate::bots::View::default();
+        let thought = mind.think::<_, _, crate::bots::Change>(0.1, &view, &view.events);
+        assert!(thought.failures.is_empty(), "{:?}", thought.failures);
+        assert_eq!(mind.lines().next().unwrap().text, "fine");
+    }
+}

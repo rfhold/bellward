@@ -40,6 +40,7 @@ fn entrants(sides: Sides, player: bool) -> Vec<Entrant> {
     let mut all: Vec<_> = team(0).chain(team(1)).collect();
     if player {
         all[0].brain = None;
+        all[0].name = "player".into();
         all[0].kit = kit("fighter");
         all[0].runes = START_RUNES;
     }

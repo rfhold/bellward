@@ -220,7 +220,7 @@ impl World {
         let others: Vec<_> = (self.bodies.iter().enumerate().skip(1))
             .filter(|(_, b)| b.at.far(me.at) < 14.)
             .map(|(id, b)| {
-                json!({"id": id, "team": b.team, "at": b.at, "speed": b.speed,
+                json!({"id": id, "name": format!("p{id}"), "team": b.team, "at": b.at, "speed": b.speed,
                     "facing": b.facing, "health": b.health, "down": b.health <= 0.,
                     "doing": doing(b), "weapons": {"main": "sword", "off": null},
                     "rolling": false, "chilled": false, "frozen": false,
@@ -247,7 +247,7 @@ impl World {
             .map(|s| json!({"spell": s, "uses": 3}))
             .collect();
         json!({"time": self.now(), "lag": 0.,
-            "me": {"id": ME, "team": me.team, "at": me.at, "speed": me.speed, "facing": me.facing,
+            "me": {"id": ME, "name": "p0", "team": me.team, "at": me.at, "speed": me.speed, "facing": me.facing,
                 "health": me.health, "stamina": self.stamina, "runes": self.runes, "pages": pages,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
                 "pack": self.pack, "can_roll": self.stamina >= 30. && self.roll == 0.,

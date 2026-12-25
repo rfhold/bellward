@@ -1,0 +1,170 @@
+//! What happened to a character, told so that an author can learn from it: a fight is one line
+//! when it begins and a short account when it is over.
+use crate::sim::{Action, DT, Snapshot};
+use bellward_gate::{Happening, Kind};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+/// Seconds without a blow after which a fight is over.
+const CALM: f32 = 8.;
+
+#[derive(Default)]
+struct Fight {
+    began: u32,
+    last: u32,
+    /// The first blow against me has been told.
+    told: bool,
+    /// Health taken from me and by me, by person and by what did it.
+    taken: BTreeMap<(usize, Action), f32>,
+    dealt: BTreeMap<(usize, Action), f32>,
+    healed: f32,
+    fallen: Vec<usize>,
+}
+/// Follows one character tick by tick.
+#[derive(Default)]
+pub struct Tale {
+    fight: Option<Fight>,
+    down: Vec<bool>,
+}
+/// The word a script uses for it.
+pub fn word(what: Action) -> String {
+    match serde_json::to_value(what) {
+        Ok(Value::String(word)) => word,
+        _ => "a blow".into(),
+    }
+}
+fn whole(n: f32) -> i64 {
+    n.round() as i64
+}
+impl Fight {
+    fn account(&self, s: &Snapshot, id: usize, name: &dyn Fn(usize) -> String) -> Value {
+        let list = |all: &BTreeMap<(usize, Action), f32>| {
+            let mut all: Vec<_> = all.iter().collect();
+            all.sort_by(|a, b| b.1.total_cmp(a.1));
+            (all.iter().take(8))
+                .map(|((who, what), sum)| {
+                    json!({ "who": name(*who), "with": word(*what), "health": whole(**sum) })
+                })
+                .collect::<Vec<_>>()
+        };
+        json!({
+            "seconds": whole((s.tick - self.began) as f32 * DT),
+            "taken": list(&self.taken),
+            "dealt": list(&self.dealt),
+            "healed": whole(self.healed),
+            "health_left": whole(s.actors[id].hp.max(0.)),
+            "fallen": self.fallen.iter().map(|i| name(*i)).collect::<Vec<_>>(),
+        })
+    }
+    fn sums(&self) -> String {
+        let sum = |all: &BTreeMap<_, f32>| whole(all.values().sum());
+        format!(
+            "you took {} and dealt {}",
+            sum(&self.taken),
+            sum(&self.dealt)
+        )
+    }
+}
+impl Tale {
+    /// Look at a tick that has just passed.
+    pub fn tick(
+        &mut self,
+        s: &Snapshot,
+        id: usize,
+        name: &dyn Fn(usize) -> String,
+    ) -> Vec<Happening> {
+        let mut news = vec![];
+        let Some(play) = &s.play else {
+            return news;
+        };
+        let people = play.fighters.len();
+        let now: Vec<_> = s.actors[..people].iter().map(|p| p.hp <= 0.).collect();
+        if self.down.len() != people {
+            self.down = now.clone();
+        }
+        let mine = |t: &&crate::sim::Touch| (t.id == id) != (t.by == id) && t.amount > 0.;
+        for t in play.touches.iter().filter(mine) {
+            let fight = self.fight.get_or_insert_with(|| Fight {
+                began: s.tick,
+                ..Fight::default()
+            });
+            fight.last = s.tick;
+            if t.by == id {
+                *fight.dealt.entry((t.id, t.with)).or_default() += t.amount;
+                continue;
+            }
+            *fight.taken.entry((t.by, t.with)).or_default() += t.amount;
+            if !std::mem::replace(&mut fight.told, true) {
+                let who = name(t.by);
+                let text = format!("{who} hit you with {}: a fight begins", word(t.with));
+                let health = whole(s.actors[id].hp.max(0.));
+                news.push(
+                    Happening::new(Kind::Hurt, text)
+                        .by(who)
+                        .detail(json!({ "health": health })),
+                );
+            }
+        }
+        if let Some(fight) = &mut self.fight {
+            let healed = play.touches.iter().filter(|t| t.id == id && t.amount < 0.);
+            fight.healed -= healed.map(|t| t.amount).sum::<f32>();
+            for i in (0..people).filter(|&i| i != id && now[i] && !self.down[i]) {
+                if fight
+                    .dealt
+                    .keys()
+                    .chain(fight.taken.keys())
+                    .any(|k| k.0 == i)
+                {
+                    fight.fallen.push(i);
+                }
+            }
+        }
+        if now[id] && !self.down[id] {
+            let fight = self.fight.take().unwrap_or_default();
+            let blow = play.touches.iter().rfind(|t| t.id == id && t.amount > 0.);
+            let news_of = |text| Happening::new(Kind::Died, text);
+            let mut died = match blow.filter(|t| t.by != id) {
+                Some(t) => {
+                    let who = name(t.by);
+                    news_of(format!(
+                        "{who} felled you with {}: {}",
+                        word(t.with),
+                        fight.sums()
+                    ))
+                    .by(who)
+                }
+                None => news_of(format!("You fell: {}", fight.sums())),
+            };
+            if fight.began > 0 {
+                died = died.detail(fight.account(s, id, name));
+            }
+            news.push(died);
+        } else if !now[id] && self.down[id] {
+            let by = play.touches.iter().find(|t| t.id == id && t.amount < 0.);
+            news.push(match by.map(|t| name(t.by)) {
+                Some(who) => Happening::new(Kind::Risen, format!("{who} raised you")).by(who),
+                None => Happening::new(Kind::Risen, "You are on your feet again"),
+            });
+        }
+        let over = self.fight.as_ref().is_some_and(|f| {
+            let all = (f.dealt.keys().chain(f.taken.keys())).all(|k| now[k.0]);
+            all || (s.tick - f.last) as f32 * DT > CALM
+        });
+        if over && let Some(fight) = self.fight.take() {
+            let account = fight.account(s, id, name);
+            news.push(
+                if fight.fallen.is_empty() || fight.dealt.is_empty() {
+                    let text = format!("The fight is over and nobody fell: {}", fight.sums());
+                    Happening::new(Kind::Hurt, text).without_waking()
+                } else {
+                    let names: Vec<_> = fight.fallen.iter().map(|i| name(*i)).collect();
+                    let text = format!("You won against {}: {}", names.join(", "), fight.sums());
+                    Happening::new(Kind::Won, text)
+                }
+                .detail(account),
+            );
+        }
+        self.down = now;
+        news
+    }
+}

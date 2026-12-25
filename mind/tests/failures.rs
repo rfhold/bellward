@@ -253,8 +253,8 @@ fn tables_and_people_print_what_they_hold() {
     assert_eq!(
         play.lines(),
         [
-            "{ 1, 2, a = { b = true } } foe 1 at (9, 0) (0, 0) 0.3333",
-            "foe 1 at (9, 0) me at (0, 0)"
+            "{ 1, 2, a = { b = true } } foe p1 at (9, 0) (0, 0) 0.3333",
+            "foe p1 at (9, 0) me at (0, 0)"
         ]
     );
 }

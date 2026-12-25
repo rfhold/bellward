@@ -1216,7 +1216,7 @@ fn a_beam_follows_the_sliced_face_into_the_rock() {
                 .find(|v| v.kind == Ray(spell) && v.direct == Some(7))
             {
                 let depth = v.b.dot(aim.normalize()) - aim.length();
-                if depths.last().is_none_or(|d| depth > d + 0.1) {
+                if depths.last().is_none_or(|d| depth > *d + 0.1) {
                     depths.push(depth);
                 }
             }
