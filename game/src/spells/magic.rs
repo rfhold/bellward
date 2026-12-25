@@ -2,6 +2,7 @@ use crate::{
     draw::*,
     sim::{Body, Effect, Kind::*, Snapshot, Spell::*},
     spells::beam::{PINK, smooth},
+    spells::held,
 };
 use glam::{Vec3, vec3, vec4};
 use std::f32::consts::{PI, TAU};
@@ -44,8 +45,11 @@ impl Frame {
                 _ => {}
             }
         }
+        self.fields(state);
         for &v in &state.effects {
             match v.kind {
+                // A held spell shows its weaker waves in its field.
+                Wave(Nova | Burst | Flash | Mend | Revive) if v.wane > 0. => {}
                 Wave(Burst) => self.lightning_burst(v, state),
                 Wave(Vortex) if state.play.is_none() => self.vortex(v),
                 Shot(Lance) | Hit(Lance) => self.lance(v),
@@ -53,7 +57,8 @@ impl Frame {
                 Wave(Gust) if state.play.is_some() => self.gust_ring(v),
                 Ray(Push) if state.play.is_some() => self.push_front(v),
                 Wave(Mend | Revive) if state.play.is_some() => self.heal_wave(v, state),
-                Wave(Gust | Flash | Mend | Revive) => self.mist_wave(v),
+                Wave(Flash) => self.frost(v, held::settled(state, v)),
+                Wave(Gust | Mend | Revive) => self.mist_wave(v),
                 Ray(Push) => self.gust(v),
                 Ray(Ice | Link) if state.play.is_none() => self.stream(v),
                 Ray(Link) => self.heal_beam(v, state),
@@ -63,7 +68,11 @@ impl Frame {
         for (j, p) in state.actors.iter().enumerate() {
             let center = pos(p.at, 0.03);
             if p.chill > 0. && (state.play.is_none() || p.kind != Body::Person) {
-                self.ice_patch(center, p.radius() + 0.44, p.chill.min(1.), j);
+                if p.grip > 0 {
+                    self.frost_foot(state, j);
+                } else {
+                    self.ice_patch(center, p.radius() + 0.44, p.chill.min(1.), j);
+                }
             }
             if p.shock > 0. && p.kind == Body::Person {
                 self.halo(
@@ -422,7 +431,6 @@ impl Frame {
         let r = v.radius();
         let age = v.age;
         let wind = matches!(v.kind, Wave(Gust));
-        let cold = matches!(v.kind, Wave(Flash));
         let revive = matches!(v.kind, Wave(Revive));
         let fade = smooth(r * 1.7)
             * if wind {
@@ -433,26 +441,10 @@ impl Frame {
         if fade <= 0. {
             return;
         }
-        let c = if wind {
-            DUST
-        } else if cold {
-            FROST
-        } else {
-            MINT
-        };
-        if cold {
-            // A strong patch settles thin, so everyone standing in it stays readable.
-            let calm = if v.stack > 1 {
-                1. - 0.6 * smooth((age - 0.3) / 0.5)
-            } else {
-                1.
-            };
-            self.ice_patch(pos(v.a, 0.02), r, fade * calm, 37);
-        }
+        let c = if wind { DUST } else { MINT };
         if !wind {
             self.glow(v.a, v.a, c * 0.44 * fade, r * 1.18);
         }
-        let heft = if cold { v.size().sqrt() } else { 1. };
         for j in 0..if wind { 18 } else { 88 } {
             let k = j * 47;
             let angle = rand(k + 2) * TAU;
@@ -470,11 +462,9 @@ impl Frame {
             };
             let p = pos(v.a + axis * distance + axis.perp() * (u - 0.5) * 0.5, h);
             let a = lift * fade;
-            let scale = (0.48 + rand(k + 27) * 0.62) * heft;
+            let scale = 0.48 + rand(k + 27) * 0.62;
             let density = if wind {
                 (0.104 + 0.065 * (angle * 5. + 0.6).sin()) * smooth(r / 2.)
-            } else if cold {
-                0.48
             } else {
                 0.35 * smooth(r / 1.65)
             };
@@ -511,10 +501,7 @@ impl Frame {
                     + 0.12 * (t * 6. + phase + age * 3.).sin()
                     + if revive { t * t * 1.12 } else { 0. };
                 let base = pos(v.a + axis * r * (0.83 + seed * 0.14), h);
-                (
-                    base,
-                    (UP * 0.14 + pos(axis, 0.) * 0.27) * (t * PI).sin() * heft,
-                )
+                (base, (UP * 0.14 + pos(axis, 0.) * 0.27) * (t * PI).sin())
             });
         }
     }

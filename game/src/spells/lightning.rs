@@ -38,6 +38,16 @@ fn path<const N: usize>(a: Vec3, b: Vec3, side: Vec3, spread: f32, seed: usize) 
     points
 }
 
+/// What is left of a path from joint `at` on, with the way between two joints cut as well.
+fn trimmed(points: &[Vec3], at: f32) -> Vec<Vec3> {
+    let i = at as usize;
+    let mut rest = points[i..].to_vec();
+    if rest.len() > 1 {
+        rest[0] = points[i].lerp(points[i + 1], at.fract());
+    }
+    rest
+}
+
 impl Frame {
     /// Chest height of a Keeper, or just above the water for a swimmer.
     pub(crate) fn chest(&self, at: glam::Vec2, height: f32) -> f32 {
@@ -271,7 +281,7 @@ impl Frame {
         }
         let seed = 317 + v.owner * 541 + v.hop * 83 + arc.start as usize % 3203 * 157;
         let age = (arc.last - arc.start) as usize;
-        let phase = age as f32 / arc.duration as f32;
+        let phase = self.ticks(age as u32) / arc.duration as f32;
         let side = (UP.cross(b - a).normalize_or_zero() + UP * (rand(seed + 13) - 0.5) * 1.16)
             .normalize_or_zero();
         let strength = 1. - smooth(phase) * 0.86;
@@ -287,11 +297,17 @@ impl Frame {
         }
         let retired = (state.tick - arc.last) as usize;
         if retired > 0 {
-            let fade = (1. - retired as f32 / 7.).powi(2);
+            let fade = (1. - self.ticks(retired as u32) / 7.).powi(2);
             let cut = 7 + (rand(seed + 17) * 4.) as usize;
             let lo = 1 + retired;
+            let at = 1. + self.ticks(retired as u32);
             if lo < cut {
-                self.channel(&bolt[lo..=cut], [0.049, 0.013], 0.59 * fade, seed + lo);
+                self.channel(
+                    &trimmed(&bolt[..=cut], at),
+                    [0.049, 0.013],
+                    0.59 * fade,
+                    seed + lo,
+                );
             }
             let hi = 17 - retired / 2;
             let from = cut + retired.div_ceil(2);
@@ -420,7 +436,7 @@ impl Frame {
     pub(crate) fn burst_target(&mut self, v: Effect, state: &Snapshot) {
         let tip = pos(v.a, self.chest(v.a, 1.21));
         let p = tip + self.cam.eye * 0.39;
-        let power = 1. - smooth(v.age / 0.186);
+        let power = (1. - smooth(v.age / 0.186)) * (1. - 0.4 * v.wane);
         if power <= 0. {
             return;
         }
@@ -448,16 +464,18 @@ impl Frame {
             );
         }
         let bolt = discharge(key);
-        let skip = tick.saturating_sub(2) * 2;
-        if skip < 15 {
-            self.forks(&bolt[skip..], 0.98 * power, key, power * 0.69);
+        let skip = (2. * (v.age / DT - 2.)).max(0.);
+        if skip < 14.99 {
+            let rest = trimmed(&bolt, skip);
+            let skip = skip.round() as usize;
+            self.forks(&rest, 0.98 * power, key, power * 0.69);
             let widths = if v.stack > 1 {
                 [0.05, 0.15]
             } else {
                 [0.173, 0.122]
             };
             self.bulk = v.size();
-            self.channel(&bolt[skip..], widths, power, key + skip);
+            self.channel(&rest, widths, power, key + skip);
         }
         self.bulk = v.size().sqrt();
         self.contact(p, 0.55, power, seed);

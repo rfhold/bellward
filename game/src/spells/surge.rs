@@ -32,7 +32,6 @@ fn height(v: Effect) -> f32 {
     } else {
         match v.kind {
             Ray(Push) => 0.4,
-            Shot(Lance) | Hit(Lance) => 1.12,
             Hit(Strike) => 0.045,
             _ => 1.25,
         }
@@ -65,6 +64,10 @@ impl Frame {
             let Some(c) = spell(v).and_then(tint) else {
                 continue;
             };
+            // The lance and Frost grow by themselves.
+            if matches!(v.kind, Shot(Lance) | Hit(Lance) | Wave(Flash)) {
+                continue;
+            }
             let extra = usize::from(v.stack) - 1;
             match v.kind {
                 // Lightning adds its own strands.
@@ -161,7 +164,7 @@ impl Frame {
 
     /// Sparks that orbit a shot in flight.
     fn escort(&mut self, v: Effect, c: Vec3, extra: usize) {
-        let p = pos(v.a, if v.kind == Shot(Lance) { 1.12 } else { 1.27 });
+        let p = pos(v.a, 1.27);
         let dir = pos(v.b, 0.);
         let side = dir.cross(UP);
         let r = (0.36 + 0.3 * v.charge) * v.size();

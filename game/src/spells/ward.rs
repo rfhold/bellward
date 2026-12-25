@@ -6,13 +6,17 @@ use crate::{
         NOVA_RADIUS, NOVA_TRAVEL, Snapshot,
         Spell::{self, *},
         WARD_FLOOR,
+        memory::Wear,
+        rules,
     },
     spells::beam::{GOLD, PINK, smooth},
 };
-use glam::{Vec3, vec3};
+use glam::{Vec3, vec3, vec4};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 const HONEY: Vec3 = vec3(1., 0.36, 0.009);
+/// Ticks a weak spot takes to close.
+const WEAR_HEAL: f32 = 66.;
 const HOT: Vec3 = vec3(3.6, 2.15, 0.64);
 
 #[derive(Clone, Copy)]
@@ -23,6 +27,11 @@ struct Impact {
     nova: bool,
     sky: bool,
     fire: bool,
+}
+
+/// A count of ticks as this picture shows it.
+fn shown(count: u32, state: &Snapshot) -> f32 {
+    (count as f32 - state.lag).max(0.)
 }
 
 fn beam_energy(age: f32) -> f32 {
@@ -68,7 +77,7 @@ fn contact(v: Effect, state: &Snapshot) -> Option<Impact> {
         let (at, age, sustained) = match hit.kind {
             Ray(s) | Tail(s) if hit.arrived() => (
                 hit.b,
-                hit.contact_ticks as f32 * DT,
+                shown(hit.contact_ticks, state) * DT,
                 matches!(s, Beam | Fire | Chain),
             ),
             OrbWard | Ricochet | Hit(Spark | Inferno) => (hit.a, hit.age, false),
@@ -123,7 +132,7 @@ fn contact(v: Effect, state: &Snapshot) -> Option<Impact> {
                 - (1. - distance / (NOVA_RADIUS * cut.wave.size()))
                     .max(0.)
                     .sqrt());
-        let age = (state.tick - cut.wave.born) as f32 * DT - arrival;
+        let age = shown(state.tick - cut.wave.born, state) * DT - arrival;
         if (0.0..0.43).contains(&age) {
             return Some(Impact {
                 point: pos(point, 0.56),
@@ -158,8 +167,8 @@ fn pressure(v: Effect, impact: Option<Impact>, state: &Snapshot) -> f32 {
         .chain(flame)
         .max_by_key(|(t, _)| *t)
         .map_or(0., |(tick, ray)| {
-            let dt = (state.tick - tick) as f32 * DT;
-            let held = ray.contact_ticks as f32 * DT;
+            let dt = shown(state.tick - tick, state) * DT;
+            let held = shown(ray.contact_ticks, state) * DT;
             smooth((held + DT) / 0.078) * beam_energy(held).sqrt() * (1. - smooth(dt / 0.18))
         })
 }
@@ -174,12 +183,17 @@ pub(crate) fn brace(owner: usize, state: &Snapshot) -> f32 {
 
 impl Frame {
     pub(crate) fn shield(&mut self, v: Effect, s: Spell, state: &Snapshot) {
-        let age = (state.tick - v.born + 1) as f32 * DT;
+        let age = shown(state.tick - v.born + 1, state) * DT;
+        let mut wards = state.play.iter().flat_map(|p| &p.memory.wards);
+        let kept = wards.find(|k| (k.owner, k.born) == (v.owner, v.born));
+        // 0 for a tapped shield, which looks as it always did.
+        let alive = kept.map_or(0., |k| smooth(shown(k.held, state) / 24.));
         let impact = contact(v, state);
         let release = if matches!(v.kind, WardFade) {
             v.progress()
         } else {
-            1. - (v.life - v.age).min(0.24) / 0.24
+            let over = if alive > 0. { rules::FADE } else { 0.24 };
+            1. - (v.life - v.age).min(over) / over
         };
         let raise = if v.born == 0 {
             1.
@@ -188,7 +202,17 @@ impl Frame {
                 .max(0.)
                 .powi(3)
         };
-        let alpha = 1. - smooth(release);
+        // A shield that was held sinks back first and fades on the way down.
+        let alpha = if alive > 0. {
+            1. - smooth((release - 0.3) / 0.7)
+        } else {
+            1. - smooth(release)
+        };
+        let sink = if s == Shield {
+            1.
+        } else {
+            1. - 0.9 * alive * smooth(release)
+        };
         let energy = impact.map_or(0., Impact::energy);
         let strain = if s == Shield {
             pressure(v, impact, state)
@@ -211,7 +235,18 @@ impl Frame {
                 hit.travel()
             }
         });
-        let lift = if impact.is_some() { 1. } else { raise };
+        let lift = if impact.is_some() { 1. } else { raise } * sink;
+        let wear = kept.filter(|_| alive > 0.).map_or(&[][..], |k| &k.wear);
+        let healed = |w: &Wear| (shown(w.age, state) / WEAR_HEAL).min(1.);
+        let worn = wear.iter().map(|w| w.force * (1. - healed(w))).sum::<f32>();
+        // The surface breathes while it is held, and trembles when it is worn.
+        let sway = |p: Vec3, n: Vec3| {
+            let slow = (p.x * 1.3 + p.y * 1.7 + t * 1.1).sin()
+                + 0.6 * (p.z * 1.9 - p.y * 1.2 - t * 0.83).sin();
+            let quick = (p.x * 4.1 + p.z * 3.7 + p.y * 5. + t * 23.).sin();
+            let high = smooth(p.y * 1.1);
+            p + n * (alive * high * (0.040 * slow + 0.013 * worn.min(2.5) * quick))
+        };
         // Bigger wards get heavier rims. A strong dome then thins toward its crown.
         let heft = v.size().sqrt();
         let calm = if v.stack > 1 && s == Dome {
@@ -234,7 +269,7 @@ impl Frame {
                 let u = i as f32 / 42.;
                 let w = j as f32 / 16.;
                 let p = a.lerp(b, u) + y * w;
-                let p = impact.map_or(p, |hit| hit.flex(p, d));
+                let p = sway(impact.map_or(p, |hit| hit.flex(p, d)), d);
                 Vertex::new(p, color, 32., u, w * 2. - 1., pulse)
             };
             for j in 0..16 {
@@ -255,7 +290,15 @@ impl Frame {
             ] {
                 self.edge(45, alpha, width, |u| {
                     let p = from.lerp(to, u);
-                    impact.map_or(p, |hit| hit.flex(p, d))
+                    sway(impact.map_or(p, |hit| hit.flex(p, d)), d)
+                });
+            }
+            for w in wear {
+                let (x0, y0) = (side.dot(w.at), w.at.y);
+                self.worn_spot(w, v.size(), healed(w), alpha * alive, |x, y| {
+                    let q = (x0 + x).clamp(-r, r);
+                    let h = (y0 + y).clamp(0., 2.26 * v.size().sqrt());
+                    sway(center + side * q + UP * (h * lift), d) + d * 0.02
                 });
             }
             for i in 0..64 {
@@ -310,8 +353,31 @@ impl Frame {
                             * lift
                             * (1. - smooth(release))
                 };
-                impact.map_or(p, |hit| hit.flex(p, (p - center).normalize_or_zero()))
+                let n = (p - center).normalize_or_zero();
+                sway(impact.map_or(p, |hit| hit.flex(p, n)), n)
             };
+            for w in wear {
+                let theta = w.at.z.atan2(w.at.x);
+                let tall = if dome {
+                    DOME_HEIGHT * r
+                } else {
+                    GUARD_HEIGHT * v.size()
+                };
+                let h = (w.at.y / tall).clamp(0., 0.98);
+                let a = if dome { h.powf(1. / 0.81) } else { h }.acos();
+                let wide = if dome { r } else { GUARD_BASE * v.size() };
+                let off = v.b.to_angle();
+                self.worn_spot(w, v.size(), healed(w), alpha * alive, |x, y| {
+                    let mut turn = theta + x / (wide * a.sin().max(0.35));
+                    if !dome {
+                        let d = (turn - off + PI).rem_euclid(TAU) - PI;
+                        turn = off + d.clamp(-GUARD_ANGLE, GUARD_ANGLE);
+                    }
+                    let u = ((a - y / wide) / FRAC_PI_2).clamp(0., 1.);
+                    let p = point(u, turn);
+                    p + (p - center).normalize_or_zero() * 0.02
+                });
+            }
             let shader = if dome { 33. } else { 9. };
             let vertex = |u: f32, fraction: f32| {
                 let theta = azimuth(fraction);
@@ -435,6 +501,37 @@ impl Frame {
             self.ward_sparks(hit, v, alpha * energy);
             if !hit.sky && !hit.fire {
                 self.ward_surge(hit, v, s, alpha);
+            }
+        }
+    }
+
+    /// A weak spot laid on the surface, larger on a larger shield.
+    /// `at` gives the place for metres right and up of the hit.
+    fn worn_spot(
+        &mut self,
+        w: &Wear,
+        size: f32,
+        healed: f32,
+        alpha: f32,
+        at: impl Fn(f32, f32) -> Vec3,
+    ) {
+        const N: usize = 7;
+        if healed >= 1. || alpha <= 0.01 {
+            return;
+        }
+        let half = 0.62 + 0.38 * w.force;
+        let c = vec4(w.force, healed, 0., alpha);
+        let seed = (w.at.x * 7.3 + w.at.y * 3.1 + w.at.z * 5.7).abs() % 40.;
+        let vertex = |i: usize, j: usize| {
+            let f = |k: usize| k as f32 / N as f32 * 2. - 1.;
+            let p = at(f(i) * half * size, f(j) * half * size);
+            Vertex::new(p, c, 174., f(i) * half, f(j) * half, seed)
+        };
+        for i in 0..N {
+            for j in 0..N {
+                let (a, b) = (vertex(i, j), vertex(i + 1, j));
+                let (c, d) = (vertex(i + 1, j + 1), vertex(i, j + 1));
+                self.fx.extend([a, b, c, a, c, d]);
             }
         }
     }

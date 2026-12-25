@@ -157,6 +157,8 @@ impl Server {
                             owner: w.owner,
                             born: w.born,
                             damage: a.damage,
+                            at: a.at.xz(),
+                            height: a.at.y,
                         });
                         return true;
                     }
@@ -198,6 +200,7 @@ impl Server {
                 play.parry(j, &s.actors[j], a.damage);
                 return true;
             }
+            play.memory.sources.push((j, from));
             super::play::wound(&mut s.actors[j], &play.fighters[j], a.damage, flat * 1.6);
             false
         });

@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 
 const FLOW: f32 = 100.;
 const LOBE: f32 = 101.;
-const TATTER: f32 = 102.;
+pub(crate) const TATTER: f32 = 102.;
 const STAIN: f32 = 104.;
 const TONGUE: f32 = 108.;
 const BLAST: f32 = 109.;

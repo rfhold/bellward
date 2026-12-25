@@ -1,4 +1,5 @@
-//! Healing: brushed green breath with a soft glow. Shader kinds 121, 129, 132, 134 and 137.
+//! Healing: a held strand, and broad ribbons of light for Mend and Revive.
+//! Shader kinds 121, 129, 132, 134, 137, 170 and 171.
 use crate::{
     draw::*,
     sim::{
@@ -15,18 +16,22 @@ use glam::{Vec2, Vec3, Vec4, vec3, vec4};
 use std::f32::consts::{PI, TAU};
 
 const DEEP: Vec3 = vec3(0.045, 0.390, 0.175);
-const LEAF: Vec3 = vec3(0.085, 0.620, 0.265);
-const SPRING: Vec3 = vec3(0.200, 0.860, 0.390);
-const BRIGHT: Vec3 = vec3(0.420, 1.050, 0.560);
-const GLOW: Vec3 = vec3(0.040, 0.640, 0.260);
-const AMBER: Vec3 = vec3(0.820, 0.400, 0.070);
-const STRAW: Vec3 = vec3(1.000, 0.700, 0.260);
-const GILT: Vec3 = vec3(0.860, 0.440, 0.070);
+pub(crate) const LEAF: Vec3 = vec3(0.085, 0.620, 0.265);
+pub(crate) const SPRING: Vec3 = vec3(0.200, 0.860, 0.390);
+pub(crate) const BRIGHT: Vec3 = vec3(0.420, 1.050, 0.560);
+pub(crate) const GLOW: Vec3 = vec3(0.040, 0.640, 0.260);
+pub(crate) const AMBER: Vec3 = vec3(0.820, 0.400, 0.070);
+pub(crate) const STRAW: Vec3 = vec3(1.000, 0.700, 0.260);
+pub(crate) const GILT: Vec3 = vec3(0.860, 0.440, 0.070);
 
 const REVIVE_TIME: f32 = REVIVE_TICKS as f32 * DT;
 /// Reach of a power 1 Mend or Revive, and the time its front takes to get there.
-const REACH: f32 = 4.1;
+pub(crate) const REACH: f32 = 4.1;
 const SPREAD: f32 = 0.67;
+/// How long the ribbons of a Mend or Revive take to sink away.
+const SINK: f32 = 0.5;
+/// How long the strands of a Heal take to let go, in ticks. The history keeps 20.
+const RELEASE: f32 = 20.;
 
 /// Green rim a healed Keeper keeps, against the full wash of the old look.
 pub const HEAL_WASH: f32 = 0.85;
@@ -64,13 +69,17 @@ fn front_delay(distance: f32, reach: f32) -> f32 {
     SPREAD * (1. - (1. - (distance / reach).min(1.)).max(0.).sqrt())
 }
 
+/// 0 while a Mend or Revive lasts, then up to 1 as it sinks away.
+fn wave_end(v: Effect) -> f32 {
+    let start = if v.kind == Wave(Revive) {
+        REVIVE_TIME
+    } else {
+        v.life - SINK
+    };
+    ((v.age - start) / SINK).clamp(0., 1.)
+}
 fn wave_fade(v: Effect) -> f32 {
-    smooth(v.radius() * 1.6)
-        * if v.kind == Wave(Revive) {
-            smooth((REVIVE_TIME + 0.38 - v.age) / 0.38)
-        } else {
-            smooth((v.life - v.age) / 0.38)
-        }
+    smooth(v.radius() * 1.6) * smooth(1. - wave_end(v))
 }
 
 fn fallen(v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
@@ -95,7 +104,17 @@ fn fallen(v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
         .collect()
 }
 
-fn hump(u: f32) -> f32 {
+/// Whether a beam reaches a person.
+fn locked(v: &Effect, state: &Snapshot) -> bool {
+    let person = |i: usize| state.actors[i].kind == sim::Body::Person;
+    stream_contact(*v) && v.direct.is_some_and(person)
+}
+/// Tick a held beam began.
+fn began(e: &Effect) -> u32 {
+    e.born.saturating_sub((e.age / DT).round() as u32)
+}
+
+pub(crate) fn hump(u: f32) -> f32 {
     (PI * u.clamp(0., 1.)).sin().max(0.)
 }
 
@@ -127,38 +146,66 @@ impl Rank {
     }
 }
 
+/// How a held strand is drawn: whole, let go at the hand and running on into the patient, or
+/// falling apart in the middle. The number runs from 0 to 1.
 #[derive(Clone, Copy)]
-struct Ring {
-    at: Vec2,
-    r: f32,
-    age: f32,
-    fade: f32,
-    revive: bool,
-    rank: Rank,
+enum Hold {
+    Whole,
+    Release(f32),
+    Break(f32),
 }
-impl Ring {
-    fn reach(self) -> f32 {
-        REACH * self.rank.size
+impl Hold {
+    /// What is left of strand `k` at `u`.
+    fn left(self, u: f32, k: usize) -> f32 {
+        match self {
+            Self::Whole => 1.,
+            Self::Release(s) => {
+                let tail = 1.25 * (s * 1.1 - 0.1 * (k % 2) as f32) - 0.2;
+                smooth((u - tail) / 0.2)
+            }
+            Self::Break(s) => smooth(((u - 0.5).abs() - 0.62 * s + 0.12) / 0.12),
+        }
     }
-    fn crossed(self, distance: f32) -> f32 {
-        self.age - front_delay(distance, self.reach())
+    /// What is left at the hand.
+    fn palm(self) -> f32 {
+        match self {
+            Self::Whole => 1.,
+            Self::Release(s) => smooth(1. - 3.5 * s),
+            Self::Break(s) => smooth(1. - s),
+        }
+    }
+    fn light(self) -> f32 {
+        match self {
+            Self::Whole => 1.,
+            Self::Release(s) | Self::Break(s) => smooth(1. - s),
+        }
+    }
+    /// Broken strands sag and drift apart.
+    fn slip(self, u: f32, k: usize, t: Thread) -> Vec3 {
+        match self {
+            Self::Break(s) => {
+                let side = if k.is_multiple_of(2) { 1. } else { -1. };
+                (t.side * (0.22 * side) - UP * 0.45) * (s * s * hump(u))
+            }
+            _ => Vec3::ZERO,
+        }
     }
 }
 
 /// Smooth paths wound over a Keeper's real pose, standing or lying.
 #[derive(Clone, Copy)]
-struct Body([Vec3; 17]);
+pub(crate) struct Body([Vec3; 17]);
 
 impl Body {
-    fn of(state: &Snapshot, id: usize) -> Option<Self> {
+    pub(crate) fn of(state: &Snapshot, id: usize) -> Option<Self> {
         let f = state.play.as_ref()?.fighters.get(id)?;
         Some(Self(f.joints(&state.actors[id], state.tick)))
     }
-    fn chest(self) -> Vec3 {
+    pub(crate) fn chest(self) -> Vec3 {
         self.0[2].lerp(self.0[3], 0.3)
     }
     /// Foot to crown for `u` in 0..1, at `angle` round the body and `swell` times its girth.
-    fn wrap(self, side: usize, u: f32, angle: f32, swell: f32) -> Vec3 {
+    pub(crate) fn wrap(self, side: usize, u: f32, angle: f32, swell: f32) -> Vec3 {
         let j = &self.0;
         let (a, b) = if side.is_multiple_of(2) {
             (7, 13)
@@ -266,7 +313,7 @@ pub(crate) fn breeze(state: &Snapshot, at: Vec2) -> Vec2 {
 }
 impl Frame {
     /// A strip with per-point colour and along-strip coordinate.
-    fn weave(
+    pub(crate) fn weave(
         &mut self,
         n: usize,
         k: f32,
@@ -329,6 +376,30 @@ impl Frame {
             (path(u), w, c.extend(a * smooth((open - 0.18) / 0.4)), u)
         });
     }
+    /// A broad ribbon of light that swells and tapers. `f` gives opacity and width along it.
+    pub(crate) fn breath_ribbon(
+        &mut self,
+        seed: f32,
+        c: Vec3,
+        path: impl Fn(f32) -> Vec3,
+        f: impl Fn(f32) -> (f32, f32),
+    ) {
+        self.breath_stroke(170., 30, seed, path, |u| {
+            let (a, wide) = f(u);
+            (c, a, wide * (0.30 + 0.70 * hump(u.powf(0.8))))
+        });
+    }
+    /// A drifting mote shaped like a small leaf.
+    pub(crate) fn breath_leaf(&mut self, p: Vec3, r: f32, turn: f32, c: Vec3, a: f32) {
+        if a > 0.02 {
+            let (sin, cos) = turn.sin_cos();
+            let (right, up) = (self.cam.right, self.cam.up);
+            let x = (right * cos + up * sin) * r;
+            let y = (up * cos - right * sin) * (r * 0.52);
+            self.halo(p, r * 2.4, c.extend(0.20 * a));
+            self.card(p, x, y, c.lerp(Vec3::ONE, 0.12).extend(a), 171., turn);
+        }
+    }
     fn breath_hair(&mut self, wide: f32, c: Vec3, a: f32, path: impl Fn(f32) -> Vec3) {
         if a > 0.02 {
             self.breath_stroke(121., 18, 0., path, |u| (c, a * smooth(hump(u) * 2.2), wide));
@@ -364,38 +435,59 @@ impl Frame {
 
     pub(crate) fn heal_beam(&mut self, v: Effect, state: &Snapshot) {
         let t = self.thread(v);
-        self.breath_strand(t, 1., Rank::of(v.stack));
+        // After a lost lock the old strand falls apart first, then a loose one comes in.
+        // Age stops counting on a long hold, so ask only whether this beam was up by then.
+        let lost = state
+            .stream_history
+            .iter()
+            .filter(|e| e.kind == v.kind && e.owner == v.owner && began(&v) <= e.born)
+            .filter(|e| locked(e, state) && e.direct != v.direct)
+            .map(|e| e.born)
+            .max();
+        let back = lost.map_or(1., |born| {
+            smooth((self.ticks(state.tick.saturating_sub(born)) - 7.) / 12.)
+        });
+        self.breath_strand(t, back, Rank::of(v.stack), Hold::Whole);
         if let Some(id) = v.direct.filter(|_| t.contact) {
             // Glow that began before this beam arrived must not skip its opening.
-            let since = state.tick.saturating_sub(state.actors[id].heal_start) as f32 * DT;
+            let since = self.ticks(state.tick.saturating_sub(state.actors[id].heal_start)) * DT;
             self.breath_contact(t, smooth(t.settled.min(since) / 0.3), Rank::of(v.stack));
         }
     }
 
     /// What a beam leaves behind: a strand after release, a touch after changing target.
     pub(crate) fn heal_drift(&mut self, v: Effect, state: &Snapshot) {
-        let began = |e: &Effect| e.born.saturating_sub((e.age / DT).round() as u32);
         let later = |e: &&Effect| e.kind == v.kind && e.owner == v.owner && e.born > v.born;
         let newer = || {
             let past = state.stream_history.iter();
             state.effects.iter().chain(past).filter(later)
         };
-        let ticks = state.tick.saturating_sub(v.born) as f32;
+        let ticks = self.ticks(state.tick.saturating_sub(v.born));
         let (t, rank) = (self.thread(v), Rank::of(v.stack));
-        let fade = smooth(1. - ticks / 17.);
-        if fade > 0. && !newer().any(|e| began(e).abs_diff(began(&v)) < 2) {
-            self.breath_strand(t, fade, rank);
+        let s = (ticks / RELEASE).min(1.);
+        let same = |e: &&Effect| began(e).abs_diff(began(&v)) < 2;
+        if s < 1. {
+            if !newer().any(|e| same(&e)) {
+                self.breath_strand(t, 1., rank, Hold::Release(s));
+            } else if locked(&v, state)
+                && let Some(next) = newer().filter(same).min_by_key(|e| e.born)
+                && next.direct != v.direct
+            {
+                self.breath_strand(t, 1., rank, Hold::Break(s));
+            }
         }
-        let fade = smooth(1. - ticks / 14.);
+        // The light on the patient waits for the end of the strands.
+        let fade = smooth(1. - (ticks - 5.).max(0.) / 15.);
         if t.contact && fade > 0. && !newer().any(|e| stream_contact(*e) && e.direct == v.direct) {
             self.breath_contact(t, smooth(t.settled / 0.3) * fade, rank);
         }
     }
 
-    fn breath_strand(&mut self, t: Thread, fade: f32, rank: Rank) {
+    fn breath_strand(&mut self, t: Thread, fade: f32, rank: Rank, hold: Hold) {
         let tight = crowd(t, rank);
         // Short and strong, the beam keeps slim strands and sheds what would fill the gap.
-        let (path, mild) = (twine(t, rank), rank.bold() * (1. - 0.52 * tight));
+        let (twine, mild) = (twine(t, rank), rank.bold() * (1. - 0.52 * tight));
+        let path = |u: f32, k: usize| twine(u, k) + hold.slip(u, k, t);
         let loose = 1. - 0.75 * tight;
         let reach = (t.age * 25. / t.run).min(1.);
         let eye = self.cam.eye;
@@ -404,7 +496,7 @@ impl Frame {
         self.glow(
             flat(t.start),
             flat(t.end),
-            GLOW * (0.34 * lit * mild),
+            GLOW * (0.34 * lit * hold.light() * mild),
             0.95 * mild,
         );
         // A wide, faint sheath gives the whole beam its glow; it brightens as energy passes.
@@ -413,6 +505,7 @@ impl Frame {
             let p = t.start + t.dir * d + UP * 0.08 * hump(u);
             let a = (0.26 + 0.20 * pulse(t, d))
                 * lit
+                * hold.left(u, 0)
                 * loose
                 * t.tip(u)
                 * smooth(d / 0.25)
@@ -429,7 +522,9 @@ impl Frame {
                 let beat = pulse(t, d + 0.4 - 0.55 * k as f32);
                 let w = eye.cross(along).normalize_or(t.side)
                     * ((0.100 + 0.050 * beat * loose) * thin * mild);
-                let a = fade * t.tip(u) * smooth(d / 0.12) * (0.82 + 0.18 * beat);
+                let left = hold.left(u, k);
+                let w = w * (0.4 + 0.6 * left);
+                let a = fade * left * t.tip(u) * smooth(d / 0.12) * (0.82 + 0.18 * beat);
                 let a = if k > 1 { a * loose } else { a };
                 (
                     path(u, k),
@@ -448,7 +543,7 @@ impl Frame {
             self.breath_hair(
                 0.0100,
                 [SPRING, BRIGHT][i % 2],
-                0.8 * fade * loose * hump(s),
+                0.8 * fade * hold.left(s, i) * loose * hump(s),
                 |u| line((s * (1. + span) - span * (1. - u)).clamp(0., reach)),
             );
         }
@@ -460,20 +555,22 @@ impl Frame {
                     p,
                     0.018 + 0.022 * rand(i * 11),
                     BRIGHT,
-                    0.85 * fade * loose * hump(s),
+                    0.85 * fade * hold.left(s, i) * loose * hump(s),
                 );
             }
         }
+        let palm = fade * hold.palm();
         for i in 0..rank.more(5, 3) {
             // Threads of breath draw in to the palm.
             let s = (t.time * 0.9 + i as f32 * 0.2).fract();
             let turn = i as f32 * 1.26 + t.time;
-            self.breath_hair(0.011, SPRING, 0.85 * fade * loose * hump(s), |u| {
+            self.breath_hair(0.011, SPRING, 0.85 * palm * loose * hump(s), |u| {
                 let q = (0.20 * (1. - s) * (1. - 0.6 * u) + 0.02) * mild;
                 let a = circle(turn + 2.2 * u);
                 t.start + (t.side * a.x + t.over * a.y) * q + t.dir * (0.10 * u)
             });
         }
+        let lit = lit * hold.palm();
         self.halo(t.start, 0.34 * mild, GLOW.extend(0.55 * lit));
         self.breath_mote(t.start, 0.050 * mild, BRIGHT, 0.8 * lit);
     }
@@ -507,7 +604,7 @@ impl Frame {
 
     /// Contact light on the Keeper a Heal has reached.
     pub(crate) fn heal_touch(&mut self, id: usize, state: &Snapshot, intensity: f32) {
-        let since = state.tick.saturating_sub(state.actors[id].heal_start) as f32 * DT;
+        let since = self.ticks(state.tick.saturating_sub(state.actors[id].heal_start)) * DT;
         self.keeper_light[id] = CONTACT.extend(intensity * smooth(since / 0.2)).to_array();
     }
 
@@ -529,22 +626,56 @@ impl Frame {
         });
     }
 
-    /// Wisps, hairs and motes climbing over the body.
-    fn breath_body(&mut self, body: Body, time: f32, amount: f32, gold: bool, up: f32, rank: Rank) {
-        let hot = if gold { STRAW } else { BRIGHT };
-        let tone = |i: usize| match (gold, i % 3) {
-            (true, 0) => STRAW,
-            (true, 1) => AMBER,
-            (true, _) => LEAF,
-            (_, 0) => SPRING,
-            (_, 1) => LEAF,
-            _ => SPRING.lerp(BRIGHT, 0.4),
+    /// A few broad ribbons and motes climbing over a body healed by Mend or Revive.
+    fn soft_body(&mut self, body: Body, time: f32, amount: f32, gold: bool, up: f32, rank: Rank) {
+        let mild = rank.mild();
+        let breathe = 0.92 + 0.08 * (time * 2.2).sin();
+        let (light, tones) = if gold {
+            (GILT, [STRAW, AMBER, STRAW.lerp(LEAF, 0.6)])
+        } else {
+            (GLOW, [SPRING, LEAF, SPRING.lerp(BRIGHT, 0.4)])
         };
+        let c = light.extend(0.62 * amount * breathe);
+        let chest = body.chest() - self.cam.eye * 0.3;
+        let (x, y) = (self.cam.right * 1.0 * mild, self.cam.up * 1.15 * mild);
+        self.card(chest, x, y, c, 12., 0.);
+        let n = rank.more(3, 1);
+        for i in 0..n {
+            let s = (time * 0.42 + i as f32 / n as f32 + 0.1 * rand(i)).fract();
+            let (span, turn) = (0.62, i as f32 * 2.4 + time * 0.35);
+            let swell = 1.20 + 0.25 * rand(i + 4) + 0.2 * (rank.size - 1.);
+            let a = 0.62 * amount * smooth(hump(s) * 1.8);
+            self.breath_ribbon(
+                i as f32 * 3.1,
+                tones[i % 3],
+                |u| {
+                    let v = s * (1. + span + up) - span * (1. - u);
+                    body.wrap(i, v, turn + 3.6 * v, swell) + UP * (v - 1.).max(0.)
+                },
+                |_| (a, 0.12 * mild),
+            );
+        }
+        for i in 0..rank.more(5, 3) {
+            let s = (time * (0.30 + 0.16 * rand(i + 70)) + rand(i * 13)).fract();
+            let swell = 1.35 + 0.45 * rank.size * rand(i);
+            let p =
+                body.wrap(i, s, i as f32 * 2.4 + 2. * s, swell) + UP * (0.40 * rank.size * s * s);
+            let r = 0.050 + 0.030 * rand(i * 17);
+            let turn = i as f32 + 2.5 * s;
+            self.breath_leaf(p, r, turn, tones[i % 3], 0.85 * amount * hump(s));
+        }
+    }
+
+    /// Wisps, hairs and motes climbing over a body on a held Heal.
+    fn breath_body(&mut self, body: Body, time: f32, amount: f32, rank: Rank) {
+        let up = 0.35 * (rank.n - 1) as f32;
+        let hot = BRIGHT;
+        let tone = |i: usize| [SPRING, LEAF, SPRING.lerp(BRIGHT, 0.4)][i % 3];
         let mild = rank.mild();
         let breathe = 0.92 + 0.08 * (time * 2.2).sin();
         self.breath_aura(
             body,
-            if gold { GILT } else { GLOW },
+            GLOW,
             0.50 * amount * breathe * mild.min(1.2),
             1.18 * mild,
         );
@@ -596,8 +727,8 @@ impl Frame {
         let a = &state.actors[id];
         let at = pos(a.at, 0.03);
         let rank = Rank::of(a.heal_power);
-        let since = state.tick.saturating_sub(a.heal_start) as f32 * DT;
-        let mut amount = smooth(a.heal / 0.6) * smooth(since / 0.4);
+        let since = self.ticks(state.tick.saturating_sub(a.heal_start)) * DT;
+        let mut amount = smooth(self.left(a.heal) / 0.6) * smooth(since / 0.4);
         for c in state.play.iter().flat_map(|p| &p.cues) {
             // A revived Keeper keeps their gold until it thins out.
             if matches!(c.kind, CueKind::Rise(_)) && c.owner == id {
@@ -621,7 +752,11 @@ impl Frame {
             .map(|v| crowd(self.thread(*v), Rank::of(v.stack)))
             .fold(0., f32::max);
         let amount = amount * (1. - 0.55 * tight);
-        self.breath_body(body, time, amount, false, 0.35 * (rank.n - 1) as f32, rank);
+        if a.heal_soft {
+            self.soft_body(body, time, amount, false, 0.35 * (rank.n - 1) as f32, rank);
+            return;
+        }
+        self.breath_body(body, time, amount, rank);
         for i in 0..rank.more(5, 3) {
             // Low breath curls round the feet and dies away unevenly.
             let s = (time * 0.28 + i as f32 * 0.23).fract();
@@ -643,162 +778,155 @@ impl Frame {
         }
     }
 
-    fn breath_ring(&self, v: Effect, rank: Rank) -> Ring {
-        Ring {
-            at: v.a,
-            r: v.radius(),
-            age: v.age,
-            fade: wave_fade(v),
-            revive: v.kind == Wave(Revive),
-            rank,
-        }
-    }
     /// `edge` marks the true reach. Without it the sheet dissolves outward.
-    /// The shader sizes its fringe for a power 1 ring, so it gets the radius in units of `bold`.
-    fn breath_sheet(&mut self, at: Vec3, r: f32, w: Ring, edge: bool, a: f32, age: f32) {
+    pub(crate) fn breath_sheet(
+        &mut self,
+        at: Vec3,
+        r: f32,
+        gold: bool,
+        edge: bool,
+        a: f32,
+        age: f32,
+    ) {
         let flag = |b: bool| f32::from(u8::from(b));
         self.card(
             at,
             Vec3::X * r,
             Vec3::Z * r,
-            vec4(
-                r / w.rank.bold(),
-                flag(w.revive) + 2. * (w.rank.n - 1) as f32,
-                flag(!edge),
-                a,
-            ),
+            vec4(r, flag(gold), flag(!edge), a),
             132.,
             age,
         );
     }
 
     pub(crate) fn heal_wave(&mut self, v: Effect, state: &Snapshot) {
-        let w = self.breath_ring(v, Rank::of(v.stack));
-        if w.fade <= 0. {
+        let (fade, end) = (wave_fade(v), wave_end(v));
+        if fade <= 0. {
             return;
         }
-        let (rank, mild) = (w.rank, w.rank.mild());
-        let full = (w.r / w.reach()).min(1.);
-        let (hot, light) = if w.revive {
-            (STRAW, GILT)
+        let rank = Rank::of(v.stack);
+        let (r, reach) = (v.radius(), REACH * rank.size);
+        let revive = v.kind == Wave(Revive);
+        let (mild, bold) = (rank.mild(), rank.bold());
+        let full = (r / reach).min(1.);
+        let (light, tones) = if revive {
+            (GILT, [STRAW, AMBER, STRAW, AMBER, LEAF.lerp(STRAW, 0.25)])
         } else {
-            (BRIGHT, GLOW)
+            let pale = SPRING.lerp(BRIGHT, 0.4);
+            (GLOW, [SPRING, LEAF, pale, LEAF, SPRING])
         };
-        self.wave_light(w.at, w.r, light * (0.30 * w.fade));
-        self.glow(w.at, w.at, light * (0.16 * w.fade), 1.6 * mild);
-        self.breath_sheet(pos(w.at, 0.05), w.r, w, true, w.fade, w.age);
-        for level in 1..rank.n {
-            // Each level sends another breath out behind the first. It thins on the way, so
-            // the middle is clear again soon after the front has settled.
-            let since = w.age - 0.13 * level as f32;
-            let s = (since / (SPREAD + 0.2)).clamp(0., 1.);
-            let r = w.reach() * (1. - (1. - s).powi(2)) * (1. - 0.16 * level as f32);
-            let left = smooth((0.72 - since) / 0.5);
-            if r > 0.1 && left > 0. {
-                self.breath_sheet(
-                    pos(w.at, 0.055 + 0.004 * level as f32),
-                    r,
-                    w,
-                    false,
-                    0.50 * w.fade * left,
-                    w.age + 3.7 * level as f32,
-                );
-            }
-        }
-        let bold = rank.bold();
+        self.wave_light(v.a, r, light * (0.30 * fade));
+        self.glow(v.a, v.a, light * (0.16 * fade), 1.6 * mild);
+        self.breath_sheet(pos(v.a, 0.05), r, revive, true, fade, v.age);
         // The front itself glows, just inside the true reach.
         self.weave(72, 137., 2., |u| {
             let d = pos(circle(TAU * u), 0.);
-            let a = 0.34 * w.fade * smooth(w.r);
+            let part = 0.5 + 0.5 * (TAU * u * 3. + v.age).sin() * (TAU * u * 5. - v.age).cos();
+            let a = 0.17 * fade * smooth(r) * part;
             (
-                pos(w.at, 0.10) + d * (w.r - 0.30 * bold),
-                d * (0.42 * bold),
+                pos(v.a, 0.10) + d * (r - 0.34 * bold),
+                d * (0.46 * bold),
                 light.extend(a),
                 0.5,
             )
         });
-        for i in 0..rank.more(12, 6) {
-            let s = (w.age / (0.34 + 0.16 * rand(i * 7))).min(1.);
-            let (d, q) = (
-                circle(i as f32 * 2.4 + 0.5 * rand(i)),
-                (0.25 + 1.3 * smooth(s)) * rank.size,
-            );
-            let a = hump(s) * w.fade;
-            let c = if w.revive { AMBER } else { SPRING };
-            self.breath_wisp(i as f32 * 1.3, c, 0.9 * a, 0.10 * mild, |u| {
-                pos(
-                    w.at + circle(0.5 * u).rotate(d) * (q * (0.45 + 0.55 * u)),
-                    0.15 + 0.5 * mild * a * u,
-                )
-            });
-        }
-        // The front rises from the ground as it opens, instead of starting as a tall crown.
+        // At the end each ribbon runs into the nearest person it has healed, or into the ground.
+        let healed: Vec<Vec3> = if end > 0. {
+            let near = |i: &usize| {
+                let a = &state.actors[*i];
+                a.heal > 0. && a.heal_soft && a.at.distance(v.a) <= reach
+            };
+            let ids = (0..state.actors.len()).filter(near);
+            ids.filter_map(|i| Body::of(state, i))
+                .map(Body::chest)
+                .collect()
+        } else {
+            vec![]
+        };
         let risen = smooth(full / 0.45);
-        let n = rank.more(20, 12);
+        let n = rank.more(6, 2);
         for i in 0..n {
             let k = i * 47;
-            let turn = lap(i, n, 3) + w.age * (0.16 + 0.22 * rand(k + 8));
-            let c = match (w.revive, i % 4) {
-                (true, 0) => STRAW,
-                (true, 3) => LEAF,
-                (true, _) => AMBER,
-                (_, 0) => SPRING.lerp(BRIGHT, 0.4),
-                (_, 1) => LEAF,
-                _ => SPRING,
-            };
-            let span = (0.26 + 0.42 * rand(k + 1)) / mild;
+            let turn = lap(i, n, 3) + v.age * (0.30 + 0.16 * rand(k + 8));
+            let span = (1.05 + 0.55 * rand(k + 1)) / mild;
             let lift =
-                (if w.revive { 0.42 } else { 0.24 }) * (0.35 + rand(k + 3)) * rank.size * risen;
-            let gone = smooth(w.fade * 1.8 - 0.8 * rand(k + 6)) * smooth(full / 0.2);
-            let wide = (0.10 + 0.13 * rand(k + 4)) * (0.4 + 0.6 * full) * bold;
-            self.breath_wisp(i as f32 * 1.7, c, 0.82 * gone, wide, |u| {
-                let q = w.r
-                    - 0.10
-                    - 0.22 * rand(k + 5)
-                    - (0.25 + 0.7 * rand(k + 2)) * (1. - u).powi(2) * full;
+                (if revive { 0.55 } else { 0.32 }) * (0.6 + 0.6 * rand(k + 3)) * mild * risen;
+            let sweep = (0.7 + 1.0 * rand(k + 2)) * bold;
+            let path = |u: f32| {
+                let q = r - 0.32 * bold - 0.20 * rand(k + 5) - sweep * (1. - u).powf(1.6) * full;
                 pos(
-                    w.at + circle(turn + u * span) * q,
-                    0.12 + (hump(u) + 0.8 * (1. - w.fade)) * lift,
+                    v.a + circle(turn + u * span) * q.max(0.),
+                    0.14 + (0.25 + 0.75 * hump(u)) * lift,
                 )
-            });
+            };
+            let middle = path(0.5);
+            let goal = healed
+                .iter()
+                .copied()
+                .min_by(|a, b| {
+                    a.distance_squared(middle)
+                        .total_cmp(&b.distance_squared(middle))
+                })
+                .filter(|g| g.distance(middle) < 2.9 * mild);
+            // The leading end goes first and draws the rest after it.
+            let gone = |u: f32| smooth(end * 1.7 - 0.7 * (1. - u));
+            let wide = (0.23 + 0.09 * rand(k + 4)) * (0.4 + 0.6 * full) * bold;
+            self.breath_ribbon(
+                i as f32 * 1.7,
+                tones[i % 5],
+                |u| {
+                    let (p, s) = (path(u), gone(u));
+                    match goal {
+                        Some(g) => p.lerp(g, s) + UP * (1.1 * s * (1. - s)),
+                        None => p - UP * ((0.35 + lift) * s),
+                    }
+                },
+                |u| {
+                    let s = gone(u);
+                    let a = 0.74 * smooth(full / 0.2) * (1. - s * s);
+                    (a, wide * (1. - 0.55 * s))
+                },
+            );
         }
-        let n = rank.more(14, 8);
-        for i in 0..n {
-            let turn = lap(i, n, 71) + w.age * 0.4;
-            let span = (0.3 + 0.35 * rand(i * 5)) / mild;
-            self.breath_hair(0.011, hot, 0.8 * w.fade * risen, |u| {
-                let q = w.r - 0.04 - 0.35 * rand(i * 7) * (1. - u);
-                pos(
-                    w.at + circle(turn + span * u) * q,
-                    0.08 + 0.35 * rank.size * risen * rand(i + 9) * hump(u),
-                )
-            });
-        }
-        for i in 0..rank.more(30, 26) {
-            let k = i * 71;
-            let q = w.reach() * (0.10 + 0.87 * rand(k + 5).sqrt());
-            let since = w.crossed(q) / (0.7 + 0.6 * rand(k + 1));
-            if since > 0. && since < 1. {
-                let d = circle(rand(k + 2) * TAU + 0.3 * since);
-                let h = 0.08 + since * mild * if w.revive { 1.2 } else { 0.7 };
-                let r = 0.02 + 0.035 * rand(k + 3).powi(2);
-                self.breath_mote(pos(w.at + d * q, h), r, hot, 0.9 * w.fade * hump(since));
+        // Three more unfold from the caster while the front runs out.
+        let s = (v.age / 0.62).min(1.);
+        for i in 0..3 {
+            let turn = i as f32 * TAU / 3. + 0.7 * s;
+            let far = (0.3 + 2.0 * smooth(s)) * mild;
+            let a = 0.60 * hump(s);
+            if a > 0.01 {
+                self.breath_ribbon(
+                    i as f32 * 2.3 + 0.7,
+                    tones[i],
+                    |u| {
+                        let q = far * (0.35 + 0.65 * u);
+                        pos(v.a + circle(turn + 1.3 * u) * q, 0.14 + 0.30 * hump(u) * s)
+                    },
+                    |_| (a, 0.19 * mild),
+                );
             }
         }
-        if !w.revive || v.age > REVIVE_TIME + DT {
+        for i in 0..rank.more(9, 5) {
+            let k = i * 71;
+            let q = reach * (0.25 + 0.70 * rand(k + 5).sqrt());
+            let since = (v.age - front_delay(q, reach)) / (0.8 + 0.5 * rand(k + 1));
+            if since > 0. && since < 1. {
+                let turn = i as f32 * 2.4 + 0.5 * since;
+                let h = (0.12 + since * mild * if revive { 1.2 } else { 0.7 }) * (1. - 0.8 * end);
+                let p = pos(v.a + circle(turn) * q, h);
+                let size = 0.055 + 0.035 * rand(k + 3);
+                let a = 0.85 * fade * hump(since);
+                self.breath_leaf(p, size, turn + 2. * since, tones[i % 5], a);
+            }
+        }
+        if !revive || v.age > REVIVE_TIME + DT {
             return;
         }
         for (id, at, since) in fallen(v, state) {
             let grown = smooth(since / 0.35);
             if let Some(body) = Body::of(state, id).filter(|_| grown > 0.) {
-                self.breath_fallen(
-                    body,
-                    pos(flat(at), 0.),
-                    id,
-                    grown,
-                    v.age / REVIVE_TIME,
-                    rank,
-                );
+                let t = v.age / REVIVE_TIME;
+                self.breath_fallen(body, pos(flat(at), 0.), id, grown, t, rank);
             }
         }
     }
@@ -812,24 +940,23 @@ impl Frame {
             GILT * ((0.25 + 0.30 * near) * grown),
             1.2 * rank.mild(),
         );
-        let n = rank.more(9, 4);
+        let n = rank.more(4, 1);
         for i in 0..n {
-            // Breath is drawn in along the ground, then runs over the body.
+            // Light is drawn in along the ground, then runs over the body.
             let s = (t * 1.5 + i as f32 / n as f32).fract();
             let turn = i as f32 * 2.4 + id as f32;
-            let c = [STRAW, AMBER, LEAF][i % 3];
-            self.breath_wisp(
+            let a = 0.66 * grown * smooth(hump(s) * 1.6);
+            self.breath_ribbon(
                 i as f32 * 2.9,
-                c,
-                0.85 * grown * smooth(hump(s) * 1.6),
-                0.13 * rank.mild(),
+                [STRAW, AMBER, STRAW, LEAF.lerp(STRAW, 0.25)][i % 4],
                 |u| {
                     let q = (1.65 - 1.15 * s) * (1. - 0.35 * u) * rank.mild();
-                    at + pos(circle(turn + 1.5 * u + s) * q, 0.10 + 0.25 * s * u)
+                    at + pos(circle(turn + 1.7 * u + s) * q, 0.12 + 0.25 * s * u)
                 },
+                |_| (a, 0.13 * rank.mild()),
             );
         }
-        self.breath_body(
+        self.soft_body(
             body,
             t * 1.6 + 3.,
             grown * (0.40 + 0.60 * near),
@@ -857,29 +984,10 @@ impl Frame {
             1.5 * mild,
         );
         let root = pos(at, 0.);
-        let w = Ring {
-            at,
-            r: 0.,
-            age: t,
-            fade,
-            revive: true,
-            rank,
-        };
-        for level in 0..rank.n {
-            let t = t - 0.13 * level as f32;
-            let r = (0.35 + 1.75 * smooth(t * 1.7)) * rank.size;
-            let gone =
-                smooth((0.58 - t) / 0.4) * smooth(t * 10. + if level == 0 { 1. } else { 0. });
-            if gone > 0. {
-                self.breath_sheet(
-                    root + UP * (0.055 + 0.004 * level as f32),
-                    r,
-                    w,
-                    false,
-                    if level == 0 { 0.85 } else { 0.55 } * gone,
-                    t + 2. + 3. * level as f32,
-                );
-            }
+        let r = (0.35 + 1.75 * smooth(t * 1.7)) * rank.size;
+        let gone = smooth((0.62 - t) / 0.45);
+        if gone > 0. {
+            self.breath_sheet(root + UP * 0.055, r, true, false, 0.85 * gone, t + 2.);
         }
         // A soft shaft of light climbs behind them and thins away.
         let back = pos(flat(self.cam.eye).normalize_or_zero(), 0.) * -0.40;
@@ -888,36 +996,34 @@ impl Frame {
             root + back + UP * (0.05 + tall * u)
         });
         // More power grows the column outward. The body itself keeps a light wrap.
-        self.breath_body(body, 0.9 * t + 4.6, fade, true, 0.9, Rank::of(1));
-        for i in 0..rank.more(16, 9) {
+        self.soft_body(body, 0.9 * t + 4.6, fade, true, 0.9, Rank::of(1));
+        let n = rank.more(5, 2);
+        for i in 0..n {
             // A loose column lifts with the Keeper and opens above them.
             let k = i * 37;
-            let s = (t * (1.0 + 0.5 * rand(k))).min(1.);
-            let turn = i as f32 * 2.4 + 1.4 * s;
-            let c = [STRAW, AMBER, STRAW, LEAF][i % 4];
-            let wide = (0.11 + 0.09 * rand(k + 2)) * bold;
-            self.breath_wisp(
+            let s = (t * (1.0 + 0.4 * rand(k))).min(1.);
+            let turn = lap(i, n, 11) + 1.4 * s;
+            let wide = (0.12 + 0.05 * rand(k + 2)) * bold;
+            let a = 0.66 * fade * smooth(t * 12.);
+            self.breath_ribbon(
                 i as f32 * 2.1,
-                c,
-                0.85 * fade * smooth(t * 12.),
-                wide,
+                [STRAW, AMBER, STRAW, LEAF.lerp(STRAW, 0.25)][i % 4],
                 |u| {
                     let q = (0.48 + 0.30 * s * u + 0.2 * rand(k + 3)) * rank.size;
-                    let h = (1.9 * s) * (0.15 + 0.75 * rand(k + 1)) + 0.75 * u * (0.3 + s);
-                    root + pos(circle(turn + 1.3 * u) * q, 0.12 + h * mild)
+                    let h = (1.9 * s) * (0.15 + 0.65 * rand(k + 1)) + 0.85 * u * (0.3 + s);
+                    root + pos(circle(turn + 1.7 * u) * q, 0.12 + h * mild)
                 },
+                |_| (a, wide),
             );
         }
-        for i in 0..rank.more(26, 18) {
+        for i in 0..rank.more(9, 5) {
             let k = i * 67;
             let s = (t * (0.8 + 0.8 * rand(k))).min(1.);
-            let q = (0.35 + 0.6 * rand(k + 7) * s) * rank.size;
-            let p = root
-                + pos(
-                    circle(rand(k + 6) * TAU + s) * q,
-                    0.2 + 2.3 * mild * s * rand(k + 8),
-                );
-            self.breath_mote(p, 0.02 + 0.042 * rand(k + 9).powi(2), STRAW, fade * hump(s));
+            let q = (0.45 + 0.6 * rand(k + 7) * s) * rank.size;
+            let turn = i as f32 * 2.4 + s;
+            let p = root + pos(circle(turn) * q, 0.2 + 2.3 * mild * s * rand(k + 8));
+            let r = 0.055 + 0.035 * rand(k + 9);
+            self.breath_leaf(p, r, turn + 2. * s, STRAW, 0.9 * fade * hump(s));
         }
     }
 }

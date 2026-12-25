@@ -230,6 +230,10 @@ impl Frame {
     pub(crate) fn ticks(&self, count: u32) -> f32 {
         (count as f32 - self.lag).max(0.)
     }
+    /// Seconds left of something that runs out, as this picture shows them.
+    pub(crate) fn left(&self, seconds: f32) -> f32 {
+        seconds + self.lag / 60.
+    }
     pub fn paint(&mut self, state: &Snapshot) {
         self.solid.clear();
         self.fx.clear();

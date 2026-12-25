@@ -36,8 +36,19 @@ impl Frame {
         let p = pos(v.a, 1.29);
         let forward = pos(v.b, 0.);
         let side = self.cam.eye.cross(forward).normalize_or_zero();
-        // Strong bolts swell evenly behind the nose as they leave the hand.
-        let s = 1. + (v.size() - 1.) * (v.flight / 1.8).min(1.);
+        // In the training grounds the orb has grown in the hand and leaves at its full size, with
+        // its round head where the hand held it.
+        let s = if self.grounds {
+            v.size()
+        } else {
+            // Strong bolts swell evenly behind the nose as they leave the hand.
+            1. + (v.size() - 1.) * (v.flight / 1.8).min(1.)
+        };
+        let p = if self.grounds {
+            p + forward * ((s - 0.47) * (1. - smooth(v.flight / 1.8)))
+        } else {
+            p
+        };
         let long = 2.65 + 0.8 * (1. - smooth(orb_time(v.flight) / 0.15));
         let reach = if s == 1. {
             v.flight.min(long)
@@ -45,6 +56,7 @@ impl Frame {
             let trail = ((v.flight + 0.47) / s - 0.47).min(long);
             trail.max(v.flight.min(1.05))
         };
+        let reach = if self.grounds { reach.max(1.05) } else { reach };
         let tip = p + forward * 0.47;
         let back = if s == 1. {
             p - forward * reach

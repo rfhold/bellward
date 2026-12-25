@@ -283,6 +283,8 @@ pub struct Play {
     pub arrows: Vec<Arrow>,
     /// Hits that shields stopped in this tick.
     pub(crate) blows: Vec<Blow>,
+    /// Drawing only.
+    pub(crate) memory: memory::Memory,
 }
 /// Something on the ground within reach.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -790,6 +792,7 @@ impl Server {
             .as_mut()
             .expect("play_step needs the training grounds");
         play.blows.clear();
+        play.memory.sources.clear();
         for f in &mut play.fighters {
             f.events.clear();
             f.hurt = false;
@@ -881,10 +884,13 @@ impl Server {
                 && f.self_cd == 0
             {
                 let level = pad.power.clamp(1, MAX_STACK);
+                let wet = f.wet;
                 match f.self_cast(&mut s.actors[id], element, level, s.tick + 1) {
                     Ok(()) => {
-                        play.cues
-                            .push(Cue::new(CueKind::Own(element as u8, level), id, p.at, p.at))
+                        let mut cue = Cue::new(CueKind::Own(element as u8, level), id, p.at, p.at);
+                        // The picture shows the water that leaves the clothes.
+                        cue.amount = wet;
+                        play.cues.push(cue);
                     }
                     Err(why) => f.events.push(Event::Refused(why)),
                 }
@@ -1365,6 +1371,8 @@ impl Server {
                     owner: w.owner,
                     born: w.born,
                     damage: hit.damage * scale,
+                    at: p.at + d * ward_hit(p.at, d, *w).map_or(dist, |(t, _)| t),
+                    height: 1.1,
                 });
                 continue;
             }
@@ -1395,6 +1403,7 @@ impl Server {
                 hit.damage * scale,
                 d * hit.push,
             );
+            play.memory.sources.push((j, p.at));
             if !hit.sweep {
                 break;
             }

@@ -790,11 +790,14 @@ mod tests {
             shock: 0.,
             flinch: 0.,
             chill: 0.,
+            grip: 0,
+            grip_start: 0,
             heat: 0.,
             heal: 0.,
             heat_power: 0,
             heal_power: 0,
             heal_start: 0,
+            heal_soft: false,
             velocity: Vec2::ZERO,
         }
     }

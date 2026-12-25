@@ -11,11 +11,11 @@ use glam::{Vec2, Vec3, vec3, vec4};
 use std::f32::consts::{PI, TAU};
 
 const WHIRL: f32 = 111.;
-const STREAK: f32 = 112.;
+pub(crate) const STREAK: f32 = 112.;
 const PRESS: f32 = 113.;
 const DUST: f32 = 114.;
 /// Air that carries a little dust.
-const PALE: Vec3 = vec3(0.80, 0.90, 0.80);
+pub(crate) const PALE: Vec3 = vec3(0.80, 0.90, 0.80);
 /// Speed of the front of a Push, as in `Effect::advance_front`.
 const FRONT: f32 = 29.;
 /// Reach of a level 1 Gust and the seconds it takes to get there, as in `Effect::radius`.
@@ -25,13 +25,13 @@ const LET_GO: f32 = 0.3;
 const UNWIND: f32 = 0.6;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Soil {
+pub(crate) enum Soil {
     Grass,
     Path,
     Water,
 }
 impl Soil {
-    fn at(p: Vec2) -> Self {
+    pub(crate) fn at(p: Vec2) -> Self {
         if depth(p) > 0. {
             Self::Water
         } else if wear(p) < 1. {
@@ -40,7 +40,7 @@ impl Soil {
             Self::Grass
         }
     }
-    fn tint(self) -> Vec3 {
+    pub(crate) fn tint(self) -> Vec3 {
         match self {
             Self::Grass => vec3(0.64, 0.62, 0.41),
             Self::Path => vec3(0.80, 0.62, 0.46),
@@ -99,7 +99,7 @@ pub(crate) fn draft(state: &Snapshot, at: Vec2) -> Vec2 {
 
 impl Frame {
     /// One soft lump of dust or spray, lit from above. `way` is the direction it rolls in.
-    fn dust(&mut self, p: Vec3, way: Vec3, r: f32, tint: Vec3, alpha: f32, key: usize) {
+    pub(crate) fn dust(&mut self, p: Vec3, way: Vec3, r: f32, tint: Vec3, alpha: f32, key: usize) {
         if alpha < 0.012 || r < 0.02 {
             return;
         }

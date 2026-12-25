@@ -23,6 +23,7 @@ fn count(a: f32, b: f32, t: f32) -> f32 {
 const SWEEP: f32 = 5.;
 
 fn effect(old: &Effect, new: &mut Effect, t: f32) {
+    let there = new.arrived();
     let jump = match new.kind {
         Ray(Beam | Ice) | Tail(Beam | Ice) => SWEEP,
         _ => JUMP,
@@ -33,6 +34,10 @@ fn effect(old: &Effect, new: &mut Effect, t: f32) {
     }
     if old.b.distance(new.b) < jump {
         new.b = old.b.lerp(new.b, t);
+        // A ray that touches its target keeps touching it while the target moves.
+        if there {
+            new.original_end = new.b;
+        }
     }
     new.age = count(old.age, new.age, t);
     new.flight = count(old.flight, new.flight, t);

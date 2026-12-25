@@ -40,7 +40,7 @@ impl Frame {
         }) else {
             return;
         };
-        let fade = smooth(1. - state.tick.saturating_sub(ray.born) as f32 / 12.);
+        let fade = smooth(1. - self.ticks(state.tick.saturating_sub(ray.born)) / 12.);
         if fade <= 0. || ray.b.distance_squared(state.actors[id].at) > 1. {
             return;
         }

@@ -104,6 +104,9 @@ pub(crate) struct Blow {
     pub owner: usize,
     pub born: u32,
     pub damage: f32,
+    /// Where it landed. Drawing only.
+    pub at: Vec2,
+    pub height: f32,
 }
 
 impl Spell {
@@ -350,6 +353,7 @@ impl Fighter {
         if element == LIFE {
             p.hp = (p.hp + by_level(SELF_HEAL, level)).min(100.);
             p.heal_glow(level, tick);
+            p.heal_soft = true;
         } else {
             self.wet = 0.;
             self.dry = by_level(SELF_DRY, level);
@@ -397,9 +401,16 @@ impl Server {
                 owner,
                 born,
                 damage: spell.blow(0.) * v.share * v.might(),
+                at: if matches!(v.kind, Ray(_) | Tail(_)) {
+                    v.b
+                } else {
+                    v.a
+                },
+                height: if v.height > 0. { v.height } else { 1.29 },
             });
         }
         let blows = std::mem::take(&mut play.blows);
+        let mut tolled = vec![];
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let Some(spell) = f.sustains() else { continue };
             let p = &s.actors[id];
@@ -422,6 +433,9 @@ impl Server {
             } else {
                 f.hurt || p.hp < before[id].1
             };
+            if hit && f.toll == 0 {
+                tolled.push(id);
+            }
             if hit && f.toll == 0 && !f.endless {
                 f.toll = TOLL_TICKS;
                 let e = spell.element();
@@ -432,6 +446,7 @@ impl Server {
                 }
             }
         }
+        s.remember(&blows, &tolled);
     }
 }
 /// Runes of each element in the bag at the start.

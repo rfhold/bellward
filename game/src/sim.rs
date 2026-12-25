@@ -9,6 +9,7 @@ pub mod flow;
 pub mod items;
 pub mod land;
 mod lull;
+pub(crate) mod memory;
 mod motion;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
@@ -159,6 +160,11 @@ pub struct Actor {
     pub shock: f32,
     pub flinch: f32,
     pub chill: f32,
+    /// Rune power of the lance whose ice still holds the legs, 1 to 3. 0 once `chill` is gone.
+    /// Drawing only.
+    pub grip: u8,
+    /// Tick the lance ice took hold. Another lance before it melts keeps this value.
+    pub grip_start: u32,
     pub heat: f32,
     /// Rune power of the fire that last lit this body, 1 to 3. 0 once `heat` is gone. Drawing only.
     pub heat_power: u8,
@@ -167,6 +173,8 @@ pub struct Actor {
     pub heal_power: u8,
     /// Tick the current glow began. Healing again before it fades keeps this value.
     pub heal_start: u32,
+    /// The latest heal came from Mend or Revive. Drawing only.
+    pub heal_soft: bool,
     pub velocity: Vec2,
 }
 impl Actor {
@@ -186,11 +194,14 @@ impl Actor {
             shock: 0.,
             flinch: 0.,
             chill: 0.,
+            grip: 0,
+            grip_start: 0,
             heat: 0.,
             heat_power: 0,
             heal: 0.,
             heal_power: 0,
             heal_start: 0,
+            heal_soft: false,
             velocity: Vec2::ZERO,
         }
     }
@@ -1121,6 +1132,9 @@ impl Server {
             if p.heal == 0. {
                 p.heal_power = 0;
             }
+            if p.chill == 0. {
+                p.grip = 0;
+            }
             if p.heat == 0. {
                 p.heat_power = 0;
             }
@@ -1682,6 +1696,8 @@ impl Server {
                     owner: j,
                     born,
                     damage: s.blow(v.charge) * v.might(),
+                    at: v.a,
+                    height: if s == Lance { 1.12 } else { 1.29 },
                 });
                 let mut contact = if s == Orb {
                     Effect::new(OrbWard, j, v.a, v.b, 0.35)
@@ -1844,6 +1860,8 @@ impl Server {
                             owner: ward.owner,
                             born: ward.born,
                             damage: Nova.blow(0.) * wave.might(),
+                            at: ward.a + (wave.a - ward.a).clamp_length_max(ward.radius()),
+                            height: 0.6,
                         });
                     }
                     state.cover.push(NovaCut {
@@ -2031,6 +2049,8 @@ impl Server {
                             owner: j,
                             born: w.born,
                             damage: spell.blow(0.) * v.might(),
+                            at: w.a + (pos - w.a).clamp_length_max(w.radius()),
+                            height: 0.9,
                         });
                     }
                     continue;
@@ -2053,6 +2073,7 @@ impl Server {
                                 result = "Revived";
                                 p.hp = (50. * v.might()).min(100.);
                                 p.heal_glow(v.stack, self.state.tick);
+                                p.heal_soft = true;
                                 p.heat = 0.;
                                 p.chill = 0.;
                                 if let Some(play) = self.state.play.as_mut() {
@@ -2071,6 +2092,7 @@ impl Server {
                                 p.hp = (50. * v.might()).min(100.);
                             }
                             p.heal_glow(v.stack, self.state.tick);
+                            p.heal_soft = spell != Link;
                             let part = if spell == Revive && v.wane > 0. {
                                 rules::REVIVE_ECHO
                             } else {
@@ -2154,6 +2176,9 @@ impl Server {
                             damage *= 1. - BLOCK_SPELL;
                         }
                         play.fighters[j].hurt |= damage > 0.;
+                        if damage > 0. {
+                            play.memory.sources.push((j, v.a));
+                        }
                         play.contact(j, p, spell, v, damage);
                     }
                     p.hp = (p.hp - damage).max(if j == 0 && self.state.play.is_none() {
@@ -2194,6 +2219,12 @@ impl Server {
                             continue;
                         }
                         self.state.effects[idx].affected |= bit;
+                        if spell == Lance || spell == Flash && p.kind != Body::Person {
+                            if p.chill == 0. || p.grip == 0 {
+                                p.grip_start = self.state.tick;
+                            }
+                            p.grip = v.stack;
+                        }
                         p.chill = if spell == Lance {
                             rules::lance_chill(v.stack)
                         } else {

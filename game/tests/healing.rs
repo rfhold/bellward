@@ -6,7 +6,7 @@ use bellward_effects::{
 };
 use glam::{Vec2, Vec3};
 
-const KINDS: [f32; 5] = [121., 129., 132., 134., 137.];
+const KINDS: [f32; 7] = [121., 129., 132., 134., 137., 170., 171.];
 
 fn paint(s: &Server) -> Frame {
     let mut f = Frame::default();

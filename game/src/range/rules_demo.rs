@@ -64,6 +64,22 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
                 (pad.action, pad.power) = (Some(Cast(spell)), level);
             }
         };
+    if let Some((what, level)) = name.strip_prefix("held-").and_then(|n| n.split_once('-')) {
+        held(p, g, what, level, t);
+        return true;
+    }
+    if let Some((what, how)) = name.strip_prefix("keep-").and_then(|n| n.split_once('-')) {
+        keep(p, g, what, how, t);
+        return true;
+    }
+    if let Some((what, level)) = name.strip_prefix("cast-").and_then(|n| n.split_once('-')) {
+        grow(p, g, what, level, t);
+        return true;
+    }
+    if let Some((what, how)) = name.strip_prefix("own-").and_then(|n| n.split_once('-')) {
+        alone(p, g, what, how, t);
+        return true;
+    }
     match name {
         "bolts" => {
             cast(p, &mut pad, 1, Spark, 1, 20, 66);
@@ -249,4 +265,153 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
     p.listen(g);
     p.age(1. / 60.);
     true
+}
+
+/// `rule-held-SPELL-LEVEL`: first burst at 30, held to 250, one hit from the right.
+/// The level `9` stands for level 1 with runes for a few seconds only.
+fn held(p: &mut Session, g: &mut Range, what: &str, level: &str, t: u32) {
+    let spell = match what {
+        "nova" => Nova,
+        "burst" => Burst,
+        "frost" => Flash,
+        "mend" => Mend,
+        _ => Revive,
+    };
+    let level: u8 = level.parse().unwrap_or(1);
+    let out = level == 9;
+    let level = if out { 1 } else { level };
+    let me = g.server.snapshot().actors[0].at;
+    if t == 0 {
+        p.hud = false;
+        g.server.stage().1.items.clear();
+        g.server.stage().0[1].at = me + Vec2::new(2.3, 0.5);
+        if out {
+            let runes = &mut g.server.stage().1.fighters[0].gear.pack[0].runes;
+            runes[spell.element()] = 2;
+        }
+    }
+    let foe = g.server.snapshot().actors[1].at;
+    let actors = g.server.stage().0;
+    for a in &mut actors[1..5] {
+        a.hp = a.hp.max(60.);
+    }
+    let mut pad = Pad {
+        aim: me + Vec2::new(3., 0.8),
+        ground: foe,
+        power: level,
+        ..Pad::default()
+    };
+    if (18..250).contains(&t) {
+        pad.action = Some(Cast(spell));
+    }
+    let rival = Pad {
+        aim: me,
+        ground: me,
+        power: 1,
+        action: (t == 150).then_some(Cast(Spark)),
+        ..Pad::default()
+    };
+    g.server.play_step([pad, rival]);
+    p.listen(g);
+    p.age(1. / 60.);
+}
+
+fn bare(p: &mut Session, g: &mut Range) -> Vec2 {
+    p.hud = false;
+    g.server.stage().1.items.clear();
+    g.server.snapshot().actors[0].at
+}
+fn finish(p: &mut Session, g: &mut Range, pads: [Pad; 2]) {
+    g.server.play_step(pads);
+    p.listen(g);
+    p.age(1. / 60.);
+}
+/// `rule-keep-SHIELD-LEVEL`: raised at 10, one hit near 90, quick hits from 150, lowered at 250.
+/// Level `9` is a tap.
+fn keep(p: &mut Session, g: &mut Range, what: &str, how: &str, t: u32) {
+    let spell = match what {
+        "guard" => Shield,
+        "wall" => Wall,
+        _ => Dome,
+    };
+    let me = g.server.snapshot().actors[0].at;
+    if t == 0 {
+        bare(p, g);
+        g.server.stage().0[1].at = me + Vec2::new(4.3, 0.9);
+    }
+    let foe = g.server.snapshot().actors[1].at;
+    let level: u8 = how.parse().unwrap_or(1);
+    let until = if level == 9 { 13 } else { 250 };
+    let mut pad = Pad {
+        aim: foe,
+        ground: me + (foe - me).normalize() * 2.2,
+        power: if level == 9 { 1 } else { level },
+        ..Pad::default()
+    };
+    pad.action = (10..until).contains(&t).then_some(Cast(spell));
+    let hits = level != 9 && (t == 62 || (125..215).contains(&t));
+    let rival = Pad {
+        aim: me + Vec2::new(0., if t > 170 { 0.5 } else { 0. }),
+        ground: me,
+        power: 1,
+        action: hits.then_some(Cast(Orb)),
+        ..Pad::default()
+    };
+    finish(p, g, [pad, rival]);
+}
+/// `rule-cast-SPELL-LEVEL`: from the first tick at 10 to the shot. Level `9` is a level 3 cast
+/// that a roll breaks off at 60.
+fn grow(p: &mut Session, g: &mut Range, what: &str, level: &str, t: u32) {
+    let spell = if what == "orb" { Orb } else { Lance };
+    let me = g.server.snapshot().actors[0].at;
+    if t == 0 {
+        bare(p, g);
+        g.server.stage().0[1].at = me + Vec2::new(5.2, 1.4);
+    }
+    let foe = g.server.snapshot().actors[1].at;
+    let level: u8 = level.parse().unwrap_or(1);
+    let pad = Pad {
+        aim: if t < 84 { foe } else { me + Vec2::X },
+        ground: foe,
+        power: level.min(3),
+        action: (10..14).contains(&t).then_some(Cast(spell)),
+        roll: level == 9 && t == 60,
+        ..Pad::default()
+    };
+    finish(p, g, [pad, Pad::default()]);
+}
+/// `rule-own-ELEMENT-LEVEL`: cast on oneself at 10. A trailing `w` starts in wet clothes.
+fn alone(p: &mut Session, g: &mut Range, what: &str, how: &str, t: u32) {
+    let element = match what {
+        "fire" => 1,
+        "life" => 4,
+        _ => 5,
+    };
+    let wet = how.ends_with('w');
+    let level: u8 = how.trim_end_matches('w').parse().unwrap_or(1);
+    let me = g.server.snapshot().actors[0].at;
+    if t == 0 {
+        bare(p, g);
+        let (actors, play) = g.server.stage();
+        actors[0].hp = 30.;
+        play.fighters[0].wet = if wet { 5. } else { 0. };
+    }
+    if t == 10 {
+        let (actors, play) = g.server.stage();
+        if !wet {
+            // Something for the element to do.
+            match element {
+                1 => actors[0].chill = 0.05,
+                5 => play.fighters[0].wet = 0.001,
+                _ => {}
+            }
+        }
+    }
+    let pad = Pad {
+        aim: me + Vec2::new(3., 0.8),
+        own: (t == 10).then_some(element),
+        power: level,
+        ..Pad::default()
+    };
+    finish(p, g, [pad, Pad::default()]);
 }

@@ -5,7 +5,6 @@ use crate::{
         play::{Action, Cue, CueKind, Fighter},
     },
     spells::beam::{GOLD, PINK, smooth},
-    spells::magic::FROST,
 };
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
@@ -25,10 +24,11 @@ const WATER: Vec3 = vec3(0.34, 0.84, 1.02);
 impl Frame {
     pub(crate) fn flourish(&mut self, state: &Snapshot) {
         let Some(play) = &state.play else { return };
-        for (p, body) in state.actors.iter().zip(&play.fighters) {
+        for (id, (p, body)) in state.actors.iter().zip(&play.fighters).enumerate() {
             let foot = pos(p.at, 0.05);
             if body.doll.is_none() && p.hp > 0. {
                 self.gathering(body, foot, state.tick);
+                self.growing(id, state);
             }
             if body.roll > 0 {
                 let t = (self.ticks(body.roll) / 25.).min(1.);
@@ -46,6 +46,9 @@ impl Frame {
                     self.flare(at, -d * 0.25, 0.022, tint.extend(a * 0.76));
                 }
             }
+        }
+        for &(cast, age) in &play.memory.broken {
+            self.broken_cast(cast, age);
         }
         for &cue in &play.cues {
             let age = self.ticks(cue.age);
@@ -80,7 +83,7 @@ impl Frame {
                 CueKind::Slash(tool) => self.swipe(cue, tool),
                 CueKind::Block if age < 14. => self.clang(cue, seed),
                 CueKind::Break if age < 30. => self.shatter(cue, seed),
-                CueKind::Own(element, level) if age < 34. => {
+                CueKind::Own(element, level) if age < 46. => {
                     self.own(cue, state, usize::from(element), level);
                 }
                 CueKind::Hit if cue.impact_age < 11 => self.strike_sparks(cue, seed),
@@ -173,8 +176,15 @@ impl Frame {
                         if matches!(cue.kind, CueKind::Dry) {
                             self.fog(p, 0.19 + t * 0.33, rgb(0xffefd4), 0.48 * (1. - t), i);
                         } else {
-                            self.flare(p, (d + UP) * 0.18, 0.039, FROST.extend(1. - t));
-                            self.mote(p, 0.058, FROST, 1. - t);
+                            let size = 0.03 + 0.06 * rand(seed + i + 40).powi(2);
+                            self.ice_chip(
+                                p,
+                                (d + UP * rand(i)).normalize(),
+                                size,
+                                t * 6.,
+                                i,
+                                1. - t,
+                            );
                         }
                     }
                 }
@@ -191,10 +201,16 @@ impl Frame {
         let tint = TONES[spell.element()];
         let time = self.ticks(tick) * DT;
         let level = f32::from(body.gesture.power.clamp(1, 3));
+        // Orb and Lance grow in the hand, see `casting`. Fire and wind gather in `lulls`.
         if let Some(q) = body.progress().filter(|_| {
             !matches!(
                 spell,
-                Spell::Inferno | Spell::Spark | Spell::Push | Spell::Gust
+                Spell::Inferno
+                    | Spell::Spark
+                    | Spell::Push
+                    | Spell::Gust
+                    | Spell::Orb
+                    | Spell::Lance
             )
         }) {
             let reach = 0.62 * (0.8 + 0.2 * level);
@@ -206,21 +222,6 @@ impl Frame {
                 let at = foot + d * r + UP * (1.12 * (0.35 + rand(i + 9)) + 0.25 * u);
                 let a = (u * PI).sin() * (0.3 + 0.7 * q);
                 self.mote(at, 0.014 + 0.006 * level, tint, 0.8 * a);
-            }
-        }
-        if body.sustains().is_some()
-            && spell.area()
-            && !matches!(spell, Spell::Vortex | Spell::Gust)
-        {
-            let r = 0.95 + 0.12 * level;
-            let beat = 0.5 + 0.2 * (time * 4.).sin();
-            for k in 0..2 {
-                let phase = time * 1.7 + k as f32 * PI;
-                self.strip(24, tint.extend(beat), 11., phase, |u| {
-                    let d = pos(circle(phase + u * 2.2), 0.);
-                    let lift = UP * (0.06 + 0.1 * u);
-                    (foot + d * r + lift, d * 0.07 * (u * PI).sin())
-                });
             }
         }
     }
@@ -241,22 +242,6 @@ impl Frame {
             self.flare(q, d * 0.12, 0.05 * (0.5 + rand(k + 5)), tint.extend(a));
         }
     }
-    /// An element rises around its caster.
-    fn own(&mut self, cue: Cue, state: &Snapshot, element: usize, level: u8) {
-        let t = self.ticks(cue.age) / 34.;
-        let a = (t * PI).sin();
-        let foot = pos(state.actors[cue.owner].at, 0.05);
-        let tint = TONES[element];
-        self.halo(foot + UP * 0.9, 0.8, tint.extend(0.3 * a));
-        for i in 0..8 + 6 * usize::from(level) {
-            let u = (t * 1.3 - 0.3 * rand(i)).clamp(0., 1.);
-            let d = pos(circle(rand(i + 4) * TAU + u * 3.6), 0.);
-            let at = foot + d * (0.55 - 0.15 * u) + UP * (1.9 * u);
-            let fade = (u * PI).sin();
-            self.flare(at, d.cross(UP) * 0.13 + UP * 0.1, 0.028, tint.extend(fade));
-        }
-    }
-
     fn swipe(&mut self, cue: Cue, tool: Action) {
         if tool.tool() {
             let t = self.ticks(cue.age) / 21.;
