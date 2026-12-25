@@ -8,7 +8,7 @@ use crate::{
         skin, turn_between,
     },
     sim::{
-        Action, Actor, Fighter,
+        Action, Actor, Beast, Fighter,
         arrow::NOCK,
         items::{self, Gear, ITEMS, Kind},
     },
@@ -24,14 +24,22 @@ pub enum Shape {
         wear: Wear,
     },
     /// `human` is 0 for a mesh that all humans share.
-    Item { item: u8, human: u8 },
+    Item {
+        item: u8,
+        human: u8,
+    },
     /// Plate ends that a glove or boot hides.
-    Under { item: u8 },
+    Under {
+        item: u8,
+    },
+    Beast(Beast),
 }
 /// Owner of the first character's ghost. As many characters can be drawn.
 pub const GHOST: u8 = 16;
 /// Owner of a draw that belongs to nobody.
 pub const NOBODY: u8 = 2 * GHOST;
+/// Owner of the first actor as an animal. Each has one of its own.
+pub const BEASTS: u8 = NOBODY + 1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Draw {
     pub shape: Shape,

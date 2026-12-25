@@ -4,7 +4,7 @@ use crate::{
     dress::NOBODY,
     models::{models, skin},
     sim::{
-        Actor, Arrow, Item, Play,
+        Actor, Arrow, Body, Item, Play,
         items::{ITEMS, Kind},
     },
 };
@@ -122,6 +122,8 @@ impl Frame {
     pub(crate) fn loose_items(&mut self, play: &Play, me: &Actor) {
         let near = (play.fighters.first()).filter(|f| f.doll.is_none() && f.ghost.is_none());
         let target = near.and_then(|_| play.reachable(me.at, me.lift));
+        // An animal takes nothing.
+        let target = target.filter(|_| me.kind == Body::Person);
         if let Some(find) = target {
             let at = play.found(find).1;
             self.level(at.y);

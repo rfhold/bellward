@@ -41,7 +41,7 @@ impl Frame {
             return;
         };
         let fade = smooth(1. - self.ticks(state.tick.saturating_sub(ray.born)) / 12.);
-        if fade <= 0. || ray.b.distance_squared(state.actors[id].at) > 1. {
+        if fade <= 0. || ray.b.distance_squared(state.actors[id].closest(ray.b)) > 1. {
             return;
         }
         let (tint, intensity) = match ray.kind {
@@ -64,7 +64,7 @@ impl Frame {
         let energy = intensity * fade;
         self.halo(
             chest + self.cam.eye * 0.27,
-            0.96,
+            0.96 * state.actors[id].bulk(),
             tint.extend(0.29 * energy),
         );
         if matches!(ray.kind, Ray(Ice) | Tail(Ice)) {

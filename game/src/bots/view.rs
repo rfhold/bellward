@@ -2,8 +2,10 @@
 //! and lists, with nothing that points back into the simulation.
 use super::{Bonds, Brain, Element, ItemId, orders::Word, sight::Eyes};
 use crate::sim::{
-    Action, BURST_RADIUS, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL, Snapshot,
+    Action, BURST_RADIUS, Beast, Body, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL,
+    Snapshot,
     Spell::{self, *},
+    beasts,
     items::{self, PAGES},
     land::{self, depth_at},
     rules::ROLL_COST,
@@ -30,6 +32,8 @@ pub struct View {
     pub lag: f32,
     pub me: Me,
     pub others: Vec<Person>,
+    /// Animals in sight. They are no persons and never among the others.
+    pub animals: Vec<Animal>,
     pub spells: Vec<Flying>,
     pub wards: Vec<Ward>,
     /// Items on the ground.
@@ -53,6 +57,9 @@ pub struct View {
     pub sparring: Option<usize>,
     #[serde(skip)]
     pub(super) walls: Walls,
+    /// The bodies of the animals, for whatever aims at somebody or walks around them.
+    #[serde(skip)]
+    pub(super) bodies: Vec<Person>,
 }
 /// The walls of the world. The field has none.
 #[derive(Clone, Copy, Default)]
@@ -79,6 +86,9 @@ impl Walls {
 pub struct Known {
     pub id: usize,
     pub name: String,
+    /// What kind of animal it is, if it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animal: Option<String>,
 }
 /// What is left of somebody whose health is 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -243,6 +253,47 @@ pub struct Person {
     /// A bound one is where its body lies, a free one where it walks.
     #[serde(default)]
     pub ghost: Option<Haunt>,
+    /// Not somebody but an animal, and what it is busy with. Nothing once its body is gone.
+    #[serde(skip)]
+    pub(super) animal: Option<(Beast, Option<beasts::Doing>)>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Animal {
+    pub id: usize,
+    /// Such as "stag".
+    pub kind: String,
+    #[serde(with = "super::point")]
+    pub at: Vec2,
+    #[serde(default)]
+    pub height: f32,
+    #[serde(with = "super::point")]
+    pub speed: Vec2,
+    #[serde(with = "super::point")]
+    pub facing: Vec2,
+    /// Metres from me.
+    pub distance: f32,
+    /// Share of its full health, 1 to 0.
+    pub health: f32,
+    pub down: bool,
+    /// standing, eating, walking, watching, fleeing, fighting or down.
+    pub doing: String,
+}
+impl Animal {
+    fn of(p: &Person, me: Vec2) -> Option<Self> {
+        let (kind, doing) = p.animal?;
+        Some(Self {
+            id: p.id,
+            kind: kind.name().into(),
+            at: p.at,
+            height: p.height,
+            speed: p.speed,
+            facing: p.facing,
+            distance: p.at.distance(me),
+            health: p.health / kind.row().health,
+            down: p.down,
+            doing: doing?.name().into(),
+        })
+    }
 }
 impl Person {
     /// Whether `at` lies in front, within an angle given by its cosine.
@@ -466,6 +517,8 @@ impl Frame {
                 chilled: p.chill > 0.,
                 frozen: f.frozen > 0.,
                 ghost,
+                animal: (f.beast.as_ref())
+                    .map(|b| (b.kind, (p.kind != Body::Gone).then_some(b.doing))),
             })
             .collect();
         let mut frame = Self {
@@ -527,7 +580,10 @@ impl Frame {
             land::around(Some(&play.land), s.actors.len(), p.at, p.at, far)
         };
         let mut near: Vec<_> = match play.land.grove {
-            Some(_) => people.iter().flat_map(around).collect(),
+            Some(_) => {
+                let people = people.iter().filter(|p| p.animal.is_none());
+                people.flat_map(around).collect()
+            }
             None => (0..s.actors.len()).collect(),
         };
         near.sort_unstable();
@@ -722,13 +778,19 @@ impl View {
             }
             Some(v)
         });
+        let (bodies, others): (Vec<_>, Vec<_>) = (then.people.iter())
+            .filter(|q| q.id != id && eyes.see(q.at, q.height))
+            .filter(|q| !matches!(q.animal, Some((_, None))))
+            .cloned()
+            .partition(|q| q.animal.is_some());
         Self {
             time: now.tick as f32 * DT,
             lag,
-            others: (then.people.iter())
-                .filter(|q| q.id != id && eyes.see(q.at, q.height))
-                .cloned()
+            others,
+            animals: (bodies.iter())
+                .filter_map(|q| Animal::of(q, p.at))
                 .collect(),
+            bodies,
             spells: spells.collect(),
             wards: (then.wards.iter())
                 .filter(|w| eyes.see(w.at, w.height))
@@ -779,16 +841,19 @@ impl View {
         }
         ids.sort_unstable();
         ids.dedup();
-        ids.retain(|i| *i != self.me.id && self.others.iter().all(|p| p.id != *i));
+        ids.retain(|i| *i != self.me.id && self.person(*i).is_none());
         self.known = (ids.iter().filter_map(|i| then.people.get(*i)))
             .map(|p| Known {
                 id: p.id,
                 name: p.name.clone(),
+                animal: p.animal.map(|(kind, _)| kind.name().into()),
             })
             .collect();
     }
+    /// Whoever has this id, be it a person or an animal.
     pub fn person(&self, id: usize) -> Option<&Person> {
-        self.others.iter().find(|p| p.id == id)
+        let mut all = self.others.iter().chain(&self.bodies);
+        all.find(|p| p.id == id)
     }
     /// Whether no wall and no floor is between me and a place.
     pub(super) fn open(&self, at: Vec2, height: f32) -> bool {
@@ -826,6 +891,8 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
     let me = &new.people[id];
     let eyes = Eyes::new(new.walls.0.is_some(), me.at, me.height);
     let see = |p: &Person| eyes.see(p.at, p.height);
+    // What befalls animals is not told. Whoever wants to know looks at them.
+    let other = |p: &Person| p.animal.is_none() && see(p);
     for &(hurt, by, with, amount) in &new.touches {
         if hurt == id && amount > 0. {
             let same = events.iter_mut().find_map(|e| match e {
@@ -852,7 +919,7 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
                     amount: -amount,
                 }),
             }
-        } else if amount > 0. && by != hurt && (new.people.get(hurt)).is_some_and(see) {
+        } else if amount > 0. && by != hurt && (new.people.get(hurt)).is_some_and(other) {
             let event = Event::OtherHurt { id: hurt, by };
             let same = |e: &&Event| matches!(e, Event::OtherHurt { id, .. } if *id == hurt);
             if !events.contains(&event) && events.iter().filter(same).count() < OTHERS {
@@ -861,7 +928,7 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
         }
     }
     for (p, was) in new.people.iter().zip(&before.people) {
-        if p.id == id || !see(p) {
+        if p.id == id || !other(p) {
             continue;
         }
         if p.down && !was.down {

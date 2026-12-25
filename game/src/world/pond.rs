@@ -3,7 +3,7 @@ use crate::world::kept::Patch;
 use crate::{
     draw::*,
     sim::{
-        Body, Snapshot,
+        Snapshot,
         land::{contour, depth},
     },
     world::ground::{PALETTE, Sprig},
@@ -286,7 +286,7 @@ impl Frame {
         for a in state
             .actors
             .iter()
-            .filter(|a| a.kind == Body::Person && depth(a.at) > 0.)
+            .filter(|a| a.kind.living() && depth(a.at) > 0.)
             // Boards keep the feet dry.
             .filter(|a| crate::terrain::TERRAIN.deck(a.at).is_none())
         {

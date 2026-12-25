@@ -103,12 +103,15 @@ local function has(list)
 	end
 	return set
 end
-local BODY = has({ "id", "name", "at", "speed", "facing", "health", "down", "doing", "weapons",
+local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "down", "doing", "weapons",
 	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height" })
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height" })
-local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids",
+-- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
+local ANIMAL = table.clone(BODY)
+ANIMAL.kind, ANIMAL.distance = true, true
+local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "solids",
 	"friends", "party", "invited_by", "invited" })
 
 local function unknown(what, key, fields)
@@ -151,6 +154,8 @@ local body_meta = field("a person", BODY, function(self, key, data)
 		return friends[data.name] == true
 	elseif key == "party" then
 		return party[data.name] == true
+	elseif key == "animal" then
+		return false
 	end
 	return nil
 end)
@@ -163,6 +168,27 @@ kit.named.person = function(p)
 		name = tostring(data.id)
 	end
 	return name .. (data.at and " at " .. short(data.at) or "")
+end
+local animal_meta = field("an animal", ANIMAL, function(_, key, data)
+	if key == "seen" then
+		return seen_now[data.id] == true
+	elseif key == "animal" then
+		return true
+	elseif key == "friend" or key == "party" then
+		return false
+	elseif key == "name" then
+		return ""
+	end
+	return nil
+end)
+animal_meta.__metatable = "animal"
+animal_meta.__unkept = "is an animal and cannot be kept. Keep single values of it."
+kit.named.animal = function(p)
+	local data = p[DATA]
+	return data.kind .. (data.at and " at " .. short(data.at) or "")
+end
+local function is_animal(thing)
+	return getmetatable(thing) == "animal"
 end
 local RUNES = { __metatable = "runes" }
 function RUNES.__index(t, key)
@@ -188,7 +214,7 @@ me[DATA] = {}
 setmetatable(me, mine_meta)
 api.me = me
 
-local function body(id)
+local function body(id, meta)
 	if id == nil then
 		return nil
 	elseif id == me[DATA].id then
@@ -196,7 +222,7 @@ local function body(id)
 	end
 	local p = people[id]
 	if not p then
-		p = setmetatable({ [DATA] = { id = id, last = kit.now } }, body_meta)
+		p = setmetatable({ [DATA] = { id = id, last = kit.now } }, meta or body_meta)
 		people[id] = p
 	end
 	return p
@@ -233,9 +259,9 @@ local view_meta = field("view", VIEW, function(self, key)
 	local raw, made = view, nil
 	if key == "me" then
 		return me
-	elseif key == "others" then
+	elseif key == "others" or key == "animals" then
 		made = {}
-		for _, p in raw.others or {} do
+		for _, p in raw[key] or {} do
 			made[#made + 1] = people[p.id]
 		end
 	elseif key == "spells" or key == "wards" then
@@ -327,7 +353,8 @@ function api.person(id)
 	elseif type(id) ~= "number" then
 		fail("person needs a name or an id, got " .. kind(id) .. ".")
 	end
-	return if id == me.id then me else people[id]
+	local p = if id == me.id then me else people[id]
+	return if is_animal(p) then nil else p
 end
 
 local function up(p)
@@ -346,7 +373,7 @@ local KINDS = {
 		return p.ghost == "bound" or p.down and not p.ghost
 	end,
 }
-local THINGS = { item = "items", solid = "solids", spell = "spells", ward = "wards" }
+local THINGS = { animal = "animals", item = "items", solid = "solids", spell = "spells", ward = "wards" }
 local function every_one(name, within, pick, verb)
 	if type(within) ~= "number" then
 		fail("The second value of " .. verb .. " is a distance in metres, got " .. kind(within) .. ".")
@@ -362,7 +389,7 @@ local function every_one(name, within, pick, verb)
 		end
 	elseif THINGS[name] then
 		for _, v in sight[THINGS[name]] do
-			if name ~= "spell" or v.owner ~= me then
+			if not (name == "spell" and v.owner == me or name == "animal" and v.down) then
 				found[#found + 1] = v
 			end
 		end
@@ -908,6 +935,8 @@ local function called(who, verb)
 	local name = who
 	if who == nil then
 		return nil, "no target"
+	elseif is_animal(who) then
+		return nil, "that is an animal"
 	elseif type(who) ~= "string" then
 		name = if who == me then me.name else someone(who, verb).name
 	end
@@ -1048,9 +1077,17 @@ function kit.look(new, events)
 		p.last, p.friend, p.party = kit.now, nil, nil
 		body(p.id)[DATA] = p
 	end
+	for _, p in new.animals or {} do
+		seen_now[p.id] = true
+		p.last = kit.now
+		body(p.id, animal_meta)[DATA] = p
+	end
 	for _, p in new.known or {} do
-		local data = body(p.id)[DATA]
-		data.name = p.name
+		if p.animal then
+			body(p.id, animal_meta)[DATA].kind = p.animal
+		else
+			body(p.id)[DATA].name = p.name
+		end
 	end
 	friends, party, invited = has(new.friends or {}), has(new.party or {}), has(new.invited or {})
 	make_room()

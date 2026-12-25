@@ -27,6 +27,7 @@ fn under(p: &Session, g: &Range) -> Option<usize> {
         _ => s.actors[i].at,
     };
     (1..s.play.as_ref()?.fighters.len())
+        .filter(|i| s.actors[*i].kind.beast().is_none())
         .map(|i| (i, at(i).distance(cursor)))
         .filter(|(_, d)| *d < NEAR && p.hover.is_none())
         .min_by(|a, b| a.1.total_cmp(&b.1))

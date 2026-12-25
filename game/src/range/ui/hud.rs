@@ -27,6 +27,14 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     }
     let view = p.view(g, Vec2::new(o.w, o.h));
     let all = spots(&view);
+    if view.animal {
+        map::paint(o, p, g, m);
+        o.panel(find(&all, Spot::Console));
+        health(o, s, m, find(&all, Spot::Health));
+        banner(o, p, s, &view);
+        panel::note(o, p, g, &all);
+        return;
+    }
     runes_by_the_player(o, p, g, m);
     prompt(o, p, g, f);
     super::invite::paint(o, p, g);
@@ -52,7 +60,6 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
     let c = at(Spot::Console);
     o.panel(c);
 
-    let hp = s.actors[0].hp.max(0.);
     let r = at(Spot::Health);
     // One slim line for whatever takes time: it fills, or stays full while a spell is held.
     let line = Rect::new(r.x, c.y + 2., r.w, 2.);
@@ -61,24 +68,7 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
         None if holds(f) => o.fill(o.crisp(line), 0., BRASS, 0.8),
         None => {}
     }
-    let bar = Rect { h: 13., ..r };
-    o.meter(bar, m.trail * 0.01, 0xcdb99c);
-    let part = |t: f32| Rect {
-        w: bar.w * t * 0.01,
-        ..bar
-    };
-    o.fill(part(hp), 0., BLOOD, 1.);
-    let hit = fading(m.hit, 0.3);
-    if hit > 0. {
-        o.fill(part(hp), 0., CREAM, hit * 0.5);
-    }
-    let low = hp <= 30.;
-    if low {
-        o.edge(bar, 0., 1., BAD, 1.);
-    }
-    let tone = if low { BAD } else { CREAM };
-    let health = format!("{:.0}", hp.ceil());
-    o.rimmed(bar.middle().x, bar.y + 11., &health, SMALL, tone);
+    health(o, s, m, Rect { h: 13., ..r });
     stamina(o, f, m, Rect::new(r.x, r.y + 14.5, r.w, 10.));
 
     let blocked = facts::no_cast(s, f).is_some();
@@ -112,6 +102,26 @@ pub struct Key {
     pub over: bool,
     pub chosen: bool,
     pub blocked: bool,
+}
+fn health(o: &mut Page, s: &Snapshot, m: &Motion, bar: Rect) {
+    let (hp, most) = (s.actors[0].hp.max(0.), s.actors[0].kind.health());
+    o.meter(bar, m.trail / most, 0xcdb99c);
+    let part = |t: f32| Rect {
+        w: bar.w * t / most,
+        ..bar
+    };
+    o.fill(part(hp), 0., BLOOD, 1.);
+    let hit = fading(m.hit, 0.3);
+    if hit > 0. {
+        o.fill(part(hp), 0., CREAM, hit * 0.5);
+    }
+    let low = hp <= 0.3 * most;
+    if low {
+        o.edge(bar, 0., 1., BAD, 1.);
+    }
+    let tone = if low { BAD } else { CREAM };
+    let health = format!("{:.0}", hp.ceil());
+    o.rimmed(bar.middle().x, bar.y + 11., &health, SMALL, tone);
 }
 /// A rune stone in the frame of the ring and potion slots.
 pub fn rune_key(o: &mut Page, r: Rect, k: Key) {
@@ -565,17 +575,22 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
         .map(|(j, _)| j);
     for (j, f) in play.fighters.iter().enumerate().skip(1) {
         let a = &s.actors[j];
-        let hp = a.hp;
-        let aimed = near == Some(j);
+        let (hp, most) = (a.hp, a.kind.health());
+        // An animal has no name to show, and says nothing when it is dead.
+        let aimed = near == Some(j) && f.beast.is_none();
         if g.frame.covered(a.at, a.lift) {
             continue;
         }
-        if hp >= 100. && !aimed || hp <= 0. && !aimed {
+        if hp >= most && !aimed || hp <= 0. && !aimed {
             continue;
         }
         let free = f.ghost.as_ref().filter(|g| !g.bound);
         let me = seen(j);
-        let head = free.map_or(f, |g| &g.form).joints(me, s.tick)[4];
+        let mut head = free.map_or(f, |g| &g.form).joints(me, s.tick)[4];
+        if f.beast.is_some() {
+            // Clear of ears and antlers.
+            head.y = f.crown(me, s.tick) - 0.24;
+        }
         let at = project(&g.frame.uniforms, size, head + Vec3::Y * (me.lift + 0.42));
         if at.min(size - at).min_element() < 12. {
             continue;
@@ -592,7 +607,7 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
         }
         let r = Rect::new(at.x - 28., at.y - 3., 56., 5.);
         o.fill(r.grow(1.), 0., INK, 0.9);
-        o.meter(r, hp * 0.01, BLOOD);
+        o.meter(r, hp / most, BLOOD);
         if aimed {
             o.rimmed(
                 at.x,
@@ -738,6 +753,47 @@ fn world_labels_stand_still_on_their_targets_while_walking() {
             let far = all.iter().map(|p| p.distance(all[0])).fold(0., f32::max);
             // Half a pixel of the display each way.
             assert!(far < 0.75, "{rate} {k}: {far}");
+        }
+    }
+}
+/// A hurt animal has a bar over its head, and one in health has none.
+#[test]
+fn a_hurt_animal_has_its_bar_over_its_head() {
+    use bellward_effects::sim::Beast;
+    for &kind in Beast::ALL {
+        let mut g = Range::default();
+        let mut s = Session::default();
+        s.field = false;
+        s.reset(&mut g);
+        let (actors, play) = g.server.stage();
+        let of = |f: &bellward_effects::sim::Fighter| f.beast.as_ref().map(|b| b.kind);
+        let j = (play.fighters.iter())
+            .position(|f| of(f) == Some(kind))
+            .unwrap();
+        let me = actors[0];
+        (actors[j].at, actors[j].lift) = (me.at + Vec2::new(-3., 1.), me.lift);
+        let size = Page::size(1.6);
+        for share in [1., 0.5] {
+            g.server.stage().0[j].hp = kind.row().health * share;
+            s.draw(&mut g, 1. / 60., 1.6);
+            let mut o = Page {
+                w: size.x,
+                h: size.y,
+                scale: 2.,
+                dots: vec![],
+            };
+            others(&mut o, &s, &g);
+            assert_eq!(o.dots.is_empty(), share == 1., "{}", kind.name());
+            if let Some(d) = o.dots.first() {
+                let v = g.view();
+                let f = &v.play.as_ref().unwrap().fighters[j];
+                let mut head = f.joints(&v.actors[j], v.tick)[4];
+                head.y += v.actors[j].lift;
+                let to = project(&g.frame.uniforms, size, head);
+                let [x, y, _] = d.position;
+                let off = Vec2::new(x + 1., 1. - y) * 0.5 * size - to;
+                assert!(off.x.abs() < 40. && (-90. ..0.).contains(&off.y), "{off}");
+            }
         }
     }
 }

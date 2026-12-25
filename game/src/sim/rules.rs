@@ -351,7 +351,7 @@ impl Fighter {
             return Err(Refusal::Runes(element));
         }
         if element == LIFE {
-            p.hp = (p.hp + by_level(SELF_HEAL, level)).min(100.);
+            p.hp = (p.hp + by_level(SELF_HEAL, level)).min(p.kind.health());
             p.heal_glow(level, tick);
             p.heal_soft = true;
         } else {

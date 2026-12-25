@@ -174,6 +174,10 @@ pub struct World {
     pub party: Vec<String>,
     pub invited_by: Vec<String>,
     pub invited: Vec<String>,
+    /// Number, kind, place and share of health.
+    pub animals: Vec<(usize, &'static str, Point, f64)>,
+    /// Kind and number of one that is out of sight but did something.
+    pub known: Vec<Json>,
     /// As in a practice fight.
     pub sparring: Option<usize>,
     roll: f64,
@@ -221,6 +225,8 @@ impl World {
             party: vec![],
             invited_by: vec![],
             invited: vec![],
+            animals: vec![],
+            known: vec![],
             sparring: None,
             roll: 0.,
             quits: 0.,
@@ -269,7 +275,14 @@ impl World {
             .iter()
             .map(|s| json!({"spell": s, "uses": 3}))
             .collect();
-        json!({"time": self.now(), "lag": 0.,
+        let animals: Vec<_> = (self.animals.iter())
+            .map(|(id, kind, at, health)| {
+                json!({"id": id, "kind": kind, "at": at, "height": 0., "speed": p(0., 0.),
+                    "facing": p(1., 0.), "distance": at.far(me.at), "health": health,
+                    "down": *health <= 0., "doing": if *health > 0. { "eating" } else { "down" }})
+            })
+            .collect();
+        json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
             "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "speed": me.speed, "facing": me.facing,
                 "health": me.health, "stamina": self.stamina, "runes": self.runes, "pages": pages,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
@@ -351,7 +364,10 @@ impl World {
         let me = &self.bodies[ME];
         match target {
             Target::Ahead => p(me.at.x + me.facing.x, me.at.y + me.facing.y),
-            Target::Who(id) => self.bodies[id].at,
+            Target::Who(id) => {
+                let animal = self.animals.iter().find(|a| a.0 == id);
+                animal.map_or_else(|| self.bodies[id].at, |a| a.2)
+            }
             Target::Place(at) => at,
         }
     }

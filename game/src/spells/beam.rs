@@ -203,9 +203,8 @@ impl Frame {
         } else {
             state.actors.iter().find(|p| hits_rock(v, p))
         };
-        let character = state.play.is_some()
-            && v.direct
-                .is_some_and(|i| state.actors[i].kind == Body::Person);
+        let character =
+            state.play.is_some() && v.direct.is_some_and(|i| state.actors[i].kind.living());
         let end = if character {
             crate::spells::impact::entry(v)
         } else if v.height > 0. {
@@ -293,9 +292,8 @@ impl Frame {
         } else {
             state.actors.iter().find(|p| hits_rock(v, p))
         };
-        let character = state.play.is_some()
-            && v.direct
-                .is_some_and(|i| state.actors[i].kind == Body::Person);
+        let character =
+            state.play.is_some() && v.direct.is_some_and(|i| state.actors[i].kind.living());
         let elapsed = impact + release;
         let normal = match (rock, v.ward_normal) {
             (Some(_), _) if state.play.is_some() => -dir,

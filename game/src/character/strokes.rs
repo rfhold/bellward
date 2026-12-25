@@ -951,6 +951,8 @@ pub(crate) fn act(f: &Fighter, time: f32) -> Act {
     let swing = [vec3(0.6, -0.8, -0.5), ELBOW];
     let short = [vec3(0.4, -0.9, -0.55), LOW];
     match action {
+        // The clip of the animal does it all.
+        Butt => Act::default(),
         Cast(Shield) => {
             let hand = [-0.115, 0.05 + ripple, 0.395];
             let near = [-0.082, hand[1] - 0.048, hand[2] - 0.052];

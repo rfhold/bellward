@@ -292,7 +292,7 @@ impl Server {
                     if slot == 1 {
                         barrier = Some((c, f.ray));
                     } else if landed.is_none()
-                        || f.target.is_some_and(|j| s.actors[j].kind == Body::Person)
+                        || f.target.is_some_and(|j| s.actors[j].kind.living())
                     {
                         f.ray.direct = f.target;
                         landed = Some((c, f.ray));

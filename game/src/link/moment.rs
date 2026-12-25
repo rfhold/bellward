@@ -5,7 +5,7 @@ use super::{sheet, stand_in::Ages};
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
-        Actor, Body as Shape, DT, Ghost, Grave, Part, Server, Snapshot, WORLD, foot,
+        Actor, Beast, Body as Shape, DT, Ghost, Grave, Part, Server, Snapshot, WORLD, beasts, foot,
         ghost::grave_place,
         items::{self, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
         land::{BREAKUP, Damage, Drop, Land, around, depth_at},
@@ -49,8 +49,19 @@ pub struct Moment {
     /// Seconds since a place of one of the goods was emptied, by item.
     #[serde(default)]
     pub empty: BTreeMap<String, u32>,
+    /// Animals that are dead. All others are at home when the world opens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub herds: Vec<Lost>,
     /// By name, also those who are not here now.
     pub people: BTreeMap<String, Body>,
+}
+/// A dead animal: its herd by kind and middle, and the seconds until another one comes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lost {
+    pub kind: String,
+    #[serde(with = "point")]
+    pub at: Vec2,
+    pub back: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -393,7 +404,7 @@ impl Moment {
             let kind = match a.kind {
                 Shape::Post => Kind::Tree,
                 Shape::Rock => Kind::Rock,
-                Shape::Person | Shape::Gone => continue,
+                Shape::Person | Shape::Beast(_) | Shape::Gone => continue,
             };
             let d = play.land.damage.get(id).copied().unwrap_or_default();
             let worn = d.heat > 0. || d.charred > 0. || d.cuts[0] != Vec2::ZERO;
@@ -423,6 +434,19 @@ impl Moment {
             })
             .chain(strange.things.iter().cloned())
             .collect();
+        for (herd, back, given) in beasts::lost(s) {
+            m.herds.push(Lost {
+                kind: herd.kind.name().into(),
+                at: herd.at,
+                back: back.round() as u32,
+            });
+            m.things.extend(given.into_iter().map(|l| Lying {
+                at: l.at,
+                height: l.lift,
+                age: 0,
+                thing: Item::of(&l.thing),
+            }));
+        }
         m.drops = (play.land.drops.iter())
             .map(|d| Chunk {
                 wood: d.wood,
@@ -520,7 +544,7 @@ impl Moment {
         let (actors, play) = server.stage();
         let near = |at: Vec2| (at * 20.).round().as_ivec2();
         let grown: HashMap<_, _> = (GROWN.iter().enumerate())
-            .map(|(i, (at, kind))| (near(*at), (parts.len() + i, *kind)))
+            .map(|(i, (at, kind))| (near(*at), (play.fighters.len() + i, *kind)))
             .collect();
         let mut damage = vec![Damage::default(); actors.len()];
         for r in this.rooted {
@@ -552,6 +576,11 @@ impl Moment {
             damage[id] = d;
         }
         play.land.damage = damage;
+        for lost in &this.herds {
+            if let Some(kind) = Beast::named(&lost.kind) {
+                beasts::lose(actors, &mut play.fighters, kind, lost.at, lost.back as f32);
+            }
+        }
         play.land.drops = (this.drops.into_iter().take(DROPS))
             .map(|c| {
                 let at = inside(c.at);

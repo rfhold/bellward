@@ -90,7 +90,11 @@ impl StandIn {
             *gone = gone.saturating_add(1);
             let near = |at: Vec2| at.distance(a.at) < FAR;
             let people = 0..play.fighters.len();
-            let watched = people.into_iter().any(|i| {
+            // Animals do not count.
+            let mut people = people
+                .into_iter()
+                .filter(|i| play.fighters[*i].beast.is_none());
+            let watched = people.any(|i| {
                 near(s.self_of(i).at) || s.actors[i].kind == Body::Person && near(s.actors[i].at)
             });
             let covered = play.graves.iter().any(|g| g.at.distance(a.at) < 3.);
