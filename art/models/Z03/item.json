@@ -1,0 +1,63 @@
+{
+ "id": "Z03",
+ "name": "Reeds",
+ "triangles": 770,
+ "size_m": [
+  0.45,
+  0.2702,
+  0.1781
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Reeds",
+  "Reeds 2",
+  "Reeds 3",
+  "Reeds 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 38,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Reeds 2",
+   "Reeds",
+   172
+  ],
+  [
+   "Reeds 3",
+   "Reeds",
+   32
+  ],
+  [
+   "Reeds 3",
+   "Reeds 2",
+   30
+  ],
+  [
+   "Reeds 4",
+   "Reeds",
+   22
+  ],
+  [
+   "Reeds 4",
+   "Reeds 2",
+   9
+  ],
+  [
+   "Reeds 4",
+   "Reeds 3",
+   10
+  ]
+ ],
+ "deviations": []
+}

@@ -1,0 +1,141 @@
+{
+ "id": "Y02",
+ "name": "Tin ore",
+ "triangles": 654,
+ "size_m": [
+  0.22,
+  0.1797,
+  0.1354
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Tin ore",
+  "Tin ore 2",
+  "Tin ore 3",
+  "Tin ore 4",
+  "Tin ore 5",
+  "Tin ore 6",
+  "Tin ore 7"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Tin ore 2",
+   "Tin ore",
+   158
+  ],
+  [
+   "Tin ore 3",
+   "Tin ore",
+   124
+  ],
+  [
+   "Tin ore 3",
+   "Tin ore 2",
+   145
+  ],
+  [
+   "Tin ore 4",
+   "Tin ore",
+   38
+  ],
+  [
+   "Tin ore 4",
+   "Tin ore 2",
+   57
+  ],
+  [
+   "Tin ore 4",
+   "Tin ore 3",
+   51
+  ],
+  [
+   "Tin ore 5",
+   "Tin ore",
+   51
+  ],
+  [
+   "Tin ore 5",
+   "Tin ore 2",
+   67
+  ],
+  [
+   "Tin ore 5",
+   "Tin ore 3",
+   67
+  ],
+  [
+   "Tin ore 5",
+   "Tin ore 4",
+   66
+  ],
+  [
+   "Tin ore 6",
+   "Tin ore",
+   30
+  ],
+  [
+   "Tin ore 6",
+   "Tin ore 2",
+   28
+  ],
+  [
+   "Tin ore 6",
+   "Tin ore 3",
+   34
+  ],
+  [
+   "Tin ore 6",
+   "Tin ore 4",
+   16
+  ],
+  [
+   "Tin ore 6",
+   "Tin ore 5",
+   28
+  ],
+  [
+   "Tin ore 7",
+   "Tin ore",
+   20
+  ],
+  [
+   "Tin ore 7",
+   "Tin ore 2",
+   34
+  ],
+  [
+   "Tin ore 7",
+   "Tin ore 3",
+   50
+  ],
+  [
+   "Tin ore 7",
+   "Tin ore 4",
+   21
+  ],
+  [
+   "Tin ore 7",
+   "Tin ore 5",
+   17
+  ],
+  [
+   "Tin ore 7",
+   "Tin ore 6",
+   12
+  ]
+ ],
+ "deviations": []
+}

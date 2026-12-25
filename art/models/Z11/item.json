@@ -1,0 +1,29 @@
+{
+ "id": "Z11",
+ "name": "Stag hide",
+ "triangles": 508,
+ "size_m": [
+  0.44,
+  0.2206,
+  0.0544
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Stag hide"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 12,
+  "elevation": 55
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "deviations": []
+}

@@ -1,0 +1,47 @@
+{
+ "id": "Z12",
+ "name": "Antler",
+ "triangles": 480,
+ "size_m": [
+  0.55,
+  0.1854,
+  0.0862
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Antler",
+  "Antler 2",
+  "Antler 3"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 14,
+  "elevation": 72
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Antler 2",
+   "Antler",
+   120
+  ],
+  [
+   "Antler 3",
+   "Antler",
+   18
+  ],
+  [
+   "Antler 3",
+   "Antler 2",
+   4
+  ]
+ ],
+ "deviations": []
+}

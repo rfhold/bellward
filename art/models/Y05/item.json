@@ -1,0 +1,141 @@
+{
+ "id": "Y05",
+ "name": "Gold ore",
+ "triangles": 654,
+ "size_m": [
+  0.22,
+  0.1797,
+  0.1354
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Gold ore",
+  "Gold ore 2",
+  "Gold ore 3",
+  "Gold ore 4",
+  "Gold ore 5",
+  "Gold ore 6",
+  "Gold ore 7"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Gold ore 2",
+   "Gold ore",
+   158
+  ],
+  [
+   "Gold ore 3",
+   "Gold ore",
+   124
+  ],
+  [
+   "Gold ore 3",
+   "Gold ore 2",
+   145
+  ],
+  [
+   "Gold ore 4",
+   "Gold ore",
+   38
+  ],
+  [
+   "Gold ore 4",
+   "Gold ore 2",
+   57
+  ],
+  [
+   "Gold ore 4",
+   "Gold ore 3",
+   51
+  ],
+  [
+   "Gold ore 5",
+   "Gold ore",
+   51
+  ],
+  [
+   "Gold ore 5",
+   "Gold ore 2",
+   67
+  ],
+  [
+   "Gold ore 5",
+   "Gold ore 3",
+   67
+  ],
+  [
+   "Gold ore 5",
+   "Gold ore 4",
+   66
+  ],
+  [
+   "Gold ore 6",
+   "Gold ore",
+   30
+  ],
+  [
+   "Gold ore 6",
+   "Gold ore 2",
+   28
+  ],
+  [
+   "Gold ore 6",
+   "Gold ore 3",
+   34
+  ],
+  [
+   "Gold ore 6",
+   "Gold ore 4",
+   16
+  ],
+  [
+   "Gold ore 6",
+   "Gold ore 5",
+   28
+  ],
+  [
+   "Gold ore 7",
+   "Gold ore",
+   20
+  ],
+  [
+   "Gold ore 7",
+   "Gold ore 2",
+   34
+  ],
+  [
+   "Gold ore 7",
+   "Gold ore 3",
+   50
+  ],
+  [
+   "Gold ore 7",
+   "Gold ore 4",
+   21
+  ],
+  [
+   "Gold ore 7",
+   "Gold ore 5",
+   17
+  ],
+  [
+   "Gold ore 7",
+   "Gold ore 6",
+   12
+  ]
+ ],
+ "deviations": []
+}

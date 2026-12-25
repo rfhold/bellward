@@ -1,0 +1,141 @@
+{
+ "id": "Y08",
+ "name": "Adamant ore",
+ "triangles": 654,
+ "size_m": [
+  0.22,
+  0.1797,
+  0.1354
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Adamant ore",
+  "Adamant ore 2",
+  "Adamant ore 3",
+  "Adamant ore 4",
+  "Adamant ore 5",
+  "Adamant ore 6",
+  "Adamant ore 7"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Adamant ore 2",
+   "Adamant ore",
+   158
+  ],
+  [
+   "Adamant ore 3",
+   "Adamant ore",
+   124
+  ],
+  [
+   "Adamant ore 3",
+   "Adamant ore 2",
+   145
+  ],
+  [
+   "Adamant ore 4",
+   "Adamant ore",
+   38
+  ],
+  [
+   "Adamant ore 4",
+   "Adamant ore 2",
+   57
+  ],
+  [
+   "Adamant ore 4",
+   "Adamant ore 3",
+   51
+  ],
+  [
+   "Adamant ore 5",
+   "Adamant ore",
+   51
+  ],
+  [
+   "Adamant ore 5",
+   "Adamant ore 2",
+   67
+  ],
+  [
+   "Adamant ore 5",
+   "Adamant ore 3",
+   67
+  ],
+  [
+   "Adamant ore 5",
+   "Adamant ore 4",
+   66
+  ],
+  [
+   "Adamant ore 6",
+   "Adamant ore",
+   30
+  ],
+  [
+   "Adamant ore 6",
+   "Adamant ore 2",
+   28
+  ],
+  [
+   "Adamant ore 6",
+   "Adamant ore 3",
+   34
+  ],
+  [
+   "Adamant ore 6",
+   "Adamant ore 4",
+   16
+  ],
+  [
+   "Adamant ore 6",
+   "Adamant ore 5",
+   28
+  ],
+  [
+   "Adamant ore 7",
+   "Adamant ore",
+   20
+  ],
+  [
+   "Adamant ore 7",
+   "Adamant ore 2",
+   34
+  ],
+  [
+   "Adamant ore 7",
+   "Adamant ore 3",
+   50
+  ],
+  [
+   "Adamant ore 7",
+   "Adamant ore 4",
+   21
+  ],
+  [
+   "Adamant ore 7",
+   "Adamant ore 5",
+   17
+  ],
+  [
+   "Adamant ore 7",
+   "Adamant ore 6",
+   12
+  ]
+ ],
+ "deviations": []
+}

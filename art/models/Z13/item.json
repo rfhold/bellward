@@ -1,0 +1,84 @@
+{
+ "id": "Z13",
+ "name": "Fleece",
+ "triangles": 764,
+ "size_m": [
+  0.34,
+  0.2064,
+  0.1837
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Fleece",
+  "Fleece 2",
+  "Fleece 3",
+  "Fleece 4",
+  "Fleece 5"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 28,
+  "elevation": 26
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Fleece 2",
+   "Fleece",
+   160
+  ],
+  [
+   "Fleece 3",
+   "Fleece",
+   130
+  ],
+  [
+   "Fleece 3",
+   "Fleece 2",
+   150
+  ],
+  [
+   "Fleece 4",
+   "Fleece",
+   72
+  ],
+  [
+   "Fleece 4",
+   "Fleece 2",
+   102
+  ],
+  [
+   "Fleece 4",
+   "Fleece 3",
+   82
+  ],
+  [
+   "Fleece 5",
+   "Fleece",
+   17
+  ],
+  [
+   "Fleece 5",
+   "Fleece 2",
+   14
+  ],
+  [
+   "Fleece 5",
+   "Fleece 3",
+   24
+  ],
+  [
+   "Fleece 5",
+   "Fleece 4",
+   16
+  ]
+ ],
+ "deviations": []
+}

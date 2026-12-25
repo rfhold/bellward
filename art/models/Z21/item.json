@@ -1,0 +1,29 @@
+{
+ "id": "Z21",
+ "name": "Parchment",
+ "triangles": 416,
+ "size_m": [
+  0.31,
+  0.256,
+  0.0548
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Parchment"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 14,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "deviations": []
+}

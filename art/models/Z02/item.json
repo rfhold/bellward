@@ -1,0 +1,63 @@
+{
+ "id": "Z02",
+ "name": "Hemp",
+ "triangles": 782,
+ "size_m": [
+  0.45,
+  0.3338,
+  0.1156
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Hemp",
+  "Hemp 2",
+  "Hemp 3",
+  "Hemp 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 38,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Hemp 2",
+   "Hemp",
+   116
+  ],
+  [
+   "Hemp 3",
+   "Hemp",
+   26
+  ],
+  [
+   "Hemp 3",
+   "Hemp 2",
+   54
+  ],
+  [
+   "Hemp 4",
+   "Hemp",
+   9
+  ],
+  [
+   "Hemp 4",
+   "Hemp 2",
+   12
+  ],
+  [
+   "Hemp 4",
+   "Hemp 3",
+   8
+  ]
+ ],
+ "deviations": []
+}

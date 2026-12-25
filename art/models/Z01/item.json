@@ -1,0 +1,47 @@
+{
+ "id": "Z01",
+ "name": "Ancient log",
+ "triangles": 774,
+ "size_m": [
+  0.6,
+  0.266,
+  0.2499
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Ancient log",
+  "Ancient log 2",
+  "Ancient log 3"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 28,
+  "elevation": 26
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Ancient log 2",
+   "Ancient log",
+   77
+  ],
+  [
+   "Ancient log 3",
+   "Ancient log",
+   59
+  ],
+  [
+   "Ancient log 3",
+   "Ancient log 2",
+   36
+  ]
+ ],
+ "deviations": []
+}

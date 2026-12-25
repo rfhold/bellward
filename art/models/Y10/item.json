@@ -1,0 +1,84 @@
+{
+ "id": "Y10",
+ "name": "Rough amethyst",
+ "triangles": 512,
+ "size_m": [
+  0.22,
+  0.1902,
+  0.1551
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Rough amethyst",
+  "Rough amethyst 2",
+  "Rough amethyst 3",
+  "Rough amethyst 4",
+  "Rough amethyst 5"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Rough amethyst 2",
+   "Rough amethyst",
+   104
+  ],
+  [
+   "Rough amethyst 3",
+   "Rough amethyst",
+   48
+  ],
+  [
+   "Rough amethyst 3",
+   "Rough amethyst 2",
+   63
+  ],
+  [
+   "Rough amethyst 4",
+   "Rough amethyst",
+   78
+  ],
+  [
+   "Rough amethyst 4",
+   "Rough amethyst 2",
+   106
+  ],
+  [
+   "Rough amethyst 4",
+   "Rough amethyst 3",
+   32
+  ],
+  [
+   "Rough amethyst 5",
+   "Rough amethyst",
+   79
+  ],
+  [
+   "Rough amethyst 5",
+   "Rough amethyst 2",
+   65
+  ],
+  [
+   "Rough amethyst 5",
+   "Rough amethyst 3",
+   36
+  ],
+  [
+   "Rough amethyst 5",
+   "Rough amethyst 4",
+   34
+  ]
+ ],
+ "deviations": []
+}

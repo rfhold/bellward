@@ -1,0 +1,110 @@
+{
+ "id": "Z08",
+ "name": "Moss",
+ "triangles": 500,
+ "size_m": [
+  0.27,
+  0.1881,
+  0.0675
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Moss",
+  "Moss 2",
+  "Moss 3",
+  "Moss 4",
+  "Moss 5",
+  "Moss 6"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 10,
+  "elevation": 38
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Moss 2",
+   "Moss",
+   104
+  ],
+  [
+   "Moss 3",
+   "Moss",
+   100
+  ],
+  [
+   "Moss 3",
+   "Moss 2",
+   94
+  ],
+  [
+   "Moss 4",
+   "Moss",
+   133
+  ],
+  [
+   "Moss 4",
+   "Moss 2",
+   108
+  ],
+  [
+   "Moss 4",
+   "Moss 3",
+   97
+  ],
+  [
+   "Moss 5",
+   "Moss",
+   85
+  ],
+  [
+   "Moss 5",
+   "Moss 2",
+   83
+  ],
+  [
+   "Moss 5",
+   "Moss 3",
+   61
+  ],
+  [
+   "Moss 5",
+   "Moss 4",
+   103
+  ],
+  [
+   "Moss 6",
+   "Moss",
+   43
+  ],
+  [
+   "Moss 6",
+   "Moss 2",
+   19
+  ],
+  [
+   "Moss 6",
+   "Moss 3",
+   18
+  ],
+  [
+   "Moss 6",
+   "Moss 4",
+   37
+  ],
+  [
+   "Moss 6",
+   "Moss 5",
+   35
+  ]
+ ],
+ "deviations": []
+}

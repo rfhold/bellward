@@ -1,0 +1,141 @@
+{
+ "id": "Y04",
+ "name": "Silver ore",
+ "triangles": 698,
+ "size_m": [
+  0.22,
+  0.1638,
+  0.1522
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Silver ore",
+  "Silver ore 2",
+  "Silver ore 3",
+  "Silver ore 4",
+  "Silver ore 5",
+  "Silver ore 6",
+  "Silver ore 7"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Silver ore 2",
+   "Silver ore",
+   191
+  ],
+  [
+   "Silver ore 3",
+   "Silver ore",
+   74
+  ],
+  [
+   "Silver ore 3",
+   "Silver ore 2",
+   86
+  ],
+  [
+   "Silver ore 4",
+   "Silver ore",
+   92
+  ],
+  [
+   "Silver ore 4",
+   "Silver ore 2",
+   101
+  ],
+  [
+   "Silver ore 4",
+   "Silver ore 3",
+   77
+  ],
+  [
+   "Silver ore 5",
+   "Silver ore",
+   39
+  ],
+  [
+   "Silver ore 5",
+   "Silver ore 2",
+   33
+  ],
+  [
+   "Silver ore 5",
+   "Silver ore 3",
+   84
+  ],
+  [
+   "Silver ore 5",
+   "Silver ore 4",
+   55
+  ],
+  [
+   "Silver ore 6",
+   "Silver ore",
+   22
+  ],
+  [
+   "Silver ore 6",
+   "Silver ore 2",
+   22
+  ],
+  [
+   "Silver ore 6",
+   "Silver ore 3",
+   33
+  ],
+  [
+   "Silver ore 6",
+   "Silver ore 4",
+   18
+  ],
+  [
+   "Silver ore 6",
+   "Silver ore 5",
+   14
+  ],
+  [
+   "Silver ore 7",
+   "Silver ore",
+   15
+  ],
+  [
+   "Silver ore 7",
+   "Silver ore 2",
+   15
+  ],
+  [
+   "Silver ore 7",
+   "Silver ore 3",
+   27
+  ],
+  [
+   "Silver ore 7",
+   "Silver ore 4",
+   13
+  ],
+  [
+   "Silver ore 7",
+   "Silver ore 5",
+   4
+  ],
+  [
+   "Silver ore 7",
+   "Silver ore 6",
+   27
+  ]
+ ],
+ "deviations": []
+}

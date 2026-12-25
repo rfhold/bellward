@@ -1,0 +1,141 @@
+{
+ "id": "Y06",
+ "name": "Mithril ore",
+ "triangles": 698,
+ "size_m": [
+  0.22,
+  0.1638,
+  0.1522
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Mithril ore",
+  "Mithril ore 2",
+  "Mithril ore 3",
+  "Mithril ore 4",
+  "Mithril ore 5",
+  "Mithril ore 6",
+  "Mithril ore 7"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Mithril ore 2",
+   "Mithril ore",
+   191
+  ],
+  [
+   "Mithril ore 3",
+   "Mithril ore",
+   74
+  ],
+  [
+   "Mithril ore 3",
+   "Mithril ore 2",
+   86
+  ],
+  [
+   "Mithril ore 4",
+   "Mithril ore",
+   92
+  ],
+  [
+   "Mithril ore 4",
+   "Mithril ore 2",
+   101
+  ],
+  [
+   "Mithril ore 4",
+   "Mithril ore 3",
+   77
+  ],
+  [
+   "Mithril ore 5",
+   "Mithril ore",
+   39
+  ],
+  [
+   "Mithril ore 5",
+   "Mithril ore 2",
+   33
+  ],
+  [
+   "Mithril ore 5",
+   "Mithril ore 3",
+   84
+  ],
+  [
+   "Mithril ore 5",
+   "Mithril ore 4",
+   55
+  ],
+  [
+   "Mithril ore 6",
+   "Mithril ore",
+   22
+  ],
+  [
+   "Mithril ore 6",
+   "Mithril ore 2",
+   22
+  ],
+  [
+   "Mithril ore 6",
+   "Mithril ore 3",
+   33
+  ],
+  [
+   "Mithril ore 6",
+   "Mithril ore 4",
+   18
+  ],
+  [
+   "Mithril ore 6",
+   "Mithril ore 5",
+   14
+  ],
+  [
+   "Mithril ore 7",
+   "Mithril ore",
+   15
+  ],
+  [
+   "Mithril ore 7",
+   "Mithril ore 2",
+   15
+  ],
+  [
+   "Mithril ore 7",
+   "Mithril ore 3",
+   27
+  ],
+  [
+   "Mithril ore 7",
+   "Mithril ore 4",
+   13
+  ],
+  [
+   "Mithril ore 7",
+   "Mithril ore 5",
+   4
+  ],
+  [
+   "Mithril ore 7",
+   "Mithril ore 6",
+   27
+  ]
+ ],
+ "deviations": []
+}

@@ -1,0 +1,84 @@
+{
+ "id": "Z07",
+ "name": "Quickroot",
+ "triangles": 656,
+ "size_m": [
+  0.33,
+  0.2325,
+  0.0887
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Quickroot",
+  "Quickroot 2",
+  "Quickroot 3",
+  "Quickroot 4",
+  "Quickroot 5"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 30,
+  "elevation": 60
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Quickroot 2",
+   "Quickroot",
+   109
+  ],
+  [
+   "Quickroot 3",
+   "Quickroot",
+   69
+  ],
+  [
+   "Quickroot 3",
+   "Quickroot 2",
+   40
+  ],
+  [
+   "Quickroot 4",
+   "Quickroot",
+   52
+  ],
+  [
+   "Quickroot 4",
+   "Quickroot 2",
+   75
+  ],
+  [
+   "Quickroot 4",
+   "Quickroot 3",
+   52
+  ],
+  [
+   "Quickroot 5",
+   "Quickroot",
+   40
+  ],
+  [
+   "Quickroot 5",
+   "Quickroot 2",
+   19
+  ],
+  [
+   "Quickroot 5",
+   "Quickroot 3",
+   20
+  ],
+  [
+   "Quickroot 5",
+   "Quickroot 4",
+   14
+  ]
+ ],
+ "deviations": []
+}

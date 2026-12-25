@@ -1,0 +1,36 @@
+{
+ "id": "Z20",
+ "name": "Linen",
+ "triangles": 540,
+ "size_m": [
+  0.3,
+  0.2601,
+  0.1082
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Linen",
+  "Linen 2"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 20,
+  "elevation": 34
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Linen 2",
+   "Linen",
+   23
+  ]
+ ],
+ "deviations": []
+}

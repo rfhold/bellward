@@ -1,0 +1,141 @@
+{
+ "id": "Y07",
+ "name": "Platinum ore",
+ "triangles": 654,
+ "size_m": [
+  0.22,
+  0.1797,
+  0.1354
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Platinum ore",
+  "Platinum ore 2",
+  "Platinum ore 3",
+  "Platinum ore 4",
+  "Platinum ore 5",
+  "Platinum ore 6",
+  "Platinum ore 7"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Platinum ore 2",
+   "Platinum ore",
+   158
+  ],
+  [
+   "Platinum ore 3",
+   "Platinum ore",
+   124
+  ],
+  [
+   "Platinum ore 3",
+   "Platinum ore 2",
+   145
+  ],
+  [
+   "Platinum ore 4",
+   "Platinum ore",
+   38
+  ],
+  [
+   "Platinum ore 4",
+   "Platinum ore 2",
+   57
+  ],
+  [
+   "Platinum ore 4",
+   "Platinum ore 3",
+   51
+  ],
+  [
+   "Platinum ore 5",
+   "Platinum ore",
+   51
+  ],
+  [
+   "Platinum ore 5",
+   "Platinum ore 2",
+   67
+  ],
+  [
+   "Platinum ore 5",
+   "Platinum ore 3",
+   67
+  ],
+  [
+   "Platinum ore 5",
+   "Platinum ore 4",
+   66
+  ],
+  [
+   "Platinum ore 6",
+   "Platinum ore",
+   30
+  ],
+  [
+   "Platinum ore 6",
+   "Platinum ore 2",
+   28
+  ],
+  [
+   "Platinum ore 6",
+   "Platinum ore 3",
+   34
+  ],
+  [
+   "Platinum ore 6",
+   "Platinum ore 4",
+   16
+  ],
+  [
+   "Platinum ore 6",
+   "Platinum ore 5",
+   28
+  ],
+  [
+   "Platinum ore 7",
+   "Platinum ore",
+   20
+  ],
+  [
+   "Platinum ore 7",
+   "Platinum ore 2",
+   34
+  ],
+  [
+   "Platinum ore 7",
+   "Platinum ore 3",
+   50
+  ],
+  [
+   "Platinum ore 7",
+   "Platinum ore 4",
+   21
+  ],
+  [
+   "Platinum ore 7",
+   "Platinum ore 5",
+   17
+  ],
+  [
+   "Platinum ore 7",
+   "Platinum ore 6",
+   12
+  ]
+ ],
+ "deviations": []
+}

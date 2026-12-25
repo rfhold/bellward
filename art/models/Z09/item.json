@@ -1,0 +1,63 @@
+{
+ "id": "Z09",
+ "name": "Berries",
+ "triangles": 768,
+ "size_m": [
+  0.33,
+  0.218,
+  0.0698
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Berries",
+  "Berries 2",
+  "Berries 3",
+  "Berries 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 28,
+  "elevation": 55
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Berries 2",
+   "Berries",
+   168
+  ],
+  [
+   "Berries 3",
+   "Berries",
+   140
+  ],
+  [
+   "Berries 3",
+   "Berries 2",
+   91
+  ],
+  [
+   "Berries 4",
+   "Berries",
+   26
+  ],
+  [
+   "Berries 4",
+   "Berries 2",
+   12
+  ],
+  [
+   "Berries 4",
+   "Berries 3",
+   7
+  ]
+ ],
+ "deviations": []
+}

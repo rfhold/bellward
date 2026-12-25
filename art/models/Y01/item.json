@@ -1,0 +1,110 @@
+{
+ "id": "Y01",
+ "name": "Copper ore",
+ "triangles": 686,
+ "size_m": [
+  0.22,
+  0.1714,
+  0.1517
+ ],
+ "size_basis": "Chosen: raw materials 0.2 to 0.6 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Copper ore",
+  "Copper ore 2",
+  "Copper ore 3",
+  "Copper ore 4",
+  "Copper ore 5",
+  "Copper ore 6"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Copper ore 2",
+   "Copper ore",
+   146
+  ],
+  [
+   "Copper ore 3",
+   "Copper ore",
+   63
+  ],
+  [
+   "Copper ore 3",
+   "Copper ore 2",
+   75
+  ],
+  [
+   "Copper ore 4",
+   "Copper ore",
+   69
+  ],
+  [
+   "Copper ore 4",
+   "Copper ore 2",
+   115
+  ],
+  [
+   "Copper ore 4",
+   "Copper ore 3",
+   92
+  ],
+  [
+   "Copper ore 5",
+   "Copper ore",
+   44
+  ],
+  [
+   "Copper ore 5",
+   "Copper ore 2",
+   70
+  ],
+  [
+   "Copper ore 5",
+   "Copper ore 3",
+   44
+  ],
+  [
+   "Copper ore 5",
+   "Copper ore 4",
+   87
+  ],
+  [
+   "Copper ore 6",
+   "Copper ore",
+   47
+  ],
+  [
+   "Copper ore 6",
+   "Copper ore 2",
+   23
+  ],
+  [
+   "Copper ore 6",
+   "Copper ore 3",
+   64
+  ],
+  [
+   "Copper ore 6",
+   "Copper ore 4",
+   51
+  ],
+  [
+   "Copper ore 6",
+   "Copper ore 5",
+   30
+  ]
+ ],
+ "deviations": []
+}
