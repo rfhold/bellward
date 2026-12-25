@@ -331,12 +331,12 @@ fn heal_ray(s: &Server) -> Option<Effect> {
     fx.iter().copied().find(|v| v.kind == Ray(Link))
 }
 #[test]
-fn held_heal_follows_one_keeper_while_the_aim_and_healer_wander() {
+fn held_heal_follows_one_character_while_the_aim_and_healer_wander() {
     let mut s = Server::sandbox(35);
     let aim = target(&s, 2);
     run(&mut s, cast(aim, Cast(Link)), 24);
     assert_eq!(body(&s, 0).tether.unwrap().target, 2);
-    // Aim at someone else and walk; the first Keeper keeps healing.
+    // Aim at someone else and walk; the first character keeps healing.
     let other = target(&s, 1);
     let before = (hp(&s, 2), target(&s, 0));
     for _ in 0..40 {
@@ -352,7 +352,7 @@ fn held_heal_follows_one_keeper_while_the_aim_and_healer_wander() {
     }
     assert!(target(&s, 0).distance(before.1) > 0.5);
     assert!(hp(&s, 2) > before.0);
-    // A new press picks a new Keeper.
+    // A new press picks a new character.
     run(&mut s, Pad::default(), 20);
     assert!(body(&s, 0).tether.is_none());
     run(&mut s, cast(other, Cast(Link)), 24);
@@ -481,7 +481,7 @@ fn ice_locks_the_actual_pose_and_thaws_once_into_motion() {
     );
 }
 #[test]
-fn a_wet_keeper_cannot_keep_burning() {
+fn a_wet_character_cannot_keep_burning() {
     let mut s = Server::sandbox(35);
     let fire = cast(target(&s, 5), Cast(Fire));
     run(&mut s, fire, 28);
@@ -497,7 +497,7 @@ fn a_wet_keeper_cannot_keep_burning() {
     assert_eq!(s.snapshot().actors[5].heat, 0.);
 }
 #[test]
-fn a_frozen_keeper_stays_down_until_thaw_after_wind_knockdown() {
+fn a_frozen_character_stays_down_until_thaw_after_wind_knockdown() {
     let mut s = ringed();
     run(
         &mut s,
@@ -619,7 +619,7 @@ fn crossing_a_wall_dries_a_wet_walker_and_wind_dries_swimmers() {
     assert_eq!(body(&s, 5).wet, 0.);
 }
 #[test]
-fn wind_push_moves_a_dead_keeper_without_launching_them() {
+fn wind_push_moves_a_dead_character_without_launching_them() {
     let mut s = Server::sandbox(35);
     let beam = cast(target(&s, 2), Cast(Beam));
     run(&mut s, beam, 165);
@@ -681,7 +681,7 @@ fn wind_knockdown_recovers_but_death_stays_down() {
     assert_eq!(hp(&s, 2), 50.);
 }
 #[test]
-fn mend_heals_a_living_keeper_and_revive_leaves_them_alone() {
+fn mend_heals_a_living_character_and_revive_leaves_them_alone() {
     let mut s = Server::sandbox(35);
     let old = hp(&s, 2);
     let revive = cast(target(&s, 2), Cast(Revive));
@@ -1230,12 +1230,12 @@ fn a_beam_follows_the_sliced_face_into_the_rock() {
     }
 }
 #[test]
-fn only_a_channel_that_reaches_the_keeper_wraps_their_pose() {
+fn only_a_channel_that_reaches_the_character_wraps_their_pose() {
     let mut frame = Frame::default();
     let mut light = |s: &Server, id: usize| {
         frame.cam.update(LIVE, s.snapshot());
         frame.paint(s.snapshot());
-        frame.keeper_light[id][3]
+        frame.character_light[id][3]
     };
     for spell in [Beam, Ice, Link] {
         let mut s = Server::sandbox(35);
@@ -1257,7 +1257,7 @@ fn only_a_channel_that_reaches_the_keeper_wraps_their_pose() {
         for _ in 0..24 {
             s.play_step([hit, cast(Vec2::ZERO, Cast(Shield))]);
         }
-        assert_eq!(light(&s, 1), 0., "{spell:?} lit a shielded Keeper");
+        assert_eq!(light(&s, 1), 0., "{spell:?} lit a shielded character");
         assert_eq!(light(&s, 0) > 0., spell == Beam);
     }
 }

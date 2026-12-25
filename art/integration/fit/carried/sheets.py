@@ -1,14 +1,14 @@
-"""Blender: sheet-KEEPER.jpg pieces and motion.jpg pieces, written to the scratch folder; stack.py joins them. sheets.py keeper NAME | motion NAME"""
+"""Blender: sheet-HUMAN.jpg pieces and motion.jpg pieces, written to the scratch folder; stack.py joins them. sheets.py human NAME | motion NAME"""
 import sys, json, pathlib; sys.dont_write_bytecode = True; sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import numpy as np, base, draw, place, poses
-kind, n = draw.args()[:2]; fit = json.loads((base.HERE / 'fit.json').read_text()); k = base.Keeper(n); OUT = base.WORK / 'sheet'; OUT.mkdir(exist_ok=True); name = {l.split(',')[0]: l.split(',')[1] for l in (base.G / 'tanner-v1/catalog.csv').read_text().splitlines()}
+kind, n = draw.args()[:2]; fit = json.loads((base.HERE / 'fit.json').read_text()); k = base.Human(n); OUT = base.WORK / 'sheet'; OUT.mkdir(exist_ok=True); name = {l.split(',')[0]: l.split(',')[1] for l in (base.G / 'tanner-v1/catalog.csv').read_text().splitlines()}
 
 
 def worn(i, state, pose, at, yaw, arm=(), region=None, aimed=True, crop=None, above=None):
     D, E, parts = poses.place(fit, k, i, state, pose, aimed); st = {}
     if any(x[0] == 'K' for x in arm): st = dict(torso='fitted', skirt='fitted')
     if any(x[0] == 'N' for x in arm): st['hands'] = 'empty'
-    t = k.faces(**st); t = t[region(k, t)] if region else t; len(t) and draw.keeper(k, D, t, at, yaw); pc = base.carry(k, base.Glb(base.item_file(i)), parts); draw.pieces(E, pc, at, yaw)
+    t = k.faces(**st); t = t[region(k, t)] if region else t; len(t) and draw.human(k, D, t, at, yaw); pc = base.carry(k, base.Glb(base.item_file(i)), parts); draw.pieces(E, pc, at, yaw)
     for x in arm:
         ps = [q for q in base.armor(k, x) if not crop or k.joints[q['j'][0, 0]].endswith(crop)]
         if above:
@@ -16,7 +16,7 @@ def worn(i, state, pose, at, yaw, arm=(), region=None, aimed=True, crop=None, ab
         draw.pieces(D, [q for q in ps if len(q['f'])], at, yaw, tint=(.42, .47, .52) if x[0] == 'K' else None)
 
 
-if kind == 'keeper':
+if kind == 'human':
     draw.start(10); L = [i for i in place.ALL if i[0] not in 'QP']; N = 10; W, H = 1.42, 2.3; rows = -(-len(L) // N)
     for c, i in enumerate(L):
         for v, yaw in enumerate((-25, 155)): x, z = (c % N) * W, -((c // N) * 2 + v) * H; worn(i, 'carry', 'idle 0', (x, 0, z), yaw)

@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from cloth import *
 import sleeve, rows
-R = Keeper('reed-cutter')
+R = Human('reed-cutter')
 WRAP = ['Chest', 'Spine', 'Hips', 'Skirt.L', 'Skirt.R', 'UpperArm.L', 'UpperArm.R', 'Forearm.L', 'Forearm.R']
 LEGS = ['Spine', 'Hips', 'Thigh.L', 'Thigh.R', 'Shin.L', 'Shin.R']
 def chest(tag, name, p):
@@ -23,8 +23,8 @@ def legs(tag, name, p):
     w[:, 0] = up; w[:, 1] = (1 - up) * (1 - th); t = (1 - up) * th; w[:, 2] = t * lf * (1 - kn); w[:, 3] = t * (1 - lf) * (1 - kn); w[:, 4] = t * lf * kn; w[:, 5] = t * (1 - lf) * kn; return w
 def wrap(P, F, w):
     """Replace the arm weights of the K06 tunic by solved ones. P points, F triangles, w weights of chest()."""
-    Z = np.load(HERE / 'poses-game.npz'); jn = [str(q) for q in Z['joints']]; T = rows.load(); poses = {k: [dict(zip(jn, m.astype(float))) for m in Z[k]] for k in KEEPERS}; Ms = {}
-    for k in KEEPERS: r = rows.get(T[k]['K06'], 'Body'); Ms[k] = mat(rows.S(r), Keeper(k).head['Chest'] + r['offset'])
+    Z = np.load(HERE / 'poses-game.npz'); jn = [str(q) for q in Z['joints']]; T = rows.load(); poses = {k: [dict(zip(jn, m.astype(float))) for m in Z[k]] for k in HUMANS}; Ms = {}
+    for k in HUMANS: r = rows.get(T[k]['K06'], 'Body'); Ms[k] = mat(rows.S(r), Human(k).head['Chest'] + r['offset'])
     e = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); W = np.zeros((len(P), len(WRAP)))
     W[:] = w; arm = w[:, 5] + w[:, 6]
     for s, sd in ((1, '.L'), (-1, '.R')):

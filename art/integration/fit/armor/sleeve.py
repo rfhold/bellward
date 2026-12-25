@@ -8,10 +8,10 @@ def nnls(A, b, it=400):
         z = np.maximum(y - (H @ y - g) / L, 0); s = (1 + math.sqrt(1 + 4 * t * t)) / 2; y = z + (t - 1) / s * (z - x); x, t = z, s
     return x
 def solve(P, amount, axis_end, Ms, poses, joints, side, edges):
-    """P: points of the item; amount: 0 trunk to 1 sleeve; axis_end: centre of the opening; Ms: item matrix per Keeper."""
+    """P: points of the item; amount: 0 trunk to 1 sleeve; axis_end: centre of the opening; Ms: item matrix per human."""
     sd = '.L' if side > 0 else '.R'; J = [j for j in joints if not j.endswith(('.L', '.R')) or (j.endswith(sd) and 'Skirt' not in j)]; J = [j for j in J if j in ('Chest', 'UpperArm' + sd, 'Forearm' + sd)]; use = np.where(amount > .02)[0]; A = {i: [] for i in use}; B = {i: [] for i in use}
-    for kn in KEEPERS:
-        k = Keeper(kn); M = Ms[kn]; R0 = app(M, P); e0 = app(M, axis_end[None])[0]; h = k.head['UpperArm' + sd]; a0 = e0 - h; a0 = a0 / np.linalg.norm(a0); d0 = k.head['Forearm' + sd] - h; d0 = d0 / np.linalg.norm(d0)
+    for kn in HUMANS:
+        k = Human(kn); M = Ms[kn]; R0 = app(M, P); e0 = app(M, axis_end[None])[0]; h = k.head['UpperArm' + sd]; a0 = e0 - h; a0 = a0 / np.linalg.norm(a0); d0 = k.head['Forearm' + sd] - h; d0 = d0 / np.linalg.norm(d0)
         for D in poses[kn]:
             C = D['Chest']; hp = app(C, h); d = C[:3, :3].T @ (D['UpperArm' + sd][:3, :3] @ d0); ang = math.acos(np.clip(d @ d0, -1, 1)); lag = 1 - float(smooth(0, 1.75, ang)); a = d + (a0 - d0) * lag; a = a / np.linalg.norm(a); q = arc(a0, a)
             for i in use:

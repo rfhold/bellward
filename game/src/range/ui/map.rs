@@ -39,7 +39,7 @@ const PATH: u32 = 0x655757;
 const ITEM: u32 = 0xdfc091;
 const FALLEN: u32 = 0x9a928a;
 const PLAYER: u32 = 0xfff0cf;
-/// Muted coat colors, in the order of `grounds::KEEPERS`.
+/// Muted coat colors, in the order of `grounds::HUMANS`.
 const TONES: [u32; 6] = [0x8fc0b4, 0xd59e75, 0xd6c97b, 0x99b3d4, 0xbe9fbe, 0xcd8879];
 
 /// How the map lies: the ground directions of its right and its lower side.
@@ -372,7 +372,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
         match mark {
             Mark::Item => o.disc(q, DOT, ITEM, 1.),
             Mark::Person(j) => {
-                let tone = TONES[s.play.as_ref().unwrap().fighters[j].keeper];
+                let tone = TONES[s.play.as_ref().unwrap().fighters[j].human];
                 if at.length() > 0.96 {
                     let dir = at.normalize();
                     o.triangle(c + dir * (r - 5.5), dir, TRIANGLE * 0.9, tone);

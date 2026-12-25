@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Rebuild assets/keepers, assets/items (with its CATALOG.md) and assets/placements.json from the Bellward model project.
+"""Rebuild assets/humans, assets/items (with its CATALOG.md) and assets/placements.json from the models built in ../art.
 
-    python3 tools/bring_in_models.py [PROJECT]
+    python3 tools/bring_in_models.py [ART]
 
-PROJECT defaults to ../../gamestudio/projects/bellward beside this repository.
-placements.json holds, for each item, its `slots` and, for each Keeper and state, one matrix per slot.
+ART defaults to the folder art beside this one. Run its build.sh first.
+If a built model is missing, nothing is changed.
+placements.json holds, for each item, its `slots` and, for each human and state, one matrix per slot.
 A slot is a group of nodes (and one joint, if the item has a skin) that always moves as one.
 """
 import json, math, shutil, struct, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
-SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parents[1] / "gamestudio/projects/bellward"
+SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / "art"
 FIT = SOURCE / "integration/fit"
-KEEPERS = ["reed-cutter", "potter", "drover", "ferryman", "ratcatcher", "hearth-keeper"]
+HUMANS = ["reed-cutter", "potter", "drover", "ferryman", "ratcatcher", "hearth-tender"]
+
+# Copies that the fit changed. They replace the item from models/.
+FITTED = {"armor": ["K06", "K07", "L06", "L07"], "carried": ["O01", "O02", "O03", "O04"]}
 
 SLOTS = {"main_or_off_hand": "Main or off", "Main + off": "Both hands"}
 
@@ -64,7 +68,7 @@ def matrix(part):
 
 
 def slots(gltf, rows, joints):
-    """Returns the slots of one item and the fits per Keeper and state."""
+    """Returns the slots of one item and the fits per human and state."""
     places = own_places(gltf)
     skin = gltf.get("skins")
     names = [gltf["nodes"][j]["name"] for j in skin[0]["joints"]] if skin else [None]
@@ -83,8 +87,8 @@ def slots(gltf, rows, joints):
 
     groups = {}
     for node, joint in keys:
-        fits = [{s: [entry(p) for p in covering(v["parts"], node, joint)] for s, v in keeper.items()} for keeper in states]
-        if rows and not any(e for keeper in fits for e in keeper.values()):
+        fits = [{s: [entry(p) for p in covering(v["parts"], node, joint)] for s, v in human.items()} for human in states]
+        if rows and not any(e for human in fits for e in human.values()):
             assert joint, f"{node} has no placement"
             continue
         role = [node] if node == "String" else []
@@ -97,9 +101,9 @@ def slots(gltf, rows, joints):
             slot["pauldron"] = True
         out.append(slot)
     poses = []
-    for k, keeper in enumerate(states):
+    for k, human in enumerate(states):
         poses.append({})
-        for state, row in keeper.items():
+        for state, row in human.items():
             per_slot = [fits[k][state] for fits, _, _ in groups.values()]
             copies = len(per_slot[0])
             assert all(len(s) == copies for s in per_slot), "a copy misses a node"
@@ -110,12 +114,23 @@ def slots(gltf, rows, joints):
     return out, poses
 
 
+def missing():
+    """Built files that are not there."""
+    needed = [SOURCE / f"humans/{name}/{name}.glb" for name in HUMANS]
+    needed += [path.parent / f"{path.parent.name}.glb" for path in sorted((SOURCE / "models").glob("???/item.json"))]
+    needed += [FIT / f"{part}/items/{name}.glb" for part, names in FITTED.items() for name in names]
+    needed += [FIT / "armor/fit.json", FIT / "carried/fit.json"]
+    return [path for path in needed if not path.is_file()]
+
+
 def main():
-    keepers, items = HERE / "assets/keepers", HERE / "assets/items"
+    if gone := missing():
+        sys.exit(f"{len(gone)} built files are missing in {SOURCE}, first {gone[0].relative_to(SOURCE)}. Run art/build.sh first.")
+    humans, items = HERE / "assets/humans", HERE / "assets/items"
     items.mkdir(exist_ok=True)
-    for name in KEEPERS:
-        shutil.copyfile(SOURCE / f"keeper-remake/final/{name}/{name}.glb", keepers / f"{name}.glb")
-    gltf = header(keepers / "reed-cutter.glb")
+    for name in HUMANS:
+        shutil.copyfile(SOURCE / f"humans/{name}/{name}.glb", humans / f"{name}.glb")
+    gltf = header(humans / "reed-cutter.glb")
     joints = [gltf["nodes"][j]["name"] for j in gltf["skins"][0]["joints"]]
     armor = json.loads((FIT / "armor/fit.json").read_text())
     carried = json.loads((FIT / "carried/fit.json").read_text())
@@ -125,7 +140,7 @@ def main():
         for better in (FIT / f"armor/items/{name}.glb", FIT / f"carried/items/{name}.glb"):
             path = better if better.exists() else path
         shutil.copyfile(path, items / f"{name}.glb")
-        rows = [fit[k][name] for fit in (armor, carried) for k in KEEPERS if name in fit[k]]
+        rows = [fit[k][name] for fit in (armor, carried) for k in HUMANS if name in fit[k]]
         assert len(rows) in (0, 6), name
         slot, fits = slots(header(path), rows, joints)
         out["items"][name] = {"slots": slot, "fits": fits}
@@ -134,7 +149,7 @@ def main():
         "| Model | Name | Slot |\n| --- | --- | --- |\n" + "".join(f"| {r['id']} | {r['name']} | {SLOTS.get(r['slot'], r['slot'])} |\n" for r in rows))
     file = HERE / "assets/placements.json"
     file.write_text(json.dumps(out, separators=(",", ":")) + "\n")
-    print(f"{len(KEEPERS)} Keepers, {len(out['items'])} items, {file.stat().st_size // 1024} KB of placements")
+    print(f"{len(HUMANS)} humans, {len(out['items'])} items, {file.stat().st_size // 1024} KB of placements")
 
 
 main()

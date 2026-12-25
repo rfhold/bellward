@@ -97,7 +97,7 @@ fn spell_parts_follow_the_time_between_ticks() {
             of(f, 171.).chain(of(f, 12.)).map(|v| v.color[3]).sum()
         }),
         ("touch of a heal", [Some(Link), None], [60, 0], |f| {
-            f.keeper_light[1][3]
+            f.character_light[1][3]
         }),
         ("chain phase", [Some(Chain), None], [100, 0], |f| {
             of(f, 6.).map(|v| v.color[3]).fold(0., f32::max)

@@ -13,7 +13,7 @@ import draw
 _f = draw.figure
 def fig(c, tune=None): init.m = c['mix']; return _f(c, tune)
 draw.figure = fig
-for kn, w in (('ferryman', 'K03'), ('reed-cutter', 'K04'), ('hearth-keeper', 'K01')):
+for kn, w in (('ferryman', 'K03'), ('reed-cutter', 'K04'), ('hearth-tender', 'K01')):
     for m in (.5, .75, 1.):
         for p in ('cast raised', 'sword windup', 'bow draw'):
             for az in (20, 200): C.append(dict(k=kn, worn=[w], pose=p, az=az, el=8, span=.95, at=(0, 1.45, 0), mix=m, label=f'{kn[:5]} {w} {m} {p}'))

@@ -33,7 +33,7 @@ const SINK: f32 = 0.5;
 /// How long the strands of a Heal take to let go, in ticks. The history keeps 20.
 const RELEASE: f32 = 20.;
 
-/// Green rim a healed Keeper keeps, against the full wash of the old look.
+/// Green rim a healed character keeps, against the full wash of the old look.
 pub const HEAL_WASH: f32 = 0.85;
 const CONTACT: Vec3 = vec3(0.040, 0.420, 0.170);
 
@@ -192,7 +192,7 @@ impl Hold {
     }
 }
 
-/// Smooth paths wound over a Keeper's real pose, standing or lying.
+/// Smooth paths wound over a character's real pose, standing or lying.
 #[derive(Clone, Copy)]
 pub(crate) struct Body([Vec3; 17]);
 
@@ -602,13 +602,13 @@ impl Frame {
         self.breath_mote(t.end - t.dir * 0.05, 0.060 * mild, BRIGHT, 0.85 * open);
     }
 
-    /// Contact light on the Keeper a Heal has reached.
+    /// Contact light on the character a Heal has reached.
     pub(crate) fn heal_touch(&mut self, id: usize, state: &Snapshot, intensity: f32) {
         let since = self.ticks(state.tick.saturating_sub(state.actors[id].heal_start)) * DT;
-        self.keeper_light[id] = CONTACT.extend(intensity * smooth(since / 0.2)).to_array();
+        self.character_light[id] = CONTACT.extend(intensity * smooth(since / 0.2)).to_array();
     }
 
-    /// Light behind the body, shaped by its pose. The Keeper always stands in front of it.
+    /// Light behind the body, shaped by its pose. The character always stands in front of it.
     fn breath_aura(&mut self, body: Body, c: Vec3, a: f32, wide: f32) {
         let back = pos(flat(self.cam.eye).normalize_or_zero(), 0.) * -0.36;
         let foot = body.wrap(0, 0., 0., 0.).lerp(body.wrap(1, 0., 0., 0.), 0.5);
@@ -719,7 +719,7 @@ impl Frame {
         }
     }
 
-    /// The Keeper being healed, by any source.
+    /// The character being healed, by any source.
     pub(crate) fn heal_glow(&mut self, id: usize, state: &Snapshot) {
         let Some(body) = Body::of(state, id) else {
             return;
@@ -730,7 +730,7 @@ impl Frame {
         let since = self.ticks(state.tick.saturating_sub(a.heal_start)) * DT;
         let mut amount = smooth(self.left(a.heal) / 0.6) * smooth(since / 0.4);
         for c in state.play.iter().flat_map(|p| &p.cues) {
-            // A revived Keeper keeps their gold until it thins out.
+            // A revived character keeps their gold until it thins out.
             if matches!(c.kind, CueKind::Rise(_)) && c.owner == id {
                 amount *= smooth((self.ticks(c.age) * DT - 0.55) / 0.36);
             }
@@ -745,7 +745,7 @@ impl Frame {
             GLOW * (0.42 * amount * rank.mild()),
             1.15 * rank.mild(),
         );
-        // A strong beam from close by needs the space between the two Keepers.
+        // A strong beam from close by needs the space between the two characters.
         let beam = |v: &&Effect| v.kind == Ray(Link) && v.direct == Some(id) && stream_contact(**v);
         let tight = state.effects.iter().filter(beam);
         let tight = tight
@@ -931,7 +931,7 @@ impl Frame {
         }
     }
 
-    /// A fallen Keeper under Revive. `t` reaches 1 on the tick they stand up.
+    /// A fallen character under Revive. `t` reaches 1 on the tick they stand up.
     fn breath_fallen(&mut self, body: Body, at: Vec3, id: usize, grown: f32, t: f32, rank: Rank) {
         let near = smooth(t);
         self.glow(
@@ -966,7 +966,7 @@ impl Frame {
         );
     }
 
-    /// The moment a revived Keeper stands.
+    /// The moment a revived character stands.
     pub(crate) fn heal_rise(&mut self, cue: Cue, state: &Snapshot, power: u8) {
         let t = self.ticks(cue.age) * DT;
         let fade = smooth((0.95 - t) / 0.5);
@@ -975,7 +975,7 @@ impl Frame {
         };
         let rank = Rank::of(power);
         let (mild, bold) = (rank.mild(), rank.bold());
-        // The light follows the Keeper up and lingers where they stand.
+        // The light follows the character up and lingers where they stand.
         let at = flat(body.chest()).lerp(cue.at, 0.5);
         self.glow(
             at,
@@ -999,7 +999,7 @@ impl Frame {
         self.soft_body(body, 0.9 * t + 4.6, fade, true, 0.9, Rank::of(1));
         let n = rank.more(5, 2);
         for i in 0..n {
-            // A loose column lifts with the Keeper and opens above them.
+            // A loose column lifts with the character and opens above them.
             let k = i * 37;
             let s = (t * (1.0 + 0.4 * rand(k))).min(1.);
             let turn = lap(i, n, 11) + 1.4 * s;

@@ -63,7 +63,7 @@
  },
  "part_overlaps": "Beads are threaded on the cord and nest together; leaf stems enter the beads.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "result": "static only",
   "clearance_mm": {
    "Bead centre": 7.5,

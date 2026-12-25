@@ -1,4 +1,4 @@
-"""Shared data code for Part B: GLB reading, game poses and Keeper skinning. glTF axes, metres. Needs only numpy."""
+"""Shared data code for Part B: GLB reading, game poses and human skinning. glTF axes, metres. Needs only numpy."""
 import json, struct, sys
 from pathlib import Path
 import numpy as np
@@ -6,7 +6,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 G = HERE.parents[2]
 WORK = Path.home() / ".cache/bellward-art/fit-carried"
-KEEPERS = ["reed-cutter", "potter", "drover", "ferryman", "ratcatcher", "hearth-keeper"]
+HUMANS = ["reed-cutter", "potter", "drover", "ferryman", "ratcatcher", "hearth-tender"]
 TYPES = {"b": np.int8, "B": np.uint8, "H": np.uint16, "I": np.uint32, "f": np.float32}
 
 
@@ -90,7 +90,7 @@ def basis(side, up):
 
 
 def palette(b, p):
-    """The 30 bone matrices of src/keeper.rs, Rig::palette, for a living Keeper on land. b: rest joints, p: 17 posed joints."""
+    """The 30 bone matrices of src/character/models.rs for a living human on land. b: rest joints, p: 17 posed joints."""
     b, p = np.asarray(b, float), np.asarray(p, float)
     hips = basis(p[11] - p[5], p[2] - p[0]); chest = basis(p[14] - p[8], p[3] - p[2]); rot = [chest] * 17
     rot[0] = hips; rot[1] = between(hips, chest, .47)
@@ -107,9 +107,9 @@ def palette(b, p):
     return np.array(out)
 
 
-class Keeper:
+class Human:
     def __init__(self, name):
-        self.name = name; self.glb = g = Glb(G / f"keeper-remake/final/{name}/{name}.glb"); s = g.j["skins"][0]
+        self.name = name; self.glb = g = Glb(G / f"humans/{name}/{name}.glb"); s = g.j["skins"][0]
         self.joints = [g.j["nodes"][j]["name"] for j in s["joints"]]; self.inv = g.acc(s["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float)
         self.rest = -self.inv[:, :3, 3]; self.at = dict(zip(self.joints, self.rest)); m = g.j["meshes"][0]; pr = m["primitives"][0]; a = pr["attributes"]
         self.p = g.acc(a["POSITION"]).astype(float); self.uv = g.acc(a["TEXCOORD_0"]).astype(float); self.f = g.acc(pr["indices"]).astype(int).reshape(-1, 3)
@@ -189,7 +189,7 @@ def posed(D, piece):
 # --- armour used only as a test shape -------------------------------------------------------------------------------
 def armor_module(k):
     import importlib.util
-    f = G / f"keeper-remake/final/{k.name}/armor.py"; s = importlib.util.spec_from_file_location("armor_" + k.name.replace("-", "_"), f); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+    f = G / f"humans/{k.name}/armor.py"; s = importlib.util.spec_from_file_location("armor_" + k.name.replace("-", "_"), f); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
 
 
 def blend(k, ps, parts):
@@ -221,8 +221,8 @@ def cuirass(k, g, item, mod):
     """worn.py's carry. The Ferryman uses fits.json; the others use a share of that row, set by their own K07 width."""
     row = json.loads((G / "models/_groups/cuirasses/fits.json").read_text())[item]; rig = json.loads((G / "models/_groups/cuirasses/rig.json").read_text())["bones"]
     old = {b: np.array([d["matrix"][0][3], d["matrix"][2][3], -d["matrix"][1][3]]) for b, d in rig.items()}
-    s7 = np.max(json.loads((G / f"keeper-remake/final/{k.name}/armor-fit.json").read_text())["K07"]["scale"]); s = np.clip((s7 - 1.04) / .26, 0, 1.4) if k.name != "ferryman" else 1.0
-    if k.name == "hearth-keeper": s = 1.0
+    s7 = np.max(json.loads((G / f"humans/{k.name}/armor-fit.json").read_text())["K07"]["scale"]); s = np.clip((s7 - 1.04) / .26, 0, 1.4) if k.name != "ferryman" else 1.0
+    if k.name == "hearth-tender": s = 1.0
     out = []
     for q in g.parts():
         if "j" not in q: continue

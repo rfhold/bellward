@@ -11,9 +11,9 @@ FOOT = {"E01": 1.187, "E02": 1.069, "E03": 1.069, "E04": 1.069}
 DISH = {"H01": .029, "H02": .045, "H03": .035, "H04": .045, "H05": .035}   # free depth behind each shield face at the grip
 
 
-TOE = {"drover": 30, "hearth-keeper": 30}   # degrees the book leans away from the skirt; 15 for the others
+TOE = {"drover": 30, "hearth-tender": 30}   # degrees the book leans away from the skirt; 15 for the others
 OUT = dict(A=.022, B=.018, C=.022, E=.022, F=.018, G=.034, H=0., I=.022)   # metres the grip sits outside the hand's middle, to clear the skirt
-BROAD = {"potter": .01, "ferryman": .01, "hearth-keeper": .008}
+BROAD = {"potter": .01, "ferryman": .01, "hearth-tender": .008}
 
 
 def held(k, i, g):
@@ -27,7 +27,7 @@ def held(k, i, g):
     I0 = k.pose("idle 0")
 
     def rest(s, alt=None):
-        """The rest-pose turn that gives the aims.json carry direction when the Keeper stands idle."""
+        """The rest-pose turn that gives the aims.json carry direction when the human stands idle."""
         r = aim.AIMS[t]["carry"]; R = I0[k.joints.index("Hand." + s)][:3, :3]; w = [np.array(q, float) for q in ((0, 0, 1), (H[s]["s"], 0, 0), (0, 1, 0))]
         return R.T @ frame(aim.direction(r["Y"], *w, None, None), **{a: aim.direction(r[a], *w, None, None) for a in "XZ" if a in r})
     if t in "AB":
@@ -57,7 +57,7 @@ CAPE = {
     "drover": dict(clothes=(1.22, 1, 1.3, .03, -.01, 1), armor=(1.27, 1.08, 1.63, 0.08, 0.0, 1.27, 0.02, 0.105)),
     "ferryman": dict(clothes=(1.47, 1.06, 1.45, .04, -.03, 1.05), armor=(1.6, 1, 1.68, .12, -.04, 1.28, .055, .09)),
     "ratcatcher": dict(clothes=(1.22, 1.03, 1.05, .03, .015, 1), armor=(1.15, 1.0, 1.65, 0.08, -0.03, 1.27, 0.02, 0.12)),
-    "hearth-keeper": dict(clothes=(1.39, 1, 1.3, .02, -.01, 1), armor=(1.39, 1.05, 1.74, 0.08, -0.05, 1.22, 0.005, 0.055)),
+    "hearth-tender": dict(clothes=(1.39, 1, 1.3, .02, -.01, 1), armor=(1.39, 1.05, 1.74, 0.08, -0.05, 1.22, 0.005, 0.055)),
 }
 
 
@@ -159,10 +159,10 @@ def sling(k, i, g, L):
     return out
 
 
-def build(ids=ALL, keepers=base.KEEPERS):
+def build(ids=ALL, humans=base.HUMANS):
     fit = {}; N = json.loads((base.HERE / "neck.json").read_text()) if (base.HERE / "neck.json").exists() else None
-    for n in keepers:
-        k = base.Keeper(n); F = fit[n] = {}
+    for n in humans:
+        k = base.Human(n); F = fit[n] = {}
         for i in [x for x in ALL if x[0] == "O"]: g = base.Glb(base.item_file(i)); F[i] = dict(**cape(k, i, g, CAPE[n]["clothes"]), states=dict(armor=cape(k, i, g, CAPE[n]["armor"])))
         L = layers(k, F) if any(i[0] in "ABCDEHI" for i in ids) else None
         for i in ids:

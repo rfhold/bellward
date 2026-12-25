@@ -4,7 +4,7 @@ import bpy, bmesh, math, pathlib, random, sys
 from mathutils import Vector, Quaternion
 
 MODELS = pathlib.Path(__file__).resolve().parents[2]
-SHEET = .00215      # metres per pixel of 02.15.jpg, from staff/Keeper height in the fit crops
+SHEET = .00215      # metres per pixel of 02.15.jpg, from staff/human height in the fit crops
 PALETTE = {
     'Wood': ((144, 94, 60), .8), 'Wood light': ((168, 114, 76), .8), 'Wood shade': ((118, 76, 50), .85),
     'Wood dark': ((92, 58, 41), .9),

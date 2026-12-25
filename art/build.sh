@@ -23,7 +23,7 @@ for item in L01 L02 L03 L04 L05; do
 done
 
 echo "Characters"
-for folder in keeper-remake/final/*/; do run "$(basename "$folder")" bash "$folder/build.sh"; done
+for folder in humans/*/; do run "$(basename "$folder")" bash "$folder/build.sh"; done
 
 echo "Fit"
 run fit-armor-items bash "$fit/armor/bl.sh" "$fit/armor/mkitems.py"

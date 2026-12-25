@@ -220,8 +220,8 @@ pub struct Frame {
     pub(crate) grounds: bool,
     pub(crate) world: crate::world::ground::World,
     pub(crate) hands: Vec<[Vec3; 2]>,
-    pub keeper_light: [[f32; 4]; 6],
-    /// Keepers and items, drawn from their own meshes.
+    pub character_light: [[f32; 4]; 6],
+    /// Characters and items, drawn from their own meshes.
     #[cfg(feature = "native")]
     pub figures: crate::dress::Figures,
 }
@@ -242,7 +242,7 @@ impl Frame {
         self.lights = 0;
         self.bulk = 1.;
         self.hands.resize(state.actors.len(), [Vec3::ZERO; 2]);
-        self.keeper_light.fill([0.; 4]);
+        self.character_light.fill([0.; 4]);
         self.lag = state.lag;
         self.time = (state.tick as f32 - state.lag) / 60.;
         self.arcane_study = state.arcane_study;

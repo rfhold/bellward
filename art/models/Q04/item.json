@@ -61,7 +61,7 @@
  },
  "part_overlaps": "Bead is threaded on the cord; leaf and stem enter the bead; veins and stem sit in the leaf.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "result": "static only",
   "clearance_mm": {
    "Bead": 6.6,

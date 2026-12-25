@@ -22,7 +22,7 @@ fn heal_ray(s: &Server) -> Option<Effect> {
 }
 
 #[test]
-fn held_heal_passes_other_keepers_but_not_solid_things() {
+fn held_heal_passes_other_characters_but_not_solid_things() {
     let mut s = Server::sandbox(35);
     let aim = s.state.actors[2].at;
     run(&mut s, heal(aim), 24);
@@ -66,7 +66,7 @@ const FORMS: [Spell; 21] = [
     Beam, Orb, Nova, Fire, Spark, Inferno, Chain, Strike, Burst, Shield, Wall, Dome, Link, Revive,
     Mend, Push, Vortex, Gust, Ice, Lance, Flash,
 ];
-/// Cast at Keeper 1, standing at `at`, with everyone and everything else far away.
+/// Cast at character 1, standing at `at`, with everyone and everything else far away.
 /// Returns the change in health and the top speed or chill it causes.
 fn trial(spell: Spell, power: u8, at: Vec2, down: bool) -> [f32; 2] {
     let mut s = Server::sandbox(35);
@@ -144,7 +144,7 @@ fn reach(spell: Spell, power: u8) -> f32 {
                 vec2(3., d * sign)
             };
             let [health, push] = trial(spell, power, at, spell == Revive);
-            // A fallen Keeper always moves, so only its health counts.
+            // A fallen character always moves, so only its health counts.
             if health > 0.0001 || spell != Revive && push > 0.0001 {
                 best = if radial { 0.7 + d } else { d };
             }
@@ -341,7 +341,7 @@ fn a_strong_guard_returns_shots_with_its_own_power() {
     let hp = s.state.actors[0].hp;
     assert!((hp - (100. - 9. * MIGHT[2])).abs() < 0.01, "{hp}");
 }
-/// Player at the origin facing Keeper 1, `gap` away, with nothing else near.
+/// Player at the origin facing character 1, `gap` away, with nothing else near.
 fn duel(gap: f32, gear: &[&str]) -> Server {
     let mut s = Server::sandbox(35);
     for (i, a) in s.state.actors.iter_mut().enumerate().skip(1) {
@@ -370,7 +370,7 @@ fn fighter(s: &Server) -> &Fighter {
 }
 
 #[test]
-fn bow_draw_sets_speed_and_damage_and_arrows_hit_keepers() {
+fn bow_draw_sets_speed_and_damage_and_arrows_hit_characters() {
     let mut last = (0., 0.);
     for hold in [14, 24, 60] {
         let mut s = duel(5., &["C01", "D01"]);
@@ -444,7 +444,7 @@ fn arrows_fall_and_stick_in_ground_trees_and_rocks() {
             }
             Some(_) => {
                 assert_eq!(arrow.rest, Some(arrow::Rest::Body(id)));
-                // The trunk is thinner than the circle Keepers walk around.
+                // The trunk is thinner than the circle characters walk around.
                 let r = if kind == Some(Body::Post) { 0.27 } else { 0.91 };
                 assert!((x - arrow.at.x - r).abs() < 0.12, "{arrow:?}");
             }

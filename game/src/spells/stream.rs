@@ -153,10 +153,10 @@ impl Frame {
         let age = self.ticks(v.beam_ticks) / 60.;
         let t = age + 0.048 * (1. - (-age * 18.).exp()) + 0.019 * (age * 8.7).sin();
         let hit = v.power >= 1.;
-        let keeper = v
+        let character = v
             .direct
             .is_some_and(|i| state.actors[i].kind == Body::Person);
-        let end = if keeper {
+        let end = if character {
             crate::spells::impact::entry(v)
         } else {
             pos(v.b, if v.height > 0. { v.height } else { 1.29 })
@@ -366,10 +366,10 @@ impl Frame {
                 continue;
             }
             let release = self.ticks(state.tick - tick) * DT * BEAM_COOLING;
-            let keeper = v
+            let character = v
                 .direct
                 .is_some_and(|i| state.actors[i].kind == Body::Person);
-            let end = if keeper {
+            let end = if character {
                 crate::spells::impact::entry(*v)
             } else {
                 pos(v.b, if v.height > 0. { v.height } else { 1.29 })

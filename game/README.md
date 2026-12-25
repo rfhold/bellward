@@ -8,11 +8,11 @@ cargo run --release --locked -j 3 --bin range
 
 Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands. All 124 items lie in rows just south of you: walk up to one and press **F** to take it.
 
-Press **1** to queue Arcane, aim at the Keeper on your right, then hold **left click**. A drifting damage number counts up while the beam hits. Press **J** once to have the Keeper fire a beam back. Aim into their beam to see the two meet.
+Press **1** to queue Arcane, aim at the character on your right, then hold **left click**. A drifting damage number counts up while the beam hits. Press **J** once to have the character fire a beam back. Aim into their beam to see the two meet.
 
 Press the same number again to stack up to three runes. More runes make the cast stronger and larger. A different number starts over with one rune.
 
-Left click, right click and **Space** cast the three spells of the queued element. The Elements and Help tabs list them. Each cast uses the queued element and all its runes. Hold the button or key to sustain the cast and release to stop. Press another number while casting to queue your next spell. One spell is active at a time. The Keeper uses one or both hands according to the spell.
+Left click, right click and **Space** cast the three spells of the queued element. The Elements and Help tabs list them. Each cast uses the queued element and all its runes. Hold the button or key to sustain the cast and release to stop. Press another number while casting to queue your next spell. One spell is active at a time. The character uses one or both hands according to the spell.
 
 | Control | Action |
 | --- | --- |
@@ -27,7 +27,7 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Q | Drink a potion |
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
-| J / K | Cycle the practice partner’s attack / switch among six Keeper rigs |
+| J / K | Cycle the practice partner’s attack / switch among six humans |
 | R / N | Reset the field / generate a new layout |
 | Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
 
@@ -58,11 +58,11 @@ Choose five different elements from seven. Queue one with a number, then choose 
 
 The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. Leaving the window pauses play. Press **Enter** after returning.
 
-* Aim Ice, Fire and Beam directly at your target. Sweep across a Keeper to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
-* Fire a Lance to strike one target. It freezes a wet Keeper and reflects off Guard. Frost spreads around you.
+* Aim Ice, Fire and Beam directly at your target. Sweep across a character to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
+* Fire a Lance to strike one target. It freezes a wet character and reflects off Guard. Frost spreads around you.
 * Push gathers wind while you hold it and goes off on release. A longer hold sends it farther. Gust gathers, bursts, then blows a weaker steady wind for as long as you hold it.
 * A held Nova, Burst, Frost, Mend or Revive stays as a calmer field that shows its reach. A held shield shows weak spots where it was hit, and they close in about a second.
-* Vortex pulls nearby Keepers and loose materials around the point you choose. The first burst of Gust knocks back anyone its edge reaches.
+* Vortex pulls nearby characters and loose materials around the point you choose. The first burst of Gust knocks back anyone its edge reaches.
 * When you let go of a beam, fire or ice stream, the part in the air flies on and still hits. It costs no runes.
 * Hold Inferno to brace and charge for up to 0.85 seconds, then release to fire. Guard plants your feet and locks your shield direction.
 * A sprint costs 12 stamina a second, a dash 15 and a roll 30. An empty bar ends the sprint. Let go of Shift and wait for 25 points before the next one.
@@ -70,17 +70,17 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Press Ctrl up to 0.2 seconds early and the roll starts as soon as it can. Press an action during a roll or dash and it starts at the end.
 * With free hands you turn toward your running direction. Any action turns you back to the cursor.
 * Roll under beams, small orbs and swords. Knives can still hit you, and wind can knock you down. Blink and roll cancel a charge.
-* Aim Heal at the wounded Keeper left of the pond and hold. It locks onto the first Keeper it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living Keepers over time. Revive raises fallen Keepers within 4.1 metres at half health after a short delay. Extra runes extend its reach and restore more health.
+* Aim Heal at the wounded character left of the pond and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay. Extra runes extend its reach and restore more health.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.
-* Wet clothes darken and drip. Ice locks a wet Keeper in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.
+* Wet clothes darken and drip. Ice locks a wet character in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.
 * Take the axe, clear the queue and hold **left click** near a pine. Keep swinging until it falls. Logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
 * Take the pickaxe and hold **left click** near a boulder to mine it. Fire or Beam cuts hot chunks from the exposed face. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
 * Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions reset roll and blink, then double their recovery for 15 seconds. Runes, tablets and materials have no use yet.
-* Wind and blasts knock Keepers off balance. A living Keeper gets up after landing. A killed Keeper stays down until Revive or a reset. The player can die too. Use R to restart.
+* Wind and blasts knock characters off balance. A living character gets up after landing. A killed character stays down until Revive or a reset. The player can die too. Use R to restart.
 
-The native playtest uses six Keepers in `assets/keepers/` and 124 item models in `assets/items/`. `src/keeper/stance.rs` poses the Keepers each tick and `src/keeper/models.rs` maps the pose to their joints. `src/keeper/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/keeper/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates 11 rigid bodies and 10 constrained joints per falling Keeper in a shared physics world. The server applies less upward impulse to a prone body. Loose wood and rock use a simpler collision and buoyancy model. The field is a single movement plane with a depth map for the pond. There are no mobs.
+The native playtest uses six humans in `assets/humans/` and 124 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates 11 rigid bodies and 10 constrained joints per falling character in a shared physics world. The server applies less upward impulse to a prone body. Loose wood and rock use a simpler collision and buoyancy model. The field is a single movement plane with a depth map for the pond. There are no mobs.
 
 ## Where things are
 
@@ -89,15 +89,15 @@ The native playtest uses six Keepers in `assets/keepers/` and 124 item models in
 | `src/sim.rs`, `src/sim/` | Rules: movement, spells, weapons, items, falls, damage |
 | `src/spells/` | One file per spell family, plus shared strokes and the extras for stacked runes |
 | `src/world/` | Ground, pond, trees, boulders and lanterns |
-| `src/keeper/` | Poses, worn and held gear, model loading, items on the ground |
+| `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, capture scenes and `ui/` |
 | `web/` | Shaders for both renderers, and the browser spell viewer |
-| `assets/keepers/`, `assets/items/` | Six Keepers and 124 items, listed in `assets/items/CATALOG.md` |
+| `assets/humans/`, `assets/items/` | Six humans and 124 items, listed in `assets/items/CATALOG.md` |
 | `tools/` | Scripts that bring in changed models |
 
 ## Earlier browser spell viewer
 
-The viewer retains the staged effects, mannequins and single-hand controls. Use the native game above for the terrain, Keeper movement and elemental loadout.
+The viewer retains the staged effects, mannequins and single-hand controls. Use the native game above for the terrain, character movement and elemental loadout.
 
 Use Python 3, Rust with the `wasm32-unknown-unknown` target, and a browser with WebGPU or WebGL 2.
 
@@ -177,11 +177,11 @@ Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the for
 RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
 ```
 
-The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the Keepers in chosen gear, holding a tick of an action. `src/range/lineup.rs` lists the variants.
+The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `src/range/lineup.rs` lists the variants.
 
 ## Bring in changed models
 
-`tools/bring_in_models.py` rebuilds `assets/keepers/`, `assets/items/` and `assets/placements.json` from the Bellward model project. Its header shows the command. If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
+`tools/bring_in_models.py` rebuilds `assets/humans/`, `assets/items/` and `assets/placements.json` from the models that `../art/build.sh` builds. Run it without an argument after a build. It changes nothing if a built model is missing. If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
 
 ## Scope
 
@@ -197,8 +197,8 @@ Send each client the last accepted input number and the authoritative state. Inc
 
 ### Renderer
 
-The training grounds are lit as lantern dusk: a cool moon, warm lanterns and clear water. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. Nothing is planted on the item rows or near the start. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives Keepers and items the same light. The other browser scenes keep their own backdrop.
+The training grounds are lit as lantern dusk: a cool moon, warm lanterns and clear water. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. Nothing is planted on the item rows or near the start. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light. The other browser scenes keep their own backdrop.
 
-`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds: twined strands, brushed wisps around the healed Keeper, and leaning petals of light on the ground that end at the real reach. It sizes them from the rune power in the snapshot, so they skip the extras in `src/spells/surge.rs`. The shader adds color bands, highlights and light spill. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
+`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds: twined strands, brushed wisps around the healed character, and leaning petals of light on the ground that end at the real reach. It sizes them from the rune power in the snapshot, so they skip the extras in `src/spells/surge.rs`. The shader adds color bands, highlights and light spill. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
 
 Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests.

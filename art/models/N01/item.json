@@ -87,7 +87,7 @@
  },
  "part_overlaps": "Hand sits inside the cuff; finger and thumb roots sit in the hand.",
  "fit": {
-  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "result": "static only; the supplied body crosses the item and must be hidden under it; some leg or forearm contact with the opening remains after hiding",
   "crossings_as_supplied": {
    "L": {

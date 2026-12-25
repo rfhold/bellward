@@ -1,11 +1,11 @@
 import bevy_pbr::render::mesh_functions::get_tag;
 
-// Keepers, what they wear and hold, and items on the ground. Written by src/range/figures.rs.
+// Characters, what they wear and hold, and items on the ground. Written by src/range/figures.rs.
 struct Owner {
     status: vec4f,   // hit flash, wet, frost, healing
     dye: vec4f,      // cloth color, then the brightness of plain cloth in the texture
     impact: vec4f,
-    look: vec4f,     // heat, 1 for the player, 1 for a Keeper
+    look: vec4f,     // heat, 1 for the player, 1 for a character
 }
 struct Slot {
     posed: mat4x4f,
@@ -49,7 +49,7 @@ struct Vertex {
     let clip=vec4f(dot(figures.rows[0],v),dot(figures.rows[1],v),dot(figures.rows[2],v),1.);
     return Vertex(clip,uv,normal,v.xyz,(rest*vec4f(p,1.)).xyz,color,tag>>24u);
 }
-// Dusk light and water, as SUN, DEEP and FADE in ink.wgsl; key and fill are brighter on Keepers.
+// Dusk light and water, as SUN, DEEP and FADE in ink.wgsl; key and fill are brighter on characters.
 const SUN=vec3f(0.420,0.840,0.344);
 const KEY=vec3f(0.72,0.74,1.16);
 const FILL=vec3f(0.15,0.13,0.28);

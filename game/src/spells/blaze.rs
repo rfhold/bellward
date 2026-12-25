@@ -12,7 +12,7 @@ const TONGUE: f32 = 108.;
 const BLAST: f32 = 109.;
 const COLUMN: f32 = 110.;
 
-/// How strongly a burning Keeper's cloth takes the fire colour.
+/// How strongly a burning character's cloth takes the fire colour.
 pub const FIRE_TINT: f32 = 0.4;
 /// How bright broken molten stone glows.
 pub(crate) const FIRE_ORE: f32 = 0.3;
@@ -475,7 +475,7 @@ impl Frame {
             if t >= 1. {
                 continue;
             }
-            // Alternate sides leave the middle of a Keeper clear.
+            // Alternate sides leave the middle of a character clear.
             let sign = if l.order.is_multiple_of(2) { 1. } else { -1. };
             let side = across * (sign * (0.35 + 0.65 * rand(k + 2)));
             let ease = 1. - (1. - t) * (1. - t);
@@ -1008,7 +1008,7 @@ impl Frame {
         }
     }
 
-    pub(crate) fn blaze_keeper(&mut self, licks: &[Lick], heat: f32, trail: Vec3, power: u8) {
+    pub(crate) fn blaze_character(&mut self, licks: &[Lick], heat: f32, trail: Vec3, power: u8) {
         let s = heat.sqrt();
         let extra = usize::from(power - 1);
         let taller = 1. + 0.16 * extra as f32;

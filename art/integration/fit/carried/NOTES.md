@@ -1,6 +1,6 @@
 # Carried and small item fit, stage 2F part B
 
-54 items on six Keepers, 3120 placements counting every state in two poses. Skinned capes: `items/O01.glb` to `O04.glb`.
+54 items on six humans, 3120 placements counting every state in two poses. Skinned capes: `items/O01.glb` to `O04.glb`.
 Load those four from here and the rest from `models/ID/ID.glb`.
 
 ## Rerun
@@ -14,7 +14,7 @@ Edit numbers in `place.py`, `cape.py` (`SHAPE`), `neck.json` or `aims.json`, nev
 
 ## Format and formula
 
-`fit.json`: Keeper, item, then `parts` (default state), `grip` (held items) and `states`. Each state has its own `parts` and, if held, `grip`.
+`fit.json`: human, item, then `parts` (default state), `grip` (held items) and `states`. Each state has its own `parts` and, if held, `grip`.
 glTF axes, metres. `matrix` is 16 numbers, column major, called M.
 
     rigid:  p = D(bone) * M * v
@@ -55,7 +55,7 @@ For the states in `aims.json`, turn the item about its grip each frame, as `stan
 
 - `grip.turn` is a column-major 3x3: where the item's X, Y, Z axes point at rest.
 - `target` is the same 3x3 for where they should point now. Y is exact, X or Z is a hint made square to it.
-- Directions are weights on the Keeper's forward, out (away from the body on that hand's side) and up. `hands` is the unit line from the off palm to the main palm.
+- Directions are weights on the human's forward, out (away from the body on that hand's side) and up. `hands` is the unit line from the off palm to the main palm.
 - C `low`: below 0.8 m the bow lies over so its string stays off the grass. E `reach`: the staff leans when the hand is lower than its foot is long.
 - I `bit`: the cutting edge leads the swing.
 - `H` has `block` only, using the default parts. States not listed follow the bone.
@@ -72,7 +72,7 @@ On O01 and O02, leaves and slats slide over each other in motion. Their dark und
 
 Counts are triangles crossing, worst item and pose, from `check.json`. Small contacts read as resting on cloth. The gripping hand and forearm are not counted.
 
-| Item | Keeper | Fault |
+| Item | Human | Fault |
 |---|---|---|
 | O with K05 | Ferryman | Pauldron corners stand out above the cape beside the face, also at idle. Seen, plain |
 | O with K03 | Ferryman 195, Potter 145, Ratcatcher 54 in walk | Pauldrons through the cape's shoulders |
@@ -85,14 +85,14 @@ Counts are triangles crossing, worst item and pose, from `check.json`. Small con
 | A | Drover 78 at idle, 102 in walk, others to 63; run to 94 | Guard or pommel brushes the skirt |
 | C | Drover 133 in run, others to 94 in run and crouch | Bow limb brushes the skirt |
 | E | up to 110 in crouch, 121 in swing | Shaft touches skirt or sleeve. In the pickup crouch the foot is 2.2 cm underground |
-| H | Drover 90 at idle, 101 in walk; Hearth Keeper 88 in walk | Rim touches the skirt, hidden behind the shield |
+| H | Drover 90 at idle, 101 in walk; Hearth Tender 88 in walk | Rim touches the skirt, hidden behind the shield |
 | I | Drover 101 in walk | Handle brushes the skirt |
-| C, H, I on back | Reed Cutter, Drover, Hearth Keeper, to 24 | Touches the back of the head or hair in raised casts |
+| C, H, I on back | Reed Cutter, Drover, Hearth Tender, to 24 | Touches the back of the head or hair in raised casts |
 | D nocked | all, to 68 (Potter) | Feathers touch cheek and hair at full draw. The hand is at the face |
-| D on back | Hearth Keeper 149, Reed Cutter 107 in casts | Shoulders press into the arrows |
+| D on back | Hearth Tender 149, Reed Cutter 107 in casts | Shoulders press into the arrows |
 | D on back | Drover 75 in run, 55 in walk | Arrow tips dip into the skirt |
 | A with D on back | all | The slung sword overlaps the arrows |
-| P bare | Drover, Hearth Keeper | Their hands have merged fingers, so the ring circles the group and looks large |
+| P bare | Drover, Hearth Tender | Their hands have merged fingers, so the ring circles the group and looks large |
 
 No item mesh faults were found.
 

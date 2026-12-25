@@ -1,4 +1,4 @@
-"""look.py KEEPER OUT [all|ids] : quick front/back sheet from tune.json"""
+"""look.py HUMAN OUT [all|ids] : quick front/back sheet from tune.json"""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from draw import *
 a = sys.argv[sys.argv.index('--')+1:]; T = rows.load(); ids = ITEMS if a[2] == 'all' else a[2].split(','); C = []

@@ -1,8 +1,8 @@
-"""Search the shared cape weights and per-Keeper depth: body through the cape, plus gaps opening between neighbouring pieces."""
+"""Search the shared cape weights and per-human depth: body through the cape, plus gaps opening between neighbouring pieces."""
 import sys, json, pathlib; sys.dont_write_bytecode = True; sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import numpy as np, base, cape, place, poke
 from mathutils.kdtree import KDTree
-Q = {'idle 0': 3, 'walk 0': 2, 'walk 2': 2, 'walk 4': 2, 'walk 6': 2, 'run 2': .7, 'run 6': .7}; ks = {n: base.Keeper(n) for n in ('ratcatcher', 'hearth-keeper', 'drover')}; body = {}; items = {}
+Q = {'idle 0': 3, 'walk 0': 2, 'walk 2': 2, 'walk 4': 2, 'walk 6': 2, 'run 2': .7, 'run 6': .7}; ks = {n: base.Human(n) for n in ('ratcatcher', 'hearth-tender', 'drover')}; body = {}; items = {}
 for n, k in ks.items():
     for q in Q: E = k.pose(q); body[n, q] = (E, k.skin(E), k.f[k.faces(hair=None)])
 for i in ('O01', 'O03'):

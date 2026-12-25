@@ -29,7 +29,7 @@
   ],
   "scale": 1,
   "parented": false,
-  "body": "final Reed Cutter, keeper-remake/final/reed-cutter, rest pose"
+  "body": "final Reed Cutter, humans/reed-cutter, rest pose"
  },
  "skin": {
   "format": "glTF 2.0 skin; JOINTS_0 and WEIGHTS_0 on every primitive, up to 4 influences",

@@ -40,7 +40,7 @@ const BLOCK_ARC: f32 = 0.4;
 pub const POTION_HEAL: f32 = 45.;
 pub const HASTE_TICKS: u32 = 900;
 pub const PICKUP_TICKS: u32 = 22;
-/// Getting up from a fall. The Keeper can already act; only the pose takes this long.
+/// Getting up from a fall. The character can already act; only the pose takes this long.
 const RISE_TICKS: u32 = 34;
 
 pub const CHOP_CONTACT: u32 = 17;
@@ -151,7 +151,7 @@ pub struct Fighter {
     /// `ring_cooldown` tells each ring apart.
     pub blink_cd: u32,
     pub roll_cd: u32,
-    pub keeper: usize,
+    pub human: usize,
     pub chop_reach: f32,
     pub start_pose: Option<[Vec3; 17]>,
     /// How many ticks getting up from `start_pose` takes. Only the pose depends on it.
@@ -229,7 +229,7 @@ pub const DASH_TAP: u32 = 11;
 const EARLY: u32 = 12;
 /// Turn of the body into and out of a sprint, radians per tick.
 pub(crate) const VEER: f32 = 0.3;
-/// The one Keeper a held Heal follows, and how long they have been out of reach.
+/// The one character a held Heal follows, and how long they have been out of reach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tether {
     pub target: usize,
@@ -696,11 +696,11 @@ impl Play {
 }
 
 impl Server {
-    pub fn choose_keeper(&mut self, index: usize) {
+    pub fn choose_human(&mut self, index: usize) {
         let fighters = &mut self.state.play.as_mut().unwrap().fighters;
-        if let Some(i) = fighters.iter().position(|f| f.keeper == index) {
-            fighters[i].keeper = fighters[0].keeper;
-            fighters[0].keeper = index;
+        if let Some(i) = fighters.iter().position(|f| f.human == index) {
+            fighters[i].human = fighters[0].human;
+            fighters[0].human = index;
         }
     }
     /// Give a fighter an item without taking it from the ground.
@@ -717,7 +717,7 @@ impl Server {
             }
         }
     }
-    /// Move the first Keeper to a loose item, for capture scenes.
+    /// Move the first character to a loose item, for capture scenes.
     pub fn stand_on(&mut self, item: u8) {
         let play = self.state.play.as_mut().unwrap();
         if let Some(l) = play.items.iter().find(|l| l.item == item) {
@@ -725,12 +725,12 @@ impl Server {
             play.fighters[0].previous_at = l.at;
         }
     }
-    /// Direct access to the Keepers, for capture scenes. Time moves on by one tick.
+    /// Direct access to the characters, for capture scenes. Time moves on by one tick.
     pub fn stage(&mut self) -> (&mut Vec<Actor>, &mut Play) {
         self.state.tick += 1;
         (&mut self.state.actors, self.state.play.as_mut().unwrap())
     }
-    /// Knock one Keeper over, for capture scenes.
+    /// Knock one character over, for capture scenes.
     pub fn shove(&mut self, id: usize, impulse: Vec3) {
         self.state.play.as_mut().unwrap().fighters[id].impulse = impulse;
     }
@@ -766,7 +766,7 @@ impl Server {
             s.actors.push(p);
             play.fighters.push(Fighter {
                 previous_at: at,
-                keeper: i,
+                human: i,
                 depth: depth(at),
                 stamina: rules::STAMINA,
                 endless: true,

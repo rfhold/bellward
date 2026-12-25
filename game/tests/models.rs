@@ -1,4 +1,4 @@
-//! The real Keepers and items: loading, placement on the body, and what the game asks for.
+//! The real humans and items: loading, placement on the body, and what the game asks for.
 use bellward_effects::{
     Frame,
     dress::{NOBODY, Shape, back_state, hold, regions, worn_state},
@@ -23,7 +23,7 @@ fn index(id: &str) -> usize {
 #[test]
 fn every_model_loads_whole() {
     let all = models();
-    assert_eq!((all.keepers.len(), all.items.len()), (6, ITEMS.len()));
+    assert_eq!((all.humans.len(), all.items.len()), (6, ITEMS.len()));
     let mut triangles = 0;
     for (item, model) in ITEMS.iter().zip(&all.items) {
         for mesh in model.meshes.iter().chain([&model.under]) {
@@ -53,13 +53,13 @@ fn every_model_loads_whole() {
         assert_eq!(model.meshes.len(), flexes, "{}", item.id);
     }
     assert!(triangles > 147_594);
-    for keeper in &all.keepers {
+    for human in &all.humans {
         for (region, wear) in [
             (Region::Base, Wear::Loose),
             (Region::Torso, Wear::Fitted),
             (Region::Skirt, Wear::Tucked),
         ] {
-            assert!(!keeper.regions[&(region, wear)].indices.is_empty());
+            assert!(!human.regions[&(region, wear)].indices.is_empty());
         }
     }
     // Plate ends under gloves and boots are apart, so that they can be hidden.
@@ -68,7 +68,7 @@ fn every_model_loads_whole() {
     }
 }
 
-/// Everything in the catalog that a Keeper can put on or hold, and a gear set for each worn combination.
+/// Everything in the catalog that a character can put on or hold, and a gear set for each worn combination.
 fn outfits() -> Vec<Gear> {
     (0..64)
         .map(|bits: u32| {
@@ -158,10 +158,10 @@ fn every_item_has_a_place_for_every_state_the_game_asks_for() {
             }
         }
         assert_eq!(states.is_empty(), item.slot == Slot::Pack, "{}", item.id);
-        for keeper in 0..6 {
+        for human in 0..6 {
             for state in &states {
-                let pose = all.items[i].fits[keeper].get(*state);
-                let pose = pose.unwrap_or_else(|| panic!("{} {keeper} {state:?}", item.id));
+                let pose = all.items[i].fits[human].get(*state);
+                let pose = pose.unwrap_or_else(|| panic!("{} {human} {state:?}", item.id));
                 assert!(!pose.copies.is_empty());
                 let slots = all.items[i].slots.len();
                 assert!(pose.copies.iter().all(|c| c.len() == slots));
@@ -191,8 +191,8 @@ fn regions_follow_what_is_worn() {
         assert_eq!(state(Legs), fit(has(items::LEGS) || has(items::FEET)));
         assert_eq!(state(Feet), fit(has(items::FEET)));
         assert_eq!(state(Hair), fit(has(items::HEAD)));
-        for keeper in &models().keepers {
-            assert!(regions(&g).iter().all(|r| keeper.regions.contains_key(r)));
+        for human in &models().humans {
+            assert!(regions(&g).iter().all(|r| human.regions.contains_key(r)));
         }
     }
     for (id, wear) in [
@@ -212,15 +212,15 @@ fn regions_follow_what_is_worn() {
 fn placement_matches_the_python_formula() {
     let all = models();
     let data: Value = serde_json::from_str(include_str!("placement-samples.json")).unwrap();
-    let bones = |keeper: usize, clip: &str| -> [Mat4; BONES] {
-        let v = &data["bones"][format!("{keeper} {clip}")];
+    let bones = |human: usize, clip: &str| -> [Mat4; BONES] {
+        let v = &data["bones"][format!("{human} {clip}")];
         let joint = |i: usize| Mat4::from_cols_array(&std::array::from_fn(|k| number(&v[i][k])));
         std::array::from_fn(|i| {
             if i < 30 {
                 return joint(i);
             }
             let arm = [8, 14][i - 30];
-            let rest = all.keepers[keeper].rest[arm];
+            let rest = all.humans[human].rest[arm];
             let mut m = joint(2);
             let at = joint(arm).transform_point3(rest);
             m.w_axis = (at - m.transform_vector3(rest)).extend(1.);
@@ -234,21 +234,21 @@ fn placement_matches_the_python_formula() {
         assert!(samples.len() > 500);
         for s in samples {
             let (id, state) = (s[0].as_str().unwrap(), s[2].as_str().unwrap());
-            let keeper = s[1].as_u64().unwrap() as usize;
+            let human = s[1].as_u64().unwrap() as usize;
             let clip = s[3].as_str().unwrap();
             poses.insert(clip);
             let model = &all.items[index(id)];
-            let bones = bones(keeper, clip);
-            let fit = if model.fits[keeper].contains_key(state) {
+            let bones = bones(human, clip);
+            let fit = if model.fits[human].contains_key(state) {
                 state
             } else {
                 ""
             };
-            let mut mats = model.place(keeper, fit, 0, &bones);
+            let mut mats = model.place(human, fit, 0, &bones);
             if set == "aimed" {
-                let pose = &model.fits[keeper][fit];
+                let pose = &model.fits[human][fit];
                 let bone = pose.copies[0][0].bone;
-                let palms = all.keepers[keeper].palms;
+                let palms = all.humans[human].palms;
                 let stance = Stance {
                     forward: Vec3::Z,
                     out: if bone == 16 { Vec3::X } else { Vec3::NEG_X },
@@ -265,12 +265,12 @@ fn placement_matches_the_python_formula() {
                     .turn(bones[bone], grip, &stance);
                 mats.iter_mut().for_each(|m| m[0] = turn * m[0]);
             }
-            let corner = &model.mesh(keeper).corners[s[4].as_u64().unwrap() as usize];
+            let corner = &model.mesh(human).corners[s[4].as_u64().unwrap() as usize];
             let goal = Vec3::new(number(&s[5]), number(&s[6]), number(&s[7]));
             let off = skin(corner, &mats).distance(goal);
             assert!(
                 off < 1e-4,
-                "{id} {keeper} {state:?} {clip}: {} mm",
+                "{id} {human} {state:?} {clip}: {} mm",
                 off * 1000.
             );
             worst[n] = worst[n].max(off);
@@ -325,7 +325,7 @@ fn shows(set: &BTreeSet<Shape>, id: &str) -> bool {
 fn pickup_drop_and_swap_change_what_is_drawn() {
     let mut s = Server::sandbox(35);
     let body = |wear| Shape::Body {
-        keeper: 0,
+        human: 0,
         region: Region::Torso,
         wear,
     };

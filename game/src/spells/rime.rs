@@ -16,7 +16,7 @@ impl Frame {
         } else {
             0.
         };
-        let seed = id * 1103 + fighter.keeper * 173;
+        let seed = id * 1103 + fighter.human * 173;
         for cue in play.cues.iter().filter(|c| c.owner == id && c.age < 43) {
             if matches!(cue.kind, CueKind::Thaw) {
                 self.shed_ice(
@@ -106,7 +106,7 @@ impl Frame {
     }
 
     fn shed_ice(&mut self, at: Vec3, t: f32, seed: usize, pose: Option<&[Vec3; 17]>) {
-        // Launch in world space so a departing Keeper leaves the fragments behind.
+        // Launch in world space so a departing character leaves the fragments behind.
         let height = (1.36 - depth(flat(at))).max(0.37);
         for i in 0..19 {
             let k = seed + i * 37;

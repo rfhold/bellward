@@ -1,18 +1,18 @@
-//! Capture scenes that line up the six Keepers in chosen gear.
+//! Capture scenes that line up the six humans in chosen gear.
 //!
-//! `line/K03+L03/A01+J02@Sword.7%run` dresses the Keepers in turn, holds them at tick 7 of a
+//! `line/K03+L03/A01+J02@Sword.7%run` dresses the humans in turn, holds them at tick 7 of a
 //! sword stroke and sets them running. `line-back` turns them away, `line-side` to the right.
 //! `%down` and `%dead` let them fall. `tour` takes gear off the ground, then runs, fights and casts.
 //! `rows/-3.5/4` looks at the items around that spot.
-//! `act/3/K03+O02+A03/Sword*2%walk` plays real input: Keeper 3 in that gear strikes from tick 8 on,
+//! `act/3/K03+O02+A03/Sword*2%walk` plays real input: human 3 in that gear strikes from tick 8 on,
 //! here with two runes and while walking. See `act` for the other names.
 //! `swing/Beam*2` holds a stream and swings it on a fixed script, then lets go. `%tap` taps it,
 //! `%roll` rolls out of it, `%light` and `%heavy` change the weight of the beam, `%hit` knocks the caster over,
 //! `%dash` dashes out of it, `%out` lets it run out of runes,
-//! `%still`, `%down` and `%stone` hold it for close looks, `%foe` holds it on a Keeper before letting go.
-//! `shot/Bolt*3%ward` throws Bolt or Inferno at a Keeper, here behind a raised guard.
+//! `%still`, `%down` and `%stone` hold it for close looks, `%foe` holds it on a character before letting go.
+//! `shot/Bolt*3%ward` throws Bolt or Inferno at a character, here behind a raised guard.
 //! `%stop` rolls out of the cast at three quarters.
-//! From the left: Ratcatcher, Hearth Keeper, Reed Cutter, Potter, Drover, Ferryman.
+//! From the left: Ratcatcher, Hearth Tender, Reed Cutter, Potter, Drover, Ferryman.
 use crate::grounds::{FORMS, label};
 use bellward_effects::{
     LANTERNS, Range,
@@ -116,10 +116,10 @@ fn ramble(g: &mut Range, p: &mut Pad, t: u32) {
         _ => None,
     };
 }
-/// One Keeper alone, driven by the same input a player gives.
+/// One character alone, driven by the same input a player gives.
 fn act(g: &mut Range, spec: &str, t: u32) {
     let mut parts = spec.split('/');
-    let keeper: usize = parts.next().unwrap().parse().unwrap();
+    let human: usize = parts.next().unwrap().parse().unwrap();
     let gear = parts.next().unwrap();
     let (name, mode) = parts.next().unwrap().split_once('%').unwrap_or((spec, ""));
     let name = if mode.is_empty() {
@@ -132,7 +132,7 @@ fn act(g: &mut Range, spec: &str, t: u32) {
         .map_or((name, 1), |(n, p)| (n, p.parse().unwrap()));
     let out = mode.contains("walk") || mode.contains("sprint");
     if t == 0 {
-        g.server.choose_keeper(keeper);
+        g.server.choose_human(human);
         let (actors, play) = g.server.stage();
         actors.truncate(6);
         play.items.clear();
@@ -338,7 +338,7 @@ fn swing(g: &mut Range, spec: &str, t: u32) {
     }
     g.server.play_step([p, away]);
 }
-/// One Bolt, or an Inferno charged to the full, at a Keeper 4.6 m away.
+/// One Bolt, or an Inferno charged to the full, at a character 4.6 m away.
 fn shot(g: &mut Range, spec: &str, t: u32) {
     let (spec, mode) = spec.split_once('%').unwrap_or((spec, ""));
     let (name, power) = spec

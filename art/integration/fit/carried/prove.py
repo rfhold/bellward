@@ -1,4 +1,4 @@
-"""Independent proof that fit.json is enough. Uses only fit.json, aims-free formula, the item GLBs and the Keeper GLBs. No project imports, no Blender.
+"""Independent proof that fit.json is enough. Uses only fit.json, aims-free formula, the item GLBs and the human GLBs. No project imports, no Blender.
 
 Rest check: p = sum over joints w * matrix[joint] * v must equal the shape the pictures and checks used (proof.npz, saved by base.py).
 Pose check: p = sum over joints w * jointWorld * inverseBind * matrix[joint] * v, on the Walking clip's own first frame."""
@@ -23,7 +23,7 @@ def mat(n):
 
 items, worst, count = {}, 0., 0
 for who, rows in fit.items():
-    g, b = glb(G / f'keeper-remake/final/{who}/{who}.glb'); s = g['skins'][0]; names = [g['nodes'][j]['name'] for j in s['joints']]; inv = read(g, b, s['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
+    g, b = glb(G / f'humans/{who}/{who}.glb'); s = g['skins'][0]; names = [g['nodes'][j]['name'] for j in s['joints']]; inv = read(g, b, s['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1)
     an = next(a for a in g['animations'] if a['name'].startswith('Walking')); nodes = json.loads(json.dumps(g['nodes']))
     for c in an['channels']: nodes[c['target']['node']][c['target']['path']] = read(g, b, an['samplers'][c['sampler']]['output'])[0].tolist()
     par = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}

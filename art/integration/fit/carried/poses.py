@@ -18,7 +18,7 @@ def row(fit, k, i, state): r = fit[k.name][i]; return r if state == "carry" else
 
 
 def place(fit, k, i, state, pose, aimed=True):
-    """Posed matrices for an item: the Keeper's own, or turned about the grip where aims.json has a rule."""
+    """Posed matrices for an item: the human's own, or turned about the grip where aims.json has a rule."""
     D = k.pose(pose); q = row(fit, k, i, state); rule = aim.AIMS.get(i[0], {}).get("block" if pose == "block" else state.replace("left ", ""))
     if not aimed or not rule or "grip" not in q: return D, D, q["parts"]
     return D, aim.apply(D, k.joints.index(q["grip"]["bone"]), aim.turned(k, D, q["grip"], rule, palms(k, D))), q["parts"]

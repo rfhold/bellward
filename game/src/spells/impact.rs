@@ -22,7 +22,7 @@ pub(crate) fn entry(ray: Effect) -> Vec3 {
 }
 
 impl Frame {
-    pub(crate) fn keeper_impact(&mut self, state: &Snapshot, id: usize, joints: &[Vec3; 17]) {
+    pub(crate) fn character_impact(&mut self, state: &Snapshot, id: usize, joints: &[Vec3; 17]) {
         let contact = |e: &&Effect| {
             matches!(e.kind, Ray(Beam | Link | Ice) | Tail(Beam | Ice))
                 && e.direct == Some(id)
@@ -53,7 +53,7 @@ impl Frame {
             self.heal_touch(id, state, intensity * fade);
             return;
         }
-        self.keeper_light[id] = tint.extend(intensity * fade).to_array();
+        self.character_light[id] = tint.extend(intensity * fade).to_array();
         let chest = joints[2].lerp(joints[3], 0.24);
         let up = (joints[3] - joints[0]).normalize_or(UP);
         let dir = pos(ray.heading(), 0.);

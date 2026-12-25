@@ -59,7 +59,7 @@ pub(crate) struct Landing {
     pub order: usize,
     /// Ward normal, if a ward stopped it.
     pub surface: Option<Vec2>,
-    /// Centre, radius and whether it is a Keeper.
+    /// Centre, radius and whether it is a character.
     pub target: Option<(Vec3, f32, bool)>,
     pub power: u8,
 }
@@ -103,7 +103,7 @@ pub(crate) struct Ball {
     pub power: u8,
 }
 
-/// One burning spot on a Keeper.
+/// One burning spot on a character.
 pub(crate) struct Lick {
     pub root: Vec3,
     pub out: Vec3,
@@ -246,7 +246,7 @@ impl Frame {
             );
         }
     }
-    pub(crate) fn burning_keeper(&mut self, state: &Snapshot, id: usize, joints: &[Vec3; 17]) {
+    pub(crate) fn burning_character(&mut self, state: &Snapshot, id: usize, joints: &[Vec3; 17]) {
         let actor = state.actors[id];
         if actor.heat <= 0. {
             return;
@@ -282,7 +282,7 @@ impl Frame {
                 });
             }
         }
-        self.blaze_keeper(&licks, heat, trail, actor.heat_power.max(1));
+        self.blaze_character(&licks, heat, trail, actor.heat_power.max(1));
     }
 
     pub(crate) fn fire(&mut self, state: &Snapshot) {
@@ -346,7 +346,7 @@ impl Frame {
                 let mut at = pos(f.ray.b, parcel_height(f));
                 let mut target = f.target;
                 if let Some(a) = target.map(|j| state.actors[j]) {
-                    // Fire clings to a Keeper who walks on. A blink leaves it behind to fray.
+                    // Fire clings to a character who walks on. A blink leaves it behind to fray.
                     let lag = a.at - f.ray.b;
                     let slack = lag.length() - a.radius() - girth(f.ray.stack, 0.) - 0.05;
                     if slack > 2. {
@@ -364,9 +364,9 @@ impl Frame {
                     surface: f.surface.map(|_| f.ray.ward_normal.unwrap_or(-f.dir)),
                     target: target.map(|j| {
                         let a = &state.actors[j];
-                        let keeper = a.kind == Body::Person;
-                        let h = if keeper { 0.95 } else { 0.62 };
-                        (pos(a.at, h), a.radius(), keeper)
+                        let character = a.kind == Body::Person;
+                        let h = if character { 0.95 } else { 0.62 };
+                        (pos(a.at, h), a.radius(), character)
                     }),
                     power: f.ray.stack,
                 };

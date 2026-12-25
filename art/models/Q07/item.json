@@ -60,7 +60,7 @@
  },
  "part_overlaps": "Link holds the hoop; the drop tip touches the link. The link hangs freely round the cord.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "result": "static only",
   "clearance_mm": {
    "Bail": 3.8,

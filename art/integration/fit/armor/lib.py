@@ -1,9 +1,9 @@
-"""Load Keepers and items straight from their GLBs, place items with fit.json, pose both. glTF axes, metres. No Blender rig involved."""
+"""Load humans and items straight from their GLBs, place items with fit.json, pose both. glTF axes, metres. No Blender rig involved."""
 import json, math, struct
 from pathlib import Path
 import numpy as np
 HERE = Path(__file__).resolve().parent; G = HERE.parents[2]; SC = Path.home() / '.cache/bellward-art/fit-armor'
-KEEPERS = ['reed-cutter', 'potter', 'drover', 'ferryman', 'ratcatcher', 'hearth-keeper']
+HUMANS = ['reed-cutter', 'potter', 'drover', 'ferryman', 'ratcatcher', 'hearth-tender']
 ITEMS = [f'{s}0{i}' for s, n in (('J', 7), ('K', 7), ('L', 7), ('M', 5), ('N', 3)) for i in range(1, n + 1)]
 OWN = {'K06', 'K07', 'L06', 'L07'}   # skinned copies in items/
 CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; NC = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4, MAT4=16)
@@ -32,9 +32,9 @@ def arc(a, b):
 def app(M, p): return p @ M[:3, :3].T + M[:3, 3]
 def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
-class Keeper:
+class Human:
     def __init__(self, name):
-        self.name = name; g = self.g = Glb(G / f'keeper-remake/final/{name}/{name}.glb'); j = g.j; p = j['meshes'][0]['primitives'][0]; a = p['attributes']
+        self.name = name; g = self.g = Glb(G / f'humans/{name}/{name}.glb'); j = g.j; p = j['meshes'][0]['primitives'][0]; a = p['attributes']
         self.V, self.N, self.UV = (g.get(a[k]).astype(float) for k in ('POSITION', 'NORMAL', 'TEXCOORD_0')); s = j['skins'][0]; self.names = [j['nodes'][i]['name'] for i in s['joints']]; self.J, self.W = g.get(a['JOINTS_0']).astype(int), g.get(a['WEIGHTS_0']).astype(float); self.W /= self.W.sum(1, keepdims=True)
         self.F = g.get(p['indices']).reshape(-1, 3).astype(int); self.reg = j['meshes'][0]['extras']['regions']; self.ibm = g.get(s['inverseBindMatrices']).astype(float).reshape(-1, 4, 4).transpose(0, 2, 1); self.head = {n: np.linalg.inv(m)[:3, 3] for n, m in zip(self.names, self.ibm)}
         self.nodes = j['nodes']; self.node = s['joints']; self.par = {}
@@ -61,7 +61,7 @@ class Keeper:
             return M[i]
         return {n: world(i) @ b for n, i, b in zip(self.names, self.node, self.ibm)}
     def act(self, L, R):
-        """Rest body with arms solved as GAME src/stance.rs limb() and src/keeper.rs do. Wrist: outward, up, forward from the shoulder; None hangs."""
+        """Rest body with arms solved as GAME src/character/stance.rs limb() and models.rs do. Wrist: outward, up, forward from the shoulder; None hangs."""
         D = self.clip(None, 0)
         for k, w, sg in (('L', L, 1), ('R', R, -1)):
             gg = 1 if w is not None else 0; w = w if w is not None else (.105, -.49, .085); U, F, H = (x + k for x in ('UpperArm.', 'Forearm.', 'Hand.')); end = np.array([sg * w[0], w[1], w[2]]); pole = np.array([sg * (.68 + .24 * gg), -.72, -1.])
@@ -87,7 +87,7 @@ class Item:
         self.V, self.N, self.F = map(np.concatenate, (V, N, F)); self.M, self.ni, self.under = np.array(MT), np.array(NI), np.concatenate(U); self.J, self.W = (np.concatenate(JO), np.concatenate(WE)) if sk else (None, None)
 
 class Placed:
-    """An item placed on a Keeper: bind() gives rest positions, pose(D) applies  sum_j w_j * D'_j * M_j * v  (see NOTES.md)."""
+    """An item placed on a human: bind() gives rest positions, pose(D) applies  sum_j w_j * D'_j * M_j * v  (see NOTES.md)."""
     def __init__(self, it, k, parts):
         self.it, self.k, self.tag = it, k, it.tag; nv = len(it.V); self.G = []   # groups: vertex ids, weight, matrix, bone, mix
         for p in parts:

@@ -1,14 +1,14 @@
-"""seen.py BONES.npz ITEM,.. [KEEPER,..]: lining seen from its back in real game poses, in square centimetres per view.
+"""seen.py BONES.npz ITEM,.. [HUMAN,..]: lining seen from its back in real game poses, in square centimetres per view.
 Rays from 14 directions, 12 mm apart. A lining faces the body, so its back shows only where it has come through the outside."""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from measure import *
-a = sys.argv[sys.argv.index('--')+1:]; Z = np.load(a[0]); FIT = json.loads((HERE / 'fit.json').read_text()); KS = a[2].split(',') if len(a) > 2 else KEEPERS
+a = sys.argv[sys.argv.index('--')+1:]; Z = np.load(a[0]); FIT = json.loads((HERE / 'fit.json').read_text()); KS = a[2].split(',') if len(a) > 2 else HUMANS
 if __name__ == '__main__':
     VIEW = [Vector((math.sin(y) * math.cos(e), math.sin(e), math.cos(y) * math.cos(e))) for e in (.1, .8) for y in np.radians(range(0, 360, 52))]
     for t in a[1].split(','):
         it = Item(t); lin = np.array(['lining' in it.mats[m][0] for m in it.M]); tot = {}; worst = (0,)
         for kn in KS:
-            k = Keeper(kn); n = KEEPERS.index(kn); pl = Placed(it, k, FIT[kn][t]['parts'])
+            k = Human(kn); n = HUMANS.index(kn); pl = Placed(it, k, FIT[kn][t]['parts'])
             for key in Z.files:
                 if not key.startswith(f'{n}|') or not key.endswith('|body'): continue
                 act = key.split('|')[1]; M = Z[key].astype(float)

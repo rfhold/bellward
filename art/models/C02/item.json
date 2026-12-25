@@ -55,7 +55,7 @@
  },
  "part_overlaps": "Limbs plug into the grip; the string enters both limb ends; wraps, straps and inlays pass through the limb they cover; inlays run under the straps.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter",
+  "body": "Reed Cutter, first rig",
   "result": "static only; overlapping triangle pairs by body region",
   "contacts": {
    "Hand.L": {

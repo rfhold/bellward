@@ -1,4 +1,4 @@
-"""view.py OUT cols W H 'keeper;worn;pose;az;el;span;y[;mix]' ...: any cells"""
+"""view.py OUT cols W H 'human;worn;pose;az;el;span;y[;mix]' ...: any cells"""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from draw import *
 a = sys.argv[sys.argv.index('--')+1:]; T = rows.load(); C = []

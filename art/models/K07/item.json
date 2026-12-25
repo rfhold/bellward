@@ -12,7 +12,7 @@
  "attach": {
   "bone": "Chest",
   "parented": false,
-  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "position_blender_world": [
    0.0,
    0.0,
@@ -278,7 +278,7 @@
   },
   "note": "Static rest pose, unique body vertices. inside = within garment material; outside = poking through the garment. The body wears a tunic, belt, trousers and boots; contact with those is listed as clothing. Movement is untested.",
   "summary": "69 skin vertices, mostly at the hands beside the flared hem, touch the jerkin, up to 7 mm deep; forearms touch the under-sleeves by 2.5 mm. The existing tunic sleeve shows at the underarm, up to 29 mm.",
-  "applies_to": "Old Reed Cutter keeper-01-rig-01, jerkin before the gussets. Ferryman counts are in _groups/cuirasses/notes.md."
+  "applies_to": "Old Reed Cutter, first rig, jerkin before the gussets. Ferryman counts are in _groups/cuirasses/notes.md."
  },
  "icon_choices": [
   "Short brown under-sleeves are in the icon but missing from the views; they are separate parts and can be hidden.",

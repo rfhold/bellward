@@ -1,5 +1,5 @@
 {
- "source": "keeper-remake/final/reed-cutter/reed-cutter.glb, rest pose, Blender metres",
+ "source": "humans/reed-cutter/reed-cutter.glb, rest pose, Blender metres",
  "bones": {
   "Chest": {
    "matrix": [

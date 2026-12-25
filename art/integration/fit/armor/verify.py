@@ -45,7 +45,7 @@ def place(tag, parts, J):
     return np.concatenate(out)
 bad = 0; worst = 0; n = 0
 for kn in FIT:
-    j, b = load(G / f'keeper-remake/final/{kn}/{kn}.glb')
+    j, b = load(G / f'humans/{kn}/{kn}.glb')
     for clip, u in ((None, 0), ('Walking', .375), ('Running', .125)):
         J = joints(j, b, clip, u)
         for t, r in FIT[kn].items(): d = np.abs(place(t, r['parts'], J) - REF[f'{kn}|{t}|{clip}']).max(); worst = max(worst, d); n += 1; bad += d > 1e-4

@@ -56,7 +56,7 @@
  },
  "part_overlaps": "Page block sits in the spine; bands wrap the spine and lap the covers; corners, frames, leaves, quill and clasp sit in their cover.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter",
+  "body": "Reed Cutter, first rig",
   "result": "static only; overlapping triangle pairs by body region",
   "contacts": {
    "Hand.L": {

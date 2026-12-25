@@ -35,7 +35,7 @@ def mesh(p, f, mat, uv=None, at=(0, 0, 0), yaw=0.):
     o = bpy.data.objects.new("m", me); bpy.context.scene.collection.objects.link(o); return o
 
 
-def keeper(k, D, tri, at=(0, 0, 0), yaw=0.): return mesh(k.skin(D), k.f[tri], material(k.name, img=k.png()), k.uv, at, yaw)
+def human(k, D, tri, at=(0, 0, 0), yaw=0.): return mesh(k.skin(D), k.f[tri], material(k.name, img=k.png()), k.uv, at, yaw)
 
 
 def pieces(D, ps, at=(0, 0, 0), yaw=0., tint=None): return [mesh(base.posed(D, x), x["f"], material(tuple(round(v, 4) for v in (tint or x["col"])), tint or x["col"]), None, at, yaw) for x in ps]

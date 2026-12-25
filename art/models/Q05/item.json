@@ -60,7 +60,7 @@
  },
  "part_overlaps": "Beads are threaded on the cord; seed tip enters the cord.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "result": "static only",
   "clearance_mm": {
    "Bead left": 5.5,

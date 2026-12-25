@@ -113,7 +113,7 @@ fn nothing_jumps_when_actions_begin_or_are_cut_short() {
                     };
                     play(&mut s, now, if t > 30 { Vec2::ZERO } else { walk }, false);
                     let next = body(&s);
-                    // The Keeper first turns to the aim.
+                    // The character first turns to the aim.
                     let mut steps = if t < 8 { [0.; 4] } else { step(&last, &next) };
                     // Three ticks from the key to the hit: the stab itself is one quick tick.
                     let hand = next.1.gesture;
@@ -183,7 +183,7 @@ fn feet_are_planted_when_a_strike_lands() {
         (Pick, "I02", 17),
     ] {
         let mut s = server(gear);
-        // Let the Keeper turn to the aim first.
+        // Let the character turn to the aim first.
         for _ in 0..24 {
             play(&mut s, None, Vec2::ZERO, false);
         }

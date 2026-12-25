@@ -1,9 +1,9 @@
 """Write tests/placement-samples.json: item corners placed by the fitting stage's own Python formula.
 
-    uv run --offline --with numpy python tools/sample_placements.py G     # G: the Bellward model project
+    uv run --offline --with numpy python tools/sample_placements.py G     # G: ../art, after its build.sh
 
-It reads fit.json and the GLBs straight from G and shares no code with bring_in_models.py or src/keeper/models.rs.
-Aimed samples come from aim.py itself. Each sample: item, keeper, state, pose, corner index in file order, x, y, z.
+It reads fit.json and the GLBs straight from G and shares no code with bring_in_models.py or src/character/models.rs.
+Aimed samples come from aim.py itself. Each sample: item, human, state, pose, corner index in file order, x, y, z.
 """
 import json, struct, sys
 from pathlib import Path
@@ -15,7 +15,7 @@ FIT = G / "integration/fit"
 sys.path.insert(0, str(FIT / "carried"))
 import aim
 
-KEEPERS = ["reed-cutter", "potter", "drover", "ferryman", "ratcatcher", "hearth-keeper"]
+HUMANS = ["reed-cutter", "potter", "drover", "ferryman", "ratcatcher", "hearth-tender"]
 TYPES = {5120: "i1", 5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
@@ -109,15 +109,15 @@ for part in ("armor", "carried"):
         rows.setdefault(k, {}).update(items)
 bones, samples, aimed = {}, [], []
 pick = np.random.default_rng(7)
-for k, keeper in enumerate(KEEPERS):
-    g, b = glb(G / f"keeper-remake/final/{keeper}/{keeper}.glb")
+for k, human in enumerate(HUMANS):
+    g, b = glb(G / f"humans/{human}/{human}.glb")
     for clip, share in (("Walking", 0.4), ("Running", 0.2)):
         pose = Pose(g, b, clip, share)
         pose.rest = -read(g, b, g["skins"][0]["inverseBindMatrices"]).reshape(-1, 4, 4)[:, 3, :3]
         bones[f"{k} {clip}"] = np.round(pose.D.transpose(0, 2, 1).reshape(-1, 16), 7).tolist()
-        grip = {s: rows[keeper][i]["grip"] for s, i in (("off", "C01"), ("main", "A01"))}
+        grip = {s: rows[human][i]["grip"] for s, i in (("off", "C01"), ("main", "A01"))}
         palms = {s: (pose.D[pose.joints.index(v["bone"])] @ [*v["palm"], 1])[:3] for s, v in grip.items()}
-        for name, row in rows[keeper].items():
+        for name, row in rows[human].items():
             for state, r in {"": row, **row.get("states", {})}.items():
                 if name[0] == "D" and state != "nocked":
                     r = {"parts": r["parts"][:1]}     # the first of three arrows

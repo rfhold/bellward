@@ -12,7 +12,7 @@
  "attach": {
   "bone": "Head",
   "parented": false,
-  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "position_blender_world": [
    0.002,
    -0.069,

@@ -1,4 +1,4 @@
-//! How the Keeper answers the movement keys: pace, turns, rolls, dashes and what is pressed early.
+//! How the character answers the movement keys: pace, turns, rolls, dashes and what is pressed early.
 use bellward_effects::sim::{Action::*, Spell::*, rules::*, *};
 use glam::{Vec2, vec2};
 

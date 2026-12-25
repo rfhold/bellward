@@ -1,9 +1,9 @@
-"""tune_cape.py KEEPER...: coordinate search for the cape placement, against clothes and against armour. Prints rows for place.py."""
+"""tune_cape.py HUMAN...: coordinate search for the cape placement, against clothes and against armour. Prints rows for place.py."""
 import sys, json, pathlib; sys.dont_write_bytecode = True; sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import numpy as np, base, draw, place, poke
 POSES = ['rest', 'idle 0', 'walk 0', 'walk 2', 'walk 6', 'run 2', 'run 6']; WT = [2, 2, 1, 1, 1, .3, .3]
 for n in draw.args():
-    k = base.Keeper(n); DD = {q: k.pose(q) for q in POSES}; capes = {i: base.Glb(base.item_file(i)) for i in ('O01', 'O02', 'O03')}
+    k = base.Human(n); DD = {q: k.pose(q) for q in POSES}; capes = {i: base.Glb(base.item_file(i)) for i in ('O01', 'O02', 'O03')}
     for mode in ('armor',):
         body = {}
         for q in POSES:

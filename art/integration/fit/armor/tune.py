@@ -1,4 +1,4 @@
-"""tune.py KEEPER,.. ID,.. [groups]: coordinate descent on tune.json. Cost = millimetres of poke-through in rest, idle and walk + scale + offset."""
+"""tune.py HUMAN,.. ID,.. [groups]: coordinate descent on tune.json. Cost = millimetres of poke-through in rest, idle and walk + scale + offset."""
 import sys, time; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from measure import *
 import rows
@@ -6,7 +6,7 @@ a = sys.argv[sys.argv.index('--')+1:]; T = rows.load(); GR = a[2].split(',') if 
 GROUPS = lambda t: (['Mantle'] if GR == ['Mantle'] else ['Head']) if t[0] == 'J' else ['Chest', 'UpperArm.L', 'UpperArm.R', 'Forearm.L', 'Forearm.R'] if t < 'K06' and t[0] == 'K' else ['Body'] if t == 'K06' else ['Body', 'Sleeve.L', 'Sleeve.R'] if t == 'K07' else ['Hips', 'Thigh.L', 'Thigh.R', 'Shin.L', 'Shin.R'] if t < 'L06' and t[0] == 'L' else (['Waist'] if GR == ['Waist'] else ['Low.L', 'Low.R'] if GR == ['Low'] else ['Body']) if t[0] == 'L' else ['Foot.L', 'Foot.R'] if t[0] == 'M' else (['Cuff.L', 'Cuff.R'] if GR == ['Cuff'] else ['Hand.L', 'Hand.R'])
 FR = [('Standing', .25), ('Walking', 1/8), ('Walking', 5/8)]
 for kn in a[0].split(','):
-    k = Keeper(kn); B = Body(k); fr = [(D, k.skin(D), B.lines(D)) for D in [k.clip(None, 0)] + [k.clip(*f) for f in FR] + ([d for _, d in game(k)] if ARM else [])]
+    k = Human(kn); B = Body(k); fr = [(D, k.skin(D), B.lines(D)) for D in [k.clip(None, 0)] + [k.clip(*f) for f in FR] + ([d for _, d in game(k)] if ARM else [])]
     for t in a[1].split(','):
         t0 = time.time(); it = Item(t); F = k.F[k.tris(**states(['K01', 'L01'] if t[0] == 'L' else ['K01', t]))]; v = np.unique(F); lb = B.lt[v]; m = covered(k, B, t, v, lb); v, lb = v[m], lb[m]; m = dedupe(k.V, v, lb); v, lb = v[m], lb[m]; row = T[kn][t]; sh = Shells(Placed(it, k, rows.parts(t, k, row, it.nodes, it.at)))
         extra = []   # inner garments that must also stay inside: belts under chest items, forearm plates inside glove cuffs
@@ -32,7 +32,7 @@ for kn in a[0].split(','):
         g = [n for q, s in pairs.items() if not GR or q in GR for n in s]; src = {}
         for n in g:
             q = n.split('.')[0]; r = rows.get(row, q, n[len(q):]) if q != 'Cuff' or n in row else json.loads(json.dumps(rows.get(row, 'Hand', n[4:]))); r['scale'] = [float(s) for s in np.ones(3) * np.array(r['scale'], float)]; r['offset'] = [float(s) for s in r['offset']]; row[n] = r; src[n] = (list(r['scale']), list(r['offset']))
-        P = [([n for n in pairs[q] if n in g], 'scale', i) for q in pairs if pairs[q][0] in g for i in (0, 2)] + [([n], 'offset', i) for n in g for i in ((0, 1, 2) if n == 'Mantle' else (0, 2)) if i or '.' in n or kn == 'hearth-keeper']
+        P = [([n for n in pairs[q] if n in g], 'scale', i) for q in pairs if pairs[q][0] in g for i in (0, 2)] + [([n], 'offset', i) for n in g for i in ((0, 1, 2) if n == 'Mantle' else (0, 2)) if i or '.' in n or kn == 'hearth-tender']
         low = 1. if GR != ['Waist'] else .72
         cap = lambda n: {'Shin': 1.3, 'Thigh': 1.3, 'UpperArm': 1.5, 'Forearm': 1.6, 'Cuff': 1.12 * max(T[kn][t].get('Hand' + n[4:], {'scale': [2]})['scale'])}.get(n.split('.')[0], 1.45)
         for n in g: row[n]['scale'] = [min(s, cap(n)) for s in row[n]['scale']]

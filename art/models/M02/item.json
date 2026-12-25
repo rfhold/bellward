@@ -81,7 +81,7 @@
  },
  "part_overlaps": "Shaft top sits inside the cuff, upper sits in the sole, studs sit in the strap.",
  "fit": {
-  "body": "Reed Cutter keeper-01-rig-01, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "result": "static only; the supplied body crosses the item and must be hidden under it; some leg or forearm contact with the opening remains after hiding",
   "crossings_as_supplied": {
    "L": {

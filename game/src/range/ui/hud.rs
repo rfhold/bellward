@@ -1,6 +1,6 @@
 //! The console, the runes by the player, the log and marks over other people.
 use super::{Motion, atlas::Icon, facts, fading, layout::*, map, page::*, panel};
-use crate::grounds::{DRILLS, FORMS, KEEPERS, Session};
+use crate::grounds::{DRILLS, FORMS, HUMANS, Session};
 use bellward_effects::{
     Range,
     sim::{
@@ -461,7 +461,7 @@ fn foes(o: &mut Page, p: &Session, g: &Range) {
         if at.min(size - at).min_element() < 12. {
             continue;
         }
-        let name = KEEPERS[f.keeper];
+        let name = HUMANS[f.human];
         if hp <= 0. {
             o.icon(Icon::named("fallen"), at, 22., 1.);
             o.rimmed(at.x, at.y - 18., &format!("{name}, fallen"), SMALL, CREAM);

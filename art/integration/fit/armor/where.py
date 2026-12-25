@@ -1,8 +1,8 @@
-"""where.py KEEPER ID [pose]: which body points poke through which part, by limb and place."""
+"""where.py HUMAN ID [pose]: which body points poke through which part, by limb and place."""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from measure import *
 import rows, collections
-a = sys.argv[sys.argv.index('--')+1:]; k = Keeper(a[0]); B = Body(k); T = rows.load(); it = Item(a[1]); st = states([a[1]]); F = k.F[k.tris(**st)]; v = np.unique(F); D = k.clip(None, 0); p = k.skin(D); L = B.lines(D)
+a = sys.argv[sys.argv.index('--')+1:]; k = Human(a[0]); B = Body(k); T = rows.load(); it = Item(a[1]); st = states([a[1]]); F = k.F[k.tris(**st)]; v = np.unique(F); D = k.clip(None, 0); p = k.skin(D); L = B.lines(D)
 pl = Placed(it, k, rows.parts(a[1], k, T[a[0]][a[1]], it.nodes, it.at)); q = pl.pose(D); nf = it.ni[it.F[:, 0]]; lb = B.lt[v]; m = covered(k, B, a[1], v, lb); v, lb = v[m], lb[m]; m = dedupe(k.V, v, lb); v, lb = v[m], lb[m]; sh = Shells(pl)
 C = collections.defaultdict(list)
 for i, n in enumerate(it.nodes):

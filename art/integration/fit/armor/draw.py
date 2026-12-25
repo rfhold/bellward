@@ -4,18 +4,18 @@ import bpy, bmesh
 from lib import *
 import rows
 KC, IC, MC = {}, {}, {}
-def keeper(n): return KC.setdefault(n, None) or KC.__setitem__(n, Keeper(n)) or KC[n]
+def human(n): return KC.setdefault(n, None) or KC.__setitem__(n, Human(n)) or KC[n]
 def item(t): return IC.setdefault(t, None) or IC.__setitem__(t, Item(t)) or IC[t]
 FIT = None
 def placed(t, kn, tune=None):
     global FIT
-    if tune is not None: i = item(t); return Placed(i, keeper(kn), rows.parts(t, keeper(kn), tune[kn][t], i.nodes, i.at))
-    FIT = FIT or json.loads((HERE / 'fit.json').read_text()); return Placed(item(t), keeper(kn), FIT[kn][t]['parts'])
+    if tune is not None: i = item(t); return Placed(i, human(kn), rows.parts(t, human(kn), tune[kn][t], i.nodes, i.at))
+    FIT = FIT or json.loads((HERE / 'fit.json').read_text()); return Placed(item(t), human(kn), FIT[kn][t]['parts'])
 def pose_of(k, p):
     if isinstance(p, dict): return p
     if p in ACTS: return k.act(*ACTS[p])
     n, c, u = next(x for x in CLIPS + MOVE if x[0] == p); return k.clip(c, u)
-def mats_keeper(k):
+def mats_human(k):
     if ('k', k.name) not in MC:
         f = SC / f'{k.name}.png'; SC.mkdir(parents=True, exist_ok=True); im = k.g.j['images'][0]; v = k.g.j['bufferViews'][im['bufferView']]; f.write_bytes(k.g.b[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']])
         m = bpy.data.materials.new(k.name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(str(f)); t.image.alpha_mode = 'CHANNEL_PACKED'; m.node_tree.links.new(t.outputs[0], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .9; b.inputs['Specular IOR Level'].default_value = .1; MC['k', k.name] = m
@@ -27,7 +27,7 @@ def mats_item(it):
     return MC[it.tag]
 def figure(c, tune=None):
     """[(vertices, corner normals, faces, material index, materials, uv or None)] in glTF axes."""
-    k = keeper(c['k']); D = pose_of(k, c.get('pose', 'rest')); w = c['worn']; st = dict(states(w)); st.update(c.get('states', {})); p, n = k.skin(D, True); F = k.F[k.tris(**st)]; r = [(p, n, F, np.zeros(len(F), int), [mats_keeper(k)], k.UV)]
+    k = human(c['k']); D = pose_of(k, c.get('pose', 'rest')); w = c['worn']; st = dict(states(w)); st.update(c.get('states', {})); p, n = k.skin(D, True); F = k.F[k.tris(**st)]; r = [(p, n, F, np.zeros(len(F), int), [mats_human(k)], k.UV)]
     for t in w: q = placed(t, c['k'], tune); p, n = q.pose(D, True); f = itris(q.it, w); r.append((p, n, q.it.F[f], q.it.M[f], mats_item(q.it), None))
     return r, D, k
 def sheet(path, cells, cols, size=(300, 480), tune=None, spp=12, bg=(.30, .33, .35)):

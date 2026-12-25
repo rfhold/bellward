@@ -3,8 +3,8 @@ import sys, json, pathlib; sys.dont_write_bytecode = True; sys.path.insert(0, st
 import numpy as np, base, draw, place, poke
 from mathutils import Vector
 out = json.loads((base.HERE / 'neck.json').read_text())
-for n in base.KEEPERS:
-    k = base.Keeper(n); D = k.pose('rest'); n
+for n in base.HUMANS:
+    k = base.Human(n); D = k.pose('rest'); n
     for mode in draw.args()[0].split(','):
         S = [poke.tree(k.p, k.f[k.faces(hair=None)])] if mode == 'clothes' else [poke.tree(*poke.merge(D, base.armor(k, a))) for a in ('K03', 'K05', 'K07')] + [poke.tree(k.p, k.f[k.faces(hair=None, torso='fitted', skirt=None)])]
         P, w = [], []; ax = k.at['Neck'][2]

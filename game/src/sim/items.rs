@@ -799,7 +799,7 @@ pub(crate) fn settle(items: &mut Vec<Loose>, thing: Thing, at: Vec2, actors: &[A
     items.push(Loose { thing, at: spot });
 }
 
-/// Starting equipment of the five other Keepers.
+/// Starting equipment of the five other humans.
 pub(super) const OUTFITS: [&[&str]; 5] = [
     &["A01", "B01", "J03", "K03", "L03", "M04", "N02", "O03"],
     &["E02", "J06", "K06", "L06", "M03", "O01", "P06", "Q06"],

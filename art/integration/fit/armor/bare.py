@@ -1,4 +1,4 @@
-"""bare.py KEEPER,.. ID,.. FIT.json ..  or  bare.py KEEPER,.. ID,.. tune
+"""bare.py HUMAN,.. ID,.. FIT.json ..  or  bare.py HUMAN,.. ID,.. tune
 Arm skin or shirt seen through a chest item in real game poses (poses-full.npz), cm2 per view: mean over poses and worst pose. 12 views, 8 mm rays.
 Counted from 4 cm under the shoulder to where the sleeve ends (K01-K05: 6.5 cm above the wrist; below that the wrist is bare by design).
 tune: small steps on the arm offsets in tune.json, sizes stay."""
@@ -8,7 +8,7 @@ import rows
 VIEW = [Vector((math.sin(y) * math.cos(e), math.sin(e), math.cos(y) * math.cos(e))) for e in (.25, .8) for y in np.radians(range(0, 360, 60))]
 class Bare:
     def __init__(self, t, kn, step=.008):
-        self.it, self.k, self.step = Item(t), Keeper(kn), step; k = self.k; B = Body(k); F = self.F = k.F[k.tris(**states([t]))]; lb = B.lt[F]; y = k.V[F][:, :, 1].mean(1); e = k.head['Forearm.L'][1]
+        self.it, self.k, self.step = Item(t), Human(kn), step; k = self.k; B = Body(k); F = self.F = k.F[k.tris(**states([t]))]; lb = B.lt[F]; y = k.V[F][:, :, 1].mean(1); e = k.head['Forearm.L'][1]
         lo = k.head['Hand.L'][1] + .065 if t < 'K06' else e - .03 if t == 'K07' else e + .02; hi = k.head['UpperArm.L'][1] - .04
         self.arm = np.isin(lb, ['UpperArm.L', 'UpperArm.R', 'Forearm.L', 'Forearm.R']).all(1) & (y > lo) & (y < hi); self.P = []
         for n, D in [('rest', k.clip(None, 0))] + game(k):

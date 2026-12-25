@@ -54,7 +54,7 @@
  },
  "part_overlaps": "Panels, planks and bands sit in the rim; stars, boss and rivets sit in the face; straps enter their mounts, mounts enter the back.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter",
+  "body": "Reed Cutter, first rig",
   "result": "static only; overlapping triangle pairs by body region",
   "contacts": {
    "Forearm.L": {

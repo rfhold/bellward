@@ -17,7 +17,7 @@ use bellward_effects::sim::{
     rules::BLINK_TICKS,
 };
 
-pub const KEEPERS: [&str; 6] = [
+pub const HUMANS: [&str; 6] = [
     "Reed Cutter",
     "Potter",
     "Drover",
@@ -182,7 +182,7 @@ pub struct Session {
     pub log: Vec<(String, f32)>,
     /// Seconds left for the line of keys at the top.
     pub tip: f32,
-    pub keeper: usize,
+    pub human: usize,
     pub drill: usize,
     pub seed: u32,
     pub hud: bool,
@@ -227,7 +227,7 @@ impl Default for Session {
             paused: false,
             log: vec![],
             tip: TIP,
-            keeper: 0,
+            human: 0,
             drill: 0,
             seed: 35,
             hud: true,
@@ -261,12 +261,12 @@ pub fn start(mut game: ResMut<Game>, mut play: ResMut<Session>, capture: Option<
         let overlay = parts.next();
         play.hud = overlay != Some("hide");
         play.damage_only = overlay == Some("hits");
-        play.keeper = parts
+        play.human = parts
             .next()
             .and_then(|v| v.parse::<usize>().ok())
             .unwrap_or(0)
             .min(5);
-        g.server.choose_keeper(play.keeper);
+        g.server.choose_human(play.human);
         play.tip = 0.;
         g.playing = false;
         for tick in 0..ticks {
@@ -296,7 +296,7 @@ fn body(gear: &Gear, slot: usize) -> usize {
 impl Session {
     pub fn reset(&mut self, g: &mut Range) {
         g.server = Server::grounds(self.seed);
-        g.server.choose_keeper(self.keeper);
+        g.server.choose_human(self.human);
         self.pad = default();
         self.elapsed = 0.;
         self.before = None;
@@ -933,7 +933,7 @@ impl Session {
         if t == 0 {
             g.server.endless(0, !name.starts_with("rule-"));
         }
-        // `by/5/2/line/K03` moves a line-up of Keepers to that spot.
+        // `by/5/2/line/K03` moves a line-up of characters to that spot.
         if let Some(spec) = name.strip_prefix("by/") {
             let mut parts = spec.splitn(3, '/');
             let mut next = || parts.next().unwrap_or_default();
@@ -961,7 +961,7 @@ impl Session {
         let (name, wet) = name
             .strip_prefix("wet-")
             .map_or((name, false), |n| (n, true));
-        // `near-` steps up close to the wounded Keeper.
+        // `near-` steps up close to the wounded character.
         let (name, near) = name
             .strip_prefix("near-")
             .map_or((name, false), |n| (n, true));
@@ -1012,7 +1012,7 @@ impl Session {
             name,
             "Sword" | "Knife" | "Punch" | "Staff" | "Wand" | "offhand" | "block"
         ) {
-            // Step in next to the first Keeper, then act.
+            // Step in next to the first character, then act.
             p.ground = aim - aim.normalize() * 1.25;
             blink = true;
         }
@@ -1100,7 +1100,7 @@ impl Session {
                 p.action = (t < 48).then_some(Cast(Ice));
             }
             "Heal" => p.aim = g.server.snapshot().actors[2].at,
-            // Hold on a Keeper who runs, then let go and pick another.
+            // Hold on a character who runs, then let go and pick another.
             "tend" => {
                 p.aim = g.server.snapshot().actors[if t < 90 { 1 } else { 2 }].at;
                 p.action = (t < 150 && t != 90).then_some(Cast(Link));
@@ -1315,8 +1315,8 @@ pub fn input(
         p.reset(g)
     }
     if pressed(KeyK) {
-        p.keeper = (p.keeper + 1) % 6;
-        g.server.choose_keeper(p.keeper)
+        p.human = (p.human + 1) % 6;
+        g.server.choose_human(p.human)
     }
     if pressed(KeyJ) {
         g.server.cancel_drill();
@@ -1602,7 +1602,7 @@ mod tests {
         tick(&mut app, &[KeyN], &[]);
         tick(&mut app, &[Digit4], &[]);
         let p = session(&app);
-        assert_eq!((p.keeper, p.drill, p.seed), (1, 1, 36));
+        assert_eq!((p.human, p.drill, p.seed), (1, 1, 36));
         assert!(valid(&p.slots) && p.queued == Some(3));
         tick(&mut app, &[Backspace], &[]);
         assert!(session(&app).queued.is_none());
@@ -2499,7 +2499,7 @@ mod tests {
                 app.world_mut().resource_mut::<Session>().slots = slots.try_into().unwrap();
                 tick(&mut app, &[], &[]);
                 let mut twin = Server::sandbox(35);
-                twin.choose_keeper(0);
+                twin.choose_human(0);
                 let step = |app: &mut App, twin: &mut Server, keys: &[KeyCode], held: bool| {
                     let g = game(app);
                     let at = g.server.snapshot().actors[0].at;

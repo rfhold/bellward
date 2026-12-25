@@ -201,10 +201,10 @@ impl Frame {
         } else {
             state.actors.iter().find(|p| hits_rock(v, p))
         };
-        let keeper = state.play.is_some()
+        let character = state.play.is_some()
             && v.direct
                 .is_some_and(|i| state.actors[i].kind == Body::Person);
-        let end = if keeper {
+        let end = if character {
             crate::spells::impact::entry(v)
         } else if v.height > 0. {
             pos(v.b, v.height)
@@ -291,7 +291,7 @@ impl Frame {
         } else {
             state.actors.iter().find(|p| hits_rock(v, p))
         };
-        let keeper = state.play.is_some()
+        let character = state.play.is_some()
             && v.direct
                 .is_some_and(|i| state.actors[i].kind == Body::Person);
         let elapsed = impact + release;
@@ -304,7 +304,7 @@ impl Frame {
         if rock.is_some() {
             self.quarry(end, -normal, elapsed, release);
         }
-        let depth = if keeper {
+        let depth = if character {
             0.12
         } else if rock.is_some() {
             0.31
@@ -318,7 +318,7 @@ impl Frame {
             contact,
             side,
             tint,
-            if keeper { radius * 0.54 } else { radius },
+            if character { radius * 0.54 } else { radius },
             elapsed,
             release,
         );

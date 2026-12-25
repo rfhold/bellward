@@ -1,4 +1,4 @@
-//! Draws Keepers and items from their own meshes. `dress.rs` and `loose.rs` in the library say
+//! Draws characters and items from their own meshes. `dress.rs` and `loose.rs` in the library say
 //! what is where. Meshes are uploaded once; each frame only moves matrices.
 use super::*;
 use bellward_effects::{
@@ -17,7 +17,7 @@ const SLOTS: MeshVertexAttribute =
     MeshVertexAttribute::new("Slots", 7719103, VertexFormat::Uint16x4);
 const WEIGHTS: MeshVertexAttribute =
     MeshVertexAttribute::new("Weights", 7719104, VertexFormat::Float32x4);
-/// Cloth dye per Keeper.
+/// Cloth dye per human.
 const DYES: [[f32; 3]; 6] = [
     [0.045, 0.43, 0.39],
     [0.68, 0.19, 0.074],
@@ -28,7 +28,7 @@ const DYES: [[f32; 3]; 6] = [
 ];
 /// Bytes before the first slot: 28 rows and 7 owners of 4 vectors.
 const HEAD: usize = (28 + 7 * 4) * 16;
-/// Six Keepers in full gear and every item in view take about 1100 slots.
+/// Six humans in full gear and every item in view take about 1100 slots.
 const MOST: usize = 3072;
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
@@ -90,7 +90,7 @@ fn linear(v: u8) -> f32 {
         ((v + 0.055) / 1.055).powf(2.4)
     }
 }
-/// A Keeper's texture with one smaller level, and the median brightness of dyed cloth.
+/// A human's texture with one smaller level, and the median brightness of dyed cloth.
 /// Color cells have 2.5 texels of padding, so more levels would let them bleed.
 fn paint(data: &[u8]) -> (Image, f32) {
     let mut image = png(data, true);
@@ -152,10 +152,10 @@ fn upload(model: &Model) -> Mesh {
 #[derive(Resource)]
 pub struct Stock {
     meshes: HashMap<Shape, Handle<Mesh>>,
-    /// One material per Keeper, then the one all items share.
+    /// One material per human, then the one all items share.
     materials: Vec<Handle<Figure>>,
     data: Handle<ShaderBuffer>,
-    /// Brightness of plain cloth per Keeper.
+    /// Brightness of plain cloth per human.
     plain: [f32; 6],
     /// Entities to draw with. The list grows to the most that one frame has needed.
     pool: Vec<Entity>,
@@ -177,7 +177,7 @@ pub fn setup(
         .unwrap();
     let paints = std::thread::spawn(|| {
         std::thread::scope(|s| {
-            let jobs: Vec<_> = bellward_effects::models::KEEPER_FILES
+            let jobs: Vec<_> = bellward_effects::models::HUMAN_FILES
                 .iter()
                 .map(|file| s.spawn(move || paint(bellward_effects::models::texture(file))))
                 .collect();
@@ -187,10 +187,10 @@ pub fn setup(
     });
     let all = models();
     let mut stock = HashMap::new();
-    for (k, keeper) in all.keepers.iter().enumerate() {
-        for ((region, wear), model) in &keeper.regions {
+    for (k, human) in all.humans.iter().enumerate() {
+        for ((region, wear), model) in &human.regions {
             let shape = Shape::Body {
-                keeper: k as u8,
+                human: k as u8,
                 region: *region,
                 wear: *wear,
             };
@@ -203,7 +203,7 @@ pub fn setup(
         for (k, model) in item.meshes.iter().enumerate() {
             let shape = Shape::Item {
                 item: i as u8,
-                keeper: k as u8,
+                human: k as u8,
             };
             stock.insert(shape, meshes.add(upload(model)));
         }
@@ -276,14 +276,14 @@ pub fn update(
         let burn = (a.heat / 0.7).min(1.);
         owners[id] = [
             Vec4::new(
-                // Flames already show the hit, so a burning Keeper keeps their own colors.
+                // Flames already show the hit, so a burning character keeps their own colors.
                 a.flinch * 5. * (1. - 0.8 * burn),
                 body.dampness(),
                 body.frost_cover(),
                 a.heal * bellward_effects::HEAL_WASH,
             ),
-            Vec3::from(DYES[body.keeper]).extend(stock.plain[body.keeper]),
-            Vec4::from_array(g.frame.keeper_light[id]),
+            Vec3::from(DYES[body.human]).extend(stock.plain[body.human]),
+            Vec4::from_array(g.frame.character_light[id]),
             Vec4::new(
                 burn * bellward_effects::FIRE_TINT,
                 f32::from(u8::from(id == 0)),
@@ -307,7 +307,7 @@ pub fn update(
     for (n, draw) in figures.draws.iter().enumerate() {
         let mesh = &stock.meshes[&draw.shape];
         let material = match draw.shape {
-            Shape::Body { keeper, .. } => usize::from(keeper),
+            Shape::Body { human, .. } => usize::from(human),
             _ => 6,
         };
         let material = &stock.materials[material];

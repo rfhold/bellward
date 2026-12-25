@@ -43,7 +43,7 @@ def face(g, p, node):
 
 
 def write(i):
-    g = base.Glb(base.G / f"models/{i}/{i}.glb"); j = json.loads(json.dumps(g.j)); b = bytearray(g.bin[: j["buffers"][0]["byteLength"]]); at = base.Keeper("reed-cutter").at
+    g = base.Glb(base.G / f"models/{i}/{i}.glb"); j = json.loads(json.dumps(g.j)); b = bytearray(g.bin[: j["buffers"][0]["byteLength"]]); at = base.Human("reed-cutter").at
 
     def add(d, kind, comp, target=None):
         while len(b) % 4: b.append(0)

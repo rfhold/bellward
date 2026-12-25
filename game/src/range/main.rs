@@ -333,7 +333,7 @@ fn render(
         g.frame.cam.zoom,
         aspect,
         session.seed,
-        session.keeper,
+        session.human,
     );
     if !g.playing && *previous == Some(key) {
         return;

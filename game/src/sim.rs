@@ -268,7 +268,7 @@ pub const MIGHT: [f32; 3] = [1., 1.6, 2.4];
 pub const SIZE: [f32; 3] = [1., 1.35, 1.7];
 pub const FORCE: [f32; 3] = [1., 1.25, 1.5];
 pub const MAX_STACK: u8 = 3;
-/// Half the width of a Keeper, the reference for how far a wider ray reaches.
+/// Half the width of a character, the reference for how far a wider ray reaches.
 const BODY: f32 = 0.38;
 
 fn rank(table: [f32; 3], stack: u8) -> f32 {
@@ -391,7 +391,7 @@ impl Effect {
             return Vec2::ZERO;
         }
         let fade = ((self.life - self.age) / 0.33).clamp(0., 1.);
-        // The eye wanders slightly, so a cast centered on a stationary Keeper catches them too.
+        // The eye wanders slightly, so a cast centered on a stationary character catches them too.
         let eye = Vec2::from_angle(self.age * 5.4).rotate(self.b) * (0.32 * (1. - dist).max(0.));
         let radial = (delta - eye) / dist.max(0.42);
         (radial.perp() * 0.75 - radial * 0.64) * (1. - (dist / r).powi(3)) * fade

@@ -61,7 +61,7 @@
  },
  "part_overlaps": "Straps grip the cord; seed tops enter the straps.",
  "fit": {
-  "body": "keeper-01-rig-01 Reed Cutter, rest pose",
+  "body": "Reed Cutter, first rig, rest pose",
   "result": "static only",
   "clearance_mm": {
    "Cord": 1.5,

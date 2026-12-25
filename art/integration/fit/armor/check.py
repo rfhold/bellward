@@ -1,4 +1,4 @@
-"""check.py [KEEPER,..]: reads only fit.json, items/ and the source GLBs; merges its counts into check.json.
+"""check.py [HUMAN,..]: reads only fit.json, items/ and the source GLBs; merges its counts into check.json.
 through = body points that sit more than 3 mm outside the plate meant to hide them AND can be seen; worst = deepest in mm."""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from measure import *
@@ -9,8 +9,8 @@ def ring(q, F, y0, y1, c, how):
     """Highest (or lowest) point of a surface in 16 directions round the waist."""
     P = np.concatenate([q[F].mean(1)] + [q[F[:, i]] for i in range(3)] + [(q[F[:, i]] + q[F[:, i-1]]) / 2 for i in range(3)]); P = P[(P[:, 1] > y0) & (P[:, 1] < y1)]; s = ((np.arctan2(P[:, 0] - c[0], P[:, 2] - c[2]) + math.pi) / (2 * math.pi) * 16).astype(int) % 16
     return np.array([how(P[s == i, 1]) if (s == i).any() else np.nan for i in range(16)])
-for kn in (a[0].split(',') if a else KEEPERS):
-    k = Keeper(kn); B = Body(k); PL = {t: Placed(I[t], k, FIT[kn][t]['parts']) for t in ITEMS}; POSES = [(n, k.clip(c, u)) for n, c, u in CLIPS + MOVE] + acts(k); res = {'items': {}, 'waist gap mm (chest hem above trouser top, worst of rest, idle, walk)': {}, 'sets': {}}
+for kn in (a[0].split(',') if a else HUMANS):
+    k = Human(kn); B = Body(k); PL = {t: Placed(I[t], k, FIT[kn][t]['parts']) for t in ITEMS}; POSES = [(n, k.clip(c, u)) for n, c, u in CLIPS + MOVE] + acts(k); res = {'items': {}, 'waist gap mm (chest hem above trouser top, worst of rest, idle, walk)': {}, 'sets': {}}
     SK = {n: (k.skin(D), B.lines(D)) for n, D in POSES}
     def test(t, worn, names):
         F = k.F[k.tris(**states(worn))]; v = np.unique(F); lb = B.lt[v]; m = covered(k, B, t, v, lb); v, lb = v[m], lb[m]; m = dedupe(k.V, v, lb); v, lb = v[m], lb[m]

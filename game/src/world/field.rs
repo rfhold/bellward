@@ -38,10 +38,10 @@ impl Frame {
                 self.equipment(i, &joints, f, a);
                 #[cfg(feature = "native")]
                 self.dress(i, &joints, f, a);
-                self.burning_keeper(state, i, &joints);
+                self.burning_character(state, i, &joints);
                 self.rime(state, i, &joints);
                 self.lance_grip(state, i, &joints);
-                self.keeper_impact(state, i, &joints);
+                self.character_impact(state, i, &joints);
             }
             return;
         }

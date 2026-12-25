@@ -1,4 +1,4 @@
-"""tune.json (human numbers) to fit.json (matrices). Offsets: outward for paired parts or to the Keeper's left, up, forward; metres, on top of a bone-to-bone carry."""
+"""tune.json (hand-set numbers) to fit.json (matrices). Offsets: outward for paired parts or to the human's left, up, forward; metres, on top of a bone-to-bone carry."""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from lib import *
 AX = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)
@@ -15,7 +15,7 @@ def get(row, grp, sd=''):
     r = dict(scale=1, offset=[0, 0, 0]); r.update(row.get(grp, {})); r.update(row.get(grp + sd, {})); return r
 def S(r): return np.diag(np.ones(3) * np.array(r['scale'], float))
 def parts(tag, k, row, nodes, at):
-    """Placement parts for one item. k: Keeper; row: its tune entry; nodes, at: node names and node matrices."""
+    """Placement parts for one item. k: human; row: its tune entry; nodes, at: node names and node matrices."""
     N, out, a = k.head, [], ATT[tag]
     def put(nodes, bone, M, **e): out.append(dict(nodes=nodes, bone=bone, matrix=M, **e))
     def carry(b, old, org, r, sd):
@@ -64,5 +64,5 @@ def parts(tag, k, row, nodes, at):
 def load(): return json.loads((HERE / 'tune.json').read_text())
 if __name__ == '__main__':
     T = load(); fit = {}; I = {t: Item(t) for t in ITEMS}
-    for kn in KEEPERS: k = Keeper(kn); fit[kn] = {t: dict(parts=parts(t, k, T[kn][t], I[t].nodes, I[t].at)) for t in ITEMS}
+    for kn in HUMANS: k = Human(kn); fit[kn] = {t: dict(parts=parts(t, k, T[kn][t], I[t].nodes, I[t].at)) for t in ITEMS}
     (HERE / 'fit.json').write_text('{\n' + ',\n'.join(f' "{k}": {{\n' + ',\n'.join(f'  "{t}": {json.dumps(v)}' for t, v in d.items()) + '\n }' for k, d in fit.items()) + '\n}\n'); print('WROTE fit.json', sum(len(d) for d in fit.values()), 'rows')

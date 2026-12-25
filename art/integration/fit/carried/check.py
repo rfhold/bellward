@@ -1,10 +1,10 @@
-"""Blender: count contacts for every Keeper, item, state and pose. check.py [KEEPER ...] writes check.json."""
+"""Blender: count contacts for every human, item, state and pose. check.py [HUMAN ...] writes check.json."""
 import sys, json, pathlib; sys.dont_write_bytecode = True; sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import numpy as np, base, draw, place, poke, poses
 from poses import MOVE, CLIPS, CASTS, ACT
 fit = json.loads((base.HERE / 'fit.json').read_text()); f = base.HERE / 'check.json'; rep = json.loads(f.read_text()) if f.exists() else {}
-for n in draw.args() or base.KEEPERS:
-    k = base.Keeper(n); names = np.array(k.joints); out = {}; T0 = k.faces(); main = names[k.j[k.f[T0]][np.arange(len(T0)), 0, k.w[k.f[T0]][:, 0].argmax(1)]]; torso0, torso1 = k.regions['torso']['loose']; sleeve = (T0 >= torso0 // 3) & (T0 < (torso0 + torso1) // 3)
+for n in draw.args() or base.HUMANS:
+    k = base.Human(n); names = np.array(k.joints); out = {}; T0 = k.faces(); main = names[k.j[k.f[T0]][np.arange(len(T0)), 0, k.w[k.f[T0]][:, 0].argmax(1)]]; torso0, torso1 = k.regions['torso']['loose']; sleeve = (T0 >= torso0 // 3) & (T0 < (torso0 + torso1) // 3)
     cache = {}
 
     def body(pose, side):

@@ -171,7 +171,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         "need" if t == 1 => p.tell("Queue an element first: 1 to 5"),
         "took" => pad.pickup = t == 2,
         "hurt" | "low" | "foes" | "fallen" => {
-            // The drill Keeper hits the player; the player hits back.
+            // The drill character hits the player; the player hits back.
             rival.action = (t < if name == "hurt" { 60 } else { 999 }).then_some(Cast(Beam));
             if name == "foes" {
                 rival.action = None;

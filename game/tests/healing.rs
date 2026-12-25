@@ -29,7 +29,7 @@ fn pad(s: &Server, id: usize, spell: Spell, power: u8) -> Pad {
 fn step(s: &mut Server, p: Pad) {
     s.play_step([p, Pad::default()]);
 }
-/// A scene with a fallen Keeper when the spell needs one.
+/// A scene with a fallen character when the spell needs one.
 fn scene(spell: Spell) -> Server {
     let mut s = Server::sandbox(35);
     if spell == Revive {
@@ -151,7 +151,7 @@ fn largest_step(track: &[f32]) -> f32 {
 }
 
 #[test]
-fn changing_the_healed_keeper_does_not_jump() {
+fn changing_the_healed_character_does_not_jump() {
     for power in 1..=3 {
         let mut s = Server::sandbox(35);
         let mut tracks = [vec![], vec![]];
@@ -159,7 +159,7 @@ fn changing_the_healed_keeper_does_not_jump() {
         for t in 0..150 {
             let id = if t < 70 { 2 } else { 1 };
             let p = pad(&s, id, Link, power);
-            // One tick without the button lets go of the first Keeper.
+            // One tick without the button lets go of the first character.
             step(&mut s, if t == 70 { Pad::default() } else { p });
             let f = paint(&s);
             for (i, id) in [2, 1].into_iter().enumerate() {
@@ -220,7 +220,7 @@ fn a_rise_is_drawn_at_the_power_of_its_revive() {
             };
             let (n, home) = (c.kind, c.at);
             assert!(matches!(n, CueKind::Rise(n) if n == power));
-            // Sheets centred on the risen Keeper, not on the caster.
+            // Sheets centred on the risen character, not on the caster.
             let f = paint(&s);
             for q in f.fx.chunks_exact(6).filter(|q| q[0].ink[2] == 132.) {
                 let x = q.iter().map(|v| v.position[0]);

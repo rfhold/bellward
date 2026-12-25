@@ -6,8 +6,8 @@ S = {'A': ('A04', 'A05'), 'E': ('E01', 'E03'), 'F': ('F02',), 'I': ('I01', 'I02'
 grid = {'A': [dict(forward=1, out=o, up=u) for o in (-.1, 0, .12, .25, .38) for u in (-.4, -.22, -.05)], 'F': [dict(forward=1, out=o, up=u) for o in (-.1, .1, .3) for u in (0, .28, .6)],
         'E': [dict(up=1, forward=f, out=o) for f in (-.2, -.08, .05, .12, .25) for o in (-.12, -.05, .05, .12)], 'I': [dict(up=1, forward=f, out=o) for f in (-.1, .15, .42, .8) for o in (-.15, 0, .15)], 'C': [dict(forward=.92, up=u, out=o) for u in (.1, .3, .5) for o in (0, .12, .25)]}
 C = {}
-for n in base.KEEPERS:
-    k = base.Keeper(n); names = np.array(k.joints); T0 = k.faces(); m = names[k.j[k.f[T0]][np.arange(len(T0)), 0, k.w[k.f[T0]][:, 0].argmax(1)]]
+for n in base.HUMANS:
+    k = base.Human(n); names = np.array(k.joints); T0 = k.faces(); m = names[k.j[k.f[T0]][np.arange(len(T0)), 0, k.w[k.f[T0]][:, 0].argmax(1)]]
     for s in 'LR':
         for q in Q: D = k.pose(q); C[n, s, q] = (k, D, poses.palms(k, D), poke.tree(k.skin(D), k.f[T0[~np.isin(m, ['Hand.' + s, 'Forearm.' + s])]]))
 for t in draw.args()[0].split(','):
@@ -15,7 +15,7 @@ for t in draw.args()[0].split(','):
     for spec in grid[t]:
         for out in (0, .012, .025):
             c = []
-            for n in base.KEEPERS:
+            for n in base.HUMANS:
                 e = 0
                 for i in S[t]:
                     g = base.Glb(base.item_file(i)); q_ = fit[n][i]
