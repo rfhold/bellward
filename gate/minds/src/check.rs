@@ -1,4 +1,11 @@
-use crate::{Done, Minds, clean::*, ledger::Seen, state::*, tame, watch::who};
+use crate::{
+    Done, Minds,
+    clean::*,
+    ledger::Seen,
+    state::*,
+    tame,
+    watch::{LOOKS, who},
+};
 use chrono::{Local, TimeZone};
 use serde_json::{Value, json};
 
@@ -19,6 +26,9 @@ impl Minds<'_> {
         } else if faults.is_empty() {
             did.extend(self.start(&mut state, &mut faults)?);
             did.extend(self.shorten(&mut state, &said, &mut faults)?);
+            self.store.save(&state)?;
+            did.extend(self.begin(&mut faults)?);
+            state = self.store.load()?;
         }
         self.store.save(&state)?;
         for (name, now) in &said {
@@ -184,6 +194,8 @@ impl Minds<'_> {
             one.paused = None;
             self.store.save(&state)?;
             did.push(format!("{name} resumed"));
+            let begun = self.first_round(&name, &mut state, LOOKS)?;
+            did.extend(begun.iter().map(|what| format!("{name}: {what}")));
         }
         Ok(lines(did))
     }
@@ -270,6 +282,11 @@ impl Minds<'_> {
             if !there {
                 all.push(format!("{what} is missing, run: add {name}"));
             }
+        }
+        if one.first.is_some() && one.paused.is_none() {
+            all.push(format!(
+                "the first round is still to come, by the next check or: add {name}"
+            ));
         }
         if let Some(w) = &now.watch {
             let said = tame(w["lastOutput"].as_str().unwrap_or("no reason given"));

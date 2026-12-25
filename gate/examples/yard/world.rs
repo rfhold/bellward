@@ -135,6 +135,9 @@ impl World {
                     "doing": "standing in the yard",
                 }));
             }
+            Ask::ReadScript(None, reply) if current == 0 => {
+                reply.ok(Script::default());
+            }
             Ask::ReadScript(version, reply) => {
                 let version = version.unwrap_or(current);
                 match (version as usize)
@@ -242,8 +245,8 @@ impl World {
                         endings: vec![("fell to a bolt".into(), fights)],
                         hurt_most: vec![("bolt".into(), 61.5)],
                         worst: json!([
-                            { "second": 0, "me": 100, "foe": 100 },
-                            { "second": 9, "me": 0, "foe": 80, "by": "bolt" }
+                            { "second": 0, "me": 100, "other": 100 },
+                            { "second": 9, "me": 0, "other": 80, "by": "bolt" }
                         ]),
                         ..SparResult::default()
                     });
@@ -260,8 +263,8 @@ impl World {
             return;
         }
         let round = (self.ticks / every) as usize;
-        let who = self.people.keys().nth(round % 2).cloned();
-        self.mishap(gate, &who.expect("two people"));
+        let who = self.people.keys().nth(round % self.people.len()).cloned();
+        self.mishap(gate, &who.expect("one of them"));
     }
 
     #[allow(dead_code)]
@@ -275,6 +278,9 @@ impl World {
             who,
             Happening::new(Kind::Hurt, "A thorn, 7 health").by("thorn"),
         );
+        if me.scripts.is_empty() {
+            return;
+        }
         gate.record(
             who,
             Happening::failed(&Failure {
@@ -304,7 +310,7 @@ pub fn handbook() -> Handbook {
         ),
         topic(
             "examples",
-            "Whole scripts to learn from. Load it when you want a new way to fight.",
+            "Whole scripts to learn from. Load it to start from one of them.",
             "# Examples\n\n```lua\nwhile true do\n  wait(1)\nend\n```\n",
         ),
     ])

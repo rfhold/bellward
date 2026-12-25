@@ -12,7 +12,8 @@ const HELP: &str = "\
 bellward-minds [--folder FOLDER] [--opencode PROGRAM] COMMAND
 
   add NAME --ideal TEXT --token-file FILE [--model PROVIDER/MODEL] [--url URL]
-      Sets up a character's sessions and the watch that wakes it.
+      Sets up a character's sessions and the watch that wakes it, and starts
+      its first round.
       Again for the same NAME: repairs what is missing.
   list
       What each one does, its wakes and cost today, and what is wrong.
@@ -23,7 +24,8 @@ bellward-minds [--folder FOLDER] [--opencode PROGRAM] COMMAND
       Takes away watch, sessions and folder.
   check [--limit DOLLARS] [--compact-over TOKENS]
       Counts the day's cost, stops all at the limit, starts them again on the
-      next day, compacts long sessions. The numbers are kept.
+      next day, compacts long sessions, finishes an add that found the world
+      closed. The numbers are kept.
   timer on|off
       Lets OpenCode run check every ten minutes, without a model.";
 

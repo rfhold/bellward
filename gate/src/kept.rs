@@ -30,7 +30,7 @@ impl Default for Attention {
     fn default() -> Self {
         Self {
             wake_on: Kind::WAKING.to_vec(),
-            quiet_minutes: 30,
+            quiet_minutes: 10,
             since: 0,
         }
     }
@@ -80,7 +80,11 @@ impl Keepsakes {
     pub fn export(&self, who: &str) -> Kept {
         self.read(who, Kept::clone)
     }
-    pub fn import(&self, who: &str, kept: Kept) {
+    pub fn import(&self, who: &str, mut kept: Kept) {
+        // Never chosen: the usual one of today, not of the day it was saved.
+        if kept.attention.since == 0 {
+            kept.attention = Attention::default();
+        }
         self.write(who, |one| {
             one.kept = kept;
             one.lessons_changed += 1;

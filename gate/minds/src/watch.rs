@@ -4,7 +4,7 @@ use std::thread;
 
 const TRIES: usize = 3;
 /// Looks, one every `step`, until the game's server must be connected.
-const LOOKS: usize = 30;
+pub(crate) const LOOKS: usize = 30;
 const PROMPT: &str = "Something happened to your character. The event below tells what kind of thing, and since when. Do one round.";
 
 fn spec(name: &str, mind: &str) -> Value {
@@ -33,7 +33,12 @@ impl Minds<'_> {
 
     /// Exactly one right watch, held by the warden's session. A model has to
     /// make it, so the result is looked at and it may try again.
-    pub(crate) fn ensure_watch(&self, name: &str, state: &mut State) -> Done<Vec<String>> {
+    pub(crate) fn ensure_watch(
+        &self,
+        name: &str,
+        state: &mut State,
+        looks: usize,
+    ) -> Done<Vec<String>> {
         let one = &state.minds[name];
         let (mind, warden) = match (&one.mind, &one.warden) {
             (Some(m), Some(w)) => (m.clone(), w.clone()),
@@ -65,7 +70,7 @@ impl Minds<'_> {
                     "{name}: the model did not make the watch in {TRIES} tries. Run add again."
                 ));
             }
-            self.reachable(name, state)?;
+            self.reachable(name, state, looks)?;
             fresh += 1;
             self.ask_for(&warden, &spec)?;
         };
@@ -111,15 +116,28 @@ impl Minds<'_> {
         Ok(())
     }
 
-    /// No model is asked while the game is closed.
-    fn reachable(&self, name: &str, state: &State) -> Done<()> {
+    fn place(&self, name: &str) -> String {
         let folder = self.store.of(name);
-        let path = format!(
-            "/api/mcp?location%5Bdirectory%5D={}",
+        format!(
+            "?location%5Bdirectory%5D={}",
             escape(&folder.to_string_lossy())
-        );
+        )
+    }
+
+    /// OpenCode goes on with a folder it once loaded, also when it was deleted
+    /// and made again, and then sees neither the server nor the plugin. This
+    /// lets it load the one folder anew; without it, only that case fails.
+    pub(crate) fn forget(&self, name: &str) {
+        let path = format!("/api/debug/location{}", self.place(name));
+        let _ = self.api.call("DELETE", &path, None);
+    }
+
+    /// No model is asked while the game is closed.
+    pub(crate) fn reachable(&self, name: &str, state: &State, looks: usize) -> Done<()> {
+        let place = self.place(name);
+        let path = format!("/api/mcp{place}");
         let mut last = Value::Null;
-        for look in 0..LOOKS {
+        for look in 0..looks {
             if look > 0 {
                 thread::sleep(self.step);
             }
@@ -132,11 +150,23 @@ impl Minds<'_> {
             if last["status"] == "connected" {
                 return Ok(());
             }
+            // OpenCode does not try again by itself when the world was closed.
+            if look == 0 && last["status"] == "failed" {
+                let path = format!("/api/experimental/mcp/bellward/connect{place}");
+                // Whether it helped is seen at the next look.
+                let _ = self.api.call("POST", &path, None);
+            }
         }
         let url = &state.minds[name].url;
         let why = last["error"].as_str().or(last["status"].as_str());
+        let then = match (&state.minds[name].first, self.timer_runs(state)) {
+            (Some(_), true) => {
+                "Open the world: the timer does the rest and starts the first round.".to_string()
+            }
+            _ => format!("Open the world, then run add {name} again."),
+        };
         Err(format!(
-            "{name}: OpenCode does not reach the game at {url} ({}). Open the world, then run add again.",
+            "{name}: OpenCode does not reach the game at {url} ({}). {then}",
             tame(why.unwrap_or("not known"))
         ))
     }

@@ -58,8 +58,9 @@ bellward-minds remove Ash
 ```
 
 - `add` needs the game to be running, and one short prompt to a model for the
-  watch. Again for the same name it repairs what is missing. `--model` and
-  `--url` are optional.
+  watch. It then starts the character's first round, once. Again for the same
+  name it repairs what is missing. If the world is closed, the next `check` does
+  the rest. `--model` and `--url` are optional.
 - `check` counts the cost of the local day. At the limit it pauses all; the next
   day it starts again only what it paused. It also compacts long idle sessions.
   Both numbers are kept. Without `timer on` nothing watches the limit.
@@ -81,8 +82,8 @@ bellward-minds remove Ash
 cargo run --example yard -- /tmp/yard 46260
 ```
 
-Two characters, Ash and Wren, each with a folder that holds an `opencode.json`
-and the file `token`. Every 30 seconds one of them is hurt and fails; a third
+Three characters, Ash, Wren and Tarn, without a script, each with a folder that holds an `opencode.json`
+and the file `token`. Every 30 seconds one of them is hurt and its script fails; a third
 argument sets other seconds, 0 for never. Type `hurt Ash` to do it at once and
 `quit` to end. The next start goes on with the same tokens and history, from
 `yard.json` in that folder.

@@ -363,4 +363,10 @@ async fn saved_and_taken_in_again() {
     let spar = read_json(p, t, "bellward://me/spar/1").await;
     assert_eq!(spar["wins"], 5);
     assert_eq!(b.kept.export("Wren"), Kept::default());
+
+    // Saved with the usual quiet of an earlier day, never chosen.
+    let mut old = Kept::default();
+    old.attention.quiet_minutes = 30;
+    b.kept.import("Wren", old);
+    assert_eq!(b.kept.export("Wren").attention.quiet_minutes, 10);
 }

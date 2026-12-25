@@ -13,9 +13,14 @@ pub struct Read {
 }
 
 pub async fn read(s: &Shared, who: &str, a: Read) -> Done {
-    let script = ask(s, who, |r| Ask::ReadScript(a.version, r))
+    // Version 0 is what a character without a script has.
+    let version = a.version.filter(|v| *v > 0);
+    let script = ask(s, who, |r| Ask::ReadScript(version, r))
         .await
         .map_err(old_ones)?;
+    if a.version == Some(0) && script.version > 0 {
+        return Err(old_ones(no("not_found", "There is no version 0.", "")));
+    }
     if script.version == 0 {
         return Ok(json!({ "ok": true, "version": 0, "current": 0, "text": "", "versions": [] }));
     }
@@ -50,13 +55,30 @@ pub fn check_size(text: &str) -> Result<(), Stop> {
     Ok(())
 }
 
+/// Nobody shall believe in a change that is none.
+fn same() -> Stop {
+    no(
+        "not_allowed",
+        "Not written: your script has exactly this text already.",
+        "Send a text that differs, or leave the script as it is.",
+    )
+}
+
 fn check_why(why: &str) -> Result<(), Stop> {
     if why.trim().is_empty() {
-        return Err(no("not_allowed", "why is empty.", "Give a short reason."));
+        return Err(no(
+            "not_allowed",
+            "Not written: why is empty.",
+            "Send it again with a short reason.",
+        ));
     }
     if why.chars().count() > WHY {
-        let message = format!("why is too long: the most is {WHY} characters.");
-        return Err(no("too_much", message, "Make it one short sentence."));
+        let message = format!("Not written: why is too long, the most is {WHY} characters.");
+        return Err(no(
+            "too_much",
+            message,
+            "Send it again with one short sentence.",
+        ));
     }
     Ok(())
 }
@@ -74,6 +96,9 @@ pub async fn write(s: &Shared, who: &str, a: Write) -> Done {
     check_why(&a.why)?;
     let text = match (a.text, a.bring_back) {
         (Some(text), None) => text,
+        (None, Some(0)) => {
+            return Err(old_ones(no("not_found", "There is no version 0.", "")));
+        }
         (None, Some(v)) => {
             let old = ask(s, who, |r| Ask::ReadScript(Some(v), r)).await;
             old.map_err(old_ones)?.text
@@ -81,11 +106,15 @@ pub async fn write(s: &Shared, who: &str, a: Write) -> Done {
         _ => {
             return Err(no(
                 "not_allowed",
-                "Give text or bring_back, one of them.",
-                "",
+                "Not written: give text or bring_back, one of them.",
+                "Send it again with only one of the two.",
             ));
         }
     };
+    let now = ask(s, who, |r| Ask::ReadScript(None, r)).await?;
+    if now.version > 0 && now.version == a.based_on && now.text == text {
+        return Err(same());
+    }
     put(s, who, text, a.based_on, a.why).await
 }
 
@@ -112,10 +141,6 @@ pub struct Edit {
 
 pub async fn edit(s: &Shared, who: &str, a: Edit) -> Done {
     check_why(&a.why)?;
-    if a.old.is_empty() {
-        let next = "Copy the passage to replace from read_script.";
-        return Err(no("not_allowed", "old is empty.", next));
-    }
     let now = ask(s, who, |r| Ask::ReadScript(None, r)).await?;
     if now.version != a.based_on {
         return Err(no(
@@ -127,6 +152,23 @@ pub async fn edit(s: &Shared, who: &str, a: Edit) -> Done {
             ),
         )
         .with("current", now.version.into()));
+    }
+    if now.version == 0 {
+        if a.old.is_empty() && !a.new.trim().is_empty() {
+            return put(s, who, a.new, 0, a.why).await;
+        }
+        return Err(no(
+            "not_found",
+            "Not written: you have no script yet, so there is no passage to replace.",
+            "Send the whole first script with write_script and based_on 0.",
+        ));
+    }
+    if a.old.is_empty() {
+        return Err(no(
+            "not_allowed",
+            "Not written: old is empty.",
+            "To replace the whole script use write_script. For one passage copy it into old from read_script.",
+        ));
     }
     let n = now.text.matches(a.old.as_str()).count();
     if n == 0 {
@@ -143,6 +185,9 @@ pub async fn edit(s: &Shared, who: &str, a: Edit) -> Done {
             format!("Not written: old occurs {n} times."),
             "Take more of the lines around it, so that it occurs once.",
         ));
+    }
+    if a.old == a.new {
+        return Err(same());
     }
     let text = now.text.replacen(a.old.as_str(), &a.new, 1);
     // The world checks `based_on` once more when it writes.

@@ -93,23 +93,25 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
     let flag = json!({ "type": "boolean" });
     let texts = json!({ "type": "array", "items": text });
     let all_kinds: Vec<Kind> = Kind::WAKING.into_iter().chain(Kind::QUIET_ONES).collect();
-    let version = |about: &str| json!({ "type": "integer", "minimum": 1, "description": about });
+    let version = |about: &str| json!({ "type": "integer", "minimum": 0, "description": about });
     let based_on = |of: &str| json!({ "type": "integer", "minimum": 0, "description": format!("`version` from {of}, 0 if there is none yet") });
-    let why = json!({ "type": "string", "minLength": 1, "maxLength": WHY, "description": "One short sentence for your later self" });
+    let why = json!({ "type": "string", "description": format!("One short sentence for your later self, up to {WHY} characters") });
     let current = json!({ "type": "integer", "description": "The version it has now" });
     let line = json!({ "type": "integer", "description": "Where it does not compile" });
     let written = json!({ "version": int, "line": line, "current": current });
-    let mut against = json!({ "type": "string", "description": "A standard opponent. Give this or against_version" });
-    if !yardsticks.is_empty() {
-        against["enum"] = json!(yardsticks);
-    }
-    let parts: Vec<&String> = look["properties"]
+    // Limits stand in the descriptions: a client that checks the schema itself
+    // throws, and only the gate's own answer says what to do next.
+    let one_of = |names: Vec<&str>| match names.is_empty() {
+        true => String::new(),
+        false => format!(". One of: {}", names.join(", ")),
+    };
+    let yardsticks = one_of(yardsticks.iter().map(String::as_str).collect());
+    let against = json!({ "type": "string", "description": format!("A standard opponent. Give this or against_version{yardsticks}") });
+    let parts = look["properties"]
         .as_object()
-        .map_or(vec![], |p| p.keys().collect());
-    let mut part = json!({ "type": "string", "description": "Only this part" });
-    if !parts.is_empty() {
-        part["enum"] = json!(parts);
-    }
+        .map_or(vec![], |p| p.keys().map(String::as_str).collect());
+    let part =
+        json!({ "type": "string", "description": format!("Only this part{}", one_of(parts)) });
     let mut seen = look.clone();
     seen["properties"]["left_out"] = json!({ "type": "array", "items": text, "description": "Parts that were too long and were cut or left out. Ask for them with part" });
     let event = json!({
@@ -154,7 +156,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
         },
         Make {
             name: "write_script",
-            about: "Replace the whole script, or bring back an old version. It runs at once. If it does not compile, the old one keeps running.".into(),
+            about: "Write the first script, replace the whole one, or bring back an old version. It runs at once. If it does not compile, the old one keeps running.".into(),
             reads: false,
             takes: json!({
                 "text": { "type": "string", "description": "The whole script in Luau, up to 64 kB. Give this or bring_back" },
@@ -168,10 +170,10 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
         },
         Make {
             name: "edit_script",
-            about: "Replace one passage of the script. It runs at once. Best for a small change.".into(),
+            about: "Replace one passage of the script. It runs at once. Best for a small change; the first script goes with write_script.".into(),
             reads: false,
             takes: json!({
-                "old": { "type": "string", "minLength": 1, "description": "Copied exactly from the script; must occur once" },
+                "old": { "type": "string", "description": "Copied exactly from the script; must occur once" },
                 "new": { "type": "string", "description": "What stands there instead" },
                 "based_on": based_on("read_script"),
                 "why": why
@@ -187,7 +189,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             takes: json!({
                 "since": { "type": "integer", "minimum": 0, "description": "Only after this cursor, oldest first. Leave out for the newest" },
                 "kinds": { "type": "array", "items": { "type": "string", "enum": all_kinds }, "description": "Only these. Leave out for all" },
-                "limit": { "type": "integer", "minimum": 1, "maximum": HISTORY, "default": 20 }
+                "limit": { "type": "integer", "minimum": 0, "default": 20, "description": format!("Up to {HISTORY}") }
             }),
             needs: &[],
             gives: strict(json!({
@@ -215,7 +217,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             name: "say",
             about: "Speak in the world, once, now. Characters near yours hear it.".into(),
             reads: false,
-            takes: json!({ "text": { "type": "string", "minLength": 1, "maxLength": say } }),
+            takes: json!({ "text": { "type": "string", "description": format!("Up to {say} characters") } }),
             needs: &["text"],
             gives: strict(json!({})),
             refuses: &["not_allowed", "too_much"],
@@ -231,7 +233,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
         },
         Make {
             name: "write_notes",
-            about: "Replace all your notes, up to 16 kB: goals, plans, friends, foes.".into(),
+            about: "Replace all your notes, up to 16 kB: goals, plans, whom you met.".into(),
             reads: false,
             takes: json!({ "text": text, "based_on": based_on("notes") }),
             needs: &["text", "based_on"],
@@ -243,8 +245,8 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             about: "Keep how to do something as a skill of your own, or remove one. Up to 12 of 8 kB each.".into(),
             reads: false,
             takes: json!({
-                "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 40, "description": "Example: \"fighting-bears\". It becomes the skill my-fighting-bears" },
-                "about": { "type": "string", "maxLength": crate::skills::ABOUT, "description": "When to load it, one line" },
+                "name": { "type": "string", "description": "Lowercase letters, digits and hyphens, up to 40. Example: \"crossing-water\". It becomes the skill my-crossing-water" },
+                "about": { "type": "string", "description": format!("When to load it, one line, up to {} characters", crate::skills::ABOUT) },
                 "text": { "type": "string", "description": "The lesson in Markdown" },
                 "replace": { "type": "boolean", "description": "true to replace the one with this name" },
                 "remove": { "type": "boolean", "description": "true to remove it; needs only name" }
@@ -265,7 +267,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
                 "version": version("Try this old version instead"),
                 "against": against,
                 "against_version": version("Fight your own script of this version"),
-                "fights": { "type": "integer", "minimum": 1, "maximum": FIGHTS, "default": 10 }
+                "fights": { "type": "integer", "minimum": 0, "default": 10, "description": format!("1 to {FIGHTS}") }
             }),
             needs: &[],
             gives: strict(json!({
@@ -294,7 +296,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             reads: false,
             takes: json!({
                 "wake_on": { "type": "array", "items": { "type": "string", "enum": Kind::WAKING }, "description": "Only these. asked and failed always wake" },
-                "quiet_minutes": { "type": "integer", "minimum": QUIET_MINUTES.start(), "maximum": QUIET_MINUTES.end(), "description": "quiet wakes you when nothing else did for so long" }
+                "quiet_minutes": { "type": "integer", "minimum": 0, "description": format!("quiet wakes you when nothing else did for so long, {} to {}", QUIET_MINUTES.start(), QUIET_MINUTES.end()) }
             }),
             needs: &[],
             gives: strict(json!({
@@ -308,7 +310,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             about: "Sleep until something worth waking for happens. Only for clients without events.".into(),
             reads: true,
             takes: json!({
-                "seconds": { "type": "integer", "minimum": 1, "maximum": WAIT_SECONDS, "default": 60 },
+                "seconds": { "type": "integer", "minimum": 0, "default": 60, "description": format!("Up to {WAIT_SECONDS}") },
                 "since": { "type": "integer", "minimum": 0, "description": "The last cursor, so that you miss nothing" },
                 "kinds": { "type": "array", "items": { "type": "string", "enum": Kind::WAKING }, "description": "Only these" }
             }),

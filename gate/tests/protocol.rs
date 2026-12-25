@@ -55,7 +55,8 @@ async fn rmcp_client_over_a_restart() {
         ]
     );
     let write = |based_on: u32| {
-        let args = json!({ "text": "wait(2)", "based_on": based_on, "why": "test" });
+        let args =
+            json!({ "text": format!("wait({based_on})"), "based_on": based_on, "why": "test" });
         CallToolRequestParams::new("write_script").with_arguments(args.as_object().unwrap().clone())
     };
     let first = client.call_tool(write(1)).await.unwrap();

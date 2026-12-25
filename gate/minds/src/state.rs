@@ -30,6 +30,9 @@ pub struct Mind {
     pub warden: Option<String>,
     pub watch: Option<String>,
     pub paused: Option<Paused>,
+    /// The id of the prompt for the first round, while that is still owed.
+    /// Sending it twice under one id starts one round.
+    pub first: Option<String>,
     /// Runs of the watch that are counted already.
     pub runs: u64,
     /// `runs` when the session was compacted last.

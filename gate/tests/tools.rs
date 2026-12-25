@@ -76,13 +76,10 @@ async fn notes_talk_and_attention() {
     let y = Yard::open(quick());
     let (p, t) = (y.port(), y.ash.as_str());
     assert_eq!(good(p, t, "notes", json!({})).await["version"], 0);
-    let notes = json!({ "text": "Wren is a friend", "based_on": 0 });
+    let notes = json!({ "text": "Wren is tall", "based_on": 0 });
     assert_eq!(good(p, t, "write_notes", notes.clone()).await["version"], 1);
     no(p, t, "write_notes", "stale", notes).await;
-    assert_eq!(
-        good(p, t, "notes", json!({})).await["text"],
-        "Wren is a friend"
-    );
+    assert_eq!(good(p, t, "notes", json!({})).await["text"], "Wren is tall");
     let long = json!({ "text": "x".repeat(16 * 1024 + 1), "based_on": 1 });
     let text = no(p, t, "write_notes", "too_much", long).await;
     assert!(text.contains("16384"));
@@ -92,7 +89,7 @@ async fn notes_talk_and_attention() {
     no(p, t, "say", "too_much", json!({ "text": "x".repeat(301) })).await;
 
     let a = good(p, t, "attention", json!({})).await;
-    assert_eq!(a["quiet_minutes"], 30);
+    assert_eq!(a["quiet_minutes"], 10);
     assert_eq!(a["wake_on"].as_array().unwrap().len(), 8);
     let a = good(
         p,
@@ -122,7 +119,7 @@ async fn notes_talk_and_attention() {
     )
     .await;
     let other = good(p, &y.wren, "attention", json!({})).await;
-    assert_eq!(other["quiet_minutes"], 30);
+    assert_eq!(other["quiet_minutes"], 10);
     no(p, t, "wait", "not_allowed", json!({ "kinds": ["said"] })).await;
 }
 
@@ -489,6 +486,142 @@ async fn the_world_closes_while_an_ask_waits() {
         if kept.is_some() {
             let text = no(p, &t, "look", "busy", json!({})).await;
             assert!(text.contains("The world is closed"));
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_script_by_either_tool() {
+    let y = Yard::open(quick());
+    for p in y.world.lock().unwrap().people.values_mut() {
+        p.scripts.clear();
+    }
+    let p = y.port();
+    for t in [&y.ash, &y.wren] {
+        for args in [json!({}), json!({ "version": 0 })] {
+            let none = good(p, t, "read_script", args).await;
+            assert_eq!((&none["version"], &none["text"]), (&json!(0), &json!("")));
+        }
+    }
+    let edit = |old: &str, new: &str, based_on: u32| json!({ "old": old, "new": new, "based_on": based_on, "why": "x" });
+    let text = no(
+        p,
+        &y.ash,
+        "edit_script",
+        "not_found",
+        edit("wait(1)", "wait(2)", 0),
+    )
+    .await;
+    assert!(text.contains("write_script and based_on 0"), "{text}");
+    no(p, &y.ash, "edit_script", "not_found", edit("", " ", 0)).await;
+    no(p, &y.ash, "edit_script", "stale", edit("", "wait(1)", 3)).await;
+    let first = good(p, &y.ash, "edit_script", edit("", "wait(1)", 0)).await;
+    assert_eq!(first["version"], 1);
+    assert_eq!(
+        good(p, &y.ash, "read_script", json!({})).await["text"],
+        "wait(1)"
+    );
+    let text = no(
+        p,
+        &y.ash,
+        "edit_script",
+        "not_allowed",
+        edit("", "wait(2)", 1),
+    )
+    .await;
+    assert!(
+        text.contains("\"next\":\"To replace the whole script use write_script"),
+        "{text}"
+    );
+    assert_eq!(
+        good(p, &y.ash, "read_script", json!({})).await["text"],
+        "wait(1)"
+    );
+
+    // A change that changes nothing is none.
+    let same = edit("wait(1)", "wait(1)", 1);
+    let text = no(p, &y.ash, "edit_script", "not_allowed", same).await;
+    assert!(text.contains("exactly this text already"), "{text}");
+    for args in [json!({ "text": "wait(1)" }), json!({ "bring_back": 1 })] {
+        let mut args = args;
+        (args["based_on"], args["why"]) = (json!(1), json!("x"));
+        no(p, &y.ash, "write_script", "not_allowed", args).await;
+    }
+    let now = good(p, &y.ash, "read_script", json!({})).await;
+    assert_eq!(now["version"], 1);
+
+    let write = json!({ "text": "wait(1)", "based_on": 0, "why": "x" });
+    assert_eq!(good(p, &y.wren, "write_script", write).await["version"], 1);
+}
+
+/// A client that checks the schema before it calls would throw at these.
+#[tokio::test(flavor = "multi_thread")]
+async fn likely_slips_fit_the_schema_and_get_an_answer() {
+    let y = Yard::open(quick());
+    let (p, t) = (y.port(), y.ash.as_str());
+    let (_, v) = req(p, t, "tools/list", json!({})).send(p).await;
+    let long = "x".repeat(400);
+    for (tool, reason, args) in [
+        (
+            "edit_script",
+            "not_allowed",
+            json!({ "old": "", "new": "x", "based_on": 1, "why": "x" }),
+        ),
+        (
+            "write_script",
+            "not_allowed",
+            json!({ "text": "x", "based_on": 1, "why": "" }),
+        ),
+        (
+            "write_script",
+            "too_much",
+            json!({ "text": "x", "based_on": 1, "why": long }),
+        ),
+        (
+            "write_script",
+            "not_found",
+            json!({ "bring_back": 0, "based_on": 1, "why": "x" }),
+        ),
+        (
+            "write_script",
+            "not_allowed",
+            json!({ "text": "x", "bring_back": 0, "based_on": 1, "why": "x" }),
+        ),
+        ("read_script", "not_found", json!({ "version": 0 })),
+        ("look", "not_found", json!({ "part": "health" })),
+        ("say", "not_allowed", json!({ "text": "" })),
+        ("say", "too_much", json!({ "text": long })),
+        ("spar", "not_found", json!({ "against": "Wren" })),
+        (
+            "spar",
+            "too_much",
+            json!({ "against": "bear", "fights": 100 }),
+        ),
+        (
+            "spar",
+            "too_much",
+            json!({ "against": "bear", "fights": 0 }),
+        ),
+        (
+            "write_lesson",
+            "not_allowed",
+            json!({ "name": "Crossing Water", "about": "x", "text": "x" }),
+        ),
+        (
+            "write_lesson",
+            "not_allowed",
+            json!({ "name": "water", "about": long, "text": "x" }),
+        ),
+        ("attention", "not_allowed", json!({ "quiet_minutes": 1 })),
+        ("history", "", json!({ "limit": 500 })),
+        ("wait", "", json!({ "seconds": 0, "since": 0 })),
+    ] {
+        let tools = v["result"]["tools"].as_array().unwrap();
+        let schema = &tools.iter().find(|x| x["name"] == tool).unwrap()["inputSchema"];
+        assert!(jsonschema::is_valid(schema, &args), "{tool} {args}");
+        match reason {
+            "" => drop(good(p, t, tool, args).await),
+            _ => drop(no(p, t, tool, reason, args).await),
         }
     }
 }

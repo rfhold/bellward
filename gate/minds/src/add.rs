@@ -1,4 +1,4 @@
-use crate::{Done, Fault, Minds, clean::*, state::*};
+use crate::{Done, Fault, Minds, clean::*, state::*, watch::LOOKS};
 use bellward_gate::{Mind as Who, Token, client_config, write_client_config};
 use serde_json::{Value, json};
 use std::{
@@ -19,6 +19,11 @@ pub struct Wish {
 
 impl Minds<'_> {
     pub fn add(&self, name: &str, wish: Wish) -> Done {
+        self.set_up(name, wish, LOOKS)
+    }
+
+    /// Waits `looks` steps for the game to be reachable.
+    pub(crate) fn set_up(&self, name: &str, wish: Wish, looks: usize) -> Done {
         good_name(name)?;
         let mut state = self.store.load()?;
         let folder = self.store.of(name);
@@ -31,7 +36,13 @@ impl Minds<'_> {
                 return Err(format!("{folder} is there, but not made by this command."));
             }
         }
-        let mut one = state.minds.get(name).cloned().unwrap_or_default();
+        let mut one = match state.minds.get(name) {
+            Some(one) => one.clone(),
+            None => Mind {
+                first: Some(new_message_id()?),
+                ..Mind::default()
+            },
+        };
         let usual = Who::default().model;
         one.ideal = wish.ideal.unwrap_or(one.ideal);
         one.model = wish.model.unwrap_or(pick(one.model, &usual));
@@ -47,6 +58,9 @@ impl Minds<'_> {
         state.minds.insert(name.into(), one.clone());
         self.store.save(&state)?;
 
+        if !folder.exists() {
+            self.forget(name);
+        }
         write_config(&folder, name, &one, &token)?;
         let mut did = Vec::new();
         if write_plugin(&folder)? {
@@ -76,6 +90,10 @@ impl Minds<'_> {
                 &mut one.warden
             };
             let old = place.replace(id.clone());
+            if agent == "mind" && one.first.is_some() {
+                // The old id may be used up in the session that is gone.
+                one.first = Some(new_message_id()?);
+            }
             if let Some(old) = old {
                 state.seen.remove(&old);
             }
@@ -92,11 +110,12 @@ impl Minds<'_> {
             self.api.call("POST", "/api/session", Some(&body))?;
             did.push(format!("session {agent} {id}"));
         }
-        did.extend(self.ensure_watch(name, &mut state)?);
+        did.extend(self.ensure_watch(name, &mut state, looks)?);
         let now = self.count(&mut state).remove(name).unwrap_or_default();
         if let Some(wrong) = self.unclean(name, &now).first() {
             return Err(format!("{name} is set up, but {wrong}"));
         }
+        did.extend(self.first_round(name, &mut state, looks)?);
         if did.is_empty() {
             return Ok(format!("{name}: everything was there already."));
         }
@@ -194,13 +213,20 @@ fn write_config(folder: &Path, name: &str, one: &Mind, token: &Token) -> Done<()
     write().map_err(|e: std::io::Error| format!("{}: {e}", folder.display()))
 }
 
-/// An id in the form OpenCode gives its own sessions: newest first, then chance.
+/// Ids in the form of OpenCode's own: time, then chance. Sessions count down.
 pub(crate) fn new_session_id() -> Done {
+    new_id("ses", |time| !time)
+}
+fn new_message_id() -> Done {
+    new_id("msg", |time| time)
+}
+
+fn new_id(kind: &str, order: fn(u64) -> u64) -> Done {
     let ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| "The clock is wrong")?
         .as_millis() as u64;
-    let time = !(ms << 12) & 0xffff_ffff_ffff;
+    let time = order(ms << 12) & 0xffff_ffff_ffff;
     let mut raw = [0u8; 14];
     getrandom::fill(&mut raw).map_err(|_| "No random bytes")?;
     let signs = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -208,7 +234,7 @@ pub(crate) fn new_session_id() -> Done {
         .iter()
         .map(|b| signs[*b as usize % 62] as char)
         .collect();
-    Ok(format!("ses_{time:012x}{chance}"))
+    Ok(format!("{kind}_{time:012x}{chance}"))
 }
 
 impl Minds<'_> {

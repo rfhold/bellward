@@ -62,7 +62,7 @@ pub fn write_lesson(s: &Shared, who: &str, a: Learned) -> Done {
         return Err(no(
             "not_allowed",
             "This is no good name.",
-            "Use lowercase letters, digits and single hyphens, up to 40. Example: fighting-bears",
+            "Use lowercase letters, digits and single hyphens, up to 40. Example: crossing-water",
         ));
     }
     let lesson = if a.remove {

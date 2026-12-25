@@ -17,6 +17,8 @@ struct Service {
     /// How often the model fails to make the watch.
     clumsy: usize,
     prompts: Vec<String>,
+    /// First rounds: message id, session, text.
+    rounds: Vec<(String, String, String)>,
     made: usize,
     closed: bool,
     down: bool,
@@ -92,7 +94,15 @@ impl Api for Fake {
             }
             ("POST", ["session", id, "prompt"]) => {
                 let text = body.unwrap()["text"].as_str().unwrap().to_string();
-                let spec = text.split("const spec = ").nth(1).unwrap();
+                let Some(spec) = text.split("const spec = ").nth(1) else {
+                    let msg = body.unwrap()["id"].as_str().unwrap().to_string();
+                    assert!(msg.starts_with("msg_") && s.sessions.contains_key(*id));
+                    // The same id again is the same prompt.
+                    if !s.rounds.iter().any(|r| r.0 == msg) {
+                        s.rounds.push((msg, id.to_string(), text));
+                    }
+                    return data(json!({}));
+                };
                 let spec = spec.split("\n\nconst made").next().unwrap();
                 let spec: Value = serde_json::from_str(spec).unwrap();
                 s.prompts.push(text);
@@ -147,6 +157,14 @@ impl Api for Fake {
             ("GET", [mcp, ..]) if mcp.starts_with("mcp?location") => {
                 let status = if s.closed { "failed" } else { "connected" };
                 data(json!([{ "name": "bellward", "status": { "status": status } }]))
+            }
+            ("DELETE", ["debug", place, ..]) if place.starts_with("location?location") => {
+                Ok(Value::Null)
+            }
+            ("POST", ["experimental", "mcp", "bellward", connect, ..])
+                if connect.starts_with("connect?location") =>
+            {
+                Ok(Value::Null)
             }
             _ => panic!("{verb} {path}"),
         }
@@ -389,7 +407,7 @@ fn add_repairs_each_part() {
 
 #[test]
 fn a_command_cut_short_anywhere_is_finished_by_the_next() {
-    for calls in 0..14 {
+    for calls in 0..20 {
         let yard = Yard::new(&format!("cut{calls}"));
         yard.api.0.borrow_mut().left = Some(calls);
         let _ = yard.on(DAY).add("Ash", wish());
@@ -400,6 +418,7 @@ fn a_command_cut_short_anywhere_is_finished_by_the_next() {
         up();
         yard.on(DAY).add("Ash", Wish::default()).unwrap();
         assert_eq!(yard.counts(), (2, 1), "add after {calls}");
+        assert_eq!(yard.api.0.borrow().rounds.len(), 1, "add after {calls}");
         yard.api.0.borrow_mut().left = Some(calls);
         let _ = yard.on(DAY).remove("Ash");
         up();
@@ -440,7 +459,7 @@ fn cost_is_neither_lost_nor_doubled() {
     yard.runs("Ash", 3);
     let line = yard.on(DAY).check(None, None).unwrap();
     assert!(
-        line.contains("Ash compacted at 25000") && line.contains("3 wakes"),
+        line.contains("Ash compacted at 25000") && line.contains("4 wakes"),
         "{line}"
     );
     yard.cost("Ash", 1.25);
@@ -813,4 +832,86 @@ fn the_rule_of_the_plugin() {
         ),
         Err(_) => eprintln!("SKIPPED: neither node nor bun is here"),
     }
+}
+
+#[test]
+fn a_new_character_begins_once() {
+    let yard = Yard::new("first");
+    let said = yard.on(DAY).add("Ash", wish()).unwrap();
+    assert!(said.contains("first round started"), "{said}");
+    let rounds = || yard.api.0.borrow().rounds.clone();
+    assert_eq!(rounds().len(), 1);
+    assert_eq!(rounds()[0].1, yard.mind("Ash").mind.unwrap());
+    assert!(rounds()[0].2.contains("since 0"));
+    assert_eq!(yard.state().day.by["Ash"].wakes, 1);
+
+    let again = yard.on(DAY).add("Ash", Wish::default()).unwrap();
+    assert!(again.contains("already"), "{again}");
+    yard.on(DAY).check(None, None).unwrap();
+    // OpenCode shall load a folder that is new, and only then.
+    let log = yard.api.0.borrow().log.clone();
+    let fresh: Vec<_> = log.iter().filter(|l| l.contains("location?")).collect();
+    assert!(fresh.len() == 1 && fresh[0].ends_with("/Ash"), "{fresh:?}");
+    // A repair, even with a new session, is no new beginning.
+    let mind = yard.mind("Ash").mind.unwrap();
+    yard.api
+        .call("DELETE", &format!("/api/session/{mind}"), None)
+        .unwrap();
+    yard.on(DAY).add("Ash", Wish::default()).unwrap();
+    assert_eq!(rounds().len(), 1);
+
+    // Those that an earlier version of this command made have begun long ago.
+    let file = yard.folder.join("minds.json");
+    let mut old: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    old["minds"]["Ash"].as_object_mut().unwrap().remove("first");
+    fs::write(&file, old.to_string()).unwrap();
+    yard.on(DAY).add("Ash", Wish::default()).unwrap();
+    yard.on(DAY).check(None, None).unwrap();
+    assert_eq!(rounds().len(), 1);
+}
+
+#[test]
+fn a_first_round_waits_for_the_world() {
+    let yard = Yard::new("later");
+    yard.api.0.borrow_mut().closed = true;
+    let said = yard.on(DAY).add("Ash", wish()).unwrap_err();
+    assert!(said.contains("then run add Ash again"), "{said}");
+    yard.on(DAY).timer_on("x check").unwrap();
+    let said = yard.on(DAY).add("Wren", wish()).unwrap_err();
+    assert!(said.contains("the timer does the rest"), "{said}");
+    assert!(yard.on(DAY).check(None, None).is_err());
+    let list = yard.on(DAY).list().unwrap();
+    assert!(list.contains("first round is still to come"), "{list}");
+    assert!(yard.api.0.borrow().rounds.is_empty());
+
+    yard.api.0.borrow_mut().closed = false;
+    let said = yard.on(DAY).check(None, None).unwrap();
+    assert_eq!(said.matches("first round started").count(), 2, "{said}");
+    yard.on(DAY).check(None, None).unwrap();
+    assert_eq!(yard.api.0.borrow().rounds.len(), 2);
+}
+
+#[test]
+fn a_first_round_keeps_to_the_limit_and_the_pause() {
+    let yard = Yard::new("held").with(&["Ash"]);
+    yard.cost("Ash", 50.0);
+    assert!(yard.on(DAY).check(None, None).is_ok());
+    yard.on(DAY).add("Wren", wish()).unwrap();
+    yard.on(DAY).check(None, None).unwrap();
+    assert_eq!(yard.api.0.borrow().rounds.len(), 1);
+    yard.on(NEXT).check(None, None).unwrap();
+    assert_eq!(yard.api.0.borrow().rounds.len(), 2);
+
+    yard.api.0.borrow_mut().closed = true;
+    assert!(yard.on(NEXT).add("Tarn", wish()).is_err());
+    yard.api.0.borrow_mut().closed = false;
+    let _ = yard.on(NEXT).pause(Some("Tarn"));
+    yard.on(NEXT).check(None, None).unwrap();
+    assert_eq!(yard.api.0.borrow().rounds.len(), 2);
+    // Paused before it was whole: add makes the rest, resume begins.
+    yard.on(NEXT).add("Tarn", Wish::default()).unwrap();
+    assert_eq!(yard.api.0.borrow().rounds.len(), 2);
+    let said = yard.on(NEXT).resume(Some("Tarn")).unwrap();
+    assert!(said.contains("Tarn: first round started"), "{said}");
+    assert_eq!(yard.api.0.borrow().rounds.len(), 3);
 }

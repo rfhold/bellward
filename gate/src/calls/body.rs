@@ -107,7 +107,7 @@ pub async fn spar(s: &Shared, who: &str, a: Try) -> Done {
         _ => return Err(no("not_allowed", "Give draft or version, not both.", "")),
     };
     let names = s.yardsticks.join(", ");
-    let (against, foe) = match (a.against, a.against_version) {
+    let (against, other) = match (a.against, a.against_version) {
         (Some(n), None) if s.yardsticks.contains(&n) => (Against::Yardstick(n.clone()), n),
         (Some(_), None) => {
             let next = format!("Opponents: {names}.");
@@ -124,7 +124,11 @@ pub async fn spar(s: &Shared, who: &str, a: Try) -> Done {
     };
     let fights = a.fights.unwrap_or(10);
     if !(1..=FIGHTS).contains(&fights) {
-        return Err(no("too_much", format!("fights must be 1 to {FIGHTS}."), ""));
+        return Err(no(
+            "too_much",
+            format!("fights must be 1 to {FIGHTS}."),
+            "Send it again with fewer.",
+        ));
     }
     let Some(_place) = s.load.start(who, Long::Spar) else {
         return Err(no(
@@ -156,7 +160,7 @@ pub async fn spar(s: &Shared, who: &str, a: Try) -> Done {
             id: 0,
             at: now_ms(),
             script: tried,
-            against: foe,
+            against: other,
             result: r,
         },
     );
