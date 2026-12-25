@@ -302,6 +302,10 @@ fn an_author_leads_a_character_through_a_restart() {
         "write_notes",
         json!({ "text": "Wren is polite.", "based_on": 0 }),
     );
+    // A practice foe stays in the practice.
+    let ties = home.good(&ash, "look", json!({ "part": "ties" }));
+    assert_eq!(ties["ties"], json!({}));
+    assert_eq!(met["kind"], "stranger");
     let lesson =
         json!({ "name": "greeting", "about": "When you meet someone", "text": "Say the name." });
     home.good(&ash, "write_lesson", lesson);
@@ -337,7 +341,7 @@ fn an_author_leads_a_character_through_a_restart() {
     assert!(after["cursor"].as_u64() >= before["cursor"].as_u64());
     assert!(ids(&after).iter().any(|i| ids(&before).contains(i)));
     // `state` went on: its fifth start is counted on top of the ones before.
-    let show = "print(\"starts\", state.starts)\nwhile true do wait(1) end";
+    let show = "print(\"starts\", state.starts)\noppose(\"Wren\")\nwhile true do wait(1) end";
     home.good(
         &ash,
         "write_script",
@@ -354,6 +358,15 @@ fn an_author_leads_a_character_through_a_restart() {
             })
             .any(|n| n >= 5)
     });
+    assert_eq!(
+        home.read(&ash, "bellward://people/Wren")["kind"],
+        "foe",
+        "the script chose it"
+    );
+    let look = home.good(&ash, "look", json!({}));
+    assert_eq!(look["ties"], json!({ "Wren": "foe" }));
+    let others = look["others"].as_array().unwrap();
+    assert!(others.iter().all(|p| p["kind"] == "foe"), "{look}");
     world.end("-INT");
 }
 

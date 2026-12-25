@@ -27,9 +27,15 @@ fn programs() -> Vec<(&'static str, String, String)> {
     }
     found
 }
-fn fighter() -> String {
-    let first = programs().into_iter().find(|p| p.0 == "examples");
-    first.unwrap().2
+/// The example that attacks somebody, with these as its foes.
+fn fighter(foes: &[String]) -> String {
+    let all = programs().into_iter();
+    let text = all
+        .map(|p| p.2)
+        .find(|t| t.contains("oppose(\"THEIR NAME\")"));
+    let foes: Vec<_> = foes.iter().map(|n| format!("oppose(\"{n}\")")).collect();
+    text.unwrap()
+        .replace("oppose(\"THEIR NAME\")", &foes.join(" "))
 }
 fn led(text: &str, seed: u32, team: u8, kit: &str) -> (Entrant, Shared) {
     let mut mind = Mind::new(u64::from(seed));
@@ -51,7 +57,7 @@ fn play(server: &mut Server, bots: &mut Bots, ticks: u32) {
 #[test]
 fn every_program_of_the_handbook_runs_in_the_game() {
     let all = programs();
-    assert_eq!(all.len(), 24);
+    assert_eq!(all.len(), 26);
     for (topic, words, text) in all {
         // One fight against odds, and a quiet place with a friend who has fallen.
         for quiet in [false, true] {
@@ -77,7 +83,7 @@ fn every_program_of_the_handbook_runs_in_the_game() {
                 ),
                 None => assert!(failures.is_empty(), "{topic}: {failures:?}\n{text}"),
             }
-            if text.contains("cast(\"revive\", friend)") && quiet {
+            if text.contains("cast(\"revive\", who)") && quiet {
                 assert!(server.snapshot().actors[1].hp > 0., "nobody was raised");
             }
         }
@@ -149,7 +155,7 @@ fn two_saved_worlds_take_the_same_course() {
         return;
     }
     // Wandering by chance until they meet, then a fight.
-    let text = "while true do local foe = nearest(\"foe\") if foe then keep_distance(foe, 6) \
+    let text = "while true do local foe = nearest(\"person\") if foe then keep_distance(foe, 6) \
         cast(\"bolt\", foe) else go_to(place(math.random(-6, 6), math.random(2, 9)), { within = 3 }) \
         end wait(0.1) end";
     let mut worlds: Vec<_> = (["one", "two"].iter().enumerate())
@@ -175,8 +181,8 @@ fn two_saved_worlds_take_the_same_course() {
 #[test]
 #[ignore = "a table for people"]
 fn the_handbook_fighter_against_the_yardsticks() {
-    let text = fighter();
     for foe in ["beam_holder", "quiet_fighter", "fighter"] {
+        let text = fighter(&[Entrant::named(foe, 2).unwrap().name]);
         let (mut wins, mut losses, mut failed, mut seconds) = (0, 0, 0, 0.);
         for seed in 0..200 {
             let (ash, lead) = led(&text, seed, 1, "fighter");
@@ -221,7 +227,8 @@ fn what_scripts_cost() {
     if !apart("what_scripts_cost") {
         return;
     }
-    let text = fighter();
+    let names: Vec<_> = (0..12).map(|i| format!("Ash{i}")).collect();
+    let text = fighter(&names);
     // Everybody a foe of everybody, and nobody falls, so that the work stays the same.
     let heal = |server: &mut Server| {
         let (actors, play) = server.stage();
@@ -235,7 +242,10 @@ fn what_scripts_cost() {
     for people in [2, 6, 12] {
         for scripts in [false, true] {
             let all = (0..people).map(|i| match scripts {
-                true => led(&text, i, i as u8 + 1, "fighter").0,
+                true => Entrant {
+                    name: names[i as usize].clone(),
+                    ..led(&text, i, i as u8 + 1, "fighter").0
+                },
                 false => Entrant::named("fighter", i as u8 + 1).unwrap(),
             });
             let (mut server, mut bots) = stage(3, all.collect());

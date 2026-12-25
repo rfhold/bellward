@@ -73,11 +73,13 @@ pub fn leave(
     }
 }
 
-/// The first program of the handbook's examples.
-fn handbook() -> &'static str {
+/// The handbook's program that attacks somebody, here a yardstick.
+fn handbook() -> String {
     let text = bellward_mind::guide("examples").unwrap_or_default();
-    let text = text.split("```lua\n").nth(1).unwrap_or_default();
-    text.split("```").next().unwrap_or_default()
+    let mut all = text.split("```lua\n");
+    let text = all.find(|t| t.contains("oppose(")).unwrap_or_default();
+    let text = text.split("```").next().unwrap_or_default();
+    text.replace("THEIR NAME", "fighter")
 }
 fn led(name: &str, team: u8, text: &str) -> Entrant {
     let mut mind = Mind::new(u64::from(team));
@@ -91,7 +93,7 @@ pub fn scene(session: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
     let (name, seed) = name.split_once('/').unwrap_or((name, ""));
     let mut entrants = match name {
         "script-1v1" => vec![
-            led("script", 1, handbook()),
+            led("script", 1, &handbook()),
             Entrant::named("fighter", 2).unwrap(),
         ],
         "talk" => vec![

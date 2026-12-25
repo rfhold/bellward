@@ -3,7 +3,7 @@
 //! A file is written beside the old one and then renamed, and the old one stays as `.old`. What
 //! cannot be read is put aside under a name of its own and never deleted.
 use super::moment::{Body, Moment};
-use crate::sim::items;
+use crate::{bots::Ties, sim::items};
 use bellward_gate::{Diary, Kept, Notes, TokenRow};
 use bellward_mind::Saved;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -45,7 +45,11 @@ pub struct Sheet {
     pub form: u32,
     pub name: String,
     pub human: usize,
+    /// A group from the start. 0 is none.
     pub team: u8,
+    /// Who others are to it. `None`: a file from before there were ties.
+    #[serde(default)]
+    pub ties: Option<Ties>,
     /// Catalog IDs that it wears when it first comes into the world.
     pub kit: Vec<String>,
     pub token: Option<TokenRow>,
@@ -181,6 +185,7 @@ impl Folder {
             };
             sheets.extend(read(&self.file(&name), &mut news, good)?);
         }
+        leave_lone_teams(&mut sheets);
         Ok((ground, sheets, news))
     }
     pub fn save_ground(&self, ground: &Ground) -> io::Result<()> {
@@ -255,6 +260,7 @@ impl Sheet {
             name: name.into(),
             human,
             team,
+            ties: Some(Ties::default()),
             kit,
             ..Self::default()
         }
@@ -269,12 +275,25 @@ pub fn peek(name: &str) -> io::Result<Vec<Sheet>> {
     }
     let names = names(&path)?;
     let read = |path: PathBuf| serde_json::from_slice(&fs::read(path).ok()?).ok();
-    Ok((names.iter())
+    let mut sheets: Vec<Sheet> = (names.iter())
         .filter_map(|name| {
             let file = path.join(format!("{name}.character.json"));
             read(file.clone()).or_else(|| read(old(&file)))
         })
-        .collect())
+        .collect();
+    leave_lone_teams(&mut sheets);
+    Ok(sheets)
+}
+/// Before there were ties, everybody added without `--team` got a team of its own. Such a team
+/// says nothing, but somebody could join it by chance later. A lone `--team` looks the same.
+fn leave_lone_teams(sheets: &mut [Sheet]) {
+    let teams: Vec<_> = sheets.iter().map(|s| s.team).collect();
+    for s in sheets.iter_mut().filter(|s| s.ties.is_none()) {
+        if teams.iter().filter(|t| **t == s.team).count() == 1 {
+            s.team = 0;
+        }
+        s.ties = Some(Ties::default());
+    }
 }
 /// Names of the characters, in the order of the alphabet.
 fn names(folder: &Path) -> io::Result<Vec<String>> {

@@ -1,6 +1,9 @@
 //! A character that is moved by its script.
 use crate::{
-    bots::{Brain, Change, Dice, Fault, Haunt, Once, Orders, View, Walk, brains::Careful},
+    bots::{
+        Brain, Change, Dice, Fault, Haunt, Once, Orders, Tie, Ties, View, Walk, brains::Careful,
+        same_team,
+    },
     sim::DT,
 };
 use bellward_mind::{Failure, Mind};
@@ -12,6 +15,8 @@ use std::{
 /// A mind and what it had to say since somebody last asked.
 pub struct Lead {
     pub mind: Mind,
+    /// Who others are to it. They stay when the script changes.
+    pub ties: Ties,
     /// Seconds the world had run when this simulation began.
     pub since: f64,
     pub failures: Vec<Failure>,
@@ -26,6 +31,7 @@ impl Shared {
     pub fn new(mind: Mind, since: f64) -> Self {
         Self(Arc::new(Mutex::new(Lead {
             mind,
+            ties: Ties::default(),
             since,
             failures: vec![],
             asks: vec![],
@@ -123,11 +129,27 @@ impl Afterlife {
         }
     }
 }
+/// `Careful` knows only teams: 1 is mine, 2 are my foes, and strangers have none.
+fn sides(view: &View) -> View {
+    let side = |kind| match kind {
+        Tie::Ally => 1,
+        Tie::Foe => 2,
+        Tie::Stranger => 0,
+    };
+    let mut view = view.clone();
+    view.me.team = 1;
+    view.others.iter_mut().for_each(|p| p.team = side(p.kind));
+    view.spells.iter_mut().for_each(|v| v.team = side(v.kind));
+    view
+}
 /// Unread failures and asks of one script.
 const UNREAD: usize = 32;
 impl Brain for Script {
     fn haunts(&self) -> bool {
         true
+    }
+    fn kind(&self, mine: u8, name: &str, theirs: u8) -> Tie {
+        self.lead.lock().ties.kind(name, same_team(mine, theirs))
     }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let mut lead = self.lead.lock();
@@ -154,9 +176,12 @@ impl Brain for Script {
         }
         lead.guard = guard;
         if guard && view.me.ghost.is_none() {
-            return self.careful.think(view, orders, dice);
+            return self.careful.think(&sides(view), orders, dice);
         }
-        if let Some(change) = change {
+        if let Some(mut change) = change {
+            for choice in change.ties.drain(..) {
+                lead.ties.choose(choice);
+            }
             self.afterlife.hear(&change, orders);
             orders.change(change);
         }

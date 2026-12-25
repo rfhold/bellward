@@ -4,7 +4,7 @@ use bellward_effects::{
     link::{
         World, listen,
         sheet::{self, Folder, Ground, Sheet},
-        world::{PEOPLE, PLAYER, PORT, free_team},
+        world::{PEOPLE, PLAYER, PORT},
     },
     sim::{DT, HUMANS},
 };
@@ -145,7 +145,7 @@ fn add(name: &str, who: &str, human: Option<u16>, team: Option<u16>, kit: &str) 
         })?;
     }
     let human = human.map_or(sheets.len() + 1, |n| usize::from(n) - 1);
-    let team = team.map_or(free_team(&sheets), |t| t as u8);
+    let team = team.map_or(0, |t| t as u8);
     let kit = arena::kit(kit).into_iter().map(String::from).collect();
     let mut sheet = Sheet::new(who, human % HUMANS, team, kit);
     let tokens = bellward_gate::Tokens::default();
@@ -162,12 +162,11 @@ fn list(name: &str) -> io::Result<()> {
         let version = (s.script.as_ref())
             .and_then(|s| s.versions.last())
             .map_or("no script".into(), |v| format!("script {}", v.number));
-        tell!(
-            "{}  team {}  human {}  {version}",
-            s.name,
-            s.team,
-            s.human + 1
-        );
+        let team = match s.team {
+            0 => "no team".into(),
+            n => format!("team {n}"),
+        };
+        tell!("{}  {team}  human {}  {version}", s.name, s.human + 1);
     }
     Ok(())
 }

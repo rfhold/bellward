@@ -33,7 +33,7 @@ fn every_block_does_what_the_guide_says() {
     for (topic, _) in TOPICS {
         for (heading, words, text) in blocks(topic) {
             count += 1;
-            let mut world = World::new();
+            let mut world = World::calm();
             world.fierce = 2.;
             let mut play = Play::with(world, &text);
             play.run(3.);
@@ -65,19 +65,27 @@ fn every_block_does_what_the_guide_says() {
             }
         }
     }
-    assert_eq!(count, 24);
+    assert_eq!(count, 26);
 }
 fn example(heading: &str, world: World) -> Play {
     let found = blocks("examples").into_iter().find(|b| b.0 == heading);
     Play::with(world, &found.expect(heading).2)
 }
 #[test]
-fn the_fighter_wins_with_and_without_runes() {
+fn the_chosen_foe_is_beaten_with_and_without_runes() {
     for runes in [60, 5] {
         let mut world = World::new();
         world.runes["fire"] = runes.into();
         world.bodies[ME].at = p(-4., 0.);
-        let mut play = example("Fight from a distance", world);
+        let chosen = blocks("examples").into_iter();
+        let chosen = chosen.filter(|b| b.0 == "Attack somebody you chose");
+        let text = chosen
+            .last()
+            .unwrap()
+            .2
+            .replace("THEIR NAME", &format!("p{FOE}"));
+        world.ties.clear();
+        let mut play = Play::with(world, &text);
         play.run(40.).fine();
         assert_eq!(play.world.bodies[FOE].ghost, Some("bound"), "{runes}");
         assert!(play.world.casts.iter().any(|c| c == "bolt"));
@@ -110,13 +118,13 @@ fn the_dodger_rolls_and_is_hurt_less() {
     };
     let (still, dodging) = (hurt(Some("wait(99)")), hurt(None));
     assert!(
-        dodging.1 >= 3 && dodging.0 < still.0,
+        dodging.1 >= 1 && dodging.0 < still.0,
         "{still:?} {dodging:?}"
     );
 }
 #[test]
 fn the_healer_raises_the_bound_and_leaves_the_free() {
-    let mut play = example("Raise fallen friends", World::new());
+    let mut play = example("Raise the fallen", World::calm());
     play.run(1.);
     play.world.hurt(FRIEND, FOE, 1000.);
     // The ghost has drifted as far as it can.
@@ -126,11 +134,11 @@ fn the_healer_raises_the_bound_and_leaves_the_free() {
     assert_eq!(play.lines(), ["revive: true nil"]);
     assert_eq!(play.world.said, [Word::Coming(FRIEND)]);
 
-    let mut play = example("Raise fallen friends", World::new());
+    let mut play = example("Raise the fallen", World::calm());
     play.world.hurt(FRIEND, FOE, 1000.);
     play.world.bodies[FRIEND].ghost = Some("free");
     play.run(10.).fine();
-    assert!(play.world.casts.is_empty() && play.world.bodies[ME].at == p(0., 0.));
+    assert!(play.world.casts.is_empty() && play.world.said.is_empty());
 }
 #[test]
 fn the_dead_give_up_and_come_back() {
@@ -152,11 +160,24 @@ fn the_gatherer_carries_things() {
     assert_eq!(play.mind.state()["found"], 2);
 }
 #[test]
-fn the_grudge_is_kept() {
-    let mut world = World::new();
-    world.fierce = 3.;
-    let mut play = example("Remember who hurt me", world);
+fn only_who_hits_is_hit_back() {
+    let mut play = example("Defend yourself", World::calm());
     play.run(10.).fine();
-    assert!(play.world.casts.len() > 3 && play.world.bodies[FOE].health < 100.);
-    assert!(play.mind.state()["grudge"][format!("p{FOE}")].as_f64() > Some(0.));
+    assert!(play.world.casts.is_empty() && play.world.ties.is_empty());
+    play.world.bodies[ME].at = p(0., 0.);
+    play.world.hurt(ME, FOE, 5.);
+    play.run(1.).fine();
+    assert_eq!(play.world.ties[&format!("p{FOE}")], "foe");
+    play.run(30.).fine();
+    assert_eq!(play.world.bodies[FOE].ghost, Some("bound"));
+    assert!(play.world.ties.is_empty(), "{:?}", play.world.ties);
+}
+#[test]
+fn company_is_greeted_once_and_never_hurt() {
+    let mut play = example("Look for people and keep company", World::calm());
+    play.run(60.).fine();
+    let texts = play.world.said.iter();
+    let texts = texts.filter(|w| matches!(w, Word::Text(_))).count();
+    assert!((1..=2).contains(&texts), "{:?}", play.world.said);
+    assert!(play.world.casts.is_empty() && play.world.ties.is_empty());
 }

@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     bots::{
-        Temper,
+        Temper, Ties,
         arena::{self, Entrant, Outcome, Score},
     },
     sim::{Action, DT, rules::START_RUNES},
@@ -40,6 +40,8 @@ pub struct Job {
     pub version: u32,
     /// Both sides begin with a copy of what the character keeps.
     pub state: Value,
+    /// Also a copy. The opponent is a foe in it.
+    pub ties: Ties,
     pub foe: Foe,
     pub fights: u32,
     pub reply: Reply<SparResult>,
@@ -268,7 +270,7 @@ const GAP: u32 = 45;
 /// One fight. `None` when it was stopped.
 fn bout(job: &Job, seed: u32, swapped: bool, stop: &dyn Fn() -> bool) -> Option<Bout> {
     let me = usize::from(swapped);
-    let lead = |text: &Arc<str>, version, seed: u32| {
+    let lead = |text: &Arc<str>, version, seed: u32, foe: &str| {
         let saved = Saved {
             seed: u64::from(seed),
             lives: 0,
@@ -281,7 +283,11 @@ fn bout(job: &Job, seed: u32, swapped: bool, stop: &dyn Fn() -> bool) -> Option<
             state: job.state.clone(),
             printed: 0,
         };
-        Shared::new(Mind::restore(saved, 0.), 0.)
+        let shared = Shared::new(Mind::restore(saved, 0.), 0.);
+        let mut ties = job.ties.clone();
+        ties.oppose(foe);
+        shared.lock().ties = ties;
+        shared
     };
     let own = |name: String, team, shared: &Shared| Entrant {
         name,
@@ -291,15 +297,15 @@ fn bout(job: &Job, seed: u32, swapped: bool, stop: &dyn Fn() -> bool) -> Option<
         kit: job.kit.clone(),
         runes: START_RUNES,
     };
-    let mine = lead(&job.script, job.version, seed);
     let foe = match &job.foe {
         Foe::Yardstick(name) => Entrant::named(name, 2)?,
         Foe::Script(text) => own(
             format!("old-{}", job.name),
             2,
-            &lead(text, 0, seed.wrapping_add(1)),
+            &lead(text, 0, seed.wrapping_add(1), &job.name),
         ),
     };
+    let mine = lead(&job.script, job.version, seed, &foe.name);
     let mut entrants = vec![own(job.name.clone(), 1, &mine), foe];
     if swapped {
         entrants.reverse();

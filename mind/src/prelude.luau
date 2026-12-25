@@ -120,11 +120,7 @@ local body_meta = field("a person", BODY, function(self, key, data)
 	if key == "seen" then
 		return seen_now[data.id] == true
 	elseif key == "kind" then
-		local mine = me[DATA].team
-		if data.team == 0 or data.team == nil then
-			return "other"
-		end
-		return data.team == mine and "ally" or "foe"
+		return "stranger"
 	end
 	return nil
 end)
@@ -301,16 +297,24 @@ local KINDS = {
 	ally = function(p)
 		return p.kind == "ally" and not p.down and not p.ghost
 	end,
+	stranger = function(p)
+		return p.kind == "stranger" and not p.down and not p.ghost
+	end,
 	fallen = function(p)
-		return p.kind == "ally" and (p.ghost == "bound" or p.down and not p.ghost)
+		return p.kind ~= "foe" and (p.ghost == "bound" or p.down and not p.ghost)
 	end,
 	person = function(p)
 		return not p.down and not p.ghost
 	end,
 }
--- Those without a team are nobody's friends.
+-- Spells of strangers may hit as well.
 local function hostile(v)
-	return v.owner ~= me and (v.team ~= me.team or v.team == 0)
+	local owner = v.owner
+	if owner == me then
+		return false
+	end
+	-- What this script has just said about the owner is newer than the view.
+	return (owner and owner[DATA].kind or v.kind) ~= "ally"
 end
 local THINGS = { item = "items", solid = "solids", spell = "spells", ward = "wards" }
 local function every_one(name, verb)
@@ -447,7 +451,7 @@ local function someone(who, verb)
 		return nil
 	end
 	if type(who) ~= "table" or not rawget(who, DATA) or who == me then
-		fail(verb .. " needs another person, such as `nearest(\"foe\")`, got " .. kit.show(who, 1) .. ".")
+		fail(verb .. " needs another person, such as `nearest(\"person\")`, got " .. kit.show(who, 1) .. ".")
 	end
 	return who
 end
@@ -829,6 +833,46 @@ function api.rise()
 	end)
 end
 
+-- Ties. The game keeps them by name and says in every view who is what.
+local function tie(verb, who, chosen)
+	local name = who
+	if who == nil then
+		return false, "no target"
+	elseif type(who) ~= "string" then
+		name = if who == me then me.name else someone(who, verb).name
+	end
+	if name == nil or name == "" then
+		return false, "no name"
+	elseif name == me.name then
+		return false, "that is you"
+	elseif #name > 40 then
+		return false, "no such name"
+	end
+	change.ties = change.ties or {}
+	if #change.ties >= 50 then
+		return false, "too many at once"
+	end
+	table.insert(change.ties, { name = name, kind = chosen })
+	-- The next view brings the same.
+	for _, p in people do
+		local data = p[DATA]
+		if data.name == name then
+			local team = data.team == me.team and data.team ~= 0
+			data.kind = chosen or if team then "ally" else "stranger"
+		end
+	end
+	return true
+end
+function api.befriend(who)
+	return tie("befriend", who, "ally")
+end
+function api.oppose(who)
+	return tie("oppose", who, "foe")
+end
+function api.forget(who)
+	return tie("forget", who, nil)
+end
+
 -- Words.
 local function speak(word)
 	change.say = change.say or {}
@@ -881,7 +925,7 @@ local function event(e)
 	return e
 end
 local KEEP = 100 -- people remembered
-local function forget()
+local function make_room()
 	local count, oldest = 0, nil
 	for id, p in people do
 		count += 1
@@ -906,7 +950,11 @@ function kit.look(new, events)
 		p.last = kit.now
 		body(p.id)[DATA] = p
 	end
-	forget()
+	for _, p in new.known or {} do
+		local data = body(p.id)[DATA]
+		data.name, data.team, data.kind = p.name, p.team, p.kind
+	end
+	make_room()
 	told = {}
 	for _, e in events do
 		told[e.kind] = e

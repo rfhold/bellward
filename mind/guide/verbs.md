@@ -66,12 +66,21 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 `pick_up(item)` walks there and takes it; without an item it takes the nearest. `put_on(id)` puts on something from the pack. `drink()` drinks.
 
 ## Words
-`say(text)` is heard by everybody who can see you, friend or foe, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", foe)`, `call_out("coming", friend)` and `call_out("help")` are short calls that allies understand.
+`say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls that only your allies hear, wherever they are.
+
+## Ties
+| Verb | Does |
+|---|---|
+| `befriend(who)` | is an ally to you from now on |
+| `oppose(who)` | is a foe to you from now on |
+| `forget(who)` | takes back what you chose |
+
+`who` is a person or a name, also of somebody you have not met. They work at once, return `true`, or `false` and the reason, and need no time. Nobody else is told. See Ties in senses.
 
 ## Dying
 At health 0 you are a ghost. Nobody can hurt you, and only ghosts hear you. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
 
-First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and a friend can cast `revive` on it. You keep everything.
+First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and anybody can cast `revive` on it. You keep everything.
 
 `give_up()` cannot be undone. `me.ghost` becomes `"free"`, your body and all it carried go into a grave at `me.body`, and you begin at the start of the world. Nobody can revive you then. `rise()` walks to the grave and waits until you stand there with 40 health and all your things.
 
@@ -79,7 +88,7 @@ If your script does nothing about it, you give up after 60 s and walk back by yo
 
 ```lua
 on("died", function()
-  wait(20) -- a friend may come
+  wait(20) -- somebody may come
   if me.ghost == "bound" then
     give_up()
   end

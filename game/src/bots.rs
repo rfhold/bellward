@@ -6,17 +6,19 @@
 pub mod arena;
 pub mod brains;
 mod orders;
+mod ties;
 mod view;
 pub mod way;
 use crate::sim::{DT, Pad, Snapshot, items};
 pub use orders::{Buttons, Change, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+pub use ties::{Choice, Tie, Ties, same_team};
 #[cfg(feature = "minds")]
 pub(crate) use view::reach;
 pub use view::{
-    Doing, Event, Flying, Haunt, Lying, Me, PICTURE, Page, Person, Runes, Shape, Solid, View, Ward,
-    Weapons, shown,
+    Doing, Event, Flying, Haunt, Known, Lying, Me, PICTURE, Page, Person, Runes, Shape, Solid,
+    View, Ward, Weapons, shown,
 };
 
 /// How good a bot is with eyes and hands. Being clever is up to the brain.
@@ -162,6 +164,14 @@ pub trait Brain: Send + Sync {
     fn haunts(&self) -> bool {
         false
     }
+    /// Who somebody is to me. The brains here know only teams.
+    fn kind(&self, mine: u8, _name: &str, theirs: u8) -> Tie {
+        match theirs {
+            0 => Tie::Stranger,
+            _ if same_team(mine, theirs) => Tie::Ally,
+            _ => Tie::Foe,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -269,7 +279,7 @@ impl Bots {
         let late = ticks(b.temper.reaction) as usize;
         let newest = self.frames.len().checked_sub(1)?;
         let then = &self.frames[newest.saturating_sub(late)];
-        (id < then.people.len()).then(|| View::of(id, then, s, b.brain.haunts()))
+        (id < then.people.len()).then(|| View::of(id, then, s, &*b.brain))
     }
     /// Everybody who can see the speaker hears it. False if it has just said too much.
     pub fn speak(&mut self, s: &Snapshot, by: usize, text: &str) -> bool {
@@ -327,8 +337,8 @@ impl Bots {
                 ..Pad::default()
             })
             .collect();
-        let teams: Vec<_> = (self.frames.back().unwrap().people.iter())
-            .map(|p| p.team)
+        let people: Vec<_> = (self.frames.back().unwrap().people.iter())
+            .map(|p| (p.name.clone(), p.team))
             .collect();
         self.said.retain(|w| s.tick - w.tick <= slowest as u32);
         let mut texts = vec![];
@@ -339,7 +349,7 @@ impl Bots {
             let at = newest.saturating_sub(late as usize);
             let then = &self.frames[at];
             if at > 0 {
-                view::notice(&mut b.events, b.id, &self.frames[at - 1], then);
+                view::notice(&mut b.events, b.id, &self.frames[at - 1], then, &*b.brain);
             }
             let new = self.said.iter().filter(|w| w.tick + late == s.tick);
             for w in new.filter(|w| w.to.contains(&b.id)) {
@@ -348,7 +358,7 @@ impl Bots {
                     word: w.word.clone(),
                 });
             }
-            let mut view = View::of(b.id, then, s, b.brain.haunts());
+            let mut view = View::of(b.id, then, s, &*b.brain);
             if view.me.health <= 0. && s.actors[b.id].hp <= 0. && !b.brain.haunts() {
                 b.orders = Orders::default();
                 b.events.clear();
@@ -357,6 +367,7 @@ impl Bots {
             let pause = ticks(b.temper.think).max(1);
             if s.tick % pause == b.phase % pause {
                 view.events = std::mem::take(&mut b.events);
+                view.name_unseen(then, &*b.brain);
                 if let Err(fault) = b.brain.think(&view, &mut b.orders, &mut b.dice) {
                     self.reports.push(Report {
                         reason: Reason::Failed,
@@ -390,17 +401,18 @@ impl Bots {
                     }
                     let ghosts = &s.play.as_ref().unwrap().fighters;
                     let quiet = view.me.ghost.is_some();
+                    let mine = people[b.id].1;
                     let friend = |i: &usize| {
+                        let (name, team) = &people[*i];
                         *i != b.id
-                            && teams[*i] == teams[b.id]
+                            && b.brain.kind(mine, name, *team) == Tie::Ally
                             && (!quiet || ghosts[*i].ghost.is_some())
                     };
-                    let to = if teams[b.id] == 0 { 0 } else { count };
                     self.said.push(Said {
                         tick: s.tick,
                         by: b.id,
                         word,
-                        to: (0..to).filter(friend).collect(),
+                        to: (0..count).filter(friend).collect(),
                     });
                 }
             }

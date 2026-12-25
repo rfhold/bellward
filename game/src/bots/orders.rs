@@ -195,6 +195,8 @@ pub struct Change {
     pub say: Vec<Word>,
     pub raw: Option<Buttons>,
     pub ask: Option<String>,
+    /// Who somebody is from now on. This is for whoever keeps the ties, not for the body.
+    pub ties: Vec<super::Choice>,
 }
 impl Orders {
     pub fn change(&mut self, new: Change) {

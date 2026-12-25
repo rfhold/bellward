@@ -225,7 +225,7 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--team` and `--kit fighter`, `healer` or `guard`. Without a team the character is everybody's foe. It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6`, `--team` and `--kit fighter`, `healer` or `guard`. Characters of one team are allies from the start. Without `--team` a character has none, and everybody is a stranger to it until its script chooses allies and foes with `befriend` and `oppose`. These ties are kept by name in its file and change no rule of the game (`src/bots/ties.rs`). It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`, with one file for each character. Changes are written at once for scripts and notes, and every 10 s for the rest. The file before stays as `.old`. A file that cannot be read is put aside with `.broken` in its name.
 

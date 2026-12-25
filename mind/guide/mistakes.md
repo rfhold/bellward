@@ -4,7 +4,7 @@ Each block here is wrong. Below it stands what helps.
 
 ```lua fails: without a `wait`
 while true do
-  local foe = nearest("foe")
+  local who = nearest("person")
 end
 ```
 A loop without `wait`. Put `wait(0.1)` at its end.
@@ -22,7 +22,7 @@ This speaks at once and gives `every` nothing to do. Write `every(5, function() 
 
 ```lua fails: More than 64 handlers
 while true do
-  on("hurt", function() roll_away(nearest("foe")) end)
+  on("hurt", function(e) roll_away(e.by) end)
   wait(0.1)
 end
 ```
@@ -34,8 +34,8 @@ cast("bolt", { runes = 2 })
 Write `cast("bolt", foe, { runes = 2 })`.
 
 ```lua fails: Use `foe.at`, not `foe`
-local foe = nearest("foe")
-local goal = foe + place(1, 0)
+local who = nearest("person")
+local goal = who + place(1, 0)
 ```
 Only places can be added.
 
@@ -51,8 +51,10 @@ me.health = 100
 Senses only show. Keep your own values in `state` or in local variables.
 
 ## Mistakes without an error
+- **`nearest("foe")` without a foe.** Nobody is one until you `oppose` them. `nearest("person")` finds everybody.
+- **Only waiting.** If the script does nothing while nobody is in sight, nobody will come into sight.
 - **A long handler.** While a handler waits, the main loop stands still.
 - **Not looking at the answer.** `cast` does not fail loudly. `print(cast("bolt", foe))` shows the reason.
 - **Asking too often.** `ask` wakes you. Use it for what only you can decide.
-- **Persons or places as keys of a table.** `pairs` then has no fixed order. Use `foe.name`.
-- **Persons or functions in `state`.** They cannot be kept, and you get a report. Keep `foe.name` and use `person(name)`. A place is kept, but without `+`, `-` and `*`: use `place(p.x, p.y)` again.
+- **Persons or places as keys of a table.** `pairs` then has no fixed order. Use `who.name`.
+- **Persons or functions in `state`.** They cannot be kept, and you get a report. Keep `who.name` and use `person(name)`. A place is kept, but without `+`, `-` and `*`: use `place(p.x, p.y)` again.

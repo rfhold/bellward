@@ -19,7 +19,7 @@ use bellward_gate::{
 };
 use bellward_mind::{Draft, Mind, Problem};
 use glam::Vec2;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
     io,
@@ -92,12 +92,6 @@ pub struct World {
     pub news: Vec<String>,
 }
 
-/// A team that nobody has, so that its owner is everybody's foe.
-pub fn free_team(sheets: &[Sheet]) -> u8 {
-    (1..=u8::MAX)
-        .find(|t| sheets.iter().all(|s| s.team != *t))
-        .unwrap_or(0)
-}
 fn kit(sheet: &Sheet) -> Vec<&'static str> {
     (sheet.kit.iter())
         .filter_map(|id| Some(items::ITEMS[usize::from(items::index(id)?)].id))
@@ -125,7 +119,7 @@ impl World {
                 name: PLAYER.into(),
                 at: start_place(),
                 dir: Vec2::Y,
-                team: free_team(&sheets),
+                team: 0,
                 human: 0,
                 kit: Entrant::named("fighter", 0).map_or(vec![], |e| e.kit),
                 runes: START_RUNES,
@@ -158,6 +152,7 @@ impl World {
                 None => Mind::new(seed),
             };
             let lead = Shared::new(mind, since);
+            lead.lock().ties = sheet.ties.take().unwrap_or_default();
             let brain = Box::new(Script::new(lead.clone()));
             bots.add(id, Temper::default(), seed as u32, brain);
             // Lines go on being counted from the last life.
@@ -367,7 +362,14 @@ impl World {
                 }
             }
             Ask::Shelf { shelf, name, reply } => {
-                match shelves::look_up(&shelf, name.as_deref(), &soul.sheet.met, clock()) {
+                let lead = soul.lead.lock();
+                let eyes = shelves::Eyes {
+                    met: &soul.sheet.met,
+                    ties: &lead.ties,
+                    team: soul.sheet.team,
+                    now: clock(),
+                };
+                match shelves::look_up(&shelf, name.as_deref(), &eyes) {
                     Some(v) => reply.ok(v),
                     None => {
                         let name = name.unwrap_or_default();
@@ -423,6 +425,7 @@ impl World {
                         script,
                         version,
                         state: lead.mind.state(),
+                        ties: lead.ties.clone(),
                         foe,
                         fights,
                         reply,
@@ -610,6 +613,10 @@ impl Soul {
         };
         all.remove("events");
         let lead = self.lead.lock();
+        let ties: Map<_, _> = (lead.ties.all())
+            .map(|(name, kind)| (name.to_string(), json!(kind)))
+            .collect();
+        all.insert("ties".into(), Value::Object(ties));
         let version = lead.mind.version();
         let failures: Vec<_> = (lead.mind.failures())
             .filter(|f| f.version == version)
@@ -632,9 +639,10 @@ impl Soul {
     }
     /// All that the game itself knows. The scribe adds what the gate keeps.
     fn keep(&mut self, now: f64) -> Sheet {
-        let script = self.lead.lock().mind.save(now);
+        let mut lead = self.lead.lock();
         Sheet {
-            script: Some(script),
+            script: Some(lead.mind.save(now)),
+            ties: Some(lead.ties.clone()),
             ..self.sheet.clone()
         }
     }

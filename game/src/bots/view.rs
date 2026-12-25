@@ -1,6 +1,6 @@
 //! What a player at one character could see and know. All of it is plain data: numbers, names
 //! and lists, with nothing that points back into the simulation.
-use super::{Element, ItemId, orders::Word};
+use super::{Brain, Element, ItemId, Tie, orders::Word};
 use crate::sim::{
     Action, BURST_RADIUS, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL, Snapshot,
     Spell::{self, *},
@@ -36,6 +36,17 @@ pub struct View {
     pub solids: Vec<Solid>,
     /// Since the last look, oldest first.
     pub events: Vec<Event>,
+    /// Who did something without being in sight.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub known: Vec<Known>,
+}
+/// Somebody of whom only the name is known now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Known {
+    pub id: usize,
+    pub name: String,
+    pub team: u8,
+    pub kind: Tie,
 }
 /// What is left of somebody whose health is 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +188,9 @@ pub struct Person {
     pub id: usize,
     pub name: String,
     pub team: u8,
+    /// Who it is to whoever looks.
+    #[serde(default)]
+    pub kind: Tie,
     #[serde(with = "super::point")]
     pub at: Vec2,
     #[serde(with = "super::point")]
@@ -221,6 +235,9 @@ pub struct Flying {
     pub what: Action,
     pub owner: usize,
     pub team: u8,
+    /// Who its owner is to whoever looks.
+    #[serde(default)]
+    pub kind: Tie,
     #[serde(with = "super::point")]
     pub at: Vec2,
     #[serde(with = "super::point")]
@@ -278,7 +295,7 @@ pub enum Event {
     FoeDown {
         id: usize,
     },
-    /// Somebody of another team started a cast toward me.
+    /// Somebody who is no ally started a cast toward me.
     CastAtMe {
         by: usize,
         spell: Spell,
@@ -381,6 +398,11 @@ fn seen(s: &Snapshot, id: usize, ghost: Option<Haunt>) -> &crate::sim::Actor {
 }
 
 impl Frame {
+    /// Who `other` is to a brain of the team `mine`.
+    fn kind(&self, other: usize, mine: u8, brain: &dyn Brain) -> Tie {
+        let p = self.people.get(other);
+        p.map_or(Tie::Stranger, |p| brain.kind(mine, &p.name, p.team))
+    }
     pub(super) fn of(s: &Snapshot) -> Self {
         let play = s.play.as_ref().expect("bots need the training grounds");
         let team = |id: usize| play.fighters.get(id).map_or(0, |f| f.team);
@@ -391,6 +413,7 @@ impl Frame {
                 id,
                 name: f.name.clone(),
                 team: f.team,
+                kind: Tie::Stranger,
                 at: q.at,
                 speed: q.velocity + q.locomotion,
                 facing: q.dir,
@@ -421,6 +444,7 @@ impl Frame {
                     what: d.action,
                     owner: p.id,
                     team: p.team,
+                    kind: Tie::Stranger,
                     at: p.at,
                     speed: Vec2::ZERO,
                     size: 0.12 * size(d.power),
@@ -438,6 +462,7 @@ impl Frame {
                 what: Action::Bow,
                 owner: a.owner,
                 team: team(a.owner),
+                kind: Tie::Stranger,
                 at: a.at.xz(),
                 speed: a.velocity.xz(),
                 size: 0.,
@@ -507,6 +532,7 @@ impl Frame {
             what: Action::Cast(spell),
             owner: v.owner,
             team,
+            kind: Tie::Stranger,
             at: v.a,
             speed,
             size: reach,
@@ -565,11 +591,11 @@ impl Flying {
 
 impl View {
     /// `then` is the frame of the senses, `now` the present, of which only `me` is known.
-    /// Without `haunts` it stays with the body when it dies.
-    pub(super) fn of(id: usize, then: &Frame, now: &Snapshot, haunts: bool) -> Self {
+    /// A brain that does not go on as a ghost stays with the body when it dies.
+    pub(super) fn of(id: usize, then: &Frame, now: &Snapshot, brain: &dyn Brain) -> Self {
         let play = now.play.as_ref().unwrap();
         let f = &play.fighters[id];
-        let ghost = f.ghost.as_ref().filter(|_| haunts);
+        let ghost = f.ghost.as_ref().filter(|_| brain.haunts());
         let p = ghost.map_or(&now.actors[id], |g| &g.me);
         let lag = (now.tick - then.tick) as f32 * DT;
         let pages = (f.gear.book.iter())
@@ -620,6 +646,7 @@ impl View {
                 return None;
             }
             let mut v = *v;
+            v.kind = then.kind(v.owner, f.team, brain);
             if v.owner != id && ghost.is_none() {
                 v.meets = v.meeting(p.at, &solids).and_then(|t| {
                     let left = t - lag;
@@ -634,7 +661,10 @@ impl View {
             lag,
             others: (then.people.iter())
                 .filter(|q| q.id != id && shown(p.at, q.at))
-                .cloned()
+                .map(|q| Person {
+                    kind: then.kind(q.id, f.team, brain),
+                    ..q.clone()
+                })
                 .collect(),
             spells: spells.collect(),
             wards: (then.wards.iter())
@@ -648,7 +678,40 @@ impl View {
             me,
             solids,
             events: vec![],
+            known: vec![],
         }
+    }
+    /// Names for everybody in the events and behind the spells who is not in sight.
+    pub(super) fn name_unseen(&mut self, then: &Frame, brain: &dyn Brain) {
+        let mut ids: Vec<_> = self.spells.iter().map(|v| v.owner).collect();
+        for e in &self.events {
+            match e {
+                Event::AllyHurt { id, by } => ids.extend([*id, *by]),
+                Event::AllyDown { id } | Event::FoeDown { id } => ids.push(*id),
+                Event::Hurt { by, .. } | Event::Healed { by, .. } | Event::CastAtMe { by, .. } => {
+                    ids.push(*by)
+                }
+                Event::Said { by, word } => {
+                    ids.push(*by);
+                    if let Word::Attack(id) | Word::Coming(id) = word {
+                        ids.push(*id);
+                    }
+                }
+                Event::Died { by } => ids.extend(by),
+                _ => {}
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        ids.retain(|i| *i != self.me.id && self.others.iter().all(|p| p.id != *i));
+        self.known = (ids.iter().filter_map(|i| then.people.get(*i)))
+            .map(|p| Known {
+                id: p.id,
+                name: p.name.clone(),
+                team: p.team,
+                kind: then.kind(p.id, self.me.team, brain),
+            })
+            .collect();
     }
     pub fn person(&self, id: usize) -> Option<&Person> {
         self.others.iter().find(|p| p.id == id)
@@ -671,11 +734,18 @@ impl View {
 }
 
 /// Add what one frame tells a bot. `before` is the frame ahead of it.
-pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &Frame) {
+pub(super) fn notice(
+    events: &mut Vec<Event>,
+    id: usize,
+    before: &Frame,
+    new: &Frame,
+    brain: &dyn Brain,
+) {
     let me = &new.people[id];
+    let kind = |other: usize| new.kind(other, me.team, brain);
     let see = |at: Vec2| shown(me.at, at);
     for &(hurt, by, with, amount) in &new.touches {
-        let friend = me.team != 0 && new.people[hurt].team == me.team;
+        let friend = hurt != id && kind(hurt) == Tie::Ally;
         if hurt == id && amount > 0. {
             let same = events.iter_mut().find_map(|e| match e {
                 Event::Hurt {
@@ -712,13 +782,13 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
         if p.id == id || !see(p.at) {
             continue;
         }
-        let friend = me.team != 0 && p.team == me.team;
+        let friend = kind(p.id) == Tie::Ally;
         if p.down && !was.down {
-            events.push(if friend {
-                Event::AllyDown { id: p.id }
-            } else {
-                Event::FoeDown { id: p.id }
-            });
+            match kind(p.id) {
+                Tie::Ally => events.push(Event::AllyDown { id: p.id }),
+                Tie::Foe => events.push(Event::FoeDown { id: p.id }),
+                Tie::Stranger => {}
+            }
         }
         if let Some(d) = p.doing
             && let Some(spell) = d.spell()

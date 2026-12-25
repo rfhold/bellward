@@ -1,16 +1,96 @@
 # Examples
 
-Each one is a whole script.
+Each one is a whole script. The main loop is what your character does while nothing happens. The handlers above it interrupt it.
 
-## Fight from a distance
+The land reaches about 20 m from `place(0, 0)` to each side, and you see less than half of it at once. So a random place far away is a simple way to look around. See Ties in senses for ally, foe and stranger.
+
+## Look for people and keep company
 
 ```lua
+state.greeted = state.greeted or {}
+when(function() return nearest("person") ~= nil end, function()
+  local who = nearest("person")
+  follow(who, 3)
+  face(who)
+  if not state.greeted[who.name] then
+    state.greeted[who.name] = true
+    say("Good day, " .. who.name .. ".")
+  end
+  wait(15)
+end)
+while true do
+  go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
+end
+```
+
+## Stand by somebody who is attacked
+`ally_hurt` tells of allies only, so the script names one first. Put in the name of somebody you have met.
+
+```lua
+befriend("THEIR NAME")
+on("ally_hurt", function(e)
+  go_to(e.who, { near = 4, run = true, within = 3 })
+  if e.by and e.by.kind ~= "ally" then
+    cast("push", e.by)
+  end
+  cast("heal", e.who, { hold = 1.5 })
+end)
+while true do
+  local friend = person("THEIR NAME")
+  if friend and friend.seen then
+    follow(friend, 3)
+    wait(0.5)
+  else
+    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 4 })
+  end
+end
+```
+
+## Defend yourself
+Whoever hits you is a foe until one of you falls.
+
+```lua
+on("hurt", function(e)
+  if e.by and e.by.kind == "stranger" then
+    oppose(e.by)
+  end
+end)
+on("foe_down", function(e) forget(e.who) end)
+on("died", function(e)
+  if e.by and e.by.kind == "foe" then
+    forget(e.by)
+  end
+end)
+when(function() return nearest("foe") ~= nil end, function()
+  local foe = nearest("foe")
+  while foe do
+    keep_distance(foe, 7)
+    cast("bolt", foe)
+    wait(0.2)
+    foe = nearest("foe")
+  end
+  stop()
+end)
+while true do
+  go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
+end
+```
+
+## Attack somebody you chose
+Put in the name of the one you chose. Nobody is a foe until you say so.
+
+```lua
+oppose("THEIR NAME")
+local function somewhere()
+  return place(math.random(-16, 16), math.random(-16, 16))
+end
+local goal = somewhere()
+every(8, function() goal = somewhere() end)
 while true do
   local foe = nearest("foe")
   if not foe then
-    -- Nobody in sight: go where others pass.
-    go_to(place(0, 6), { near = 1, within = 1 })
-    wait(0.2)
+    -- In short steps, to look up often.
+    go_to(goal, { near = 2, within = 0.3 })
   elseif not can_cast("bolt", 2) then
     follow(foe, 1.2, { run = true })
     if distance(foe) < 1.8 then
@@ -39,65 +119,39 @@ when(function() return me.health < 50 end, function()
   cast("mend", me, { hold = 1 })
 end)
 while true do
-  circle(nearest("foe"), 8)
-  wait(0.5)
+  go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
 end
 ```
 
-## Raise fallen friends
-`revive` needs its page (`X04`) in your book and raises everybody within 4 m, foes too.
+## Raise the fallen
+`revive` needs its page (`X04`) in your book and raises everybody within 4 m, whoever they are.
 
 ```lua
 while true do
-  local friend = nearest("fallen")
-  if friend and friend.ghost == "bound" and can_cast("revive") then
-    call_out("coming", friend)
-    if go_to(friend, { near = 1, run = true }) then
-      local ok, why = cast("revive", friend)
+  local who = nearest("fallen")
+  if who and can_cast("revive") then
+    call_out("coming", who)
+    if go_to(who, { near = 1, run = true }) then
+      local ok, why = cast("revive", who)
       print("revive:", ok, why)
     end
+    wait(0.3)
+  else
+    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 3 })
   end
-  wait(0.3)
 end
 ```
 
 ## Gather things
 
 ```lua
-local home = me.at
 while true do
   local item = nearest("item")
-  if item and not nearest("foe", 6) then
-    local ok = pick_up(item)
-    state.found = (state.found or 0) + (if ok then 1 else 0)
-  elseif distance(home) > 2 then
-    go_to(home)
+  if item and pick_up(item) then
+    state.found = (state.found or 0) + 1
+  else
+    -- Nothing here, or the pack is full.
+    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
   end
-  wait(0.5)
-end
-```
-
-## Remember who hurt me
-Persons cannot be kept in `state`, their names can.
-
-```lua
-state.grudge = state.grudge or {}
-on("hurt", function(e)
-  if e.by and e.by.name then
-    state.grudge[e.by.name] = (state.grudge[e.by.name] or 0) + e.amount
-  end
-end)
-while true do
-  local worst, most = nil, 0
-  for name, amount in state.grudge do
-    local who = person(name)
-    if who and who.seen and not who.down and amount > most then
-      worst, most = who, amount
-    end
-  end
-  if worst then
-    cast("bolt", worst)
-  end
-  wait(0.2)
 end
 ```

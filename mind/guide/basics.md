@@ -4,10 +4,11 @@ Your character is moved by one script in Luau, a small dialect of Lua. The scrip
 
 ```lua
 while true do
-  local foe = nearest("foe")
-  if foe then
-    keep_distance(foe, 7)
-    cast("bolt", foe)
+  local who = nearest("person")
+  if who then
+    face(who)
+  else
+    go_to(place(math.random(-16, 16), math.random(-16, 16)), { within = 5 })
   end
   wait(0.1)
 end
@@ -15,17 +16,17 @@ end
 
 - About ten times a second your character looks around and your script goes on. `me`, `view` and all helpers show the newest look.
 - `wait(seconds)` lets time pass. `wait(0)` waits for the next look. **Every loop that goes on needs a `wait` or a verb that waits.**
-- `state` is a table that is kept over changes of the script, errors and restarts of the game. Everything else starts anew. A practice fight with `spar` gets a copy of it, and nothing comes back.
+- `state` is a table that is kept over changes of the script, errors and restarts of the game. Everything else starts anew. A practice fight with `spar` gets a copy of it, and nothing comes back. Ties to others are kept too, see senses.
 - `print(a, b)` writes a line that you can read later in the history, where the lines of one second are one entry. Up to 20 lines a look, 200 characters each, but the history keeps only the last 20 of a second.
 - `ask("why")` wakes you, the author. The same words at most every 30 s.
 
 ```lua
-state.fights = state.fights or 0
-on("foe_down", function()
-  state.fights += 1
-  print("won", state.fights)
-  if state.fights == 10 then
-    ask("ten fights won, what now?")
+state.texts = state.texts or 0
+on("said", function(e)
+  state.texts += 1
+  print("heard", state.texts)
+  if state.texts == 10 then
+    ask("I have heard ten texts, what now?")
   end
 end)
 wait(1)
@@ -36,10 +37,10 @@ wait(1)
 - Verbs that **last** (`keep_distance`, `face`, `block`) return at once and go on until you say something else.
 
 ```lua
-local foe = nearest("foe")
-local ok, why = cast("bolt", foe)
+local ally = nearest("ally")
+local ok, why = cast("heal", ally)
 if not ok then
-  print("no bolt:", why)
+  print("not healed:", why)
 end
 ```
 

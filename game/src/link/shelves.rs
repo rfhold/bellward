@@ -2,7 +2,7 @@
 //! All numbers come from the tables of the simulation.
 use super::sheet::Met;
 use crate::{
-    bots::{Element, reach},
+    bots::{Element, Ties, reach, same_team},
     sim::{
         BOOK, Spell,
         items::{ITEMS, Slot},
@@ -36,7 +36,7 @@ fn does(spell: Spell) -> &'static str {
         Inferno => {
             "A great ball that bursts. It is gathered while you stand, flies slowly and pushes you back."
         }
-        Chain => "Held lightning that jumps from one body to the next, also to friends.",
+        Chain => "Held lightning that jumps from one body to the next, allies too.",
         Burst => "A ring of lightning around you.",
         Strike => "Lightning from the sky on a place. A roll does not help against it.",
         Shield => {
@@ -44,9 +44,9 @@ fn does(spell: Spell) -> &'static str {
         }
         Wall => "A wall of light across the way that stops spells.",
         Dome => "A shell around you and whoever is inside with you. It stops spells from outside.",
-        Mend => "A held circle around you that heals everybody in it, foes too.",
-        Link => "A held ray that heals the first body on its way, a foe too.",
-        Revive => "Raises everybody fallen near you, foes too. It takes most of a second.",
+        Mend => "A held circle around you that heals everybody in it, whoever they are.",
+        Link => "A held ray that heals the first body on its way, whoever it is.",
+        Revive => "Raises everybody fallen near you, whoever they are. It takes most of a second.",
         Push => "A gust forward that throws bodies back. Gathering makes it stronger.",
         Gust => "A ring of wind around you that throws everybody near back.",
         Ice => "A held stream of cold that slows and then freezes.",
@@ -89,36 +89,40 @@ fn item(i: usize) -> Value {
     let kind = format!("{:?}", it.kind).to_lowercase();
     json!({ "id": it.id, "name": it.name, "worn": slot, "kind": kind, "tier": it.tier })
 }
-fn person(name: &str, m: &Met, now: u64) -> Value {
+/// Whose shelf it is.
+pub struct Eyes<'a> {
+    pub met: &'a BTreeMap<String, Met>,
+    pub ties: &'a Ties,
+    pub team: u8,
+    pub now: u64,
+}
+fn person(name: &str, m: &Met, eyes: &Eyes) -> Value {
     json!({
         "name": name,
+        "kind": eyes.ties.kind(name, same_team(eyes.team, m.team)),
         "team": m.team,
         "first_met": m.first,
         "last_met": m.last,
-        "seconds_ago": now.saturating_sub(m.last) / 1000,
+        "seconds_ago": eyes.now.saturating_sub(m.last) / 1000,
         "fights": m.fights,
         "texts_heard": m.words,
     })
 }
 /// One thing, or all of them. `None`: there is no such thing.
-pub fn look_up(
-    shelf: &str,
-    name: Option<&str>,
-    met: &BTreeMap<String, Met>,
-    now: u64,
-) -> Option<Value> {
+pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
+    let met = eyes.met;
     let Some(name) = name else {
         return Some(match shelf {
             "spells" => spells().map(spell).collect(),
             "items" => (0..ITEMS.len()).map(item).collect(),
-            "people" => met.iter().map(|(n, m)| person(n, m, now)).collect(),
+            "people" => met.iter().map(|(n, m)| person(n, m, eyes)).collect(),
             _ => return None,
         });
     };
     match shelf {
         "spells" => spells().find(|s| word(*s) == name).map(spell),
         "items" => (0..ITEMS.len()).find(|i| ITEMS[*i].id == name).map(item),
-        "people" => met.get(name).map(|m| person(name, m, now)),
+        "people" => met.get(name).map(|m| person(name, m, eyes)),
         _ => None,
     }
 }
@@ -160,15 +164,18 @@ pub fn shelves() -> Vec<Shelf> {
         ),
         shelf(
             "people",
-            "Everybody this character has met, and when last",
+            "Everybody this character has met: when last, and whether they are ally, foe or stranger to it",
             false,
             object(json!({
-                "name": text, "team": int,
+                "name": text, "kind": kind(), "team": int,
                 "first_met": int, "last_met": int, "seconds_ago": int,
                 "fights": int, "texts_heard": int,
             })),
         ),
     ]
+}
+fn kind() -> Value {
+    json!({ "type": "string", "enum": ["ally", "foe", "stranger"] })
 }
 /// The JSON Schema of `Ask::Look`.
 pub fn look() -> Value {
@@ -178,7 +185,7 @@ pub fn look() -> Value {
     let weapons = object(json!({ "main": or_null(text.clone()), "off": or_null(text.clone()) }));
     let ghost = json!({
         "type": ["string", "null"],
-        "description": "bound: dead, a friend can revive it. free: it walks back to its grave",
+        "description": "bound: dead, anybody can revive it. free: it walks back to its grave",
     });
     let doing = or_null(object(
         json!({ "action": text, "since": num, "gathered": num, "power": int }),
@@ -199,13 +206,13 @@ pub fn look() -> Value {
             "ghost": ghost, "body": or_null(place.clone()),
         })),
         "others": list(object(json!({
-            "id": int, "name": text, "team": int,
+            "id": int, "name": text, "team": int, "kind": kind(),
             "at": place, "speed": place, "facing": place,
             "health": num, "down": yes, "doing": doing, "weapons": weapons,
             "rolling": yes, "chilled": yes, "frozen": yes, "ghost": ghost,
         }))),
         "spells": list(object(json!({
-            "what": text, "owner": int, "team": int, "at": place, "speed": place,
+            "what": text, "owner": int, "team": int, "kind": kind(), "at": place, "speed": place,
             "size": num, "age": num, "meets": or_null(num.clone()),
         }))),
         "wards": list(object(json!({
@@ -214,6 +221,11 @@ pub fn look() -> Value {
         "items": list(object(json!({ "id": text, "at": place }))),
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
         "solids": list(object(json!({ "at": place, "radius": num }))),
+        "ties": {
+            "type": "object",
+            "additionalProperties": kind(),
+            "description": "Whom you chose as ally or foe, by name. The script does it with befriend, oppose and forget",
+        },
         "script": object(json!({
             "version": { "type": "integer", "description": "0: there is no script yet" },
             "doing": { "type": "string", "enum": ["running", "guarding"] },
@@ -229,16 +241,16 @@ pub fn handbook() -> Handbook {
             "How a script runs: the loop, wait, state, print, ask, handlers, errors and limits. Load it before you write your first script."
         }
         "senses" => {
-            "What a script can see: me, persons, nearest, danger, distance, places. Load it to look up a field or a helper."
+            "What a script can see: me, persons, who is ally, foe or stranger, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, speak. Load it to look up a verb, its options or why it returned false."
+            "What a script can do: walk, cast, strike, block, roll, pick up, speak, choose allies and foes. Load it to look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."
         }
         "examples" => {
-            "Whole scripts that work: fight from a distance, dodge, raise friends, gather, remember foes. Load it to start from one of them."
+            "Whole scripts that work: look for people, keep company, stand by somebody, defend yourself, attack somebody, dodge, raise the fallen, gather. Load it to start from one."
         }
         "mistakes" => {
             "Common errors in scripts and what helps. Load it when a script failed or does not do what you want."
@@ -275,18 +287,24 @@ mod tests {
 
     #[test]
     fn a_shelf_has_every_spell_and_item() {
-        let met = BTreeMap::new();
-        let all = |shelf| look_up(shelf, None, &met, 0).unwrap();
+        let (met, ties) = (BTreeMap::new(), Ties::default());
+        let eyes = Eyes {
+            met: &met,
+            ties: &ties,
+            team: 0,
+            now: 0,
+        };
+        let all = |shelf| look_up(shelf, None, &eyes).unwrap();
         assert_eq!(all("spells").as_array().unwrap().len(), 21);
         assert_eq!(all("items").as_array().unwrap().len(), ITEMS.len());
-        let strike = look_up("spells", Some("strike"), &met, 0).unwrap();
+        let strike = look_up("spells", Some("strike"), &eyes).unwrap();
         assert_eq!(
             (&strike["element"], &strike["reach"]),
             (&json!("storm"), &json!(10.))
         );
         assert_eq!(strike["runes"], json!([1, 3, 7]));
         assert!(strike["page"].is_string());
-        assert!(look_up("spells", Some("fireball"), &met, 0).is_none());
+        assert!(look_up("spells", Some("fireball"), &eyes).is_none());
     }
     #[test]
     fn scripts_know_the_reach_and_the_price_of_the_game() {

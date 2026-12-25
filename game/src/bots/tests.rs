@@ -192,7 +192,7 @@ fn a_view_ends_with_the_picture() {
     people.extend(places.map(|p| part(me + p, 2, &[])));
     let server = Server::crowd(1, &people);
     let frame = view::Frame::of(server.snapshot());
-    let view = View::of(0, &frame, server.snapshot(), false);
+    let view = View::of(0, &frame, server.snapshot(), &brains::Careful::default());
     let seen: Vec<_> = view.others.iter().map(|p| p.id).collect();
     assert_eq!(seen, [1, 3]);
     assert!(view.items.iter().all(|l| shown(me, l.at)));
@@ -596,7 +596,7 @@ fn a_view_and_orders_survive_json() {
         let then = &bots.frames[bots.frames.len().saturating_sub(13)];
         let view = View {
             events,
-            ..View::of(0, then, server.snapshot(), false)
+            ..View::of(0, then, server.snapshot(), &brains::Careful::default())
         };
         let orders = bots.orders(0).unwrap().clone();
         let text = serde_json::to_string(&view).unwrap();

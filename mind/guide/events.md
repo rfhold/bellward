@@ -7,7 +7,7 @@ Runs when it happens. `e.by` is the person who did it.
 |---|---|
 | `hurt` | `by`, `with` (action), `amount` |
 | `healed` | `by`, `amount` |
-| `ally_hurt` | `who`, `by` |
+| `ally_hurt` | `who`, `by`. Of strangers you are not told |
 | `ally_down`, `foe_down` | `who` |
 | `cast_at_me` | `by`, `spell`. They have just begun |
 | `out_of_runes` | `element` |
@@ -17,7 +17,7 @@ Runs when it happens. `e.by` is the person who did it.
 | `refused` | You tried something that is not possible |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
 | `died` | `by`, or nil. You are a ghost now. See Dying in verbs |
-| `risen` | `by`, the name of the friend who revived you, or nil at your grave |
+| `risen` | `by`, the name of who revived you, or nil at your grave |
 
 ```lua
 on("hurt", function(e)

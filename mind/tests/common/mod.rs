@@ -3,6 +3,7 @@
 use bellward_mind::{Draft, Failure, Mind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
+use std::collections::BTreeMap;
 
 pub const DT: f64 = 1. / 60.;
 /// Ticks from one think to the next.
@@ -111,6 +112,14 @@ pub struct Change {
     pub hands: Option<Hands>,
     pub once: Vec<Once>,
     pub say: Vec<Word>,
+    pub ties: Vec<Choice>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Choice {
+    pub name: String,
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Orders {
@@ -158,6 +167,8 @@ pub struct World {
     pub done: Vec<Once>,
     pub casts: Vec<String>,
     pub bound: bool,
+    /// Who others are to me by name. The game keeps them.
+    pub ties: BTreeMap<String, String>,
     roll: f64,
     quits: f64,
     rises: f64,
@@ -199,10 +210,22 @@ impl World {
             done: vec![],
             casts: vec![],
             bound: false,
+            ties: [(format!("p{FOE}"), "foe".into())].into(),
             roll: 0.,
             quits: 0.,
             rises: 0.,
         }
+    }
+    /// The same, but nobody is my foe yet.
+    pub fn calm() -> Self {
+        let mut world = Self::new();
+        world.ties.clear();
+        world
+    }
+    pub fn kind(&self, id: usize) -> &str {
+        let team = self.bodies[id].team == self.bodies[ME].team;
+        let chosen = self.ties.get(&format!("p{id}")).map(String::as_str);
+        chosen.unwrap_or(if team { "ally" } else { "stranger" })
     }
     pub fn now(&self) -> f64 {
         self.tick as f64 * DT
@@ -220,7 +243,7 @@ impl World {
         let others: Vec<_> = (self.bodies.iter().enumerate().skip(1))
             .filter(|(_, b)| b.at.far(me.at) < 14.)
             .map(|(id, b)| {
-                json!({"id": id, "name": format!("p{id}"), "team": b.team, "at": b.at, "speed": b.speed,
+                json!({"id": id, "name": format!("p{id}"), "team": b.team, "kind": self.kind(id), "at": b.at, "speed": b.speed,
                     "facing": b.facing, "health": b.health, "down": b.health <= 0.,
                     "doing": doing(b), "weapons": {"main": "sword", "off": null},
                     "rolling": false, "chilled": false, "frozen": false,
@@ -231,7 +254,7 @@ impl World {
             .map(|b| {
                 let hits = self.bodies[b.owner].team != me.team && me.ghost.is_none();
                 let meets = hits.then(|| b.at.far(me.at) / BALL);
-                json!({"what": "bolt", "owner": b.owner, "team": self.bodies[b.owner].team,
+                json!({"what": "bolt", "owner": b.owner, "team": self.bodies[b.owner].team, "kind": self.kind(b.owner),
                     "at": b.at, "speed": p(b.way.x * BALL, b.way.y * BALL), "size": 0.2,
                     "shape": {"ball": {"left": b.left}}, "age": 0.1, "meets": meets})
             })
@@ -271,6 +294,12 @@ impl World {
         }
         o.once.extend(c.once);
         self.said.extend(c.say);
+        for t in c.ties {
+            self.ties.remove(&t.name);
+            if let Some(kind) = t.kind {
+                self.ties.insert(t.name, kind);
+            }
+        }
     }
     pub fn hurt(&mut self, id: usize, by: usize, amount: f64) {
         let b = &mut self.bodies[id];
@@ -282,7 +311,7 @@ impl World {
         if dead {
             (b.ghost, b.body, b.doing) = (Some("bound"), Some(b.at), None);
         }
-        let team = b.team;
+        let kind = self.kind(id).to_string();
         match id {
             ME => {
                 let e = json!({"kind": "hurt", "by": by, "with": "bolt", "amount": amount});
@@ -293,12 +322,10 @@ impl World {
                 }
             }
             _ if dead => {
-                let kind = if team == self.bodies[ME].team {
-                    "ally_down"
-                } else {
-                    "foe_down"
-                };
-                self.events.push(json!({"kind": kind, "id": id}));
+                if kind != "stranger" {
+                    let e = json!({"kind": format!("{kind}_down"), "id": id});
+                    self.events.push(e);
+                }
             }
             _ => {}
         }
