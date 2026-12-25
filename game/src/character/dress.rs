@@ -28,8 +28,8 @@ pub enum Shape {
     /// Plate ends that a glove or boot hides.
     Under { item: u8 },
 }
-/// Owner of a draw that belongs to nobody.
-pub const NOBODY: u8 = 6;
+/// Owner of a draw that belongs to nobody. As many characters can be drawn.
+pub const NOBODY: u8 = 12;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Draw {
     pub shape: Shape,

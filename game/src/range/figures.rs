@@ -26,8 +26,9 @@ const DYES: [[f32; 3]; 6] = [
     [0.46, 0.053, 0.088],
     [0.86, 0.42, 0.043],
 ];
-/// Bytes before the first slot: 28 rows and 7 owners of 4 vectors.
-const HEAD: usize = (28 + 7 * 4) * 16;
+/// Bytes before the first slot: 28 rows and 13 owners of 4 vectors.
+const HEAD: usize = (28 + OWNERS * 4) * 16;
+const OWNERS: usize = NOBODY as usize + 1;
 /// Six humans in full gear and every item in view take about 1100 slots.
 const MOST: usize = 3072;
 
@@ -271,7 +272,7 @@ pub fn update(
     }
     *last = Some(now);
     let figures = &g.frame.figures;
-    let mut owners = [[Vec4::ZERO; 4]; 7];
+    let mut owners = [[Vec4::ZERO; 4]; OWNERS];
     for (id, (body, a)) in play.fighters.iter().zip(&s.actors).enumerate() {
         let burn = (a.heat / 0.7).min(1.);
         owners[id] = [

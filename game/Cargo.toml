@@ -26,6 +26,7 @@ webgl = ["dep:naga", "dep:serde_json"]
 [dependencies]
 naga = { version = "30.0.2", optional = true, features = ["wgsl-in", "glsl-out"] }
 serde_json = { version = "1", optional = true }
+serde = { version = "1", features = ["derive"] }
 glam = "0.33.2"
 rapier3d = "0.36.1"
 bytemuck = { version = "1.25", features = ["derive"] }

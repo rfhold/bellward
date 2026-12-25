@@ -115,7 +115,7 @@ fn spell_parts_follow_the_time_between_ticks() {
                 continue;
             }
             let aims = [foe, me];
-            let pads = std::array::from_fn(|i| Pad {
+            let pads: [Pad; 2] = std::array::from_fn(|i| Pad {
                 aim: aims[i],
                 ground: aims[i],
                 action: spells[i].filter(|_| t < until[i]).map(Cast),

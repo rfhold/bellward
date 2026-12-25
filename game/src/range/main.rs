@@ -21,6 +21,7 @@ use bevy::{
     winit::WinitPlugin,
 };
 use std::time::Duration;
+mod bouts;
 mod casts;
 mod course;
 mod figures;
@@ -148,7 +149,11 @@ fn main() {
         MaterialPlugin::<ui::Paint>::default(),
     ))
     .init_resource::<Game>()
-    .init_resource::<grounds::Session>()
+    .insert_resource({
+        let mut session = grounds::Session::default();
+        session.sides = bouts::wish();
+        session
+    })
     .add_systems(
         Startup,
         (

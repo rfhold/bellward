@@ -1,5 +1,6 @@
 //! Bellward's deterministic spell range and camera-facing effect meshes.
 
+pub mod bots;
 mod character;
 mod client;
 mod draw;

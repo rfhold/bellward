@@ -331,7 +331,10 @@ impl Frame {
                 self.coal(at, normal * 1.18 + UP * 3.35, t * 0.63, k);
             }
         }
-        for owner in 0..2 {
+        let mut owners: Vec<_> = state.fire_history.iter().map(|f| f.ray.owner).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        for owner in owners {
             let mut hot: Option<(Vec2, f32)> = None;
             let mut landings = vec![];
             // Oldest first, so fresh fire paints over the fading pieces.

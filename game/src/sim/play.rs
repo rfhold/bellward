@@ -9,9 +9,9 @@ use super::{
 use crate::{draw::pos, stance};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Action {
-    Cast(Spell),
     Sword,
     Knife,
     Axe,
@@ -23,6 +23,9 @@ pub enum Action {
     Bow,
     /// Held: the off hand shield stops hits from the front.
     Block,
+    /// Written as the name of the spell.
+    #[serde(untagged)]
+    Cast(Spell),
 }
 /// Reach, facing cosine, damage at tier 1 and push of one melee hit.
 struct Melee {
@@ -152,6 +155,8 @@ pub struct Fighter {
     pub blink_cd: u32,
     pub roll_cd: u32,
     pub human: usize,
+    /// Friends share one. 0 stands alone. No rule reads it, only bots do.
+    pub team: u8,
     pub chop_reach: f32,
     pub start_pose: Option<[Vec3; 17]>,
     /// How many ticks getting up from `start_pose` takes. Only the pose depends on it.
@@ -281,10 +286,20 @@ pub struct Play {
     /// Items lying on the ground.
     pub items: Vec<Loose>,
     pub arrows: Vec<Arrow>,
+    /// Damage and healing of the last tick, for whoever wants to know who did it.
+    pub touches: Vec<Touch>,
     /// Hits that shields stopped in this tick.
     pub(crate) blows: Vec<Blow>,
     /// Drawing only.
     pub(crate) memory: memory::Memory,
+}
+/// Health that one character took from another, or gave if `amount` is below 0.
+#[derive(Clone, Copy, Debug)]
+pub struct Touch {
+    pub id: usize,
+    pub by: usize,
+    pub with: Action,
+    pub amount: f32,
 }
 /// Something on the ground within reach.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -785,13 +800,30 @@ impl Server {
         server
     }
 
-    pub fn play_step(&mut self, mut pads: [Pad; 2]) {
+    /// One tick with a pad for each character from the first on. Who once had a pad and gets
+    /// none stands still.
+    pub fn play_step(&mut self, pads: impl AsRef<[Pad]>) {
+        self.step_pads(pads.as_ref().to_vec());
+    }
+    fn step_pads(&mut self, mut pads: Vec<Pad>) {
         let s = &mut self.state;
         let play = s
             .play
             .as_mut()
             .expect("play_step needs the training grounds");
+        pads.truncate(play.fighters.len());
+        if pads.len() > self.triggers.len() {
+            self.triggers.resize(pads.len(), Trigger::default());
+        }
+        for id in pads.len()..self.triggers.len().min(play.fighters.len()) {
+            let p = s.actors[id];
+            pads.push(Pad {
+                aim: p.at + p.dir * 10.,
+                ..Default::default()
+            });
+        }
         play.blows.clear();
+        play.touches.clear();
         play.memory.sources.clear();
         for f in &mut play.fighters {
             f.events.clear();
@@ -820,7 +852,7 @@ impl Server {
             .zip(&s.actors)
             .map(|(f, a)| (stance::Moment::of(a, f), f.outline(a, tick)))
             .collect();
-        let mut commands = [Command::idle(Beam, Vec2::ZERO); 2];
+        let mut commands = vec![Command::idle(Beam, Vec2::ZERO); pads.len()];
         for (id, pad) in pads.iter_mut().enumerate() {
             let tether = play.follow(&s.actors, id, pad.action);
             if let Some(t) = tether {
@@ -885,12 +917,22 @@ impl Server {
             {
                 let level = pad.power.clamp(1, MAX_STACK);
                 let wet = f.wet;
+                let old = s.actors[id].hp;
                 match f.self_cast(&mut s.actors[id], element, level, s.tick + 1) {
                     Ok(()) => {
                         let mut cue = Cue::new(CueKind::Own(element as u8, level), id, p.at, p.at);
                         // The picture shows the water that leaves the clothes.
                         cue.amount = wet;
                         play.cues.push(cue);
+                        let amount = old - s.actors[id].hp;
+                        if amount < 0. {
+                            play.touches.push(Touch {
+                                id,
+                                by: id,
+                                with: Action::Cast(Mend),
+                                amount,
+                            });
+                        }
                     }
                     Err(why) => f.events.push(Event::Refused(why)),
                 }
@@ -1077,7 +1119,7 @@ impl Server {
                 sprint: f.sprinting,
             };
         }
-        self.tick_range(commands[0], Some(commands[1]), Some(pads));
+        self.tick_range(commands, true, Some(&pads));
         self.fly();
         self.aftermath(&before);
         self.settle_blows(&before);
@@ -1089,13 +1131,13 @@ impl Server {
         s.follow();
     }
 
-    pub(super) fn actions(&mut self, pads: [Pad; 2]) {
+    pub(super) fn actions(&mut self, pads: &[Pad]) {
         let state = &mut self.state;
         let play = state.play.as_mut().unwrap();
         let mut casts = Vec::new();
         let mut swings = Vec::new();
         let mut shots = Vec::new();
-        for (i, pad) in pads.into_iter().enumerate() {
+        for (i, &pad) in pads.iter().enumerate() {
             let f = &mut play.fighters[i];
             let p = &mut state.actors[i];
             let planted = f.gesture.action == Some(Action::Cast(Shield))
@@ -1397,12 +1439,19 @@ impl Server {
                 play.parry(j, &s.actors[j], hit.damage * scale);
                 break;
             }
+            let old = s.actors[j].hp;
             wound(
                 &mut s.actors[j],
                 &play.fighters[j],
                 hit.damage * scale,
                 d * hit.push,
             );
+            play.touches.push(Touch {
+                id: j,
+                by: id,
+                with: a,
+                amount: old - s.actors[j].hp,
+            });
             play.memory.sources.push((j, p.at));
             if !hit.sweep {
                 break;

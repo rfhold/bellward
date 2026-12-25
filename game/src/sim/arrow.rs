@@ -201,7 +201,14 @@ impl Server {
                 return true;
             }
             play.memory.sources.push((j, from));
+            let old = s.actors[j].hp;
             super::play::wound(&mut s.actors[j], &play.fighters[j], a.damage, flat * 1.6);
+            play.touches.push(super::Touch {
+                id: j,
+                by: a.owner,
+                with: Action::Bow,
+                amount: old - s.actors[j].hp,
+            });
             false
         });
         play.arrows = arrows;

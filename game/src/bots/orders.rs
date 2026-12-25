@@ -1,0 +1,586 @@
+//! What a brain says instead of pressing buttons, and the hands that turn it into a `Pad`.
+use super::{
+    Dice, Element, ItemId, Temper, ticks,
+    view::{Event, Solid, View, pace},
+    way,
+};
+use crate::sim::{
+    Action, DASH_TICKS, DT, Pad,
+    Spell::{self, *},
+    items::Pick,
+};
+use glam::Vec2;
+use serde::{Deserialize, Serialize};
+
+/// What the hands or the eyes point to. With `Ahead` the way of walking decides.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Target {
+    #[default]
+    Ahead,
+    Who(usize),
+    Place(#[serde(with = "super::point")] Vec2),
+}
+/// How to move. It lasts until it is changed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Walk {
+    #[default]
+    Stay,
+    /// Ends as close as `near`.
+    To {
+        #[serde(with = "super::point")]
+        at: Vec2,
+        #[serde(default = "arm")]
+        near: f32,
+    },
+    /// Stay between two distances. `turn` goes round them: -1 left, 1 right, 0 not at all.
+    Around {
+        who: usize,
+        near: f32,
+        far: f32,
+        #[serde(default)]
+        turn: f32,
+    },
+    Way(#[serde(with = "super::point")] Vec2),
+}
+fn arm() -> f32 {
+    0.5
+}
+fn one() -> u8 {
+    1
+}
+fn full() -> f32 {
+    1.
+}
+/// They are free again once a cast or a strike is over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hands {
+    #[default]
+    Free,
+    Cast {
+        spell: Spell,
+        /// 1 to 3, for 1, 3 or 7 runes.
+        #[serde(default = "one")]
+        power: u8,
+        #[serde(default)]
+        at: Target,
+        /// Seconds to go on after it took effect. 0 casts one time.
+        #[serde(default)]
+        hold: f32,
+        /// How full an Inferno or a Push gets before it goes, 0 to 1.
+        #[serde(default = "full")]
+        gather: f32,
+    },
+    /// Hit with what a hand holds. A bow is drawn and let go.
+    Strike {
+        #[serde(default)]
+        at: Target,
+        #[serde(default)]
+        off: bool,
+    },
+    /// Raise the carried shield until the hands are told something else.
+    Block {
+        #[serde(default)]
+        at: Target,
+    },
+}
+/// Things done one time.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Once {
+    Roll(#[serde(with = "super::point")] Vec2),
+    Dash(#[serde(with = "super::point")] Vec2),
+    /// Walk to the nearest item of this kind and take it.
+    PickUp(ItemId),
+    Drink,
+    /// Put on something from the pack.
+    PutOn(ItemId),
+    /// Cast an element on myself.
+    Own {
+        element: Element,
+        #[serde(default = "one")]
+        power: u8,
+    },
+}
+/// What friends call to each other.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Word {
+    /// Let us fight this one.
+    Attack(usize),
+    /// I need help here.
+    Help(#[serde(with = "super::point")] Vec2),
+    /// I look after this one.
+    Coming(usize),
+}
+/// The buttons of a player for one tick.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Buttons {
+    #[serde(with = "super::point")]
+    pub aim: Vec2,
+    #[serde(with = "super::point")]
+    pub movement: Vec2,
+    pub action: Option<Action>,
+    pub power: u8,
+    pub off: bool,
+    pub sprint: bool,
+    pub roll: bool,
+    pub pick_up: bool,
+    pub drop: bool,
+    pub drink: bool,
+    /// The first or the second ring.
+    pub ring: Option<usize>,
+    pub own: Option<Element>,
+}
+impl From<Buttons> for Pad {
+    fn from(b: Buttons) -> Self {
+        Self {
+            aim: b.aim,
+            ground: b.aim,
+            movement: b.movement,
+            action: b.action,
+            power: b.power.max(1),
+            off: b.off,
+            sprint: b.sprint,
+            roll: b.roll,
+            pickup: b.pick_up,
+            drop: b.drop,
+            quaff: b.drink,
+            ring: b.ring.filter(|r| *r < 2),
+            own: b.own.map(|e| e as usize),
+            pick: None,
+        }
+    }
+}
+
+/// All a bot wants. Verbs combine and last until they are changed or finished.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Orders {
+    pub walk: Walk,
+    pub run: bool,
+    /// Where to look while the hands have no target.
+    pub face: Target,
+    pub hands: Hands,
+    pub once: Vec<Once>,
+    pub say: Vec<Word>,
+    /// Buttons for the next tick instead of everything above.
+    pub raw: Option<Buttons>,
+    /// A condition the script named. It ends up with the reports.
+    pub ask: Option<String>,
+}
+/// Orders as a script sends them. What is missing stays as it was.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Change {
+    pub walk: Option<Walk>,
+    pub run: Option<bool>,
+    pub face: Option<Target>,
+    pub hands: Option<Hands>,
+    /// Added to what is still to be done.
+    pub once: Vec<Once>,
+    pub say: Vec<Word>,
+    pub raw: Option<Buttons>,
+    pub ask: Option<String>,
+}
+impl Orders {
+    pub fn change(&mut self, new: Change) {
+        self.walk = new.walk.unwrap_or(self.walk);
+        self.run = new.run.unwrap_or(self.run);
+        self.face = new.face.unwrap_or(self.face);
+        self.hands = new.hands.unwrap_or(self.hands);
+        self.once.extend(new.once);
+        self.say.extend(new.say);
+        self.raw = new.raw.or(self.raw);
+        self.ask = new.ask.or(self.ask.take());
+    }
+    pub fn stay(&mut self) {
+        (self.walk, self.run) = (Walk::Stay, false);
+    }
+    pub fn go(&mut self, at: Vec2, near: f32, run: bool) {
+        self.walk = Walk::To { at, near };
+        self.run = run;
+    }
+    pub fn way(&mut self, dir: Vec2, run: bool) {
+        (self.walk, self.run) = (Walk::Way(dir), run);
+    }
+    pub fn keep(&mut self, who: usize, near: f32, far: f32) {
+        self.circle(who, near, far, 0.);
+    }
+    pub fn circle(&mut self, who: usize, near: f32, far: f32, turn: f32) {
+        self.walk = Walk::Around {
+            who,
+            near,
+            far,
+            turn,
+        };
+        self.run = false;
+    }
+    /// Cast one time.
+    pub fn cast(&mut self, spell: Spell, power: u8, at: Target) {
+        self.hold(spell, power, at, 0.);
+    }
+    pub fn hold(&mut self, spell: Spell, power: u8, at: Target, hold: f32) {
+        self.hands = Hands::Cast {
+            spell,
+            power,
+            at,
+            hold,
+            gather: 1.,
+        };
+    }
+    pub fn let_go(&mut self) {
+        self.hands = Hands::Free;
+    }
+    pub fn strike(&mut self, at: Target, off: bool) {
+        self.hands = Hands::Strike { at, off };
+    }
+    pub fn block(&mut self, at: Target) {
+        self.hands = Hands::Block { at };
+    }
+    pub fn roll(&mut self, dir: Vec2) {
+        self.once.push(Once::Roll(dir));
+    }
+    pub fn dash(&mut self, dir: Vec2) {
+        self.once.push(Once::Dash(dir));
+    }
+    pub fn own(&mut self, element: Element, power: u8) {
+        self.once.push(Once::Own { element, power });
+    }
+    pub fn say(&mut self, word: Word) {
+        self.say.push(word);
+    }
+    /// The spell that the hands hold or gather.
+    pub fn casting(&self) -> Option<Spell> {
+        match self.hands {
+            Hands::Cast { spell, .. } => Some(spell),
+            _ => None,
+        }
+    }
+}
+
+/// The part of a bot that has fingers. It keeps what a tick cannot tell.
+#[derive(Clone, Debug)]
+pub(super) struct Body {
+    /// Where the hand points: direction and distance.
+    aim: Vec2,
+    far: f32,
+    /// Error of the aim now and where it drifts, as an angle and a share of the distance.
+    off: Vec2,
+    drift: Vec2,
+    side: f32,
+    /// Ticks the sprint key has been down.
+    ran: u32,
+    /// Ticks the current wish of the hands has lasted, and whether it was seen to begin.
+    waited: u32,
+    /// Ticks since it took effect.
+    held: u32,
+    begun: bool,
+    last: Hands,
+    /// Ticks spent on the first entry of `once`.
+    busy: u32,
+    stuck: u32,
+}
+/// A shorter press of the sprint key would count as a dash.
+const RUN_LEAST: u32 = 14;
+/// Give up on a cast that never begins.
+const PATIENCE: u32 = 75;
+
+impl Body {
+    pub(super) fn new(facing: Vec2) -> Self {
+        Self {
+            aim: facing.normalize_or(Vec2::X),
+            far: 5.,
+            off: Vec2::ZERO,
+            drift: Vec2::ZERO,
+            side: 0.,
+            ran: 0,
+            waited: 0,
+            held: 0,
+            begun: false,
+            last: Hands::Free,
+            busy: 0,
+            stuck: 0,
+        }
+    }
+    /// The buttons for this tick.
+    pub(super) fn pad(
+        &mut self,
+        orders: &mut Orders,
+        view: &View,
+        temper: &Temper,
+        dice: &mut Dice,
+        events: &mut Vec<Event>,
+    ) -> Pad {
+        let raw = orders.raw.take();
+        // A script may have divided by zero.
+        if let Some(pad) = raw.filter(|p| p.aim.is_finite() && p.movement.is_finite()) {
+            return pad.into();
+        }
+        let me = &view.me;
+        let mut pad = Pad::default();
+        self.hands(&mut pad, orders, view, events);
+        self.walk(&mut pad, orders, view);
+        self.once(&mut pad, orders, view);
+        self.point(&mut pad, orders, view, temper, dice);
+        if me.helpless {
+            orders.let_go();
+        }
+        pad
+    }
+    fn hands(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, events: &mut Vec<Event>) {
+        let me = &view.me;
+        let same = match (orders.hands, self.last) {
+            (Hands::Cast { spell: a, .. }, Hands::Cast { spell: b, .. }) => a == b,
+            (a, b) => std::mem::discriminant(&a) == std::mem::discriminant(&b),
+        };
+        if !same {
+            (self.waited, self.held, self.begun) = (0, 0, false);
+        }
+        self.last = orders.hands;
+        let (action, off, power, hold, gather) = match orders.hands {
+            Hands::Free => return,
+            Hands::Cast {
+                spell,
+                power,
+                hold,
+                gather,
+                ..
+            } => (Action::Cast(spell), false, power.clamp(1, 3), hold, gather),
+            Hands::Strike { off, .. } => {
+                let weapon = me.weapons.of(off).unwrap_or(Action::Punch);
+                (weapon, off, 1, 0., 1.)
+            }
+            Hands::Block { .. } => (Action::Block, true, 1, f32::INFINITY, 1.),
+        };
+        (pad.off, pad.power) = (off, power);
+        self.waited += 1;
+        let now = me.doing.filter(|d| d.action == action);
+        // What is there at once waits until the aim has come round.
+        let ready = matches!(action, Action::Cast(s) if s.radial() || s == Shield)
+            || self.aimed(orders, view) < 0.2;
+        if let Some(d) = now {
+            self.begun = true;
+            let gathers = matches!(action, Action::Cast(Inferno | Push) | Action::Bow);
+            let done = if gathers {
+                d.gathered >= gather.min(0.99)
+            } else {
+                if d.gathered >= 1. {
+                    self.held += 1;
+                }
+                ticks(d.since) >= Self::blow(action) && self.held as f32 * DT > hold
+            };
+            if done {
+                orders.hands = Hands::Free;
+                self.last = Hands::Free;
+                return;
+            }
+        } else if self.begun {
+            events.push(Event::Broken { what: action });
+            orders.hands = Hands::Free;
+            self.last = Hands::Free;
+            return;
+        } else if self.waited > PATIENCE {
+            orders.hands = Hands::Free;
+            return;
+        } else if !ready {
+            return;
+        }
+        pad.action = Some(action);
+    }
+    /// Ticks until a quick action has taken effect.
+    fn blow(action: Action) -> u32 {
+        match action {
+            // It raises nobody before this, and letting go sooner wastes the runes.
+            Action::Cast(Spell::Revive) => 50,
+            Action::Cast(_) => 4,
+            Action::Staff => 10,
+            Action::Axe | Action::Pick => 17,
+            _ => 6,
+        }
+    }
+    fn walk(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View) {
+        let me = &view.me;
+        let goal = match orders.walk {
+            Walk::Stay => None,
+            Walk::To { at, near } => {
+                if me.at.distance(at) <= near {
+                    orders.walk = Walk::Stay;
+                    None
+                } else {
+                    Some(at)
+                }
+            }
+            Walk::Way(dir) => Some(me.at + dir * 3.),
+            Walk::Around {
+                who,
+                near,
+                far,
+                turn,
+            } => view.person(who).and_then(|p| {
+                let to = view.guess(p, 0.) - me.at;
+                let (dist, dir) = (to.length(), to.normalize_or(me.facing));
+                let pull = if dist > far {
+                    1.
+                } else if dist < near {
+                    -1.
+                } else {
+                    0.
+                };
+                let way = dir * pull + dir.perp() * turn;
+                (way != Vec2::ZERO).then(|| me.at + way.normalize() * dist.clamp(1.5, 3.))
+            }),
+        };
+        let Some(goal) = goal.filter(|g| g.is_finite()) else {
+            self.sprint(pad, false);
+            return;
+        };
+        // People are obstacles too, except the one who is the goal.
+        let mut solids = view.solids.clone();
+        let near = |p: &&super::Person| !p.down && p.at.distance(goal) > 0.9;
+        solids.extend(view.others.iter().filter(near).map(|p| Solid {
+            at: view.guess(p, 0.),
+            radius: 0.38,
+        }));
+        pad.movement = way::step(me.at, goal, &solids, &mut self.side);
+        self.stuck = if me.speed.length() < 0.4 && pad.action.is_none() {
+            self.stuck + 1
+        } else {
+            0
+        };
+        if self.stuck > 40 {
+            (self.side, self.stuck) = (-self.side, 0);
+        }
+        self.sprint(pad, orders.run && pad.action.is_none());
+        // A guard rises only from standing still.
+        if orders.casting() == Some(Shield) {
+            pad.movement = Vec2::ZERO;
+        }
+    }
+    /// Hold the sprint key long enough that it never counts as a dash.
+    fn sprint(&mut self, pad: &mut Pad, wish: bool) {
+        pad.sprint = wish || (1..RUN_LEAST).contains(&self.ran);
+        self.ran = if pad.sprint { self.ran + 1 } else { 0 };
+    }
+    fn once(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View) {
+        let me = &view.me;
+        let Some(&first) = orders.once.first() else {
+            self.busy = 0;
+            return;
+        };
+        self.busy += 1;
+        let done = match first {
+            Once::Roll(dir) => {
+                pad.movement = if dir.is_finite() { dir } else { Vec2::ZERO };
+                pad.roll = self.busy == 1;
+                me.rolling && self.busy > 1 || self.busy > 14
+            }
+            Once::Dash(dir) => {
+                pad.movement = if dir.is_finite() { dir } else { Vec2::ZERO };
+                // Let go of a sprint first, then tap.
+                pad.sprint = self.busy == RUN_LEAST.min(self.ran + 2);
+                if self.busy == 1 && self.ran == 0 {
+                    pad.sprint = true;
+                }
+                self.ran = 0;
+                me.rolling && self.busy > 1 || self.busy > DASH_TICKS + RUN_LEAST
+            }
+            Once::PickUp(item) => {
+                let lying = view.items.iter().filter(|l| l.id == item);
+                let near = lying
+                    .map(|l| l.at)
+                    .min_by(|a, b| a.distance(me.at).total_cmp(&b.distance(me.at)));
+                let at = near.unwrap_or(me.at);
+                pad.action = None;
+                pad.movement = way::step(me.at, at, &view.solids, &mut self.side);
+                let there = me.at.distance(at) < 0.5;
+                if there {
+                    pad.movement = Vec2::ZERO;
+                    pad.pickup = near.is_some();
+                }
+                there || self.busy > 600
+            }
+            Once::Drink => {
+                pad.quaff = true;
+                true
+            }
+            Once::PutOn(item) => {
+                pad.pick = me.pack.iter().position(|i| *i == item).map(Pick::Wear);
+                true
+            }
+            Once::Own { element, power } => {
+                // The level is shared with the hands, so a cast in progress keeps its own.
+                pad.own = Some(element as usize);
+                pad.power = power;
+                true
+            }
+        };
+        if done {
+            orders.once.remove(0);
+            self.busy = 0;
+        }
+    }
+    /// The place the hand should point to.
+    fn mark(orders: &Orders, view: &View) -> Option<Vec2> {
+        let me = &view.me;
+        let (target, what) = match orders.hands {
+            Hands::Cast { spell, at, .. } => (at, Some(Action::Cast(spell))),
+            Hands::Strike { at, off } => (at, me.weapons.of(off)),
+            Hands::Block { at } => (at, None),
+            Hands::Free => (orders.face, None),
+        };
+        Some(match target {
+            Target::Ahead => return None,
+            Target::Place(at) => at,
+            Target::Who(id) => {
+                let p = view.person(id)?;
+                let flight = match what {
+                    Some(Action::Cast(Strike)) => 0.1,
+                    Some(a) if pace(a) > 0. => p.at.distance(me.at) / pace(a),
+                    _ => 0.,
+                };
+                view.guess(p, flight)
+            }
+        })
+    }
+    /// How far the hand is from its mark, as an angle.
+    fn aimed(&self, orders: &Orders, view: &View) -> f32 {
+        Self::mark(orders, view).map_or(0., |at| {
+            self.aim
+                .angle_to((at - view.me.at).normalize_or(self.aim))
+                .abs()
+        })
+    }
+    fn point(
+        &mut self,
+        pad: &mut Pad,
+        orders: &Orders,
+        view: &View,
+        temper: &Temper,
+        dice: &mut Dice,
+    ) {
+        let me = &view.me;
+        if dice.roll() < 0.05 {
+            self.drift = Vec2::new(dice.spread(), dice.spread()) * temper.error;
+        }
+        self.off = self.off.lerp(self.drift, 0.12);
+        let mark = Self::mark(orders, view).filter(|m| m.is_finite());
+        let mark = mark.unwrap_or_else(|| {
+            let way = pad.movement.normalize_or(self.aim);
+            me.at + way * 5.
+        });
+        let to = mark - me.at;
+        let turn = self.aim.angle_to(to.normalize_or(self.aim));
+        let most = temper.turn * DT;
+        self.aim = Vec2::from_angle(turn.clamp(-most, most))
+            .rotate(self.aim)
+            .normalize();
+        self.far += (to.length().max(0.6) - self.far) * 0.3;
+        let far = self.far * (1. + self.off.y);
+        pad.aim = me.at + Vec2::from_angle(self.off.x).rotate(self.aim) * far;
+        pad.ground = pad.aim;
+    }
+}

@@ -13,7 +13,7 @@ struct Slot {
 }
 struct Figures {
     rows: array<vec4f,28>,
-    owners: array<Owner,7>,
+    owners: array<Owner,13>,
     slots: array<Slot>,
 }
 @group(3) @binding(0) var<storage, read> figures: Figures;

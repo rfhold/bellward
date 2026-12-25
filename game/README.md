@@ -10,6 +10,14 @@ Play starts at once. A line at the top names the main keys; click it to dismiss 
 
 Press **1** to queue Arcane, aim at the character on your right, then hold **left click**. Press **J** once to have the character fire a beam back. Aim into their beam to see the two meet.
 
+To fight bots, name the sides at the start. You are always on the first side. `1v2` puts two foes against you, and `2v2` gives you a friend. Every second character on a side is a healer.
+
+```sh
+cargo run --release --locked -j 3 --bin range -- --bots 1v2
+```
+
+You begin this fight with a sword, light armor, a Herbal with three pages and 100 runes of each element. **R** starts it over. **J** still sets the practice attack, which then takes the place of the first bot.
+
 Press the same number again to stack up to three runes. More runes make the cast stronger and larger. A different number starts over with one rune.
 
 Left click, right click and **Space** cast the three spells of the queued element. The Elements and Help tabs list them. Each cast uses the queued element at its level. Hold the button or key to sustain the cast and release to stop. Press another number while casting to queue your next spell.
@@ -91,6 +99,7 @@ The native playtest uses six humans in `assets/humans/` and 124 item models in `
 | Path | Contents |
 | --- | --- |
 | `src/sim.rs`, `src/sim/` | Rules: movement, spells, weapons, items, falls, damage |
+| `src/bots.rs`, `src/bots/` | Bots: what they see, what they can want, the brains, and fights without a window |
 | `src/spells/` | One file per spell family, plus shared strokes and the extras for stacked runes |
 | `src/world/` | Ground, pond, trees, boulders and lanterns |
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
@@ -187,9 +196,27 @@ The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen g
 
 `tools/bring_in_models.py` rebuilds `assets/humans/`, `assets/items/` and `assets/placements.json` from the models that `../art/build.sh` builds. Run it without an argument after a build. It changes nothing if a built model is missing. If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
 
+## Bots
+
+A bot plays one character through the same `Pad` a player fills. The simulation cannot tell them apart. `src/bots/view.rs` holds what a bot sees: only what is inside a player's picture, and late by its reaction time. `src/bots/orders.rs` holds what it can want, such as keeping a distance or casting at somebody, and turns that into buttons with a limited turning speed and an error of the aim. `src/bots/brains.rs` holds the brains `fighter`, `quiet_fighter`, `healer`, `guard`, `grazer`, `beam_holder` and `careful`.
+
+Each character has a team. Only bots read it. Spells hurt and heal friend and foe alike.
+
+`View`, `Orders` and `Temper` can be written as JSON. Places have `x` and `y`, times are in seconds, spells have the names from the table above, and items have their catalog ID. A `Change` holds only the orders that are new. Whatever it leaves out stays as it was.
+
+A brain that returns an error stops alone. `careful` plays on in its place, and `Bots::reports` keeps the message, the line, the view and the last orders.
+
+Let teams fight without a window, here 200 times:
+
+```sh
+cargo run --release --locked -j 3 --bin arena -- fighter,healer quiet_fighter,quiet_fighter 200
+```
+
+`bots::arena::fight` runs one fight and returns the winner, the length, the damage and healing of each character, the falls with their cause, and the casts by kind. The capture scenes `bots-1v1` and `bots-2v2/7` show fights without a player. The number after the slash is the seed.
+
 ## Scope
 
-`src/sim.rs` resolves two players’ commands at 60 ticks per second. In the training grounds, `src/range/grounds.rs` supplies player and drill input to `Server::play_step` in `src/sim/play.rs`. The server owns movement, charge, projectile paths, collisions, damage and recovery. Renderers read snapshots and draw smoke, sparks and light locally. The client and server run in one process. Multiplayer transport is still future work. Only the earlier spell viewer keeps the player at one health point.
+`src/sim.rs` resolves the commands of any number of characters at 60 ticks per second. In the training grounds, `src/range/grounds.rs` supplies player and drill input to `Server::play_step` in `src/sim/play.rs`. The server owns movement, charge, projectile paths, collisions, damage and recovery. Renderers read snapshots and draw smoke, sparks and light locally. The client and server run in one process. Multiplayer transport is still future work. Only the earlier spell viewer keeps the player at one health point.
 
 ### Multiple clients
 

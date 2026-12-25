@@ -101,9 +101,9 @@ pub(super) fn pace(c: Command) -> f32 {
     if c.sprint { SPRINT } else { WALK }
 }
 
-pub(super) fn integrate(actors: &mut [Actor], orders: &[Command; 2], play: Option<&Play>) {
+pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&Play>) {
     let limit = Vec2::splat(if play.is_some() { 21. } else { 7. });
-    let mut pinned = [false; 2];
+    let mut pinned = vec![false; orders.len()];
     let mut from = vec![Vec2::ZERO; actors.len()];
     let mut stuck = vec![false; actors.len()];
     for (id, p) in actors.iter_mut().enumerate() {

@@ -307,7 +307,10 @@ impl Frame {
                 }
             }
         }
-        for owner in 0..2 {
+        let mut owners: Vec<_> = state.grains.iter().map(|g| g.owner).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        for owner in owners {
             let held = state
                 .flows
                 .iter()

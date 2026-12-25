@@ -1,8 +1,10 @@
 //! In-process authority. Inputs and snapshots are independent of rendering and frame rate.
 use Spell::*;
 use glam::{Vec2, vec2};
+use serde::{Deserialize, Serialize};
 pub mod arrow;
 mod blend;
+mod crowd;
 pub mod doll;
 mod flame;
 pub mod flow;
@@ -15,12 +17,13 @@ pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
 pub mod rules;
 pub use arrow::{Arrow, Rest};
+pub use crowd::Part;
 pub(crate) use flame::Parcel;
 pub(crate) use flow::{End, Flow, Frost, Grain};
 pub use items::{Gear, Item, Loose};
 pub(crate) use lull::{Lull, Stage};
 use play::BLOCK_SPELL;
-pub use play::{Action, Cue, CueKind, Deed, Fighter, Hand, Notice, Pad, Play, Tether};
+pub use play::{Action, Cue, CueKind, Deed, Fighter, Hand, Notice, Pad, Play, Tether, Touch};
 pub use rules::{Event, Refusal};
 pub const DT: f32 = 1. / 60.;
 pub const DURATION: u32 = 210;
@@ -82,27 +85,32 @@ pub(crate) fn orb_time(distance: f32) -> f32 {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum Spell {
     Beam,
     Orb,
     Nova,
     Fire,
+    #[serde(rename = "bolt")]
     Spark,
     Inferno,
     Strike,
     Burst,
     Chain,
+    #[serde(rename = "guard")]
     Shield,
     Wall,
     Dome,
     Mend,
+    #[serde(rename = "heal")]
     Link,
     Revive,
     Push,
     Gust,
     Ice,
+    #[serde(rename = "frost")]
     Flash,
     Lance,
     Vortex,
@@ -596,7 +604,8 @@ struct Trigger {
 pub struct Server {
     state: Snapshot,
     physics: Option<Box<doll::Physics>>,
-    triggers: [Trigger; 2],
+    /// One for each character that acts. Grows with the pads.
+    triggers: Vec<Trigger>,
     scene: usize,
     last_reaction: u32,
     /// Flight time of beam plasma in ticks.
@@ -851,7 +860,7 @@ impl Server {
                 cover: vec![],
                 reaction: "",
             },
-            triggers: [Trigger::default(); 2],
+            triggers: vec![Trigger::default(); 2],
             physics: None,
             last_reaction: 0,
             plasma: flow::PLASMA_FLIGHT,
@@ -1035,14 +1044,14 @@ impl Server {
         self.last_reaction = self.state.tick;
     }
     pub fn step(&mut self, input: Command, other: Option<Command>) {
-        self.tick_range(input, other, None)
+        let orders = vec![input, other.unwrap_or(Command::idle(Beam, Vec2::ZERO))];
+        self.tick_range(orders, other.is_some(), None)
     }
-    fn tick_range(&mut self, input: Command, other: Option<Command>, pads: Option<[Pad; 2]>) {
+    fn tick_range(&mut self, mut orders: Vec<Command>, steered: bool, pads: Option<&[Pad]>) {
         self.state.tick += 1;
         if self.state.tick - self.last_reaction > 68 {
             self.state.reaction = ""
         }
-        let mut orders = [input, other.unwrap_or(Command::idle(Beam, Vec2::ZERO))];
         let state = &mut self.state;
         for (cmd, p) in orders.iter_mut().zip(&state.actors) {
             if cmd.spell == Shield && cmd.pressed {
@@ -1075,7 +1084,7 @@ impl Server {
             );
         }
         let sustained: Vec<_> = state.play.as_ref().map_or(vec![], |play| {
-            let fighters = play.fighters.iter().zip(pads.iter().flatten());
+            let fighters = play.fighters.iter().zip(pads.into_iter().flatten());
             fighters
                 .map(|(f, pad)| {
                     f.sustains()
@@ -1170,7 +1179,7 @@ impl Server {
             let aim = tr.flame_lock.map_or(cmd.aim, |j| state.actors[j].at);
             let p = &mut state.actors[i];
             let holding_guard = cmd.pressed && cmd.spell == Shield && tr.active == Some(Shield);
-            if !holding_guard && (i == 0 || other.is_some()) {
+            if !holding_guard && (i == 0 || steered) {
                 p.dir = (aim - p.at).normalize_or(p.dir.normalize_or(Vec2::X))
             }
             let extending = state.effects.iter().any(|v| {
@@ -2083,6 +2092,12 @@ impl Server {
                                 p.heat = 0.;
                                 p.chill = 0.;
                                 if let Some(play) = self.state.play.as_mut() {
+                                    play.touches.push(Touch {
+                                        id: j,
+                                        by: v.owner,
+                                        with: Action::Cast(Revive),
+                                        amount: -p.hp,
+                                    });
                                     play.cues
                                         .push(Cue::new(CueKind::Rise(v.stack), j, p.at, p.at));
                                 }
@@ -2104,7 +2119,18 @@ impl Server {
                             } else {
                                 1.
                             };
+                            let old = p.hp;
                             p.hp = (p.hp + DT * 45. * v.might() * part).min(100.);
+                            if p.hp > old
+                                && let Some(play) = &mut self.state.play
+                            {
+                                play.touches.push(Touch {
+                                    id: j,
+                                    by: v.owner,
+                                    with: Action::Cast(spell),
+                                    amount: old - p.hp,
+                                });
+                            }
                             p.heat = 0.;
                             p.chill = 0.;
                             continue;
@@ -2184,6 +2210,12 @@ impl Server {
                         play.fighters[j].hurt |= damage > 0.;
                         if damage > 0. {
                             play.memory.sources.push((j, v.a));
+                            play.touches.push(Touch {
+                                id: j,
+                                by: v.owner,
+                                with: Action::Cast(spell),
+                                amount: damage.min(p.hp),
+                            });
                         }
                         play.contact(j, p, spell, v, damage);
                     }

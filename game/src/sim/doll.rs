@@ -26,7 +26,7 @@ struct Rig {
 
 pub(super) struct Physics {
     world: PhysicsWorld,
-    rigs: [Option<Rig>; 6],
+    rigs: Vec<Option<Rig>>,
     terrain: Vec<(usize, RigidBodyHandle)>,
 }
 
@@ -86,7 +86,7 @@ impl Physics {
         Self {
             world,
             terrain,
-            rigs: Default::default(),
+            rigs: vec![],
         }
     }
 
@@ -194,6 +194,9 @@ impl Physics {
                 0.,
             );
         }
+        if self.rigs.len() <= id {
+            self.rigs.resize_with(id + 1, || None);
+        }
         self.rigs[id] = Some(Rig {
             handles,
             markers: std::array::from_fn(|i| p[i] - centers[PART[i]]),
@@ -207,7 +210,7 @@ impl Physics {
     }
 
     pub fn remove(&mut self, id: usize) {
-        if let Some(rig) = self.rigs[id].take() {
+        if let Some(rig) = self.rigs.get_mut(id).and_then(Option::take) {
             for h in rig.handles {
                 self.world.remove_body(h);
             }

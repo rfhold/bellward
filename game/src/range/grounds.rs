@@ -5,6 +5,7 @@ use crate::ui::{
     page::Page,
     state,
 };
+use bellward_effects::bots::Bots;
 use bellward_effects::sim::{
     Action,
     Action::*,
@@ -199,6 +200,9 @@ pub struct Session {
     /// Age of the last item notice that went into the log.
     noted: Option<u32>,
     drill_start: u32,
+    /// Bots against each other and the player, if the start asked for them.
+    pub sides: Option<crate::bouts::Sides>,
+    pub bots: Bots,
 }
 impl Default for Session {
     fn default() -> Self {
@@ -238,6 +242,8 @@ impl Default for Session {
             wait: [false; 3],
             noted: None,
             drill_start: 0,
+            sides: None,
+            bots: default(),
         }
     }
 }
@@ -293,6 +299,10 @@ fn body(gear: &Gear, slot: usize) -> usize {
 impl Session {
     pub fn reset(&mut self, g: &mut Range) {
         g.server = Server::grounds(self.seed);
+        self.bots = default();
+        if let Some(sides) = self.sides {
+            crate::bouts::begin(self, g, sides, true);
+        }
         g.server.choose_human(self.human);
         self.pad = default();
         self.elapsed = 0.;
@@ -863,9 +873,18 @@ impl Session {
             cam.mouse(g.cursor, 0.)
         };
         pad.movement = cam.walk(pad.movement);
-        let other = self.rival(g);
+        let mut pads = if self.bots.is_empty() {
+            vec![pad, self.rival(g)]
+        } else {
+            self.bots.pads(g.server.snapshot())
+        };
+        pads[0] = pad;
+        // The practice attack takes the place of the first bot.
+        if self.drill > 0 {
+            pads[1] = self.rival(g);
+        }
         self.before = Some(g.server.snapshot().clone());
-        g.server.play_step([pad, other]);
+        g.server.play_step(pads);
         let state = g.server.snapshot();
         let fighter = &state.play.as_ref().unwrap().fighters[0];
         // An action held before a roll or dash ends with it. One pressed during it goes on after.
@@ -939,6 +958,7 @@ impl Session {
             || crate::lineup::scene(g, name, t)
             || crate::course::scene(g, name, t)
             || crate::casts::scene(g, name, t)
+            || crate::bouts::scene(self, g, name, t)
         {
             return;
         }

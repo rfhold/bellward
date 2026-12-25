@@ -1,0 +1,83 @@
+//! Lets teams of bots fight without a window and prints how it went.
+//!
+//! `cargo run --release --bin arena -- fighter,healer quiet_fighter,quiet_fighter 200`
+use bellward_effects::bots::{
+    arena::{Entrant, Outcome, fight},
+    brains::NAMES,
+};
+use std::{collections::BTreeMap, time::Instant};
+
+fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [left, right, rest @ ..] = &args[..] else {
+        eprintln!(
+            "arena TEAM TEAM [FIGHTS] [FIRST SEED]\nA team is a list such as fighter,healer."
+        );
+        eprintln!("Brains: {}", NAMES.join(", "));
+        std::process::exit(2);
+    };
+    let number = |i: usize, usual: u32| rest.get(i).map_or(usual, |v| v.parse().expect("a number"));
+    let (fights, first) = (number(0, 100), number(1, 1));
+    let team = |names: &str, team: u8| -> Vec<_> {
+        (names.split(','))
+            .map(|n| Entrant::named(n, team).unwrap_or_else(|| panic!("no brain called {n}")))
+            .collect()
+    };
+    let begun = Instant::now();
+    let all: Vec<_> = (first..first + fights)
+        .map(|seed| {
+            // Every second fight they change seats.
+            let sides = [team(left, 1), team(right, 2)];
+            let turn = if seed % 2 == 1 { sides[1].len() } else { 0 };
+            let mut both: Vec<_> = sides.into_iter().flatten().collect();
+            both.rotate_right(turn);
+            let mut o = fight(seed, 120., both);
+            let count = o.people.len();
+            o.people.rotate_left(turn);
+            for d in &mut o.deaths {
+                d.who = (d.who + count - turn) % count;
+            }
+            o
+        })
+        .collect();
+    let spent = begun.elapsed().as_secs_f32();
+    let wins = |team| all.iter().filter(|o| o.winner == Some(team)).count();
+    let mean = |f: &dyn Fn(&Outcome) -> f32| all.iter().map(f).sum::<f32>() / fights.max(1) as f32;
+    let length = mean(&|o| o.seconds);
+    println!("{left} against {right}, {fights} fights");
+    println!(
+        "wins {} to {}, undecided {}, {length:.1} s a fight, {:.1} fights a second",
+        wins(1),
+        wins(2),
+        fights as usize - wins(1) - wins(2),
+        fights as f32 / spent
+    );
+    let names = left.split(',').chain(right.split(','));
+    for (i, name) in names.enumerate() {
+        println!(
+            "{i} {name}: damage {:.0}, to friends {:.1}, healed {:.0}, itself {:.0}, falls {:.2}, wasted {:.2}",
+            mean(&|o| o.people[i].damage),
+            mean(&|o| o.people[i].friendly),
+            mean(&|o| o.people[i].healed),
+            mean(&|o| o.people[i].own),
+            mean(&|o| o.deaths.iter().filter(|d| d.who == i).count() as f32),
+            mean(&|o| o.people[i].wasted as f32),
+        );
+        let mut casts = BTreeMap::new();
+        for (what, n) in all.iter().flat_map(|o| &o.people[i].casts) {
+            *casts.entry(what).or_insert(0) += n;
+        }
+        let casts = casts.iter().map(|(what, n)| {
+            let what = format!("{what:?}");
+            let what = what.trim_start_matches("Cast(").trim_end_matches(')');
+            format!("{what} {:.1}", *n as f32 / fights as f32)
+        });
+        println!("  {}", casts.collect::<Vec<_>>().join(", "));
+    }
+    let mut causes = BTreeMap::new();
+    for d in all.iter().flat_map(|o| &o.deaths) {
+        let what = d.with.map_or("the pond".into(), |w| format!("{w:?}"));
+        *causes.entry(what).or_insert(0) += 1;
+    }
+    println!("falls by {causes:?}");
+}
