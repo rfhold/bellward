@@ -178,17 +178,12 @@ fn a_file_of_the_second_form_goes_on_without_foes() {
     }
 }
 
-/// The examples that attack nobody by themselves. `bots::way` does not leave the square around the
-/// pond yet, so the places with a name are moved into it.
+/// The examples that attack nobody by themselves.
 fn peaceful() -> Vec<String> {
     let text = guide("examples").unwrap();
     (text.split("```lua\n").skip(1))
         .map(|t| t.split("```").next().unwrap().to_string())
         .filter(|t| !t.contains("state.fight"))
-        .map(|t| {
-            let near = "place(-12, 8), place(2, 10), place(12, -9)";
-            t.replace("place(29, -15), place(45, 2), place(45, 15)", near)
-        })
         .collect()
 }
 #[test]
@@ -209,8 +204,8 @@ fn peaceful_examples_meet_and_hurt_nobody() {
             let (a, b) = (friend(a, 1), friend(b, 0));
             found(&world, &[(&names[0], &a), (&names[1], &b)]);
             let (mut w, mut s) = World::open(&world, "test", 0, false).unwrap();
-            // About 40 m apart, near the pond.
-            let places = [Vec2::new(-18., 9.), Vec2::new(18., -9.)];
+            // In the village, where the examples lead, and out of sight of each other.
+            let places = [Vec2::new(45., 14.), Vec2::new(38., -8.)];
             for (p, at) in s.stage().0.iter_mut().zip(places) {
                 (p.at, p.lift) = foot::nearest(at, |_| true).unwrap();
             }
@@ -224,18 +219,21 @@ fn peaceful_examples_meet_and_hurt_nobody() {
                     "{i} {j}: {blows:?}\n{a}\n{b}"
                 );
                 let [p, q] = [0, 1].map(|n| snapshot.actors[n].at);
-                assert!(t > 0 || p.distance(q) > 35.);
+                assert!(t > 0 || !shown(p, q));
                 if first.is_none() && shown(p, q) {
                     first = Some(t / 60);
                 }
             }
-            met.push((
-                i,
-                j,
-                first.unwrap_or_else(|| panic!("{i} and {j} never met")),
-            ));
+            met.push((i, j, first));
             w.close(&s);
         }
     }
     println!("first meeting in seconds: {met:?}");
+    // Two who wander about may miss each other in so wide a world, but not all of them.
+    for i in 0..all.len() {
+        let others = met
+            .iter()
+            .filter(|m| (m.0 == i || m.1 == i) && m.2.is_some());
+        assert!(others.count() >= 4, "{i} met hardly anybody: {met:?}");
+    }
 }

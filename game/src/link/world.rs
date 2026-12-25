@@ -11,7 +11,7 @@ use super::{
     told::Tale,
 };
 use crate::{
-    bots::{Bonds, Bots, TEXT_MOST, Temper, arena::Entrant, brains, shown},
+    bots::{Bonds, Bots, TEXT_MOST, Temper, arena::Entrant, brains, hears, way},
     sim::{DT, Pad, Part, Server, Snapshot, WORLD, items, rules::START_RUNES, start::START},
 };
 use bellward_gate::{
@@ -152,6 +152,7 @@ impl World {
         let moment = ground_file.moment.take().unwrap_or_else(Moment::new);
         let (server, ages, strange, unknown) = moment.wake(parts);
         news.extend(unknown);
+        way::prepare();
         let play = server.snapshot().play.as_ref();
         let names: Vec<_> = play
             .map(|p| p.fighters.iter().map(|f| f.name.clone()).collect())
@@ -554,9 +555,8 @@ impl World {
             let me = s.self_of(soul.id);
             if (s.tick + i as u32).is_multiple_of(30) {
                 soul.spot.keep(me.at, s.tick);
-                let near = (0..names.len()).filter(|&j| {
-                    j != soul.id && shown(me.at, s.self_of(j).at) && !names[j].is_empty()
-                });
+                let near =
+                    (0..names.len()).filter(|&j| hears(s, soul.id, j) && !names[j].is_empty());
                 for j in near {
                     let met = soul.sheet.met.entry(names[j].clone()).or_default();
                     if met.first == 0 {

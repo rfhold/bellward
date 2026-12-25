@@ -52,13 +52,11 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
             if lift < HIGH - FALL && foot.open[i] & 1 != 0 {
                 continue;
             }
-            let mut to = middle;
-            if !WORLD.room(to, WORLD.stand(to, lift)) || !WORLD.clear(from, to, lift) {
-                // Beside a wall or in a narrow door there is room only off the middle.
-                to = WORLD.slide(from, middle, lift).0;
-                if foot.index(to) != Some(i) {
-                    continue;
-                }
+            // With the whole body, for low things stand in the way too. Beside a wall or in a narrow
+            // door there is room only off the middle.
+            let to = WORLD.slide(from, middle, lift).0;
+            if foot.index(to) != Some(i) {
+                continue;
             }
             let ground = WORLD.stand(to, lift);
             let bit = 1 << storey(ground);

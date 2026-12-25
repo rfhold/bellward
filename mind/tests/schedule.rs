@@ -170,6 +170,34 @@ fn verbs_that_wait_say_whether_it_worked() {
     assert_eq!(out[6], "false you are alive");
 }
 #[test]
+fn a_walk_without_a_way_ends_at_once() {
+    let out = lines(
+        r#"print(go_to(place(900, 0), { within = 60 }))
+           print(time() < 1, me.height)
+           print(go_to({ x = 3, y = 0, height = 6 }))
+           print(go_to(place(3, 0)))
+           wait(99)"#,
+        20.,
+    );
+    let hope = ["false no way there", "true 0", "false no way there", "true"];
+    assert_eq!(out, hope);
+}
+#[test]
+fn a_walk_goes_to_the_storey_of_whom_or_what_it_is_for() {
+    let walk = |text: &str| {
+        let mut play = Play::new(text);
+        play.run(0.2).fine();
+        let Walk::To { near, height, .. } = play.world.orders.walk else {
+            panic!()
+        };
+        (near, height)
+    };
+    assert_eq!(walk("go_to(place(5, 0))"), (0.5, None));
+    assert_eq!(walk(r#"go_to(person("p1"))"#), (0.5, Some(0.)));
+    assert_eq!(walk("go_to(view.items[1])"), (0.95, Some(0.8)));
+    assert_eq!(walk("go_to(view.items[1], { near = 2 })"), (2., Some(0.8)));
+}
+#[test]
 fn a_loop_of_verbs_that_fail_never_hangs() {
     let mut play = Play::new(r#"while true do cast("bolt", nil) end"#);
     play.run(5.).fine();

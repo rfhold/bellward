@@ -25,7 +25,7 @@ const APART: f32 = 1.5;
 /// How high above the feet spells and weapons look for walls. Rails and tables are lower.
 const AIM: f32 = 1.2;
 /// Someone who gets on a stair from the side has a foot on a lower tread already.
-const SIDEWAYS: f32 = 0.225;
+pub(crate) const SIDEWAYS: f32 = 0.225;
 /// Height of the walking surface of flags and cobbles.
 const PAVED: f32 = 0.05;
 /// Metres a second that feet follow a slope or a step, and how fast a fall gets faster.
@@ -709,6 +709,29 @@ impl Solid {
     /// What a body stands on here, when its feet are at `lift` now.
     pub fn stand(&self, p: Vec2, lift: f32) -> f32 {
         self.surface(p, lift + step(p, lift) + 0.001, SIDEWAYS)
+    }
+
+    /// Every height at which something carries feet here, the ground first.
+    pub(crate) fn surfaces(&self, p: Vec2) -> Vec<f32> {
+        let mut all = vec![self.floor(p, PAVED)];
+        if let Some(cell) = self.cell(p) {
+            let slopes = cell.slopes.iter().map(|i| &self.slopes[*i as usize]);
+            all.extend(slopes.filter_map(|s| s.height(p)));
+            let columns = self.columns(p).filter(|c| c.high > 0. && c.holds(p));
+            all.extend(columns.map(|c| c.high));
+        }
+        all
+    }
+    /// Whether nothing but flat ground is within a step of this place.
+    pub(crate) fn bare(&self, p: Vec2) -> bool {
+        (self.cell(p)).is_some_and(|c| c.columns.is_empty() && c.slopes.is_empty())
+    }
+    /// Do feet at this height stand on a flight of stairs?
+    pub(crate) fn on_stair(&self, p: Vec2, lift: f32) -> bool {
+        let slopes = self.cell(p).map_or(&[][..], |c| &c.slopes);
+        let mut stairs =
+            (slopes.iter().map(|i| &self.slopes[*i as usize])).filter(|s| s.deck.is_none());
+        stairs.any(|s| s.height(p).is_some_and(|h| (h - lift).abs() < 0.1))
     }
 
     /// Moves a round thing out of all that stops it. Gives the way out of the first contact, and how

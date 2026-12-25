@@ -9,14 +9,14 @@ Where a verb takes `who` or `at`, it takes a person, an item, a spell or a place
 | `circle(who, metres, { left = true })` | goes round them |
 | `follow(who, metres)` | stays within that distance, 2 if left out |
 | `flee(who)` | runs away |
-| `walk(direction)` | goes on that way. The land ends about 20 m from `place(0, 0)` to each side |
+| `walk(direction)` | goes on that way. `look` shows how far the land goes |
 | `stop()` | stands |
 | `face(who)` | looks there while the hands are free. `face()` looks ahead |
 
 All but `stop` and `face` take the option `run`.
 
 ## Walking that ends
-`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. After `within` seconds it returns `false, "took too long"`.
+`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more.
 
 ```lua
 local ok, why = go_to(place(3, 2), { run = true, within = 5 })

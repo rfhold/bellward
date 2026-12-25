@@ -1,13 +1,14 @@
 //! What a brain says instead of pressing buttons, and the hands that turn it into a `Pad`.
 use super::{
     Dice, Element, ItemId, Temper, ticks,
-    view::{Event, Haunt, Solid, View, pace},
-    way,
+    view::{Event, Haunt, Lying, PICTURE, Solid, View, pace},
+    way::{self, Goal, Guide, Leg, Trip},
 };
 use crate::sim::{
     Action, DASH_TICKS, DT, Pad,
     Spell::{self, *},
     items::Pick,
+    solid::level,
 };
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,9 @@ pub enum Walk {
         at: Vec2,
         #[serde(default = "arm")]
         near: f32,
+        /// Of the feet there. Without it on my floor, or else as low as one can stand.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<f32>,
     },
     /// Stay between two distances. `turn` goes round them: -1 left, 1 right, 0 not at all.
     Around {
@@ -219,8 +223,19 @@ impl Orders {
         (self.walk, self.run) = (Walk::Stay, false);
     }
     pub fn go(&mut self, at: Vec2, near: f32, run: bool) {
-        self.walk = Walk::To { at, near };
+        self.walk = Walk::To {
+            at,
+            near,
+            height: None,
+        };
         self.run = run;
+    }
+    /// The same to somebody or something on another floor.
+    pub fn go_up(&mut self, at: Vec2, height: f32, near: f32, run: bool) {
+        self.go(at, near, run);
+        if let Walk::To { height: h, .. } = &mut self.walk {
+            *h = Some(height);
+        }
     }
     pub fn way(&mut self, dir: Vec2, run: bool) {
         (self.walk, self.run) = (Walk::Way(dir), run);
@@ -301,6 +316,7 @@ pub(super) struct Body {
     /// Ticks spent on the first entry of `once`.
     busy: u32,
     stuck: u32,
+    trip: Trip,
 }
 /// A shorter press of the sprint key would count as a dash.
 const RUN_LEAST: u32 = 14;
@@ -322,6 +338,7 @@ impl Body {
             last: Hands::Free,
             busy: 0,
             stuck: 0,
+            trip: Trip::default(),
         }
     }
     /// The buttons for this tick.
@@ -332,6 +349,7 @@ impl Body {
         temper: &Temper,
         dice: &mut Dice,
         events: &mut Vec<Event>,
+        mut guide: Option<Guide>,
     ) -> Pad {
         let raw = orders.raw.take();
         // A script may have divided by zero.
@@ -341,8 +359,12 @@ impl Body {
         let me = &view.me;
         let mut pad = Pad::default();
         self.hands(&mut pad, orders, view, events);
-        self.walk(&mut pad, orders, view);
-        self.once(&mut pad, orders, view);
+        // Whoever bends for a thing leaves the walk for so long.
+        let bends = matches!(orders.once.first(), Some(Once::PickUp(_)));
+        if guide.is_none() || !bends {
+            self.walk(&mut pad, orders, view, events, guide.as_mut());
+        }
+        self.once(&mut pad, orders, view, events, guide.as_mut());
         self.point(&mut pad, orders, view, temper, dice);
         if me.ghost.is_some() {
             (pad.action, pad.pick, pad.own) = (None, None, None);
@@ -424,11 +446,19 @@ impl Body {
             _ => 6,
         }
     }
-    fn walk(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View) {
+    fn walk(
+        &mut self,
+        pad: &mut Pad,
+        orders: &mut Orders,
+        view: &View,
+        events: &mut Vec<Event>,
+        guide: Option<&mut Guide>,
+    ) {
         let me = &view.me;
         let goal = match orders.walk {
             Walk::Stay => None,
-            Walk::To { at, near } => {
+            Walk::To { at, .. } if guide.is_some() => Some(at),
+            Walk::To { at, near, .. } => {
                 if me.at.distance(at) <= near {
                     orders.walk = Walk::Stay;
                     None
@@ -464,7 +494,12 @@ impl Body {
                 (way != Vec2::ZERO).then(|| me.at + way.normalize() * dist.clamp(1.5, 3.))
             }),
         };
-        let Some(goal) = goal.filter(|g| g.is_finite()) else {
+        let goal = goal.filter(|g| g.is_finite());
+        if let Some(guide) = guide {
+            self.travel(pad, orders, view, events, guide, goal);
+            return;
+        }
+        let Some(goal) = goal else {
             self.sprint(pad, false);
             return;
         };
@@ -473,13 +508,7 @@ impl Body {
             self.sprint(pad, orders.run);
             return;
         }
-        // People are obstacles too, except the one who is the goal.
-        let mut solids = view.solids.clone();
-        let near = |p: &&super::Person| !p.down && p.at.distance(goal) > 0.9;
-        solids.extend(view.others.iter().filter(near).map(|p| Solid {
-            at: view.guess(p, 0.),
-            radius: 0.38,
-        }));
+        let solids = Self::solids(view, goal);
         pad.movement = way::step(me.at, goal, &solids, &mut self.side);
         self.stuck = if me.speed.length() < 0.4 && pad.action.is_none() {
             self.stuck + 1
@@ -495,12 +524,143 @@ impl Body {
             pad.movement = Vec2::ZERO;
         }
     }
+    /// Trees, and people as obstacles too, except the one who is the goal.
+    fn solids(view: &View, goal: Vec2) -> Vec<Solid> {
+        let mut solids = view.solids.clone();
+        let height = view.me.height;
+        let near =
+            |p: &&super::Person| !p.down && p.at.distance(goal) > 0.9 && level(p.height, height);
+        solids.extend(view.others.iter().filter(near).map(|p| Solid {
+            at: view.guess(p, 0.),
+            radius: 0.38,
+        }));
+        solids
+    }
+    /// The same in the world, with its walls, floors and water. `goal` is straight ahead.
+    fn travel(
+        &mut self,
+        pad: &mut Pad,
+        orders: &mut Orders,
+        view: &View,
+        events: &mut Vec<Event>,
+        guide: &mut Guide,
+        goal: Option<Vec2>,
+    ) {
+        let me = &view.me;
+        let run = orders.run && pad.action.is_none();
+        let mut target = None;
+        let mut foe = None;
+        match orders.walk {
+            Walk::To { at, near, height } if at.is_finite() && near.is_finite() => {
+                target = Some(Goal {
+                    at,
+                    height: height.filter(|h| h.is_finite()),
+                    near,
+                    among: None,
+                });
+            }
+            Walk::Around { who, near, far, .. } => {
+                let there = |at, height, near| Goal {
+                    at,
+                    height: Some(height),
+                    near,
+                    among: None,
+                };
+                if let Some(p) = view.person(who) {
+                    // Whoever vanishes in a door has gone on through it.
+                    let on = p.at + p.speed.normalize_or_zero();
+                    self.trip.seen = Some((who, on, p.height));
+                    let dist = me.at.distance(view.guess(p, 0.));
+                    let wall = !view.open(p.at, p.height);
+                    if dist > far && !Trip::open(guide, view, p.at, p.height)
+                        || dist >= near && wall
+                    {
+                        target = Some(there(p.at, p.height, far.min(1.)));
+                    } else if dist < near {
+                        foe = Some(p.at);
+                    }
+                } else if let Some((_, at, height)) = self.trip.seen.filter(|s| s.0 == who) {
+                    // Behind a door by now. It is followed there, or fled until it is far.
+                    let dist = me.at.distance(at);
+                    if dist > far || far < PICTURE.x {
+                        target = Some(there(at, height, far.min(0.3)));
+                    } else if dist < near.min(PICTURE.x) {
+                        foe = Some(at);
+                    }
+                }
+            }
+            _ => {}
+        }
+        // Ghosts go through everything but cliffs.
+        let ghost = me.ghost.is_some();
+        if let (true, Some(at)) = (ghost, goal) {
+            let around = || Goal {
+                at,
+                height: None,
+                near: 0.5,
+                among: None,
+            };
+            let cliff = self.trip.cliff(me.at, at);
+            target = cliff.then(|| target.unwrap_or_else(around));
+        }
+        let off = foe.map(|foe| me.at + (me.at - foe).normalize_or(me.facing) * 3.);
+        let aim = target.as_ref().map(|t| t.at).or(goal).or(off);
+        let Some(aim) = aim else {
+            self.trip.forget(guide);
+            self.sprint(pad, false);
+            return;
+        };
+        let solids = if ghost {
+            vec![]
+        } else {
+            Self::solids(view, aim)
+        };
+        let side = &mut self.side;
+        let last = self.trip.seen;
+        pad.movement = match (target, foe) {
+            (Some(target), _) => {
+                let busy = me.helpless || orders.casting() == Some(Shield);
+                match self.trip.toward(guide, view, target, &solids, side, busy) {
+                    Leg::Go(dir) => dir,
+                    leg => {
+                        if matches!(orders.walk, Walk::To { .. }) {
+                            orders.walk = Walk::Stay;
+                            if leg == Leg::NoWay {
+                                events.push(Event::NoWay);
+                            }
+                        } else if last.is_some_and(|l| view.person(l.0).is_none()) {
+                            self.trip.seen = None;
+                        }
+                        Vec2::ZERO
+                    }
+                }
+            }
+            (None, _) if ghost => (aim - me.at).normalize_or_zero(),
+            (None, Some(foe)) => self.trip.away(guide, view, (foe, aim), &solids, side),
+            (None, None) => {
+                self.trip.forget(guide);
+                Trip::plain(guide, view, aim, &solids, side)
+            }
+        };
+        self.sprint(pad, run && pad.movement != Vec2::ZERO);
+        // A guard rises only from standing still.
+        if orders.casting() == Some(Shield) {
+            pad.movement = Vec2::ZERO;
+        }
+    }
     /// Hold the sprint key long enough that it never counts as a dash.
     fn sprint(&mut self, pad: &mut Pad, wish: bool) {
         pad.sprint = wish || (1..RUN_LEAST).contains(&self.ran);
         self.ran = if pad.sprint { self.ran + 1 } else { 0 };
     }
-    fn once(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View) {
+    fn once(
+        &mut self,
+        pad: &mut Pad,
+        orders: &mut Orders,
+        view: &View,
+        events: &mut Vec<Event>,
+        guide: Option<&mut Guide>,
+    ) {
         let me = &view.me;
         let Some(&first) = orders.once.first() else {
             self.busy = 0;
@@ -525,18 +685,43 @@ impl Body {
             }
             Once::PickUp(item) => {
                 let lying = view.items.iter().filter(|l| l.id == item);
-                let near = lying
-                    .map(|l| l.at)
-                    .min_by(|a, b| a.distance(me.at).total_cmp(&b.distance(me.at)));
-                let at = near.unwrap_or(me.at);
+                let off = |l: &Lying| {
+                    l.at.distance(me.at) + if level(l.height, me.height) { 0. } else { 20. }
+                };
+                let near = lying.min_by(|a, b| off(a).total_cmp(&off(b)));
+                let at = near.map_or(me.at, |l| l.at);
                 pad.action = None;
-                pad.movement = way::step(me.at, at, &view.solids, &mut self.side);
-                let there = me.at.distance(at) < 0.5;
+                let mut there = me.at.distance(at) < 0.5;
+                let mut lost = false;
+                match (guide, near) {
+                    (Some(guide), Some(l)) => {
+                        let others = view.items.iter().filter(|o| {
+                            o.at.distance(l.at) < 2.5 && level(o.height, l.height) && *o != l
+                        });
+                        let goal = Goal {
+                            at,
+                            height: Some(l.height),
+                            near: 0.5,
+                            among: Some(others.map(|o| o.at).collect()),
+                        };
+                        let solids = Self::solids(view, at);
+                        let side = &mut self.side;
+                        let leg = (self.trip).toward(guide, view, goal, &solids, side, me.helpless);
+                        (there, lost) = (leg == Leg::There, leg == Leg::NoWay);
+                        if let Leg::Go(dir) = leg {
+                            pad.movement = dir;
+                        }
+                    }
+                    _ => pad.movement = way::step(me.at, at, &view.solids, &mut self.side),
+                }
                 if there {
                     pad.movement = Vec2::ZERO;
                     pad.pickup = near.is_some();
                 }
-                there || self.busy > 600
+                if lost {
+                    events.push(Event::NoWay);
+                }
+                there || lost || self.busy > 600
             }
             Once::Drink => {
                 pad.quaff = true;

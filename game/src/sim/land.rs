@@ -245,7 +245,7 @@ pub(crate) struct Grove {
 /// Width of its cells in metres.
 const PLOT: f32 = 4.;
 impl Grove {
-    pub(super) fn new(actors: &[Actor]) -> Self {
+    pub(crate) fn new(actors: &[Actor]) -> Self {
         let people = actors.iter().take_while(|a| !a.kind.rooted()).count();
         let wild = &actors[people..];
         let low = wild.iter().map(|a| a.at).fold(Vec2::MAX, Vec2::min);

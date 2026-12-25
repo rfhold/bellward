@@ -1,12 +1,14 @@
 //! What a player at one character could see and know. All of it is plain data: numbers, names
 //! and lists, with nothing that points back into the simulation.
-use super::{Bonds, Brain, Element, ItemId, orders::Word};
+use super::{Bonds, Brain, Element, ItemId, orders::Word, sight::Eyes};
 use crate::sim::{
     Action, BURST_RADIUS, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL, Snapshot,
     Spell::{self, *},
     items::{self, PAGES},
+    land::{self, depth_at},
     rules::ROLL_COST,
     size,
+    solid::{level, reaches},
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use serde::{Deserialize, Serialize};
@@ -49,6 +51,28 @@ pub struct View {
     /// My opponent in a practice fight.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sparring: Option<usize>,
+    #[serde(skip)]
+    pub(super) walls: Walls,
+}
+/// The walls of the world. The field has none.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Walls(pub Option<&'static crate::sim::Solid>);
+impl std::fmt::Debug for Walls {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "walls" } else { "none" })
+    }
+}
+/// They are the same in every view of a world.
+impl PartialEq for Walls {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Walls {
+    /// Whether what is at one place reaches the other, both with a height.
+    fn clear(self, a: Vec2, high_a: f32, b: Vec2, high_b: f32) -> bool {
+        self.0.is_none() || reaches(self.0, a, high_a, b, high_b)
+    }
 }
 /// Somebody of whom only the name is known now.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,6 +100,8 @@ pub struct Me {
     pub name: String,
     #[serde(with = "super::point")]
     pub at: Vec2,
+    /// Metres of my feet above the ground outdoors.
+    pub height: f32,
     #[serde(with = "super::point")]
     pub speed: Vec2,
     #[serde(with = "super::point")]
@@ -201,6 +227,8 @@ pub struct Person {
     pub party: bool,
     #[serde(with = "super::point")]
     pub at: Vec2,
+    #[serde(default)]
+    pub height: f32,
     #[serde(with = "super::point")]
     pub speed: Vec2,
     #[serde(with = "super::point")]
@@ -244,6 +272,9 @@ pub struct Flying {
     pub owner: usize,
     #[serde(with = "super::point")]
     pub at: Vec2,
+    /// Of the feet of whoever sent it.
+    #[serde(skip)]
+    pub(super) height: f32,
     #[serde(with = "super::point")]
     pub speed: Vec2,
     pub size: f32,
@@ -259,6 +290,8 @@ pub struct Ward {
     pub owner: usize,
     #[serde(with = "super::point")]
     pub at: Vec2,
+    #[serde(skip)]
+    height: f32,
     #[serde(with = "super::point")]
     pub facing: Vec2,
     pub size: f32,
@@ -268,6 +301,8 @@ pub struct Lying {
     pub id: ItemId,
     #[serde(with = "super::point")]
     pub at: Vec2,
+    #[serde(default)]
+    pub height: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Solid {
@@ -332,6 +367,8 @@ pub enum Event {
     Risen {
         by: Option<String>,
     },
+    /// My walk has ended, because nothing leads there.
+    NoWay,
 }
 
 /// The world in one tick as anybody could see it, before it is cut down to one bot.
@@ -347,7 +384,10 @@ pub(super) struct Frame {
     touches: Vec<(usize, usize, Action, f32)>,
     /// Runes that ran out, empty stamina and refusals, by character.
     told: Vec<(usize, Event)>,
+    walls: Walls,
 }
+/// How much further than the picture trees are kept, for whoever moves until the frame is seen.
+const MARGIN: f32 = 4.;
 
 pub(crate) fn reach(spell: Spell) -> f32 {
     match spell {
@@ -415,6 +455,7 @@ impl Frame {
                 friend: false,
                 party: false,
                 at: q.at,
+                height: q.lift,
                 speed: q.velocity + q.locomotion,
                 facing: q.dir,
                 health: p.hp,
@@ -429,6 +470,7 @@ impl Frame {
             .collect();
         let mut frame = Self {
             tick: s.tick,
+            walls: Walls(play.land.solid),
             ..Self::default()
         };
         for v in &s.effects {
@@ -440,14 +482,18 @@ impl Frame {
                 continue;
             };
             if let Some(spell) = d.spell().filter(|s| s.stream()) {
+                let wall =
+                    (play.land.solid).and_then(|w| w.reach(p.at, p.facing, reach(spell), p.height));
+                let far = wall.map_or(reach(spell), |w| w.0);
                 frame.spells.push(Flying {
                     what: d.action,
                     owner: p.id,
                     at: p.at,
+                    height: p.height,
                     speed: Vec2::ZERO,
                     size: 0.12 * size(d.power),
                     shape: Shape::Stream {
-                        to: p.at + p.facing * reach(spell),
+                        to: p.at + p.facing * far,
                     },
                     age: d.since,
                     meets: None,
@@ -460,6 +506,7 @@ impl Frame {
                 what: Action::Bow,
                 owner: a.owner,
                 at: a.at.xz(),
+                height: a.at.y - 1.2,
                 speed: a.velocity.xz(),
                 size: 0.,
                 shape: Shape::Ball { left: 14. },
@@ -471,9 +518,21 @@ impl Frame {
             .map(|l| Lying {
                 id: ItemId(l.item),
                 at: l.at,
+                height: l.lift,
             })
             .collect();
-        frame.solids = (s.actors.iter())
+        // In the world only those that somebody can see, however many there are.
+        let around = |p: &Person| {
+            let far = PICTURE.x + MARGIN;
+            land::around(Some(&play.land), s.actors.len(), p.at, p.at, far)
+        };
+        let mut near: Vec<_> = match play.land.grove {
+            Some(_) => people.iter().flat_map(around).collect(),
+            None => (0..s.actors.len()).collect(),
+        };
+        near.sort_unstable();
+        near.dedup();
+        frame.solids = (near.into_iter().map(|i| &s.actors[i]))
             .filter(|a| a.kind.rooted() && a.hp > 0.)
             .map(|a| Solid {
                 at: a.at,
@@ -506,6 +565,7 @@ impl Frame {
                     spell,
                     owner: v.owner,
                     at: v.a,
+                    height: v.lift,
                     facing: v.b,
                     size: v.radius(),
                 });
@@ -527,6 +587,7 @@ impl Frame {
             what: Action::Cast(spell),
             owner: v.owner,
             at: v.a,
+            height: v.lift,
             speed,
             size: reach,
             shape,
@@ -537,7 +598,10 @@ impl Frame {
 }
 impl Flying {
     /// Seconds until it touches somebody who stands at `me`, as seen.
-    fn meeting(&self, me: Vec2, solids: &[Solid]) -> Option<f32> {
+    fn meeting(&self, me: Vec2, height: f32, solids: &[Solid], walls: Walls) -> Option<f32> {
+        if walls.0.is_some() && !level(self.height, height) {
+            return None;
+        }
         let to = me - self.at;
         match self.shape {
             Shape::Ball { left } => {
@@ -550,13 +614,19 @@ impl Flying {
                     (ahead > 0. && to.perp_dot(dir).abs() < s.radius).then_some(ahead)
                 });
                 let left = wall.fold(left, f32::min);
+                let stop = walls
+                    .0
+                    .and_then(|w| w.reach(self.at, dir, left, self.height));
+                let (left, past) = stop.map_or((left, 0.4), |stop| (stop.0, 0.));
                 let splash = match self.what {
                     Action::Cast(Inferno) => 2.4,
                     Action::Cast(Spark) => 1.2,
                     _ => 0.,
                 };
-                let direct = side < BODY + self.size + 0.12 && along > -BODY && along < left + 0.4;
-                let near = (self.at + dir * left).distance(me) < splash + BODY;
+                let direct = side < BODY + self.size + 0.12 && along > -BODY && along < left + past;
+                let end = self.at + dir * left;
+                let near = end.distance(me) < splash + BODY
+                    && walls.clear(end - dir * 0.1, self.height, me, height);
                 (direct || near).then(|| along.clamp(0., left) / pace)
             }
             Shape::Stream { to: end } => {
@@ -575,9 +645,12 @@ impl Flying {
                     _ => 0.78,
                 };
                 let when = full * (1. - (1. - share).max(0.).sqrt()) - self.age;
-                (share < 1. && when > 0.).then_some(when)
+                (share < 1. && when > 0. && walls.clear(self.at, self.height, me, height))
+                    .then_some(when)
             }
-            Shape::Whirl => (to.length() < self.size).then_some(0.),
+            Shape::Whirl => (to.length() < self.size
+                && walls.clear(self.at, self.height, me, height))
+            .then_some(0.),
         }
     }
 }
@@ -605,6 +678,7 @@ impl View {
             id,
             name: f.name.clone(),
             at: p.at,
+            height: p.lift,
             speed: p.velocity + p.locomotion,
             facing: p.dir,
             health: then.people[id].health,
@@ -625,6 +699,7 @@ impl View {
             ghost: ghost.and_then(|_| haunt(f)),
             body: ghost.map(|_| now.actors[id].at),
         };
+        let eyes = Eyes::new(then.walls.0.is_some(), p.at, p.lift);
         let solids: Vec<_> = (then.solids.iter())
             .filter(|s| shown(p.at, s.at))
             .copied()
@@ -634,12 +709,12 @@ impl View {
                 Shape::Stream { to } => to,
                 _ => v.at,
             };
-            if !shown(p.at, v.at) && !shown(p.at, end) {
+            if !eyes.see(v.at, v.height) && !eyes.see(end, v.height) {
                 return None;
             }
             let mut v = *v;
             if v.owner != id && ghost.is_none() {
-                v.meets = v.meeting(p.at, &solids).and_then(|t| {
+                v.meets = v.meeting(p.at, p.lift, &solids, then.walls).and_then(|t| {
                     let left = t - lag;
                     let stays = matches!(v.shape, Shape::Stream { .. } | Shape::Whirl);
                     (stays || left > -0.05).then_some(left.max(0.))
@@ -651,20 +726,21 @@ impl View {
             time: now.tick as f32 * DT,
             lag,
             others: (then.people.iter())
-                .filter(|q| q.id != id && shown(p.at, q.at))
+                .filter(|q| q.id != id && eyes.see(q.at, q.height))
                 .cloned()
                 .collect(),
             spells: spells.collect(),
             wards: (then.wards.iter())
-                .filter(|w| shown(p.at, w.at))
+                .filter(|w| eyes.see(w.at, w.height))
                 .copied()
                 .collect(),
             items: (then.items.iter())
-                .filter(|l| shown(p.at, l.at))
+                .filter(|l| eyes.see(l.at, l.height))
                 .copied()
                 .collect(),
             me,
             solids,
+            walls: then.walls,
             ..Self::default()
         }
     }
@@ -714,6 +790,28 @@ impl View {
     pub fn person(&self, id: usize) -> Option<&Person> {
         self.others.iter().find(|p| p.id == id)
     }
+    /// Whether no wall and no floor is between me and a place.
+    pub(super) fn open(&self, at: Vec2, height: f32) -> bool {
+        let me = &self.me;
+        self.walls.clear(me.at, me.height, at, height)
+    }
+    /// The nearest place on dry ground, in the world one with room for a body.
+    pub(super) fn dry(&self, at: Vec2) -> Vec2 {
+        let Some(walls) = self.walls.0 else {
+            return super::way::dry(at);
+        };
+        let at = at.clamp(walls.low + 0.5, walls.high - 0.5);
+        let around = |i: usize| at + Vec2::from_angle(i as f32 * 2.4) * (0.35 * (i as f32).sqrt());
+        let fits = |p: &Vec2| {
+            let lift = walls.stand(*p, self.me.height);
+            depth_at(*p, lift) == 0. && walls.room(*p, lift)
+        };
+        (0..200).map(around).find(fits).unwrap_or(self.me.at)
+    }
+    /// The middle of all that I care for: of the field, or in the world where I am.
+    pub(super) fn middle(&self) -> Vec2 {
+        self.walls.0.map_or(Vec2::ZERO, |_| self.me.at)
+    }
     /// Where somebody is by now if they went on as seen.
     pub fn guess(&self, p: &Person, seconds: f32) -> Vec2 {
         let speed = if p.down { Vec2::ZERO } else { p.speed };
@@ -726,7 +824,8 @@ const OTHERS: usize = 2;
 /// Add what one frame tells a bot. `before` is the frame ahead of it.
 pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &Frame) {
     let me = &new.people[id];
-    let see = |at: Vec2| shown(me.at, at);
+    let eyes = Eyes::new(new.walls.0.is_some(), me.at, me.height);
+    let see = |p: &Person| eyes.see(p.at, p.height);
     for &(hurt, by, with, amount) in &new.touches {
         if hurt == id && amount > 0. {
             let same = events.iter_mut().find_map(|e| match e {
@@ -753,7 +852,7 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
                     amount: -amount,
                 }),
             }
-        } else if amount > 0. && by != hurt && (new.people.get(hurt)).is_some_and(|p| see(p.at)) {
+        } else if amount > 0. && by != hurt && (new.people.get(hurt)).is_some_and(see) {
             let event = Event::OtherHurt { id: hurt, by };
             let same = |e: &&Event| matches!(e, Event::OtherHurt { id, .. } if *id == hurt);
             if !events.contains(&event) && events.iter().filter(same).count() < OTHERS {
@@ -762,7 +861,7 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
         }
     }
     for (p, was) in new.people.iter().zip(&before.people) {
-        if p.id == id || !see(p.at) {
+        if p.id == id || !see(p) {
             continue;
         }
         if p.down && !was.down {

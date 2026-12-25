@@ -104,10 +104,10 @@ local function has(list)
 	return set
 end
 local BODY = has({ "id", "name", "at", "speed", "facing", "health", "down", "doing", "weapons",
-	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost" })
+	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height" })
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
-	"ghost", "body", "seen", "down" })
+	"ghost", "body", "seen", "down", "height" })
 local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids",
 	"friends", "party", "invited_by", "invited" })
 
@@ -562,22 +562,35 @@ function api.face(thing)
 	return true
 end
 -- Walking that ends.
+local told = {} -- events of this look by name
+local NO_WAY = "no way there"
+-- How high a person or a thing is. A mere place has no height.
+local function height_of(thing)
+	local high = type(thing) == "table" and (rawget(thing, DATA) or thing).height
+	return if mark(high) then high else nil
+end
 function api.go_to(thing, given)
 	local o = options("go_to", given, { near = "number", run = "boolean", within = "number" })
 	local at = where(thing, "go_to")
 	if not at then
 		return no("no target")
 	end
-	local close, to = o.near or 0.5, copy(at)
-	change.walk, change.run = { to = { at = copy(to), near = close } }, o.run or false
+	local high, began = height_of(thing), kit.now
+	-- A thing may lie on a shelf, where only hands get close.
+	local close = o.near or if high and type(thing.id) == "string" then 0.95 else 0.5
+	local to = copy(at)
+	change.walk, change.run = { to = { at = copy(to), near = close, height = high } }, o.run or false
 	return work("walk", o.within or 10, function()
-		local now = where(thing, "go_to")
-		if apart(now, to) > 0.5 then
-			to = copy(now)
-			change.walk = { to = { at = copy(to), near = close } }
+		local now, up = where(thing, "go_to"), height_of(thing)
+		if apart(now, to) > 0.5 or up and high and math.abs(up - high) > 0.5 then
+			to, high = copy(now), up
+			change.walk = { to = { at = copy(to), near = close, height = high } }
+		elseif told.no_way and kit.now > began then
+			return false, NO_WAY
 		end
 		-- The body stops at `close`; what it is told arrives a moment later.
-		return apart(me.at, now) <= close + 0.3 or nil
+		local level = not up or math.abs(me.height - up) < 1.5
+		return level and apart(me.at, now) <= close + 0.3 or nil
 	end, function()
 		change.walk = "stay"
 	end)
@@ -587,7 +600,6 @@ end
 local function free()
 	change.hands = "free"
 end
-local told = {} -- events of this look by name
 local function act(action, element, limit)
 	local began, seen = kit.now, false
 	local runes = element and me.runes[element] or 0
@@ -808,8 +820,14 @@ function api.pick_up(item)
 		return no("not in view")
 	end
 	once({ pick_up = id })
+	local began = kit.now
 	return work("legs", 11, function()
-		return (carried(id) > had or lying() < before) or nil
+		if carried(id) > had or lying() < before then
+			return true
+		elseif told.no_way and kit.now > began then
+			return false, NO_WAY
+		end
+		return nil
 	end)
 end
 function api.put_on(item)
