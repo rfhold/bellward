@@ -10,7 +10,7 @@ use std::sync::Arc;
 pub const WHY: usize = 200;
 pub const FIGHTS: u32 = 50;
 pub const WAIT_SECONDS: u64 = 300;
-pub const QUIET_MINUTES: std::ops::RangeInclusive<u32> = 5..=1440;
+pub const QUIET_MINUTES: std::ops::RangeInclusive<u32> = 5..=60;
 pub const HISTORY: usize = 50;
 
 /// Keys that a world may not use at the top of its `look`.
@@ -295,7 +295,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             about: "Choose what wakes you. Without arguments it shows what you chose.".into(),
             reads: false,
             takes: json!({
-                "wake_on": { "type": "array", "items": { "type": "string", "enum": Kind::WAKING }, "description": "Only these. asked and failed always wake" },
+                "wake_on": { "type": "array", "items": { "type": "string", "enum": Kind::WAKING }, "description": "Only these. asked, failed and quiet always wake" },
                 "quiet_minutes": { "type": "integer", "minimum": 0, "description": format!("quiet wakes you when nothing else did for so long, {} to {}", QUIET_MINUTES.start(), QUIET_MINUTES.end()) }
             }),
             needs: &[],

@@ -98,9 +98,9 @@ async fn notes_talk_and_attention() {
         json!({ "wake_on": ["died"], "quiet_minutes": 5 }),
     )
     .await;
-    assert_eq!(a["wake_on"], json!(["asked", "failed", "died"]));
+    assert_eq!(a["wake_on"], json!(["asked", "failed", "died", "quiet"]));
     assert_eq!(good(p, t, "attention", json!({})).await, a);
-    for m in [4, 1441] {
+    for m in [4, 61] {
         no(
             p,
             t,

@@ -263,11 +263,11 @@ async fn attention_chooses_what_wakes() {
     settings.limits.minute = ms(100);
     let y = Yard::open(settings);
     let (p, t) = (y.port(), y.ash.as_str());
-    let choice = json!({ "wake_on": ["died"], "quiet_minutes": 5 });
+    let choice = json!({ "wake_on": ["died"], "quiet_minutes": 20 });
     good(p, t, "attention", choice).await;
     let mut s = stream(p, t, json!({})).await;
     y.record("Ash", Happening::new(Kind::Hurt, "x"));
-    // Neither the hurt nor any quiet.
+    // Not the hurt.
     assert!(timeout(ms(900), s.next_event()).await.is_err());
     y.record("Ash", Happening::new(Kind::Failed, "x"));
     let e = timeout(ms(500), s.next_event()).await.unwrap().unwrap();
@@ -276,7 +276,7 @@ async fn attention_chooses_what_wakes() {
     let v = good(p, t, "history", json!({ "kinds": ["hurt"] })).await;
     assert_eq!(v["entries"].as_array().unwrap().len(), 1);
 
-    let choice = json!({ "wake_on": ["died", "quiet"], "quiet_minutes": 5 });
+    let choice = json!({ "wake_on": ["died"], "quiet_minutes": 5 });
     good(p, t, "attention", choice).await;
     let start = Instant::now();
     for _ in 0..2 {
@@ -358,7 +358,7 @@ async fn saved_and_taken_in_again() {
     let v = good(p, t, "attention", json!({})).await;
     assert_eq!(
         (&v["wake_on"], &v["quiet_minutes"]),
-        (&json!(["asked", "failed"]), &json!(60))
+        (&json!(["asked", "failed", "quiet"]), &json!(60))
     );
     let spar = read_json(p, t, "bellward://me/spar/1").await;
     assert_eq!(spar["wins"], 5);
@@ -369,4 +369,9 @@ async fn saved_and_taken_in_again() {
     old.attention.quiet_minutes = 30;
     b.kept.import("Wren", old);
     assert_eq!(b.kept.export("Wren").attention.quiet_minutes, 10);
+    // Chosen when a whole day could be.
+    let mut old = Kept::default();
+    (old.attention.since, old.attention.quiet_minutes) = (1, 1440);
+    b.kept.import("Wren", old);
+    assert_eq!(b.kept.export("Wren").attention.quiet_minutes, 60);
 }

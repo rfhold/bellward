@@ -1,4 +1,4 @@
-use crate::{door::SparResult, history::Kind};
+use crate::{door::SparResult, history::Kind, tools::QUIET_MINUTES};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
@@ -37,8 +37,9 @@ impl Default for Attention {
 }
 
 impl Attention {
+    /// Nobody can choose to sleep for ever.
     pub(crate) fn wants(&self, kind: Kind) -> bool {
-        kind.urgent() || self.wake_on.contains(&kind)
+        kind.urgent() || kind == Kind::Quiet || self.wake_on.contains(&kind)
     }
 }
 
@@ -85,6 +86,8 @@ impl Keepsakes {
         if kept.attention.since == 0 {
             kept.attention = Attention::default();
         }
+        let quiet = &mut kept.attention.quiet_minutes;
+        *quiet = (*quiet).clamp(*QUIET_MINUTES.start(), *QUIET_MINUTES.end());
         self.write(who, |one| {
             one.kept = kept;
             one.lessons_changed += 1;
