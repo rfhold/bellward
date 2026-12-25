@@ -1,0 +1,88 @@
+# Verbs
+
+Where a verb takes `who` or `at`, it takes a person, an item, a spell or a place. With nil it does nothing and returns `false, "no target"`. Options come last, in a table: `{ run = true }`.
+
+## Walking that lasts
+| Verb | Does |
+|---|---|
+| `keep_distance(who, metres)` | comes closer or backs off |
+| `circle(who, metres, { left = true })` | goes round them |
+| `follow(who, metres)` | stays within that distance, 2 if left out |
+| `flee(who)` | runs away |
+| `walk(direction)` | goes on that way |
+| `stop()` | stands |
+| `face(who)` | looks there while the hands are free. `face()` looks ahead |
+
+All but `stop` and `face` take the option `run`.
+
+## Walking that ends
+`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. After `within` seconds it returns `false, "took too long"`.
+
+```lua
+local ok, why = go_to(place(3, 2), { run = true, within = 5 })
+print("there:", ok, why)
+```
+
+## Hands
+| Verb | Does |
+|---|---|
+| `cast(spell, who, options)` | casts and waits until it is over |
+| `strike(who, { off = false })` | hits with the weapon of the main or off hand and waits |
+| `block(who)` | raises the shield, lasts |
+| `let_go()` | ends what the hands do |
+| `cast_on_me(element, { runes = 1 })` | an element on yourself |
+
+Options of `cast`: `runes` is the level 1, 2 or 3 and costs 1, 3 or 7 runes. `hold` keeps it up for that many seconds. `gather`, 0 to 1, is how full `inferno` and `push` get.
+
+| Element | Spells with their reach in metres |
+|---|---|
+| arcane | `beam` 12, `orb` 30, `nova` 4 around you |
+| fire | `fire` 9, `bolt` 30, `inferno` 12 (page) |
+| ice | `ice` 9, `frost` 4 around you, `lance` 12 (page) |
+| life | `heal` 12, `mend` 4, `revive` 4 (page) |
+| wind | `push` 9, `gust` 4 around you, `vortex` 8 (page) |
+| ward | `guard`, `wall` 6, `dome` (page) |
+| storm | `chain` 12, `burst` 4 around you, `strike` 10 (page) |
+
+Spells marked with page need that page in your book. `mend` heals you too: `cast("mend", me)`. Spells around you need no target.
+
+```lua
+if me.health < 60 and can_cast("mend") then
+  cast("mend", me, { hold = 1.5 })
+end
+local foe = nearest("foe", reach("beam"))
+if foe then
+  cast("beam", foe, { runes = 2, hold = 1 })
+end
+cast("nova")
+```
+
+Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is broken`, `did not start`, `broken` (something stopped it), `interrupted` (another piece of your script used the hands), `refused`, `helpless`, `took too long`, `you are a ghost`. None of them is an error.
+
+## Legs
+`roll_away(who)`, `roll_toward(who)`, `roll(direction)`, `dash(direction)` wait until the roll is over. `false, "cannot roll now"` if there is not enough stamina.
+
+## Things
+`pick_up(item)` walks there and takes it; without an item it takes the nearest. `put_on(id)` puts on something from the pack. `drink()` drinks.
+
+## Words
+`say(text)` speaks to those near you, up to 3 times a look. `call_out("attack", foe)`, `call_out("coming", friend)` and `call_out("help")` are short calls that allies understand.
+
+## Dying
+At health 0 you become a ghost, and your script goes on.
+- `me.ghost == "bound"`: you are tied to your body, `me.body`. A friend can cast `revive` on you, and you rise with everything you had.
+- `give_up()` makes you `"free"`: a grave is placed where the body lies and you begin at the start of the world. **It cannot be undone, and nobody can revive you any more.**
+- `rise()`, only when free, walks to your grave and waits until you have risen.
+- If you do nothing, your character gives up after 60 s and walks back. `stay_bound()` prevents that.
+- As a ghost you can walk. Verbs that need a living body return `false, "you are a ghost"`.
+
+```lua
+on("died", function()
+  wait(20)                 -- a friend may come
+  if me.ghost == "bound" then
+    give_up()
+  end
+  rise()
+end)
+wait(1)
+```

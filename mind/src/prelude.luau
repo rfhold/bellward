@@ -1,0 +1,913 @@
+-- The verbs and senses of Bellward for scripts. This file and guide/ are all that names the game.
+-- `look` takes a view in the shape of game/src/bots/view.rs, `out` gives a Change of orders.rs.
+local kit = ...
+local api, fail, near, kind = kit.api, kit.fail, kit.near, kit.kind
+local huge = math.huge
+local GHOST = "you are a ghost"
+
+-- What the game knows -----------------------------------------------------
+-- Element, reach in metres, whether it needs a page, whether it goes all around me.
+local function spell(element, reach, page, round)
+	return { element = element, reach = reach, page = page or false, round = round or false }
+end
+local SPELLS = {
+	beam = spell("arcane", 12), orb = spell("arcane", 30), nova = spell("arcane", 4.25, false, true),
+	fire = spell("fire", 8.85), bolt = spell("fire", 30), inferno = spell("fire", 12, true),
+	ice = spell("ice", 8.85), frost = spell("ice", 4.25, false, true), lance = spell("ice", 12, true),
+	heal = spell("life", 12), mend = spell("life", 4.1), revive = spell("life", 4.1, true),
+	push = spell("wind", 8.85), gust = spell("wind", 4.25, false, true), vortex = spell("wind", 8, true),
+	guard = spell("ward", 0), wall = spell("ward", 6), dome = spell("ward", 0, true, true),
+	chain = spell("storm", 12), burst = spell("storm", 4.1, false, true), strike = spell("storm", 10, true),
+}
+local COST = { 1, 3, 7 }
+local ELEMENTS = { arcane = true, fire = true, ice = true, life = true, storm = true, ward = true, wind = true }
+for _, name in
+	{ "hurt", "healed", "ally_hurt", "ally_down", "foe_down", "cast_at_me", "out_of_runes",
+		"stamina_empty", "broken", "refused", "said", "died", "risen" }
+do
+	kit.events[name] = true
+end
+
+-- Senses ------------------------------------------------------------------
+local DATA = {} -- a key no script has
+local me, view, seen_now = {}, nil, {}
+local people, change, slots = {}, {}, {}
+
+-- Places can be added, taken from each other and multiplied by a number.
+local POINT = {}
+local function point(x, y)
+	return setmetatable({ x = x, y = y }, POINT)
+end
+local function both(a, b)
+	local fine = type(a) == "table" and type(b) == "table"
+	-- Raw, because reading `x` of a person is an error of its own.
+	if not (fine and rawget(a, "x") and rawget(a, "y") and rawget(b, "x") and rawget(b, "y")) then
+		fail("Only places with x and y can be added or taken from each other. Use `foe.at`, not `foe`.")
+	end
+end
+POINT.__metatable = "place"
+function POINT.__add(a, b)
+	both(a, b)
+	return point(a.x + b.x, a.y + b.y)
+end
+function POINT.__sub(a, b)
+	both(a, b)
+	return point(a.x - b.x, a.y - b.y)
+end
+function POINT.__mul(a, b)
+	if type(a) == "number" then
+		a, b = b, a
+	end
+	if type(b) ~= "number" then
+		fail("A place can only be multiplied by a number.")
+	end
+	return point(a.x * b, a.y * b)
+end
+function POINT.__unm(a)
+	return point(-a.x, -a.y)
+end
+local function short(p)
+	return "(" .. kit.show(p.x, 1) .. ", " .. kit.show(p.y, 1) .. ")"
+end
+kit.named.place = short
+
+local PLACES = { at = true, speed = true, facing = true, body = true }
+local function has(list)
+	local set = {}
+	for _, name in list do
+		set[name] = true
+	end
+	return set
+end
+local BODY = has({ "id", "team", "at", "speed", "facing", "health", "down", "doing", "weapons",
+	"rolling", "chilled", "frozen", "seen", "kind", "ghost" })
+local MINE = has({ "id", "team", "at", "speed", "facing", "health", "stamina", "runes", "pages",
+	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
+	"ghost", "body", "seen", "kind", "down" })
+local VIEW = has({ "time", "lag", "me", "others", "spells", "wards", "items", "solids" })
+
+local function unknown(what, key, fields)
+	fail("`" .. tostring(key) .. "` is not a field of " .. what .. "." .. near(key, kit.names(fields)))
+end
+local function field(what, fields, get)
+	return {
+		__index = function(self, key)
+			local data = rawget(self, DATA)
+			local value = data[key]
+			if value == nil then
+				value = get(self, key, data)
+				if value == nil and not fields[key] then
+					unknown(what, key, fields)
+				end
+			elseif PLACES[key] and not getmetatable(value) then
+				setmetatable(value, POINT)
+			end
+			return value
+		end,
+		__newindex = function()
+			fail("What the senses show cannot be changed. Keep your own values in `state` or in your own tables.")
+		end,
+		__iter = function(self)
+			local all = {}
+			for key in fields do
+				all[key] = self[key]
+			end
+			return next, all
+		end,
+	}
+end
+local body_meta = field("a person", BODY, function(self, key, data)
+	if key == "seen" then
+		return seen_now[data.id] == true
+	elseif key == "kind" then
+		local mine = me[DATA].team
+		if data.team == 0 or data.team == nil then
+			return "other"
+		end
+		return data.team == mine and "ally" or "foe"
+	end
+	return nil
+end)
+body_meta.__metatable = "person"
+body_meta.__unkept = "is a person and cannot be kept. Keep its `id` and use `person(id)`."
+kit.named.person = function(p)
+	local data = p[DATA]
+	return p.kind .. " " .. data.id .. (data.at and " at " .. short(data.at) or "")
+end
+local RUNES = { __metatable = "runes" }
+function RUNES.__index(t, key)
+	if key == "arcana" then
+		return rawget(t, "arcane")
+	end
+	return unknown("me.runes", key, ELEMENTS)
+end
+local mine_meta = field("me", MINE, function(_, key, data)
+	if key == "seen" then
+		return true
+	elseif key == "kind" then
+		return "me"
+	elseif key == "down" then
+		return data.health <= 0
+	end
+	return nil
+end)
+mine_meta.__metatable = "me"
+mine_meta.__unkept = "is `me` and cannot be kept. Keep single values of it."
+kit.named.me = function()
+	return "me at " .. short(me[DATA].at)
+end
+me[DATA] = {}
+setmetatable(me, mine_meta)
+api.me = me
+
+local function body(id)
+	if id == nil then
+		return nil
+	elseif id == me[DATA].id then
+		return me
+	end
+	local p = people[id]
+	if not p then
+		p = setmetatable({ [DATA] = { id = id, last = kit.now } }, body_meta)
+		people[id] = p
+	end
+	return p
+end
+-- Lists are made when a script first asks for them.
+local function owned(list)
+	for _, v in list do
+		v.owner = body(v.owner)
+	end
+	return list
+end
+local function placed(list)
+	for _, v in list do
+		setmetatable(v.at, POINT)
+		for key in PLACES do
+			if v[key] and not getmetatable(v[key]) then
+				setmetatable(v[key], POINT)
+			end
+		end
+	end
+	return list
+end
+local view_meta = field("view", VIEW, function(self, key)
+	local raw, made = view, nil
+	if key == "me" then
+		return me
+	elseif key == "others" then
+		made = {}
+		for _, p in raw.others or {} do
+			made[#made + 1] = people[p.id]
+		end
+	elseif key == "spells" or key == "wards" then
+		made = owned(placed(raw[key] or {}))
+	elseif key == "items" or key == "solids" then
+		made = placed(raw[key] or {})
+	else
+		return nil
+	end
+	self[DATA][key] = made
+	return made
+end)
+view_meta.__metatable = "view"
+view_meta.__unkept = "is the view and cannot be kept."
+kit.named.view = function()
+	return "view"
+end
+local sight = setmetatable({ [DATA] = {} }, view_meta)
+api.view = sight
+
+local function mark(value, most)
+	if type(value) ~= "number" or value ~= value or value == huge or value == -huge then
+		return false
+	end
+	return math.abs(value) <= (most or 1e6)
+end
+-- The place of a thing: a person, an item, a spell or a place itself. Nil if it has none.
+local function where(thing, verb)
+	if thing == nil then
+		return nil
+	end
+	if type(thing) == "table" then
+		if rawget(thing, DATA) then
+			return thing.at
+		end
+		local at = thing.at or thing
+		if type(at) == "table" and at.x ~= nil and at.y ~= nil then
+			if not (mark(at.x) and mark(at.y)) then
+				fail(verb .. " got a place whose x or y is not a usable number.")
+			end
+			return at
+		end
+	end
+	return fail(verb .. " needs a person or a place such as `{ x = 1, y = 2 }`, got " .. kit.show(thing, 1) .. ".")
+end
+function api.place(x, y)
+	if not (mark(x) and mark(y)) then
+		fail("place needs two numbers, got " .. kind(x) .. " and " .. kind(y) .. ".")
+	end
+	return point(x, y)
+end
+local function apart(a, b)
+	return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+end
+function api.distance(a, b)
+	a, b = where(a, "distance"), where(if b == nil then me else b, "distance")
+	return a and b and apart(a, b) or huge
+end
+local function toward(a, b)
+	local d = apart(a, b)
+	if d < 0.001 then
+		return point(me.facing.x, me.facing.y)
+	end
+	return point((b.x - a.x) / d, (b.y - a.y) / d)
+end
+function api.direction(a, b)
+	a, b = where(a, "direction"), where(b, "direction")
+	if a and b then
+		return toward(a, b)
+	end
+	return nil
+end
+function api.person(id)
+	if type(id) ~= "number" then
+		fail("person needs an id as a number, got " .. kind(id) .. ".")
+	end
+	return if id == me.id then me else people[id]
+end
+
+local KINDS = {
+	foe = function(p)
+		return p.kind == "foe" and not p.down and not p.ghost
+	end,
+	ally = function(p)
+		return p.kind == "ally" and not p.down and not p.ghost
+	end,
+	fallen = function(p)
+		return p.kind == "ally" and (p.ghost == "bound" or p.down and not p.ghost)
+	end,
+	person = function(p)
+		return not p.down and not p.ghost
+	end,
+}
+local THINGS = { item = "items", solid = "solids", spell = "spells", ward = "wards" }
+local function every_one(name, verb)
+	local found = {}
+	if KINDS[name] then
+		for _, p in sight.others do
+			if KINDS[name](p) then
+				found[#found + 1] = p
+			end
+		end
+	elseif THINGS[name] then
+		for _, v in sight[THINGS[name]] do
+			if name ~= "spell" or v.team ~= me.team then
+				found[#found + 1] = v
+			end
+		end
+	else
+		local all = kit.names(KINDS)
+		for key in THINGS do
+			all[#all + 1] = key
+		end
+		table.sort(all)
+		fail(
+			verb .. " does not know `" .. kit.show(name) .. "`." .. near(name, all) .. " It knows: "
+				.. table.concat(all, ", ")
+		)
+	end
+	return found
+end
+function api.nearest(name, within)
+	local best, least = nil, within or huge
+	if type(least) ~= "number" then
+		fail("The second value of nearest is a distance in metres, got " .. kind(within) .. ".")
+	end
+	for _, v in every_one(name, "nearest") do
+		local d = apart(v.at, me.at)
+		if d <= least and (d < least or not best) then
+			best, least = v, d
+		end
+	end
+	return best
+end
+function api.all(name)
+	local found, far, order = every_one(name, "all"), {}, {}
+	for i, v in found do
+		far[v], order[v] = apart(v.at, me.at), i
+	end
+	table.sort(found, function(a, b)
+		if far[a] ~= far[b] then
+			return far[a] < far[b]
+		end
+		return order[a] < order[b]
+	end)
+	return found
+end
+function api.danger(within)
+	local best, least = nil, within or 1
+	for _, v in sight.spells do
+		if v.team ~= me.team and v.meets and v.meets <= least then
+			best, least = v, v.meets
+		end
+	end
+	return best
+end
+
+-- Verbs -------------------------------------------------------------------
+-- Three parts of the body work on their own: hands, walk and legs (roll, dash, pick up).
+-- Each has one job. A new job for a part ends the old one.
+local ORDER = { "hands", "walk", "legs" }
+local function clear(part)
+	local old = slots[part]
+	if old and not old.done then
+		old.done, old.ok, old.why = true, false, "interrupted"
+	end
+	slots[part] = nil
+end
+local function once(what)
+	change.once = change.once or {}
+	if #change.once < 5 then
+		table.insert(change.once, what)
+	end
+end
+-- `check` returns nil while the job goes on, then whether it worked and why not.
+local function work(part, limit, check, quit)
+	clear(part)
+	local job = { began = kit.now, limit = limit, check = check, quit = quit, done = false }
+	slots[part] = job
+	repeat
+		kit.pause()
+	until job.done
+	if job.ok then
+		return true
+	end
+	return false, job.why
+end
+-- Even what fails at once lets time pass, so a loop of verbs never hangs.
+local function no(why)
+	kit.pause()
+	return false, why
+end
+
+local function options(verb, given, known)
+	if given == nil then
+		return {}
+	end
+	if type(given) ~= "table" or rawget(given, DATA) then
+		fail("The last value of " .. verb .. " is a table of options, got " .. kit.show(given, 1) .. ".")
+	end
+	local all = kit.names(known)
+	for key, value in given do
+		if known[key] == nil then
+			fail(
+				verb .. " has no option `" .. kit.show(key) .. "`." .. near(key, all) .. " It knows: "
+					.. table.concat(all, ", ")
+			)
+		end
+		if type(value) ~= known[key] or known[key] == "number" and not mark(value) then
+			fail("The option `" .. key .. "` of " .. verb .. " needs a " .. known[key] .. ", got " .. kit.show(value, 1) .. ".")
+		end
+	end
+	return given
+end
+local function metres(value, verb, default)
+	if value == nil and default then
+		return default
+	end
+	if not mark(value) or value < 0 then
+		fail(verb .. " needs a distance in metres, got " .. kit.show(value, 1) .. ".")
+	end
+	return value
+end
+local function someone(who, verb)
+	if who == nil then
+		return nil
+	end
+	if type(who) ~= "table" or not rawget(who, DATA) or who == me then
+		fail(verb .. " needs another person, such as `nearest(\"foe\")`, got " .. kit.show(who, 1) .. ".")
+	end
+	return who
+end
+local function copy(p)
+	return { x = p.x, y = p.y }
+end
+local function target(thing, verb)
+	if thing ~= me and type(thing) == "table" and rawget(thing, DATA) then
+		return { who = thing.id }
+	end
+	return { place = copy(where(thing, verb)) }
+end
+
+-- Walking that lasts.
+local function around(verb, who, near_by, far, turn, run)
+	if not someone(who, verb) then
+		return false, "no target"
+	end
+	clear("walk")
+	change.walk = { around = { who = who.id, near = near_by, far = far, turn = turn } }
+	change.run = run or false
+	return true
+end
+local RUN = { run = "boolean" }
+function api.keep_distance(who, far, given)
+	far = metres(far, "keep_distance")
+	local o = options("keep_distance", given, RUN)
+	return around("keep_distance", who, math.max(far - 0.7, 0), far + 0.7, 0, o.run)
+end
+function api.circle(who, far, given)
+	far = metres(far, "circle")
+	local o = options("circle", given, { run = "boolean", left = "boolean" })
+	return around("circle", who, math.max(far - 0.7, 0), far + 0.7, o.left and -1 or 1, o.run)
+end
+function api.follow(who, far, given)
+	far = metres(far, "follow", 2)
+	local o = options("follow", given, RUN)
+	return around("follow", who, 0, far, 0, o.run)
+end
+function api.flee(who, given)
+	local o = options("flee", given, RUN)
+	return around("flee", who, 60, 90, 0, o.run ~= false)
+end
+function api.walk(way, given)
+	local o = options("walk", given, RUN)
+	way = where(way, "walk")
+	if not way then
+		return false, "no target"
+	end
+	clear("walk")
+	change.walk, change.run = { way = copy(way) }, o.run or false
+	return true
+end
+function api.stop()
+	clear("walk")
+	change.walk, change.run = "stay", false
+	return true
+end
+function api.face(thing)
+	if thing == nil then
+		change.face = "ahead"
+	else
+		change.face = target(thing, "face")
+	end
+	return true
+end
+-- Walking that ends.
+function api.go_to(thing, given)
+	local o = options("go_to", given, { near = "number", run = "boolean", within = "number" })
+	local at = where(thing, "go_to")
+	if not at then
+		return no("no target")
+	end
+	local close, to = o.near or 0.5, copy(at)
+	change.walk, change.run = { to = { at = copy(to), near = close } }, o.run or false
+	return work("walk", o.within or 10, function()
+		local now = where(thing, "go_to")
+		if apart(now, to) > 0.5 then
+			to = copy(now)
+			change.walk = { to = { at = copy(to), near = close } }
+		end
+		-- The body stops at `close`; what it is told arrives a moment later.
+		return apart(me.at, now) <= close + 0.3 or nil
+	end, function()
+		change.walk = "stay"
+	end)
+end
+
+-- Hands.
+local function free()
+	change.hands = "free"
+end
+local told = {} -- events of this look by name
+local function act(action, element, limit)
+	local began, seen = kit.now, false
+	local runes = element and me.runes[element] or 0
+	return work("hands", limit, function()
+		local passed, doing = kit.now - began, me.doing
+		if told.broken and told.broken.what == action then
+			return false, "broken"
+		elseif doing and doing.action == action and doing.since <= passed + 0.05 then
+			seen = true
+		elseif me.ghost then
+			return false, GHOST
+		elseif seen or element and me.runes[element] < runes then
+			return true
+		elseif told.out_of_runes and told.out_of_runes.element == element then
+			return false, "out of runes"
+		elseif told.refused then
+			return false, "refused"
+		elseif me.helpless then
+			return false, "helpless"
+		elseif passed > 1.6 then
+			return false, "did not start"
+		end
+		return nil
+	end, free)
+end
+local function known_spell(name, verb)
+	local s = type(name) == "string" and SPELLS[name]
+	if not s then
+		local all = kit.names(SPELLS)
+		fail(
+			"There is no spell `" .. kit.show(name) .. "`." .. near(name, all) .. " " .. verb .. " knows: "
+				.. table.concat(all, ", ")
+		)
+	end
+	return s
+end
+local function level(value, verb)
+	if value == nil then
+		return 1
+	end
+	if value ~= 1 and value ~= 2 and value ~= 3 then
+		fail("`runes` of " .. verb .. " is 1, 2 or 3, got " .. kit.show(value, 1) .. ".")
+	end
+	return value
+end
+local function ready(name, s, runes)
+	if me.ghost then
+		return false, GHOST
+	elseif me.runes[s.element] < COST[runes] then
+		return false, "out of runes"
+	elseif name == "guard" and me.broken then
+		return false, "guard is broken"
+	elseif s.page then
+		for _, p in me.pages do
+			if p.spell == name then
+				return true
+			end
+		end
+		return false, "no page"
+	end
+	return true
+end
+function api.can_cast(name, runes)
+	return ready(name, known_spell(name, "can_cast"), level(runes, "can_cast"))
+end
+function api.reach(name)
+	return known_spell(name, "reach").reach
+end
+function api.cast(name, ...)
+	local thing, given = ...
+	local s = known_spell(name, "cast")
+	local o = options("cast", given, { runes = "number", hold = "number", gather = "number" })
+	local runes = level(o.runes, "cast")
+	local at
+	if thing ~= nil then
+		if type(thing) == "table" and not rawget(thing, DATA) and (thing.runes or thing.hold or thing.gather) then
+			fail("The second value of cast is the target. Write `cast(\"" .. name .. "\", foe, { ... })`.")
+		end
+		if not where(thing, "cast") then
+			return no("no target")
+		end
+		at = target(thing, "cast")
+	elseif select("#", ...) == 0 or s.round or name == "guard" then
+		at = "ahead"
+	else
+		return no("no target")
+	end
+	local ok, why = ready(name, s, runes)
+	if not ok then
+		return no(why)
+	end
+	local hold = math.clamp(o.hold or 0, 0, 30)
+	change.hands = { cast = {
+		spell = name, power = runes, at = at, hold = hold, gather = math.clamp(o.gather or 1, 0, 1),
+	} }
+	return act(name, s.element, hold + 6)
+end
+function api.strike(thing, given)
+	local o = options("strike", given, { off = "boolean" })
+	if me.ghost then
+		return no(GHOST)
+	elseif not where(thing, "strike") then
+		return no("no target")
+	end
+	local off = o.off or false
+	change.hands = { strike = { at = target(thing, "strike"), off = off } }
+	local weapons = me.weapons or {}
+	return act((if off then weapons.off else weapons.main) or "punch", nil, 5)
+end
+function api.block(thing)
+	if me.ghost then
+		return false, GHOST
+	end
+	clear("hands")
+	change.hands = { block = { at = if thing == nil then "ahead" else target(thing, "block") } }
+	return true
+end
+function api.let_go()
+	clear("hands")
+	free()
+	return true
+end
+function api.cast_on_me(element, given)
+	if not ELEMENTS[element] then
+		local all = kit.names(ELEMENTS)
+		fail(
+			"There is no element `" .. kit.show(element) .. "`." .. near(element, all) .. " Elements: "
+				.. table.concat(all, ", ")
+		)
+	end
+	local runes = level(options("cast_on_me", given, { runes = "number" }).runes, "cast_on_me")
+	if me.ghost then
+		return no(GHOST)
+	elseif me.runes[element] < COST[runes] then
+		return no("out of runes")
+	elseif me.own_rest > 0 then
+		return no("too soon")
+	end
+	once({ own = { element = element, power = runes } })
+	kit.pause()
+	return true
+end
+
+-- Legs.
+local function tumble(name, way)
+	if me.ghost then
+		return no(GHOST)
+	elseif not way then
+		return no("no target")
+	elseif not me.can_roll then
+		return no("cannot roll now")
+	end
+	once({ [name] = copy(way) })
+	local began, seen = kit.now, false
+	return work("legs", 3, function()
+		if me.rolling then
+			seen = true
+		elseif seen then
+			return true
+		elseif kit.now - began > 1 then
+			return false, "did not start"
+		end
+		return nil
+	end)
+end
+function api.roll(way)
+	return tumble("roll", where(way, "roll"))
+end
+function api.dash(way)
+	return tumble("dash", where(way, "dash"))
+end
+function api.roll_away(thing)
+	local at = where(thing, "roll_away")
+	return tumble("roll", at and toward(at, me.at))
+end
+function api.roll_toward(thing)
+	local at = where(thing, "roll_toward")
+	return tumble("roll", at and toward(me.at, at))
+end
+
+-- Things.
+local function id_of(item, verb)
+	local id = if type(item) == "table" and not rawget(item, DATA) then item.id else item
+	if type(id) ~= "string" then
+		fail(verb .. " needs an item or its id, such as \"A03\", got " .. kit.show(item, 1) .. ".")
+	end
+	return id
+end
+local function carried(id)
+	local n = 0
+	for _, i in me.pack do
+		n += if i == id then 1 else 0
+	end
+	return n
+end
+function api.pick_up(item)
+	if me.ghost then
+		return no(GHOST)
+	end
+	if item == nil then
+		item = api.nearest("item")
+		if item == nil then
+			return no("no target")
+		end
+	end
+	local id = id_of(item, "pick_up")
+	local function lying()
+		local n = 0
+		for _, i in sight.items do
+			n += if i.id == id then 1 else 0
+		end
+		return n
+	end
+	local before, had = lying(), carried(id)
+	if before == 0 then
+		return no("not in view")
+	end
+	once({ pick_up = id })
+	return work("legs", 11, function()
+		return (carried(id) > had or lying() < before) or nil
+	end)
+end
+function api.put_on(item)
+	local id = id_of(item, "put_on")
+	if me.ghost then
+		return no(GHOST)
+	elseif carried(id) == 0 then
+		return no("not in the pack")
+	end
+	once({ put_on = id })
+	kit.pause()
+	return true
+end
+function api.drink()
+	if me.ghost then
+		return no(GHOST)
+	end
+	once("drink")
+	kit.pause()
+	return true
+end
+
+-- Death. The game does the walking, the tether and the time; these only pass the wish on.
+local function while_ghost(which)
+	if not me.ghost then
+		return false, "you are alive"
+	elseif me.ghost ~= which then
+		return false, if which == "bound" then "you have already given up" else "give up first"
+	end
+	return true
+end
+function api.give_up()
+	local ok, why = while_ghost("bound")
+	if not ok then
+		return no(why)
+	end
+	once("give_up")
+	return work("legs", 6, function()
+		if not me.ghost then
+			return false, "you were revived"
+		end
+		return me.ghost == "free" or nil
+	end)
+end
+function api.stay_bound()
+	local ok, why = while_ghost("bound")
+	if not ok then
+		return no(why)
+	end
+	once("stay_bound")
+	kit.pause()
+	return true
+end
+function api.rise()
+	local ok, why = while_ghost("free")
+	if not ok then
+		return no(why)
+	end
+	change.walk = "rise"
+	return work("walk", 600, function()
+		return not me.ghost or nil
+	end, function()
+		change.walk = "stay"
+	end)
+end
+
+-- Words.
+local function speak(word)
+	change.say = change.say or {}
+	if #change.say < 3 then
+		table.insert(change.say, word)
+	end
+end
+function api.say(value)
+	speak({ text = string.sub(kit.show(value), 1, 200) })
+end
+local CALLS = { attack = true, coming = true, help = true }
+function api.call_out(word, thing)
+	if not CALLS[word] then
+		fail("call_out knows: attack, coming, help. Got " .. kit.show(word, 1) .. "." .. near(word, kit.names(CALLS)))
+	end
+	if word == "help" then
+		speak({ help = copy(where(if thing == nil then me else thing, "call_out")) })
+	elseif someone(thing, "call_out") then
+		speak({ [word] = thing.id })
+	else
+		return false, "no target"
+	end
+	return true
+end
+
+-- The host's side ----------------------------------------------------------
+local function event(e)
+	-- `risen` names the friend, all others give an id.
+	if type(e.by) == "number" then
+		e.by = body(e.by)
+	end
+	if e.id ~= nil then
+		e.who, e.id = body(e.id), nil
+	end
+	if e.kind == "said" and type(e.word) == "table" then
+		local word, value = next(e.word)
+		if word == "text" then
+			e.text, e.word = value, nil
+		elseif word == "help" then
+			e.word, e.at = word, setmetatable(value, POINT)
+		else
+			e.word, e.who = word, body(value)
+		end
+	end
+	return e
+end
+local KEEP = 100 -- people remembered
+local function forget()
+	local count, oldest = 0, nil
+	for id, p in people do
+		count += 1
+		local last = p[DATA].last
+		if not seen_now[id] and (not oldest or last < people[oldest][DATA].last or last == people[oldest][DATA].last and id < oldest) then
+			oldest = id
+		end
+	end
+	if count > KEEP and oldest then
+		people[oldest] = nil
+	end
+end
+-- A new look: the view and what happened, each event with its name in `kind`.
+function kit.look(new, events)
+	view = new
+	sight[DATA] = { time = new.time, lag = new.lag }
+	me[DATA] = new.me
+	setmetatable(new.me.runes, RUNES)
+	seen_now = {}
+	for _, p in new.others or {} do
+		seen_now[p.id] = true
+		p.last = kit.now
+		body(p.id)[DATA] = p
+	end
+	forget()
+	told = {}
+	for _, e in events do
+		told[e.kind] = e
+		event(e)
+	end
+	for _, part in ORDER do
+		local job = slots[part]
+		if job and not job.done then
+			local ok, why = job.check()
+			if ok == nil and kit.now - job.began > job.limit then
+				ok, why = false, "took too long"
+				if job.quit then
+					job.quit()
+				end
+			end
+			if ok ~= nil then
+				job.done, job.ok, job.why = true, ok, why
+			end
+		end
+	end
+	return events
+end
+-- What changed since the last time, or nil. A new script starts with a body at rest.
+change = { walk = "stay", run = false, face = "ahead", hands = "free" }
+function kit.out()
+	if next(change) == nil then
+		return nil
+	end
+	local ready_now = change
+	change = {}
+	return ready_now
+end

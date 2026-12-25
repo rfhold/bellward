@@ -1,0 +1,164 @@
+//! Every block of the handbook runs.
+mod common;
+use bellward_mind::{TOPICS, guide};
+use common::*;
+
+/// Heading, words behind `lua`, text.
+fn blocks(topic: &str) -> Vec<(String, String, String)> {
+    let mut found = vec![];
+    let mut heading = String::new();
+    let mut open: Option<(String, String)> = None;
+    for line in guide(topic).unwrap().lines() {
+        if let Some((words, text)) = &mut open {
+            if line == "```" {
+                found.push((heading.clone(), words.clone(), text.clone()));
+                open = None;
+            } else {
+                text.push_str(line);
+                text.push('\n');
+            }
+        } else if let Some(words) = line.strip_prefix("```") {
+            let words = words.strip_prefix("lua").expect("only Luau in the guide");
+            open = Some((words.trim().into(), String::new()));
+        } else if let Some(h) = line.strip_prefix('#') {
+            heading = h.trim_start_matches('#').trim().into();
+        }
+    }
+    assert!(open.is_none());
+    found
+}
+#[test]
+fn every_block_does_what_the_guide_says() {
+    let mut count = 0;
+    for (topic, _) in TOPICS {
+        for (heading, words, text) in blocks(topic) {
+            count += 1;
+            let mut world = World::new();
+            world.fierce = 2.;
+            let mut play = Play::with(world, &text);
+            play.run(3.);
+            play.world.hurt(FRIEND, FOE, 1000.);
+            play.run(5.);
+            if topic != "examples" {
+                play.world.hurt(ME, FOE, 1000.);
+            }
+            play.run(40.);
+            // A few lines shown alone may end.
+            play.failures
+                .retain(|f| !f.message.contains("reached its end"));
+            match words.strip_prefix("fails: ") {
+                Some(hope) => {
+                    let said: Vec<_> = play.failures.iter().map(|f| f.to_string()).collect();
+                    assert!(
+                        said.iter().any(|s| s.contains(hope)),
+                        "{topic}, {heading}: {said:?}"
+                    );
+                }
+                None => {
+                    assert!(words.is_empty());
+                    assert!(
+                        play.failures.is_empty(),
+                        "{topic}, {heading}: {}",
+                        play.failures[0]
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(count, 24);
+}
+fn example(heading: &str, world: World) -> Play {
+    let found = blocks("examples").into_iter().find(|b| b.0 == heading);
+    Play::with(world, &found.expect(heading).2)
+}
+#[test]
+fn the_fighter_wins_with_and_without_runes() {
+    for runes in [60, 5] {
+        let mut world = World::new();
+        world.runes["fire"] = runes.into();
+        world.bodies[ME].at = p(-4., 0.);
+        let mut play = example("Fight from a distance", world);
+        play.run(40.).fine();
+        assert_eq!(play.world.bodies[FOE].ghost, Some("bound"), "{runes}");
+        assert!(play.world.casts.iter().any(|c| c == "bolt"));
+        assert_eq!(play.world.casts.iter().any(|c| c == "sword"), runes == 5);
+    }
+}
+#[test]
+fn the_dodger_rolls_and_is_hurt_less() {
+    let hurt = |text: Option<&str>| {
+        let mut world = World::new();
+        world.fierce = 4.;
+        let mut play = match text {
+            Some(t) => Play::with(world, t),
+            None => example("Dodge and mend", world),
+        };
+        let mut sum = 0.;
+        for _ in 0..200 {
+            let before = play.world.bodies[ME].health;
+            play.run(0.1).fine();
+            sum += (before - play.world.bodies[ME].health).max(0.);
+        }
+        (
+            sum,
+            play.world
+                .done
+                .iter()
+                .filter(|o| matches!(o, Once::Roll(_)))
+                .count(),
+        )
+    };
+    let (still, dodging) = (hurt(Some("wait(99)")), hurt(None));
+    assert!(
+        dodging.1 >= 3 && dodging.0 < still.0,
+        "{still:?} {dodging:?}"
+    );
+}
+#[test]
+fn the_healer_raises_the_bound_and_leaves_the_free() {
+    let mut play = example("Raise fallen friends", World::new());
+    play.run(1.);
+    play.world.hurt(FRIEND, FOE, 1000.);
+    // The ghost has drifted as far as it can.
+    play.world.bodies[FRIEND].at = p(-5., 3.);
+    play.run(10.).fine();
+    assert_eq!(play.world.bodies[FRIEND].ghost, None);
+    assert_eq!(play.lines(), ["revive: true nil"]);
+    assert_eq!(play.world.said, [Word::Coming(FRIEND)]);
+
+    let mut play = example("Raise fallen friends", World::new());
+    play.world.hurt(FRIEND, FOE, 1000.);
+    play.world.bodies[FRIEND].ghost = Some("free");
+    play.run(10.).fine();
+    assert!(play.world.casts.is_empty() && play.world.bodies[ME].at == p(0., 0.));
+}
+#[test]
+fn the_dead_give_up_and_come_back() {
+    let found = blocks("verbs")
+        .into_iter()
+        .find(|b| b.0 == "Dying")
+        .unwrap();
+    let mut play = Play::new(&found.2);
+    play.run(2.);
+    play.world.hurt(ME, FOE, 1000.);
+    play.run(15.);
+    assert_eq!(play.world.bodies[ME].ghost, Some("bound"));
+    play.run(20.);
+    assert_eq!(play.world.bodies[ME].ghost, None);
+}
+#[test]
+fn the_gatherer_carries_things() {
+    let mut play = example("Gather things", World::new());
+    play.run(20.).fine();
+    assert_eq!((play.world.items.len(), play.world.pack.len()), (0, 3));
+    assert_eq!(play.mind.state()["found"], 2);
+}
+#[test]
+fn the_grudge_is_kept() {
+    let mut world = World::new();
+    world.fierce = 3.;
+    let mut play = example("Remember who hurt me", world);
+    play.run(10.).fine();
+    assert!(play.world.casts.len() > 3 && play.world.bodies[FOE].health < 100.);
+    assert!(play.mind.state()["grudge"][0].as_f64() > Some(0.));
+}

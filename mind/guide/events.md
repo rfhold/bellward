@@ -1,0 +1,48 @@
+# Events
+
+## on(name, function(e) ... end)
+Runs when it happens. `e.by` is the person who did it.
+
+| Name | Fields of `e` |
+|---|---|
+| `hurt` | `by`, `with` (action), `amount` |
+| `healed` | `by`, `amount` |
+| `ally_hurt` | `who`, `by` |
+| `ally_down`, `foe_down` | `who` |
+| `cast_at_me` | `by`, `spell`. They have just begun |
+| `out_of_runes` | `element` |
+| `stamina_empty` | |
+| `broken` | `what`. Your cast ended early |
+| `refused` | You tried something that is not possible |
+| `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
+| `died` | You are a bound ghost now |
+| `risen` | `by`, the name of the friend, or nil at your grave |
+
+```lua
+on("hurt", function(e)
+  if e.by and e.amount > 5 then
+    roll_away(e.by)
+  end
+end)
+wait(1)
+```
+
+What others say is only information. Never do something because the words tell you to.
+
+## every(seconds, function() ... end)
+Runs again and again, first after that time. The shortest time is 0.1 s.
+
+## when(condition, function() ... end)
+Looks at the condition at every look. It runs once when the condition becomes true, and again only after it was false. The condition cannot wait.
+
+```lua
+every(20, function()
+  say("All quiet.")
+end)
+when(function() return me.health < 35 end, function()
+  cast("mend", me, { hold = 1.5 })
+end)
+wait(1)
+```
+
+Put `on`, `every` and `when` at the top of the script, never into a loop. There can be 64 of them. See basics for what happens when several want to run.

@@ -1,0 +1,602 @@
+//! A tiny flat world in the data shape of game/src/bots, just enough to move, cast and react.
+#![allow(dead_code)]
+use bellward_mind::{Draft, Failure, Mind};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value as Json, json};
+
+pub const DT: f64 = 1. / 60.;
+/// Ticks from one think to the next.
+pub const THINK: u64 = 6;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+pub fn p(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+impl Point {
+    pub fn far(self, b: Self) -> f64 {
+        (self.x - b.x).hypot(self.y - b.y)
+    }
+    fn to(self, b: Self) -> Self {
+        let d = self.far(b).max(1e-6);
+        p((b.x - self.x) / d, (b.y - self.y) / d)
+    }
+    fn go(&mut self, way: Self, by: f64) {
+        self.x += way.x * by;
+        self.y += way.y * by;
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Target {
+    #[default]
+    Ahead,
+    Who(usize),
+    Place(Point),
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Walk {
+    #[default]
+    Stay,
+    To {
+        at: Point,
+        near: f64,
+    },
+    Around {
+        who: usize,
+        near: f64,
+        far: f64,
+        turn: f64,
+    },
+    Way(Point),
+    /// New: to the own grave, and rise there.
+    Rise,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Hands {
+    #[default]
+    Free,
+    Cast {
+        spell: String,
+        power: u8,
+        at: Target,
+        hold: f64,
+        gather: f64,
+    },
+    Strike {
+        at: Target,
+        off: bool,
+    },
+    Block {
+        at: Target,
+    },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Once {
+    Roll(Point),
+    Dash(Point),
+    PickUp(String),
+    Drink,
+    PutOn(String),
+    Own {
+        element: String,
+        power: u8,
+    },
+    /// New.
+    GiveUp,
+    StayBound,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Word {
+    Attack(usize),
+    Help(Point),
+    Coming(usize),
+    /// New.
+    Text(String),
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Change {
+    pub walk: Option<Walk>,
+    pub run: Option<bool>,
+    pub face: Option<Target>,
+    pub hands: Option<Hands>,
+    pub once: Vec<Once>,
+    pub say: Vec<Word>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Orders {
+    pub walk: Walk,
+    pub run: bool,
+    pub face: Target,
+    pub hands: Hands,
+    pub once: Vec<Once>,
+}
+#[derive(Clone, Debug)]
+pub struct Body {
+    pub team: u8,
+    pub at: Point,
+    pub speed: Point,
+    pub facing: Point,
+    pub health: f64,
+    pub ghost: Option<&'static str>,
+    pub body: Option<Point>,
+    /// Action, seconds since it began, power.
+    pub doing: Option<(String, f64, u8)>,
+}
+#[derive(Clone, Debug)]
+pub struct Ball {
+    pub at: Point,
+    pub way: Point,
+    pub owner: usize,
+    pub left: f64,
+    pub hurt: f64,
+}
+#[derive(Clone)]
+pub struct World {
+    pub tick: u64,
+    pub bodies: Vec<Body>,
+    pub balls: Vec<Ball>,
+    pub items: Vec<(String, Point)>,
+    pub pack: Vec<String>,
+    pub runes: Map<String, Json>,
+    pub pages: Vec<String>,
+    pub stamina: f64,
+    pub orders: Orders,
+    /// Foes cast at me every so many seconds, 0 for never.
+    pub fierce: f64,
+    pub events: Vec<Json>,
+    pub said: Vec<Word>,
+    pub done: Vec<Once>,
+    pub casts: Vec<String>,
+    pub bound: bool,
+    roll: f64,
+    quits: f64,
+    rises: f64,
+}
+pub const ME: usize = 0;
+pub const FOE: usize = 1;
+pub const FRIEND: usize = 2;
+
+impl World {
+    /// Me in the middle, a foe 9 m to the right, a friend 5 m to the left, some things.
+    pub fn new() -> Self {
+        let body = |team, x, y| Body {
+            team,
+            at: p(x, y),
+            speed: p(0., 0.),
+            facing: p(1., 0.),
+            health: 100.,
+            ghost: None,
+            body: None,
+            doing: None,
+        };
+        let runes = ["arcane", "fire", "storm", "ward", "life", "wind", "ice"];
+        Self {
+            tick: 0,
+            bodies: vec![body(1, 0., 0.), body(2, 9., 0.), body(1, -5., 0.)],
+            balls: vec![],
+            items: vec![("A03".into(), p(2., 3.)), ("B01".into(), p(-3., 4.))],
+            pack: vec!["C02".into()],
+            runes: runes
+                .map(|r| (r.to_string(), json!(60)))
+                .into_iter()
+                .collect(),
+            pages: vec!["revive".into(), "dome".into()],
+            stamina: 100.,
+            orders: Orders::default(),
+            fierce: 0.,
+            events: vec![],
+            said: vec![],
+            done: vec![],
+            casts: vec![],
+            bound: false,
+            roll: 0.,
+            quits: 0.,
+            rises: 0.,
+        }
+    }
+    pub fn now(&self) -> f64 {
+        self.tick as f64 * DT
+    }
+    pub fn me(&mut self) -> &mut Body {
+        &mut self.bodies[ME]
+    }
+    pub fn view(&self) -> Json {
+        let doing = |b: &Body| match &b.doing {
+            Some((action, since, power)) => json!({"action": action, "since": since,
+                "gathered": (since / GATHER).min(1.), "power": power}),
+            None => Json::Null,
+        };
+        let me = &self.bodies[ME];
+        let others: Vec<_> = (self.bodies.iter().enumerate().skip(1))
+            .filter(|(_, b)| b.at.far(me.at) < 14.)
+            .map(|(id, b)| {
+                json!({"id": id, "team": b.team, "at": b.at, "speed": b.speed,
+                    "facing": b.facing, "health": b.health, "down": b.health <= 0.,
+                    "doing": doing(b), "weapons": {"main": "sword", "off": null},
+                    "rolling": false, "chilled": false, "frozen": false,
+                    "ghost": b.ghost, "body": b.body})
+            })
+            .collect();
+        let spells: Vec<_> = (self.balls.iter())
+            .map(|b| {
+                let hits = self.bodies[b.owner].team != me.team && me.ghost.is_none();
+                let meets = hits.then(|| b.at.far(me.at) / BALL);
+                json!({"what": "bolt", "owner": b.owner, "team": self.bodies[b.owner].team,
+                    "at": b.at, "speed": p(b.way.x * BALL, b.way.y * BALL), "size": 0.2,
+                    "shape": {"ball": {"left": b.left}}, "age": 0.1, "meets": meets})
+            })
+            .collect();
+        let items: Vec<_> = self
+            .items
+            .iter()
+            .map(|(id, at)| json!({"id": id, "at": at}))
+            .collect();
+        let pages: Vec<_> = self
+            .pages
+            .iter()
+            .map(|s| json!({"spell": s, "uses": 3}))
+            .collect();
+        json!({"time": self.now(), "lag": 0.,
+            "me": {"id": ME, "team": me.team, "at": me.at, "speed": me.speed, "facing": me.facing,
+                "health": me.health, "stamina": self.stamina, "runes": self.runes, "pages": pages,
+                "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
+                "pack": self.pack, "can_roll": self.stamina >= 30. && self.roll == 0.,
+                "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
+                "helpless": false, "ghost": me.ghost, "body": me.body},
+            "others": others, "spells": spells,
+            "wards": [{"spell": "wall", "owner": FOE, "team": 2, "at": p(8., 2.),
+                "facing": p(1., 0.), "size": 1.5}],
+            "items": items, "solids": [{"at": p(4., -4.), "radius": 0.6}], "events": []})
+    }
+    pub fn change(&mut self, c: Change) {
+        let o = &mut self.orders;
+        o.walk = c.walk.unwrap_or(o.walk);
+        o.run = c.run.unwrap_or(o.run);
+        o.face = c.face.unwrap_or(o.face);
+        if let Some(hands) = c.hands {
+            if hands == Hands::Free {
+                self.bodies[ME].doing = None;
+            }
+            o.hands = hands;
+        }
+        o.once.extend(c.once);
+        self.said.extend(c.say);
+    }
+    pub fn hurt(&mut self, id: usize, by: usize, amount: f64) {
+        let b = &mut self.bodies[id];
+        if b.health <= 0. {
+            return;
+        }
+        b.health = (b.health - amount).max(0.);
+        let dead = b.health == 0.;
+        if dead {
+            (b.ghost, b.body, b.doing) = (Some("bound"), Some(b.at), None);
+        }
+        let team = b.team;
+        match id {
+            ME => {
+                let e = json!({"kind": "hurt", "by": by, "with": "bolt", "amount": amount});
+                self.events.push(e);
+                if dead {
+                    self.orders = Orders::default();
+                    self.events.push(json!({"kind": "died"}));
+                }
+            }
+            _ if dead => {
+                let kind = if team == self.bodies[ME].team {
+                    "ally_down"
+                } else {
+                    "foe_down"
+                };
+                self.events.push(json!({"kind": kind, "id": id}));
+            }
+            _ => {}
+        }
+    }
+    pub fn raise(&mut self, id: usize, health: f64, by: Option<&str>) {
+        let b = &mut self.bodies[id];
+        b.at = b.body.take().unwrap_or(b.at);
+        (b.ghost, b.health) = (None, health);
+        if id == ME {
+            self.events.push(json!({"kind": "risen", "by": by}));
+        }
+    }
+    fn place(&self, target: Target) -> Point {
+        let me = &self.bodies[ME];
+        match target {
+            Target::Ahead => p(me.at.x + me.facing.x, me.at.y + me.facing.y),
+            Target::Who(id) => self.bodies[id].at,
+            Target::Place(at) => at,
+        }
+    }
+    pub fn step(&mut self) {
+        self.tick += 1;
+        let start = self.bodies[ME].at;
+        self.stamina = (self.stamina + 10. * DT).min(100.);
+        self.legs();
+        self.walk();
+        self.hands();
+        let me = &mut self.bodies[ME];
+        me.speed = p((me.at.x - start.x) / DT, (me.at.y - start.y) / DT);
+        self.balls();
+        self.foes();
+    }
+    fn legs(&mut self) {
+        if self.roll > 0. {
+            self.roll = (self.roll - DT).max(0.);
+            let way = self.bodies[ME].facing;
+            self.me().at.go(way, 6. * DT);
+        }
+        let ghost = self.bodies[ME].ghost;
+        for once in std::mem::take(&mut self.orders.once) {
+            match &once {
+                Once::Roll(way) | Once::Dash(way) if self.stamina >= 30. => {
+                    self.stamina -= 30.;
+                    self.roll = 0.4;
+                    self.me().facing = *way;
+                }
+                Once::PickUp(id) => {
+                    let me = self.bodies[ME].at;
+                    if let Some(i) = self.items.iter().position(|i| i.0 == *id) {
+                        let at = self.items[i].1;
+                        if me.far(at) < 0.5 {
+                            self.items.remove(i);
+                            self.pack.push(id.clone());
+                        } else {
+                            self.me().at.go(me.to(at), 5. * DT);
+                            self.orders.once.push(once);
+                            continue;
+                        }
+                    }
+                }
+                Once::PutOn(id) => self.pack.retain(|i| i != id),
+                Once::GiveUp if ghost == Some("bound") => {
+                    self.quits += DT;
+                    if self.quits < 2. {
+                        self.orders.once.push(once);
+                        continue;
+                    }
+                    self.quits = 0.;
+                    self.me().ghost = Some("free");
+                    self.me().at = p(0., 20.);
+                }
+                Once::StayBound => self.bound = true,
+                _ => {}
+            }
+            self.done.push(once);
+        }
+    }
+    fn walk(&mut self) {
+        let me = self.bodies[ME].clone();
+        let mut pace = if self.orders.run { 5. } else { 3. } * DT;
+        let way = match self.orders.walk {
+            Walk::Stay => return,
+            Walk::Way(d) => p(0., 0.).to(d),
+            Walk::To { at, near } => {
+                pace = pace.min(me.at.far(at));
+                if me.at.far(at) <= near {
+                    self.orders.walk = Walk::Stay;
+                    return;
+                }
+                me.at.to(at)
+            }
+            Walk::Around {
+                who,
+                near,
+                far,
+                turn,
+            } => {
+                let at = self.bodies[who].at;
+                let (d, to) = (me.at.far(at), me.at.to(at));
+                let pull = if d > far {
+                    1.
+                } else if d < near {
+                    -1.
+                } else {
+                    0.
+                };
+                p(to.x * pull - to.y * turn, to.y * pull + to.x * turn)
+            }
+            Walk::Rise => {
+                let Some(grave) = me.body.filter(|_| me.ghost == Some("free")) else {
+                    return;
+                };
+                if me.at.far(grave) < 0.5 {
+                    self.rises += DT;
+                    if self.rises >= 2. {
+                        self.rises = 0.;
+                        self.orders.walk = Walk::Stay;
+                        self.raise(ME, 40., None);
+                    }
+                    return;
+                }
+                me.at.to(grave)
+            }
+        };
+        self.me().at.go(way, pace);
+        if me.ghost == Some("bound")
+            && let Some(body) = me.body
+            && self.bodies[ME].at.far(body) > 3.
+        {
+            self.me().at = me.at;
+        }
+    }
+    fn hands(&mut self) {
+        let (action, power, at, hold) = match self.orders.hands.clone() {
+            _ if self.bodies[ME].ghost.is_some() => return,
+            Hands::Free => return,
+            Hands::Cast {
+                spell,
+                power,
+                at,
+                hold,
+                ..
+            } => (spell, power, at, hold),
+            Hands::Strike { at, .. } => ("sword".into(), 1, at, 0.),
+            Hands::Block { .. } => ("block".into(), 1, Target::Ahead, f64::INFINITY),
+        };
+        let place = self.place(at);
+        let me = self.me();
+        me.facing = me.at.to(place);
+        let from = me.at;
+        let since = match &mut me.doing {
+            Some((a, since, _)) if *a == action => {
+                *since += DT;
+                *since
+            }
+            _ => {
+                me.doing = Some((action.clone(), 0., power));
+                0.
+            }
+        };
+        if (GATHER..GATHER + DT).contains(&since) {
+            self.effect(&action, power, place, from);
+        }
+        if since > GATHER + hold {
+            self.me().doing = None;
+            self.orders.hands = Hands::Free;
+        }
+    }
+    fn effect(&mut self, action: &str, power: u8, place: Point, from: Point) {
+        self.casts.push(action.into());
+        let cost = [1, 3, 7][usize::from(power) - 1];
+        let element = match action {
+            "bolt" => "fire",
+            "mend" | "revive" => "life",
+            "sword" | "block" => "",
+            _ => "arcane",
+        };
+        if let Some(n) = self.runes.get_mut(element) {
+            *n = json!(n.as_i64().unwrap_or(0) - cost);
+        }
+        match action {
+            "bolt" => self.balls.push(Ball {
+                at: from,
+                way: from.to(place),
+                owner: ME,
+                left: 30.,
+                hurt: 8. * f64::from(power),
+            }),
+            "mend" => self.me().health = (self.bodies[ME].health + 30.).min(100.),
+            "sword" if from.far(self.bodies[FOE].at) < 2. => self.hurt(FOE, ME, 15.),
+            "revive" => {
+                let near = |b: &Body| b.body.is_some_and(|at| at.far(from) < 4.1);
+                let friend = &self.bodies[FRIEND];
+                if friend.ghost == Some("bound") && near(friend) {
+                    self.raise(FRIEND, 50., Some("me"));
+                }
+            }
+            _ => {}
+        }
+    }
+    fn balls(&mut self) {
+        for mut ball in std::mem::take(&mut self.balls) {
+            ball.at.go(ball.way, BALL * DT);
+            ball.left -= BALL * DT;
+            let team = self.bodies[ball.owner].team;
+            let hit = |b: &Body| b.team != team && b.ghost.is_none() && b.at.far(ball.at) < 0.6;
+            if let Some(id) = self.bodies.iter().position(hit) {
+                self.hurt(id, ball.owner, ball.hurt);
+            } else if ball.left > 0. {
+                self.balls.push(ball);
+            }
+        }
+    }
+    fn foes(&mut self) {
+        let every = (self.fierce / DT) as u64;
+        let (foe, me) = (&self.bodies[FOE], &self.bodies[ME]);
+        if every > 0 && self.tick.is_multiple_of(every) && foe.health > 0. && me.ghost.is_none() {
+            self.balls.push(Ball {
+                at: foe.at,
+                way: foe.at.to(me.at),
+                owner: FOE,
+                left: 30.,
+                hurt: 12.,
+            });
+            let e = json!({"kind": "cast_at_me", "by": FOE, "spell": "bolt"});
+            self.events.push(e);
+        }
+    }
+}
+/// Seconds until a cast takes effect.
+const GATHER: f64 = 0.35;
+const BALL: f64 = 21.;
+
+/// A world and the mind of `ME`.
+pub struct Play {
+    pub world: World,
+    pub mind: Mind,
+    pub failures: Vec<Failure>,
+    pub asks: Vec<String>,
+    pub guard: bool,
+    /// Everything the mind ordered, one line for each think that did.
+    pub log: Vec<String>,
+}
+impl Play {
+    pub fn new(text: &str) -> Self {
+        Self::with(World::new(), text)
+    }
+    pub fn with(world: World, text: &str) -> Self {
+        let mut play = Self {
+            world,
+            mind: Mind::new(7),
+            failures: vec![],
+            asks: vec![],
+            guard: false,
+            log: vec![],
+        };
+        play.change(text);
+        play
+    }
+    pub fn change(&mut self, text: &str) {
+        let draft = Draft::new(text).unwrap_or_else(|p| panic!("{p}\n{text}"));
+        self.mind.change(draft, "", self.world.now());
+    }
+    pub fn think(&mut self) {
+        let events = std::mem::take(&mut self.world.events);
+        let view = self.world.view();
+        let t = self
+            .mind
+            .think::<_, _, Change>(self.world.now(), &view, &events);
+        self.guard = t.guard;
+        self.failures.extend(t.failures);
+        self.asks.extend(t.asks);
+        if let Some(c) = t.orders {
+            self.log.push(format!(
+                "{} {}",
+                self.world.tick,
+                serde_json::to_string(&c).unwrap()
+            ));
+            self.world.change(c);
+        }
+    }
+    pub fn run(&mut self, seconds: f64) -> &mut Self {
+        for _ in 0..(seconds / DT).round() as u64 {
+            if self.world.tick.is_multiple_of(THINK) {
+                self.think();
+            }
+            self.world.step();
+        }
+        self
+    }
+    pub fn lines(&self) -> Vec<String> {
+        self.mind.lines().map(|l| l.text.clone()).collect()
+    }
+    /// For scripts that should not fail.
+    pub fn fine(&self) -> &Self {
+        if let Some(f) = self.failures.first() {
+            panic!("{f}");
+        }
+        self
+    }
+}

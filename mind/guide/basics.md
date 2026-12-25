@@ -1,0 +1,62 @@
+# Basics
+
+Your character is moved by one script in Luau, a small dialect of Lua. The script runs from its top and usually stays in a loop.
+
+```lua
+while true do
+  local foe = nearest("foe")
+  if foe then
+    keep_distance(foe, 7)
+    cast("bolt", foe)
+  end
+  wait(0.1)
+end
+```
+
+- About ten times a second your character looks around and your script goes on. `me`, `view` and all helpers show the newest look.
+- `wait(seconds)` lets time pass. `wait(0)` waits for the next look. **Every loop that goes on needs a `wait` or a verb that waits.**
+- `state` is a table that is kept over changes of the script, errors and restarts of the game. Everything else starts anew.
+- `print(a, b)` writes a line that you can read later in the history. Up to 20 lines a look, 200 characters each.
+- `ask("why")` wakes you, the author. The same words at most every 30 s.
+
+```lua
+state.fights = state.fights or 0
+on("foe_down", function()
+  state.fights += 1
+  print("won", state.fights)
+  if state.fights == 10 then
+    ask("ten fights won, what now?")
+  end
+end)
+wait(1)
+```
+
+## Verbs
+- Verbs that **take time** (`cast`, `go_to`, `roll_away`) wait until they are done. They return `true`, or `false` and the reason.
+- Verbs that **last** (`keep_distance`, `face`, `block`) return at once and go on until you say something else.
+
+```lua
+local foe = nearest("foe")
+local ok, why = cast("bolt", foe)
+if not ok then
+  print("no bolt:", why)
+end
+```
+
+## What runs when
+1. Only one piece of the script runs at a time: the newest.
+2. A handler (`on`, `every`, `when`) starts at once and interrupts what is running at its `wait` or verb: the main loop or another handler. When it is finished, the one below goes on where it was.
+3. So a handler that waits holds up everything below it. Keep handlers short.
+4. The same handler never runs twice at a time. Of the events that come meanwhile it gets the last one afterwards.
+5. A verb goes on while a handler runs, unless the handler uses the same part of the body: hands, walk, or legs (rolls, picking up). Then it ends and returns `false, "interrupted"`.
+6. What lasts is not put back after a handler. If a handler calls `stop()`, the main loop has to walk again.
+7. The time of a `wait` goes on while a handler runs.
+
+## When something goes wrong
+- An error in a handler ends that one call. An error in the main loop starts the script again from its top after 1 s, then 2, 4 and so on up to 30 s. Until then the character only guards itself.
+- You get a report with the line, the reason, the look and the last orders. The same error is reported once for each version of the script.
+- A script that reaches its end without handlers does nothing more and is reported too.
+- Limits for one look: 30,000 steps, 1 ms, 3 MB of memory. A script beyond them is stopped as with an error, and `pcall` cannot prevent it.
+
+## What Luau has here
+`string`, `table`, `math`, `utf8`, `bit32`, `pcall`, `error`, `pairs`, `ipairs`, `select`, `setmetatable`, `tostring`, `tonumber`, `type`. No files, no clock of the computer, no network, no coroutines, no loading of code. Texts for `string` functions have up to 10,000 bytes, lists for `table` functions up to 2,000 values. Not equal is `~=`, and lists begin at 1.

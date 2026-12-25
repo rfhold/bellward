@@ -1,0 +1,10 @@
+[package]
+name = "bellward-mind"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+mlua = { version = "0.12.3", features = ["luau", "serde", "send", "vendored"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
+serde_json = "1.0.157"
