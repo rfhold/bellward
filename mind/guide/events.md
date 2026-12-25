@@ -1,7 +1,7 @@
 # Events
 
 ## on(name, function(e) ... end)
-Runs when it happens. `e.by` is the person who did it.
+Runs when it happens. `e.by` is the person who did it. An animal can butt you. Then `e.by.animal` is true and `e.by.kind` names it.
 
 | Name | Fields of `e` |
 |---|---|

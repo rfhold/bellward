@@ -212,7 +212,7 @@ impl Chart {
             let mark = match kind {
                 Body::Post => Mark::Tree,
                 Body::Rock => Mark::Rock,
-                Body::Person | Body::Gone => continue,
+                Body::Person | Body::Beast(_) | Body::Gone => continue,
             };
             features.push(Feature::symbol(mark, at, Some(people + i)));
         }
@@ -531,7 +531,8 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
         let own = g.owner == 0;
         (own || at.length() < 1.).then_some((Mark::Grave(g.owner), at.clamp_length_max(1.)))
     }));
-    let bodies = (1..play.fighters.len()).filter(|&j| s.actors[j].kind != Body::Gone);
+    let bodies = (1..play.fighters.len())
+        .filter(|&j| s.actors[j].kind != Body::Gone && play.fighters[j].beast.is_none());
     all.extend(bodies.map(|j| {
         let at = near(s.actors[j].at);
         (Mark::Person(j), at.clamp_length_max(1.))

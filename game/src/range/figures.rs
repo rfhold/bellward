@@ -2,8 +2,9 @@
 //! what is where. Meshes are uploaded once; each frame only moves matrices.
 use super::*;
 use bellward_effects::{
-    dress::{GHOST, NOBODY, Shape},
+    dress::{BEASTS, GHOST, NOBODY, Shape},
     models::{Corner, Mesh as Model, models},
+    sim::{Beast, beasts::MOST_LIVING},
 };
 use bevy::{
     image::{CompressedImageFormats, ImageSampler, ImageSamplerDescriptor, ImageType},
@@ -28,7 +29,9 @@ const DYES: [[f32; 3]; 6] = [
 ];
 /// Bytes before the first slot: 28 rows and the owners of 4 vectors.
 const HEAD: usize = (28 + OWNERS * 4) * 16;
-const OWNERS: usize = NOBODY as usize + 1;
+/// People, their ghosts, nobody, and any actor as an animal. `figure.wesl` has the same number.
+const OWNERS: usize = BEASTS as usize + MOST_LIVING;
+const _: () = assert!(OWNERS == 97);
 /// Six humans in full gear and every item in view take about 1100 slots.
 const MOST: usize = 6144;
 const MATERIALS: usize = 7;
@@ -286,6 +289,10 @@ pub fn setup(
             );
         }
     }
+    for &kind in Beast::ALL {
+        let mesh = upload(&kind.look().mesh);
+        stock.insert(Shape::Beast(kind), meshes.add(mesh));
+    }
     let mut buffer = ShaderBuffer::from(vec![0u8; HEAD]);
     buffer.resize_buffer((HEAD + MOST * 128) as u64);
     let data = buffers.add(buffer);
@@ -353,7 +360,23 @@ pub fn update(
     let mut owners = [[Vec4::ZERO; 4]; OWNERS];
     for (id, (body, a)) in play.fighters.iter().zip(&s.actors).enumerate() {
         let burn = (a.heat / 0.7).min(1.);
-        owners[id] = [
+        // An animal has no cloth, and it goes away by thinning out. A small one is close to the
+        // ground with all of its body, which would leave it dark.
+        let (owner, cloth, share, tall) = match &body.beast {
+            Some(b) => (
+                usize::from(BEASTS) + id,
+                Vec4::new(-1., 0., 0., 1.),
+                (b.left < 1.).then_some(-b.left.max(0.001)),
+                (b.model().height / 1.8).min(1.),
+            ),
+            None => (
+                id,
+                Vec3::from(DYES[body.human]).extend(stock.plain[body.human]),
+                None,
+                1.,
+            ),
+        };
+        owners[owner] = [
             Vec4::new(
                 // Flames already show the hit, so a burning character keeps their own colors.
                 a.flinch * 5. * (1. - 0.8 * burn),
@@ -361,12 +384,12 @@ pub fn update(
                 body.frost_cover(),
                 a.heal * bellward_effects::HEAL_WASH,
             ),
-            Vec3::from(DYES[body.human]).extend(stock.plain[body.human]),
+            cloth,
             Vec4::from_array(g.frame.character_light[id]),
             Vec4::new(
-                burn * bellward_effects::FIRE_TINT,
+                share.unwrap_or(burn * bellward_effects::FIRE_TINT),
                 f32::from(u8::from(id == 0)),
-                1.,
+                tall,
                 a.lift,
             ),
         ];
@@ -397,11 +420,13 @@ pub fn update(
     buffer.resize_buffer((HEAD + MOST * 128) as u64);
     let _ = buffers.insert(stock.data.id(), buffer);
 
-    let ghosts = GHOST..NOBODY;
+    // Ghosts, and animals that go away.
+    let thin = |owner: u8| owners[usize::from(owner)][3].x < 0.;
     // Whoever plays a ghost looks for the ghost, not for the body.
-    let me = match play.fighters[0].ghost {
-        Some(_) => GHOST,
-        None => 0,
+    let me = match &play.fighters[0] {
+        f if f.ghost.is_some() => GHOST,
+        f if f.beast.is_some() => BEASTS,
+        _ => 0,
     };
     let stock = &mut *stock;
     for (kind, pool) in stock.pools.iter_mut().enumerate() {
@@ -411,8 +436,8 @@ pub fn update(
             &[Layer::Behind],
         ][kind];
         let mine = figures.draws.iter().filter(|d| match kind {
-            0 => !ghosts.contains(&d.owner),
-            1 => ghosts.contains(&d.owner),
+            0 => !thin(d.owner),
+            1 => thin(d.owner),
             _ => d.owner == me,
         });
         let mut n = 0;

@@ -310,6 +310,14 @@ fn touched(
     dir: Vec2,
     radius: f32,
 ) -> Option<f32> {
+    if let Body::Beast(kind) = actor.kind {
+        // A long body is as wide at the hips and at the chest as in the middle.
+        let [back, front] = kind.model().reach;
+        return [back, (back + front) / 2., front]
+            .into_iter()
+            .filter_map(|k| super::ray_disk(from, dir, actor.at + actor.dir * k, radius))
+            .min_by(f32::total_cmp);
+    }
     let mut near = super::ray_disk(from, dir, actor.at, radius)?;
     let Some(damage) = land.and_then(|l| l.damage.get(id)) else {
         return Some(near);
@@ -548,7 +556,7 @@ impl Land {
             .filter(|fx| fx.struck.is_none() && fx.power > 0. && !fx.quenched)
             .filter(|fx| match fx.kind {
                 Ray(Beam | Fire | Ice) | Tail(Beam | Fire | Ice) => {
-                    fx.direct.is_some_and(|j| actors[j].kind != Body::Person)
+                    fx.direct.is_some_and(|j| !actors[j].kind.living())
                 }
                 Hit(Spark | Inferno | Orb) => fx.age == 0.,
                 Wave(Nova) => true,

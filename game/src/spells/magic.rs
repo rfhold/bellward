@@ -1,6 +1,6 @@
 use crate::{
     draw::*,
-    sim::{Body, Effect, Kind::*, Snapshot, Spell::*},
+    sim::{Effect, Kind::*, Snapshot, Spell::*},
     spells::beam::{PINK, smooth},
     spells::held,
 };
@@ -73,14 +73,14 @@ impl Frame {
         for (j, p) in state.actors.iter().enumerate() {
             self.level(p.lift);
             let center = pos(p.at, 0.03);
-            if p.chill > 0. && (state.play.is_none() || p.kind != Body::Person) {
+            if p.chill > 0. && (state.play.is_none() || !p.kind.living()) {
                 if p.grip > 0 {
                     self.frost_foot(state, j);
                 } else {
                     self.ice_patch(center, p.radius() + 0.44, p.chill.min(1.), j);
                 }
             }
-            if p.shock > 0. && p.kind == Body::Person {
+            if p.shock > 0. && p.kind.living() {
                 self.halo(
                     pos(p.at, self.chest(p.at, 1.03)),
                     1.6,

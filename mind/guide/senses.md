@@ -34,6 +34,13 @@ if who and who.doing then
 end
 ```
 
+## Animals
+Stags live in the woods, sheep on the pastures, chickens near houses. They are no persons: `others`, `person`, friends and parties leave them out. Verbs that take a `who` take an animal too.
+
+Fields: `id`, `kind` (`"stag"`, `"sheep"`, `"chicken"`), `at`, `height`, `speed`, `facing`, `distance`, `health` (a share, 1 is whole and 0 is dead), `down`, `seen`, and `doing`: `"standing"`, `"eating"`, `"walking"`, `"watching"`, `"fleeing"`, `"fighting"` or `"down"`. `animal` is true, and false for a person. `name` is empty.
+
+They look up when somebody comes near, and run from spells, arrows and whoever comes too close. Slow steps get you closer than running. One that is hurt may butt. Blows and spells do to them what they do to persons, `mend` too. A dead one leaves things on the ground: a stag hides (`Z11`) and at times an antler (`Z12`), a sheep fleece (`Z13`), a chicken feathers (`Z14`). Some minutes later another one comes to its herd.
+
 ## Friends and party
 A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
@@ -54,7 +61,7 @@ Neither changes any rule. Spells hurt and heal friends, party members and everyb
 | `sparring()` | your opponent in a practice fight while you see them. Nil in the world |
 | `time()` | seconds, only good for differences |
 
-`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"item"`, `"solid"` (trees and rocks), `"spell"` (those in the air, but not yours), `"ward"`.
+`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"animal"` (alive), `"item"`, `"solid"` (trees and rocks), `"spell"` (those in the air, but not yours), `"ward"`.
 
 `choose` is a function that says yes or no to each. So you can look for whomever you mean:
 
@@ -79,7 +86,7 @@ end
 ```
 
 ## view
-`view.time`, `view.lag`, `view.others` (persons), `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`). Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
+`view.time`, `view.lag`, `view.others` (persons), `view.animals`, `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`). Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
 
 ```lua
 for _, item in view.items do

@@ -1,9 +1,7 @@
 //! Beam plasma and freezing breath in the training grounds, drawn along the paths they were thrown.
 use crate::{
     draw::*,
-    sim::{
-        BEAM_COOLING, BEAM_REACH, Body, DT, Effect, End, Flow, Grain, Snapshot, Spell, flow, size,
-    },
+    sim::{BEAM_COOLING, BEAM_REACH, DT, Effect, End, Flow, Grain, Snapshot, Spell, flow, size},
     spells::beam::{PINK, smooth},
     spells::magic::FROST,
 };
@@ -153,9 +151,7 @@ impl Frame {
         let age = self.ticks(v.beam_ticks) / 60.;
         let t = age + 0.048 * (1. - (-age * 18.).exp()) + 0.019 * (age * 8.7).sin();
         let hit = v.power >= 1.;
-        let character = v
-            .direct
-            .is_some_and(|i| state.actors[i].kind == Body::Person);
+        let character = v.direct.is_some_and(|i| state.actors[i].kind.living());
         let end = if character {
             crate::spells::impact::entry(v)
         } else {
@@ -372,9 +368,7 @@ impl Frame {
                 continue;
             }
             let release = self.ticks(state.tick - tick) * DT * BEAM_COOLING;
-            let character = v
-                .direct
-                .is_some_and(|i| state.actors[i].kind == Body::Person);
+            let character = v.direct.is_some_and(|i| state.actors[i].kind.living());
             let end = if character {
                 crate::spells::impact::entry(*v)
             } else {

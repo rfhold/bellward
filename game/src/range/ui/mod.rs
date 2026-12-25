@@ -173,6 +173,7 @@ impl Motion {
             self.hit = 0.;
         }
         self.hp = hp;
+        self.trail = self.trail.min(s.actors[0].kind.health());
         self.trail = if hp >= self.trail {
             hp
         } else if self.hit > 0.25 {

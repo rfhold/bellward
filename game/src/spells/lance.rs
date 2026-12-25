@@ -1,7 +1,7 @@
 //! The ice lance. Every piece is a card that the shader fills with traced ice, kinds 160 to 165.
 use crate::{
     draw::*,
-    sim::{Body, DT, Effect, Kind, Snapshot, Spell},
+    sim::{DT, Effect, Kind, Snapshot, Spell},
     spells::beam::smooth,
     spells::magic::FROST,
 };
@@ -249,7 +249,7 @@ impl Frame {
             .play
             .as_ref()
             .is_some_and(|p| p.fighters[id].frozen > 0.);
-        if a.grip == 0 || a.chill <= 0. || a.kind != Body::Person || frozen {
+        if a.grip == 0 || a.chill <= 0. || !a.kind.living() || frozen {
             return;
         }
         let t = self.ticks(state.tick.saturating_sub(a.grip_start)) * DT;

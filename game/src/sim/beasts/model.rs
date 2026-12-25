@@ -1,0 +1,437 @@
+//! The skeleton and the clips of an animal, as the rules and the drawing need them.
+use super::{Beast, glb::Glb};
+use glam::{Quat, Vec3};
+use std::sync::LazyLock;
+
+/// Room for joints in a pose.
+pub const MOST_JOINTS: usize = 32;
+/// Frames a second in the clips, once read.
+const RATE: f32 = 30.;
+
+pub static MODELS: LazyLock<Vec<Model>> = LazyLock::new(|| {
+    let all = Beast::ALL.iter();
+    all.map(|b| Model::read(&Glb::open(b.file()))).collect()
+});
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clip {
+    Standing,
+    Eating,
+    Walking,
+    Running,
+    Leaping,
+    Striking,
+    Hurt,
+    Falling,
+    Rising,
+}
+const CLIPS: [Clip; 9] = [
+    Clip::Standing,
+    Clip::Eating,
+    Clip::Walking,
+    Clip::Running,
+    Clip::Leaping,
+    Clip::Striking,
+    Clip::Hurt,
+    Clip::Falling,
+    Clip::Rising,
+];
+/// How the body is made. The names of the joints tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Build {
+    FourLegs,
+    Bird,
+}
+/// Where a joint is and how it is turned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Limb {
+    pub at: Vec3,
+    pub turn: Quat,
+}
+impl Limb {
+    pub fn mix(self, to: Self, t: f32) -> Self {
+        Self {
+            at: self.at.lerp(to.at, t),
+            turn: lean(self.turn, to.turn, t),
+        }
+    }
+    pub fn point(self, local: Vec3) -> Vec3 {
+        self.at + self.turn * local
+    }
+}
+/// The short way between two turns.
+fn lean(a: Quat, b: Quat, t: f32) -> Quat {
+    let b = if a.dot(b) < 0. { -b } else { b };
+    (a * (1. - t) + b * t).normalize()
+}
+/// Limbs between two poses of the same body.
+pub fn middle(a: &[Limb], b: &[Limb], t: f32) -> Vec<Limb> {
+    a.iter().zip(b).map(|(a, b)| a.mix(*b, t)).collect()
+}
+
+/// Turns of all joints against their parents, and the place of the hips.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub hips: Vec3,
+    pub turns: [Quat; MOST_JOINTS],
+}
+impl Pose {
+    pub fn mix(&self, to: &Self, t: f32) -> Self {
+        if t <= 0. {
+            return *self;
+        }
+        if t >= 1. {
+            return *to;
+        }
+        Self {
+            hips: self.hips.lerp(to.hips, t),
+            turns: std::array::from_fn(|i| lean(self.turns[i], to.turns[i], t)),
+        }
+    }
+    /// Adds what `now` changes against `from`, as far as `t`.
+    pub fn plus(&self, from: &Self, now: &Self, t: f32) -> Self {
+        Self {
+            hips: self.hips + (now.hips - from.hips) * t,
+            turns: std::array::from_fn(|i| {
+                let change = from.turns[i].conjugate() * now.turns[i];
+                (self.turns[i] * lean(Quat::IDENTITY, change, t)).normalize()
+            }),
+        }
+    }
+}
+#[derive(Debug)]
+struct Track {
+    frames: Vec<Pose>,
+}
+/// Metres that one round of steps covers, and the pace at which it was made.
+#[derive(Clone, Copy, Debug)]
+pub struct Gait {
+    pub stride: f32,
+    pub speed: f32,
+}
+#[derive(Debug)]
+pub struct Joint {
+    pub name: String,
+    pub parent: Option<usize>,
+    /// From the parent, and in the whole body at rest. No joint is turned at rest.
+    pub offset: Vec3,
+    pub rest: Vec3,
+}
+#[derive(Debug)]
+pub struct Model {
+    pub build: Build,
+    pub height: f32,
+    pub shoulder: f32,
+    pub radius: f32,
+    pub mass: f32,
+    /// Metres from the middle to the hips and to the chest. A long body can be hit along all of it.
+    pub reach: [f32; 2],
+    pub joints: Vec<Joint>,
+    /// The other side of each joint, itself in the middle.
+    pub twins: Vec<usize>,
+    pub walk: Gait,
+    pub run: Gait,
+    /// Joint and place in it of each of the 17 joints that spells and hits ask for.
+    usual: [(usize, Vec3); 17],
+    pub(crate) top: (usize, Vec3),
+    pub mouth: (usize, Vec3),
+    /// Tips of horns or antlers, from the head.
+    pub horns: [Vec3; 2],
+    /// Joints that share a look to the side, from the neck to the head.
+    pub neck: Vec<usize>,
+    /// Metres from each joint to the skin around it.
+    pub girth: Vec<f32>,
+    /// Seconds into the clip at which a blow lands, and between which a leap is in the air.
+    pub contact: f32,
+    pub air: [f32; 2],
+    tracks: [Track; 9],
+}
+impl Model {
+    pub fn joint(&self, name: &str) -> usize {
+        let found = self.joints.iter().position(|j| j.name == name);
+        found.unwrap_or_else(|| panic!("no joint {name}"))
+    }
+    /// Seconds that a clip lasts.
+    pub fn length(&self, clip: Clip) -> f32 {
+        (self.tracks[clip as usize].frames.len() - 1) as f32 / RATE
+    }
+    /// The pose `time` seconds into a clip. A clip that is over keeps its last pose.
+    pub fn sample(&self, clip: Clip, time: f32) -> Pose {
+        let frames = &self.tracks[clip as usize].frames;
+        let at = (time * RATE).clamp(0., (frames.len() - 1) as f32);
+        let i = (at as usize).min(frames.len() - 2);
+        frames[i].mix(&frames[i + 1], at - i as f32)
+    }
+    /// The same for a clip that goes round.
+    pub fn round(&self, clip: Clip, time: f32) -> Pose {
+        self.sample(clip, time.rem_euclid(self.length(clip)))
+    }
+    /// Where a pose puts every joint of a body that stands at `at`.
+    pub fn limbs(&self, pose: &Pose, at: Vec3, yaw: Quat) -> Vec<Limb> {
+        let mut out: Vec<Limb> = Vec::with_capacity(self.joints.len());
+        for (i, joint) in self.joints.iter().enumerate() {
+            let limb = match joint.parent {
+                None => Limb {
+                    at: at + yaw * pose.hips,
+                    turn: yaw * pose.turns[i],
+                },
+                Some(p) => Limb {
+                    at: out[p].point(joint.offset),
+                    turn: (out[p].turn * pose.turns[i]).normalize(),
+                },
+            };
+            out.push(limb);
+        }
+        out
+    }
+    /// The joints of a person, as far as this body has them.
+    pub fn usual(&self, limbs: &[Limb]) -> [Vec3; 17] {
+        self.usual.map(|(i, local)| limbs[i].point(local))
+    }
+    pub fn top(&self, limbs: &[Limb]) -> Vec3 {
+        limbs[self.top.0].point(self.top.1)
+    }
+    /// The same pose with left and right changed.
+    pub fn mirror(&self, pose: &Pose) -> Pose {
+        let flip = |q: Quat| Quat::from_xyzw(q.x, -q.y, -q.z, q.w);
+        let mut turns = pose.turns;
+        for (i, &twin) in self.twins.iter().enumerate() {
+            turns[i] = flip(pose.turns[twin]);
+        }
+        Pose {
+            hips: pose.hips * Vec3::new(-1., 1., 1.),
+            turns,
+        }
+    }
+    fn read(glb: &Glb) -> Self {
+        let nodes = glb.json["nodes"].list();
+        let skin = glb.json["skins"][0]["joints"].list();
+        let bones: Vec<usize> = skin.iter().map(|j| j.count().unwrap()).collect();
+        assert!(bones.len() <= MOST_JOINTS);
+        let parent = |node: usize| {
+            let holds =
+                |n: &super::Json| n["children"].list().iter().any(|c| c.count() == Some(node));
+            nodes.iter().position(holds)
+        };
+        let mut joints: Vec<Joint> = vec![];
+        for &node in &bones {
+            let above = parent(node).and_then(|p| bones.iter().position(|b| *b == p));
+            let offset = nodes[node]["translation"].vec3().unwrap_or(Vec3::ZERO);
+            // A parent stands before its children.
+            let rest = above.map_or(Vec3::ZERO, |p| joints[p].rest) + offset;
+            assert!(nodes[node]["rotation"].list().is_empty());
+            joints.push(Joint {
+                name: nodes[node]["name"].text().to_owned(),
+                parent: above,
+                offset,
+                rest,
+            });
+        }
+        let find = |name: &str| {
+            let at = joints.iter().position(|j| j.name == name);
+            at.unwrap_or_else(|| panic!("no joint {name}"))
+        };
+        let anchor = |name: &str| {
+            let node = nodes.iter().position(|n| n["name"].text() == name).unwrap();
+            let bone = bones.iter().position(|b| Some(*b) == parent(node)).unwrap();
+            (
+                bone,
+                nodes[node]["translation"].vec3().unwrap_or(Vec3::ZERO),
+            )
+        };
+        let build = if joints.iter().any(|j| j.name == "Wing.L") {
+            Build::Bird
+        } else {
+            Build::FourLegs
+        };
+        let at = |name: &str| (find(name), Vec3::ZERO);
+        let usual = match build {
+            Build::FourLegs => [
+                "Hips",
+                "Spine",
+                "Chest",
+                "Neck",
+                "Head",
+                "Thigh.R",
+                "Shin.R",
+                "Foot.R",
+                "Upper.R",
+                "Fore.R",
+                "ForeFoot.R",
+                "Thigh.L",
+                "Shin.L",
+                "Foot.L",
+                "Upper.L",
+                "Fore.L",
+                "ForeFoot.L",
+            ]
+            .map(at),
+            Build::Bird => {
+                // The middle of the body stands for the spine.
+                let mut all = [
+                    "Hips", "Hips", "Chest", "Neck", "Head", "Thigh.R", "Shin.R", "Foot.R",
+                    "Wing.R", "Wing2.R", "Wing2.R", "Thigh.L", "Shin.L", "Foot.L", "Wing.L",
+                    "Wing2.L", "Wing2.L",
+                ]
+                .map(at);
+                all[1].1 = joints[find("Chest")].offset * 0.5;
+                (all[10], all[16]) = (anchor("Cast.R"), anchor("Cast.L"));
+                all
+            }
+        };
+        let twins = (joints.iter())
+            .map(|j| match j.name.rsplit_once('.') {
+                Some((name, "L")) => find(&format!("{name}.R")),
+                Some((name, _)) => find(&format!("{name}.L")),
+                None => find(&j.name),
+            })
+            .collect();
+        let neck = (joints.iter().enumerate())
+            .filter(|(_, j)| ["Neck", "Neck2", "Head"].contains(&j.name.as_str()))
+            .map(|(i, _)| i)
+            .collect();
+        let body = nodes
+            .iter()
+            .find(|n| n["extras"]["mass"].number().is_some());
+        let facts = &body.unwrap()["extras"];
+        let fact = |name: &str| facts[name].number().unwrap();
+        let clips = glb.json["animations"].list();
+        let clip = |c: Clip| {
+            let name = format!("{c:?}");
+            let found = clips.iter().find(|a| a["name"].text() == name);
+            found.unwrap_or_else(|| panic!("no clip {name}"))
+        };
+        let gait = |c: Clip| Gait {
+            stride: clip(c)["extras"]["stride"].number().unwrap(),
+            speed: clip(c)["extras"]["speed"].number().unwrap(),
+        };
+        let still = joints[0].offset;
+        let reach = [
+            joints[0].rest.z,
+            joints[find(if build == Build::Bird {
+                "Neck"
+            } else {
+                "Chest"
+            })]
+            .rest
+            .z,
+        ];
+        let girth = girths(glb, &joints);
+        let horns = ["Cast.R", "Cast.L"].map(|name| match anchor(name) {
+            (bone, tip) if bone == find("Head") => tip,
+            _ => Vec3::ZERO,
+        });
+        let mut model = Self {
+            build,
+            height: fact("height"),
+            shoulder: fact("shoulder"),
+            radius: fact("radius"),
+            mass: fact("mass"),
+            reach,
+            twins,
+            walk: gait(Clip::Walking),
+            run: gait(Clip::Running),
+            usual,
+            top: anchor("HeadTop"),
+            mouth: anchor("Mouth"),
+            horns,
+            neck,
+            girth,
+            contact: 0.,
+            air: [0.; 2],
+            tracks: CLIPS.map(|c| track(glb, clip(c), &bones, still)),
+            joints,
+        };
+        let place = |m: &Self, c: Clip, i: usize| {
+            m.limbs(&m.tracks[c as usize].frames[i], Vec3::ZERO, Quat::IDENTITY)
+        };
+        // The head is furthest ahead when a blow lands.
+        let frames = model.tracks[Clip::Striking as usize].frames.len();
+        let ahead = |i: usize| model.top(&place(&model, Clip::Striking, i)).z;
+        let far = (0..frames).max_by(|a, b| ahead(*a).total_cmp(&ahead(*b)));
+        let contact = far.unwrap() as f32 / RATE;
+        let frames = model.tracks[Clip::Leaping as usize].frames.len();
+        let feet: Vec<usize> = (0..model.joints.len())
+            .filter(|i| model.joints[*i].name.contains("Foot"))
+            .collect();
+        let low = |i: usize| {
+            let limbs = place(&model, Clip::Leaping, i);
+            let rise = |f: &usize| limbs[*f].at.y - model.joints[*f].rest.y;
+            feet.iter().map(rise).fold(f32::MAX, f32::min)
+        };
+        let up: Vec<usize> = (0..frames)
+            .filter(|i| low(*i) > 0.03 * model.shoulder)
+            .collect();
+        let air = [up[0], up[up.len() - 1]].map(|i| i as f32 / RATE);
+        (model.contact, model.air) = (contact, air);
+        model
+    }
+}
+/// The turns of a clip at even times. Joints without a turn of their own keep their rest.
+fn track(glb: &Glb, clip: &super::Json, bones: &[usize], still: Vec3) -> Track {
+    let mut turns = vec![None; bones.len()];
+    let mut hips = None;
+    let mut end = 0f32;
+    for channel in clip["channels"].list() {
+        let sampler = &clip["samplers"][channel["sampler"].count().unwrap()];
+        let times: Vec<f32> = glb.floats::<1>(&sampler["input"]).concat();
+        end = end.max(times[times.len() - 1]);
+        let node = channel["target"]["node"].count();
+        let bone = bones.iter().position(|b| Some(*b) == node).unwrap();
+        if channel["target"]["path"].text() == "rotation" {
+            turns[bone] = Some((times, glb.turns(&sampler["output"])));
+        } else {
+            assert_eq!(bone, 0);
+            hips = Some((times, glb.vectors(&sampler["output"])));
+        }
+    }
+    let span = |times: &[f32], t: f32| {
+        let i = times.partition_point(|x| *x <= t).clamp(1, times.len() - 1) - 1;
+        let part = (t - times[i]) / (times[i + 1] - times[i]);
+        (i, part.clamp(0., 1.))
+    };
+    let count = (end * RATE).round() as usize;
+    let frames = (0..=count).map(|n| {
+        let t = n as f32 / RATE;
+        let mut pose = Pose {
+            hips: still,
+            turns: [Quat::IDENTITY; MOST_JOINTS],
+        };
+        if let Some((times, places)) = &hips {
+            let (i, part) = span(times, t);
+            pose.hips = places[i].lerp(places[i + 1], part);
+        }
+        for (turn, keys) in pose.turns.iter_mut().zip(&turns) {
+            if let Some((times, all)) = keys {
+                let (i, part) = span(times, t);
+                *turn = lean(all[i], all[i + 1], part);
+            }
+        }
+        pose
+    });
+    Track {
+        frames: frames.collect(),
+    }
+}
+/// How far the skin of each joint lies from the bone to the next one.
+fn girths(glb: &Glb, joints: &[Joint]) -> Vec<f32> {
+    let mut sum = vec![(0f32, 0f32); joints.len()];
+    for piece in glb.pieces() {
+        let from = &piece["attributes"];
+        let places = glb.vectors(&from["POSITION"]);
+        let slots = glb.slots(&from["JOINTS_0"]);
+        let weights = glb.floats::<4>(&from["WEIGHTS_0"]);
+        for ((p, slots), weights) in places.into_iter().zip(slots).zip(weights) {
+            for (slot, weight) in slots.into_iter().zip(weights) {
+                let slot = usize::from(slot);
+                let a = joints[slot].rest;
+                let next = joints.iter().find(|j| j.parent == Some(slot));
+                let b = next.map_or(a, |j| j.rest);
+                let t = ((p - a).dot(b - a) / a.distance_squared(b).max(1e-6)).clamp(0., 1.);
+                sum[slot].0 += weight * p.distance(a.lerp(b, t));
+                sum[slot].1 += weight;
+            }
+        }
+    }
+    sum.into_iter().map(|(s, n)| s / n.max(1e-6)).collect()
+}

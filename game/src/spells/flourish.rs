@@ -292,7 +292,7 @@ impl Frame {
             Action::Knife => (7., 1.5, 0.062),
             Action::Staff => (11., 2.2, 0.11),
             Action::Wand => (7., 0.8, 0.045),
-            Action::Punch | Action::Bow | Action::Block => return,
+            Action::Punch | Action::Bow | Action::Block | Action::Butt => return,
             Action::Sword => (10., 1.97, 0.094),
             Action::Axe | Action::Pick => (12., 1.29, 0.14),
             Action::Cast(_) => return,

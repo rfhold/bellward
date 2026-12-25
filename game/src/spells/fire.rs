@@ -259,16 +259,22 @@ impl Frame {
         let side = spine.cross(front).normalize_or(self.cam.right);
         let air = state.airflow(actor.at) * 2.8 - (actor.locomotion + actor.velocity) * 0.67;
         let trail = pos(air.clamp_length_max(4.2), 0.);
-        self.fire_glow(flat(joints[0]), flat(joints[2]), HEAT * heat * 0.4, 1.25);
+        let bulk = actor.bulk();
+        self.fire_glow(
+            flat(joints[0]),
+            flat(joints[2]),
+            HEAT * heat * 0.4 * bulk,
+            1.25 * bulk,
+        );
         let mut licks = Vec::with_capacity(8);
         for (leg, sign) in [(5, -1.), (11, 1.)] {
             let arm = leg + 3;
-            let out = side * sign;
+            let out = side * sign * bulk;
             let roots = [
                 (joints[arm] + out * 0.09, 0.62),
                 (joints[arm].lerp(joints[arm + 1], 0.74) + out * 0.06, 0.45),
                 (
-                    joints[0].lerp(joints[2], 0.59) + out * 0.13 + front * (sign * 0.13),
+                    joints[0].lerp(joints[2], 0.59) + out * 0.13 + front * (sign * 0.13 * bulk),
                     0.6,
                 ),
                 (joints[leg].lerp(joints[leg + 1], 0.53) + out * 0.11, 0.52),
@@ -276,8 +282,8 @@ impl Frame {
             for (slot, (root, length)) in roots.into_iter().enumerate() {
                 licks.push(Lick {
                     root,
-                    out,
-                    length,
+                    out: side * sign,
+                    length: length * bulk,
                     key: id * 517 + leg * 37 + slot * 13,
                 });
             }
@@ -358,7 +364,7 @@ impl Frame {
                     let slack = lag.length() - a.radius() - girth(f.ray.stack, 0.) - 0.05;
                     if slack > 2. {
                         target = None;
-                    } else if slack > 0. && a.kind == Body::Person {
+                    } else if slack > 0. && a.kind.living() {
                         at += pos(lag.normalize() * slack, 0.);
                     }
                 }
@@ -371,8 +377,8 @@ impl Frame {
                     surface: f.surface.map(|_| f.ray.ward_normal.unwrap_or(-f.dir)),
                     target: target.map(|j| {
                         let a = &state.actors[j];
-                        let character = a.kind == Body::Person;
-                        let h = if character { 0.95 } else { 0.62 };
+                        let character = a.kind.living();
+                        let h = if character { a.waist() } else { 0.62 };
                         (pos(a.at, h + a.lift - base), a.radius(), character)
                     }),
                     power: f.ray.stack,

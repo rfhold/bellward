@@ -3,7 +3,7 @@ import bevy_pbr::render::mesh_functions::get_tag;
 // Characters, what they wear and hold, and items on the ground. Written by src/range/figures.rs.
 struct Owner {
     status: vec4f,   // hit flash, wet, frost, healing
-    dye: vec4f,      // cloth color, then the brightness of plain cloth in the texture
+    dye: vec4f,      // cloth color, below 0 for an animal, then the brightness of plain cloth in the texture
     impact: vec4f,
     look: vec4f,     // heat or how much of a ghost shows, below 0; 1 for the player; 1 for a character; height of the floor
 }
@@ -13,7 +13,7 @@ struct Slot {
 }
 struct Figures {
     rows: array<vec4f,28>,
-    owners: array<Owner,33>,
+    owners: array<Owner,97>,
     slots: array<Slot>,
 }
 @group(3) @binding(0) var<storage, read> figures: Figures;
@@ -38,7 +38,9 @@ struct Vertex {
         skin+=figures.slots[at.y].posed*weights.y+figures.slots[at.z].posed*weights.z+figures.slots[at.w].posed*weights.w;
     }
     let v=skin*vec4f(p,1.);
-    return project(v+vec4f(normalize(figures.rows[2].xyz),0.),figures.rows[0],figures.rows[1],figures.rows[2]);
+    // Far enough not to see one's own limbs through the body. Owners after 32 are animals, and longer.
+    let near=select(1.,2.2,(get_tag(instance)>>24u)>32u);
+    return project(v+vec4f(normalize(figures.rows[2].xyz)*near,0.),figures.rows[0],figures.rows[1],figures.rows[2]);
 }
 @fragment fn silhouette()->@location(0) vec4f {
     return vec4f(0.105,0.235,0.270,1.);
@@ -191,6 +193,9 @@ fn pale(c:vec3f, rim:f32) -> vec3f {
         c+=impact.rgb*impact.w*veil*edgeLight;
     }
     let ghost=-owner.look.x;
+    if ghost>0. && dye.r<0. {
+        return vec4f(submerged(c,v.world),ghost);
+    }
     if ghost>0. {
         let a=ghost*faded(above,sin(v.rest.x*21.)*cos(v.rest.z*17.));
         if a<0.03 {discard;}

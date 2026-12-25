@@ -121,8 +121,20 @@ impl Snapshot {
             if let Some((f, g)) = pair {
                 // Limbs lie between two poses that fit together, whatever the body does.
                 let (p, q) = (f.joints(a, old.tick), g.joints(&self.actors[i], self.tick));
-                let nod = |f: &Fighter, a: &Actor, tick| stance::plan_nod(a, f, tick);
+                let nod = |f: &Fighter, a: &Actor, tick| {
+                    let person = f.beast.is_none();
+                    person.then(|| stance::plan_nod(a, f, tick)).unwrap_or(0.)
+                };
                 let f = &mut shown.fighters[i];
+                if let Some(beast) = &mut f.beast
+                    && was.fighters[i]
+                        .beast
+                        .as_ref()
+                        .is_some_and(|b| b.kind == beast.kind)
+                {
+                    let from = was.fighters[i].limbs(a);
+                    beast.shown = Some(beasts::middle(&from, &g.limbs(&self.actors[i]), t));
+                }
                 f.shown = Some((
                     std::array::from_fn(|k| p[k].lerp(q[k], t)),
                     mix(

@@ -53,6 +53,14 @@ bench 6.9,-3.3 70
 bench 22.4,72.4 160
 bench -46.4,-7.4 60
 scarecrow -58,100 10,106
+# Animals: kind, how many, the middle of where they stay, and its radius.
+herd stag 2 -108,106 13
+herd stag 2 -44,17 13
+herd stag 2 0,-24 13
+herd sheep 5 -46,62 11
+herd sheep 5 24,104 11
+herd chicken 5 -19,91 7
+herd chicken 3 48,40 6
 # Ground that is not plain turf: middle and radius.
 ground stony -120,-3 13
 ground stony -126,4 8

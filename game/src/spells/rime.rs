@@ -24,6 +24,7 @@ impl Frame {
                     self.ticks(cue.age) * DT,
                     seed,
                     fighter.start_pose.as_ref(),
+                    state.actors[id].bulk(),
                 );
             }
         }
@@ -38,6 +39,7 @@ impl Frame {
             .map_or(1.25 - frozen, |c| self.ticks(c.age) * DT);
         let crack = smooth(1. - frozen / 0.27);
         let eye = self.cam.eye;
+        let bulk = state.actors[id].bulk();
         let mut bands = Vec::with_capacity(10);
         // Each band follows one bone. The mantle stops below the chin.
         for (i, (a, b, lower, upper)) in [
@@ -68,7 +70,7 @@ impl Frame {
             }
             // Lumps along the bone, in units of its girth. The card faces the camera and stands
             // clear of the body, so the shader alone decides what is in front.
-            let r = (lower + upper) * 0.5;
+            let r = (lower + upper) * 0.5 * bulk;
             let grown = r * (0.55 + 0.45 * growth);
             let along = bone / grown;
             let reach = 0.5 * along.length() + 1.75;
@@ -82,7 +84,11 @@ impl Frame {
             let (right, up) = (self.cam.right, self.cam.up);
             self.ice_card(168., at, right, up, [-reach, reach], reach, scale, c, mark);
         }
-        let at = flat(joints[7]).lerp(flat(joints[13]), 0.5);
+        let at = if fighter.beast.is_some() {
+            state.actors[id].at
+        } else {
+            flat(joints[7]).lerp(flat(joints[13]), 0.5)
+        };
         if self.depth(at) <= 0. {
             let c = vec4(
                 smooth(age / 0.2),
@@ -98,16 +104,16 @@ impl Frame {
                 Vec3::Z,
                 half,
                 1.05,
-                0.85,
+                0.85 * bulk,
                 c,
                 0.,
             );
         }
     }
 
-    fn shed_ice(&mut self, at: Vec3, t: f32, seed: usize, pose: Option<&[Vec3; 17]>) {
+    fn shed_ice(&mut self, at: Vec3, t: f32, seed: usize, pose: Option<&[Vec3; 17]>, bulk: f32) {
         // Launch in world space so a departing character leaves the fragments behind.
-        let height = (1.36 - self.depth(flat(at))).max(0.37);
+        let height = (1.36 * bulk - self.depth(flat(at))).max(0.37 * bulk);
         for i in 0..19 {
             let k = seed + i * 37;
             let age = (t - 0.052 * rand(k + 3)).max(0.);
@@ -128,7 +134,7 @@ impl Frame {
             let elapsed = age.min(landing);
             let fall = h + lift * elapsed - 7.5 * elapsed * elapsed;
             let fade = smooth((0.51 + rand(k + 9) * 0.14 - age) / 0.18);
-            let size = 0.048 + rand(k + 8).powi(2) * 0.105;
+            let size = (0.048 + rand(k + 8).powi(2) * 0.105) * bulk;
             let launch = at + out * 0.2 + UP * h;
             let origin = if let Some(joints) = pose {
                 (joints[bone] + out * 0.12).lerp(launch, smooth(t / 0.27))
@@ -144,7 +150,7 @@ impl Frame {
         // One low puff as it lets go.
         let c = vec4(t, 0., marks(seed, 0.), 0.8);
         let (right, up) = (self.cam.right, self.cam.up);
-        let p = at + UP * 0.35 + self.cam.eye * 0.3;
-        self.ice_card(163., p, right, up, [-1., 1.], 0.8, 0.9, c, 0.);
+        let p = at + (UP * 0.35 + self.cam.eye * 0.3) * bulk;
+        self.ice_card(163., p, right, up, [-1., 1.], 0.8, 0.9 * bulk, c, 0.);
     }
 }

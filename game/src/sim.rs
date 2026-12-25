@@ -3,6 +3,7 @@ use Spell::*;
 use glam::{Vec2, vec2};
 use serde::{Deserialize, Serialize};
 pub mod arrow;
+pub mod beasts;
 mod blend;
 mod crowd;
 pub mod doll;
@@ -21,6 +22,7 @@ pub mod rules;
 pub mod solid;
 pub mod start;
 pub use arrow::{Arrow, Rest};
+pub use beasts::Beast;
 pub use crowd::{HUMANS, Part};
 pub(crate) use flame::Parcel;
 pub(crate) use flow::{End, Flow, Frost, Grain};
@@ -159,15 +161,33 @@ impl Spell {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Body {
     Person,
+    Beast(Beast),
     Rock,
     Post,
     /// Somebody whose body lies in a grave. Nothing touches it.
     Gone,
 }
 impl Body {
+    /// Health when nothing has hurt it yet.
+    pub fn health(self) -> f32 {
+        match self {
+            Self::Beast(b) => b.row().health,
+            _ => 100.,
+        }
+    }
     /// Part of the land.
     pub fn rooted(self) -> bool {
         matches!(self, Self::Rock | Self::Post)
+    }
+    /// Somebody or some animal: it can be hurt, healed and thrown over.
+    pub fn living(self) -> bool {
+        matches!(self, Self::Person | Self::Beast(_))
+    }
+    pub fn beast(self) -> Option<Beast> {
+        match self {
+            Self::Beast(kind) => Some(kind),
+            _ => None,
+        }
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -215,7 +235,7 @@ impl Actor {
             fall: 0.,
             dir,
             kind,
-            hp: 100.,
+            hp: kind.health(),
             down: 0.,
             pose: 0.,
             stride: 0.,
@@ -250,6 +270,22 @@ impl Actor {
             Body::Rock => 0.91,
             Body::Post => 0.34,
             Body::Person | Body::Gone => 0.38,
+            Body::Beast(b) => b.model().radius,
+        }
+    }
+    /// The place on the middle line of the body that lies closest. People and trees are round.
+    pub(crate) fn closest(&self, from: Vec2) -> Vec2 {
+        let Body::Beast(b) = self.kind else {
+            return self.at;
+        };
+        let [back, front] = b.model().reach;
+        self.at + self.dir * (from - self.at).dot(self.dir).clamp(back, front)
+    }
+    /// Height of the middle of a body that stands.
+    pub(crate) fn waist(&self) -> f32 {
+        match self.kind {
+            Body::Beast(b) => b.model().shoulder * 0.76,
+            _ => 0.95,
         }
     }
     pub fn hand(self) -> Vec2 {
@@ -1524,12 +1560,10 @@ impl Server {
                         if j == skip
                             || q.hp <= 0.
                             || !level(q.lift, p.lift)
-                            || playing && s == Push && q.kind == Body::Person
+                            || playing && s == Push && q.kind.living()
                             || s == Chain && seen.contains(&j)
                             || s == Beam && body.is_some_and(Fighter::evading)
-                            || s == Link
-                                && q.kind == Body::Person
-                                && tether.is_some_and(|t| t.target != j)
+                            || s == Link && q.kind.living() && tether.is_some_and(|t| t.target != j)
                         {
                             continue;
                         }
@@ -1581,7 +1615,7 @@ impl Server {
                         let q = self.state.actors[j];
                         if s == Link
                             && tether.is_none()
-                            && q.kind == Body::Person
+                            && q.kind.living()
                             && let Some(play) = &mut self.state.play
                         {
                             play.fighters[i].tether = Some(Tether { target: j, lost: 0 });
@@ -2090,7 +2124,7 @@ impl Server {
                 if p.hp <= 0.
                     && spell != Revive
                     && !(matches!(spell, Push | Gust | Vortex | Inferno | Spark | Nova)
-                        && p.kind == Body::Person
+                        && p.kind.living()
                         && self.state.play.is_some())
                 {
                     continue;
@@ -2118,7 +2152,7 @@ impl Server {
                     let dir = (v.b - v.a).normalize_or_zero();
                     let delta = p.at - v.a;
                     let along = delta.dot(dir);
-                    if p.kind != Body::Person
+                    if !p.kind.living()
                         || along <= 0.
                         || along < v.flight - p.radius()
                         || along > r
@@ -2217,12 +2251,13 @@ impl Server {
                     result = "Nova blocked";
                     continue;
                 }
-                if p.kind == Body::Person {
+                if p.kind.living() {
+                    let most = p.kind.health();
                     match spell {
                         Revive if self.state.play.is_some() && v.wane == 0. => {
                             if p.hp <= 0. {
                                 result = "Revived";
-                                p.hp = (50. * v.might()).min(100.);
+                                p.hp = (0.5 * most * v.might()).min(most);
                                 p.heal_glow(v.stack, self.state.tick);
                                 p.heal_soft = true;
                                 p.heat = 0.;
@@ -2247,7 +2282,7 @@ impl Server {
                                     continue;
                                 }
                                 result = "Revived";
-                                p.hp = (50. * v.might()).min(100.);
+                                p.hp = (0.5 * most * v.might()).min(most);
                             }
                             p.heal_glow(v.stack, self.state.tick);
                             p.heal_soft = spell != Link;
@@ -2257,7 +2292,7 @@ impl Server {
                                 1.
                             };
                             let old = p.hp;
-                            p.hp = (p.hp + DT * 45. * v.might() * part).min(100.);
+                            p.hp = (p.hp + DT * 45. * v.might() * part).min(most);
                             if p.hp > old
                                 && let Some(play) = &mut self.state.play
                             {
@@ -2396,7 +2431,7 @@ impl Server {
                             continue;
                         }
                         self.state.effects[idx].affected |= bit;
-                        if spell == Lance || spell == Flash && p.kind != Body::Person {
+                        if spell == Lance || spell == Flash && !p.kind.living() {
                             if p.chill == 0. || p.grip == 0 {
                                 p.grip_start = self.state.tick;
                             }

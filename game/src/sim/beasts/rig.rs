@@ -1,0 +1,133 @@
+//! How a fallen animal hangs together: a table of parts for each build.
+use super::{
+    Beast,
+    model::{Build, Limb},
+};
+use crate::sim::doll::{Bond, Piece};
+use glam::Vec3;
+
+/// A stiff part of the body. It takes along every joint from its first one on that has no part of
+/// its own.
+struct Part {
+    /// Its first joint, where it hangs on the part `onto`.
+    from: &'static str,
+    to: &'static str,
+    onto: usize,
+    /// Share of the weight.
+    share: f32,
+    /// Thickness against the skin around the first joint.
+    thick: f32,
+    twist: f32,
+    /// How far it swings to all sides. 0 for a hinge that bends by `twist`.
+    cone: f32,
+}
+const fn part(from: &'static str, to: &'static str, onto: usize, rest: [f32; 4]) -> Part {
+    let [share, thick, twist, cone] = rest;
+    Part {
+        from,
+        to,
+        onto,
+        share,
+        thick,
+        twist,
+        cone,
+    }
+}
+/// The first part hangs on nothing.
+const FOUR_LEGS: &[Part] = &[
+    part("Hips", "Spine", 0, [0.24, 0.95, 0., 0.]),
+    part("Chest", "Neck", 0, [0.34, 0.95, 0.25, 0.3]),
+    part("Neck", "Head", 1, [0.07, 0.8, 0.5, 0.75]),
+    part("Head", "Mouth", 2, [0.05, 0.8, 0.45, 0.6]),
+    part("Upper.L", "Fore.L", 1, [0.035, 0.8, 0.3, 0.7]),
+    part("Fore.L", "ForeFoot.L", 4, [0.02, 0.8, 0.7, 0.]),
+    part("Thigh.L", "Shin.L", 0, [0.055, 0.7, 0.3, 0.7]),
+    part("Shin.L", "Foot.L", 6, [0.04, 0.7, 0.7, 0.]),
+    part("Upper.R", "Fore.R", 1, [0.035, 0.8, 0.3, 0.7]),
+    part("Fore.R", "ForeFoot.R", 8, [0.02, 0.8, 0.7, 0.]),
+    part("Thigh.R", "Shin.R", 0, [0.055, 0.7, 0.3, 0.7]),
+    part("Shin.R", "Foot.R", 10, [0.04, 0.7, 0.7, 0.]),
+];
+/// Few parts, for the smaller they are the less still they lie.
+const BIRD: &[Part] = &[
+    part("Hips", "Chest", 0, [0.72, 0.95, 0., 0.]),
+    part("Neck", "Head", 0, [0.12, 0.8, 0.4, 0.9]),
+    part("Thigh.L", "Foot.L", 0, [0.08, 0.6, 0.3, 0.9]),
+    part("Thigh.R", "Foot.R", 0, [0.08, 0.6, 0.3, 0.9]),
+];
+/// A person's weight, for which the push of spells is meant.
+const PERSON: f32 = 75.;
+
+pub(crate) struct Rigged {
+    pub pieces: Vec<Piece>,
+    pub bonds: Vec<Bond>,
+    /// The part that each joint goes with.
+    pub part: Vec<usize>,
+    /// A heavy body takes more of a blast, but not as much more as it weighs.
+    pub force: f32,
+    /// Heights of hips and chest below which it lies.
+    pub flat: [f32; 2],
+}
+/// `limbs` with heights in the world. `way` is how the body moves.
+pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
+    let m = kind.model();
+    let plan = match m.build {
+        Build::FourLegs => FOUR_LEGS,
+        Build::Bird => BIRD,
+    };
+    let at = |name: &str| match name {
+        "Mouth" => limbs[m.mouth.0].point(m.mouth.1),
+        _ => limbs[m.joint(name)].at,
+    };
+    let side = limbs[0].turn * Vec3::X;
+    // It tips over to the side it is pushed to: the back goes there and the feet slip away.
+    let over = if way.dot(side) < 0. { -side } else { side } * (m.shoulder / 1.25).sqrt();
+    let pieces: Vec<_> = (plan.iter())
+        .map(|p| {
+            let (a, b) = (at(p.from), at(p.to));
+            let r = (m.girth[m.joint(p.from)] * p.thick).max(0.008);
+            let deep = (a.lerp(b, 0.5).y - limbs[0].at.y) / m.shoulder;
+            let mut segments = vec![(a, b, r)];
+            if p.from == "Head" {
+                // Horns and antlers keep a head off the ground.
+                let head = limbs[m.joint("Head")];
+                let tips = m.horns.map(|tip| head.point(tip));
+                segments.extend(tips.map(|tip| (a, tip, r * 0.4)));
+            }
+            Piece {
+                segments,
+                mass: m.mass * p.share,
+                speed: way + over * (1.1 + 4. * deep),
+            }
+        })
+        .collect();
+    let bonds = (plan.iter().enumerate().skip(1))
+        .map(|(i, p)| {
+            let bends = [-p.twist, p.twist];
+            Bond {
+                parts: [p.onto, i],
+                at: at(p.from),
+                axis: if p.cone > 0. {
+                    (at(p.to) - at(p.from)).normalize_or(side)
+                } else {
+                    side
+                },
+                limits: bends,
+                cone: p.cone,
+            }
+        })
+        .collect();
+    let mut part = vec![0; m.joints.len()];
+    for (i, joint) in m.joints.iter().enumerate() {
+        let own = plan.iter().position(|p| p.from == joint.name);
+        part[i] = own.unwrap_or_else(|| joint.parent.map_or(0, |up| part[up]));
+    }
+    let weight = m.mass / PERSON;
+    Rigged {
+        pieces,
+        bonds,
+        part,
+        force: weight.powf(0.75).min(weight * 1.7),
+        flat: [m.shoulder * 0.36; 2],
+    }
+}
