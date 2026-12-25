@@ -3,7 +3,7 @@
 //! `line/K03+L03/A01+J02@Sword.7%run` dresses the humans in turn, holds them at tick 7 of a
 //! sword stroke and sets them running. `line-back` turns them away, `line-side` to the right.
 //! `%down` and `%dead` let them fall. `tour` takes gear off the ground, then runs, fights and casts.
-//! `rows/-3.5/4` looks at the items around that spot.
+//! `rows/-3.5/4` looks at the items around that spot. `lay/I11+Y03` lays these around the player.
 //! `act/3/K03+O02+A03/Sword*2%walk` plays real input: human 3 in that gear strikes from tick 8 on,
 //! here with two runes and while walking. See `act` for the other names.
 //! `swing/Beam*2` holds a stream and swings it on a fixed script, then lets go. `%tap` taps it,
@@ -528,6 +528,26 @@ pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
     if let Some((x, y)) = name.strip_prefix("rows/").and_then(|s| s.split_once('/')) {
         let at = Vec2::new(x.parse().unwrap(), y.parse().unwrap());
         g.server.stage().0[0].at = at;
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("lay/") {
+        if t == 0 {
+            let (actors, play) = g.server.stage();
+            let ids: Vec<_> = spec.split('+').collect();
+            let wide = ids.len().div_ceil(3).max(1);
+            play.items = (ids.iter().enumerate())
+                .map(|(i, id)| items::Loose {
+                    thing: items::Thing::new(items::index(id).unwrap()),
+                    at: actors[0].at
+                        + Vec2::new(
+                            ((i % wide) as f32 - (wide - 1) as f32 / 2.) * 0.8,
+                            0.8 * (i / wide + 1) as f32,
+                        ),
+                    lift: actors[0].lift,
+                })
+                .collect();
+        }
+        g.server.play_step([Pad::default(); 2]);
         return true;
     }
     let Some(spec) = name.strip_prefix("line") else {

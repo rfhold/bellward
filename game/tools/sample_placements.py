@@ -124,7 +124,7 @@ for k, human in enumerate(HUMANS):
                 p = place(name, r["parts"], pose, pose.D)
                 for i in pick.integers(len(p), size=3):
                     samples.append([name, k, state, clip, int(i), *np.round(p[i], 6).tolist()])
-            for state, spec in aim.AIMS.get(name[0], {}).items():
+            for state, spec in aim.AIMS.get(aim.family(name), {}).items():
                 r = row["states"][state] if state in row.get("states", {}) else row
                 r = {**row, **r}
                 turn = aim.turned(pose, pose.D, r["grip"], spec, (palms["main"], palms["off"]))

@@ -337,6 +337,7 @@ fn carry(f: &Fighter, slot: usize) -> Vec3 {
     match item.kind {
         Kind::Axe | Kind::Pick => vec3(room, 0.02, 0.09),
         Kind::Wand | Kind::Knife => vec3(room, 0.02, 0.05),
+        kind if kind.small_tool() => vec3(room, 0.02, 0.05),
         Kind::Staff | Kind::Sword => vec3(room, 0., 0.03),
         _ => Vec3::ZERO,
     }

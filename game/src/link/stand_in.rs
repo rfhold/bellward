@@ -2,7 +2,7 @@
 //! Crafting and gathering will replace them: then this file goes.
 use crate::sim::{
     Body, Server, Snapshot,
-    items::{ITEMS, Kind, Loose},
+    items::{Kind, Loose},
     rules::START_RUNES,
     start::GOODS_LAID,
 };
@@ -119,9 +119,9 @@ impl StandIn {
         let mut here = vec![false; self.rows.len()];
         let old = std::mem::take(&mut self.ages.lying);
         play.items.retain(|l| {
-            // They are in the order of the catalog.
-            let row = usize::from(l.item);
-            if key(&self.rows[row]) == key(l) {
+            // Not everything in the catalog has a place in the rows.
+            let row = self.rows.iter().position(|r| r.item == l.item);
+            if let Some(row) = row.filter(|&row| key(&self.rows[row]) == key(l)) {
                 here[row] = true;
                 return true;
             }
@@ -134,7 +134,7 @@ impl StandIn {
             d.age < VANISH
         });
         for (row, here) in here.into_iter().enumerate() {
-            let id = ITEMS[row].id;
+            let id = self.rows[row].info().id;
             if here {
                 self.ages.empty.remove(id);
                 continue;

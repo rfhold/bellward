@@ -6,7 +6,7 @@
 use crate::sim::{
     CHARGE_TICKS, Spell,
     arrow::draw,
-    items::CAPE,
+    items::{CAPE, MAIN},
     play::{Action, Fighter, Hand},
 };
 use glam::{Vec3, vec3};
@@ -1020,6 +1020,10 @@ pub(crate) fn act(f: &Fighter, time: f32) -> Act {
         Sword => keyed(&SWORD_BACK, age, lead, swing, [14., 22.]),
         Knife if h.step == 0 => keyed(&THRUST, age, lead, short, [12., 19.]),
         Knife => keyed(&SLASH, age, lead, short, [12., 19.]),
+        // A small tool moves like a knife, but lands as late as the fist it counts as.
+        Punch if lead == 1 && f.gear.item(MAIN).is_some_and(|i| i.kind.small_tool()) => {
+            keyed(&SLASH, (age - 1.).max(0.), lead, short, [11., 17.])
+        }
         Punch if h.step == 0 => keyed(&JAB, age, lead, short, [9., 18.]),
         Punch => keyed(&HOOK, age, lead, [vec3(1., -0.35, -0.6), LOW], [9., 18.]),
         Staff => Act {

@@ -22,7 +22,11 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         return false;
     };
     p.scripted = true;
+    // `ui-holds/I11+Y03/1` has these things in the pack and points at the place with that number.
+    let (name, spec) = name.split_once('/').unwrap_or((name, ""));
+    let (things, place) = spec.split_once('/').unwrap_or((spec, ""));
     let gear: &[&str] = match name {
+        "holds" => &[],
         "idle" | "start" | "help" | "elements" | "ring-empty" | "ring-take" | "map-ring" => &[],
         "kit" | "pack" | "worn" | "ring-item" | "potion" | "menu" | "tip" | "paused" => &KIT,
         "underfoot" => &["K03", "A03", "T01"],
@@ -191,6 +195,20 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         }
         "potion" => {
             point(p, g, Some(Screen::Pack), Some(Spot::Packed(0)));
+        }
+        "holds" => {
+            if t == 0 {
+                set(g).pack.clear();
+                for id in things.split('+') {
+                    let mut thing = Thing::new(items::index(id).expect("unknown item ID"));
+                    if thing.info().kind.counted() {
+                        thing.count = 15;
+                    }
+                    set(g).stow(thing).expect("room in the pack");
+                }
+            }
+            let spot = place.parse().ok().map(Spot::Packed);
+            point(p, g, Some(Screen::Pack), spot);
         }
         "worn" => {
             point(p, g, Some(Screen::Worn), None);

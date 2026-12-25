@@ -38,8 +38,36 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | H03 | Steel shield | Off |
 | H04 | Mithril shield | Off |
 | H05 | Adamant shield | Off |
-| I01 | Wood axe | Both hands |
-| I02 | Pickaxe | Both hands |
+| I01 | Bronze axe | Both hands |
+| I02 | Bronze pickaxe | Both hands |
+| I03 | Iron axe | Both hands |
+| I04 | Steel axe | Both hands |
+| I05 | Mithril axe | Both hands |
+| I06 | Adamant axe | Both hands |
+| I07 | Iron pickaxe | Both hands |
+| I08 | Steel pickaxe | Both hands |
+| I09 | Mithril pickaxe | Both hands |
+| I10 | Adamant pickaxe | Both hands |
+| I11 | Bronze sickle | Main |
+| I12 | Iron sickle | Main |
+| I13 | Steel sickle | Main |
+| I14 | Mithril sickle | Main |
+| I15 | Adamant sickle | Main |
+| I16 | Bronze hammer | Main |
+| I17 | Iron hammer | Main |
+| I18 | Steel hammer | Main |
+| I19 | Mithril hammer | Main |
+| I20 | Adamant hammer | Main |
+| I21 | Bronze needle | Main |
+| I22 | Iron needle | Main |
+| I23 | Steel needle | Main |
+| I24 | Mithril needle | Main |
+| I25 | Adamant needle | Main |
+| I26 | Bronze chisel | Main |
+| I27 | Iron chisel | Main |
+| I28 | Steel chisel | Main |
+| I29 | Mithril chisel | Main |
+| I30 | Adamant chisel | Main |
 | J01 | Bronze kettle helm | Head |
 | J02 | Iron barred helm | Head |
 | J03 | Steel helm | Head |
@@ -128,3 +156,39 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | X04 | Revive page | Pack |
 | X05 | Vortex page | Pack |
 | X06 | Lance page | Pack |
+| Y01 | Copper ore | Material |
+| Y02 | Tin ore | Material |
+| Y03 | Iron ore | Material |
+| Y04 | Silver ore | Material |
+| Y05 | Gold ore | Material |
+| Y06 | Mithril ore | Material |
+| Y07 | Platinum ore | Material |
+| Y08 | Adamant ore | Material |
+| Y09 | Coal | Material |
+| Y10 | Rough amethyst | Material |
+| Y11 | Rough sapphire | Material |
+| Y12 | Rough emerald | Material |
+| Y13 | Rough ruby | Material |
+| Y14 | Rough diamond | Material |
+| Y15 | Jade | Material |
+| Z01 | Ancient log | Material |
+| Z02 | Hemp | Material |
+| Z03 | Reeds | Material |
+| Z04 | Leaves | Material |
+| Z05 | Heartleaf | Material |
+| Z06 | Flax | Material |
+| Z07 | Quickroot | Material |
+| Z08 | Moss | Material |
+| Z09 | Berries | Material |
+| Z10 | Pearl | Material |
+| Z11 | Stag hide | Material |
+| Z12 | Antler | Material |
+| Z13 | Fleece | Material |
+| Z14 | Feather | Material |
+| Z15 | Bronze arrowheads | Material |
+| Z16 | Iron arrowheads | Material |
+| Z17 | Steel arrowheads | Material |
+| Z18 | Mithril arrowheads | Material |
+| Z19 | Adamant arrowheads | Material |
+| Z20 | Linen | Material |
+| Z21 | Parchment | Material |

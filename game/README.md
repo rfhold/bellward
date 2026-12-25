@@ -6,7 +6,7 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. All 124 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 188 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants, hides and the better tools have no place there yet. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
 
 Press **1** to queue Arcane, aim at the knight up the road, then hold **left click**. Press **J** once to have them fire a beam back. Aim into their beam to see the two meet.
 
@@ -89,14 +89,14 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Aim Heal at a wounded character and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.
 * Wet clothes darken and drip. Ice locks a wet character in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.
-* Take the axe, clear the queue and hold **left click** near a pine. It falls after six swings, and logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
-* Take the pickaxe and hold **left click** near a boulder to mine it, also with six swings. At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
+* Take the bronze axe, clear the queue and hold **left click** near a pine. It falls after six swings, and logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
+* Take the bronze pickaxe and hold **left click** near a boulder to mine it, also with six swings. At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
-* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet.
+* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 124 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. There are no mobs.
+The native playtest uses six humans in `assets/humans/` and 188 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. There are no mobs.
 
 ## The world
 
@@ -157,7 +157,7 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 | `src/world/` | Ground, water, cliffs, bridges, docks, boats, fields, trees, boulders and lanterns |
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, shaders, capture scenes and `ui/` |
-| `assets/humans/`, `assets/items/` | Six humans and 124 items, listed in `assets/items/CATALOG.md` |
+| `assets/humans/`, `assets/items/` | Six humans and 188 items, listed in `assets/items/CATALOG.md` |
 | `tools/` | Scripts that bring in changed models |
 
 ## Capture the native game
@@ -170,11 +170,15 @@ RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release
 
 `RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
 
-The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `src/range/lineup.rs` lists the variants.
+The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 
 ## Bring in changed models
 
-`tools/bring_in_models.py` rebuilds `assets/humans/`, `assets/items/` and `assets/placements.json` from the models that `../art/build.sh` builds. Run it without an argument after a build. It changes nothing if a built model is missing. If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
+`tools/bring_in_models.py` rebuilds `assets/humans/`, `assets/items/` and `assets/placements.json` from the models that `../art/build.sh` builds. Run it without an argument after a build. It changes nothing if a built model is missing.
+
+`tools/bring_in_models.py --only I11 Y03` brings in just these items and leaves everything else as it is. Build their models first, and for held items also their fits, with `place.py I11` in `../art/integration/fit/carried/`. A new item also needs its entry in `src/sim/items.rs`, `src/character/models.rs` and `src/range/ui/atlas.rs`, and a picture in `assets/ui/items/`.
+
+If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
 
 ## Bots
 

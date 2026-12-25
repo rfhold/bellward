@@ -1,12 +1,13 @@
 # Carried and small item fit, stage 2F part B
 
-54 items on six humans, 3120 placements counting every state in two poses. Skinned capes: `items/O01.glb` to `O04.glb`.
+82 items on six humans. The counts and faults below are from the first 54; I03 to I30 came later. Skinned capes: `items/O01.glb` to `O04.glb`.
 Load those four from here and the rest from `models/ID/ID.glb`.
 
 ## Rerun
 
     bash run.sh            # capes, fit.json, formula proof, contact counts: about 3 minutes
     bash run.sh --sheets   # also redraws every sheet: about 10 more minutes
+    bash py.sh place.py I11 I12   # only these rows of fit.json
 
 Edit numbers in `place.py`, `cape.py` (`SHAPE`), `neck.json` or `aims.json`, never in `fit.json`.
 `tune_*.py` are the searches that found them. Run one with `bash bl.sh tune_X.py`.
@@ -31,8 +32,9 @@ glTF axes, metres. `matrix` is 16 numbers, column major, called M.
 
 | Items | Default | Other states |
 |---|---|---|
-| A swords, I tools, E staffs | carry, right hand | strike; back, back armor, back cape, back cape armor |
+| A swords, I01 to I10 axes and pickaxes, E staffs | carry, right hand | strike; back, back armor, back cape, back cape armor |
 | B knives | carry, right hand | strike; left carry, left strike; the four back states; the same four as left back... |
+| I11 to I30 sickles, hammers, needles, chisels | carry, right hand | strike |
 | C bows | carry, left hand | draw; the four back states |
 | D arrows | three on the back | nocked (right hand); armor, cape, cape armor |
 | F wands | carry, right hand | strike |
@@ -42,7 +44,7 @@ glTF axes, metres. `matrix` is 16 numbers, column major, called M.
 | P rings | right hand, bare | left; gloved, left gloved: over any N |
 | Q necklaces | over the loose tunic | armor: over any K |
 
-"armor" means any K is worn, "cape" any O. Wands and books have no back state; the game hides them there today.
+"armor" means any K is worn, "cape" any O. Wands, books and the one-handed tools have no back state; the game hides them there today.
 
 ## Items the game must aim
 
@@ -58,6 +60,7 @@ For the states in `aims.json`, turn the item about its grip each frame, as `stan
 - Directions are weights on the human's forward, out (away from the body on that hand's side) and up. `hands` is the unit line from the off palm to the main palm.
 - C `low`: below 0.8 m the bow lies over so its string stays off the grass. E `reach`: the staff leans when the hand is lower than its foot is long.
 - I `bit`: the cutting edge leads the swing.
+- The one-handed tools I11 to I30 are aimed like knives, family B: `family()` in `aim.py`. `ROLL` in `place.py` turns them about their own length at rest. That turn is in `matrix` and not in `grip.turn`.
 - `H` has `block` only, using the default parts. States not listed follow the bone.
 
 `aim.py` is the reference code, 20 lines. `prove.py` does not cover it: the aimed poses were checked by counts and pictures only.

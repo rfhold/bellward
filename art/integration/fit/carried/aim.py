@@ -10,6 +10,11 @@ from hold import frame
 AIMS = json.loads((base.HERE / "aims.json").read_text())
 
 
+def family(i):
+    """The letter whose rules an item follows. The one-handed tools, I11 to I30, are held like knives."""
+    return "B" if "I11" <= i <= "I30" else i[0]
+
+
 def direction(spec, fwd, out, up, main, off):
     """spec: weights on forward, out, up, and `hands`, the line from the off palm to the main palm."""
     v = spec.get("forward", 0) * fwd + spec.get("out", 0) * out + spec.get("up", 0) * up

@@ -1,9 +1,12 @@
-"""Build fit.json. Every number that was tuned by eye is in this file."""
+"""Build fit.json. Every number that was tuned by eye is in this file.
+
+    place.py            all items
+    place.py I03 I11    only these; the other rows of fit.json stay"""
 import json, sys
 import numpy as np
 import aim, base, hold
 from hold import frame, put, rows, UP
-IDS = {"A": 5, "B": 5, "C": 3, "D": 5, "E": 4, "F": 3, "G": 3, "H": 5, "I": 2, "O": 4, "P": 8, "Q": 7}
+IDS = {"A": 5, "B": 5, "C": 3, "D": 5, "E": 4, "F": 3, "G": 3, "H": 5, "I": 30, "O": 4, "P": 8, "Q": 7}
 ALL = [f"{t}{n + 1:02}" for t, c in IDS.items() for n in range(c)]
 HELD = [i for i in ALL if i[0] in "ABCEFGHI"]
 # lowest point of each staff below its drawn grip, metres
@@ -13,17 +16,25 @@ DISH = {"H01": .029, "H02": .045, "H03": .035, "H04": .045, "H05": .035}   # fre
 
 TOE = {"drover": 30, "hearth-tender": 30}   # degrees the book leans away from the skirt; 15 for the others
 OUT = dict(A=.022, B=.018, C=.022, E=.022, F=.018, G=.034, H=0., I=.022)   # metres the grip sits outside the hand's middle, to clear the skirt
+# Degrees a tool turns about its own length at rest: a hammer hangs head down, a sickle's bow shows from the front
+# and from the side. A strike has no turn, so that the edge or the face leads the knife's level cut.
+ROLL = {"sickle": 45, "hammer": 90}
 BROAD = {"potter": .01, "ferryman": .01, "hearth-tender": .008}
+
+
+def tool(i):
+    """Which of the one-handed tools an item is, or None."""
+    return None if aim.family(i) == i[0] else ("sickle", "hammer", "needle", "chisel")[(int(i[1:]) - 11) // 5]
 
 
 def held(k, i, g):
     """state -> parts, plus the grip data that an aimed state needs."""
-    t = i[0]; out = {}; H = {s: hold.hand(k, s) for s in "LR"}
+    t = aim.family(i); out = {}; H = {s: hold.hand(k, s) for s in "LR"}
 
     def v(s, inn, up, thumb): return np.array([-H[s]["s"] * inn, up, thumb], float)
 
     def add(name, s, R, scale=1., item=(0, 0, 0), shift=(0, 0, 0)):
-        p = H[s]["palm"] + v(s, shift[0] - (OUT[t] + (.011 if k.name == "drover" and t == "G" else BROAD.get(k.name, 0)) if t != "H" else 0), shift[1], shift[2]); out[name] = dict(parts=rows(g, put(p, R, scale, item), "Hand." + s), grip=dict(bone="Hand." + s, palm=[round(float(x), 5) for x in p], item=[round(float(x), 5) for x in item], scale=scale, turn=[round(float(x), 6) for x in R.T.reshape(-1)]))
+        p = H[s]["palm"] + v(s, shift[0] - (OUT[t] + (.011 if k.name == "drover" and t == "G" else BROAD.get(k.name, 0)) if t != "H" else 0), shift[1], shift[2]); lie = R @ base.turn((0, 1, 0), ROLL[tool(i)]) if name == "carry" and tool(i) in ROLL else R; out[name] = dict(parts=rows(g, put(p, lie, scale, item), "Hand." + s), grip=dict(bone="Hand." + s, palm=[round(float(x), 5) for x in p], item=[round(float(x), 5) for x in item], scale=scale, turn=[round(float(x), 6) for x in R.T.reshape(-1)]))
     I0 = k.pose("idle 0")
 
     def rest(s, alt=None):
@@ -31,7 +42,7 @@ def held(k, i, g):
         r = aim.AIMS[t]["carry"]; R = I0[k.joints.index("Hand." + s)][:3, :3]; w = [np.array(q, float) for q in ((0, 0, 1), (H[s]["s"], 0, 0), (0, 1, 0))]
         return R.T @ frame(aim.direction(r["Y"], *w, None, None), **{a: aim.direction(r[a], *w, None, None) for a in "XZ" if a in r})
     if t in "AB":
-        for s in "RL" if t == "B" else "R":
+        for s in "RL" if i[0] == "B" else "R":
             n = "" if s == "R" else "left "; x = v(s, 1, 0, 0) * (1 if s == "R" else -1)
             add(n + "carry", s, rest(s)); add(n + "strike", s, frame(v(s, 0, -.93, .37), X=x))
     elif t == "C":
@@ -164,12 +175,12 @@ def build(ids=ALL, humans=base.HUMANS):
     for n in humans:
         k = base.Human(n); F = fit[n] = {}
         for i in [x for x in ALL if x[0] == "O"]: g = base.Glb(base.item_file(i)); F[i] = dict(**cape(k, i, g, CAPE[n]["clothes"]), states=dict(armor=cape(k, i, g, CAPE[n]["armor"])))
-        L = layers(k, F) if any(i[0] in "ABCDEHI" for i in ids) else None
+        L = layers(k, F) if any(i[0] in "ABCDEHI" and not tool(i) for i in ids) else None
         for i in ids:
             g = base.Glb(base.item_file(i)); t = i[0]
             if i in HELD:
                 st = held(k, i, g); first = st.pop("carry"); F[i] = dict(parts=first["parts"], grip=first["grip"], states=st)
-            if t in "ABCEHI": F[i]["states"].update(sling(k, i, g, L))
+            if t in "ABCEHI" and not tool(i): F[i]["states"].update(sling(k, i, g, L))
             if t == "D": st = sling(k, i, g, L); F[i] = dict(parts=st.pop("back")["parts"], states=dict(nocked=nocked(k, g), **{a[5:]: b for a, b in st.items()}))
             if t == "P": F[i] = dict(parts=rows(g, ring(k, "R"), "Hand.R"), states={"left": dict(parts=rows(g, ring(k, "L"), "Hand.L")), "gloved": dict(parts=rows(g, ring(k, "R", "N01"), "Hand.R")), "left gloved": dict(parts=rows(g, ring(k, "L", "N01"), "Hand.L"))})
             if t == "Q" and N: F[i] = dict(parts=rows(g, neck(k, N[n][i]["clothes"]), "Chest"), states=dict(armor=dict(parts=rows(g, neck(k, N[n][i]["armor"]), "Chest"))))
@@ -178,4 +189,6 @@ def build(ids=ALL, humans=base.HUMANS):
 
 
 if __name__ == "__main__":
-    (base.HERE / "fit.json").write_text(json.dumps(build(), indent=None, separators=(",", ":")))
+    f = base.HERE / "fit.json"; ids = sys.argv[1:]; fit = build(ids or ALL)
+    if ids and f.exists(): fit = {n: {**old, **fit[n]} for n, old in json.loads(f.read_text()).items()}
+    f.write_text(json.dumps(fit, indent=None, separators=(",", ":")))

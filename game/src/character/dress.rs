@@ -122,7 +122,7 @@ pub fn worn_state(slot: usize, g: &Gear) -> Option<&'static str> {
 }
 /// The placement on the back, if the item has one.
 pub fn back_state(kind: Kind, left: bool, g: &Gear) -> Option<&'static str> {
-    if matches!(kind, Kind::Wand | Kind::Book) {
+    if matches!(kind, Kind::Wand | Kind::Book) || kind.small_tool() {
         return None;
     }
     let set = if kind == Kind::Knife && left {
@@ -189,6 +189,9 @@ pub fn hold(kind: Kind, side: usize, f: &Fighter) -> Option<Hold> {
         (Kind::Knife, Some(Action::Knife)) if acting => {
             let to = if left { "left strike" } else { "strike" };
             Some((to, ramp(age, 0.9, 14., 6.)))
+        }
+        (_, Some(Action::Punch)) if acting && kind.small_tool() => {
+            Some(("strike", ramp(age, 1.9, 13., 6.)))
         }
         (Kind::Wand, Some(Action::Wand)) => Some(("strike", ramp(age, 2.5, 11., 10.))),
         (Kind::Staff, Some(Action::Staff)) => Some(("strike", ramp(age, 5., 16., 12.))),
