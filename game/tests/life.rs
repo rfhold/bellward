@@ -6,7 +6,7 @@ use bellward_effects::{
         moment::{Item, Lying, Moment},
         sheet::{Folder, Ground, Sheet},
     },
-    sim::{Body, HUMANS, Pad, Server, items},
+    sim::{Body, HUMANS, Pad, Server, WORLD, foot, items, land::depth_at, start::*},
 };
 use bellward_mind::{Draft, Mind};
 use glam::Vec2;
@@ -66,6 +66,29 @@ fn play(w: &mut World, s: &mut Server, ticks: u32, mut turn: impl FnMut(&Server,
         s.play_step(pads);
         w.after(s);
     }
+}
+/// Whatever stands and begins at this place, as near to it as one can stand.
+fn put(s: &mut Server, id: usize, at: Vec2) {
+    let (at, lift) = foot::nearest(at, |p| GROWN.iter().all(|(t, _)| t.distance(p) > 1.2)).unwrap();
+    let a = &mut s.stage().0[id];
+    (a.at, a.lift) = (at, lift);
+}
+/// The nearest one to a place with dry ground around it.
+fn grown(s: &Server, kind: Body, near: Vec2) -> usize {
+    let actors = &s.snapshot().actors;
+    let dry = |at: Vec2| {
+        let around = (0..8).map(|i| at + Vec2::from_angle(i as f32 * 0.785) * 3.);
+        around
+            .into_iter()
+            .all(|p| foot::walkable(p) && depth_at(p, 0.) == 0.)
+    };
+    (0..actors.len())
+        .filter(|&i| actors[i].kind == kind && dry(actors[i].at))
+        .min_by(|a, b| {
+            let far = |i: usize| actors[i].at.distance(near);
+            far(*a).total_cmp(&far(*b))
+        })
+        .unwrap()
 }
 fn world_file() -> Value {
     serde_json::from_slice(&std::fs::read(folder().join("world.json")).unwrap()).unwrap()
@@ -131,9 +154,7 @@ fn a_life_is_found_again_as_it_was_left() {
     found(&[("Ash", "")]);
     let (mut w, mut s) = open(true);
     let beam = {
-        let tree = (s.snapshot().actors.iter())
-            .position(|a| a.kind == Body::Post)
-            .unwrap();
+        let tree = grown(&s, Body::Post, START);
         let at = s.snapshot().actors[tree].at;
         s.stage().0[0].at = at + Vec2::new(3., 0.);
         (tree, at)
@@ -191,7 +212,7 @@ fn a_life_is_found_again_as_it_was_left() {
     assert_eq!(ghost(&s, 0), Some(false), "still free");
     assert_eq!(goods(&s, "player"), had);
     let grave = s.snapshot().play.as_ref().unwrap().graves[0].at;
-    play(&mut w, &mut s, 1500, |s, pads| {
+    play(&mut w, &mut s, 6000, |s, pads| {
         let to = grave - s.snapshot().self_of(0).at;
         if to.length() > 1. {
             pads[0].movement = to.normalize();
@@ -217,10 +238,7 @@ fn a_body_lies_where_it_lay() {
     }
     found(&[("Ash", ""), ("Birk", ""), ("Cole", ""), ("Dorn", "")]);
     let (mut w, mut s) = open(true);
-    let rock = (s.snapshot().actors.iter())
-        .find(|a| a.kind == Body::Rock)
-        .unwrap()
-        .at;
+    let rock = s.snapshot().actors[grown(&s, Body::Rock, START)].at;
     let places = [
         Vec2::new(8., 8.),
         Vec2::new(1., -2.5),
@@ -298,7 +316,7 @@ fn a_script_dies_and_comes_back_through_restarts() {
     let (mut w, mut s) = open(false);
     play(&mut w, &mut s, 100, |_, _| {});
     let had = goods(&s, "Ash");
-    s.stage().0[0].at = Vec2::new(8., 8.);
+    put(&mut s, 0, Vec2::new(8., 8.));
     kill(&mut s, 0);
     play(&mut w, &mut s, 100, |_, _| {});
     let (mut w, mut s) = again(w, s, false);
@@ -344,7 +362,7 @@ fn whoever_does_nothing_about_death_comes_back_after_a_minute() {
         .into_iter()
         .enumerate()
     {
-        s.stage().0[id].at = at.into();
+        put(&mut s, id, at.into());
         kill(&mut s, id);
     }
     play(&mut w, &mut s, 55 * 60, |_, _| {});
@@ -372,6 +390,7 @@ fn unknown_things_wait_in_the_file() {
         ash.worn.insert("tail".into(), odd.clone());
         m.things.push(Lying {
             at: Vec2::ONE,
+            height: 0.,
             age: 5,
             thing: odd.clone(),
         });
@@ -408,13 +427,13 @@ fn a_world_of_the_first_form_goes_on() {
     let (mut w, mut s) = open(false);
     assert!(w.news.is_empty(), "{:?}", w.news);
     let me = &s.snapshot().actors[0];
-    assert!(me.at.length() < 2. && me.hp == 100.);
+    assert!(me.at.distance(START) < 2. && me.hp == 100.);
     play(&mut w, &mut s, 60, |_, _| {});
     w.close(&s);
     let file = world_file();
     assert_eq!(
         (&file["form"], &file["seed"]),
-        (&3.into(), &files["world.json"]["seed"])
+        (&4.into(), &files["world.json"]["seed"])
     );
     assert!(file["clock"].as_f64().unwrap() > 3.9);
     let sheet = bellward_effects::link::sheet::peek("yard")
@@ -459,18 +478,15 @@ fn what_is_used_up_comes_back() {
     }
     found(&[]);
     let (mut w, mut s) = open(true);
-    let tree = (s.snapshot().actors.iter())
-        .position(|a| a.kind == Body::Post)
-        .unwrap();
-    let rows = items::layout();
+    // Somebody near would keep the tree away.
+    let tree = grown(&s, Body::Post, START + Vec2::new(-40., 0.));
+    let rows = GOODS_LAID.clone();
     {
         let (actors, play) = s.stage();
         actors[tree].hp = 0.;
-        // Somebody near would keep the tree away.
-        actors[0].at = Vec2::new(16., 8.);
         play.items.retain(|l| l.item != 0);
         let mut dropped = rows[1].clone();
-        dropped.at = Vec2::new(-15., 15.);
+        (dropped.at, dropped.lift) = (Vec2::new(-15., 15.), 0.);
         play.items.push(dropped);
         let bag = play.fighters[0].gear.pack.iter_mut();
         bag.for_each(|t| t.runes = t.runes.map(|n| n.min(20)));
@@ -546,6 +562,15 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
             first = Some(count(&m));
             worlds += 1;
         }
+        let changed = || {
+            folder()
+                .join("world.json")
+                .metadata()
+                .unwrap()
+                .modified()
+                .unwrap()
+        };
+        let before = changed();
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", NAME])
             .env("LIFE_RUN", i.to_string())
@@ -553,7 +578,12 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
             .stderr(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        std::thread::sleep(Duration::from_millis(150 + i * 37 % 400));
+        // The land takes a while to begin.
+        let began = Instant::now();
+        while changed() == before && began.elapsed().as_secs() < 20 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(i * 37 % 400));
         let _ = child.kill();
         child.wait().unwrap();
         let folder = Folder::open("yard", "test", false).unwrap();
@@ -643,7 +673,9 @@ fn hours_of_random_life_and_death() {
                 *was = now;
                 let me = shot.self_of(id);
                 assert!(
-                    me.at.is_finite() && me.at.abs().max_element() < 21.5,
+                    me.at.is_finite()
+                        && me.at.cmpge(WORLD.low).all()
+                        && me.at.cmple(WORLD.high).all(),
                     "{}",
                     me.at
                 );

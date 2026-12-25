@@ -8,6 +8,7 @@ mod crowd;
 pub mod doll;
 mod flame;
 pub mod flow;
+pub mod foot;
 pub mod ghost;
 pub mod items;
 pub mod land;

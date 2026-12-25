@@ -5,20 +5,19 @@ use super::{sheet, stand_in::Ages};
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
-        Actor, Body as Shape, DT, Ghost, Grave, Part, Server, Snapshot,
-        ghost::{grave_place, start_place},
+        Actor, Body as Shape, DT, Ghost, Grave, Part, Server, Snapshot, WORLD, foot,
+        ghost::grave_place,
         items::{self, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
-        land::{BREAKUP, Damage, Drop, depth},
+        land::{BREAKUP, Damage, Drop, Land, around, depth_at},
         rules::{STAMINA, START_RUNES},
+        start::{GOODS_LAID, GROWN, START},
     },
 };
 use glam::{Quat, Vec2, Vec3, vec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-/// Trees and rocks of one world. With 12 people there was one bit for each in `Effect::affected`.
-const ROOTED: usize = 52;
 /// Logs and stones on the ground.
 const DROPS: usize = 2000;
 /// Age in ticks of a grave and of a ghost that were there before: they do not appear anew, but
@@ -30,13 +29,24 @@ const WORN: [&str; 12] = [
     "ring_2",
 ];
 
+/// In which land places are meant. Files before form 4 have none: that was the small field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Country {
+    #[default]
+    Field,
+    RiverRoad,
+}
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Moment {
+    #[serde(default)]
+    pub country: Country,
+    /// Trees and rocks that somebody has touched. The others stand as they grew.
     pub rooted: Vec<Rooted>,
     pub things: Vec<Lying>,
     /// Logs and stones.
     pub drops: Vec<Chunk>,
-    /// Seconds since a place in the rows of the grounds was emptied, by item.
+    /// Seconds since a place of one of the goods was emptied, by item.
     #[serde(default)]
     pub empty: BTreeMap<String, u32>,
     /// By name, also those who are not here now.
@@ -76,6 +86,8 @@ pub struct Rooted {
 pub struct Lying {
     #[serde(with = "point")]
     pub at: Vec2,
+    #[serde(default, skip_serializing_if = "none")]
+    pub height: f32,
     /// Seconds it has been there.
     #[serde(default, skip_serializing_if = "zero")]
     pub age: u32,
@@ -121,6 +133,12 @@ pub struct Body {
     /// Of the grave, if there is one.
     #[serde(with = "point")]
     pub at: Vec2,
+    /// Of the feet.
+    #[serde(default, skip_serializing_if = "none")]
+    pub height: f32,
+    /// It has yet to come into this land, and its place means nothing.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub arrives: bool,
     #[serde(with = "point")]
     pub facing: Vec2,
     pub health: f32,
@@ -146,6 +164,8 @@ pub struct Spirit {
     pub kind: Haunt,
     #[serde(with = "point")]
     pub at: Vec2,
+    #[serde(default, skip_serializing_if = "none")]
+    pub height: f32,
     #[serde(with = "point")]
     pub facing: Vec2,
 }
@@ -172,10 +192,14 @@ fn ticks(seconds: f32) -> u32 {
 /// Files come from anywhere, so no place in one is trusted.
 fn inside(at: Vec2) -> Vec2 {
     if at.is_finite() {
-        at.clamp(Vec2::splat(-21.), Vec2::splat(21.))
+        at.clamp(WORLD.low, WORLD.high)
     } else {
-        start_place()
+        START
     }
+}
+/// No roof is higher.
+fn height(h: f32) -> f32 {
+    share(h, 90.)
 }
 fn unit(dir: Vec2) -> Vec2 {
     dir.normalize_or(Vec2::Y)
@@ -357,6 +381,7 @@ impl Moment {
     /// What stands in the world now. It has to be quick, a tick waits for it.
     pub fn of(s: &Snapshot, ages: &Ages, strange: &Strange) -> Self {
         let mut m = Self {
+            country: Country::RiverRoad,
             people: strange.away.clone(),
             empty: ages.empty.clone(),
             ..Self::default()
@@ -364,13 +389,17 @@ impl Moment {
         let Some(play) = &s.play else {
             return m;
         };
-        for (id, a) in s.actors.iter().enumerate() {
+        for (id, a) in s.actors.iter().enumerate().skip(play.fighters.len()) {
             let kind = match a.kind {
                 Shape::Post => Kind::Tree,
                 Shape::Rock => Kind::Rock,
                 Shape::Person | Shape::Gone => continue,
             };
             let d = play.land.damage.get(id).copied().unwrap_or_default();
+            let worn = d.heat > 0. || d.charred > 0. || d.cuts[0] != Vec2::ZERO;
+            if a.hp >= 100. && a.dir == Vec2::X && !worn {
+                continue;
+            }
             let cuts = d.cuts.iter().take_while(|c| **c != Vec2::ZERO);
             m.rooted.push(Rooted {
                 kind,
@@ -388,6 +417,7 @@ impl Moment {
         m.things = (play.items.iter())
             .map(|l| Lying {
                 at: l.at,
+                height: l.lift,
                 age: ages.of(l),
                 thing: Item::of(&l.thing),
             })
@@ -412,6 +442,8 @@ impl Moment {
             let (worn, pack) = unwear(&f.name, gear, strange);
             let body = Body {
                 at: grave.map_or(a.at, |g| g.at),
+                height: a.lift,
+                arrives: false,
                 facing: a.dir,
                 health: a.hp.max(0.),
                 stamina: f.stamina,
@@ -420,6 +452,7 @@ impl Moment {
                 ghost: f.ghost.as_ref().map(|g| Spirit {
                     kind: if g.bound { Haunt::Bound } else { Haunt::Free },
                     at: g.me.at,
+                    height: g.me.lift,
                     facing: g.me.dir,
                 }),
                 pose: f.doll.as_ref().map(|d| Pose {
@@ -432,37 +465,75 @@ impl Moment {
         }
         m
     }
-    /// The training grounds before anybody was there. LAND puts another land here.
-    pub fn new(seed: u32) -> Self {
-        let empty = Server::crowd(seed, &[]);
-        let mut m = Self::of(empty.snapshot(), &Ages::default(), &Strange::default());
-        m.rooted.truncate(ROOTED);
-        m
+    /// The River road before anybody was there.
+    pub fn new() -> Self {
+        let whole = |l: &Loose| Lying {
+            at: l.at,
+            height: l.lift,
+            age: 0,
+            thing: Item::of(&l.thing),
+        };
+        Self {
+            country: Country::RiverRoad,
+            things: GOODS_LAID.iter().map(whole).collect(),
+            ..Self::default()
+        }
+    }
+    /// Out of the small field. Everybody comes along alive with all they own, also what lay in
+    /// their graves. What lay on the ground stays behind.
+    fn moved(self) -> Self {
+        if self.country == Country::RiverRoad {
+            return self;
+        }
+        let fresh = |b: Body| Body {
+            at: START,
+            height: 0.,
+            arrives: true,
+            health: 100.,
+            stamina: STAMINA,
+            ghost: None,
+            pose: None,
+            ..b
+        };
+        Self {
+            people: (self.people.into_iter())
+                .map(|(n, b)| (n, fresh(b)))
+                .collect(),
+            ..Self::new()
+        }
     }
     /// Put everybody where they were. `parts` who are not in it are new and begin at the start.
-    pub fn wake(self, seed: u32, parts: Vec<Part>) -> (Server, Ages, Strange, Vec<String>) {
+    pub fn wake(self, parts: Vec<Part>) -> (Server, Ages, Strange, Vec<String>) {
+        let this = self.moved();
         let mut strange = Strange {
-            away: self.people,
+            away: this.people,
             ..Strange::default()
         };
         let known: Vec<_> = (parts.iter())
             .map(|p| strange.away.remove(&p.name))
             .collect();
-        let mut server = Server::crowd(seed, &parts);
+        let mut server = Server::river(&parts);
         let mut ages = Ages {
-            empty: self.empty,
+            empty: this.empty,
             ..Ages::default()
         };
         let (actors, play) = server.stage();
-        actors.truncate(parts.len());
-        let mut damage = vec![Damage::default(); parts.len()];
-        for r in self.rooted.into_iter().take(ROOTED) {
-            let id = actors.len();
-            let kind = match r.kind {
+        let near = |at: Vec2| (at * 20.).round().as_ivec2();
+        let grown: HashMap<_, _> = (GROWN.iter().enumerate())
+            .map(|(i, (at, kind))| (near(*at), (parts.len() + i, *kind)))
+            .collect();
+        let mut damage = vec![Damage::default(); actors.len()];
+        for r in this.rooted {
+            let shape = match r.kind {
                 Kind::Tree => Shape::Post,
                 Kind::Rock => Shape::Rock,
             };
-            let mut a = Actor::new(inside(r.at), unit(r.facing), kind);
+            // One that does not grow there any more is forgotten.
+            let Some(&(id, _)) = grown.get(&near(r.at)).filter(|g| g.1 == shape) else {
+                continue;
+            };
+            let a = &mut actors[id];
+            a.dir = unit(r.facing);
             a.hp = share(r.health, 100.);
             a.heat = share(r.heat, 1.);
             let mut d = Damage {
@@ -478,35 +549,35 @@ impl Moment {
             if a.hp <= 0. {
                 ages.gone.insert(id, r.gone);
             }
-            actors.push(a);
-            damage.push(d);
+            damage[id] = d;
         }
         play.land.damage = damage;
-        play.land.drops = (self.drops.into_iter().take(DROPS))
+        play.land.drops = (this.drops.into_iter().take(DROPS))
             .map(|c| {
                 let at = inside(c.at);
-                let height = if c.height.is_finite() { c.height } else { 0. };
-                let mut d = Drop::resting(c.wood, vec3(at.x, height.clamp(-2.5, 9.), at.y));
+                let y = if c.height.is_finite() { c.height } else { 0. };
+                let mut d = Drop::resting(c.wood, vec3(at.x, y.clamp(-2.5, 90.), at.y));
                 d.angle = if c.angle.is_finite() { c.angle } else { 0. };
                 d.age = c.age;
                 d
             })
             .collect();
         play.items.clear();
-        for l in self.things {
+        for l in this.things {
             let mut pages = vec![];
             let Some(thing) = l.thing.thing(&mut pages) else {
                 strange.things.push(l);
                 continue;
             };
-            let at = inside(l.at);
-            let lost = pages.into_iter().map(|thing| Lying { at, age: 0, thing });
-            strange.things.extend(lost);
-            let loose = Loose {
-                thing,
+            let (at, lift) = (inside(l.at), height(l.height));
+            let lost = pages.into_iter().map(|thing| Lying {
                 at,
-                lift: 0.,
-            };
+                height: lift,
+                age: 0,
+                thing,
+            });
+            strange.things.extend(lost);
+            let loose = Loose { thing, at, lift };
             ages.put(&loose, l.age);
             play.items.push(loose);
         }
@@ -517,20 +588,23 @@ impl Moment {
             let f = &mut play.fighters[id];
             f.gear = wear(&parts[id].name, body, &mut strange);
             f.stamina = share(body.stamina, STAMINA);
+            if body.arrives {
+                continue;
+            }
             let free = body.ghost.as_ref().filter(|g| g.kind == Haunt::Free);
             let health = share(body.health, 100.);
             let at = inside(body.at);
             let dir = unit(body.facing);
             let mut a = Actor::new(at, dir, Shape::Person);
-            a.hp = health;
+            (a.hp, a.lift) = (health, height(body.height));
             if let Some(ghost) = free.filter(|_| health <= 0.) {
                 // Something may stand there that did not when its owner left.
-                let at = grave_place(at, Vec2::Y, actors, &play.graves);
+                let at = grave_place(at, Vec2::Y, actors, &play.graves, &play.land);
                 let mut g = Ghost::new(&a, f, inside(ghost.at), false);
-                g.me.dir = unit(ghost.facing);
+                (g.me.dir, g.me.lift) = (unit(ghost.facing), height(ghost.height));
                 g.age = THERE;
                 f.ghost = Some(g);
-                (a.at, a.kind) = (at, Shape::Gone);
+                (a.at, a.lift, a.kind) = (at, 0., Shape::Gone);
                 play.graves.push(Grave {
                     owner: id,
                     at,
@@ -540,33 +614,40 @@ impl Moment {
                 });
             } else {
                 // A body keeps its place, even against a rock.
-                a.at = if body.pose.is_some() {
-                    at
-                } else {
-                    room(at, 0., &actors[parts.len()..], &[])
-                };
+                let free = |p: Vec2| clear(p, &play.land, actors);
+                if body.pose.is_none() && !(WORLD.room(at, a.lift) && (a.lift > 1. || free(at))) {
+                    let beside = WORLD.beside(at, a.lift).filter(|p| free(*p));
+                    let beside = beside.map(|p| (p, WORLD.stand(p, a.lift)));
+                    (a.at, a.lift) = (beside.or_else(|| foot::nearest(at, free)))
+                        .unwrap_or((START, WORLD.stand(START, 0.)));
+                }
                 if health <= 0. {
                     let from = body.ghost.as_ref().map_or(a.at, |g| inside(g.at));
                     let mut g = Ghost::new(&a, f, from, true);
                     if let Some(ghost) = &body.ghost {
-                        g.me.dir = unit(ghost.facing);
+                        (g.me.dir, g.me.lift) = (unit(ghost.facing), height(ghost.height));
                     }
                     g.age = THERE;
                     f.ghost = Some(g);
                 }
             }
             f.previous_at = a.at;
-            f.depth = depth(a.at);
+            f.depth = depth_at(a.at, a.lift);
             actors[id] = a;
         }
+        let here = |i: &usize| known[*i].as_ref().is_some_and(|b| !b.arrives);
         let mut taken: Vec<Vec2> = (0..parts.len())
-            .filter(|&i| known[i].is_some())
+            .filter(here)
             .map(|i| actors[i].at)
             .collect();
-        for id in (0..parts.len()).filter(|&i| known[i].is_none()) {
-            let at = room(start_place(), 1.2, &actors[parts.len()..], &taken);
+        for id in (0..parts.len()).filter(|i| !here(i)) {
+            let free = |p: Vec2| {
+                clear(p, &play.land, actors) && taken.iter().all(|t| t.distance(p) >= 1.2)
+            };
+            let (at, lift) = foot::nearest(inside(parts[id].at), free)
+                .unwrap_or((START, WORLD.stand(START, 0.)));
             taken.push(at);
-            actors[id].at = at;
+            (actors[id].at, actors[id].lift) = (at, lift);
             (play.fighters[id].previous_at, play.fighters[id].depth) = (at, 0.);
         }
         for (id, body) in known.iter().enumerate() {
@@ -592,24 +673,17 @@ impl Moment {
         (server, ages, strange, news)
     }
 }
-/// The nearest place that no tree or rock covers, `apart` from others. Newcomers also stay dry.
-fn room(at: Vec2, apart: f32, rooted: &[Actor], taken: &[Vec2]) -> Vec2 {
-    let fits = |p: &Vec2| {
-        (rooted.iter()).all(|a| a.hp <= 0. || a.at.distance(*p) > a.radius() + 0.4)
-            && taken.iter().all(|t| t.distance(*p) >= apart)
-            && (apart == 0. || depth(*p) == 0.)
-    };
-    (0..4000)
-        .map(|i| at + Vec2::from_angle(i as f32 * 2.4) * (0.15 * (i as f32).sqrt()))
-        .map(inside)
-        .find(fits)
-        .unwrap_or(at)
+/// Whether no tree or rock covers a place.
+fn clear(at: Vec2, land: &Land, actors: &[Actor]) -> bool {
+    (around(Some(land), actors.len(), at, at, 2.).into_iter())
+        .map(|i| &actors[i])
+        .all(|a| !a.kind.rooted() || a.hp <= 0. || a.at.distance(at) > a.radius() + 0.4)
 }
 /// A character as it first comes into a world.
 pub fn newcomer(s: &sheet::Sheet) -> Part {
     Part {
         name: s.name.clone(),
-        at: start_place(),
+        at: s.start.unwrap_or(START),
         dir: Vec2::Y,
         human: s.human,
         kit: (s.kit.iter())

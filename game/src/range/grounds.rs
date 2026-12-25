@@ -890,7 +890,7 @@ impl Session {
             self.power
         };
         // The cursor points at things on the storey of the player.
-        let lift = g.server.snapshot().actors[0].lift;
+        let lift = g.server.snapshot().self_of(0).lift;
         pad.aim = cam.mouse(g.cursor, lift + 1.);
         let gesture = g.server.snapshot().play.as_ref().unwrap().fighters[0].gesture;
         let strike = pad.action == Some(Cast(Strike))

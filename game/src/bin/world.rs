@@ -6,8 +6,9 @@ use bellward_effects::{
         sheet::{self, Folder, Ground, Sheet},
         world::{PEOPLE, PLAYER, PORT},
     },
-    sim::{DT, HUMANS},
+    sim::{DT, HUMANS, WORLD, foot, start::GROWN},
 };
+use glam::Vec2;
 use std::{
     io::{self, Write},
     process::ExitCode,
@@ -28,7 +29,8 @@ macro_rules! complain {
 
 const USAGE: &str = "\
 world run NAME [--port N]
-world add NAME CHARACTER [--human N] [--kit fighter|healer|guard]
+world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
+world party NAME CHARACTER CHARACTER...
 world list NAME
 world remove NAME CHARACTER";
 
@@ -62,7 +64,7 @@ fn act(args: &[String]) -> io::Result<()> {
     }
     let known: &[&str] = match plain.first() {
         Some(&"run") => &["port"],
-        Some(&"add") => &["human", "kit"],
+        Some(&"add") => &["human", "kit", "at"],
         _ => &[],
     };
     if let Some((name, _)) = options.iter().find(|o| !known.contains(&o.0)) {
@@ -82,8 +84,15 @@ fn act(args: &[String]) -> io::Result<()> {
         ["run", name] => run(name, number("port", 0, u16::MAX)?.unwrap_or(PORT)),
         ["add", name, who] => {
             let human = number("human", 1, HUMANS as u16)?;
-            add(name, who, human, option("kit").unwrap_or("fighter"))
+            add(
+                name,
+                who,
+                human,
+                option("kit").unwrap_or("fighter"),
+                option("at"),
+            )
         }
+        ["party", name, ref who @ ..] => party(name, who),
         ["list", name] => list(name),
         ["remove", name, who] => remove(name, who),
         _ => Err(wrong(USAGE)),
@@ -118,7 +127,7 @@ fn run(name: &str, port: u16) -> io::Result<()> {
     tell!("{name} is saved");
     Ok(())
 }
-fn add(name: &str, who: &str, human: Option<u16>, kit: &str) -> io::Result<()> {
+fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -> io::Result<()> {
     if !sheet::good_name(who) || who.eq_ignore_ascii_case(PLAYER) {
         return Err(wrong(format!(
             "A name is a letter, then letters, digits or -, at most 24, and not {PLAYER}"
@@ -127,6 +136,7 @@ fn add(name: &str, who: &str, human: Option<u16>, kit: &str) -> io::Result<()> {
     if !["fighter", "healer", "guard"].contains(&kit) {
         return Err(wrong("--kit is fighter, healer or guard"));
     }
+    let start = at.map(place).transpose()?;
     let folder = Folder::open(name, "world add", true)?;
     let (ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
@@ -146,13 +156,60 @@ fn add(name: &str, who: &str, human: Option<u16>, kit: &str) -> io::Result<()> {
     let human = human.map_or(sheets.len() + 1, |n| usize::from(n) - 1);
     let kit = arena::kit(kit).into_iter().map(String::from).collect();
     let mut sheet = Sheet::new(who, human % HUMANS, kit);
+    sheet.start = start;
     let tokens = bellward_gate::Tokens::default();
     let token = tokens.make(who)?;
     sheet.token = tokens.rows().pop();
     // The token first: a character without one could never be led.
     let path = folder.save_token(who, token.show())?;
     folder.save(&sheet)?;
+    if let Some(at) = start {
+        tell!("{who} begins at {:.1},{:.1}", at.x, at.y);
+    }
     tell!("{who} lives in {name}. Its token is in {}", path.display());
+    Ok(())
+}
+/// The nearest place to `X,Z` where a newcomer can stand.
+fn place(text: &str) -> io::Result<Vec2> {
+    let (low, high) = (WORLD.low, WORLD.high);
+    let at = text.split_once(',').and_then(|(x, z)| {
+        let at = Vec2::new(x.trim().parse().ok()?, z.trim().parse().ok()?);
+        (at.cmpge(low).all() && at.cmple(high).all()).then_some(at)
+    });
+    let at = at.ok_or(wrong(format!(
+        "--at is X,Z with X from {} to {} and Z from {} to {}",
+        low.x, high.x, low.y, high.y
+    )))?;
+    let free = foot::nearest(at, |p| GROWN.iter().all(|(t, _)| t.distance(p) > 1.2));
+    Ok(free.ok_or(wrong("Nobody can stand near there"))?.0)
+}
+fn party(name: &str, who: &[&str]) -> io::Result<()> {
+    if who.len() < 2 {
+        return Err(wrong("A party has two or more"));
+    }
+    if let Some(twice) = (who.iter().enumerate()).find(|(i, w)| who[..*i].contains(w)) {
+        return Err(wrong(format!("{} is named twice", twice.1)));
+    }
+    let folder = Folder::open(name, "world party", false)?;
+    let (ground, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let mut ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    for w in who {
+        if !sheets.iter().any(|s| s.name == *w) {
+            return Err(wrong(format!("Nobody called {w} lives in {name}")));
+        }
+        if ground.parties.with(w).next().is_some() {
+            return Err(wrong(format!("{w} is in a party already")));
+        }
+    }
+    ground
+        .parties
+        .gather(who.iter().map(|w| w.to_string()).collect());
+    folder.save_ground(&ground)?;
+    tell!("{} are a party in {name}", who.join(", "));
     Ok(())
 }
 fn list(name: &str) -> io::Result<()> {

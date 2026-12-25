@@ -506,7 +506,7 @@ fn triangles(outline: &[Vec2]) -> Vec<usize> {
 /// Every mark in view, as a share of the map radius from the middle, in drawing order.
 fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)> {
     let play = s.play.as_ref().unwrap();
-    let me = s.self_of(0).at;
+    let (me, lift) = (s.self_of(0).at, s.self_of(0).lift);
     let near = |at: Vec2| lie.on(at - me) / reach;
     // Symbols at the rim are cut by it, so take those just outside as well.
     let slack = SYMBOL * 0.5 / layout::MAP;
@@ -524,7 +524,7 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
     let close = play
         .items
         .iter()
-        .filter(|l| l.at.distance(me) < ITEMS_NEAR && (l.lift - s.actors[0].lift).abs() < 1.5);
+        .filter(|l| l.at.distance(me) < ITEMS_NEAR && (l.lift - lift).abs() < 1.5);
     all.extend(close.map(|l| (Mark::Item, near(l.at))));
     all.extend(play.graves.iter().filter_map(|g| {
         let at = near(g.at);

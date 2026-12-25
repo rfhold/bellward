@@ -1,6 +1,6 @@
 //! What an author can read about the world: the handbook, the catalogs and the form of a look.
 //! All numbers come from the tables of the simulation.
-use super::sheet::Met;
+use super::{places, sheet::Met};
 use crate::{
     bots::{Bonds, Element, reach},
     sim::{
@@ -120,6 +120,7 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
         return Some(match shelf {
             "spells" => spells().map(spell).collect(),
             "items" => (0..ITEMS.len()).map(item).collect(),
+            "places" => places::all().iter().map(places::Spot::tell).collect(),
             "people" => met.iter().map(|(n, m)| person(n, m, eyes)).collect(),
             _ => return None,
         });
@@ -127,6 +128,7 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
     match shelf {
         "spells" => spells().find(|s| word(*s) == name).map(spell),
         "items" => (0..ITEMS.len()).find(|i| ITEMS[*i].id == name).map(item),
+        "places" => places::find(name).map(places::Spot::tell),
         "people" => met.get(name).map(|m| person(name, m, eyes)),
         _ => None,
     }
@@ -169,6 +171,15 @@ pub fn shelves() -> Vec<Shelf> {
             object(json!({ "id": text, "name": text, "worn": text, "kind": text, "tier": int })),
         ),
         shelf(
+            "places",
+            "The main places of the land: where one stands there, and what is there",
+            true,
+            object(json!({
+                "name": text, "at": object(json!({ "x": { "type": "number" }, "y": { "type": "number" } })),
+                "what": text,
+            })),
+        ),
+        shelf(
             "people",
             "Everybody this character has met: when last, and whether they are its friend or in its party",
             false,
@@ -201,6 +212,7 @@ pub fn look() -> Value {
         "me": object(json!({
             "id": int, "name": text,
             "at": place, "speed": place, "facing": place,
+            "height": { "type": "number", "description": "Metres of the feet above the ground outdoors. An upper floor is about 3 higher than the one below" },
             "health": num, "stamina": num,
             "runes": { "type": "object", "additionalProperties": int },
             "pages": list(object(json!({ "spell": text, "uses": int }))),
@@ -226,6 +238,11 @@ pub fn look() -> Value {
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
         "same_place_for": { "type": "integer", "description": "Seconds that your body has kept within 10 m of one spot, pacing and circling included" },
         "land": object(json!({ "from": place, "to": place })),
+        "places": {
+            "type": "array",
+            "items": object(json!({ "name": text, "at": place, "metres": int })),
+            "description": "Named places within 44 m, the nearest first. bellward://places has all",
+        },
         "solids": list(object(json!({ "at": place, "radius": num }))),
         "friends": names("Whom you call a friend. They are not told. The script does it with befriend and unfriend"),
         "party": names("The others in your party"),

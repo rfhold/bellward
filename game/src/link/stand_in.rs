@@ -2,8 +2,9 @@
 //! Crafting and gathering will replace them: then this file goes.
 use crate::sim::{
     Body, Server, Snapshot,
-    items::{ITEMS, Kind, Loose, layout},
+    items::{ITEMS, Kind, Loose},
     rules::START_RUNES,
+    start::GOODS_LAID,
 };
 use glam::Vec2;
 use std::collections::{BTreeMap, HashMap};
@@ -13,7 +14,7 @@ const PEACE: u32 = 10;
 /// Seconds until a tree or rock stands again, and how far everybody has to be from it.
 const REGROW: u32 = 300;
 const FAR: f32 = 15.;
-/// Seconds until an empty place in the rows has its thing again.
+/// Seconds until the empty place of one of the goods has its thing again.
 const REFILL: u32 = 600;
 /// Seconds until something that was dropped is gone.
 const VANISH: u32 = 1800;
@@ -23,13 +24,14 @@ const VANISH: u32 = 1800;
 pub struct Ages {
     /// Since a tree or rock was felled, by actor.
     pub gone: BTreeMap<usize, u32>,
-    /// Since a place in the rows was emptied, by item.
+    /// Since a place of the goods was emptied, by item.
     pub empty: BTreeMap<String, u32>,
-    /// Of what lies outside the rows. Things on the ground never move, so a place names one.
-    pub(super) lying: HashMap<(u8, [u32; 2]), u32>,
+    /// Of what lies anywhere else. Things on the ground never move, so a place names one.
+    pub(super) lying: HashMap<Key, u32>,
 }
-fn key(l: &Loose) -> (u8, [u32; 2]) {
-    (l.item, l.at.to_array().map(f32::to_bits))
+type Key = (u8, [u32; 3]);
+fn key(l: &Loose) -> Key {
+    (l.item, [l.at.x, l.at.y, l.lift].map(f32::to_bits))
 }
 impl Ages {
     pub fn of(&self, l: &Loose) -> u32 {
@@ -50,7 +52,7 @@ impl StandIn {
     pub fn new(ages: Ages) -> Self {
         Self {
             ages,
-            rows: layout(),
+            rows: GOODS_LAID.clone(),
             blow: vec![],
         }
     }
@@ -117,9 +119,9 @@ impl StandIn {
         let mut here = vec![false; self.rows.len()];
         let old = std::mem::take(&mut self.ages.lying);
         play.items.retain(|l| {
-            // The rows are in the order of the catalog.
+            // They are in the order of the catalog.
             let row = usize::from(l.item);
-            if self.rows[row].at == l.at {
+            if key(&self.rows[row]) == key(l) {
                 here[row] = true;
                 return true;
             }

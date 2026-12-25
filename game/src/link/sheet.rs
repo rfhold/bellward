@@ -2,13 +2,14 @@
 //!
 //! A file is written beside the old one and then renamed, and the old one stays as `.old`. What
 //! cannot be read is put aside under a name of its own and never deleted.
-use super::moment::{Body, Moment};
+use super::moment::{Body, Country, Moment};
 use crate::{
-    bots::{Friends, Parties},
+    bots::{Friends, Parties, point},
     sim::items,
 };
 use bellward_gate::{Diary, Kept, Notes, TokenRow};
 use bellward_mind::Saved;
+use glam::Vec2;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{
@@ -22,8 +23,8 @@ use std::{
 
 /// The form of the files. A higher one is from a newer game and is left alone.
 /// 1: without a `Moment`. 2: the world file holds everything with a place. 3: friends and
-/// parties in place of ties and teams.
-const FORM: u32 = 3;
+/// parties in place of ties and teams. 4: the River road in place of the small field, and heights.
+const FORM: u32 = 4;
 const WORLD: &str = "world";
 
 /// A letter, then letters, digits or `-`, at most 24.
@@ -51,6 +52,16 @@ pub struct Sheet {
     pub human: usize,
     #[serde(default)]
     pub friends: Friends,
+    /// The land that its author knows of.
+    #[serde(default)]
+    pub country: Country,
+    /// Where it first comes into the world, if not at the start.
+    #[serde(
+        default,
+        with = "point::maybe",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub start: Option<Vec2>,
     /// Catalog IDs that it wears when it first comes into the world.
     pub kit: Vec<String>,
     pub token: Option<TokenRow>,
@@ -277,6 +288,7 @@ impl Sheet {
             form: FORM,
             name: name.into(),
             human,
+            country: Country::RiverRoad,
             kit,
             ..Self::default()
         }
@@ -390,7 +402,8 @@ fn read<T: DeserializeOwned>(
 /// Bring a file of an older form up to this one.
 fn upgrade(mut file: Value) -> Value {
     // Form 1 knew no places: the land grows anew and everybody comes in as a newcomer.
-    // Form 2 had ties and teams, which `leave_teams` takes out.
+    // Form 2 had ties and teams, which `leave_teams` takes out. Up to form 3 no file names its
+    // land, which makes it the small field: `Moment::wake` brings everybody over.
     if file["form"].as_u64().is_some_and(|f| f < u64::from(FORM)) {
         file["form"] = FORM.into();
     }

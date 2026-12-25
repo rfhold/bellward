@@ -111,7 +111,7 @@ fn a_life_goes_to_the_grave_and_back() {
     assert!(grave.at.distance(body) < 1.5, "{:?} {body:?}", grave.at);
     assert_eq!(things(&grave.gear), had);
     assert!(play(&s).fighters[ME].gear.worn.iter().all(|w| w.is_none()));
-    assert!(ghost(&s).me.at.distance(start_place()) < 0.1);
+    assert!(ghost(&s).me.at.distance(Vec2::ZERO) < 0.1);
     // Not from afar.
     s.play_step([Pad::default(); 2]);
     for _ in 0..2 * HOLD_TICKS {
@@ -204,7 +204,7 @@ fn graves_find_dry_and_free_ground() {
         vec2(0., 8.),
         vec2(0., 8.1),
     ] {
-        let to = grave_place(at, Vec2::Y, actors, &graves);
+        let to = grave_place(at, Vec2::Y, actors, &graves, &Land::default());
         let g = Grave {
             owner: 0,
             at: to,
@@ -352,4 +352,167 @@ fn the_people_of_the_grounds_only_fall() {
     s.play_step([Pad::default(); 2]);
     let play = play(&s);
     assert!(play.fighters[ME].ghost.is_some() && play.fighters[OTHER].ghost.is_none());
+}
+/// Any place in the world with a floor or without, at some height.
+fn everywhere() -> Vec<(Vec2, f32, String)> {
+    let mut all = vec![];
+    for t in crate::build::TOWN.iter().filter(|t| t.is_building()) {
+        for s in 0..t.site.plan.storeys.len() {
+            let at = t.middle() + Vec2::from_angle(s as f32 * 2.) * (s as f32 * 0.4);
+            all.push((at, s as f32 * crate::build::STOREY, t.label.to_string()));
+        }
+    }
+    for o in &WORLD.openings {
+        let kind = if o.door { "door" } else { "stair or bridge" };
+        all.push((o.at, o.low, kind.into()));
+    }
+    for d in &TERRAIN.decks {
+        all.extend([0.1, 0.5, 0.9].map(|t| (d.a.lerp(d.b, t), 0.5, "deck".into())));
+    }
+    for c in &TERRAIN.cliffs {
+        let rim = c.rim.iter().step_by(c.rim.len() / 12 + 1);
+        all.extend(rim.map(|p| (*p, 0., "cliff".into())));
+    }
+    for i in 0..60 {
+        let part = vec2(i as f32 * 0.618, i as f32 * 0.755).fract();
+        all.push((
+            WORLD.low + (WORLD.high - WORLD.low) * part,
+            0.,
+            "land".into(),
+        ));
+    }
+    all.retain(|a| a.0.cmpge(WORLD.low).all() && a.0.cmple(WORLD.high).all());
+    all
+}
+#[test]
+fn graves_of_the_world_lie_in_the_open() {
+    let s = Server::river(&[part("one", start::START, &[])]);
+    let (actors, land) = (&s.state.actors, &s.state.play.as_ref().unwrap().land);
+    let all = everywhere();
+    assert!(all.len() >= 200, "{}", all.len());
+    let fits = |p: Vec2| {
+        let mut around = (0..40).map(|i| p + Vec2::from_angle(i as f32) * (i as f32 * 0.015));
+        around.all(|q| {
+            let house = crate::build::TOWN.iter().filter(|t| t.is_building());
+            let house = house.flat_map(|t| (0..t.site.plan.storeys.len()).map(move |s| (t, s)));
+            depth(q) == 0.
+                && TERRAIN.deck(q).is_none()
+                && TERRAIN.cliff(q).is_none()
+                && WORLD.floor(q, 90.) == 0.
+                && WORLD.room(q, 0.)
+                && house.into_iter().all(|(t, s)| !t.inside(q, s))
+        }) && foot::walkable(p + Vec2::Y * STAND)
+            && (WORLD.openings.iter())
+                .filter(|o| o.low < 1.5)
+                .all(|o| o.at.distance(p) > 1.)
+            && (actors.iter())
+                .filter(|a| a.kind.rooted())
+                .all(|a| a.at.distance(p) > a.radius() + 0.3)
+    };
+    let (mut far, mut long) = ((0., String::new()), 0.);
+    for (at, _, what) in &all {
+        let began = std::time::Instant::now();
+        let to = grave_place(*at, Vec2::Y, actors, &[], land);
+        long = began.elapsed().as_secs_f32().max(long);
+        assert!(fits(to), "{what} at {at}: {to}");
+        if to.distance(*at) > far.0 {
+            far = (to.distance(*at), format!("{what} at {at}: {to}"));
+        }
+        // None is nearer that is plainly good for all around it.
+        let near = foot::around(*at).take_while(|p| p.distance(*at) < to.distance(*at) - 0.3);
+        let better = near.step_by(7).find(|p| {
+            open_ground(&WORLD, *p, Vec2::Y) && {
+                let dry = (0..60)
+                    .all(|i| depth(*p + Vec2::from_angle(i as f32) * (i as f32 * 0.05)) == 0.);
+                dry && actors
+                    .iter()
+                    .all(|a| !a.kind.rooted() || a.at.distance(*p) > 4.)
+            }
+        });
+        assert!(better.is_none(), "{what} at {at}: {to}, but {better:?}");
+    }
+    println!(
+        "{} places, the farthest {far:?}, the longest search {:.2} ms",
+        all.len(),
+        long * 1e3
+    );
+}
+#[test]
+fn a_ghost_takes_the_stairs_and_no_cliff() {
+    let mut s = Server::river(&[part("one", start::START, &[])]);
+    s.state.actors[0].hp = 0.;
+    for _ in 0..30 {
+        s.play_step([Pad::default()]);
+    }
+    s.bury(0);
+    assert_eq!(ghost(&s).me.at, start::START);
+    let walk = |s: &mut Server, from: Vec2, lift: f32, way: Vec2, ticks: u32| {
+        let g = s.state.play.as_mut().unwrap().fighters[0].ghost.as_mut();
+        let g = g.unwrap();
+        (g.me.at, g.me.lift, g.me.locomotion) = (from, lift, Vec2::ZERO);
+        for _ in 0..ticks {
+            s.play_step([Pad {
+                movement: way,
+                ..Pad::default()
+            }]);
+        }
+        let g = ghost(s);
+        (g.me.at, g.me.lift)
+    };
+    let inn = crate::build::TOWN
+        .iter()
+        .find(|t| t.label == "inn")
+        .unwrap();
+    let foot = (WORLD.openings.iter())
+        .filter(|o| !o.door && o.low < 1. && inn.inside(o.at, 0))
+        .find_map(|o| {
+            [o.way, -o.way].into_iter().find_map(|way| {
+                let mut me = (o.at - way * 0.3, 0.);
+                (0..160).find_map(|_| {
+                    me = walk(&mut s, me.0, me.1, way, 4);
+                    (me.1 > crate::build::STOREY - 0.05).then_some((me.0, way))
+                })
+            })
+        });
+    let (top, way) = foot.expect("no way up in the inn");
+    // Through the wall of the inn it comes down again, for nothing ties it there.
+    let (out, lift) = walk(&mut s, top, crate::build::STOREY, way, 600);
+    assert!(!inn.inside(out, 1) && lift < 0.5, "{out} {lift}");
+    // And back down over the stairs.
+    let (_, lift) = walk(&mut s, top, crate::build::STOREY, -way, 200);
+    assert!(lift < 0.5, "{lift}");
+
+    let mut met = 0;
+    for c in &TERRAIN.cliffs {
+        let middle = c.rim.iter().sum::<Vec2>() / c.rim.len() as f32;
+        for i in 0..16 {
+            let way = Vec2::from_angle(i as f32 * 0.39);
+            let edge = (0..400).map(|k| middle - way * (k as f32 * 0.25));
+            let edge = edge.into_iter().find(|p| to_rim(&c.rim, *p) < -2.);
+            let Some(from) = edge.filter(|p| {
+                p.cmpge(WORLD.low + 1.).all()
+                    && p.cmple(WORLD.high - 1.).all()
+                    && TERRAIN.cliffs.iter().all(|c| to_rim(&c.rim, *p) < -1.)
+            }) else {
+                continue;
+            };
+            let (to, _) = walk(&mut s, from, 0., way, 300);
+            assert!(TERRAIN.cliff(to).is_none(), "{from} {to}");
+            met += 1;
+        }
+    }
+    assert!(met > 8, "{met}");
+    for (from, way) in [(WORLD.low, -Vec2::ONE), (WORLD.high, Vec2::ONE)] {
+        let (to, _) = walk(
+            &mut s,
+            from.clamp(WORLD.low + 5., WORLD.high - 5.),
+            0.,
+            way,
+            300,
+        );
+        assert!(
+            to.cmpge(WORLD.low).all() && to.cmple(WORLD.high).all(),
+            "{to}"
+        );
+    }
 }

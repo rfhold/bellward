@@ -19,11 +19,35 @@ pub struct Part {
     pub runes: u16,
 }
 
+impl Part {
+    pub(super) fn begin(&self) -> (Actor, Fighter) {
+        let mut f = Fighter {
+            previous_at: self.at,
+            human: self.human % HUMANS,
+            name: self.name.clone(),
+            depth: depth(self.at),
+            stamina: rules::STAMINA,
+            led: true,
+            ..Default::default()
+        };
+        for id in &self.kit {
+            f.gear.equip(items::index(id).expect("unknown item ID"));
+        }
+        if self.runes > 0 {
+            let mut bag = Thing::new(items::index(RUNE_BAG).unwrap());
+            bag.runes = [self.runes; RUNES.len()];
+            f.gear.pack.push(bag);
+        }
+        let dir = self.dir.normalize_or(Vec2::X);
+        (Actor::new(self.at, dir, Body::Person), f)
+    }
+}
+
 /// Bodies to choose from.
 pub const HUMANS: usize = OUTFITS.len() + 1;
 
 impl Server {
-    /// The training grounds with these people instead of the usual six.
+    /// The small flat field with these people.
     pub fn crowd(seed: u32, people: &[Part]) -> Self {
         let mut server = Self::new(LIVE);
         let s = &mut server.state;
@@ -31,26 +55,9 @@ impl Server {
         s.actors.clear();
         let mut play = Play::default();
         for part in people {
-            let dir = part.dir.normalize_or(Vec2::X);
-            s.actors.push(Actor::new(part.at, dir, Body::Person));
-            let mut f = Fighter {
-                previous_at: part.at,
-                human: part.human % HUMANS,
-                name: part.name.clone(),
-                depth: depth(part.at),
-                stamina: rules::STAMINA,
-                led: true,
-                ..Default::default()
-            };
-            for id in &part.kit {
-                f.gear.equip(items::index(id).expect("unknown item ID"));
-            }
-            if part.runes > 0 {
-                let mut bag = Thing::new(items::index(RUNE_BAG).unwrap());
-                bag.runes = [part.runes; RUNES.len()];
-                f.gear.pack.push(bag);
-            }
-            play.fighters.push(f);
+            let (actor, fighter) = part.begin();
+            s.actors.push(actor);
+            play.fighters.push(fighter);
         }
         play.items = items::layout();
         play.land.populate(&mut s.actors, seed);

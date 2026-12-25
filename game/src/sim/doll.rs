@@ -5,7 +5,7 @@ use super::{
 };
 use glam::{IVec2, Quat, Vec2, Vec3, Vec3Swizzles, vec3};
 use rapier3d::prelude::*;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 const PART: [usize; 17] = [0, 0, 1, 1, 2, 0, 3, 4, 1, 5, 6, 0, 7, 8, 1, 9, 10];
 const MASS: [f32; 11] = [13., 22., 6., 7.5, 5., 2.5, 2., 7.5, 5., 2.5, 2.];
@@ -32,10 +32,10 @@ struct Rig {
 }
 
 /// Something of the world near a fallen body: a column of `Solid`, or a tile of the ground.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Near {
     Column(u32),
-    Ground(IVec2),
+    Ground([i32; 2]),
 }
 /// How far around a fallen body the world is solid, how far it moves before that is looked up
 /// again, and the side of a tile of the ground.
@@ -51,7 +51,8 @@ pub(super) struct Physics {
     world: PhysicsWorld,
     rigs: Vec<Option<Rig>>,
     terrain: Vec<(usize, RigidBodyHandle)>,
-    near: HashMap<Near, RigidBodyHandle>,
+    /// In order, or two equal worlds would take different courses.
+    near: BTreeMap<Near, RigidBodyHandle>,
     /// Where each fallen body was when its surroundings were looked up.
     seen: Vec<Option<Vec3>>,
     /// Whether some of that is still to come.
@@ -75,7 +76,7 @@ impl Physics {
             world,
             terrain: vec![],
             rigs: Default::default(),
-            near: HashMap::new(),
+            near: BTreeMap::new(),
             seen: vec![],
             more: false,
         }
@@ -135,7 +136,7 @@ impl Physics {
                 for tile in (a.x..=b.x).map(|x| IVec2::new(x, z)) {
                     let low = tile.as_vec2() * TILE;
                     let away = at.distance(at.clamp(low, low + TILE));
-                    wanted.push((Near::Ground(tile), away));
+                    wanted.push((Near::Ground(tile.into()), away));
                 }
             }
             let ids = land::around(Some(land), actors.len(), at, at, NEAR);
@@ -160,7 +161,7 @@ impl Physics {
             self.near.entry(key).or_insert_with(|| {
                 let shape = match key {
                     Near::Column(i) => column(solid, i),
-                    Near::Ground(tile) => ground(solid, tile),
+                    Near::Ground(tile) => ground(solid, tile.into()),
                 };
                 world.insert(RigidBodyBuilder::fixed(), shape).0
             });
@@ -359,7 +360,8 @@ impl Physics {
             handles,
             markers: std::array::from_fn(|i| p[i] - centers[PART[i]]),
             head,
-            settled: if still { 3 } else { 0 },
+            // Until all of the land around has come, which would wake it.
+            settled: if still { 60 } else { 0 },
         });
         Doll {
             joints: low,
@@ -422,7 +424,10 @@ impl Physics {
                 } else {
                     0.
                 };
-                b.set_gravity_scale(1. - 1.22 * submerged, false);
+                // One step of falling at each restart would add up.
+                let held = rig.settled > 0;
+                let pull = if held { 0. } else { 1. - 1.22 * submerged };
+                b.set_gravity_scale(pull, false);
                 b.set_linear_damping(0.14 + 4.7 * submerged);
                 b.set_angular_damping(1.83 + 4. * submerged);
             }

@@ -1,7 +1,8 @@
 //! A saved world while it runs: who lives in it, what their authors ask, and when it is kept.
 //! `before` and `after` stand around every tick and never wait for anything.
 use super::{
-    moment::{Moment, Strange, newcomer},
+    moment::{Country, Moment, Strange, newcomer},
+    places,
     script::{Script, Shared},
     sheet::{self, Folder, Ground, Sheet, clock},
     shelves,
@@ -11,7 +12,7 @@ use super::{
 };
 use crate::{
     bots::{Bonds, Bots, TEXT_MOST, Temper, arena::Entrant, brains, shown},
-    sim::{DT, Pad, Part, Server, ghost::start_place, items, rules::START_RUNES},
+    sim::{DT, Pad, Part, Server, Snapshot, WORLD, items, rules::START_RUNES, start::START},
 };
 use bellward_gate::{
     Against, Ask, Asked, Door, Gate, Happening, Keepsakes, Kind, Memory, Notes, Refusal, Reply,
@@ -40,6 +41,12 @@ const ITEMS_SEEN: usize = 12;
 const PLACE: f32 = 10.;
 /// Asks are answered for this long in one tick, the rest in the next.
 const ASKS: Duration = Duration::from_millis(1);
+/// For those who lived in the small field.
+const MOVED: &str = "You are in another land now, the River road. You begin near its start with all \
+    that you owned. Places in your old script and notes mean nothing here: look shows how far the \
+    land goes and what is near, and bellward://places has its main places";
+/// Metres around a character in which a look names places.
+const NEAR: f32 = 44.;
 /// Printed lines in one entry of the history.
 const PRINTED: usize = 20;
 
@@ -134,7 +141,7 @@ impl World {
         if player {
             parts.push(Part {
                 name: PLAYER.into(),
-                at: start_place(),
+                at: START,
                 dir: Vec2::Y,
                 human: 0,
                 kit: Entrant::named("fighter", 0).map_or(vec![], |e| e.kit),
@@ -142,9 +149,8 @@ impl World {
             });
         }
         parts.extend(sheets.iter().map(newcomer));
-        let seed = ground_file.seed;
-        let moment = (ground_file.moment.take()).unwrap_or_else(|| Moment::new(seed));
-        let (server, ages, strange, unknown) = moment.wake(seed, parts);
+        let moment = ground_file.moment.take().unwrap_or_else(Moment::new);
+        let (server, ages, strange, unknown) = moment.wake(parts);
         news.extend(unknown);
         let play = server.snapshot().play.as_ref();
         let names: Vec<_> = play
@@ -215,6 +221,13 @@ impl World {
             )),
             _ => e,
         })?;
+
+        for soul in &mut souls {
+            if std::mem::replace(&mut soul.sheet.country, Country::RiverRoad) == Country::Field {
+                gate.record(&soul.sheet.name, Happening::new(Kind::Risen, MOVED));
+                soul.urgent = true;
+            }
+        }
 
         let (compile, texts) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
         std::thread::Builder::new()
@@ -320,7 +333,7 @@ impl World {
         };
         match ask {
             Ask::Look(reply) => {
-                match self.bots.view(soul.id, s).map(|v| soul.look(v, s.tick)) {
+                match self.bots.view(soul.id, s).map(|v| soul.look(v, s)) {
                     Some(look) => reply.ok(look),
                     None => {
                         reply.refuse(Refusal::No("The world has just begun. Look again".into()))
@@ -630,7 +643,7 @@ fn meant(text: &str, who: &str, ears: usize) -> bool {
 }
 
 impl Soul {
-    fn look(&self, mut view: crate::bots::View, tick: u32) -> Value {
+    fn look(&self, mut view: crate::bots::View, s: &Snapshot) -> Value {
         let me = view.me.at;
         (view.items).sort_by(|a, b| a.at.distance(me).total_cmp(&b.at.distance(me)));
         let more = view.items.len().saturating_sub(ITEMS_SEEN);
@@ -644,11 +657,15 @@ impl Soul {
         for thing in things.into_iter().flatten() {
             thing["name"] = shelves::name_of(thing["id"].as_str().unwrap_or_default()).into();
         }
-        all.insert("same_place_for".into(), json!(self.spot.seconds(tick)));
-        let end = crate::bots::way::EDGE.floor();
+        all.insert("same_place_for".into(), json!(self.spot.seconds(s.tick)));
+        let lift = f64::from(s.self_of(self.id).lift);
+        all["me"]["height"] = shelves::tidy(json!(lift));
+        let (from, to) = (WORLD.low, WORLD.high);
+        let near = places::near(me, NEAR).map(places::Spot::brief);
+        all.insert("places".into(), near.collect());
         all.insert(
             "land".into(),
-            json!({ "from": { "x": -end, "y": -end }, "to": { "x": end, "y": end } }),
+            json!({ "from": { "x": from.x, "y": from.y }, "to": { "x": to.x, "y": to.y } }),
         );
         let lead = self.lead.lock();
         let version = lead.mind.version();

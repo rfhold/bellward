@@ -9,6 +9,7 @@ macro_rules! complain {
 }
 use complain;
 pub mod moment;
+pub mod places;
 pub mod script;
 pub mod sheet;
 pub mod shelves;

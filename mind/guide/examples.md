@@ -2,12 +2,14 @@
 
 Each one is a whole script. The main loop is what your character does while nothing happens. The handlers above it interrupt it.
 
-The land reaches about 20 m from `place(0, 0)` to each side, and you see less than half of it at once. So a random place far away is a simple way to look around. These are different ways to live, not advice. The game marks nobody as good or bad: your script alone decides whom it helps, harms or leaves alone.
+The land is wide: walking from end to end takes about a minute, and you see only a small part of it at once. Most of these walk to some place around `me.at`, and so roam further and further. One goes between places with a name. `look` tells the ones near you, and `bellward://places` has them all with their coordinates. These are different ways to live, not advice. The game marks nobody as good or bad: your script alone decides whom it helps, harms or leaves alone.
 
 ## Look for people and keep company
 
 ```lua
 state.greeted = state.greeted or {}
+-- The inn, the village square and the market.
+local places = { place(29, -15), place(45, 2), place(45, 15) }
 when(function() return nearest("person") ~= nil end, function()
   local who = nearest("person")
   follow(who, 3)
@@ -19,7 +21,8 @@ when(function() return nearest("person") ~= nil end, function()
   wait(15)
 end)
 while true do
-  go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
+  go_to(places[math.random(#places)], { near = 4, within = 20 })
+  wait(2)
 end
 ```
 
@@ -37,7 +40,7 @@ end)
 local function new(p) return not p.party and not state.asked[p.name] end
 while true do
   local lead = state.lead and person(state.lead)
-  local who = nearest("person", 20, new)
+  local who = nearest("person", 12, new)
   if lead and lead.party and lead.seen then
     follow(lead, 3)
     wait(1)
@@ -48,7 +51,8 @@ while true do
     invite(who)
     wait(6)
   else
-    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 4 })
+    go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 4 })
+    wait(0.2)
   end
 end
 ```
@@ -74,7 +78,8 @@ while true do
     follow(friend, 3)
     wait(0.5)
   else
-    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 4 })
+    go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 4 })
+    wait(0.2)
   end
 end
 ```
@@ -92,7 +97,7 @@ end)
 on("other_down", function(e) state.hit_me[e.who.name] = nil end)
 on("died", function() state.hit_me = {} end)
 local function attacker()
-  return nearest("person", 20, function(p) return state.hit_me[p.name] end)
+  return nearest("person", 12, function(p) return state.hit_me[p.name] end)
 end
 when(function() return attacker() ~= nil end, function()
   local who = attacker()
@@ -105,7 +110,8 @@ when(function() return attacker() ~= nil end, function()
   stop()
 end)
 while true do
-  go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
+  go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 12 })
+  wait(0.2)
 end
 ```
 
@@ -124,13 +130,13 @@ end)
 local function wounded(p) return state.help[p.name] and p.health < 60 end
 local function chosen(p) return state.fight[p.name] or p == sparring() end
 local function somewhere()
-  return place(math.random(-16, 16), math.random(-16, 16))
+  return me.at + place(math.random(-15, 15), math.random(-15, 15))
 end
 local goal = somewhere()
 every(8, function() goal = somewhere() end)
 while true do
   local patient = nearest("person", reach("heal"), wounded)
-  local who = nearest("person", 20, chosen)
+  local who = nearest("person", 12, chosen)
   if patient then
     cast("heal", patient, { hold = 1.5 })
     wait(0.1)
@@ -165,7 +171,8 @@ when(function() return me.health < 50 end, function()
   cast("mend", me, { hold = 1 })
 end)
 while true do
-  go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
+  go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 12 })
+  wait(0.2)
 end
 ```
 
@@ -183,7 +190,8 @@ while true do
     end
     wait(0.3)
   else
-    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 3 })
+    go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 3 })
+    wait(0.2)
   end
 end
 ```
@@ -197,7 +205,8 @@ while true do
     state.found = (state.found or 0) + 1
   else
     -- Nothing here, or the pack is full.
-    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 12 })
+    go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 12 })
+    wait(0.2)
   end
 end
 ```

@@ -1,9 +1,13 @@
 //! Capture scenes about dying: `ghosts`, `giving-up`, `rising`, `grave`, `name`, `shore`, `among` spells
 //! and other ghosts, `far` from the grave, a `crowd` of twelve with six ghosts, and `life`: revived
-//! by a friend once, and once back from the grave.
+//! by a friend once, and once back from the grave. In the River road world: `inn-grave` of somebody
+//! who died inside, and `inn-ghost` on its upper floor.
 use super::*;
 use crate::grounds::Session;
-use bellward_effects::sim::{Pad, Part, Server, Spell, play::Action};
+use bellward_effects::{
+    build::{STOREY, TOWN},
+    sim::{Pad, Part, Server, Spell, WORLD, foot, play::Action},
+};
 
 /// Where everybody walks once they are dead or have watched long enough.
 struct Role {
@@ -168,7 +172,57 @@ fn life(session: &Session, g: &mut Range, t: u32) {
     }
     g.server.play_step(pads);
 }
+/// The inn of the River road. The player dies upstairs, or looks at the grave of somebody who died
+/// on the ground floor.
+fn inn(g: &mut Range, upstairs: bool, t: u32) {
+    let inn = TOWN.iter().find(|p| p.label == "inn").unwrap().middle();
+    if t == 0 {
+        let one = |name, human, kit| role(name, human, inn.into(), kit, [0.; 2]).part;
+        let parts = [one("player", 3, CLOTH), one("Wren", 1, PLATE)];
+        g.server = Server::river(&parts[..if upstairs { 1 } else { 2 }]);
+        let (actors, _) = g.server.stage();
+        actors[0].lift = if upstairs {
+            WORLD.stand(inn, STOREY)
+        } else {
+            0.
+        };
+    }
+    if t == 20 {
+        g.server.stage().0[usize::from(!upstairs)].hp = 0.;
+    }
+    let s = g.server.snapshot();
+    let play = s.play.as_ref().unwrap();
+    let grave = play.graves.first().map(|g| g.at);
+    if let Some(at) = grave.filter(|at| s.actors[0].at.distance(*at) > 4.) {
+        let beside = foot::nearest(at + Vec2::new(1.6, 0.8), |_| true).unwrap();
+        let me = &mut g.server.stage().0[0];
+        (me.at, me.lift) = beside;
+    }
+    let s = g.server.snapshot();
+    let me = s.self_of(0);
+    let ghost = s.play.as_ref().unwrap().fighters[0].ghost.is_some();
+    let way = Vec2::from_angle(t as f32 * 0.016);
+    let mut pads = vec![Pad {
+        aim: grave.unwrap_or(me.at + way),
+        ground: me.at,
+        movement: if ghost { way * 0.6 } else { Vec2::ZERO },
+        ..Pad::default()
+    }];
+    if !upstairs {
+        pads.push(Pad {
+            hold: t > 60 && grave.is_none(),
+            ..Pad::default()
+        });
+    }
+    g.server.play_step(pads);
+}
 pub fn scene(session: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
+    if let "inn-grave" | "inn-ghost" = name {
+        // Or no roof would open.
+        session.field = false;
+        inn(g, name == "inn-ghost", t);
+        return true;
+    }
     if name == "life" {
         life(session, g, t);
         return true;

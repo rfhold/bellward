@@ -21,7 +21,7 @@ while true do
     say("Good day, " .. who.name .. ".")
     wait(5)
   else
-    go_to(place(math.random(-16, 16), math.random(-16, 16)), { near = 2, within = 6 })
+    go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 6 })
   end
   wait(0.1)
 end

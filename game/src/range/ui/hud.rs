@@ -417,10 +417,10 @@ fn farewell(o: &mut Page, g: &Range, ghost: &Ghost) {
         .fold(0., f32::max);
     let (w, h) = (widest + 16., 34. + 15. * lines.len() as f32);
     let size = Vec2::new(o.w, o.h);
-    let at = project(&g.frame.uniforms, size, Vec3::new(place.x, 0., place.y));
+    let on = |at: Vec2, lift| project(&g.frame.uniforms, size, Vec3::new(at.x, lift, at.y));
+    let at = on(place, ghost.me.lift);
     // On the side where the body does not lie.
-    let body = s.actors[0].at;
-    let body = project(&g.frame.uniforms, size, Vec3::new(body.x, 0., body.y));
+    let body = on(s.actors[0].at, s.actors[0].lift);
     let apart = 0.9 * o.w / g.frame.cam.width;
     let x = if ghost.bound && body.x > at.x + 4. {
         (at.x - apart - w).max(4.)

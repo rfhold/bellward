@@ -328,7 +328,14 @@ impl Frame {
     }
     /// Finds the building and storey that lie open. A margin on both keeps them from flickering.
     pub(crate) fn enter(&mut self, state: &Snapshot) {
-        let me = &state.actors[0];
+        // A bound ghost keeps the building of its body open.
+        let ghost = state
+            .play
+            .as_ref()
+            .and_then(|p| p.fighters[0].ghost.as_ref());
+        let me = ghost
+            .filter(|g| !g.bound)
+            .map_or(&state.actors[0], |g| &g.me);
         if state.solid().is_none() {
             self.open = None;
             return;

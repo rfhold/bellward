@@ -4,12 +4,15 @@
 //! rule of the fight ever finds it.
 use super::{
     items::Gear,
-    land::depth,
+    land::{Land, around, depth},
     motion::{SPRINT, WALK, cadence, steer},
     play::Notice,
     *,
 };
-use crate::stance;
+use crate::{
+    stance,
+    terrain::{TERRAIN, to_rim},
+};
 
 /// Metres a ghost gets away from its body.
 pub const TETHER: f32 = 3.;
@@ -70,15 +73,20 @@ impl Grave {
 pub(crate) fn may_take(grave: &Grave, taker: usize, _item: u8) -> bool {
     grave.owner == taker
 }
-/// Where newcomers and ghosts without a body begin.
-pub fn start_place() -> Vec2 {
-    Vec2::ZERO
+/// Where ghosts without a body begin.
+fn start_place(land: &Land) -> Vec2 {
+    land.solid.map_or(Vec2::ZERO, |_| start::START)
 }
+/// Metres that a ghost keeps from a cliff, and that it sinks or climbs in a second.
+const SHY: f32 = 0.3;
+const FOLLOW: f32 = 7.5;
+/// It does not follow a floor that ends deeper than this, as long as it is tied to a body up there.
+const EDGE: f32 = 0.7;
 
 impl Ghost {
     pub(crate) fn new(p: &Actor, f: &Fighter, at: Vec2, bound: bool) -> Self {
         let mut me = Actor::new(at, p.dir, Body::Person);
-        me.hp = 0.;
+        (me.hp, me.lift) = (0., p.lift);
         let form = Fighter {
             previous_at: at,
             human: f.human,
@@ -95,8 +103,30 @@ impl Ghost {
             age: 0,
         }
     }
+    /// The next place in the world. Walls, trees, people and water do not count, cliffs and the
+    /// edge of the world do.
+    fn drift(&self, solid: &Solid, body: Vec2) -> Vec2 {
+        let (from, way) = (self.me.at, self.me.locomotion * DT);
+        let tied = |p: Vec2| {
+            let p = p.clamp(solid.low + SHY, solid.high - SHY);
+            if self.bound {
+                body + (p - body).clamp_length_max(TETHER)
+            } else {
+                p
+            }
+        };
+        let cliffs = &TERRAIN.cliffs;
+        let into = |p: Vec2| (cliffs.iter().map(|c| to_rim(&c.rim, p))).fold(f32::MIN, f32::max);
+        let most = into(from).max(-SHY);
+        // Along the cliff, if not straight on.
+        [0., 0.5, -0.5, 1., -1., 1.4, -1.4]
+            .map(|turn: f32| tied(from + Vec2::from_angle(turn).rotate(way) * turn.cos()))
+            .into_iter()
+            .find(|p| into(*p) <= most)
+            .unwrap_or(from)
+    }
     /// Walk through everything. `body` holds a bound one.
-    fn haunt(&mut self, pad: &Pad, body: Vec2, tick: u32) {
+    fn haunt(&mut self, pad: &Pad, body: &Actor, solid: Option<&Solid>, tick: u32) {
         let old = self.form.outline(&self.me, tick);
         let was = stance::Moment::of(&self.me, &self.form);
         let me = &mut self.me;
@@ -104,10 +134,23 @@ impl Ghost {
         let pace = if sprint { SPRINT } else { WALK };
         me.locomotion = steer(me.locomotion, pad.movement.clamp_length_max(1.) * pace, 1.);
         let from = me.at;
-        me.at = (me.at + me.locomotion * DT).clamp(Vec2::splat(-21.), Vec2::splat(21.));
-        if self.bound {
-            me.at = body + (me.at - body).clamp_length_max(TETHER);
+        if let Some(solid) = solid {
+            let at = self.drift(solid, body.at);
+            let me = &mut self.me;
+            me.at = at;
+            let ground = solid.stand(at, me.lift);
+            // Outside the wall of an upper floor it hangs in the air, or it could not come back.
+            let hangs = self.bound && me.lift - ground > EDGE && me.lift < body.lift + EDGE;
+            if !hangs {
+                me.lift += (ground - me.lift).clamp(-FOLLOW * DT, FOLLOW * DT);
+            }
+        } else {
+            me.at = (me.at + me.locomotion * DT).clamp(Vec2::splat(-21.), Vec2::splat(21.));
+            if self.bound {
+                me.at = body.at + (me.at - body.at).clamp_length_max(TETHER);
+            }
         }
+        let me = &mut self.me;
         me.speed = me.locomotion.length().min(me.at.distance(from) / DT) / WALK;
         me.stride += DT * cadence(me.speed);
         let look = if sprint {
@@ -124,31 +167,79 @@ impl Ghost {
     }
 }
 
+/// Open ground for a grave and whoever stands in front of it: under the sky, off floors, stairs,
+/// bridges and paving, away from walls, doors and cliffs, and where its owner can walk to.
+fn open_ground(solid: &Solid, at: Vec2, dir: Vec2) -> bool {
+    if !foot::walkable(at) || !foot::walkable(at + dir * STAND) {
+        return false;
+    }
+    // So close together that not even a rail fits between them.
+    let spots: [Vec2; 32] = std::array::from_fn(|i| {
+        let along = -HALF.y + (i / 4) as f32 * (HALF.y + STAND + 0.2) / 7.;
+        at + dir * along + dir.perp() * HALF.x * ((i % 4) as f32 / 1.5 - 1.)
+    });
+    let away = |p: Vec2, o: &solid::Opening| {
+        let way = p - o.at;
+        way.dot(o.way).abs() > DOORWAY || way.perp_dot(o.way).abs() > o.half + 0.5
+    };
+    spots.iter().all(|&p| {
+        solid.floor(p, SKY) == 0.
+            && solid.room(p, 0.)
+            && TERRAIN.cliffs.iter().all(|c| to_rim(&c.rim, p) < -FOOT)
+    }) && (crate::build::TOWN.iter())
+        .filter(|t| t.is_building() && t.middle().distance(at) < t.reach + 2.)
+        .all(|t| (0..t.site.plan.storeys.len()).all(|s| spots.iter().all(|p| !t.inside(*p, s))))
+        && (solid.openings.iter())
+            .filter(|o| o.low < 1.5 && o.at.distance(at) < 8.)
+            .all(|o| spots.iter().all(|p| away(*p, o)))
+}
+/// Metres in front of a door that stay clear, and to the foot of a cliff.
+const DOORWAY: f32 = 2.;
+const FOOT: f32 = 1.5;
+/// Above every roof.
+const SKY: f32 = 90.;
+
 /// The nearest place where a grave fits: dry, clear of trees, rocks and other graves.
-pub(crate) fn grave_place(at: Vec2, dir: Vec2, actors: &[Actor], graves: &[Grave]) -> Vec2 {
+pub(crate) fn grave_place(
+    at: Vec2,
+    dir: Vec2,
+    actors: &[Actor],
+    graves: &[Grave],
+    land: &Land,
+) -> Vec2 {
     let fits = |p: Vec2| {
         let side = dir.perp();
-        let dry = (-1..=2).all(|k| {
-            (-1..=1).all(|i| {
-                let corner = p + dir * (HALF.y * k as f32) + side * (HALF.x * i as f32);
-                depth(corner) == 0. && depth(p + (corner - p) * 1.3) == 0.
+        let dry = || {
+            (-1..=2).all(|k| {
+                (-1..=1).all(|i| {
+                    let corner = p + dir * (HALF.y * k as f32) + side * (HALF.x * i as f32);
+                    depth(corner) == 0. && depth(p + (corner - p) * 1.3) == 0.
+                })
             })
-        });
+        };
         let free = |q: Vec2, r: f32| {
             // The nearest point of the grave and of the place in front of it.
             let along = (q - p).dot(dir).clamp(-HALF.y, STAND + 0.4);
             let across = (q - p).dot(side).clamp(-HALF.x, HALF.x);
             q.distance(p + dir * along + side * across) > r
         };
-        p.abs().max_element() < 18.5
-            && dry
-            && (actors.iter())
-                .filter(|a| matches!(a.kind, Body::Post | Body::Rock))
+        let open = match land.solid {
+            Some(solid) => open_ground(solid, p, dir),
+            None => p.abs().max_element() < 18.5,
+        };
+        open && dry()
+            && (around(Some(land), actors.len(), p, p, 4.).into_iter())
+                .map(|i| &actors[i])
+                .filter(|a| a.kind.rooted())
                 .all(|a| free(a.at, a.radius() + ROOM - 0.4))
             && graves.iter().all(|g| g.at.distance(p) >= APART)
     };
-    (0..24_000)
-        .map(|i| at + Vec2::from_angle(i as f32 * 2.4) * (0.2 * (i as f32).sqrt()))
+    foot::around(at)
+        .take(if land.solid.is_some() {
+            usize::MAX
+        } else {
+            24_000
+        })
         .find(|&p| fits(p))
         .unwrap_or(at)
 }
@@ -174,6 +265,7 @@ impl Server {
     pub(super) fn ghosts(&mut self, pads: &[Pad]) {
         let tick = self.state.tick;
         let play = self.state.play.as_mut().unwrap();
+        let solid = play.land.solid;
         for g in &mut play.graves {
             g.age = g.age.saturating_add(1);
         }
@@ -195,8 +287,9 @@ impl Server {
                 aim: g.me.at + g.me.dir,
                 ..Pad::default()
             });
-            g.haunt(&pad, p.at, tick - 1);
-            let near = g.bound || g.me.at.distance(p.at) <= GRAVE_REACH;
+            g.haunt(&pad, p, solid, tick - 1);
+            let beside = g.me.at.distance(p.at) <= GRAVE_REACH;
+            let near = g.bound || beside && solid::level(g.me.lift, p.lift);
             g.stale &= pad.hold;
             g.held = if pad.hold && !g.stale && near {
                 g.held + 1
@@ -222,10 +315,12 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         let dir = Vec2::Y;
-        let at = grave_place(s.actors[id].at, dir, &s.actors, &play.graves);
+        let at = grave_place(s.actors[id].at, dir, &s.actors, &play.graves, &play.land);
+        let start = start_place(&play.land);
+        let ground = play.land.solid.map_or(0., |s| s.stand(start, 0.));
         let f = &mut play.fighters[id];
-        let mut ghost = Ghost::new(&s.actors[id], f, start_place(), false);
-        ghost.me.dir = Vec2::Y;
+        let mut ghost = Ghost::new(&s.actors[id], f, start, false);
+        (ghost.me.dir, ghost.me.lift) = (Vec2::Y, ground);
         let gear = std::mem::take(&mut f.gear);
         f.reset(at);
         f.ghost = Some(ghost);
@@ -255,7 +350,10 @@ impl Server {
             let body = |(j, a): (usize, &Actor)| {
                 j != id && a.hp > 0. && a.at.distance(p) < a.radius() + 0.4
             };
-            depth(p) > 0. || s.actors.iter().enumerate().any(body)
+            let walled = |s: &Solid| !s.room(p, 0.) || !s.clear(grave.at, p, 0.);
+            depth(p) > 0.
+                || play.land.solid.is_some_and(walled)
+                || s.actors.iter().enumerate().any(body)
         };
         let at = (0..2000)
             .map(|i| grave.stand() + Vec2::from_angle(i as f32 * 2.4) * (0.1 * (i as f32).sqrt()))
@@ -267,6 +365,7 @@ impl Server {
             .map_or(grave.dir, |g| g.me.dir);
         s.actors[id] = Actor {
             hp: RISE_HEALTH,
+            lift: play.land.solid.map_or(0., |s| s.stand(at, 0.)),
             ..Actor::new(at, dir, Body::Person)
         };
         let f = &mut play.fighters[id];

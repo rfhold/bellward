@@ -1,6 +1,6 @@
 //! How a game begins: who stands where in the world, and where trees and boulders grow.
 use super::{
-    Actor, Body, Server, WORLD, items,
+    Actor, Body, Part, Server, WORLD, items,
     land::{Grove, depth},
     play::*,
     rules,
@@ -15,7 +15,7 @@ use crate::{
     terrain::{TERRAIN, Tree, to_rim},
 };
 use glam::{Vec2, vec2};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// Where the player begins: on the road through the village, between the inn and the square.
 pub const START: Vec2 = vec2(37.4, -5.6);
@@ -156,7 +156,8 @@ fn shelves(place: &Place, storey: usize, count: usize, lying: &[items::Loose]) -
     }
     out.into_iter().map(|p| place.site.to_world(p)).collect()
 }
-/// Every item once, in the building it belongs to. Two wait at the start.
+/// Every item once, in the building it belongs to. Two wait at the start. In the order of the catalog.
+pub static GOODS_LAID: LazyLock<Vec<items::Loose>> = LazyLock::new(goods);
 fn goods() -> Vec<items::Loose> {
     let mut all = items::first(START);
     for (label, storey, ids) in GOODS {
@@ -203,6 +204,7 @@ fn free(p: Vec2) -> bool {
         && PEOPLE.iter().all(|(at, _)| at.distance(p) > 2.4)
 }
 /// Every place in the world where a tree or a boulder stands.
+pub static GROWN: LazyLock<Vec<(Vec2, Body)>> = LazyLock::new(growth);
 fn growth() -> Vec<(Vec2, Body)> {
     let t = &*TERRAIN;
     let mut out: Vec<_> = t.orchard.iter().map(|p| (*p, Body::Post)).collect();
@@ -250,14 +252,9 @@ pub fn species(at: Vec2) -> Tree {
 impl Server {
     /// The world, with its people, woods and stones.
     pub fn world() -> Self {
-        let mut server = Self::new(super::LIVE);
-        let s = &mut server.state;
-        s.effects.clear();
-        s.actors.clear();
-        let mut play = Play::default();
+        let mut people = vec![];
         let me = [(START, vec2(0.8, 0.5))];
         for (i, (at, dir)) in me.into_iter().chain(PEOPLE).enumerate() {
-            s.actors.push(Actor::new(at, dir.normalize(), Body::Person));
             let mut f = Fighter {
                 previous_at: at,
                 human: i,
@@ -268,16 +265,29 @@ impl Server {
             for id in i.checked_sub(1).map_or(&[][..], |i| items::OUTFITS[i]) {
                 f.gear.equip(items::index(id).unwrap());
             }
-            play.fighters.push(f);
+            people.push((Actor::new(at, dir.normalize(), Body::Person), f));
         }
-        play.fighters[0].gear.pack.push(rules::rune_bag());
-        let grown = growth().into_iter();
+        people[0].1.gear.pack.push(rules::rune_bag());
+        Self::settled(people)
+    }
+    /// The same world with these people, on foot level.
+    pub fn river(people: &[Part]) -> Self {
+        super::foot::prepare();
+        Self::settled(people.iter().map(Part::begin).collect())
+    }
+    fn settled(people: Vec<(Actor, Fighter)>) -> Self {
+        let mut server = Self::new(super::LIVE);
+        let s = &mut server.state;
+        s.effects.clear();
+        let mut play = Play::default();
+        (s.actors, play.fighters) = people.into_iter().unzip();
+        let count = s.actors.len();
         s.actors
-            .extend(grown.map(|(at, kind)| Actor::new(at, Vec2::X, kind)));
-        play.items = goods();
+            .extend(GROWN.iter().map(|(at, kind)| untouched(*at, *kind)));
+        play.items = GOODS_LAID.clone();
         play.land.solid = Some(&WORLD);
         play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
-        for p in &mut s.actors[..6] {
+        for p in &mut s.actors[..count] {
             p.lift = WORLD.stand(p.at, p.lift);
         }
         s.play = Some(play);
