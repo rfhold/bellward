@@ -1,11 +1,12 @@
 # Senses
 
-You see what a player at your character would see: about 9 m to each side and 8 m up and down. Everything but `me` is seen a little late, by `view.lag` seconds.
+You see what a player at your character would see: about 9 m to each side and 8 m up and down, and into a house only from the same storey. Everything but `me` is seen a little late, by `view.lag` seconds.
 
 ## me
 | Field | Is |
 |---|---|
 | `at`, `speed`, `facing` | places with `x` and `y`, in metres |
+| `height` | metres of your feet above the ground outdoors. A storey has 3 |
 | `health`, `stamina` | 0 to 100. A roll needs 30 stamina |
 | `runes` | `arcane fire ice life storm ward wind`. 999 never run out |
 | `pages` | list of `{ spell, uses }` in the held book |
@@ -22,7 +23,7 @@ You see what a player at your character would see: about 9 m to each side and 8 
 ## Persons
 `nearest`, `all`, `person` and events give persons. A person always shows the newest look. If it is out of sight, it keeps the last one, and `seen` is false.
 
-Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
+Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
 
 A `name` stays for ever, an `id` can be another one after a restart of the game. So keep names, and compare them: `who.name == "THEIR NAME"`. A name may be empty.
 
@@ -78,7 +79,7 @@ end
 ```
 
 ## view
-`view.time`, `view.lag`, `view.others` (persons), `view.spells`, `view.wards`, `view.items` (`{ id, at }`), `view.solids` (`{ at, radius }`). Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
+`view.time`, `view.lag`, `view.others` (persons), `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`). Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
 
 ```lua
 for _, item in view.items do

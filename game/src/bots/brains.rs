@@ -280,13 +280,14 @@ impl Wits {
     fn search(&mut self, view: &View, orders: &mut Orders) {
         orders.let_go();
         let call = self.help.map(|h| h.0);
-        let goal = call.or(self.trace).unwrap_or(way::dry(Vec2::ZERO));
-        if goal.distance(view.me.at) < 1.5 {
+        let middle = view.middle();
+        let goal = call.or(self.trace).unwrap_or(view.dry(middle));
+        if goal.distance(view.me.at) < 1.5 || view.events.contains(&Event::NoWay) {
             // Nobody here. Look round the field, one place each second or so.
             let round = Vec2::from_angle(view.time * 0.9 + view.me.id as f32) * 9.;
-            self.trace = Some(way::dry(round));
+            self.trace = Some(view.dry(middle + round));
         }
-        orders.go(way::dry(goal), 1., view.me.stamina > 40.);
+        orders.go(view.dry(goal), 1., view.me.stamina > 40.);
     }
 }
 /// Whether a guard covers somebody toward me.
@@ -306,7 +307,7 @@ fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell) -> bool {
     };
     let to = view.guess(foe, flight);
     let dist = me.at.distance(to);
-    if dist > reach(spell).min(12.) * 0.93 || foe.down {
+    if dist > reach(spell).min(12.) * 0.93 || foe.down || !view.open(foe.at, foe.height) {
         return false;
     }
     let mut friends = sides.allies(view).filter(|p| !p.down);
@@ -333,7 +334,9 @@ fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell) -> bool {
 fn free_way(view: &View, a: Vec2, b: Vec2) -> Vec2 {
     let open = |dir: Vec2| {
         let end = view.me.at + dir * 3.1;
-        way::dry(end) == end && way::clear(view.me.at, end, &view.solids, 0.4)
+        view.dry(end) == end
+            && view.open(end, view.me.height)
+            && way::clear(view.me.at, end, &view.solids, 0.4)
     };
     if open(a) || !open(b) { a } else { b }
 }
@@ -448,7 +451,7 @@ impl Brain for Healer {
                     orders.stay();
                     orders.cast(Revive, 1, Target::Ahead);
                 } else {
-                    orders.go(friend.at, 2.8, true);
+                    orders.go_up(friend.at, friend.height, 2.8, true);
                     w.dodge(view, orders);
                 }
                 return Ok(());
@@ -462,8 +465,12 @@ impl Brain for Healer {
                 orders.circle(foe.id, 6., 8.5, w.weave(view, dice));
                 orders.face = Target::Who(foe.id);
             }
+            _ if !view.open(friend.at, friend.height) => {
+                orders.go_up(friend.at, friend.height, 2., dist > 9.);
+                orders.face = Target::Who(friend.id);
+            }
             _ => {
-                orders.go(way::dry(friend.at + back * 4.5), 1., dist > 9.);
+                orders.go(view.dry(friend.at + back * 4.5), 1., dist > 9.);
                 orders.face = Target::Who(friend.id);
             }
         }
@@ -482,6 +489,7 @@ impl Brain for Healer {
             })
             .collect();
         let open = dist < 11.
+            && view.open(friend.at, friend.height)
             && way::clear(me.at, friend.at, &line, 0.35)
             && way::clear(me.at, friend.at, &view.solids, 0.1);
         if hurt && open && me.can(Link, 1) {
@@ -580,7 +588,7 @@ impl Brain for Grazer {
         if let Some((from, until)) = self.fled {
             if view.time < until {
                 let away = me.at + (me.at - from).normalize_or(me.facing) * 6.;
-                orders.go(way::dry(away), 0.5, true);
+                orders.go(view.dry(away), 0.5, true);
                 return Ok(());
             }
             (self.fled, self.until) = (None, view.time);
@@ -591,7 +599,7 @@ impl Brain for Grazer {
                 orders.stay();
             } else {
                 let to = Vec2::from_angle(dice.spread() * 3.14) * (2. + 4. * dice.roll());
-                orders.go(way::dry(me.at + to), 0.4, false);
+                orders.go(view.dry(me.at + to), 0.4, false);
             }
         }
         Ok(())
@@ -608,7 +616,7 @@ impl Brain for BeamHolder {
     fn think(&mut self, view: &View, orders: &mut Orders, _: &mut Dice) -> Result<(), Fault> {
         let Some(foe) = self.0.nearest(view) else {
             orders.let_go();
-            orders.go(way::dry(Vec2::ZERO), 1., false);
+            orders.go(view.dry(view.middle()), 1., false);
             return Ok(());
         };
         orders.keep(foe.id, 0., 8.);

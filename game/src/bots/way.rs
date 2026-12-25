@@ -1,7 +1,20 @@
-//! Finding a way on foot. Everything about it is behind `step`.
+//! Finding a way on foot. On the field `step` is all of it. In the world `map` knows where feet can
+//! go, `search` finds ways on it, and `trip` walks them.
 use super::view::{BODY, Solid};
 use crate::sim::land::{POND, depth};
 use glam::Vec2;
+
+mod map;
+mod search;
+mod trip;
+
+pub(crate) use search::Ways;
+pub(super) use trip::{Goal, Guide, Leg, Trip};
+
+/// Makes the map of the world, which takes a moment. Else the first tick with a bot does it.
+pub fn prepare() {
+    std::sync::LazyLock::force(&map::MAP);
+}
 
 /// How far ahead a walker looks.
 const AHEAD: f32 = 2.4;
@@ -13,19 +26,25 @@ pub(crate) const EDGE: f32 = 20.6;
 /// The direction to walk from `from` to reach `goal` around trees, rocks, people and water.
 /// `side` remembers which way round was taken, so the walker does not waver.
 pub fn step(from: Vec2, goal: Vec2, solids: &[Solid], side: &mut f32) -> Vec2 {
+    turned(from, goal, side, |dir, reach| {
+        free(from, dir, reach, solids)
+    })
+}
+/// The same with any rule for what is free in a direction for so many metres.
+fn turned(from: Vec2, goal: Vec2, side: &mut f32, free: impl Fn(Vec2, f32) -> bool) -> Vec2 {
     let to = goal - from;
     let Some(straight) = to.try_normalize() else {
         return Vec2::ZERO;
     };
     let reach = to.length().min(AHEAD);
-    if free(from, straight, reach, solids) {
+    if free(straight, reach) {
         *side = 0.;
         return straight;
     }
     let open = |side: f32| {
         (1..=11).find(|&k| {
             let dir = Vec2::from_angle(side * TURN * k as f32).rotate(straight);
-            free(from, dir, reach.max(0.8), solids)
+            free(dir, reach.max(0.8))
         })
     };
     let (left, right) = (open(-1.), open(1.));
@@ -55,6 +74,10 @@ fn free(from: Vec2, dir: Vec2, reach: f32, solids: &[Solid]) -> bool {
     }) {
         return false;
     }
+    past(from, dir, reach, solids)
+}
+/// Whether nobody and nothing stands in this direction.
+fn past(from: Vec2, dir: Vec2, reach: f32, solids: &[Solid]) -> bool {
     solids.iter().all(|s| {
         let to = s.at - from;
         let along = to.dot(dir);
@@ -81,3 +104,6 @@ pub fn dry(at: Vec2) -> Vec2 {
     }
     at
 }
+
+#[cfg(test)]
+mod tests;

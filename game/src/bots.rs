@@ -7,6 +7,7 @@ pub mod arena;
 pub mod bonds;
 pub mod brains;
 mod orders;
+mod sight;
 mod view;
 pub mod way;
 use crate::sim::{DT, Pad, Snapshot, items};
@@ -228,7 +229,9 @@ const BONDS: usize = 50;
 /// Whether `id` would hear `by`: it can see it, and only ghosts hear a ghost.
 pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
     let ghost = |i: usize| (s.play.as_ref()).is_some_and(|p| p.fighters[i].ghost.is_some());
-    id != by && shown(s.self_of(id).at, s.self_of(by).at) && (ghost(id) || !ghost(by))
+    let (me, other) = (s.self_of(id), s.self_of(by));
+    let eyes = || sight::Eyes::new(s.solid().is_some(), me.at, me.lift);
+    id != by && (ghost(id) || !ghost(by)) && eyes().see(other.at, other.lift)
 }
 
 /// Every bot of a world.
@@ -246,6 +249,8 @@ pub struct Bots {
     pub invitations: Vec<(usize, usize)>,
     /// Failures and questions, oldest first. Whoever answers them takes them out.
     pub reports: Vec<Report>,
+    /// Finds ways in the world. The field does without.
+    ways: Option<Box<way::Ways>>,
 }
 const REPORTS: usize = 64;
 
@@ -371,6 +376,10 @@ impl Bots {
                 ..Pad::default()
             })
             .collect();
+        let world = s.solid().is_some() && !self.bots.is_empty();
+        if world {
+            (self.ways.get_or_insert_with(|| Box::new(way::Ways::new()))).renew(&s.actors);
+        }
         self.bonds.parties.lapse(s.tick);
         self.said.retain(|w| s.tick - w.tick <= slowest as u32);
         let (mut texts, mut wishes) = (vec![], vec![]);
@@ -436,9 +445,16 @@ impl Bots {
                 }
                 wishes.extend(b.orders.bonds.drain(..).map(|w| (b.id, w)));
             }
-            pads[b.id] = b
-                .body
-                .pad(&mut b.orders, &view, &b.temper, &mut b.dice, &mut b.events);
+            let guide = self.ways.as_mut().map(|ways| way::Guide {
+                ways,
+                actors: &s.actors,
+                who: b.id,
+            });
+            let (dice, events) = (&mut b.dice, &mut b.events);
+            pads[b.id] = (b.body).pad(&mut b.orders, &view, &b.temper, dice, events, guide);
+        }
+        if let Some(ways) = self.ways.as_mut() {
+            ways.work(&s.actors);
         }
         for (by, text) in texts {
             self.speak(s, by, &text);

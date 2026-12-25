@@ -1,0 +1,82 @@
+//! What roofs and floors hide, by the same rule as the window of a player: it looks into the one
+//! storey that the player is on, and all other buildings are closed.
+use super::shown;
+use crate::build::{STOREY, TOWN, plan::Top, storey_at};
+use glam::{Vec2, vec2};
+use std::sync::LazyLock;
+
+/// A building by its place in `TOWN`, and a storey.
+type Room = (usize, usize);
+
+/// Which buildings may be at a place, in cells of this many metres.
+const CELL: f32 = 8.;
+struct Index {
+    low: Vec2,
+    wide: usize,
+    cells: Vec<Vec<u16>>,
+}
+static NEAR: LazyLock<Index> = LazyLock::new(|| {
+    let all = || TOWN.iter().enumerate().filter(|(_, b)| b.is_building());
+    let low = (all().map(|(_, b)| b.middle() - b.reach)).fold(Vec2::MAX, Vec2::min);
+    let high = (all().map(|(_, b)| b.middle() + b.reach)).fold(Vec2::MIN, Vec2::max);
+    let size = ((high - low).max(Vec2::ZERO) / CELL).ceil();
+    let wide = size.x as usize + 1;
+    let mut cells = vec![vec![]; wide * (size.y as usize + 1)];
+    for (cell, list) in cells.iter_mut().enumerate() {
+        let a = low + vec2((cell % wide) as f32, (cell / wide) as f32) * CELL;
+        let near = |b: &crate::build::Place| {
+            let p = b.middle().clamp(a, a + CELL);
+            p.distance(b.middle()) <= b.reach
+        };
+        list.extend(all().filter(|(_, b)| near(b)).map(|(i, _)| i as u16));
+    }
+    Index { low, wide, cells }
+});
+fn buildings(at: Vec2) -> impl Iterator<Item = usize> {
+    let p = (at - NEAR.low) / CELL;
+    let inside = p.min_element() >= 0. && (p.x as usize) < NEAR.wide;
+    let cell = inside.then(|| p.y as usize * NEAR.wide + p.x as usize);
+    let list = cell.and_then(|c| NEAR.cells.get(c));
+    list.into_iter().flatten().map(|i| usize::from(*i))
+}
+/// The room with a roof that somebody at this height is in.
+pub(super) fn room(at: Vec2, lift: f32) -> Option<Room> {
+    let storey = usize::from(storey_at(lift));
+    let covered = |i: &usize| {
+        let b = &TOWN[*i];
+        b.inside(at, storey)
+            && (b.site.plan.storeys[storey].top != Top::None || b.inside(at, storey + 1))
+    };
+    buildings(at).find(covered).map(|i| (i, storey))
+}
+
+/// The eyes of one character.
+#[derive(Clone, Copy)]
+pub(super) struct Eyes {
+    at: Vec2,
+    /// None on the field, which has no buildings.
+    room: Option<Option<Room>>,
+}
+impl Eyes {
+    pub fn new(world: bool, at: Vec2, lift: f32) -> Self {
+        Self {
+            at,
+            room: world.then(|| room(at, lift)),
+        }
+    }
+    pub fn see(&self, at: Vec2, lift: f32) -> bool {
+        if !shown(self.at, at) {
+            return false;
+        }
+        let Some(mine) = self.room else { return true };
+        match (room(at, lift), mine) {
+            (Some(theirs), mine) => mine == Some(theirs),
+            // What is above my own storey is taken off with it.
+            (None, Some((b, s))) => {
+                lift <= s as f32 * STOREY + 2.2
+                    || !(TOWN[b].inside(at, s) || TOWN[b].inside(at, s + 1))
+            }
+            _ => true,
+        }
+    }
+}
