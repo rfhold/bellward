@@ -1,4 +1,4 @@
-use super::{Actor, Body, DT, Effect, Kind::*, Spell::*, play::Action, ward_hit};
+use super::{Actor, Body, DT, Effect, Kind::*, Spell::*, play::Action, rules, ward_hit};
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
 
 pub(crate) const POND: Vec2 = vec2(1., -6.);
@@ -155,7 +155,7 @@ pub(crate) const IGNITION: f32 = 0.56;
 /// Damage to the 100 health of trees and rocks at level 1, wood first.
 pub(crate) const BEAM_WEAR: [f32; 2] = [100. / 240., 100. / 480.];
 pub(crate) const ORB_WEAR: [f32; 2] = [25., 12.5];
-pub(crate) const NOVA_ORBS: f32 = 2.;
+pub(crate) const NOVA_ORBS: f32 = 1.5;
 /// One swing of the right tool at tier 1.
 pub(crate) const TOOL_WEAR: f32 = 18.;
 /// Seconds a burning tree stands, once it burns fully.
@@ -171,6 +171,8 @@ pub(crate) struct Damage {
     pub charred: f32,
     pub fall: u16,
     logs: usize,
+    /// Tick after the last Nova that hit it, 0 for none.
+    rung: u32,
     pub cuts: [Vec2; 3],
 }
 
@@ -490,7 +492,11 @@ impl Land {
                     }
                     _ => continue,
                 };
-                let amount = amount * fx.might();
+                let mut amount = amount
+                    * match spell {
+                        Beam | Orb | Nova => fx.wear(),
+                        _ => fx.might(),
+                    };
                 if matches!(fx.kind, Wave(_) | Hit(_))
                     && effects.iter().any(|&w| {
                         matches!(w.kind, Ward(_))
@@ -499,6 +505,16 @@ impl Land {
                     })
                 {
                     continue;
+                }
+                if spell == Nova {
+                    // Tapped or held, waves wear it at the pace of held ones.
+                    let rung = &mut self.damage[id].rung;
+                    if *rung > 0 {
+                        let since = (tick + 1).saturating_sub(*rung) as f32;
+                        let share = since / rules::ECHO_TICKS as f32 * rules::ECHO_MIGHT;
+                        amount *= (share * super::might(fx.stack) / fx.might()).min(1.);
+                    }
+                    *rung = tick + 1;
                 }
                 self.hit(actors, id, Action::Cast(spell), dir, amount);
             }

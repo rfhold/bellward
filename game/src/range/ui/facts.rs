@@ -183,7 +183,11 @@ pub fn change(gear: &Gear, index: u8) -> Change {
     let slot = (0..after.worn.len())
         .find(|&s| after.worn[s] == Some(index) && gear.worn[s] != after.worn[s]);
     let names: Vec<_> = old.iter().map(|i| i.name).collect();
+    let book = gear
+        .item(OFF)
+        .filter(|_| after.book.len() > gear.book.len());
     let place = match (slot, item.slot) {
+        (_, Slot::Pack) if book.is_some() => format!("Goes in the {}", book.unwrap().name),
         (_, Slot::Pack) => match gear.count(index) {
             0 => "Goes in the pack".into(),
             n => format!("You have {n}"),
@@ -287,6 +291,14 @@ fn pickups_are_compared_with_what_they_replace() {
             "{id}"
         );
     }
+    // A page goes in the held book while it has room.
+    assert_eq!(change(&g, index("X01")).place, "Goes in the pack");
+    g.equip(index("G01"));
+    for _ in 0..4 {
+        assert_eq!(change(&g, index("X01")).place, "Goes in the Quill book");
+        g.equip(index("X01"));
+    }
+    assert_eq!(change(&g, index("X01")).place, "Goes in the pack");
     g.equip(index("P02"));
     assert_eq!(
         change(&g, index("P08")).place,

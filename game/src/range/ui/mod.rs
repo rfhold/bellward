@@ -11,7 +11,7 @@ use bevy::{
 pub mod atlas;
 pub mod demo;
 mod facts;
-mod hud;
+pub mod hud;
 pub mod layout;
 mod map;
 pub mod page;

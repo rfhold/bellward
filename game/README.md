@@ -6,13 +6,13 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands. All 124 items lie in rows just south of you: walk up to one and press **F** to take it.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. All 124 items lie just south of you, most of them in rows: walk up to one and press **F** to take it. The Herbal nearest the start holds four spell pages.
 
-Press **1** to queue Arcane, aim at the character on your right, then hold **left click**. A drifting damage number counts up while the beam hits. Press **J** once to have the character fire a beam back. Aim into their beam to see the two meet.
+Press **1** to queue Arcane, aim at the character on your right, then hold **left click**. Press **J** once to have the character fire a beam back. Aim into their beam to see the two meet.
 
 Press the same number again to stack up to three runes. More runes make the cast stronger and larger. A different number starts over with one rune.
 
-Left click, right click and **Space** cast the three spells of the queued element. The Elements and Help tabs list them. Each cast uses the queued element and all its runes. Hold the button or key to sustain the cast and release to stop. Press another number while casting to queue your next spell. One spell is active at a time. The character uses one or both hands according to the spell.
+Left click, right click and **Space** cast the three spells of the queued element. The Elements and Help tabs list them. Each cast uses the queued element at its level. Hold the button or key to sustain the cast and release to stop. Press another number while casting to queue your next spell.
 
 | Control | Action |
 | --- | --- |
@@ -31,14 +31,14 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | R / N | Reset the field / generate a new layout |
 | Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
 
-You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor. It lies a few steps south of the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
+You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor, then rests for five seconds. Two of them rest separately. It lies a few steps south of the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
 
-The bar at the bottom shows health, stamina, your five elements with the runes you have, both rings, the next potion and your arrows. Levels one, two and three cost 1, 3 and 7 runes. The queued element has a brass frame. The tag above it shows the level, its cost, and the uses left of the page that Space would take, or **No page**. That is only a note, as the left and right spells need no page; it turns red when you press Space without one. A stone that is dim and struck through cannot be cast now: you have too few runes, or you are frozen or knocked down. The stamina bar gets a red frame and says **Winded** or **Guard broken** until it passes the pale mark. A ring counts down its seconds. A thin line above health fills while a spell is cast or gathers, and stays full while you hold one. Rest the mouse on anything for details.
+The bar at the bottom shows health, stamina, your five elements with the runes you have, both rings, the next potion and your arrows. The queued element has a brass frame. The tag above it shows the level, its cost, and the uses left of the page that Space would take, or **No page**. It turns red when you press Space without one. A stone that is dim and struck through cannot be cast now: you have too few runes, or you are frozen or knocked down. The stamina bar gets a red frame and says **Winded** or **Guard broken** until it passes the pale mark. It says **Release Shift** for as long as you hold Shift after a sprint emptied it. A ring counts down its seconds. A thin line above health fills while a spell is cast or gathers, and stays full while you hold one. Rest the mouse on anything for details.
 
 The side panel opens at the bottom right, and you can keep moving and casting while it is open. The mouse does not cast while it is over the bar, the map or the panel. A cast you already hold goes on until you let go.
 
-* **Pack**: 28 places. Left click wears an item, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it. Runes drop 25 at a time that way.
-* **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The travel book only stores pages; Space takes them from the book you hold.
+* **Pack**: 28 places. Left click wears an item, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it, also a page out of a book. Runes drop 25 at a time that way.
+* **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The Quill book holds 4 pages, the Herbal 6 and the Clasped book 8. The Travel book stores 24, but you cannot hold it.
 * **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 
@@ -58,29 +58,33 @@ Choose five different elements from seven. Queue one with a number, then choose 
 
 The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. Leaving the window pauses play. Press **Enter** after returning.
 
+* Levels one, two and three cost 1, 3 and 7 runes of the element. A stream pays this every second. A held area spell or shield pays it every two seconds, and one more rune for a hit, at most one each quarter second. A cast that is cut short before it goes off costs nothing.
+* Inferno, Strike, Dome, Revive, Vortex and Lance need their page in the book you hold. Each cast wears it. A fresh page lasts for 5, 8, 6, 3, 8 and 12 casts in that order, then crumbles. The most worn page goes first.
+* Middle click with Fire queued dries, warms and thaws you. Wind only dries you. Life heals 25, 40 or 60 health by level. The other elements do nothing on yourself and cost nothing.
 * Aim Ice, Fire and Beam directly at your target. Sweep across a character to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
 * Fire a Lance to strike one target. It freezes a wet character and reflects off Guard. Frost spreads around you.
 * Push gathers wind while you hold it and goes off on release. A longer hold sends it farther. Gust gathers, bursts, then blows a weaker steady wind for as long as you hold it.
 * A held Nova, Burst, Frost, Mend or Revive stays as a calmer field that shows its reach. A held shield shows weak spots where it was hit, and they close in about a second.
 * Vortex pulls nearby characters and loose materials around the point you choose. The first burst of Gust knocks back anyone its edge reaches.
 * When you let go of a beam, fire or ice stream, the part in the air flies on and still hits. It costs no runes.
+* Guard and a carried shield lose stamina by the damage they stop. At zero they drop and you stagger. You can raise one again at 25 points. Wall and Dome cost no stamina.
 * Hold Inferno to brace and charge for up to 0.85 seconds, then release to fire. Guard plants your feet and locks your shield direction.
-* A sprint costs 12 stamina a second, a dash 15 and a roll 30. An empty bar ends the sprint. Let go of Shift and wait for 25 points before the next one.
-* A dash is shorter than a roll and does not protect you. A roll or dash cuts a cast short, and the cast then costs nothing.
+* A sprint costs 12 stamina a second, a dash 15 and a roll 30. An empty bar ends the sprint until you let go of Shift and have 25 points again. Stamina returns after 0.7 seconds without use.
+* A dash is shorter than a roll and does not protect you. Both cut a cast short.
 * Press Ctrl up to 0.2 seconds early and the roll starts as soon as it can. Press an action during a roll or dash and it starts at the end.
-* With free hands you turn toward your running direction. Any action turns you back to the cursor.
-* Roll under beams, small orbs and swords. Knives can still hit you, and wind can knock you down. Blink and roll cancel a charge.
-* Aim Heal at the wounded character left of the pond and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay. Extra runes extend its reach and restore more health.
+* With free hands you turn toward your running direction. Any action turns you back.
+* Roll under beams, small orbs and swords. Knives and wind can still hit you. A blink cancels a charge.
+* Aim Heal at the wounded character left of the pond and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.
 * Wet clothes darken and drip. Ice locks a wet character in their current pose until the ice breaks or fire thaws it. Fire, wind or crossing a shield dries them. Returning to the water puts out burning clothes once they get wet again.
-* Take the axe, clear the queue and hold **left click** near a pine. Keep swinging until it falls. Logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
-* Take the pickaxe and hold **left click** near a boulder to mine it. Fire or Beam cuts hot chunks from the exposed face. Weapons and tools stay stowed while swimming.
+* Take the axe, clear the queue and hold **left click** near a pine. It falls after six swings, and logs break free shortly after landing. Arcane spells also cut trees, but wards leave them standing. Fire ignites them, and Ice puts them out.
+* Take the pickaxe and hold **left click** near a boulder to mine it, also with six swings. At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
-* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions reset roll and blink, then double their recovery for 15 seconds. Runes, tablets and materials have no use yet.
-* Wind and blasts knock characters off balance. A living character gets up after landing. A killed character stays down until Revive or a reset. The player can die too. Use R to restart.
+* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet.
+* Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 124 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates 11 rigid bodies and 10 constrained joints per falling character in a shared physics world. The server applies less upward impulse to a prone body. Loose wood and rock use a simpler collision and buoyancy model. The field is a single movement plane with a depth map for the pond. There are no mobs.
+The native playtest uses six humans in `assets/humans/` and 124 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. The field is a single movement plane with a depth map for the pond. There are no mobs.
 
 ## Where things are
 
@@ -171,7 +175,7 @@ The [wall](http://127.0.0.1:46240/#shield-wall) and [dome](http://127.0.0.1:4624
 
 ## Capture the native game
 
-Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty. `src/range/lineup.rs` and `src/range/casts.rs` list scenes for streams, shots and gathered or held casts, such as `swing/Ice*3` and `cast/Push*3%full`.
+Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty. `src/range/lineup.rs` and `src/range/casts.rs` list scenes for streams, shots and gathered or held casts, `src/range/rules_demo.rs` and `src/range/ui/demo.rs` for rules and the interface, such as `swing/Ice*3` and `cast/Push*3%full`.
 
 ```sh
 RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
@@ -191,14 +195,14 @@ The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen g
 
 For a network match, run one `Server` for the match. Send each player's commands with a sequence number and tick. Preserve press and release order so a short tap survives a gap between packets. The server measures charge time and resolves hits.
 
-Send each client the last accepted input number and the authoritative state. Include positions, velocities, active casts, projectile paths and contact events with their ticks. Each client can predict local movement and replay unacknowledged inputs after a correction. Interpolate remote players between snapshots. Keep flame textures, dust and sparks local. A client needs the same hit point and tick as its peers, but each camera can draw different smoke.
+Send each client the last accepted input number and the authoritative state. Include positions, velocities, active casts, projectile paths and contact events with their ticks. Each client can predict its own movement, replay inputs after a correction and interpolate the others between snapshots. Smoke, dust and sparks stay local.
 
-`tests/combat.rs` checks two views at 20 and 30 frames per second against a server without a renderer. It also compares Free cast at 30 and 120 frames per second. These tests cover frame rate independence. They do not simulate network delay or packet loss.
+`tests/combat.rs` checks two views at 20 and 30 frames per second against a server without a renderer. It also compares Free cast at 30 and 120 frames per second. They do not simulate network delay or packet loss.
 
 ### Renderer
 
-The training grounds are lit as lantern dusk: a cool moon, warm lanterns and clear water. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. Nothing is planted on the item rows or near the start. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light. The other browser scenes keep their own backdrop.
+The training grounds are lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `web/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light. The other browser scenes keep their own backdrop.
 
-`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds: twined strands, brushed wisps around the healed character, and leaning petals of light on the ground that end at the real reach. It sizes them from the rune power in the snapshot, so they skip the extras in `src/spells/surge.rs`. The shader adds color bands, highlights and light spill. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
+`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. The browser uses `web/bloom.wgsl`; the native client uses Bevy bloom.
 
-Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests.
+Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests. `cargo test --release --test long -- --ignored` plays 24 minutes of random input and checks the rules after every tick.

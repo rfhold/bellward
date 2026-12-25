@@ -576,6 +576,14 @@ impl Gear {
             Pick::DropWorn(slot) if slot < self.worn.len() => self.lift(slot),
             Pick::DropPack(place) if place < self.pack.len() => Some(self.split(place, 1)),
             Pick::DropStack(place) if place < self.pack.len() => Some(self.pack.remove(place)),
+            Pick::DropPage { from, page } => {
+                let (pages, _) = self.shelf(from)?;
+                let page = (page < pages.len()).then(|| pages.remove(page))?;
+                Some(Thing {
+                    uses: page.uses,
+                    ..Thing::new(page.item)
+                })
+            }
             Pick::DropRunes(e) if e < RUNES.len() => {
                 let count = self.runes()[e].min(RUNE_PILE);
                 (count > 0 && self.spend_runes(e, count)).then(|| Thing {
@@ -678,6 +686,8 @@ pub enum Pick {
     DropStack(usize),
     /// Drop up to `RUNE_PILE` runes of one element, from bags or stacks.
     DropRunes(usize),
+    /// Drop a page out of a book.
+    DropPage { from: Shelf, page: usize },
     /// Drink one of a counted catalog item.
     Drink(u8),
     /// Put a worn item in the pack.

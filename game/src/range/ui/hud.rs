@@ -131,16 +131,22 @@ pub fn rune_key(o: &mut Page, r: Rect, k: Key) {
         number(o, r, n);
     }
 }
-/// Stamina with its number. A mark shows where a guard or sprint works again.
-fn stamina(o: &mut Page, f: &Fighter, m: &Motion, r: Rect) {
-    let part = f.stamina / STAMINA;
-    let word = if f.broken {
+/// What the stamina bar says before its number.
+pub fn strain_word(f: &Fighter) -> &'static str {
+    if f.broken {
         "Guard broken  "
+    } else if f.spent {
+        "Release Shift  "
     } else if f.tired {
         "Winded  "
     } else {
         ""
-    };
+    }
+}
+/// Stamina with its number. A mark shows where a guard or sprint works again.
+fn stamina(o: &mut Page, f: &Fighter, m: &Motion, r: Rect) {
+    let part = f.stamina / STAMINA;
+    let word = strain_word(f);
     let spent = f.broken || f.tired;
     let tone = match f.stamina {
         _ if spent => BAD,

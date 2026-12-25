@@ -11,8 +11,8 @@ use bellward_effects::sim::{
     DT, Deed, Event, Gear, MAX_STACK, Pad, Refusal, Server, Snapshot, Spell,
     Spell::*,
     items::{
-        self, BLINK_RING, ITEMS, Kind, MAIN, OFF, PACK_SLOTS, Pick as Choice, RINGS, RUNE_PILE,
-        RUNES, Shelf, Slot, book_limit, element,
+        self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
+        Slot, book_limit, element,
     },
     rules::BLINK_TICKS,
 };
@@ -167,8 +167,6 @@ pub struct Session {
     pub drag: Option<Drag>,
     /// Space found no page: the key, the level, and how long ago.
     pub denied: Option<(usize, u8, f32)>,
-    /// The second step of a move, for the next tick.
-    next: Option<Choice>,
     /// The element key being changed on the elements tab.
     pub slot: usize,
     /// Zoom step of the map.
@@ -219,7 +217,6 @@ impl Default for Session {
             pointer: false,
             drag: None,
             denied: None,
-            next: None,
             slot: 0,
             zoom: 1,
             turning,
@@ -310,7 +307,6 @@ impl Session {
         self.menu = None;
         self.open = None;
         self.drag = None;
-        self.next = None;
         self.denied = None;
         self.noted = None;
     }
@@ -519,18 +515,11 @@ impl Session {
             Some(Spot::Panel) => self.screen == Some(Screen::Pack),
             _ => false,
         };
-        let full = gear.pack.len() >= PACK_SLOTS;
-        // A page that leaves a book lies last in the pack for one tick.
-        let last = gear.pack.len();
         Some(match (from, to) {
             (Spot::Packed(i), None) => ("Drop", vec![Choice::DropStack(i)]),
             (Spot::Worn(slot), None) => ("Drop", vec![Choice::DropWorn(body(gear, slot))]),
             (Spot::Rune(e), None) => ("Drop up to 25", vec![Choice::DropRunes(e)]),
-            (Spot::Leaf(from, page), None) => {
-                let mut steps = vec![Choice::Unshelve { from, page }];
-                steps.extend((!full).then_some(Choice::DropPack(last)));
-                ("Drop", steps)
-            }
+            (Spot::Leaf(from, page), None) => ("Drop", vec![Choice::DropPage { from, page }]),
             (Spot::Packed(i), Some(to)) => {
                 let info = gear.pack.get(i)?.info();
                 match book {
@@ -733,11 +722,10 @@ impl Session {
             self.tell("Your health is already full");
         }
         self.pad.pick = Some(first);
-        self.next = steps.get(1).copied();
     }
     /// The step for this tick. A capture script asks for it itself.
     pub fn step(&mut self) -> Option<Choice> {
-        std::mem::replace(&mut self.pad.pick, self.next.take())
+        self.pad.pick.take()
     }
     /// A press of the mouse on the UI. Things on the panel wait for the release.
     pub fn press(&mut self, g: &Range, spot: Spot, right: bool, at: Vec2) {
@@ -897,7 +885,7 @@ impl Session {
         self.pad.drop = false;
         self.pad.quaff = false;
         self.pad.own = None;
-        self.step();
+        self.pad.pick = None;
         self.listen(g);
         g.frame.cam.update(LIVE, g.server.snapshot());
     }
@@ -1463,6 +1451,9 @@ mod tests {
     }
     fn game(app: &App) -> &Range {
         &app.world().resource::<Game>().0
+    }
+    fn game_mut(app: &mut App) -> &mut Range {
+        &mut app.world_mut().resource_mut::<Game>().into_inner().0
     }
     fn me(app: &App) -> &Fighter {
         &game(app).server.snapshot().play.as_ref().unwrap().fighters[0]
@@ -2086,7 +2077,7 @@ mod tests {
         let now = &me(&app).gear;
         let (from, to) = (&now.book, &now.pack[2].pages);
         assert_eq!((from.len(), to.len()), (before.book.len() - 1, 1));
-        assert_eq!((to[0], now.pack.len()), (before.book[0], PACK_SLOTS));
+        assert_eq!((to[0], now.pack.len()), (before.book[0], items::PACK_SLOTS));
         // A full book still refuses.
         let page = before.book[0];
         gear(&mut app).pack[2].pages = vec![page; 24];
@@ -2112,6 +2103,71 @@ mod tests {
                 .len(),
             0
         );
+    }
+    #[test]
+    fn a_page_drops_from_any_book_while_the_pack_is_full() {
+        let mut app = packing(&["G04"]);
+        let page = |id, uses| items::Page {
+            uses,
+            ..items::Page::new(id)
+        };
+        for way in 0..4 {
+            let g = gear(&mut app);
+            g.book = vec![page("X01", 5), page("X02", 7)];
+            g.pack[1].pages = vec![page("X04", 1), page("X05", 2)];
+            while g.pack.len() < items::PACK_SLOTS {
+                g.pack.push(thing("U05"));
+            }
+            let mut left = g.clone();
+            game_mut(&mut app).server.stage().1.items.clear();
+            tick(&mut app, &[], &[]);
+            // The open book on the panel is the travel book.
+            if session(&app).open.is_none() {
+                click(&mut app, Spot::Packed(1), MouseButton::Left);
+            }
+            let (from, gone) = if way % 2 == 0 {
+                (Spot::Leaf(Shelf::Held, 1), left.book.remove(1))
+            } else {
+                (
+                    Spot::Leaf(Shelf::Packed(1), 0),
+                    left.pack[1].pages.remove(0),
+                )
+            };
+            if way < 2 {
+                haul(&mut app, from, None);
+            } else {
+                choose(&mut app, from, "Drop");
+            }
+            assert_eq!(me(&app).gear, left, "{way}");
+            let play = game(&app).server.snapshot().play.as_ref().unwrap();
+            let lies: Vec<_> = play.items.iter().map(|l| (l.item, l.uses)).collect();
+            assert_eq!(lies, [(gone.item, gone.uses)], "{way}");
+        }
+    }
+    #[test]
+    fn an_empty_bar_asks_for_shift_until_it_is_released() {
+        use KeyCode::*;
+        let mut app = ready(&[], 0);
+        let word = |app: &App| crate::ui::hud::strain_word(me(app)).trim_end();
+        game_mut(&mut app).server.stage().1.fighters[0].stamina = 2.;
+        for _ in 0..20 {
+            tick(&mut app, &[KeyA, ShiftLeft], &[]);
+        }
+        assert_eq!((me(&app).stamina, word(&app)), (0., "Release Shift"));
+        for _ in 0..180 {
+            tick(&mut app, &[KeyA, ShiftLeft], &[]);
+            assert_eq!(word(&app), "Release Shift");
+        }
+        assert!(me(&app).stamina > 25. && !me(&app).tired);
+        tick(&mut app, &[KeyA], &[]);
+        assert_eq!(word(&app), "");
+        // Let go while still winded, the bar says only that.
+        game_mut(&mut app).server.stage().1.fighters[0].stamina = 1.;
+        for _ in 0..20 {
+            tick(&mut app, &[KeyA, ShiftLeft], &[]);
+        }
+        tick(&mut app, &[KeyA], &[]);
+        assert_eq!(word(&app), "Winded");
     }
     #[test]
     fn part_of_a_rune_stack_is_dropped_from_the_bag() {
@@ -2165,7 +2221,7 @@ mod tests {
                 &[],
                 |a| {
                     let log = thing("U06");
-                    gear(a).pack.resize(PACK_SLOTS, log);
+                    gear(a).pack.resize(items::PACK_SLOTS, log);
                     let g = &mut a.world_mut().resource_mut::<Game>().into_inner().0;
                     g.server.stand_on(items::index("W01").unwrap());
                 },

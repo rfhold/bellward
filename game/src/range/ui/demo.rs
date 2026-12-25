@@ -307,6 +307,32 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
             let at = point(p, g, Some(Screen::Pack), Some(to));
             p.haul(g, true, at);
         }
+        // A page let go over the ground while the pack is full.
+        "drag-out" => {
+            let from = Spot::Leaf(Shelf::Held, 0);
+            p.pointer = true;
+            if t == 0 {
+                stock(g, "full");
+            }
+            if t == 1 {
+                let at = point(p, g, Some(Screen::Pack), Some(from));
+                p.press(g, from, false, at);
+            }
+            if t > 1 {
+                p.hover = None;
+                g.cursor = Vec2::new(0.2, -0.1);
+                let at = mouse_at(g, Page::size(g.frame.cam.ratio));
+                p.haul(g, t < 20, at);
+            }
+        }
+        // Shift stays down after the bar ran empty, until the scene is nearly over.
+        "sprint-out" => {
+            if t == 0 {
+                g.server.stage().1.fighters[0].stamina = 3.;
+            }
+            pad.movement = south * if t < 60 { 1. } else { -1. };
+            pad.sprint = t < 180;
+        }
         "move" => {
             p.pointer = true;
             hand(p, g, t);

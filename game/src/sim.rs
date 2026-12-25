@@ -267,6 +267,8 @@ use Kind::*;
 pub const MIGHT: [f32; 3] = [1., 1.6, 2.4];
 pub const SIZE: [f32; 3] = [1., 1.35, 1.7];
 pub const FORCE: [f32; 3] = [1., 1.25, 1.5];
+/// What a level adds against trees and rocks, less than against people.
+pub const WEAR: [f32; 3] = [1., 1.25, 1.5];
 pub const MAX_STACK: u8 = 3;
 /// Half the width of a character, the reference for how far a wider ray reaches.
 const BODY: f32 = 0.38;
@@ -369,6 +371,10 @@ impl Effect {
     }
     pub fn might(self) -> f32 {
         might(self.stack) * (1. - self.wane * (1. - rules::ECHO_MIGHT))
+    }
+    /// `might` against trees and rocks.
+    pub(crate) fn wear(self) -> f32 {
+        self.might() * rank(WEAR, self.stack) / might(self.stack)
     }
     pub fn size(self) -> f32 {
         size(self.stack) * (1. - self.wane * (1. - rules::ECHO_SIZE))

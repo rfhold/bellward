@@ -197,7 +197,7 @@ pub struct Fighter {
     pub(crate) self_cd: u32,
     pub(crate) sprinting: bool,
     /// The bar ran empty. The sprint key has to come up first.
-    pub(crate) spent: bool,
+    pub spent: bool,
     /// Ticks the sprint key has been down.
     pub(crate) shift: u32,
     /// Speed at the start of a roll and the speed it runs out into.

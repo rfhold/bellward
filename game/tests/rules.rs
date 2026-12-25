@@ -584,8 +584,10 @@ fn rocks_and_trees_take_their_time_and_fire_never_wears_stone() {
         let seconds = t as f32 / 60.;
         assert!((low..high).contains(&seconds), "{id}: {seconds}");
     }
-    for (id, orbs) in [(6, 4), (7, 8)] {
-        for (spell, casts) in [(Orb, orbs), (Nova, orbs / 2)] {
+    // A first Nova counts as one and a half orbs. Another after 71 ticks has 71 of
+    // the 180 back that a full one needs.
+    for (id, orbs, novas) in [(6, 4, 6), (7, 8, 12)] {
+        for (spell, casts) in [(Orb, orbs), (Nova, novas)] {
             let mut s = Server::sandbox(35);
             let aim = s.snapshot().actors[id].at;
             s.stage().0[0].at = aim * 0.5;
@@ -1024,4 +1026,23 @@ fn every_end_of_a_stream_leaves_a_free_tail() {
             }
         }
     }
+}
+#[test]
+fn a_staff_worn_from_a_full_pack_loses_neither_hand_item() {
+    let mut s = yard(9.);
+    s.equip(0, "A01");
+    s.equip(0, "H01");
+    gear(&mut s).pack.push(thing("E01"));
+    while me(&s).gear.pack.len() < PACK_SLOTS {
+        gear(&mut s).pack.push(thing("U05"));
+    }
+    pick(&mut s, Choice::Wear(1));
+    let g = &me(&s).gear;
+    assert!(g.two_handed() && g.pack.len() == PACK_SLOTS);
+    let lies = &s.snapshot().play.as_ref().unwrap().items;
+    let found: Vec<_> = (g.pack.iter().chain(lies.iter().map(|l| &l.thing)))
+        .map(|t| t.info().id)
+        .filter(|id| ["A01", "H01"].contains(id))
+        .collect();
+    assert_eq!((found, lies.len()), (vec!["A01", "H01"], 1));
 }
