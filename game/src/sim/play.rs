@@ -840,13 +840,6 @@ impl Server {
             .gear
             .equip(item);
     }
-    pub fn cancel_hands(&mut self) {
-        if let Some(play) = &mut self.state.play {
-            for f in &mut play.fighters {
-                f.cancel()
-            }
-        }
-    }
     /// Move the first character to a loose item, for capture scenes.
     pub fn stand_on(&mut self, item: u8) {
         let play = self.state.play.as_mut().unwrap();

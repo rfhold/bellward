@@ -70,7 +70,7 @@ Choose five different elements from seven. Queue one with a number, then choose 
 | Ward | — | Guard | Wall | Dome |
 | Storm | — | Chain | Burst | Strike |
 
-The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. Leaving the window pauses play. Press **Enter** after returning.
+The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. The game goes on while you are in another window. Your character lets go of everything and stands still, and can be hurt. **Escape** pauses.
 
 * Levels one, two and three cost 1, 3 and 7 runes of the element. A stream pays this every second. A held area spell or shield pays it every two seconds, and one more rune for a hit, at most one each quarter second. A cast that is cut short before it goes off costs nothing.
 * Inferno, Strike, Dome, Revive, Vortex and Lance need their page in the book you hold. Each cast wears it. A fresh page lasts for 5, 8, 6, 3, 8 and 12 casts in that order, then crumbles. The most worn page goes first.
