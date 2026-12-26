@@ -59,6 +59,8 @@ const ASKS: Duration = Duration::from_millis(1);
 const MOVED: &str = "You are in another land now, the River road. You begin near its start with all \
     that you owned. Places in your old script and notes mean nothing here: look shows how far the \
     land goes and what is near, and bellward://places has its main places";
+/// For the author of somebody whom somebody else leads.
+const DAZED: &str = "You are far away, as in a dream, and your body does not answer you. It passes";
 /// Metres around a character in which a look names places.
 const NEAR: f32 = 44.;
 /// Printed lines in one entry of the history.
@@ -244,6 +246,14 @@ impl World {
             friends(&s.name, std::mem::take(&mut s.friends));
         }
         bots.band(&mut server);
+        let play = server.field().1;
+        for (id, who) in names.iter().enumerate() {
+            if !play.mark(id, ground_file.admins.contains(who)) {
+                news.push(format!(
+                    "The pack of {who} has no room for what comes with the mark of the world"
+                ));
+            }
+        }
         let mut souls = vec![];
         for (i, mut sheet) in sheets.into_iter().enumerate() {
             let id = i + usize::from(player);
@@ -357,6 +367,8 @@ impl World {
             return None;
         }
         let id = moment::enter(server, part, &mut self.strange)?;
+        let marked = self.ground.admins.contains(&part.name);
+        server.field().1.mark(id, marked);
         // The number was somebody else's.
         self.names[id].clone_from(&part.name);
         self.bots.forget(id);
@@ -479,7 +491,14 @@ impl World {
         let Some(soul) = self.souls.iter_mut().find(|o| o.sheet.name == who) else {
             return;
         };
+        let led = crate::bots::leader(s, soul.id).is_some();
         match ask {
+            Ask::Look(reply) if led => {
+                reply.refuse(Refusal::No(DAZED.into()));
+            }
+            Ask::Say { reply, .. } if led => {
+                reply.refuse(Refusal::No(DAZED.into()));
+            }
             Ask::Look(reply) => {
                 match self
                     .bots
@@ -546,6 +565,7 @@ impl World {
                     Ok(heard) => reply.ok((heard.iter()).map(|i| self.names[*i].clone()).collect()),
                     Err(why) => reply.refuse(Refusal::No(match why {
                         NO_PARTY => "You are in no party".into(),
+                        crate::bots::NO_VOICE => "A light has no voice".into(),
                         _ => "You have just said a lot. Wait a few seconds".into(),
                     })),
                 };
@@ -707,7 +727,12 @@ impl World {
         let count = self.souls.len() as u32;
         for (i, soul) in self.souls.iter_mut().enumerate() {
             let who = &soul.sheet.name;
+            // While somebody else leads this body, its owner learns nothing of what it does.
+            let led = crate::bots::leader(s, soul.id).is_some();
             for (w, woken) in words.iter().zip(&woken) {
+                if w.by == soul.id && w.leader.is_some() {
+                    continue;
+                }
                 let entry = |kind| {
                     let entry = Happening::new(kind, &w.text).to_party(w.party);
                     match w.place {
@@ -746,7 +771,7 @@ impl World {
                     gate.record(who, entry(kind).by(by));
                 }
             }
-            for (by, _) in invitations.iter().filter(|i| i.1 == soul.id) {
+            for (by, _) in invitations.iter().filter(|i| i.1 == soul.id && !led) {
                 let text = format!("{} invites you into their party", name(*by));
                 gate.record(who, Happening::new(Kind::SpokenTo, text).by(name(*by)));
             }
@@ -759,7 +784,8 @@ impl World {
                 }
                 gate.record(who, h);
             }
-            for told in play.iter().flat_map(|p| &p.fighters[soul.id].events) {
+            let own = play.filter(|_| !led);
+            for told in own.iter().flat_map(|p| &p.fighters[soul.id].events) {
                 let crate::sim::Event::Made { item, skill, .. } = told else {
                     continue;
                 };
@@ -807,7 +833,7 @@ impl World {
                 soul.spot.keep(me.at, s.tick);
                 let near =
                     (0..names.len()).filter(|&j| meets(s, soul.id, j) && !names[j].is_empty());
-                for j in near {
+                for j in near.filter(|_| !led) {
                     let met = soul.sheet.met.entry(names[j].clone()).or_default();
                     if met.first == 0 {
                         met.first = ms;

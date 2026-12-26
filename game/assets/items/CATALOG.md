@@ -130,6 +130,8 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | S03 | Lighthouse teleport tablet | Binding |
 | S04 | Mine teleport tablet | Binding |
 | S05 | Abbey teleport tablet | Binding |
+| S90 | Possession tablet | Binding |
+| S91 | Wisp lantern | Binding |
 | T01 | Health potion | Consumable |
 | T02 | Stamina potion | Consumable |
 | T03 | Endurance potion | Consumable |

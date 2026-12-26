@@ -58,6 +58,8 @@ pub enum Refusal {
     Tired,
     PackFull,
     BookFull,
+    /// Nobody lets go of this thing.
+    Clings(u8),
     /// This element does nothing when cast on yourself.
     SelfCast(usize),
     /// Casting this on yourself would change nothing now.
@@ -72,6 +74,10 @@ pub enum Refusal {
     Nowhere(super::beasts::Place),
     /// To this circle, by place in `teleport::CIRCLES`.
     Teleport(usize, teleport::Why),
+    /// Leading another body.
+    Possess(possess::Why),
+    /// Flying about as a light.
+    Wisp(possess::Why),
 }
 /// Circles go by their place in `teleport::CIRCLES`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +92,10 @@ pub enum Event {
         to: usize,
         by: Option<usize>,
     },
+    /// It leads this body from now on, by number.
+    Possessed(usize),
+    /// It is back in its own body.
+    Woke(possess::End),
     /// A held spell ended because the runes of this element ran out.
     RanOut(usize),
     /// A page was used up.
@@ -391,7 +401,8 @@ impl Server {
     /// The training grounds: the first character has a bag with this many runes of each element.
     pub fn grounds(seed: u32) -> Self {
         let mut server = Self::sandbox(seed);
-        let f = &mut server.state.play.as_mut().unwrap().fighters[0];
+        let play = server.state.play.as_mut().unwrap();
+        let f = &mut play.fighters[0];
         f.endless = false;
         f.led = true;
         f.gear.pack.push(rune_bag());

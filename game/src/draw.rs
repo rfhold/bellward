@@ -139,7 +139,7 @@ impl Camera {
         self.width = (w as f32).max((h + orbit) * self.ratio) / self.zoom;
         self.center = match scene {
             _ if state.play.is_some() => {
-                state.self_of(0).at - flat(self.eye) * (self.lift / self.eye.y)
+                state.self_of(state.you()).at - flat(self.eye) * (self.lift / self.eye.y)
             }
             crate::LIVE => state.actors[0].at * 0.64,
             9 => flat(self.eye) * 0.83,
@@ -164,7 +164,7 @@ impl Camera {
     /// Lets the view rise and sink with the player. Call it once for each picture.
     pub fn follow(&mut self, state: &Snapshot) {
         let now = (state.tick as f32 - state.lag) / 60.;
-        let me = state.self_of(0);
+        let me = state.self_of(state.you());
         let (gap, dt) = (me.lift - self.lift, now - self.seen);
         let leap = me.at.distance(self.was) > 1. + LEAP * dt.max(0.);
         (self.seen, self.was) = (now, me.at);
@@ -186,7 +186,7 @@ impl Camera {
         flat(self.right) * v.x + flat(self.eye).normalize() * v.y
     }
     pub fn strike_aim(&self, uv: Vec2, state: &Snapshot) -> Vec2 {
-        let lift = state.actors[0].lift;
+        let lift = state.actors[state.you()].lift;
         let ground = self.mouse(uv, lift);
         let along = self.mouse(uv, lift + 1.) - ground;
         let mut highest = 0.;
@@ -344,10 +344,10 @@ impl Frame {
         let ghost = state
             .play
             .as_ref()
-            .and_then(|p| p.fighters[0].ghost.as_ref());
+            .and_then(|p| p.fighters[state.you()].ghost.as_ref());
         let me = ghost
             .filter(|g| !g.bound)
-            .map_or(&state.actors[0], |g| &g.me);
+            .map_or(&state.actors[state.you()], |g| &g.me);
         if state.solid().is_none() {
             self.open = None;
             return;

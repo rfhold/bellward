@@ -61,8 +61,28 @@ fn a_thing_is_given_saved_and_still_worn() {
     let (w, s) = open();
     let before = [NEWCOMER, "Ash"].map(|who| gear(&s, who));
     refused(&["give", "yard", NEWCOMER, "Q08"], "yard is held by");
+    refused(&["admin", "yard", NEWCOMER], "yard is held by");
     w.close(&s);
 
+    refused(&["admin", "yard", "Yew"], "Nobody called Yew");
+    for relic in items::RELICS {
+        refused(&["give", "yard", "Ash", relic], "world admin");
+    }
+    given(&["admin", "yard"], "Nobody");
+    given(&["admin", "yard", NEWCOMER], "Possession tablet");
+    given(&["admin", "yard", NEWCOMER], "Wisp lantern");
+    given(&["admin", "yard"], "Bram has the mark");
+    for _ in 0..2 {
+        let (w, s) = open();
+        for relic in items::RELICS {
+            let i = items::index(relic).unwrap();
+            assert_eq!(gear(&s, NEWCOMER).count(i), 1);
+            assert_eq!(gear(&s, "Ash").count(i), 0);
+        }
+        w.close(&s);
+    }
+    given(&["admin", "yard", NEWCOMER, "off"], "lost the mark");
+    given(&["admin", "yard"], "Nobody");
     refused(&["give", "yard", NEWCOMER], "world give NAME");
     refused(&["give", "yard", NEWCOMER, "Q99"], "no item Q99");
     refused(&["give", "yard", "Yew", "Q08"], "Nobody called Yew");

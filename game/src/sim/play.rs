@@ -274,6 +274,13 @@ pub struct Fighter {
     pub circles: u32,
     /// Its party by number, 0 for none. Only the world says this.
     pub party: u32,
+    /// The mark of the world, for the few things that ask for it. Only the world says this too.
+    pub admin: bool,
+    /// Whom it leads while the own body stands in a trance, and who leads this one. See `possess`.
+    pub trance: Option<usize>,
+    pub ridden: Option<usize>,
+    /// It flies about as a light.
+    pub wisp: Option<Wisp>,
     /// The body of an animal instead of a person's.
     pub beast: Option<Box<Animal>>,
     /// Poison, and what holds it.
@@ -890,6 +897,8 @@ impl Play {
         if let Some(pick) = pad.pick {
             if let items::Pick::Drink(item) = pick {
                 f.drink(&mut actors[id], item, tick + 1, &n);
+            } else if let Some(item) = f.gear.clings(pick) {
+                f.events.push(Event::Refused(Refusal::Clings(item)));
             } else if let Some(old) = f.gear.drop_pick(pick) {
                 f.tell(Deed::Dropped, old.item);
                 self.lay(old, ahead, p.lift, actors);
@@ -1034,11 +1043,7 @@ impl Server {
             self.triggers.resize(pads.len(), Trigger::default());
         }
         for id in pads.len()..self.triggers.len().min(play.fighters.len()) {
-            let p = s.actors[id];
-            pads.push(Pad {
-                aim: p.at + p.dir * 10.,
-                ..Default::default()
-            });
+            pads.push(Pad::still(&s.actors[id]));
         }
         play.land.note(&s.actors);
         let n = play.balance.clone();
@@ -1071,18 +1076,19 @@ impl Server {
             c.age += 1;
             c.age < HEARD
         });
+        possess::lead(s, &mut pads);
+        if pads.len() > self.triggers.len() {
+            self.triggers.resize(pads.len(), Trigger::default());
+        }
+        let play = s.play.as_mut().unwrap();
         // What somebody wanted when it died runs out. After that the pad is the ghost's alone.
         let wishes = pads.clone();
         for ((pad, p), f) in pads.iter_mut().zip(&s.actors).zip(&mut play.fighters) {
-            if f.ghost
-                .as_ref()
-                .is_some_and(|g| !g.bound || g.age > ghost::LAST)
-            {
+            let ghost = f.ghost.as_ref();
+            let haunts = ghost.is_some_and(|g| !g.bound || g.age > ghost::LAST);
+            if haunts || f.wisp.is_some() {
                 f.stays(pad);
-                *pad = Pad {
-                    aim: p.at + p.dir * 10.,
-                    ..Default::default()
-                };
+                *pad = Pad::still(p);
             }
         }
         let arrived = teleport::arrive(s, &mut self.physics, &mut pads);
@@ -1434,6 +1440,7 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         play.circles(&s.actors, &before);
+        play.trances(&s.actors, &before);
         let solid = play.land.solid;
         let all = play.fighters.iter_mut().zip(&mut s.actors);
         for ((f, a), (was, old)) in all.zip(poses) {
@@ -1456,6 +1463,7 @@ impl Server {
         }
         self.state.play.as_mut().unwrap().teach();
         self.ghosts(&wishes);
+        self.wisps(&wishes);
         self.tend();
         let s = &mut self.state;
         s.follow();

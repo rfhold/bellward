@@ -209,10 +209,14 @@ struct End {
 }
 /// What the player points at, or the closest free place beside it. None: nobody gets there.
 fn end(own: &Own, state: &Snapshot, spot: &Spot, here: u32) -> Option<End> {
-    let (land, me, coasts) = (own.land(state, true), state.self_of(0), own.reach(here));
+    let (land, me, coasts) = (
+        own.land(state, true),
+        state.self_of(state.you()),
+        own.reach(here),
+    );
     let map = land.map;
     let taken = |p: Vec2, height: f32| {
-        let mut others = state.actors.iter().skip(1);
+        let mut others = others(state);
         others.any(|a| {
             let near = a.at.distance(p) < 3. && a.hp > 0. && a.kind != Body::Gone;
             let touch = a.radius() + me.radius() + 0.02;
@@ -298,18 +302,26 @@ fn firm(me: &Actor, to: Vec2) -> bool {
     })
 }
 /// Whether somebody who can walk away stands so close to a place that there is no room for me.
+fn others(state: &Snapshot) -> impl Iterator<Item = &Actor> {
+    let id = state.you();
+    state
+        .actors
+        .iter()
+        .enumerate()
+        .filter_map(move |(i, a)| (i != id).then_some(a))
+}
 fn crowds(a: &Actor, me: &Actor, p: Vec2) -> bool {
     a.kind.living() && a.closest(p).distance(p) < a.radius() + me.radius() + GAP
 }
 /// Those who stand around, for the finder. Whoever walks is somewhere else soon, unless they are
 /// so `near` to me.
 fn crowd(state: &Snapshot, near: f32) -> Vec<Stand> {
-    let me = state.self_of(0);
+    let me = state.self_of(state.you());
     let still = |a: &&Actor| {
         let slow = (a.locomotion + a.velocity).length() < 0.5;
         a.kind.living() && a.hp > 0. && (slow || a.at.distance(me.at) < near)
     };
-    let all = state.actors.iter().skip(1).filter(still);
+    let all = others(state).filter(still);
     all.flat_map(|a| {
         // An animal is long.
         let ends = a.kind.beast().map_or([0.; 2], |b| b.model().reach);
@@ -325,12 +337,12 @@ fn crowd(state: &Snapshot, near: f32) -> Vec<Stand> {
 /// Trees, rocks, people and animals to go round. For a wider body than that of a person they are
 /// wider too.
 fn solids(state: &Snapshot) -> Vec<Solid> {
-    let me = state.self_of(0);
+    let me = state.self_of(state.you());
     let near = |a: &&Actor| {
         let living = a.hp > 0. && a.kind != Body::Gone;
         a.at.distance(me.at) < 4. && living && level(a.lift, me.lift)
     };
-    (state.actors.iter().skip(1).filter(near))
+    (others(state).filter(near))
         .map(|a| Solid {
             at: a.closest(me.at),
             radius: a.radius() + me.radius() - BODY,
@@ -431,7 +443,7 @@ impl Legs {
     }
     /// The next step to a place, by any way there is.
     fn toward(&mut self, own: &mut Own, state: &Snapshot, end: &End, here: u32) -> Go {
-        let me = state.self_of(0);
+        let me = state.self_of(state.you());
         let off = me.at.distance(end.at);
         let sees = own.land(state, self.swims).sees(here, end.node) && firm(me, end.at);
         let flat = (me.lift - end.height).abs() < 0.3;
@@ -509,7 +521,7 @@ impl Legs {
     }
     /// The next step after the cursor. There is no way if it is much longer than the line.
     fn after(&mut self, own: &mut Own, state: &Snapshot, end: &End, here: u32) -> Go {
-        let me = state.self_of(0);
+        let me = state.self_of(state.you());
         let line = me.at.distance(end.at);
         let solids = solids(state);
         let sees = own.land(state, self.swims).sees(here, end.node) && firm(me, end.at);
@@ -564,7 +576,7 @@ impl Legs {
         let me = &ghost.me;
         let mut to = spot.at;
         if ghost.bound {
-            let body = state.actors[0].at;
+            let body = state.actors[state.you()].at;
             to = body + (to - body).clamp_length_max(TETHER - 0.02);
         }
         let off = me.at.distance(to);
@@ -606,7 +618,7 @@ impl Legs {
     /// In the air, or on top of something that is not on the map. If one does not get down on the
     /// side of the goal, one tries the others.
     fn down(&mut self, state: &Snapshot, spot: &Spot) -> Go {
-        let me = state.self_of(0);
+        let me = state.self_of(state.you());
         let under = |n: &&(u32, f32)| MAP.nodes[n.0 as usize].height < me.lift;
         if me.fall > 0.
             && let Some(next) = self.way.iter().skip(self.at).take(4).find(under)
@@ -616,7 +628,7 @@ impl Legs {
             return Go::On(to, to.length());
         }
         let ahead = spot.from - me.at;
-        let f = &state.play.as_ref().unwrap().fighters[0];
+        let f = state.controlled();
         self.air += u32::from(f.frozen == 0. && f.stagger == 0);
         if self.air > 8 * SIDE {
             return Go::NoWay;
@@ -626,7 +638,7 @@ impl Legs {
     }
     /// Just straight on: on the small field, and as long as there is no map.
     fn blind(&mut self, state: &Snapshot, spot: &Spot) -> Go {
-        let me = state.self_of(0);
+        let me = state.self_of(state.you());
         let to = match spot.thing {
             Some(round) if round > 0. => {
                 let side = (me.at - spot.at).normalize_or(Vec2::Y);
@@ -655,7 +667,7 @@ impl Legs {
         solids: &[Solid],
     ) -> (Vec2, u32, f32) {
         let land = own.land(state, self.swims);
-        let (map, body) = (land.map, state.self_of(0));
+        let (map, body) = (land.map, state.self_of(state.you()));
         let me = body.at;
         let last = self.way.len() - 1;
         let height = map.nodes[here as usize].height;
@@ -731,7 +743,7 @@ impl Legs {
         (to, node): (Vec2, u32),
         solids: &[Solid],
     ) -> Vec2 {
-        let (land, me) = (own.land(state, self.swims), state.self_of(0).at);
+        let (land, me) = (own.land(state, self.swims), state.self_of(state.you()).at);
         let ahead = to - me;
         // The map has nothing in between. Only somebody can be there.
         if clears(me, me + ahead.clamp_length_max(AHEAD), solids) {
@@ -747,7 +759,7 @@ impl Legs {
     }
     /// Notes how much is left, to know when somebody does not get on.
     fn count(&mut self, state: &Snapshot, left: f32) {
-        let f = &state.play.as_ref().unwrap().fighters[0];
+        let f = state.controlled();
         if self.idle == 0 && self.best == 0. || left < self.best - 0.3 {
             (self.best, self.idle) = (left, 0);
         } else if f.frozen == 0. && f.stagger == 0 {
@@ -817,7 +829,7 @@ impl Legs {
 /// Whether nobody stands on the line to a place in sight. Those who walk are no reason to look for
 /// a way.
 fn lets(state: &Snapshot, to: Vec2) -> bool {
-    let me = state.self_of(0);
+    let me = state.self_of(state.you());
     let near = crowd(state, 0.).into_iter();
     let near = near.filter(|s| level(s.lift, me.lift));
     let near = near.map(|s| Solid {
@@ -881,7 +893,28 @@ impl Now {
         state: &Snapshot,
         look: &impl Fn(&dyn Fn(Vec2, f32) -> bool, bool) -> Spot,
     ) -> Go {
-        let (me, follows) = (state.self_of(0), self.key == Key::Held);
+        let (me, follows) = (state.self_of(state.you()), self.key == Key::Held);
+        let f = state.controlled();
+        let free = f
+            .beast
+            .as_ref()
+            .is_some_and(|b| b.place != crate::sim::beasts::Place::Ground);
+        if f.wisp.is_some() || free {
+            let spot = *self.spot.get_or_insert_with(|| look(&|_, _| true, false));
+            let spot = if follows {
+                look(&|_, _| true, false)
+            } else {
+                spot
+            };
+            self.spot = Some(spot);
+            self.end = None;
+            let to = spot.at - me.at;
+            return if to.length() < close(me) {
+                Go::There
+            } else {
+                Go::On(to, to.length())
+            };
+        }
         let mut own = match finder {
             Finder::Ready(own) if state.solid().is_some() => Some(&mut **own),
             _ => None,
@@ -916,7 +949,7 @@ impl Now {
             }
         }
         let blind = own.is_none();
-        let ghost = &state.play.as_ref().unwrap().fighters[0].ghost;
+        let ghost = &state.controlled().ghost;
         let go = match (ghost, own, here, &self.end) {
             (Some(ghost), own, ..) => self.legs.haunt(own, state, ghost, &spot),
             (_, None, ..) => self.legs.blind(state, &spot),
@@ -944,7 +977,7 @@ impl Now {
         }
         let (ticks, near) = CROWDED;
         let goal = self.end.map_or(spot.at, |e| e.at);
-        let mut others = state.actors.iter().skip(1);
+        let mut others = others(state);
         let full = self.legs.idle > ticks && line < near && others.any(|a| crowds(a, me, goal));
         if full || blind && self.legs.idle > STUCK {
             return Go::There;
@@ -1054,7 +1087,10 @@ impl Walk {
         self.sign = (self.sign.map(|(at, h, age)| (at, h, age + 1))).filter(|s| s.2 < SIGN);
         self.take(false);
         let mut now = self.now.take()?;
-        let (me, f) = (state.self_of(0), &state.play.as_ref()?.fighters[0]);
+        let (me, f) = (
+            state.self_of(state.you()),
+            &state.play.as_ref()?.fighters[state.you()],
+        );
         if now.spot.is_none() {
             now.ghost = f.ghost.is_some();
         }
@@ -1068,7 +1104,7 @@ impl Walk {
         };
         let (tapped, follows) = (now.key == Key::Up, now.key == Key::Held);
         // Whoever falls or dies gets up as somebody with other plans.
-        let same = now.ghost == f.ghost.is_some() && (now.ghost || me.hp > 0.);
+        let same = now.ghost == f.ghost.is_some() && (now.ghost || f.wisp.is_some() || me.hp > 0.);
         if !follows && (!same || f.doll.is_some() && !now.ghost) {
             self.before = None;
             return None;
@@ -1092,6 +1128,8 @@ impl Walk {
             self.before = None;
         }
         let step = match go {
+            // A wisp coasts for another (1 - ease) / ease ticks when the key comes up.
+            Go::On(way, _) if f.wisp.is_some() => crate::sim::wisp::steer(way, f.wisp.unwrap()),
             Go::On(way, left) => way.normalize_or_zero() * ease(me, way, left, sprint),
             Go::There | Go::NoWay if tapped => return None,
             _ => Vec2::ZERO,

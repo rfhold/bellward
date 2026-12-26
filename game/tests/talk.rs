@@ -81,6 +81,78 @@ fn play(s: &Server) -> &Play {
 }
 
 #[test]
+fn the_owner_remembers_no_words_spoken_or_heard_while_led() {
+    if !apart("the_owner_remembers_no_words_spoken_or_heard_while_led") {
+        return;
+    }
+    let village = vec2(37.4, -5.6);
+    let mine = vec2(-123., 8.);
+    found(
+        &[
+            ("Ash", IDLE, village),
+            ("Birk", IDLE, village + Vec2::X * 2.),
+            ("Cole", IDLE, mine),
+        ],
+        &["Ash", "Birk"],
+    );
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let id = |name: &str| 1 + w.characters().position(|c| c == name).unwrap();
+    let (ash, birk, cole) = (id("Ash"), id("Birk"), id("Cole"));
+    s.stage().0[0].at = s.snapshot().actors[cole].at + Vec2::X * 2.;
+    assert!(s.stage().1.mark(0, true));
+    let press = |w: &mut World, s: &mut Server| {
+        let mut pads = w.before(s);
+        pads[0].pick = Some(items::Pick::Possess(Some(ash)));
+        s.play_step(pads);
+        w.after(s);
+    };
+    press(&mut w, &mut s);
+    assert_eq!(s.snapshot().leads(0), ash);
+    assert!(w.bots.view(ash, s.snapshot()).is_none());
+    let near =
+        |w: &mut World, who, words| w.bots.speak(s.snapshot(), who, words, To::Near).unwrap();
+    assert!(near(&mut w, cole, "far away").is_empty());
+    assert_eq!(near(&mut w, ash, "Birk, listen"), [birk]);
+    assert!(w.bots.spoken.back().unwrap().includes(0));
+    assert_eq!(near(&mut w, birk, "Ash, what happened?"), [0]);
+    assert_eq!(
+        w.bots
+            .speak(s.snapshot(), birk, "to the party", To::Party(None))
+            .unwrap(),
+        [0]
+    );
+    run(&mut w, &mut s, 1.);
+    press(&mut w, &mut s);
+    assert_eq!(s.snapshot().leads(0), 0);
+    run(&mut w, &mut s, 1.);
+    assert!(w.bots.view(ash, s.snapshot()).is_some());
+    w.bots
+        .speak(s.snapshot(), birk, "Ash, welcome back", To::Near)
+        .unwrap();
+    run(&mut w, &mut s, 1.);
+    w.close(&s);
+    let (_, sheets) = load();
+    let diary = told(&sheets, "Ash");
+    assert!(
+        diary
+            .iter()
+            .any(|e| e.what.text.contains("remember nothing"))
+    );
+    let words: Vec<_> = diary
+        .iter()
+        .filter(|e| matches!(e.what.kind, Kind::Said | Kind::Heard | Kind::SpokenTo))
+        .map(|e| e.what.text.as_str())
+        .collect();
+    assert_eq!(words, ["Ash, welcome back"]);
+    assert!(
+        told(&sheets, "Birk")
+            .iter()
+            .any(|e| e.what.text == "Birk, listen")
+    );
+}
+
+#[test]
 fn whom_a_text_wakes() {
     if !apart("whom_a_text_wakes") {
         return;

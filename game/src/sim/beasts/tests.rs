@@ -217,6 +217,24 @@ fn animals_freeze_burn_fall_and_heal() {
     }
 }
 
+#[test]
+fn a_heavy_body_does_not_amplify_a_shove() {
+    let mut worst = 0f32;
+    for kind in [Beast::Donkey, Beast::Crocodile, Beast::Dragon] {
+        let mut s = pair(Some(kind), 4., &[]);
+        let at = s.snapshot().actors[1].at;
+        s.shove(1, Vec3::new(3., 2., 0.) * kind.model().mass);
+        let mut far: f32 = 0.;
+        for _ in 0..(1. / DT) as usize {
+            step(&mut s, Pad::default());
+            far = far.max(at.distance(s.snapshot().actors[1].at));
+        }
+        println!("{}: {far:.2} m", kind.name());
+        worst = worst.max(far);
+    }
+    assert!(worst < 4., "a body flew {worst:.2} m");
+}
+
 /// The corners of each hoof or claw, against its joint.
 fn soles(kind: Beast) -> Vec<(usize, Vec<Vec3>)> {
     let m = kind.model();

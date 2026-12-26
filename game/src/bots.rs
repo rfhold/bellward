@@ -234,7 +234,13 @@ impl Bot {
         let newest = frames.len() - 1;
         let at = newest.saturating_sub(late as usize);
         let then = &frames[at];
-        if at > 0 {
+        // The last pictures of a trance can reach it after it wakes.
+        if leader(s, self.id).is_some() || then.ridden.contains(&self.id) {
+            self.orders = Orders::default();
+            self.events.clear();
+            return None;
+        }
+        if at > 0 && !frames[at - 1].ridden.contains(&self.id) {
             view::notice(&mut self.events, self.id, &frames[at - 1], then);
         }
         let new = said.iter().filter(|w| w.tick + late == s.tick);
@@ -326,6 +332,14 @@ pub struct Spoken {
     /// Everybody who could see the speaker, or the others in its party. Near, a ghost is heard
     /// only by ghosts.
     pub heard: Vec<usize>,
+    /// Only the local window needs to know who spoke through this body.
+    #[serde(skip)]
+    pub leader: Option<usize>,
+}
+impl Spoken {
+    pub fn includes(&self, id: usize) -> bool {
+        self.leader.unwrap_or(self.by) == id || self.heard.contains(&id)
+    }
 }
 /// For whom a text is.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -350,17 +364,33 @@ pub const TEXT_MOST: usize = 200;
 const TEXTS: (usize, f32) = (4, 8.);
 /// Changes of friends and party in one thought.
 const BONDS: usize = 50;
+/// Why nobody hears a word.
+pub const NO_VOICE: &str = "a light has no voice";
+pub const NO_WORDS: &str = "an animal has no words";
 /// Whether a place is under a roof. Whoever is outside does not see in, but is seen from there.
 pub fn indoors(at: glam::Vec2, lift: f32) -> bool {
     sight::room(at, lift).is_some()
 }
-/// Whether `id` sees `by`, also a ghost. Animals do not count.
+/// Who leads this body in the place of its owner.
+pub(crate) fn leader(s: &Snapshot, id: usize) -> Option<usize> {
+    s.play.as_ref()?.fighters.get(id)?.ridden
+}
+/// An animal that nobody leads. Its senses do not count.
+fn dumb(s: &Snapshot, id: usize) -> bool {
+    s.actors[id].kind.beast().is_some() && leader(s, id).is_none()
+}
+/// It flies about as a wisp.
+fn light(s: &Snapshot, id: usize) -> bool {
+    let f = s.play.as_ref().and_then(|p| p.fighters.get(id));
+    f.is_some_and(|f| f.wisp.is_some())
+}
+/// Whether `id` sees `by`, also a ghost, but no wisp. Animals do not count.
 pub fn sees(s: &Snapshot, id: usize, by: usize) -> bool {
     let nobody = |i: usize| {
         let play = s.play.as_ref();
         play.is_some_and(|p| stay::empty(&s.actors[i], &p.fighters[i]))
     };
-    if id == by || s.actors[id].kind.beast().is_some() || nobody(id) || nobody(by) {
+    if id == by || dumb(s, id) || light(s, by) || nobody(id) || nobody(by) {
         return false;
     }
     let (me, other) = (s.self_of(id), s.self_of(by));
@@ -370,9 +400,9 @@ pub fn sees(s: &Snapshot, id: usize, by: usize) -> bool {
 }
 /// Whether `id` would hear `by` near by: one of them sees the other. Whoever is in a house sees out
 /// and is not seen, and words go both ways, or half of a talk would be lost. The dead talk and hear
-/// like the living.
+/// like the living. A wisp only hears.
 pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
-    s.actors[id].kind.beast().is_none() && (sees(s, id, by) || sees(s, by, id))
+    s.leads(id) == id && !dumb(s, id) && !light(s, by) && (sees(s, id, by) || sees(s, by, id))
 }
 /// Whether `id` meets `by`: it sees them, but the living do not meet a ghost.
 pub fn meets(s: &Snapshot, id: usize, by: usize) -> bool {
@@ -438,7 +468,7 @@ impl Bots {
     /// The number belongs to somebody else from now on.
     pub fn forget(&mut self, id: usize) {
         self.said.iter_mut().for_each(|w| w.to.retain(|i| *i != id));
-        self.spoken.retain(|w| w.by != id);
+        self.spoken.retain(|w| w.by != id && w.leader != Some(id));
         self.spoken
             .iter_mut()
             .for_each(|w| w.heard.retain(|i| *i != id));
@@ -455,11 +485,13 @@ impl Bots {
         let late = ticks(b.temper.reaction) as usize;
         let newest = self.frames.len().checked_sub(1)?;
         let then = &self.frames[newest.saturating_sub(late)];
-        (id < then.people.len()).then(|| {
-            let mut view = View::of(id, then, s, &*b.brain);
-            view.know(then, &*b.brain, &self.bonds);
-            view
-        })
+        (id < then.people.len() && leader(s, id).is_none() && !then.ridden.contains(&id)).then(
+            || {
+                let mut view = View::of(id, then, s, &*b.brain);
+                view.know(then, &*b.brain, &self.bonds);
+                view
+            },
+        )
     }
     /// Say something, and who hears it, or why it was not spoken.
     pub fn speak(
@@ -471,6 +503,12 @@ impl Bots {
     ) -> Result<Vec<usize>, &'static str> {
         let me = bonds::name(s, by);
         let parties = &self.bonds.parties;
+        if s.actors.get(by).is_some_and(|a| a.kind.beast().is_some()) {
+            return Err(NO_WORDS);
+        }
+        if s.leads(by) != by || to == To::Near && light(s, by) {
+            return Err(NO_VOICE);
+        }
         if to != To::Near && parties.with(&me).next().is_none() {
             return Err(NO_PARTY);
         }
@@ -502,12 +540,19 @@ impl Bots {
                     at,
                 };
                 let with = |i: &usize| {
-                    s.actors[*i].kind.beast().is_none()
+                    s.leads(*i) == *i
+                        && s.actors[*i].kind.beast().is_none()
                         && parties.together(&me, &bonds::name(s, *i))
                 };
                 ((0..people).filter(with).collect(), word, at)
             }
         };
+        // Whoever leads a body hears with its ears and speaks with its mouth.
+        let mind = |i: usize| leader(s, i).unwrap_or(i);
+        let mut heard: Vec<_> = heard.into_iter().map(mind).collect();
+        heard.retain(|i| *i != mind(by));
+        heard.sort_unstable();
+        heard.dedup();
         self.said.push(Said {
             tick: s.tick,
             event: Event::Said { by, word },
@@ -519,6 +564,7 @@ impl Bots {
             text,
             party: to != To::Near,
             signal: false,
+            leader: leader(s, by),
             place,
             heard: heard.clone(),
         });

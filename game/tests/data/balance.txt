@@ -196,7 +196,7 @@ Raven     | 9     | 6
 Spider    | 380   | 10
 Crocodile | 900   | 15
 Skeleton  | 150   | 10
-Dragon    | 26000 | 90
+Dragon    | 22000 | 90
 
 [moves]
 Stag    | butt | 14 | 0 | 0

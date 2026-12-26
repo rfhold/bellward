@@ -1239,6 +1239,77 @@ fn animals_are_no_persons_in_the_view_and_verbs_reach_them() {
     assert_eq!(told.filter(about).count(), 0);
 }
 #[test]
+fn the_view_shows_a_move_before_it_hits_and_fire_only_as_it_leaves_the_mouth() {
+    use crate::sim::{Beast, Button};
+    let from = vec2(-8., 11.);
+    let target = from + Vec2::X * 9.;
+    let mut server = Server::crowd(1, &[part(from, &[]), part(target, &[])]);
+    server.become_beast(Beast::Dragon);
+    let (actors, play) = server.stage();
+    for a in actors.iter_mut().skip(play.fighters.len()) {
+        if a.kind.rooted() {
+            a.hp = 0.;
+        }
+    }
+    let (mut early, mut burning, mut late) = (0, 0, 0);
+    let mut stages = vec![];
+    for tick in 0..230 {
+        let pad = Pad {
+            aim: target,
+            press: (tick < 90).then_some(Button::Right),
+            ..Default::default()
+        };
+        server.play_step([pad, Pad::default()]);
+        let s = server.snapshot();
+        let frame = view::Frame::of(s, &[1]);
+        let view = View::of(1, &frame, s, &brains::Careful::default());
+        let dragon = view.animals.iter().find(|a| a.id == 0).unwrap();
+        let fire: Vec<_> = view
+            .spells
+            .iter()
+            .filter(|v| v.what == Action::Cast(Fire))
+            .collect();
+        let breath = s
+            .fire_history
+            .iter()
+            .find(|f| f.ray.owner == 0 && f.ray.born == s.tick);
+        assert_eq!(fire.len(), usize::from(breath.is_some()), "tick {tick}");
+        if let Some(breath) = breath {
+            burning += 1;
+            assert_eq!((fire[0].owner, fire[0].at), (0, breath.ray.a));
+            assert!(fire[0].at.distance(s.actors[0].at) > 1.);
+            assert!(
+                matches!(fire[0].shape, view::Shape::Stream { to } if to.distance(fire[0].at) > 1.)
+            );
+        } else if burning == 0 && dragon.motion.is_some() {
+            early += 1;
+        } else if burning > 0 {
+            late += 1;
+        }
+        if let Some(m) = &dragon.motion {
+            assert_eq!(m, "breath");
+            let progress = dragon.progress.unwrap();
+            assert!((0. ..=1.).contains(&progress));
+            stages.push(progress);
+            #[cfg(feature = "minds")]
+            {
+                let json = serde_json::to_value(dragon).unwrap();
+                assert_eq!(json["move"], "breath");
+                assert!(json["progress"].is_number());
+                assert!(json.get("ridden").is_none() && json.get("player").is_none());
+            }
+        } else {
+            assert_eq!(dragon.progress, None);
+        }
+    }
+    assert!(
+        early > 5 && burning > 5 && late > 5,
+        "{early}, {burning}, {late}"
+    );
+    assert!(stages.iter().any(|&p| p < 0.15) && stages.iter().any(|&p| p > 0.85));
+}
+
+#[test]
 fn whoever_is_butted_is_told_by_what() {
     use crate::sim::{Beast, Button, Natural};
     let at = vec2(-4., 9.);

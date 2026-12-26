@@ -303,7 +303,14 @@ pub struct Person {
     pub ghost: Option<Haunt>,
     /// Not somebody but an animal, and what it is busy with. Nothing once its body is gone.
     #[serde(skip)]
-    pub(super) animal: Option<(Beast, Option<beasts::Doing>, f32)>,
+    pub(super) animal: Option<Mob>,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Mob {
+    kind: Beast,
+    doing: Option<beasts::Doing>,
+    whole: f32,
+    motion: Option<(&'static str, f32)>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Animal {
@@ -325,28 +332,36 @@ pub struct Animal {
     pub down: bool,
     /// standing, eating, walking, watching, fleeing, fighting or down.
     pub doing: String,
+    /// Name in the table of moves, while its clip plays.
+    #[serde(default, rename = "move", skip_serializing_if = "Option::is_none")]
+    pub motion: Option<String>,
+    /// From 0 to 1, repeating the held part as long as the move lasts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f32>,
 }
 impl Animal {
     fn of(p: &Person, me: Vec2) -> Option<Self> {
-        let (kind, doing, whole) = p.animal?;
+        let mob = p.animal?;
         Some(Self {
             id: p.id,
-            kind: kind.name().into(),
+            kind: mob.kind.name().into(),
             at: p.at,
             height: p.height,
             speed: p.speed,
             facing: p.facing,
             distance: p.at.distance(me),
-            health: p.health / whole,
+            health: p.health / mob.whole,
             down: p.down,
-            doing: doing?.name().into(),
+            doing: mob.doing?.name().into(),
+            motion: mob.motion.map(|m| m.0.into()),
+            progress: mob.motion.map(|m| m.1),
         })
     }
 }
 impl Person {
     /// Metres from there to the body, as the blow of a weapon counts them.
     pub(super) fn gap(&self, from: Vec2) -> f32 {
-        let body = self.animal.map_or(Body::Person, |a| Body::Beast(a.0));
+        let body = self.animal.map_or(Body::Person, |a| Body::Beast(a.kind));
         let line = body.closest(self.at, self.facing, from);
         (line.distance(from) - body.radius() * 0.62).max(0.)
     }
@@ -543,6 +558,7 @@ pub enum Event {
 pub(super) struct Frame {
     tick: u32,
     pub(super) people: Vec<Person>,
+    pub(super) ridden: Vec<usize>,
     /// The number of each one's stay in the world. None for a place that nobody has.
     stays: Vec<Option<u32>>,
     spells: Vec<Flying>,
@@ -648,24 +664,83 @@ impl Frame {
                 teleporting: f.travel.as_ref().map(Teleporting::of),
                 ghost,
                 animal: f.beast.as_ref().map(|b| {
-                    let doing = (p.kind != Body::Gone).then_some(b.doing);
-                    (b.kind, doing, f.most_health(&play.balance))
+                    let activity = (p.kind != Body::Gone).then_some(b.doing);
+                    let motion = b
+                        .current()
+                        .zip(b.act)
+                        .map(|(m, act)| {
+                            let duration = b.model().length(act.clip);
+                            (m.name, (act.time / duration.max(DT)).clamp(0., 1.))
+                        })
+                        .or_else(|| {
+                            let d = doing(f)?;
+                            let m = b.kind.row().moves.iter().find(
+                                |m| matches!(m.what, beasts::What::Arm(a) if a == d.action),
+                            )?;
+                            Some((m.name, d.gathered))
+                        });
+                    Mob {
+                        kind: b.kind,
+                        doing: activity,
+                        whole: f.most_health(&play.balance),
+                        motion,
+                    }
                 }),
             })
             .collect();
         let stays = (s.actors.iter().zip(&play.fighters))
-            .map(|(p, f)| (!stay::empty(p, f)).then_some(f.life))
+            .map(|(p, f)| (!stay::empty(p, f) && f.wisp.is_none()).then_some(f.life))
             .collect();
         let mut frame = Self {
             tick: s.tick,
             stays,
+            ridden: play
+                .fighters
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| f.ridden.map(|_| i))
+                .collect(),
             walls: Walls(play.land.solid),
             ..Self::default()
         };
         for v in &s.effects {
             frame.effect(v, s.tick);
         }
-        for p in people.iter().filter(|p| !p.down) {
+        // A breath leaves the moving mouth only during the held part of the clip.
+        for flame in s
+            .fire_history
+            .iter()
+            .rev()
+            .take_while(|f| f.ray.born == s.tick)
+        {
+            let v = &flame.ray;
+            let f = &play.fighters[v.owner];
+            if f.clips().is_none() {
+                continue;
+            }
+            let wall = play
+                .land
+                .solid
+                .and_then(|w| w.reach(v.a, flame.dir, reach(Fire), v.lift));
+            let far = wall.map_or(reach(Fire), |w| w.0);
+            frame.spells.push(Flying {
+                what: Action::Cast(Fire),
+                owner: v.owner,
+                at: v.a,
+                height: v.lift,
+                speed: Vec2::ZERO,
+                size: 0.12 * size(v.stack),
+                shape: Shape::Stream {
+                    to: v.a + flame.dir * far,
+                },
+                age: people[v.owner].doing.map_or(0., |d| d.since),
+                meets: None,
+            });
+        }
+        for p in people
+            .iter()
+            .filter(|p| !p.down && play.fighters[p.id].clips().is_none())
+        {
             // Streams are judged by the hands that hold them.
             let Some(d) = p.doing.filter(|d| d.gathered >= 1.) else {
                 continue;
@@ -788,6 +863,8 @@ impl Frame {
                         by: *by,
                     },
                     Told::Crumbled(_) | Told::Fewer(..) => continue,
+                    // Only somebody who plays the game does this.
+                    Told::Possessed(_) | Told::Woke(_) => continue,
                 };
                 frame.told.push((id, event));
             }
@@ -995,7 +1072,7 @@ impl View {
         });
         let (bodies, others): (Vec<_>, Vec<_>) = (then.people.iter())
             .filter(|q| q.id != id && then.stays[q.id].is_some() && eyes.see(q.at, q.height))
-            .filter(|q| !matches!(q.animal, Some((_, None, _))))
+            .filter(|q| q.animal.is_none_or(|a| a.doing.is_some()))
             .cloned()
             .partition(|q| q.animal.is_some());
         Self {
@@ -1064,7 +1141,7 @@ impl View {
             .map(|p| Known {
                 id: p.id,
                 name: p.name.clone(),
-                animal: p.animal.map(|(kind, ..)| kind.name().into()),
+                animal: p.animal.map(|m| m.kind.name().into()),
             })
             .collect();
     }

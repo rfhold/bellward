@@ -17,13 +17,22 @@ pub(super) fn vacant() -> (Actor, Fighter) {
     (a, Fighter::default())
 }
 pub(crate) fn empty(a: &Actor, f: &Fighter) -> bool {
-    a.kind == Body::Gone && f.ghost.is_none() && f.beast.is_none()
+    a.kind == Body::Gone && f.ghost.is_none() && f.beast.is_none() && f.wisp.is_none()
 }
 /// Whether no tree or rock covers a place.
 pub(crate) fn clear(at: Vec2, land: &Land, actors: &[Actor]) -> bool {
     (around(Some(land), actors.len(), at, at, 2.).into_iter())
         .map(|i| &actors[i])
         .all(|a| !a.kind.rooted() || a.hp <= 0. || a.at.distance(at) > a.radius() + 0.4)
+}
+
+/// Whether somebody who comes has room here: no tree, no body and no grave near by.
+pub(super) fn room(p: Vec2, play: &Play, actors: &[Actor]) -> bool {
+    let near = around(Some(&play.land), actors.len(), p, p, APART);
+    let far = |at: Vec2| at.distance(p) >= APART;
+    clear(p, &play.land, actors)
+        && (near.into_iter().map(|i| &actors[i])).all(|a| !a.kind.living() || far(a.at))
+        && play.graves.iter().all(|g| far(g.at))
 }
 
 impl Server {
@@ -33,16 +42,7 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut()?;
         let id = play.free.front().filter(|f| f.1 <= s.tick)?.0;
-        let apart = |p: Vec2| {
-            let near = around(Some(&play.land), s.actors.len(), p, p, APART);
-            let far = |at: Vec2| at.distance(p) >= APART;
-            near.into_iter()
-                .map(|i| &s.actors[i])
-                .all(|a| !a.kind.living() || far(a.at))
-                && play.graves.iter().all(|g| far(g.at))
-        };
-        let free = |p: Vec2| clear(p, &play.land, &s.actors) && apart(p);
-        let (at, lift) = foot::nearest(part.at, free)?;
+        let (at, lift) = foot::nearest(part.at, |p| room(p, play, &s.actors))?;
         let (mut a, mut f) = part.begin();
         (a.at, a.lift) = (at, lift);
         (f.previous_at, f.depth) = (at, depth_at(at, lift));
@@ -58,9 +58,11 @@ impl Server {
     pub fn leave(&mut self, id: usize) {
         let s = &mut self.state;
         let Some(play) = &mut s.play else { return };
-        if !(play.fighters.get(id)).is_some_and(|f| f.life > 0 && !Beast::wild(f)) {
+        let wild = |f: &Fighter| f.beast.as_ref().is_some_and(|b| b.mind.is_some());
+        if !(play.fighters.get(id)).is_some_and(|f| f.life > 0 && !wild(f)) {
             return;
         }
+        play.unbind(id);
         if let Some(physics) = &mut self.physics {
             physics.remove(id);
         }
@@ -153,6 +155,7 @@ mod tests {
             .chain(s.flows.iter().map(|f| &f.ray))
             .chain(s.cover.iter().flat_map(|c| [&c.wave, &c.ward]));
         let tethers = play.fighters.iter().filter_map(|f| f.tether);
+        let leaders = play.fighters.iter().filter_map(|f| f.ridden);
         (effects.flat_map(|v| [v.owner, v.source]))
             .chain(s.grains.iter().map(|g| g.owner))
             .chain(s.flows.iter().map(|f| f.source))
@@ -163,6 +166,7 @@ mod tests {
             .chain(play.blows.iter().map(|b| b.owner))
             .chain(play.touches.iter().flat_map(|t| [t.id, t.by]))
             .chain(tethers.map(|t| t.target))
+            .chain(leaders)
             .collect()
     }
     /// What a player with no plan does.
@@ -184,6 +188,16 @@ mod tests {
             roll: s.tick % 40 == 35 && pick(7, 4) == 0,
             // The dead give up now and then.
             hold: s.tick % 200 < 150,
+            // Only those with the mark of the world get what they want. Some of them want an animal.
+            pick: match pick(8, 6) {
+                0 => Some(items::Pick::Possess(Some(pick(9, ROOM + 8)))),
+                1 => Some(items::Pick::Possess(None)),
+                2 => Some(items::Pick::Wisp {
+                    dark: pick(9, 2) == 0,
+                }),
+                _ => None,
+            }
+            .filter(|_| s.tick % 40 == 20),
             ..Default::default()
         }
     }
@@ -196,9 +210,19 @@ mod tests {
         let mut lives = BTreeSet::from([s.state.play.as_ref().unwrap().fighters[0].life]);
         let mut left = [None; ROOM];
         let (mut came, mut dead, mut buried, mut lying) = (1, 0, 0, 0);
+        let (mut trances, mut wisps) = (0, 0);
         for t in 0..5000_u32 {
             let pads: Vec<_> = (0..ROOM).map(|id| wild(&s.state, id)).collect();
             s.play_step(pads);
+            let all = &s.state.play.as_ref().unwrap().fighters;
+            for (id, f) in all.iter().enumerate() {
+                let led = f.trance.is_none_or(|i| all[i].ridden == Some(id));
+                let leads = f.ridden.is_none_or(|i| all[i].trance == Some(id));
+                assert!(led && leads, "{id} in tick {t}");
+                let begins = |e: &&Event| matches!(e, Event::Possessed(_));
+                trances += f.events.iter().filter(begins).count();
+                wisps += usize::from(f.wisp.is_some_and(|w| w.age == 1));
+            }
             if t % 25 == 9 {
                 let n = (rand(t as usize + 5) * here.len() as f32) as usize;
                 s.state.actors[*here.iter().nth(n).unwrap()].hp = 0.;
@@ -214,6 +238,9 @@ mod tests {
                     assert!(a.hp > 0. && a.kind == Body::Person && f.name == format!("P{came}"));
                     assert!(!named(&s.state).contains(&id), "{id} did something already");
                     s.endless(id, true);
+                    if came % 4 == 0 {
+                        assert!(s.state.play.as_mut().unwrap().mark(id, true));
+                    }
                     came += 1;
                 }
             } else if t % 6 == 1 && here.len() > 25 {
@@ -241,7 +268,9 @@ mod tests {
             assert!(ghosts.is_empty(), "{ghosts:?} are gone, tick {t}");
         }
         println!("{came} came. Of those who left {dead} were dead, {buried} buried, {lying} lay");
+        println!("{trances} trances and {wisps} wisps");
         assert!(came > 600 && dead > 50 && buried > 20 && lying > 20);
+        assert!(trances > 20 && wisps > 20);
         for id in here {
             s.leave(id);
         }

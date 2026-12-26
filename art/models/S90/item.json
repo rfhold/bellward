@@ -1,0 +1,27 @@
+{
+ "id": "S90",
+ "name": "Possession tablet",
+ "triangles": 288,
+ "size_m": [
+  0.2051,
+  0.0509,
+  0.2
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Binding",
+ "attach": null,
+ "attach_note": "No bone offset: the game lays it between both palms (dress.rs) while its owner stands in a trance.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "fit": {
+  "body": "the six humans in the pose of the game",
+  "result": "Held flat before the chest in both hands, see offer in game/src/character/stance.rs."
+ },
+ "deviations": [
+  "There is no concept picture. It was made from a description: a stone like those of the circles, with an open eye in dark red."
+ ]
+}

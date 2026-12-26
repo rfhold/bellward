@@ -475,7 +475,10 @@ fn seen(f: &Fighter, strange: &Strange) -> Vec<String> {
 impl Body {
     /// Somebody as they are now, with all they carry or with what lies in their grave.
     fn of(s: &Snapshot, play: &Play, id: usize, strange: &Strange) -> Self {
-        let (a, f) = (&s.actors[id], &play.fighters[id]);
+        let f = &play.fighters[id];
+        // A light is no body. What is kept is the one that comes back.
+        let back = play.landing(id, &s.actors);
+        let a = back.as_ref().unwrap_or(&s.actors[id]);
         let grave = play.grave_of(id);
         let gear = grave.map_or(&f.gear, |g| &g.gear);
         let (worn, pack) = unwear(&f.name, gear, strange);

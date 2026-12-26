@@ -234,7 +234,7 @@ Raven     | 9     | 6
 Spider    | 380   | 10
 Crocodile | 900   | 15
 Skeleton  | 150   | 10
-Dragon    | 26000 | 90
+Dragon    | 22000 | 90
 
 # animal | move | damage | stamina | seconds from one to the next
 # What goes on while its key is down takes its stamina again with each round of the clip. The breath burns: its damage is health in a second.

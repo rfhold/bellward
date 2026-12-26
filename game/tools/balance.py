@@ -165,7 +165,7 @@ class Balance:
         bad += [f'line {r.line}: no rock holds {n}, see [finds]' for n, r in self.raw.items() if r.get('rock') and not r.at]
         # An older file may not know every item of the game yet.
         for n in () if old else GAME:
-            if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n not in ('Dragonhide', 'Threefold pendant'): bad.append(f'{n} is in the game, but nothing gives it')
+            if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n not in ('Dragonhide', 'Threefold pendant') and GAME[n][1] != 'Relic': bad.append(f'{n} is in the game, but nothing gives it')
         def loop(n, seen):
             if n in seen: raise Wrong('made from itself: ' + ' from '.join([*seen[seen.index(n):], n]))
             for m in self.made[n].needs if n in self.made else (): loop(m, (*seen, n))

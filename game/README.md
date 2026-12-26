@@ -38,6 +38,7 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
 | P | With the mouse on a character: invite them into your party, or accept their invitation. Hold for a second with the mouse on nobody to leave the party. |
 | B | With the mouse on a character: make them your friend, or take it back |
+| O / U | With the mark of the world: lead the character under the cursor / fly as a wisp. Press the same key to return. |
 | J / K | Cycle the practice partner’s attack / switch among six humans |
 | R | Start again |
 | F5 | Read `assets/balance.txt` again |
@@ -222,7 +223,16 @@ cargo run --release --locked -j 3 --bin range -- --as chicken --bots 1v1
 
 The first starts in the world, the second on the small field. Move and sprint as usual. The moves of the kind lie on **left click**, **right click**, **Space**, **1**, **2** and **3**, and **F** lets it eat. Point at the health bar to read them. Some moves go on for as long as you hold the key. Its moves take the place of spells and items, so those bars stay away.
 
-`src/sim/beasts/mind.rs` is the brain, `herds.rs` handles places, drops and the return, `ground.rs` knows where an animal may walk, `pose.rs` and `model.rs` play the clips, and `rig.rs` lists the parts of a falling body. `src/character/beast.rs` draws them. `cargo test --release --lib tick_cost -- --ignored --nocapture` prints what they add to a tick.
+Wolves surround their prey and attack in turns. Spiders hang from branches and catch people in webs. Crocodiles hide underwater and lunge. Skeletons guard their ground with a bow or a sword and shield. Ravens steal unattended items. Donkeys turn to kick an attacker. The Black dragon starts with its bite and breath, adds a tail sweep and a gust when wounded, then takes to the air.
+
+`src/sim/beasts/mind.rs` is the brain. `fight.rs` chooses a move and `moves.rs` plays it on the same controls as yours. `herds.rs` handles places, drops and the return, `ground.rs` knows where an animal may walk, `pose.rs` and `model.rs` play the clips, and `rig.rs` lists the parts of a falling body. `src/character/beast.rs` draws them. `cargo test --release --lib tick_cost -- --ignored --nocapture` prints what they add to a tick.
+
+### The mark of the world
+
+`world admin NAME` lists the characters with the mark. While the world is closed, use `world admin NAME CHARACTER` to give it and `world admin NAME CHARACTER off` to take it away. Leave two places in the pack for the items that come with the mark when you enter the world. You cannot drop them or give them away.
+
+* **Possession tablet:** point at a living character and press **O**. You see and hear from that body and use its own moves. Your body stands in a trance. The other character's script or mind rests. On return, an author learns only that time has passed. You can speak through a human. An animal has no words. Press **O** again to return. You also return if the other body dies or yours comes to harm.
+* **Wisp lantern:** press **U** to fly through walls and over water at 25 m/s. Right-click the lantern and choose **Hide** before you fly to hide the light from others. Nothing can hit you. You can lead another body and speak to your party, but you cannot strike. Press **U** again to stand on the nearest free ground with the health you had. A save keeps that standing body.
 
 ## Skills
 

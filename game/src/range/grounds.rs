@@ -26,7 +26,10 @@ use bellward_effects::sim::{
     teleport::{self, CIRCLES},
 };
 use bellward_effects::{
-    bots::{Bots, bonds, way::Walk},
+    bots::{
+        Bots, bonds,
+        way::{Walk, pointed},
+    },
     link::{World, race::Standing},
 };
 use bevy::input::keyboard::KeyboardInput;
@@ -135,10 +138,7 @@ pub fn reason(why: Refusal) -> String {
             let work = n.work(sort);
             format!("{} needs {} {}", sort.name(), work.skill.name(), work.level)
         }
-        Refusal::Lacks(why) => {
-            let text = why.words(&Numbers::default());
-            text[..1].to_uppercase() + &text[1..]
-        }
+        Refusal::Lacks(why) => large(&why.words(&Numbers::default())),
         Refusal::Nowhere(to) => match to {
             Place::Ground => "There is no place to land here",
             Place::Air => "You can only take off under the open sky",
@@ -146,11 +146,24 @@ pub fn reason(why: Refusal) -> String {
             Place::Under => "The water is not deep enough to dive",
         }
         .into(),
-        Refusal::Teleport(to, why) => {
-            let text = why.words(to);
-            text[..1].to_uppercase() + &text[1..]
+        Refusal::Teleport(to, why) => large(&why.words(to)),
+        Refusal::Clings(item) => {
+            let name = ITEMS[usize::from(item)].name;
+            format!("The {name} stays with you")
         }
+        Refusal::Possess(why) => large(&why.words("Possession tablet")),
+        Refusal::Wisp(why) => large(&why.words("Wisp lantern")),
     }
+}
+/// What the log calls a body.
+pub fn title(s: &Snapshot, id: usize) -> String {
+    let f = &s.play.as_ref().unwrap().fighters[id];
+    let animal = f.beast.as_ref().map(|b| format!("the {}", b.kind.name()));
+    animal.unwrap_or_else(|| bonds::name(s, id))
+}
+/// The same with a capital letter.
+fn large(text: &str) -> String {
+    text[..1].to_uppercase() + &text[1..]
 }
 /// What the log says about a piece of work.
 fn found(item: Option<u8>, count: u8, skill: Skill, gain: u16) -> String {
@@ -183,6 +196,7 @@ struct Settings {
     slots: [usize; 5],
     turning: bool,
     roofless: bool,
+    dark_wisp: bool,
     keys: Table,
 }
 impl Settings {
@@ -206,6 +220,7 @@ impl Settings {
             slots: slots.filter(valid).unwrap_or(DEFAULT),
             turning: on("map_turns"),
             roofless: on("roofs_off"),
+            dark_wisp: on("dark_wisp"),
             keys,
         }
     }
@@ -214,13 +229,14 @@ impl Settings {
             "elements": self.slots.map(|base| BASES[base]),
             "map_turns": self.turning,
             "roofs_off": self.roofless,
+            "dark_wisp": self.dark_wisp,
             "keys": self.keys.write(),
         })
     }
     /// Puts into a file what is not the same as in `old`, and leaves the rest of it alone.
     fn merge(&self, old: &Self, file: &mut Value) {
         let (was, is) = (old.write(), self.write());
-        for name in ["elements", "map_turns", "roofs_off"] {
+        for name in ["elements", "map_turns", "roofs_off", "dark_wisp"] {
             if was[name] != is[name] {
                 file[name] = is[name].clone();
             }
@@ -319,6 +335,7 @@ pub struct Session {
     pub turning: bool,
     /// Whether all buildings are always drawn without their roofs and upper storeys.
     pub roofless: bool,
+    pub dark_wisp: bool,
     pub keys: Table,
     /// The settings are kept here, and this is what was last read from there or written to it.
     /// Tests and captures have no file.
@@ -399,6 +416,7 @@ impl Default for Session {
             zoom: 1,
             turning: false,
             roofless: false,
+            dark_wisp: false,
             keys: default(),
             file: None,
             asks: None,
@@ -548,6 +566,7 @@ impl Session {
         self.pointer = false;
         self.turning = false;
         self.roofless = false;
+        self.dark_wisp = false;
         self.large = false;
         self.paused = false;
         self.log.clear();
@@ -610,8 +629,14 @@ impl Session {
     }
     /// Write what the simulation says about items into the log.
     pub fn listen(&mut self, g: &Range) {
-        let f = &g.server.snapshot().play.as_ref().unwrap().fighters[0];
-        for &event in &f.events {
+        let s = g.server.snapshot();
+        let f = s.controlled();
+        let leader = (s.you() != 0).then(|| &s.play.as_ref().unwrap().fighters[0]);
+        let entry = leader
+            .into_iter()
+            .flat_map(|leader| leader.events.iter())
+            .filter(|e| matches!(e, Event::Possessed(_)));
+        for &event in entry.chain(&f.events) {
             if let Event::Refused(Refusal::Page(spell)) = event {
                 let slot = self.slots.iter().position(|&b| FORMS[b][2] == spell);
                 self.denied = slot.map(|slot| (slot, self.power, 0.));
@@ -649,6 +674,10 @@ impl Session {
                 Event::TeleportBroke(to, why) => {
                     format!("Your teleport broke: {}", why.words(to))
                 }
+                Event::Possessed(whom) => {
+                    format!("You lead {} now", title(g.server.snapshot(), whom))
+                }
+                Event::Woke(end) => end.words().into(),
                 Event::Teleported { to, by } => {
                     let there = CIRCLES[to].name;
                     match by.map(|id| bonds::name(g.server.snapshot(), id)) {
@@ -680,7 +709,7 @@ impl Session {
     /// What the UI shows now, for its layout.
     pub fn view(&self, g: &Range, size: Vec2) -> View<'_> {
         let s = state(g);
-        let f = &s.play.as_ref().unwrap().fighters[0];
+        let f = s.controlled();
         let chips = crate::ui::chips(s, f);
         View {
             size,
@@ -693,7 +722,7 @@ impl Session {
             bench: station::board(self, g),
             chips: (chips.len(), chips.iter().filter(|c| c.1.is_some()).count()),
             menu: self.menu.as_ref(),
-            tip: self.tip > 0. && f.beast.is_none(),
+            tip: self.tip > 0. && f.beast.is_none() && f.wisp.is_none() && s.you() == 0,
             north: Lie::new(self.turning, &g.frame.cam).north(),
             animal: f.beast.is_some(),
             teams: self.standing().map_or(0, |r| r.teams.len()),
@@ -716,7 +745,7 @@ impl Session {
         self.hover = None;
         self.walk.end();
         self.walks = false;
-        g.server.cancel_hand(0);
+        g.server.cancel_hand(g.server.snapshot().you());
     }
     fn pause(&mut self, g: &mut Range) {
         self.let_go(g);
@@ -745,7 +774,7 @@ impl Session {
     /// The panel closes when the player has gone.
     fn at_station(&mut self, g: &Range) {
         let Some(bench) = self.bench else { return };
-        let p = &g.server.snapshot().actors[0];
+        let p = &g.server.snapshot().actors[g.server.snapshot().you()];
         if p.hp <= 0. || !BENCHES[bench].within_reach(p.at, p.lift) {
             self.leave();
         }
@@ -765,6 +794,7 @@ impl Session {
             slots: self.slots,
             turning: self.turning,
             roofless: self.roofless,
+            dark_wisp: self.dark_wisp,
             keys: self.keys.clone(),
         }
     }
@@ -841,6 +871,7 @@ impl Session {
             }
         };
         (self.slots, self.turning, self.roofless) = (new.slots, new.turning, new.roofless);
+        self.dark_wisp = new.dark_wisp;
         self.keys = new.keys;
         self.file = Some((path, self.settings()));
         if before {
@@ -921,6 +952,7 @@ impl Session {
             _ => false,
         };
         Some(match (from, to) {
+            (Spot::Packed(i), _) if gear.pack.get(i)?.info().kind == Kind::Relic => return None,
             (Spot::Packed(i), None) => ("Drop", vec![Choice::DropStack(i)]),
             (Spot::Belt(tool), None) => ("Drop", vec![Choice::DropBelt(tool)]),
             (Spot::Belt(tool), Some(_)) if in_pack => ("Pack", vec![Choice::Unhang(tool)]),
@@ -977,6 +1009,11 @@ impl Session {
                 let thing = gear.pack.get(i)?;
                 match thing.info().kind {
                     Kind::Potion => Plan::Do(vec![Choice::Drink(thing.item)]),
+                    Kind::Relic if thing.info().id == items::LANTERN => {
+                        Plan::Do(vec![Choice::Wisp {
+                            dark: self.dark_wisp,
+                        }])
+                    }
                     Kind::Book | Kind::Bag => Plan::Open(i),
                     Kind::Page => {
                         // The held book first, then the open one, then any.
@@ -1006,7 +1043,7 @@ impl Session {
     }
     /// List what can be done with a thing on the panel.
     pub fn list(&mut self, g: &Range, spot: Spot, at: Vec2) {
-        let f = &state(g).play.as_ref().unwrap().fighters[0];
+        let f = state(g).controlled();
         let gear = &f.gear;
         self.menu = None;
         let Some((item, _)) = Self::held_by(gear, spot) else {
@@ -1020,6 +1057,28 @@ impl Session {
             Spot::Packed(i) => {
                 let thing = &gear.pack[i];
                 let info = thing.info();
+                if info.kind == Kind::Relic {
+                    if info.id == items::LANTERN {
+                        let verb = if f.wisp.is_some() { "Land" } else { "Fly" };
+                        add(
+                            verb,
+                            name(),
+                            one(Choice::Wisp {
+                                dark: self.dark_wisp,
+                            }),
+                        );
+                        let light = if self.dark_wisp { "Show" } else { "Hide" };
+                        add(light, "light on the next flight".into(), Plan::WispLight);
+                        self.menu = Some(Menu { at, deeds });
+                    } else {
+                        let key = self
+                            .keys
+                            .name(Act::Possess)
+                            .unwrap_or_else(|| "your Possess key".into());
+                        self.tell(&format!("Point at a character and press {key}"));
+                    }
+                    return;
+                }
                 if info.kind == Kind::Potion {
                     add("Drink", name(), one(Choice::Drink(item)));
                 }
@@ -1133,9 +1192,14 @@ impl Session {
         if self.paused {
             return;
         }
-        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        let gear = &state(g).controlled().gear;
         let steps = match plan {
             Plan::Do(steps) => steps,
+            Plan::WispLight => {
+                self.dark_wisp = !self.dark_wisp;
+                self.save();
+                return;
+            }
             Plan::Open(place) => {
                 if self.bench.is_some() {
                     self.leave();
@@ -1155,7 +1219,8 @@ impl Session {
         };
         if let Choice::Drink(item) = first
             && ITEMS[usize::from(item)].id == "T01"
-            && state(g).actors[0].hp >= state(g).play.as_ref().unwrap().most_health(0)
+            && state(g).actors[state(g).you()].hp
+                >= state(g).play.as_ref().unwrap().most_health(state(g).you())
         {
             self.tell("Your health is already full");
         }
@@ -1171,7 +1236,7 @@ impl Session {
     }
     /// A press of the mouse on the UI. Things on the panel wait for the release.
     pub fn press(&mut self, g: &Range, spot: Spot, right: bool, at: Vec2) {
-        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        let gear = &state(g).controlled().gear;
         self.drag = None;
         if !right
             && self.menu.is_none()
@@ -1190,7 +1255,7 @@ impl Session {
     /// The mouse moved or let go while it holds something.
     pub fn haul(&mut self, g: &Range, down: bool, at: Vec2) {
         let Some(mut d) = self.drag else { return };
-        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        let gear = &state(g).controlled().gear;
         // What it held may be used up or have moved.
         if Self::held_by(gear, d.from).map(|h| h.0) != Some(d.item) {
             self.drag = None;
@@ -1306,7 +1371,7 @@ impl Session {
     }
     fn draw_inputs(&mut self, g: &mut Range) {
         let mut pad = self.pad;
-        let making = &g.server.snapshot().play.as_ref().unwrap().fighters[0].making;
+        let making = &g.server.snapshot().controlled().making;
         if matches!(pad.make, Some(Make::Stop)) && making.is_none() {
             // Whoever only closes a panel does nothing with the hands, so a cast goes on.
             pad.make = None;
@@ -1325,9 +1390,9 @@ impl Session {
             self.power
         };
         // The cursor points at things on the storey of the player.
-        let lift = g.server.snapshot().self_of(0).lift;
+        let lift = g.server.snapshot().self_of(g.server.snapshot().you()).lift;
         pad.aim = cam.mouse(g.cursor, lift + 1.);
-        let gesture = g.server.snapshot().play.as_ref().unwrap().fighters[0].gesture;
+        let gesture = g.server.snapshot().controlled().gesture;
         let strike = pad.action == Some(Cast(Strike))
             || gesture.action == Some(Cast(Strike)) && gesture.release == 0;
         pad.ground = if strike && pad.ring.is_none() {
@@ -1357,7 +1422,8 @@ impl Session {
         if self.drill > 0 {
             pads[1] = self.rival(g);
         }
-        self.before = Some(g.server.snapshot().clone());
+        let was = (state.you(), state.controlled().wisp.is_some());
+        self.before = Some(state.clone());
         g.server.play_step(pads);
         if let Some(world) = &mut self.world {
             world.after(&mut g.server);
@@ -1365,7 +1431,26 @@ impl Session {
             notices.iter().for_each(|n| self.tell(n));
         }
         let state = g.server.snapshot();
-        let fighter = &state.play.as_ref().unwrap().fighters[0];
+        let fighter = state.controlled();
+        if was != (state.you(), fighter.wisp.is_some()) {
+            self.before = None;
+            self.pad = default();
+            self.active = None;
+            self.lead = None;
+            self.wait = [true; 3];
+            self.walk.end();
+            self.walks = false;
+            self.clear();
+            self.menu = None;
+            self.drag = None;
+            self.open = None;
+            self.bench = None;
+            self.screen = None;
+            self.leaving = None;
+            self.denied = None;
+            self.noted = None;
+            self.chat.typing = None;
+        }
         let travelled = |e: &Event| matches!(e, Event::Teleported { .. });
         let travelled = fighter.events.iter().any(travelled);
         if travelled {
@@ -1380,7 +1465,7 @@ impl Session {
             || fighter.stagger > 0
             || fighter.doll.is_some()
             || fighter.frozen > 0.
-            || state.actors[0].hp <= 0.
+            || state.actors[state.you()].hp <= 0.
         {
             self.active = None;
         }
@@ -1713,7 +1798,7 @@ impl Session {
             "knock" => p.action = (t < 4).then_some(Cast(Push)),
             "charge" => p.action = (t < 46).then_some(Cast(Inferno)),
             "swing" => {
-                let to = p.aim - g.server.snapshot().actors[0].at;
+                let to = p.aim - g.server.snapshot().actors[g.server.snapshot().you()].at;
                 if to.length() > 1.24 {
                     p.movement = to.normalize();
                 }
@@ -1740,7 +1825,7 @@ impl Session {
                 aim: if name == "cross" {
                     Vec2::new(2., -1.5)
                 } else {
-                    g.server.snapshot().actors[0].at
+                    g.server.snapshot().actors[g.server.snapshot().you()].at
                 },
                 action: match name {
                     "kindle" if t < 43 => Some(Cast(Fire)),
@@ -1773,7 +1858,7 @@ fn station_key(p: &mut Session, g: &Range) {
         return p.leave();
     }
     let s = g.server.snapshot();
-    let (me, play) = (&s.actors[0], s.play.as_ref().unwrap());
+    let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
     if me.hp > 0.
         && play.reachable(me.at, me.lift).is_none()
         && let Some(bench) = play.bench(me)
@@ -1865,7 +1950,8 @@ pub fn input(
         p.tell(&crate::rebalance::again(g));
     }
     // An animal has no use for them, and says nothing about it.
-    let animal = p.animal.is_some();
+    let animal = state(g).controlled().beast.is_some();
+    let wisp = state(g).controlled().wisp.is_some();
     for (screen, _, act, _) in SCREENS {
         if now.just(act) && !animal {
             p.toggle(screen);
@@ -1904,11 +1990,11 @@ pub fn input(
         ask: [now.just(Act::Invite), now.held(Act::Invite)],
         friend: now.just(Act::Friend),
     };
-    if g.playing && !animal {
+    if g.playing && !animal && !wisp {
         crate::company::keys(p, g, company, time.delta_secs());
     }
     let element = ELEMENTS.into_iter().position(|act| now.just(act));
-    if let Some(n) = element.filter(|_| !animal) {
+    if let Some(n) = element.filter(|_| !animal && !wisp) {
         p.queue(n);
     }
     if now.just(Act::Clear) {
@@ -1918,7 +2004,7 @@ pub fn input(
         p.reset(g)
     }
     // They would take a character of a saved world away from its script.
-    let free = p.world.is_none() && !animal;
+    let free = p.world.is_none() && !animal && !wisp && state(g).you() == 0;
     if now.just(Act::Human) && free {
         p.human = (p.human + 1) % 6;
         g.server.choose_human(p.human)
@@ -1940,6 +2026,14 @@ pub fn input(
     if !g.playing {
         return;
     }
+    if now.just(Act::Possess) {
+        let whom = (!taken && state(g).you() == 0)
+            .then(|| pointed(&g.frame, g.cursor, state(g)))
+            .flatten();
+        p.pad.pick = Some(Choice::Possess(whom));
+    } else if now.just(Act::Wisp) {
+        p.pad.pick = Some(Choice::Wisp { dark: p.dark_wisp });
+    }
     if p.active.is_some_and(|(i, _)| !held[i]) {
         p.active = None;
     }
@@ -1952,8 +2046,8 @@ pub fn input(
             p.lead = Some((act, button, now.held(act)));
             p.walk.stop();
         }
-    } else if !taken {
-        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+    } else if !taken && !wisp {
+        let gear = &state(g).controlled().gear;
         if p.active.is_none()
             && let Some(i) = (0..3).find(|&i| cast[i] && !p.wait[i])
         {
@@ -2012,6 +2106,9 @@ pub fn input(
         p.walk.end();
     }
     p.pad.sprint = now.held(Act::Sprint);
+    if wisp {
+        return;
+    }
     p.pad.roll |= now.just(Act::Roll);
     p.pad.pickup |= now.just(Act::Use);
     p.pad.hold = now.held(Act::Use);
@@ -2033,9 +2130,9 @@ pub fn input(
 /// Whether the key for things does more here than to pick one up.
 fn works(g: &Range) -> bool {
     let s = g.server.snapshot();
-    let (me, play) = (&s.actors[0], s.play.as_ref().unwrap());
-    let f = &play.fighters[0];
-    let work = || play.bench(me).is_some() || play.spot(0, &s.actors).is_some();
+    let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
+    let f = &play.fighters[s.you()];
+    let work = || play.bench(me).is_some() || play.spot(s.you(), &s.actors).is_some();
     f.ghost.is_some() || f.beast.is_some() || play.reachable(me.at, me.lift).is_none() && work()
 }
 /// Right and left, down and up.
@@ -4103,6 +4200,7 @@ mod tests {
             slots: [6, 5, 4, 3, 2],
             turning: true,
             roofless: true,
+            dark_wisp: true,
             keys: {
                 let mut keys = Table::default();
                 keys.set(Act::Roll, 1, Press::Key(KeyCode::KeyL));
@@ -4546,6 +4644,114 @@ mod tests {
         for _ in 0..ticks {
             tick(app, &[], &[]);
         }
+    }
+
+    #[test]
+    fn possess_key_takes_the_camera_pack_and_controls_to_the_other_body() {
+        use KeyCode::*;
+        let mut app = ready(&[], 1);
+        let (actors, play) = game_mut(&mut app).server.stage();
+        assert!(play.mark(0, true));
+        play.fighters[1].name = "Ash".into();
+        let (home, other) = (actors[0].at, actors[1].at);
+        wait(&mut app, 2);
+        aim(&mut app, [other.x, other.y, 0.9]);
+        tick(&mut app, &[KeyO], &[]);
+        assert_eq!(me(&app).trance, Some(1), "{:?}", session(&app).log);
+        assert_eq!(session(&app).queued, None);
+        assert!(logged(&app, "You lead Ash now"));
+        assert_eq!(state(game(&app)).controlled().ridden, Some(0));
+        assert_eq!(
+            state(game(&app))
+                .controlled()
+                .gear
+                .count(items::index("S90").unwrap()),
+            0
+        );
+        for _ in 0..18 {
+            tick(&mut app, &[KeyD], &[]);
+        }
+        let g = game(&app);
+        let s = state(g);
+        assert!(s.actors[1].at.distance(other) > 0.5);
+        assert!(s.actors[0].at.distance(home) < 0.01);
+        assert!(g.frame.cam.center.distance(s.actors[1].at) < 0.15);
+        tick(&mut app, &[KeyO], &[]);
+        assert_eq!(state(game(&app)).you(), 0);
+        assert!(logged(&app, "You are back in your own body"));
+        assert!(game(&app).frame.cam.center.distance(home) < 0.01);
+    }
+
+    #[test]
+    fn possess_key_and_mouse_use_the_wolfs_own_moves() {
+        let mut app = ready(&[], 0);
+        let server = &mut game_mut(&mut app).server;
+        assert!(server.stage().1.mark(0, true));
+        server.loose(Beast::Wolf, &[1]);
+        let wolf = server.snapshot().actors[1];
+        aim(&mut app, [wolf.at.x, wolf.at.y, wolf.lift + 0.45]);
+        tick(&mut app, &[KeyCode::KeyO], &[]);
+        assert_eq!(me(&app).trance, Some(1), "{:?}", session(&app).log);
+        let bite = |app: &App| {
+            let f = game(app).server.snapshot().controlled();
+            f.beast.as_deref().unwrap().current().map(|m| m.name)
+        };
+        assert_eq!(bite(&app), None);
+        point(&mut app, FIELD);
+        tick(&mut app, &[], &[MouseButton::Left]);
+        assert_eq!(bite(&app), Some("bite"));
+        tick(&mut app, &[KeyCode::KeyO], &[MouseButton::Left]);
+        assert_eq!(me(&app).trance, None);
+        tick(&mut app, &[], &[MouseButton::Left]);
+        assert!(me(&app).gesture.action.is_none());
+    }
+    #[test]
+    fn wisp_menu_keeps_both_relics_and_the_key_brings_the_body_back() {
+        use KeyCode::*;
+        let mut app = ready(&[], 0);
+        let (actors, play) = game_mut(&mut app).server.stage();
+        assert!(play.mark(0, true));
+        actors[0].hp = 67.;
+        let spot = |id| {
+            Spot::Packed(
+                play.fighters[0]
+                    .gear
+                    .pack
+                    .iter()
+                    .position(|t| t.info().id == id)
+                    .unwrap(),
+            )
+        };
+        let (tablet, lantern) = (spot("S90"), spot("S91"));
+        wait(&mut app, 2);
+        tick(&mut app, &[KeyI], &[]);
+        wait(&mut app, 1);
+        click(&mut app, tablet, MouseButton::Right);
+        assert!(logged(&app, "Point at a character and press O"));
+        assert!(session(&app).menu.is_none());
+        click(&mut app, lantern, MouseButton::Right);
+        assert_eq!(verbs(&app), ["Fly", "Hide"]);
+        click(&mut app, Spot::Deed(1), MouseButton::Left);
+        assert!(session(&app).dark_wisp);
+        click(&mut app, lantern, MouseButton::Left);
+        assert!(me(&app).wisp.is_some_and(|w| w.dark));
+        assert_eq!(state(game(&app)).own_health(), 67.);
+        assert!(session(&app).screen.is_none());
+        point(&mut app, FIELD);
+        for _ in 0..24 {
+            tick(&mut app, &[KeyD, Digit1], &[MouseButton::Left]);
+        }
+        assert!(who(&app).at.length() > 5.);
+        assert!(me(&app).gesture.action.is_none());
+        assert_eq!(session(&app).queued, None);
+        tick(&mut app, &[KeyU], &[]);
+        assert!(me(&app).wisp.is_none());
+        assert_eq!(who(&app).hp, 67.);
+        assert!(
+            items::RELICS
+                .into_iter()
+                .all(|id| me(&app).gear.count(items::index(id).unwrap()) == 1)
+        );
     }
 
     /// On the road in the real world, with this tablet in the pack and the pack open.

@@ -21,6 +21,7 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
     all(&mut ground.race, &old, new)?;
     all(&mut ground.parties, &old, new)?;
     all(&mut ground.friends, &old, new)?;
+    all(&mut ground.admins, &old, new)?;
     let mut files = 1;
     for sheet in sheets {
         files += usize::from(all(sheet, &old, new)?);

@@ -49,9 +49,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
     let size = Vec2::new(o.w, o.h);
     let bots = p.world.as_ref().map_or(&p.bots, |w| &w.bots);
     for (j, f) in play.fighters.iter().enumerate() {
-        // What went to the party of others stays with them.
-        let mine =
-            |w: &&Spoken| w.by == j && !w.signal && (!w.party || j == 0 || w.heard.contains(&0));
+        let mine = |w: &&Spoken| w.by == j && !w.signal && w.includes(0);
         let Some(said) = bots.spoken.iter().rfind(mine) else {
             continue;
         };
@@ -59,8 +57,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
         let Some((lines, strong)) = part(&said.text, age) else {
             continue;
         };
-        // Where a ghost stands shows only to whoever hears it.
-        if f.ghost.is_some() && j != 0 && !said.heard.contains(&0) {
+        if f.wisp.is_some() {
             continue;
         }
         let head = f.ghost.as_ref().map_or_else(

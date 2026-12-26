@@ -2,7 +2,7 @@
 use super::*;
 use crate::grounds::Session;
 use bellward_effects::{
-    bots::{Bots, NO_PARTY, TEXT_MOST, To, bonds},
+    bots::{Bots, NO_PARTY, NO_VOICE, NO_WORDS, TEXT_MOST, To, bonds},
     sim::DT,
 };
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -50,7 +50,7 @@ impl Chat {
         }
         // This tick is not over: somebody may still speak in it.
         let new = (bots.spoken.iter()).filter(|w| (self.told..tick).contains(&w.tick));
-        let mine = new.filter(|w| !w.signal && (w.by == 0 || w.heard.contains(&0)));
+        let mine = new.filter(|w| !w.signal && w.includes(0));
         self.heard.extend(mine.map(|w| Heard {
             tick: w.tick,
             name: name(w.by),
@@ -98,13 +98,16 @@ fn send(p: &mut Session, g: &Range) {
         To::Near
     };
     let bots = p.world.as_mut().map_or(&mut p.bots, |w| &mut w.bots);
-    match bots.speak(g.server.snapshot(), 0, &typing.text, to) {
+    let s = g.server.snapshot();
+    match bots.speak(s, s.leads(0), &typing.text, to) {
         Ok(heard) if heard.is_empty() => p.tell("Nobody hears you"),
         Ok(_) => {}
         Err(why) => {
             p.chat.typing = Some(typing);
             p.tell(match why {
                 NO_PARTY => "You are in no party. Tab: near",
+                NO_VOICE => "A light has no voice. Tab: party",
+                NO_WORDS => "An animal has no words",
                 _ => "You have said a lot. Wait a few seconds",
             });
         }

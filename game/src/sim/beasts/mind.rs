@@ -270,6 +270,9 @@ pub(super) fn loud(speed: f32) -> f32 {
 /// What a wild mob does in this tick. Nothing for one that sleeps on.
 pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Thought> {
     let (p, f) = (&scene.s.actors[id], &scene.play.fighters[id]);
+    if f.ridden.is_some() {
+        return None;
+    }
     let b = f.beast.as_deref()?;
     let mut out = Thought {
         pad: Pad {
@@ -720,7 +723,7 @@ impl Mind {
 impl Beast {
     /// Whether this one is wild and not somebody's.
     pub(crate) fn wild(f: &Fighter) -> bool {
-        f.beast.as_ref().is_some_and(|b| b.mind.is_some())
+        f.ridden.is_none() && f.beast.as_ref().is_some_and(|b| b.mind.is_some())
     }
     /// Nobody is close enough to see this one, so it does not move until somebody comes.
     pub(crate) fn asleep(f: &Fighter) -> bool {
@@ -735,7 +738,7 @@ impl Beast {
 fn eyes(actors: &[Actor], fighters: &[Fighter]) -> impl Iterator<Item = Vec2> {
     let led = (actors.iter().zip(fighters)).filter(|(_, f)| !Beast::wild(f));
     led.flat_map(|(p, f)| {
-        let there = p.kind != Body::Gone || f.beast.is_some();
+        let there = p.kind != Body::Gone || f.beast.is_some() || f.wisp.is_some();
         let ghost = f.ghost.as_ref().map(|g| g.me.at);
         there.then_some(p.at).into_iter().chain(ghost)
     })

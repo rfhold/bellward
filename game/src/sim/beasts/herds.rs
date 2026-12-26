@@ -3,7 +3,7 @@ use super::{
     Beast,
     ground::{Ground, pasture},
     mind::{Mind, Scene, think, watched},
-    pose::{Animal, Bones, Place},
+    pose::{Animal, Bones, Doing, Place},
 };
 use crate::{
     draw::rand,
@@ -109,6 +109,15 @@ pub(super) fn fighter(mut beast: Animal, at: Vec2) -> Fighter {
         ..Default::default()
     }
 }
+impl Animal {
+    /// Somebody else leads this body from now on. Its mind forgets what it was about.
+    pub(crate) fn rouse(&mut self) {
+        (self.asleep, self.doing, self.glance) = (false, Doing::Standing, 0.);
+        if let Some(mind) = &mut self.mind {
+            *mind = Mind::new(mind.home, mind.home * 131 + 7);
+        }
+    }
+}
 /// What a mob with hands has in them: a sword and a shield, or a bow.
 fn arms(kind: Beast, at: Vec2) -> Gear {
     let mut gear = Gear::default();
@@ -151,10 +160,7 @@ pub(crate) fn think_all(s: &mut Snapshot, pads: &mut Vec<Pad>) {
         }
     }
     for p in s.actors.iter().take(last + 1).skip(pads.len()) {
-        pads.push(Pad {
-            aim: p.at + p.dir * 10.,
-            ..Default::default()
-        });
+        pads.push(Pad::still(p));
     }
     // All of them look at the same tick.
     let scene = Scene::of(s);
@@ -184,7 +190,8 @@ impl Server {
             if p.hp > 0. {
                 b.dead = 0.;
                 let home = b.mind.as_ref().map(|m| m.home);
-                // One that was thrown into a house or a river goes home once nobody looks.
+                // One that was thrown into a house or a river goes home once nobody looks. Whoever
+                // leads it does.
                 if let Some(home) = home
                     && (s.tick + id as u32).is_multiple_of(ASTRAY)
                     && b.place == Place::Ground

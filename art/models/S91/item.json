@@ -1,0 +1,23 @@
+{
+ "id": "S91",
+ "name": "Wisp lantern",
+ "triangles": 416,
+ "size_m": [
+  0.1044,
+  0.0942,
+  0.2002
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Binding",
+ "attach": null,
+ "attach_note": "No bone offset: it stays in the pack. Its owner is a light while it is in use.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "deviations": [
+  "There is no concept picture. It was made from a description: a small old lantern of dull gold with a pale light floating in it."
+ ]
+}

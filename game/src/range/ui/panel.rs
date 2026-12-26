@@ -25,7 +25,7 @@ use bevy::math::Vec2;
 use std::cmp::Ordering;
 
 pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
-    let gear = &super::state(g).play.as_ref().unwrap().fighters[0].gear;
+    let gear = &super::state(g).controlled().gear;
     let size = Vec2::new(o.w, o.h);
     if let Some(screen) = p.screen {
         let b = panel(size, screen);
@@ -126,7 +126,7 @@ fn pack(o: &mut Page, p: &Session, gear: &Gear, b: Rect) {
 }
 /// The held book, and the book or bag that is open.
 fn books(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
-    let gear = &super::state(g).play.as_ref().unwrap().fighters[0].gear;
+    let gear = &super::state(g).controlled().gear;
     for (case, b) in cases(&p.view(g, Vec2::new(o.w, o.h))) {
         if case == Case::Station {
             continue;
@@ -213,7 +213,7 @@ pub fn dragged(o: &mut Page, p: &Session, g: &Range) {
     let Some(d) = p.drag.as_ref().filter(|d| d.moved) else {
         return;
     };
-    let f = &super::state(g).play.as_ref().unwrap().fighters[0];
+    let f = super::state(g).controlled();
     let at = (g.cursor + Vec2::ONE) * 0.5 * Vec2::new(o.w, o.h);
     let icon = match (d.from, Session::held_by(&f.gear, d.from)) {
         (_, Some((item, uses))) if uses > 0 => Icon::page(item, uses),
@@ -315,7 +315,7 @@ fn spells(o: &mut Page, keys: &Table, x: f32, y: f32, base: usize, key: Option<u
 }
 
 fn elements(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
-    let f = &super::state(g).play.as_ref().unwrap().fighters[0];
+    let f = super::state(g).controlled();
     for (i, &base) in p.slots.iter().enumerate() {
         let r = find(all, Spot::Key(i));
         let key = Key {
@@ -596,7 +596,7 @@ fn slot_note(p: &Session, gear: &Gear, slot: usize) -> Note {
 fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
-    let f = &play.fighters[0];
+    let f = &play.fighters[s.you()];
     let gear = &f.gear;
     let spells = |base: usize| {
         let forms = FORMS[base].into_iter().zip(CASTS);
@@ -621,7 +621,9 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                     .say("Right click or drag for more");
             }
             // The item underfoot, if it would go in this slot.
-            if let Some(Find::Item(i)) = play.reachable(s.actors[0].at, s.actors[0].lift) {
+            if let Some(Find::Item(i)) =
+                play.reachable(s.actors[s.you()].at, s.actors[s.you()].lift)
+            {
                 let item = play.items[i].item;
                 let mut after = gear.clone();
                 after.equip(item);
@@ -654,6 +656,16 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             let thing = gear.pack.get(i)?;
             let item = thing.item;
             let note = contents(item_note(gear, item), thing);
+            if thing.info().kind == Kind::Relic {
+                let note = note.say("Bound to you");
+                return Some(if thing.info().id == items::LANTERN {
+                    note.does(&p.keys, Act::Wisp, "fly or land")
+                        .say("Right click to change who sees the light")
+                } else {
+                    note.does(&p.keys, Act::Possess, "lead a character or return")
+                        .say("Point at a character first")
+                });
+            }
             let click = match thing.info().kind {
                 Kind::Potion => "Click: drink",
                 Kind::Page => "Click: put in a book",
@@ -687,7 +699,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
         Spot::Health => {
             let n = s.balance();
             let stamina = format!("Stamina {:.0} of {:.0}", f.stamina.floor(), n.stamina.all);
-            let hp = s.actors[0].hp.max(0.).ceil();
+            let hp = s.own_health().ceil();
             let most = f.most_health(&n).floor();
             let note = Note::new(format!("Health {hp:.0} of {most:.0}"));
             if let Some(b) = &f.beast {

@@ -11,6 +11,10 @@ for row in (pathlib.Path(__file__).resolve().parents[4]/'game/assets/circles.txt
         name, tag, color, outlines = (v.strip() for v in row.split('|'))
         NAMES[tag] = f'{name} teleport tablet'
         SIGIL[tag] = tuple(bytes.fromhex(color)), [[tuple(map(float, p.split(','))) for p in o.split()] for o in outlines.split(';')]
+# For whoever has the mark of the world. An open eye, and no circle.
+NAMES.update(S90='Possession tablet', S91='Wisp lantern')
+LID = [(1,47),(22,27),(50,18),(78,27),(99,47),(84,47),(69,37),(50,32),(31,37),(16,47)]
+SIGIL['S90'] = (196,58,66), [LID, [(x, 100 - z) for x, z in LID][::-1], [(50,38),(59,43),(62,50),(59,57),(50,62),(41,57),(38,50),(41,43)]]
 
 # outline and front face edge, clockwise from the top
 STONE = {
@@ -35,6 +39,7 @@ STONE = {
 }
 # The lamp needs a wide slab.
 STONE['S03'] = tuple([(83 - x, z) for x, z in P][::-1] for P in STONE['S02'])
+STONE['S90'] = tuple([(90 - x, z) for x, z in P][::-1] for P in STONE['S01'])
 
 # name: (contour, material, height, bevel, holes)
 GLYPH = {

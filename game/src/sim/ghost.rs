@@ -388,6 +388,7 @@ impl Fighter {
             skills: self.skills,
             circles: self.circles,
             party: self.party,
+            admin: self.admin,
             stamina: balance::Numbers::default().stamina.all,
             notice: None::<Notice>,
             ..Default::default()

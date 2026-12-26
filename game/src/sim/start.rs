@@ -397,6 +397,7 @@ mod tests {
         }
         for (i, a) in lying.iter().enumerate() {
             assert_ne!(a.info().id, items::THREEFOLD);
+            assert_ne!(a.info().kind, items::Kind::Relic);
             for b in &lying[..i] {
                 assert!(a.at.distance(b.at) >= items::ITEM_GAP, "{a:?} {b:?}");
             }
