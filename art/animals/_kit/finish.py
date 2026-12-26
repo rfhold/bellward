@@ -11,8 +11,8 @@ from rig import skin
 GROUND = ('Antlers', 'Tines', 'Horns', 'Ears', 'Jaw', 'Head', 'Eyes', 'Beak', 'Comb', 'Wattles')  # held up by the pose of the neck, not by the floor
 
 
-def pose_all(rig, parts, style, table):
-    names = [k for k in parts if k not in GROUND]
+def pose_all(rig, parts, style, table, held=()):
+    names = [k for k in parts if k not in GROUND and k not in held]
     body = dict(v=np.concatenate([parts[k]['v'] for k in names]), j=np.concatenate([parts[k]['j'] for k in names]), w=np.concatenate([parts[k]['w'] for k in names]))
     out, poses = {}, {}
     for name, (fn, n, loop, more) in table.items():
@@ -56,9 +56,10 @@ def test(rig, parts, clips, poses):
     return rep
 
 
-def build(here, kind, model, rig, table, style, anchors, extras, bare=()):
+def build(here, kind, model, rig, table, style, anchors, extras, bare=(), held=()):
+    """held: more parts that the floor does not carry."""
     parts = model.join(rig.names, bare=bare); assert len(rig.names) <= 30
-    clips, poses = pose_all(rig, parts, style, table(style)); rep = test(rig, parts, clips, poses)
+    clips, poses = pose_all(rig, parts, style, table(style), held); rep = test(rig, parts, clips, poses)
     more = dict(kind=kind) | extras | {c.lower() + '_stride': clips[c][1]['stride'] for c in ('Walking', 'Running')}
     out = pathlib.Path(os.environ.get('ANIMAL_OUT', here)) / f'{kind}.glb'; pack.pack(out, kind, rig, parts, clips, anchors, more)
     print('PARTS', {k: len(p['f']) for k, p in parts.items()})

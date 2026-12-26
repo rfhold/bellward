@@ -43,6 +43,7 @@ def pack(path, kind, rig, parts, clips, anchors, extras):
             for way, o, kind_ in [('rotation', q, 'VEC4')] + ([('translation', np.array([rig.at[k] + m for _, m in frames]), 'VEC3')] if k == rig.names[0] else []):
                 ch.append({'sampler': len(sa), 'target': {'node': ids[k], 'path': way}}); sa.append({'input': t, 'output': add(o, kind_), 'interpolation': 'LINEAR'})
         data['animations'].append({'name': title, 'channels': ch, 'samplers': sa, 'extras': more})
+    if not clips: del data['animations']
     data['buffers'] = [{'byteLength': len(blob)}]
     text = json.dumps(data, separators=(',', ':'), allow_nan=False).encode(); text += b' ' * (-len(text) % 4)
     path.write_bytes(struct.pack('<4sIII4s', b'glTF', 2, 28 + len(text) + len(blob), len(text), b'JSON') + text + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
