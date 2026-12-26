@@ -369,6 +369,9 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if f.toil.is_some() {
         return super::work::progress(o, g, f);
     }
+    if let Some(t) = &f.travel {
+        return super::work::travel(o, g, t);
+    }
     let Some(find) = play.reachable(s.actors[0].at, s.actors[0].lift) else {
         return super::work::label(o, p, g, f);
     };

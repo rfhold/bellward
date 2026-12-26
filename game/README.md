@@ -61,7 +61,7 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 * **Keys**: two places for each action. Click one, then press a key or a mouse button; Esc keeps the old one. A right click empties a place. A key that another action has trades places with it. **Defaults** restores the first set. Esc and the wheel are fixed, and the mouse always works on the panels.
 
-A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. A party also hears what its members say to it. An invitation shows beside the one who sent it and lapses after a minute.
+A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles. In a fight they change nothing: spells and weapons hurt and heal everybody alike. A friend is not told. A party also hears what its members say to it, and it can [teleport together](#teleport-circles). An invitation shows beside the one who sent it and lapses after a minute.
 
 A small sand-coloured ring marks where a tapped walk ends, and a red cross flashes at a place without a way. Only you see them.
 
@@ -144,7 +144,7 @@ Seven rune stones stand in a ring round a flat stone with the sigil of the place
 | Mine | Pickaxe, copper | Between the smelter and the slate rocks |
 | Abbey | Bell, violet | Where the abbey path meets the cart road |
 
-Stand in a circle once and you know it. From then on its tablet takes you there. You stand still for 3 seconds and hold the tablet, while a ring of light grows round you that everybody sees.
+Stand in a circle once and you know it. From then on its tablet takes you there: click the tablet in your pack and choose **Teleport**. In a party the list also has **Take**, which brings the party along. You stand still for 3 seconds and hold the tablet, while a ring of light grows round you that everybody sees. A bar over your head shows how far the cast is and who would come along.
 
 * Alone you pay 1 Arcane and 1 Wind rune. With the party you pay 7 of each, and the light reaches 4 m.
 * The living members of your party who stand in the light at the end come along, but not through a wall or from another floor. They need no tablet, no runes and no knowledge of the circle.
@@ -300,7 +300,7 @@ The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe f
 
 The scene `goal/37.4:-5.6/26:-15:0.1/run/25.3:-18.2:2.8` starts at the first place, `x:z` or `x:z:height`, and taps the key for a walk on each of the others. After `run` it sprints, and `hold:90:33:-9` holds the key for 90 ticks. A place has to be in the picture. `ui-keys` shows the Keys tab and `ui-keys-wait` a place that waits for its key.
 
-The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
+The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `ui-list/S01/0` opens the list of a thing there. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 
 The scene `beast/stag/run` shows one animal beside a human on the small field. In place of `run` it takes `stand`, `eat`, `walk`, `trot`, `leap`, `strike`, `hurt`, `fall`, `rise`, `dead`, `drops`, `frozen` or `burn`. `left`, `right`, `space`, `1`, `2` and `3` hold that key of the mob, `scatter` pushes its dead bones apart, and `beast/skeleton/left/C01+D01` puts a bow and arrows into its hands. `herd/-46/64` puts you among the animals of the world. `herd/-46/64/run` runs east there, and `herd/-46/64/hit` throws fire at the nearest one.
 

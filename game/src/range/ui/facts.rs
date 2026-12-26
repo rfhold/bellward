@@ -1,7 +1,11 @@
 //! What the UI says about items. Every number comes from the simulation.
 use super::page::{BAD, GOOD, MUTED};
 use crate::keys::{Act, Table};
-use bellward_effects::sim::{Action, Balance, Fighter, Numbers, Recipe, Snapshot, arrow, items::*};
+use bellward_effects::sim::{
+    Action, Balance, Fighter, Numbers, Recipe, Snapshot, arrow,
+    items::*,
+    teleport::{self, CIRCLES, Why},
+};
 use std::cmp::Ordering;
 
 /// Seconds a line stays in the log.
@@ -150,6 +154,14 @@ pub fn about(gear: &Gear, index: u8) -> String {
     if let Some(stops) = armor(item) {
         return format!("Stops {stops:.1}% of weapon damage.");
     }
+    if let Some(to) = teleport::of(index) {
+        let costs = Why::Runes(n.teleport.alone).words(to);
+        let (there, party) = (CIRCLES[to].name, n.teleport.party);
+        return format!(
+            "Takes you to the {there} circle once you have stood in it. \
+             It {costs}, or {party} of each with your party."
+        );
+    }
     match item.kind {
         kind if belt_place(index).is_some() => job(kind).into(),
         Kind::Shield => "Hold to stop weapons and arrows from the front and halve spells.".into(),
@@ -191,7 +203,6 @@ pub fn about(gear: &Gear, index: u8) -> String {
         }
         Kind::Necklace if item.id == THREEFOLD => threefold(n.threefold),
         Kind::Cape | Kind::Necklace => "Worn for looks. It has no effect yet.".into(),
-        Kind::Tablet => "Nobody has made such a tablet work yet.".into(),
         _ => purpose(&n, index).unwrap_or("Nobody knows what to make of it yet.".into()),
     }
 }

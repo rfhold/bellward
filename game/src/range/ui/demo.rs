@@ -23,10 +23,11 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
     };
     p.scripted = true;
     // `ui-holds/I11+Y03/1` has these things in the pack and points at the place with that number.
+    // `ui-list` does the same in a party and opens the list of that thing.
     let (name, spec) = name.split_once('/').unwrap_or((name, ""));
     let (things, place) = spec.split_once('/').unwrap_or((spec, ""));
     let gear: &[&str] = match name {
-        "holds" => &[],
+        "holds" | "list" => &[],
         "idle" | "start" | "help" | "elements" | "ring-empty" | "ring-take" | "map-ring"
         | "keys" | "keys-wait" => &[],
         "kit" | "pack" | "worn" | "ring-item" | "potion" | "menu" | "tip" | "paused" => &KIT,
@@ -197,7 +198,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         "potion" => {
             point(p, g, Some(Screen::Pack), Some(Spot::Packed(0)));
         }
-        "holds" => {
+        "holds" | "list" => {
             if t == 0 {
                 set(g).pack.clear();
                 for id in things.split('+') {
@@ -209,7 +210,14 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
                 }
             }
             let spot = place.parse().ok().map(Spot::Packed);
-            point(p, g, Some(Screen::Pack), spot);
+            let at = point(p, g, Some(Screen::Pack), spot);
+            if let Some(spot) = spot.filter(|_| name == "list" && t == 1) {
+                g.server.stage().1.fighters[0].party = 1;
+                p.list(g, spot, at);
+            }
+            if p.menu.is_some() {
+                point(p, g, Some(Screen::Pack), Some(Spot::Deed(0)));
+            }
         }
         "worn" => {
             point(p, g, Some(Screen::Worn), None);

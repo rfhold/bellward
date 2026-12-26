@@ -1,12 +1,21 @@
 //! What stands at a tree, a rock, a plant or a station within reach, and how far the work there is.
-use super::page::*;
+use super::{atlas::Icon, page::*};
 use crate::{grounds::Session, keys::Act};
 use bellward_effects::{
     Range,
-    bots::spots::a_tool,
-    sim::{BENCHES, Fighter, Making, Refusal, Sort, Spot, Station, items::ITEMS},
+    bots::{bonds, spots::a_tool},
+    sim::{
+        BENCHES, Fighter, Making, Refusal, Sort, Spot, Station,
+        items::ITEMS,
+        teleport::{CIRCLES, Travel},
+    },
 };
 use bevy::math::{Vec2, Vec3};
+
+/// The color of work that goes on.
+const WORK: u32 = 0x8a9a6c;
+/// Metres from the ground to the bar over the head of somebody who stands.
+const HEAD: f32 = 2.3;
 
 /// Metres from the ground to the progress over a spot.
 fn high(sort: Sort) -> f32 {
@@ -113,7 +122,7 @@ fn station(o: &mut Page, p: &Session, g: &Range, bench: usize) {
     }
 }
 /// A bar with a name over the work.
-fn bar(o: &mut Page, at: Vec2, name: &str, done: f32) -> Rect {
+fn bar(o: &mut Page, at: Vec2, name: &str, done: f32, tone: u32) -> Rect {
     let r = o.crisp(Rect::new(at.x - 66., at.y, 132., 9.));
     o.rimmed(r.middle().x, r.y - 7., name, SMALL, CREAM);
     o.fill(r.grow(1.), 0., INK, 0.92);
@@ -121,7 +130,7 @@ fn bar(o: &mut Page, at: Vec2, name: &str, done: f32) -> Rect {
         w: r.w * done.clamp(0., 1.),
         ..r
     };
-    o.fill(part, 0., 0x8a9a6c, 1.);
+    o.fill(part, 0., tone, 1.);
     r
 }
 /// The piece in work at a station, and a dot for each: green made, red lost, dark still to come.
@@ -141,7 +150,7 @@ pub fn making(o: &mut Page, g: &Range, m: &Making) {
         // Whoever stands behind the work keeps a free face.
         at.y = at.y.min(head.y - if m.count > 1 { 32. } else { 16. });
     }
-    let r = bar(o, at, &name, m.done());
+    let r = bar(o, at, &name, m.done(), WORK);
     if m.count < 2 {
         return;
     }
@@ -177,5 +186,25 @@ pub fn progress(o: &mut Page, g: &Range, f: &Fighter) {
     };
     let place = Vec3::new(at.x, lift + high(sort), at.y);
     let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), place);
-    bar(o, at, sort.name(), done);
+    bar(o, at, sort.name(), done, WORK);
+}
+/// The cast of a teleport over the head of the player: where to, and who would come along now.
+pub fn travel(o: &mut Page, g: &Range, t: &Travel) {
+    let s = super::state(g);
+    let (me, circle) = (&s.actors[0], &CIRCLES[t.to]);
+    let mut name = format!("To the {} circle", circle.name);
+    if t.party {
+        let all = s.play.as_ref().unwrap().company(0, &s.actors);
+        let names: Vec<_> = all.iter().map(|&j| bonds::name(s, j)).collect();
+        name += &match &names[..] {
+            [] => ", nobody is near you".into(),
+            [one] => format!(" with {one}"),
+            [more @ .., last] => format!(" with {} and {last}", more.join(", ")),
+        };
+    }
+    let head = Vec3::new(me.at.x, me.lift + HEAD, me.at.y);
+    let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), head);
+    let r = bar(o, at, &name, t.done(), circle.color);
+    let beside = Vec2::new(r.x - 15., r.middle().y);
+    o.icon(Icon::sigil(t.to), beside, 22., 1.);
 }

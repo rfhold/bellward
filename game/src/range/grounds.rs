@@ -23,6 +23,7 @@ use bellward_effects::sim::{
         Slot, book_limit, element,
     },
     rules::BLINK_TICKS,
+    teleport::{self, CIRCLES},
 };
 use bellward_effects::{
     bots::{Bots, bonds, way::Walk},
@@ -629,8 +630,16 @@ impl Session {
                     format!("{name} made{place}")
                 }
                 Event::Lost { item, lost, how } => how.words(item, lost),
-                Event::NewCircle(_) | Event::TeleportBroke(..) | Event::Teleported { .. } => {
-                    continue;
+                Event::NewCircle(i) => format!("You know the {} circle now", CIRCLES[i].name),
+                Event::TeleportBroke(to, why) => {
+                    format!("Your teleport broke: {}", why.words(to))
+                }
+                Event::Teleported { to, by } => {
+                    let there = CIRCLES[to].name;
+                    match by.map(|id| bonds::name(g.server.snapshot(), id)) {
+                        Some(who) => format!("{who} took you along to the {there} circle"),
+                        None => format!("You stand in the {there} circle"),
+                    }
                 }
             };
             self.tell(&text);
@@ -938,7 +947,8 @@ impl Session {
     }
     /// List what can be done with a thing on the panel.
     pub fn list(&mut self, g: &Range, spot: Spot, at: Vec2) {
-        let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
+        let f = &state(g).play.as_ref().unwrap().fighters[0];
+        let gear = &f.gear;
         self.menu = None;
         let Some((item, _)) = Self::held_by(gear, spot) else {
             return;
@@ -953,6 +963,19 @@ impl Session {
                 let info = thing.info();
                 if info.kind == Kind::Potion {
                     add("Drink", name(), one(Choice::Drink(item)));
+                }
+                if let Some(to) = teleport::of(item) {
+                    let travel = |party| {
+                        one(Choice::Travel {
+                            tablet: item,
+                            party,
+                        })
+                    };
+                    let there = format!("to the {} circle", CIRCLES[to].name);
+                    add("Teleport", there, travel(false));
+                    if f.party > 0 {
+                        add("Take", "your party along".into(), travel(true));
+                    }
                 }
                 if matches!(info.kind, Kind::Book | Kind::Bag) {
                     let verb = if self.opened(gear) == Some(i) {
@@ -1076,6 +1099,10 @@ impl Session {
             && state(g).actors[0].hp >= state(g).play.as_ref().unwrap().most_health(0)
         {
             self.tell("Your health is already full");
+        }
+        if matches!(first, Choice::Travel { .. }) {
+            // A step would end the cast.
+            self.walk.stop();
         }
         self.pad.pick = Some(first);
     }
@@ -1273,10 +1300,12 @@ impl Session {
         }
         let state = g.server.snapshot();
         let fighter = &state.play.as_ref().unwrap().fighters[0];
+        let travelled = |e: &Event| matches!(e, Event::Teleported { .. });
         // An action held before a roll or dash ends with it. One pressed during it goes on after.
         if fighter.roll == 1
             || fighter.dash == 1
             || fighter.blink_cd == BLINK_TICKS
+            || fighter.events.iter().any(travelled)
             || fighter.stagger > 0
             || fighter.doll.is_some()
             || fighter.frozen > 0.
@@ -4338,6 +4367,138 @@ mod tests {
         }
     }
 
+    /// On the road in the real world, with this tablet in the pack and the pack open.
+    fn traveller(id: &str) -> (App, Spot) {
+        let mut app = stroller(ROAD);
+        let pack = &mut gear(&mut app).pack;
+        pack.push(thing(id));
+        let tablet = Spot::Packed(pack.len() - 1);
+        tick(&mut app, &[KeyCode::KeyI], &[]);
+        tick(&mut app, &[], &[]);
+        (app, tablet)
+    }
+    fn verbs(app: &App) -> Vec<&'static str> {
+        let menu = session(app).menu.as_ref().unwrap();
+        menu.deeds.iter().map(|d| d.0).collect()
+    }
+    /// Until the cast is over.
+    #[track_caller]
+    fn travel(app: &mut App) -> u32 {
+        let mut ticks = 0;
+        while me(app).travel.is_some() {
+            tick(app, &[], &[]);
+            ticks += 1;
+            assert!(ticks < 400);
+        }
+        ticks
+    }
+    #[test]
+    fn a_tablet_takes_you_to_a_circle_that_you_know() {
+        let (mut app, tablet) = traveller("S01");
+        let castle = CIRCLES[0].at;
+        // A plain click opens the list too. Whoever is in no party reads nothing about one.
+        click(&mut app, tablet, MouseButton::Left);
+        let all = verbs(&app);
+        assert!(
+            all.contains(&"Teleport") && !all.contains(&"Take"),
+            "{all:?}"
+        );
+        let first = all.iter().position(|v| *v == "Teleport").unwrap();
+        click(&mut app, Spot::Deed(first), MouseButton::Left);
+        assert!(logged(&app, "You have never stood in the Castle circle"));
+        assert!(me(&app).travel.is_none());
+        stand(&mut app, [castle.x, castle.y, 0.]);
+        assert!(logged(&app, "You know the Castle circle now"));
+        // In the middle of a walk, at both paces.
+        let whole = state(game(&app)).balance().teleport.cast;
+        for (keys, least) in [(&[][..], 3.5), (&[KeyCode::ShiftLeft], 6.)] {
+            stand(&mut app, ROAD);
+            session_mut(&mut app).log.clear();
+            tap(&mut app, GRASS);
+            for _ in 0..20 {
+                tick(&mut app, keys, &[]);
+            }
+            point_at(&mut app, tablet);
+            tick(&mut app, keys, &[MouseButton::Right]);
+            tick(&mut app, keys, &[]);
+            point_at(&mut app, Spot::Deed(first));
+            assert!(goal(&app).is_some() && pace(&app) > least, "{}", pace(&app));
+            tick(&mut app, keys, &[MouseButton::Left]);
+            tick(&mut app, keys, &[]);
+            assert!(goal(&app).is_none() && me(&app).travel.is_some());
+            let ticks = travel(&mut app);
+            assert!(
+                logged(&app, "You stand in the Castle circle"),
+                "{:?}",
+                session(&app).log
+            );
+            assert!(ticks + 5 > whole && ticks <= whole, "{ticks}");
+            assert!(who(&app).at.distance(castle) < teleport::INSIDE);
+        }
+        // A step breaks it.
+        stand(&mut app, ROAD);
+        choose(&mut app, tablet, "Teleport");
+        wait(&mut app, 60);
+        assert!(me(&app).travel.is_some());
+        tick(&mut app, &[KeyCode::KeyW], &[]);
+        assert!(me(&app).travel.is_none() && logged(&app, "Your teleport broke: you moved"));
+    }
+    #[test]
+    fn a_party_travels_with_one_tablet() {
+        let (mut app, tablet) = traveller("S01");
+        let castle = CIRCLES[0].at;
+        // The two of them on the road, and a friend who has a tablet too.
+        let gather = |app: &mut App| {
+            stand(app, ROAD);
+            let (actors, play) = game_mut(app).server.stage();
+            (actors[1].at, actors[1].lift) = (flat(ROAD) - Vec2::X * 1.5, 0.);
+            for f in &mut play.fighters[..2] {
+                (f.party, f.circles) = (1, 1);
+            }
+            play.fighters[1].name = "Ash".into();
+            play.fighters[1].gear.pack = vec![thing("S01")];
+            // The window shows it from the next tick on.
+            tick(app, &[], &[]);
+        };
+        let there = |app: &App| {
+            let actors = &state(game(app)).actors;
+            (actors[..2].iter()).all(|a| a.at.distance(castle) < teleport::INSIDE)
+        };
+        gather(&mut app);
+        choose(&mut app, tablet, "Take");
+        assert!(me(&app).travel.as_ref().unwrap().party);
+        travel(&mut app);
+        assert!(there(&app));
+
+        // The friend takes the player along, who holds a spell. That ends, also with the button down.
+        gather(&mut app);
+        let pick = Choice::Travel {
+            tablet: items::index("S01").unwrap(),
+            party: true,
+        };
+        let friend = Pad {
+            pick: Some(pick),
+            ..default()
+        };
+        game_mut(&mut app)
+            .server
+            .play_step([Pad::default(), friend]);
+        point(&mut app, FIELD);
+        tick(&mut app, &[KeyCode::Digit1], &[]);
+        let mut held = 0;
+        while !there(&app) {
+            tick(&mut app, &[], &[MouseButton::Left]);
+            held += u32::from(session(&app).active.is_some());
+            assert!(held < 400);
+        }
+        assert!(held > 100, "{held}");
+        for _ in 0..30 {
+            assert!(session(&app).active.is_none());
+            tick(&mut app, &[], &[MouseButton::Left]);
+        }
+        let line = "Ash took you along to the Castle circle";
+        assert!(logged(&app, line), "{:?}", session(&app).log);
+    }
     #[test]
     fn a_tap_walks_to_the_cursor_and_a_held_key_follows_it() {
         let mut app = stroller(ROAD);
