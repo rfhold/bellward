@@ -234,6 +234,9 @@ impl Minds<'_> {
                     _ => "-",
                 }
             ));
+            if !one.task.is_empty() {
+                out.push_str(&format!("    task: {}\n", start(&one.task)));
+            }
             for wrong in self.wrong(name, one, now) {
                 out.push_str(&format!("    {wrong}\n"));
             }
@@ -307,6 +310,16 @@ impl Minds<'_> {
             all.push("the last round ended with an error".into());
         }
         all
+    }
+}
+
+/// The first words of a task.
+fn start(task: &str) -> String {
+    let task = tame(task);
+    let short: String = task.chars().take(60).collect();
+    match short.len() < task.len() {
+        true => format!("{}...", short.trim_end()),
+        false => short,
     }
 }
 

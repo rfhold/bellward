@@ -556,6 +556,54 @@ fn a_text_reaches_whoever_can_see_the_speaker() {
     assert_eq!(bots.spoken.len(), TEXTS.0);
     assert_eq!(bots.spoken[0].heard, [1]);
 }
+/// Everybody with a name, and these in one party.
+fn named(names: &[(&str, Vec2)], party: &[&str]) -> (Server, Bots) {
+    let people = names.iter().map(|(name, at)| Part {
+        name: name.to_string(),
+        ..part(*at, &["A03"])
+    });
+    let mut bots = Bots::default();
+    let party = party.iter().map(|n| n.to_string()).collect();
+    bots.bonds.parties.gather(party);
+    (Server::river(&people.collect::<Vec<_>>()), bots)
+}
+#[test]
+fn a_party_hears_its_own_across_the_whole_world_and_nobody_else_does() {
+    // Ash in the village with a stranger beside her, Birk in the mine, Cole in the lighthouse.
+    let at = [
+        ("Ash", vec2(37.4, -5.6)),
+        ("Wren", vec2(38.6, -5.6)),
+        ("Birk", vec2(-123., -4.)),
+        ("Cole", vec2(97., 61.)),
+        ("player", vec2(0., 98.)),
+    ];
+    let (mut server, mut bots) = named(&at, &["Ash", "Birk", "Cole", "player"]);
+    let s = server.snapshot();
+    let there = Some(vec2(1., 2.));
+    assert_eq!(
+        bots.speak(s, 0, "Come", To::Party(there)),
+        Ok(vec![2, 3, 4])
+    );
+    assert_eq!(bots.speak(s, 0, "Good day", To::Near), Ok(vec![1]));
+    assert_eq!(bots.speak(s, 1, "Come", To::Party(None)), Err(NO_PARTY));
+    let last = |bots: &Bots, i: usize| bots.spoken[i].clone();
+    assert!(last(&bots, 0).party && last(&bots, 0).place == there && !last(&bots, 1).party);
+    // The dead call for help, and hear the living.
+    server.stage().0[2].hp = 0.;
+    for _ in 0..5 {
+        server.play_step(vec![Pad::default(); 5]);
+    }
+    assert!(fighter(&server, 2).ghost.is_some());
+    let s = server.snapshot();
+    assert_eq!(bots.speak(s, 2, "Help", To::Party(None)), Ok(vec![0, 3, 4]));
+    assert_eq!(bots.speak(s, 3, "Soon", To::Party(None)), Ok(vec![0, 2, 4]));
+    // Both kinds share one limit.
+    assert!(bots.speak(s, 0, "three", To::Near).is_ok());
+    assert!(bots.speak(s, 0, "four", To::Party(None)).is_ok());
+    for to in [To::Near, To::Party(None)] {
+        assert_eq!(bots.speak(s, 0, "five", to), Err(TOO_MUCH));
+    }
+}
 #[test]
 fn a_walker_goes_round_a_tree_and_the_pond() {
     // The pond lies between these two places.

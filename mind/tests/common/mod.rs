@@ -88,11 +88,21 @@ pub enum Hands {
     },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Goods {
+    Item(String),
+    Runes(String),
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Once {
     Roll(Point),
     Dash(Point),
     PickUp(String),
+    Drop {
+        what: Goods,
+        count: u16,
+    },
     Drink,
     PutOn(String),
     Hang(String),
@@ -107,6 +117,10 @@ pub enum Once {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Word {
+    Party {
+        text: String,
+        at: Option<Point>,
+    },
     Attack(usize),
     Help(Point),
     Coming(usize),
@@ -608,6 +622,31 @@ impl World {
                             continue;
                         }
                     }
+                }
+                Once::Drop { what, count } => {
+                    let item = match what {
+                        Goods::Item(id) => id.clone(),
+                        Goods::Runes(_) => "R02".into(),
+                    };
+                    let had = self.pack.len();
+                    let mut left = *count;
+                    let runes = matches!(what, Goods::Runes(_));
+                    self.pack.retain(|i| {
+                        let goes = *i == item && left > 0;
+                        left -= u16::from(goes);
+                        !goes
+                    });
+                    let gone = if runes {
+                        usize::from(*count)
+                    } else {
+                        had - self.pack.len()
+                    };
+                    let me = self.bodies[ME].at;
+                    if gone > 0 {
+                        self.items.push((item.clone(), me));
+                    }
+                    self.events
+                        .push(json!({"kind": "dropped", "item": item, "count": gone}));
                 }
                 Once::PutOn(id) => self.pack.retain(|i| i != id),
                 Once::Hang(id) if id == "I02" => {

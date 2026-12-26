@@ -2,11 +2,13 @@
 use bellward_effects::{
     bots::arena,
     link::{
-        World, listen,
+        World, give, listen,
+        race::{Race, Standing},
+        rename::rename,
         sheet::{self, Folder, Ground, Sheet},
-        world::{PEOPLE, PLAYER, PORT},
+        world::{PEOPLE, PORT},
     },
-    sim::{DT, HUMANS, WORLD, foot, start::GROWN},
+    sim::{DT, HUMANS, Numbers, Skill, WORLD, foot, items::ITEMS, start::GROWN},
 };
 use glam::Vec2;
 use std::{
@@ -31,6 +33,9 @@ const USAGE: &str = "\
 world run NAME [--port N]
 world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
+world race NAME [TEAM CHARACTER...]
+world give NAME CHARACTER ITEM
+world player NAME [NEW_NAME]
 world list NAME
 world remove NAME CHARACTER";
 
@@ -93,6 +98,11 @@ fn act(args: &[String]) -> io::Result<()> {
             )
         }
         ["party", name, ref who @ ..] => party(name, who),
+        ["race", name] => standing(name),
+        ["race", name, team, ref who @ ..] => race(name, team, who),
+        ["give", name, who, ref item @ ..] if !item.is_empty() => hand(name, who, &item.join(" ")),
+        ["player", name] => player(name),
+        ["player", name, new] => call(name, new),
         ["list", name] => list(name),
         ["remove", name, who] => remove(name, who),
         _ => Err(wrong(USAGE)),
@@ -128,10 +138,10 @@ fn run(name: &str, port: u16) -> io::Result<()> {
     Ok(())
 }
 fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -> io::Result<()> {
-    if !sheet::good_name(who) || who.eq_ignore_ascii_case(PLAYER) {
-        return Err(wrong(format!(
-            "A name is a letter, then letters, digits or -, at most 24, and not {PLAYER}"
-        )));
+    if !sheet::good_name(who) {
+        return Err(wrong(
+            "A name is a letter, then letters, digits or -, at most 24",
+        ));
     }
     if !["fighter", "healer", "guard"].contains(&kit) {
         return Err(wrong("--kit is fighter, healer or guard"));
@@ -140,18 +150,20 @@ fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -
     let folder = Folder::open(name, "world add", true)?;
     let (ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
-    if (sheets.iter()).any(|s| s.name.eq_ignore_ascii_case(who)) {
+    let new = ground.is_none();
+    let ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    if (sheets.iter().map(|s| &s.name).chain([&ground.player])).any(|n| n.eq_ignore_ascii_case(who))
+    {
         return Err(wrong(format!("{who} already lives in {name}")));
     }
     if sheets.len() >= PEOPLE {
         return Err(wrong(format!("{name} is full: it holds {PEOPLE}")));
     }
-    if ground.is_none() {
-        let seed = sheet::seed(name);
-        folder.save_ground(&Ground {
-            seed,
-            ..Ground::default()
-        })?;
+    if new {
+        folder.save_ground(&ground)?;
     }
     let human = human.map_or(sheets.len() + 1, |n| usize::from(n) - 1);
     let kit = arena::kit(kit).into_iter().map(String::from).collect();
@@ -210,6 +222,110 @@ fn party(name: &str, who: &[&str]) -> io::Result<()> {
         .gather(who.iter().map(|w| w.to_string()).collect());
     folder.save_ground(&ground)?;
     tell!("{} are a party in {name}", who.join(", "));
+    Ok(())
+}
+/// Give a race a team. Teams stay as they are whatever happens to parties.
+fn race(name: &str, team: &str, who: &[&str]) -> io::Result<()> {
+    let folder = Folder::open(name, "world race", false)?;
+    let (ground, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let mut ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    let lives = |w: &str| w == ground.player || sheets.iter().any(|s| s.name == w);
+    if let Some(w) = who.iter().find(|w| !lives(w)) {
+        return Err(wrong(format!("Nobody called {w} lives in {name}")));
+    }
+    let began = ground.clock;
+    let race = ground.race.get_or_insert_with(|| Race {
+        began,
+        ..Race::default()
+    });
+    race.set(team, who).map_err(wrong)?;
+    folder.save_ground(&ground)?;
+    tell!("{} are team {team} in {name}", who.join(", "));
+    Ok(())
+}
+/// How the race stands, as the world was saved last.
+fn standing(name: &str) -> io::Result<()> {
+    let ground = sheet::peek_ground(name)?.unwrap_or_default();
+    let race = ground.race.ok_or(wrong(format!("{name} has no race")))?;
+    let people = ground.moment.map(|m| m.people).unwrap_or_default();
+    let n = Numbers::default();
+    let s = race.standing(&n, |who| Some(people.get(who)?.skills()));
+    let Standing { top, began, .. } = s;
+    tell!(
+        "The race in {name} has run for {}. The first team with {top} points wins",
+        hours(ground.clock - began)
+    );
+    if let Some(won) = &s.won {
+        tell!("Team {} won it after {}", won.team, hours(won.at - began));
+    }
+    for t in &s.teams {
+        let who = t.team.members.join(", ");
+        tell!("{}. {}  {} points  {who}", t.place, t.team.name, t.points);
+        for (skill, (level, by)) in Skill::ALL.iter().zip(&t.best) {
+            tell!("   {:<13}{level:>3}  {by}", skill.name());
+        }
+    }
+    Ok(())
+}
+fn hours(seconds: f64) -> String {
+    let minutes = (seconds.max(0.) / 60.) as u64;
+    format!("{} h {} min", minutes / 60, minutes % 60)
+}
+/// Puts one item on somebody, or into the pack if something is worn there already.
+fn hand(name: &str, who: &str, item: &str) -> io::Result<()> {
+    let item = give::item(item).ok_or(wrong(format!(
+        "There is no item {item}. assets/items/CATALOG.md lists all of them"
+    )))?;
+    let folder = Folder::open(name, "world give", false)?;
+    let (mut ground, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let player = ground.as_ref().is_some_and(|g| g.player == who);
+    if !player && !sheets.iter().any(|s| s.name == who) {
+        return Err(wrong(format!("Nobody called {who} lives in {name}")));
+    }
+    let body = (ground.as_mut())
+        .and_then(|g| g.moment.as_mut())
+        .and_then(|m| m.people.get_mut(who));
+    let body = body.ok_or(wrong(format!(
+        "{who} has not been in {name} yet. Open that world once, then close it"
+    )))?;
+    let worn = (body.give(who, item)).ok_or(wrong(format!("The pack of {who} is full")))?;
+    if let Some(ground) = &ground {
+        folder.save_ground(ground)?;
+    }
+    let what = ITEMS[usize::from(item)].name;
+    let place = if worn {
+        "wears it"
+    } else {
+        "has it in the pack"
+    };
+    tell!("{what} for {who} in {name}: {who} {place}");
+    Ok(())
+}
+/// The name of whoever plays at the window.
+fn player(name: &str) -> io::Result<()> {
+    let ground = sheet::peek_ground(name)?.unwrap_or_default();
+    tell!("You are {} in {name}", ground.player);
+    Ok(())
+}
+/// Gives them another one, also in all that the characters remember.
+fn call(name: &str, new: &str) -> io::Result<()> {
+    let folder = Folder::open(name, "world player", false)?;
+    let (ground, mut sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let mut ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    let files = rename(&mut ground, &mut sheets, new).map_err(wrong)?;
+    // The world last: after a crash in between, the same command does the rest.
+    sheets.iter().try_for_each(|s| folder.save(s))?;
+    folder.save_ground(&ground)?;
+    tell!("You are {new} in {name} now. {files} files have changed");
     Ok(())
 }
 fn list(name: &str) -> io::Result<()> {

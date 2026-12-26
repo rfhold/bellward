@@ -163,8 +163,7 @@ mod tests {
         let mut game = Game::default();
         let g = &mut game.0;
         let mut session = Session::default();
-        let port = 49000 + (std::process::id() % 400) as u16;
-        let (world, server) = World::open("yard", "test", port, true).unwrap();
+        let (world, server) = World::open("yard", "test", 0, true).unwrap();
         (session.world, g.server) = (Some(world), server);
         session.reset(g);
         g.playing = true;

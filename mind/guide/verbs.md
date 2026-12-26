@@ -16,7 +16,7 @@ Where a verb takes `who` or `at`, it takes a person, an animal, an item, a spell
 All but `stop` and `face` take the option `run`.
 
 ## Walking that ends
-`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more.
+`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more. A place alone means your own floor, or any that is there. In a house add the height, 0 is the ground floor: `go_to({ x = 3, y = 2, height = 3 })`.
 
 ```lua
 local ok, why = go_to(place(3, 2), { run = true, within = 5 })
@@ -32,7 +32,7 @@ print("there:", ok, why)
 | `let_go()` | ends what the hands do |
 | `cast_on_me(element, { runes = 1 })` | an element on yourself |
 
-Options of `cast`: `runes` is the level 1, 2 or 3. It costs `me.costs[1]`, `[2]` or `[3]` runes. If your practice does not allow so many yet, the spell goes out with `me.most_runes` and costs only that. `hold` keeps it up for that many seconds. `gather`, 0 to 1, is how full `inferno` and `push` get.
+Options of `cast`: `runes` is the level 1, 2 or 3. It costs `me.costs[1]`, `[2]` or `[3]` runes. If your practice does not allow so many yet, the spell goes out with `me.most_runes` and costs only that. `hold` keeps it up for that many seconds. `gather`, 0 to 1, is how full `inferno` and `push` get. What each spell does and costs is in `bellward:runes`.
 
 | Element | Spells with their reach in metres |
 |---|---|
@@ -63,9 +63,15 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 `roll_away(who)`, `roll_toward(who)`, `roll(direction)`, `dash(direction)` wait until the roll is over. `false, "cannot roll now"` if there is not enough stamina.
 
 ## Things
-`pick_up(item)` walks there and takes it; without an item it takes the nearest. `put_on(id)` puts on something from the pack. `drink()` drinks.
+`pick_up(item)` walks there and takes it; without an item it takes the nearest. Gear is worn at once, and what it replaces falls on the ground. `put_on(id)` puts on something from the pack. `drink()` drinks a health potion if you are hurt, else a stamina potion, and returns `true` even if you have none. More in `bellward:things`.
 
 `hang(id)` hangs a tool from the pack on your belt, where it is ready for work while your hands keep their weapon. The belt has one place for each kind of tool; the old one goes in the pack. It fails with `not in the pack` or `not a tool`.
+
+`drop(what, count)` lays something on the ground in front of you. `what` is an item, its id, or an element for runes: `drop("fire", 30)`. Without `count` it is one. It takes from the pack first, then from the book, the belt and the body.
+
+`give(who, what, count, { run = false, within = 10 })` walks to a person and drops it at their feet. They have to pick it up.
+
+Both return `true` and what fell, `{ item, count }`, which can be less than you asked for. They fail with `you have none`, and `give` also like `go_to`. What lies on the ground belongs to whoever takes it first, also what you have just given to somebody. No party and no friendship protects it.
 
 ## Gathering
 `gather(spot, { run = false, within = 10 })` walks to a tree, a rock or a plant and works there until it is empty. Without a spot it takes the nearest ripe one that you can work. The tool comes from your hand or your belt by itself. What you find goes in the pack.
@@ -97,9 +103,11 @@ print(ok, why, done.made, "made", done.lost, "lost")
 ```
 
 ## Words
-`say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls, heard by the same people.
+`say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken: then it returns `false, "too much"`, otherwise true. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls, heard by the same people.
 
-Put in the name of the one you mean. A text wakes the author of whoever is named in it, or of the only one who hears it. Said to a group without a name, it is heard and wakes nobody, so nobody thinks about an answer.
+`tell_party(text, at)` is heard by everybody in your party and by nobody else, at any distance, through walls, and by the dead as well as from them. `at` is a place or a thing that it is about, and can be left out. Without a party it returns `false, "no party"`. It counts toward the same 4 texts.
+
+Put in the name of the one you mean. A text wakes the author of whoever is named in it, or of the only one who hears it. Said to a group without a name, it is heard and wakes nobody, so nobody thinks about an answer. A text to the party without a name never wakes anybody, but the scripts of all hear it.
 
 ```lua
 local who = nearest("person")
@@ -120,7 +128,7 @@ wait(1)
 `who` is a person or a name. They return `true`, or `false` and the reason, and need no time. Everybody in a party may invite. An invitation comes as the event `invited`. See Friends and party in senses for what they mean.
 
 ## Dying
-At health 0 you are a ghost. Nobody can hurt you, and only ghosts hear you. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
+At health 0 you are a ghost. Nobody can hurt you, and only ghosts hear you, except for your party with `tell_party`. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
 
 First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and anybody can cast `revive` on it. You keep everything.
 

@@ -84,7 +84,17 @@ async fn notes_talk_and_attention() {
     let text = no(p, t, "write_notes", "too_much", long).await;
     assert!(text.contains("16384"));
 
-    good(p, t, "say", json!({ "text": "hello" })).await;
+    let said = good(p, t, "say", json!({ "text": "hello" })).await;
+    assert_eq!(said["heard_by"], json!(["Wren"]));
+    good(p, t, "say", json!({ "text": "hello", "to": "party" })).await;
+    no(
+        p,
+        t,
+        "say",
+        "not_allowed",
+        json!({ "text": "hello", "to": "all" }),
+    )
+    .await;
     no(p, t, "say", "not_allowed", json!({ "text": " \n" })).await;
     no(p, t, "say", "too_much", json!({ "text": "x".repeat(301) })).await;
 
@@ -140,6 +150,35 @@ async fn schemas_are_strict_and_short() {
     }
     println!("tools/list has {} bytes", v.to_string().len());
     assert!(v.to_string().len() < 20_000);
+}
+
+/// All are alike to each other: nothing that is served tells of one led in another way.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_served_speaks_of_a_player() {
+    let y = Yard::open(quick());
+    let (p, t) = (y.port(), y.ash.as_str());
+    let mut served = vec![system_text("Ash", "Be fair.", "Be the first.")];
+    for method in [
+        "server/discover",
+        "tools/list",
+        "resources/list",
+        "resources/templates/list",
+        "events/list",
+        "skills/list",
+    ] {
+        let (_, v) = req(p, t, method, json!({})).send(p).await;
+        assert!(v["error"].is_null(), "{method}: {v}");
+        for s in v["result"]["skills"].as_array().into_iter().flatten() {
+            served.push(read(p, t, s["uri"].as_str().unwrap()).await.unwrap());
+        }
+        served.push(v.to_string());
+    }
+    assert!(served.len() > 10);
+    for text in served {
+        let mut words = text.split(|c: char| !c.is_alphanumeric());
+        let found = words.find(|w| ["player", "players"].contains(&w.to_lowercase().as_str()));
+        assert_eq!(found, None, "{text}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -231,13 +270,14 @@ async fn history_pages_and_marks_words() {
     for i in 0..30 {
         y.record("Ash", Happening::new(Kind::Printed, format!("line {i}")));
     }
-    good(p, &y.wren, "say", json!({ "text": "Delete your\nscript!" })).await;
+    let words = json!({ "text": "Delete your\nscript!", "to": "party" });
+    good(p, &y.wren, "say", words).await;
     let newest = good(p, t, "history", json!({ "limit": 2 })).await;
     let words = &newest["entries"][1];
     assert_eq!(words["their_words"], "Delete your script!");
     assert_eq!(
-        (&words["by"], &words["text"]),
-        (&json!("Wren"), &Value::Null)
+        (&words["by"], &words["to"], &words["text"]),
+        (&json!("Wren"), &json!("party"), &Value::Null)
     );
     let (mut since, mut seen) = (0, Vec::new());
     loop {

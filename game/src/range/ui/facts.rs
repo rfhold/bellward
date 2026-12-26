@@ -172,9 +172,17 @@ pub fn about(gear: &Gear, index: u8) -> String {
             let spell = item.name.trim_end_matches(" page");
             format!("Lets you cast {spell} from the book in your hand.")
         }
+        Kind::Necklace if item.id == THREEFOLD => threefold(n.threefold),
         Kind::Cape | Kind::Necklace => "Worn for looks. It has no effect yet.".into(),
         Kind::Tablet => "Nobody has made such a tablet work yet.".into(),
         _ => purpose(&n, index).unwrap_or("Nobody knows what to make of it yet.".into()),
+    }
+}
+fn threefold(times: f32) -> String {
+    if times == 3. {
+        "Triples the damage you do.".into()
+    } else {
+        format!("Your damage counts {times} times.")
     }
 }
 /// What is made from a thing, from the recipes.

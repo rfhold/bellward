@@ -11,10 +11,15 @@ use std::{
 const HELP: &str = "\
 bellward-minds [--folder FOLDER] [--opencode PROGRAM] COMMAND
 
-  add NAME --ideal TEXT --token-file FILE [--model PROVIDER/MODEL] [--url URL]
+  add NAME --ideal TEXT --token-file FILE [--task TEXT] [--model PROVIDER/MODEL]
+      [--url URL]
       Sets up a character's sessions and the watch that wakes it, and starts
       its first round.
-      Again for the same NAME: repairs what is missing.
+      Again for the same NAME: repairs what is missing and changes what is given.
+      The task is what its team is to do, up to 600 letters.
+  tell NAME...|all --text TEXT
+      Says the same to each and starts one round for each. Paused ones are left
+      alone.
   list
       What each one does, its wakes and cost today, and what is wrong.
   pause [NAME]
@@ -119,6 +124,7 @@ fn run() -> Done {
         "add" => {
             let wish = Wish {
                 ideal: args.value("--ideal")?,
+                task: args.value("--task")?,
                 token: args
                     .value("--token-file")?
                     .map(|f| read_token(Path::new(&f)))
@@ -130,6 +136,12 @@ fn run() -> Done {
             let name = args.at(1).ok_or("Whom? add NAME ...")?;
             let _lock = lock()?;
             minds.add(name, wish)
+        }
+        "tell" => {
+            let text = args.value("--text")?.ok_or("What? tell NAME --text TEXT")?;
+            args.end(usize::MAX)?;
+            let _lock = lock()?;
+            minds.tell(&args.0[1..], &text)
         }
         "list" => {
             args.end(1)?;

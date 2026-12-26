@@ -180,13 +180,16 @@ impl World {
                     reply.ok(current + 1);
                 }
             }
-            Ask::Say(text, reply) => {
-                gate.record(&asked.who, Happening::new(Kind::Said, text.clone()));
-                for other in others {
+            Ask::Say { text, party, reply } => {
+                gate.record(
+                    &asked.who,
+                    Happening::new(Kind::Said, text.clone()).to_party(party),
+                );
+                for other in &others {
                     let words = Happening::new(Kind::SpokenTo, text.clone()).by(&asked.who);
-                    gate.record(&other, words);
+                    gate.record(other, words.to_party(party));
                 }
-                reply.ok(());
+                reply.ok(others);
             }
             Ask::Shelf { shelf, name, reply } => {
                 let all = on_shelf(&shelf, &others);

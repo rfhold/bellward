@@ -174,6 +174,9 @@ fn whole(e: &Entry) -> Value {
     if let Some(by) = &e.what.by {
         v["by"] = by.as_str().into();
     }
+    if let Some(to) = e.what.to() {
+        v["to"] = to.into();
+    }
     if let Some(d) = &e.what.detail {
         v["detail"] = d.clone();
     }

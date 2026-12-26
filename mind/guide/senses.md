@@ -1,6 +1,6 @@
 # Senses
 
-You see what is around your character: about 9 m to each side and 8 m up and down, and into a house only from the same storey. Everything but `me` is seen a little late, by `view.lag` seconds.
+You see what lies about 9 m to each side and 8 m up and down, and into a house only from the same storey. Everything but `me` is seen a little late, by `view.lag` seconds.
 
 ## me
 | Field | Is |
@@ -12,13 +12,14 @@ You see what is around your character: about 9 m to each side and 8 m up and dow
 | `runes` | `arcane fire ice life storm ward wind`. 999 never run out |
 | `costs` | list of the runes that a cast with `runes = 1`, `2` and `3` takes |
 | `most_runes` | by element like `runes`: the highest `runes` that your practice allows |
-| `skills` | by name, each `{ level, share }`. `share` is the way to the next level, 0 to 1. See gathering |
+| `skills` | by name, each `{ level, share }`. `share` is the way to the next level, 0 to 1. See `bellward:levels` |
 | `pages` | list of `{ spell, uses }` in the held book |
 | `doing` | nil or `{ action, since, gathered, power }` |
-| `weapons` | `main` and `off`, each the action it does, or nil |
+| `weapons` | `main` and `off`, each the action it does: `"sword"`, `"bow"`, `"block"` for a shield and so on, `"punch"` for an empty hand |
 | `pack` | list of item ids, one for each place in the pack |
 | `counts` | pieces in the pack by item id. `me.counts.Z14 or 0` is how many feathers you have |
 | `belt` | the tools at your belt: `axe pickaxe sickle hammer knife needle chisel`, each an item id or nil |
+| `worn` | list of the ids on your body, weapons and rings too |
 | `tools` | list of the kinds of tools that are ready, in your hands or at your belt, such as `"hammer"` |
 | `working` | true while your work at a tree, a rock or a plant goes on |
 | `making` | nil, or your work at a station: `{ item, count, made, lost, share }`. `share` is how far the piece in work is, 0 to 1 |
@@ -53,7 +54,7 @@ They look up when somebody comes near, and run from spells, arrows and whoever c
 ## Friends and party
 A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
-Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, and a small circle on the ground around those who are yours. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
+Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, and that a party hears `tell_party`. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
 
 ## Helpers
 | Call | Gives |
@@ -104,7 +105,7 @@ end
 ```
 
 ## Spots
-A spot is a tree, a rock or a plant that gives something. Topic gathering lists what each kind gives.
+A spot is a tree, a rock or a plant that gives something. `bellward:gathering` lists what each kind gives, `bellward:world` where it stands.
 
 | Field | Is |
 |---|---|

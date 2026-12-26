@@ -37,7 +37,8 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     runes_by_the_player(o, p, g, m);
     prompt(o, p, g, f);
     super::invite::paint(o, p, g);
-    log(o, p);
+    let y = talk(o, p, s);
+    log(o, p, y);
     map::paint(o, p, g, m);
     console(o, p, s, f, m, &all);
     panel::paint(o, p, g, &all);
@@ -481,11 +482,74 @@ pub fn called<'a>(p: &Session, f: &'a Fighter) -> &'a str {
     }
 }
 
+/// Width of the open line and of what was heard, clear of the console.
+const TALK: f32 = 396.;
+/// The line that the player types, and over it what was heard. Returns where the log begins.
+fn talk(o: &mut Page, p: &Session, s: &Snapshot) -> f32 {
+    let mut y = o.h - 12.;
+    if let Some(typing) = &p.chat.typing {
+        let r = Rect::new(6., o.h - 28., TALK + 8., 23.);
+        o.sheet(r);
+        let (to, tone) = if p.chat.party {
+            ("Party", PARTY)
+        } else {
+            ("Near", BRASS)
+        };
+        let x = o.text(r.x + 7., r.y + 15.5, to, SMALL, tone) + 8.;
+        // The end stays in sight.
+        let room = r.x + r.w - 9. - x;
+        let mut text = typing.text.as_str();
+        while Page::width(text, SMALL) > room {
+            text = &text[1..];
+        }
+        let end = o.text(x, r.y + 15.5, text, SMALL, CREAM);
+        o.fill(Rect::new(end + 1., r.y + 5., 1., 13.), 0., CREAM, 1.);
+        y -= 25.;
+    }
+    // A long talk must not fill the picture.
+    let top = o.h - 250.;
+    for h in p.chat.heard.iter().rev() {
+        let strong = match p.chat.typing {
+            Some(_) => 1.,
+            None => h.strong(s.tick),
+        };
+        let name = format!("{}:", h.name);
+        let lines = Page::lines(TALK, &format!("{name} {}", h.text), SMALL);
+        if strong <= 0. || y - lines.len() as f32 * 16. < top {
+            break;
+        }
+        let first = o.dots.len();
+        let tall = lines.len() as f32 * 16.;
+        o.fill(
+            Rect::new(6., y + 3. - tall, TALK + 8., tall + 2.),
+            0.,
+            COAL,
+            0.7,
+        );
+        for (i, line) in lines.iter().enumerate().rev() {
+            match line.strip_prefix(&name).filter(|_| i == 0) {
+                Some(rest) => {
+                    let tone = if h.party { PARTY } else { BRASS };
+                    let x = o.rim_text(10., y, &name, SMALL, tone);
+                    o.rim_text(x, y, rest, SMALL, if h.party { PARTY } else { CREAM });
+                }
+                None => {
+                    o.rim_text(10., y, line, SMALL, if h.party { PARTY } else { CREAM });
+                }
+            }
+            y -= 16.;
+        }
+        o.fade(first, strong);
+        y -= 2.;
+    }
+    y
+}
+
 /// What just happened, newest at the bottom.
-fn log(o: &mut Page, p: &Session) {
+fn log(o: &mut Page, p: &Session, y: f32) {
     for (n, (text, age)) in p.log.iter().rev().enumerate() {
         let first = o.dots.len();
-        o.rim_text(10., o.h - 12. - n as f32 * 17., text, SMALL, CREAM);
+        o.rim_text(10., y - n as f32 * 17., text, SMALL, CREAM);
         o.fade(first, ((facts::LOG_TIME - age) / 0.8).clamp(0., 1.));
     }
 }

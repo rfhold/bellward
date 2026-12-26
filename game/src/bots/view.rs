@@ -11,7 +11,7 @@ use crate::sim::{
     Skill, Snapshot,
     Spell::{self, *},
     beasts,
-    items::{self, PAGES},
+    items::{self, OFF, PAGES},
     land::{self, depth_at},
     size,
     solid::{level, reaches},
@@ -144,6 +144,8 @@ pub struct Me {
     pub belt: Belt,
     /// Kinds of tools in my hands or at my belt.
     pub tools: Vec<Tool>,
+    /// What is on the body. A thing for both hands is there once.
+    pub worn: Vec<ItemId>,
     pub skills: Practice,
     /// I work at a spot.
     pub working: bool,
@@ -460,7 +462,12 @@ pub enum Event {
     Done {
         what: Action,
     },
-    /// Of anybody who could be seen from here.
+    /// I have let go of so many.
+    Dropped {
+        item: ItemId,
+        count: u16,
+    },
+    /// Of anybody who could be seen from here, or of somebody in my party.
     Said {
         by: usize,
         word: Word,
@@ -853,6 +860,10 @@ impl View {
                 .map(Tool)
                 .collect(),
             belt: Belt::of(f),
+            worn: (f.gear.worn.iter().enumerate())
+                .filter(|(slot, _)| *slot != OFF || !f.gear.two_handed())
+                .filter_map(|(_, i)| i.map(ItemId))
+                .collect(),
             skills: Practice::of(f, n),
             working: f.toil.is_some(),
             making: f.making.as_ref().map(spots::Making::of),

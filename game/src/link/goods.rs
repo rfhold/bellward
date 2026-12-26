@@ -9,7 +9,7 @@ use crate::sim::{
 use std::collections::{BTreeMap, HashMap};
 
 /// Seconds until something that was dropped is gone.
-const VANISH: u32 = 1800;
+pub(super) const VANISH: u32 = 1800;
 
 /// How long things have been as they are, in seconds.
 #[derive(Clone, Debug, Default)]

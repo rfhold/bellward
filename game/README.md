@@ -6,7 +6,7 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 188 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants and the better tools have no place there yet. Hides, antlers, fleeces and feathers come from animals. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 189 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants and the better tools have no place there yet. Hides, antlers, fleeces and feathers come from animals. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
 
 Press **1** to queue Arcane, aim at the knight up the road, then hold **left click**. Press **J** once to have them fire a beam back. Aim into their beam to see the two meet.
 
@@ -40,7 +40,8 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | J / K | Cycle the practice partner’s attack / switch among six humans |
 | R | Start again |
 | F5 | Read `assets/balance.txt` again |
-| Enter or Esc / F1 | Pause and resume; Esc closes an open list or tab first / hide the display |
+| Enter | Talk. Tab switches between near and party, Enter sends, Esc closes. After a pause it goes on |
+| Esc / F1 | Pause and resume; it closes an open list or tab first / hide the display |
 
 You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor, then rests for five seconds. Two of them rest separately. It lies a few steps from the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
 
@@ -51,10 +52,14 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Pack**: 28 places. Left click wears an item, hangs a tool on the belt, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it, also a page out of a book. Runes drop 25 at a time that way.
 * **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The Quill book holds 4 pages, the Herbal 6 and the Clasped book 8. The Travel book stores 24, but you cannot hold it.
 * **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet. The row below is the tool belt, with one place for each kind of tool.
-* **Skills**: the level of all fifteen skills. The line under a skill shows the way to its next level.
+* **Skills**: the level of all fifteen skills. The line under a skill shows the way to its next level. In a world with a race, each team has a line with its points above them.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 
-A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. An invitation shows beside the one who sent it and lapses after a minute.
+A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. A party also hears what its members say to it. An invitation shows beside the one who sent it and lapses after a minute.
+
+**Enter** opens a line at the bottom left. While it is open, every key writes and none plays. **Near** is heard by whoever can see you, **Party** by your party wherever they are, dead or alive, and by nobody else. The newest lines you heard stand above it, those of the party in pale blue. They fade after 12 seconds and show again while the line is open. A text holds 200 letters, and nobody says more than four in eight seconds. Put in the name of the character you mean; without one the nearest who hears you answers.
+
+What lies on the ground belongs to whoever takes it first, also what somebody has just given to a friend.
 
 The round map keeps north up. Click the **N**, or choose **Turn with camera** at the top of the Help tab, to let it turn with the view. It shows the river and the sea, cliffs, fields, roads, bridges, docks and every building with its outer walls. Green trees, grey boulders and orange lanterns stand upright on it, and pale dots are items within 3 m. The slim triangles are people and point where they look; yours is ivory. People out of reach show on the rim. The + and - buttons change how much you see, up to 44 m around you.
 
@@ -70,7 +75,7 @@ Choose five different elements from seven. Queue one with a number, then choose 
 | Ward | — | Guard | Wall | Dome |
 | Storm | — | Chain | Burst | Strike |
 
-The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. Leaving the window pauses play. Press **Enter** after returning.
+The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. The game goes on while you are in another window. Your character lets go of everything and stands still, and can be hurt. **Escape** pauses.
 
 * Levels one, two and three cost 1, 3 and 7 runes of the element. A stream pays this every second. A held area spell or shield pays it every two seconds, and one more rune for a hit, at most one each quarter second. A cast that is cut short before it goes off costs nothing.
 * Inferno, Strike, Dome, Revive, Vortex and Lance need their page in the book you hold. Each cast wears it. A fresh page lasts for 5, 8, 6, 3, 8 and 12 casts in that order, then crumbles. The most worn page goes first.
@@ -98,7 +103,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 188 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
+The native playtest uses six humans in `assets/humans/` and 189 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
 
 ## The world
 
@@ -195,7 +200,7 @@ Two runes in one cast need level 10 of Arcana or Devotion, and three need level 
 
 ## Balance
 
-`assets/balance.txt` holds damage, costs, times, levels, gathering, animals, recipes and goods. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
+`assets/balance.txt` holds damage, costs, times, levels, gathering, animals, recipes, goods and what a necklace does. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
 
 `python3 -I tools/balance.py` checks the file without the game and writes tables of recipes and learning times to `target/balance`. `--against OLD.txt` lists what changed, and `--list` prints level, seconds and experience of every recipe. `src/sim/balance.rs` reads the file for the game. The tests of the rules use the fixed numbers in `tests/data/balance.txt`, so a new balance breaks none of them.
 
@@ -242,7 +247,7 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, shaders, capture scenes and `ui/` |
 | `src/sim/beasts.rs`, `src/sim/beasts/` | Animals: speeds and senses of each kind, clips, brain and herds |
-| `assets/humans/`, `assets/items/` | Six humans and 188 items, listed in `assets/items/CATALOG.md` |
+| `assets/humans/`, `assets/items/` | Six humans and 189 items, listed in `assets/items/CATALOG.md` |
 | `assets/animals/` | One model for each kind of animal |
 | `tools/` | Scripts that bring in changed models |
 
@@ -302,7 +307,7 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. It writes the token to a file that only you can read and prints the path. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. You can be in a team too. `src/link/race.rs` has the rules. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it, and `player yard Edda` changes it while the world is closed, also in the notes, scripts and memories of the characters, or they would look for somebody who is gone. In worlds from before you were called `player`. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A saved world is the River road. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 

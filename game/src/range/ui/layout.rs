@@ -32,6 +32,8 @@ pub enum Spot {
     /// A place on the tool belt.
     Belt(usize),
     Skill(Skill),
+    /// The teams of the race, over the skills.
+    Race,
     /// A place in `Gear::pack`.
     Packed(usize),
     /// Runes of one element.
@@ -171,6 +173,8 @@ pub struct View<'a> {
     pub north: Vec2,
     /// The player is an animal, which has health and a map and nothing else.
     pub animal: bool,
+    /// Teams in the race, if there is one.
+    pub teams: usize,
 }
 
 /// The worn slots, row by row: what the hands use, then clothes.
@@ -239,6 +243,15 @@ pub fn skills(b: Rect) -> (Vec<(&'static str, f32)>, Vec<(Skill, Rect)>) {
     }
     (heads, all)
 }
+/// The most teams that the Skills tab has room for.
+pub const TEAMS: usize = 8;
+/// The panel over the Skills tab, and the height of its lines.
+pub fn race(size: Vec2, teams: usize) -> Rect {
+    let b = panel(size, Screen::Skills);
+    let h = TITLE + 3. + teams.min(TEAMS) as f32 * TEAM;
+    Rect::new(b.x, b.y - h + 1., b.w, h)
+}
+pub const TEAM: f32 = 19.;
 /// The panels over the pack from the lowest up: the held book, then what is open.
 pub fn cases(v: &View) -> Vec<(Case, Rect)> {
     let mut all = vec![];
@@ -405,6 +418,9 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
             Screen::Skills => {
                 let (_, each) = skills(b);
                 all.extend(each.into_iter().map(|(s, r)| (Spot::Skill(s), r)));
+                if v.teams > 0 {
+                    all.push((Spot::Race, race(v.size, v.teams)));
+                }
             }
             Screen::Elements => {
                 for i in 0..5 {
@@ -513,6 +529,7 @@ mod tests {
             tip: true,
             north: Vec2::NEG_Y,
             animal: false,
+            teams: TEAMS,
         }
     }
     #[test]
@@ -545,7 +562,12 @@ mod tests {
         risk: true,
     };
     fn fits(v: &View) {
-        let frame = |s: &Spot| matches!(s, Spot::Panel | Spot::Console | Spot::Map | Spot::Case(_));
+        let frame = |s: &Spot| {
+            matches!(
+                s,
+                Spot::Panel | Spot::Race | Spot::Console | Spot::Map | Spot::Case(_)
+            )
+        };
         let all = spots(v);
         for (i, (spot, r)) in all.iter().enumerate() {
             let end = Vec2::new(r.x + r.w, r.y + r.h);

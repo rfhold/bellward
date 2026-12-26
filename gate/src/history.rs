@@ -53,6 +53,9 @@ pub struct Happening {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// Of a text: whether it went to the party, or else to whoever was near.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub party: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<Value>,
     /// Whether it may wake the author.
@@ -65,6 +68,7 @@ impl Happening {
             kind,
             text: text.into(),
             by: None,
+            party: None,
             detail: None,
             wakes: Kind::WAKING.contains(&kind),
         }
@@ -86,6 +90,14 @@ impl Happening {
     pub fn by(mut self, who: impl Into<String>) -> Self {
         self.by = Some(who.into());
         self
+    }
+    pub fn to_party(mut self, party: bool) -> Self {
+        self.party = Some(party);
+        self
+    }
+    /// In the words of the tool `say`.
+    pub(crate) fn to(&self) -> Option<&'static str> {
+        self.party.map(|p| if p { "party" } else { "near" })
     }
     pub fn detail(mut self, detail: Value) -> Self {
         self.detail = Some(detail);

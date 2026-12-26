@@ -539,7 +539,7 @@ fn names_are_checked_and_the_removed_stay_out() {
         "ash",
         "../Ash",
         "9",
-        "player",
+        "bram",
         "a b",
         "abcdefghijklmnopqrstuvwxy",
     ] {

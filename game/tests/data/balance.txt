@@ -124,6 +124,10 @@ Revive page  | 3
 Vortex page  | 8
 Lance page   | 12
 
+# necklace | how many times the damage its wearer deals
+[necklaces]
+Threefold pendant | 3
+
 # metal | level | speed of its tools
 [metals]
 Bronze  | 1  | 1

@@ -376,6 +376,7 @@ mod tests {
             assert!(foot::reached(l.at, floor), "{l:?}");
         }
         for (i, a) in lying.iter().enumerate() {
+            assert_ne!(a.info().id, items::THREEFOLD);
             for b in &lying[..i] {
                 assert!(a.at.distance(b.at) >= items::ITEM_GAP, "{a:?} {b:?}");
             }

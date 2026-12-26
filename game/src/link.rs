@@ -8,11 +8,15 @@ macro_rules! complain {
     }};
 }
 use complain;
+mod chapters;
+pub mod give;
 mod goods;
 mod lore;
 pub mod moment;
 pub mod places;
+pub mod race;
 pub mod recipes;
+pub mod rename;
 pub mod script;
 pub mod sheet;
 pub mod shelves;

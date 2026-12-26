@@ -389,7 +389,7 @@ impl Server {
             play.blows.push(Blow {
                 owner,
                 born,
-                damage: n.blow(spell, 0.) * v.share * v.might(&n) * play.gain(v.owner, spell),
+                damage: n.blow(spell, 0.) * v.share * v.might(&n) * play.sting(v.owner, spell),
                 at: if matches!(v.kind, Ray(_) | Tail(_)) {
                     v.b
                 } else {

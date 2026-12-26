@@ -1,61 +1,25 @@
-//! The part of the handbook on skills and gathering. It is made from the balance, so it never
+//! The chapter on gathering. It is made from the balance, so it never
 //! says another number than the game.
 use crate::{
     bots::spots::word,
     sim::{
-        Balance, Beast, Skill, Sort,
+        Balance, Beast, Sort,
         items::{BELT, ITEMS},
     },
 };
 use std::fmt::Write;
 
-fn teaches(skill: Skill) -> &'static str {
-    match skill {
-        Skill::Health => "all fighting, a part of what the others learn",
-        Skill::Strength => "damage with weapons in the hand",
-        Skill::Defense => "damage that your shield and your armor stop",
-        Skill::Archery => "damage with arrows",
-        Skill::Arcana => "damage with arcane, fire, ice, storm and wind",
-        Skill::Devotion => "healing others, and what your wards stop",
-        Skill::Mining => "breaking rocks with a pickaxe",
-        Skill::Forestry => "felling trees with an axe",
-        Skill::Foraging => "picking plants, with a sickle or bare hands",
-        Skill::Smithing => "making bars, tools, weapons and armor, see topic crafting",
-        Skill::Fletching => "making bows, arrows, staffs and wands",
-        Skill::Tailoring => "making leather, cloth, clothes and books",
-        Skill::Goldsmithing => "cutting stones and making jewelry",
-        Skill::Enchanting => "carving runes, tablets and pages",
-        Skill::Alchemy => "brewing potions",
-    }
-}
-fn item(i: u8) -> String {
+pub(super) fn item(i: u8) -> String {
     let it = &ITEMS[usize::from(i)];
     format!("{} `{}`", it.name, it.id)
 }
 
 pub fn gathering(n: &Balance) -> String {
-    let mut o = String::from(
-        "# Skills and gathering\n\nYou get better at what you do. `me.skills` has your levels, the event `level` tells a new one, and your diary keeps it.\n\n## Skills\n| Skill | What teaches it |\n|---|---|\n",
-    );
-    for skill in Skill::ALL {
-        let _ = writeln!(o, "| `{}` | {} |", word(skill), teaches(skill));
-    }
-    let [_, two, three] = n.fighting.runes;
-    let _ = write!(
-        o,
-        "\nAll begin at level 1, and {top} is the highest. A blow teaches by its damage, work by its time, and harder work teaches more. Bare fists and practice fights teach nothing. In a practice fight both sides have your levels.\n\n\
-         ## What a level brings\n\
-         - `arcana` and `devotion`: casts with `runes = 2` from level {two} and with `runes = 3` from level {three}. Below that they go out with fewer. See `me.most_runes`.\n\
-         - `strength`, `archery`, `arcana`: more damage, up to {damage} percent at level {top}.\n\
-         - `health`: more health, up to {health} percent. `defense`: less damage suffered, up to {defense} percent.\n\
-         - `mining`, `forestry`, `foraging`: more kinds of rocks, trees and plants, and better finds in rocks.\n\n\
+    let mut o = format!(
+        "# Gathering\n\nEvery piece teaches its skill, and harder things teach more: see `bellward:levels`. Where each kind stands: `bellward:world`.\n\n\
          ## Tools\n\
          A tool works from your hand or from your belt, not from the pack: `hang(id)`. Better metal works faster.\n\n\
          | Metal | {tools} | Speed |\n|---|{lines}---|\n",
-        top = n.levels.top,
-        damage = n.fighting.damage,
-        health = n.fighting.health,
-        defense = n.fighting.defense,
         tools = GATHER_WITH.map(|t| BELT[t].0).join(" | "),
         lines = "---|".repeat(GATHER_WITH.len()),
     );
@@ -121,7 +85,7 @@ pub fn gathering(n: &Balance) -> String {
         let leaves = leaves.join("; ");
         let _ = writeln!(o, "| `{name}` | {} | {leaves} | {back} min |", a.health);
     }
-    o += "\nA spell can fell a tree or break a boulder, but it teaches no gathering and brings less. `gather()` in verbs does the work, Spots in senses shows what is around you.\n";
+    o += "\nA spell can fell a tree or break a boulder, but it teaches no gathering and brings less. `gather()` in `bellward:verbs` does the work, Spots in `bellward:senses` shows what is around you.\n";
     o
 }
 /// Places on the belt of the tools that gather.
@@ -133,7 +97,7 @@ mod tests {
     use crate::sim::Numbers;
 
     #[test]
-    fn it_names_every_spot_and_skill_but_no_luck() {
+    fn it_names_every_spot_but_no_luck() {
         let n = Numbers::default();
         let text = gathering(&n);
         for sort in Sort::ALL {
@@ -141,9 +105,6 @@ mod tests {
             for f in n.work(sort).finds() {
                 assert!(text.contains(ITEMS[usize::from(f.item)].name));
             }
-        }
-        for skill in Skill::ALL {
-            assert!(text.contains(&format!("| `{}` |", word(skill))));
         }
         for &kind in Beast::ALL {
             assert!(text.contains(&format!("| `{}` |", kind.name())));

@@ -20,7 +20,7 @@ fn with(section: &str, row: &str, new: &str) -> (String, usize) {
     (lines.join("\n"), at + 1)
 }
 /// Section, start of the row, what stands there instead, and what has to be said about it.
-const WRONG: [(&str, &str, &str, &str); 70] = [
+const WRONG: [(&str, &str, &str, &str); 72] = [
     (
         "[levels]",
         "top level",
@@ -154,6 +154,18 @@ const WRONG: [(&str, &str, &str, &str); 70] = [
         "\"x\" should be a number",
     ),
     ("[pages]", "Dome page", "Dome page | 300", "250 is the most"),
+    (
+        "[necklaces]",
+        "Threefold",
+        "Threefold pendant | 0",
+        "more than 0",
+    ),
+    (
+        "[necklaces]",
+        "Threefold",
+        "Moon pendant | 3",
+        "[necklaces] has no use for \"Moon pendant\"",
+    ),
     (
         "[metals]",
         "Steel",
@@ -549,7 +561,9 @@ fn everything_in_the_game_can_be_made_or_found() {
     for good in &b.goods {
         have[usize::from(good.item)] = true;
     }
-    for name in &nowhere {
+    // Only `world give` brings the pendant.
+    have[usize::from(items::named("Threefold pendant").unwrap())] = true;
+    for name in nowhere {
         let item = items::named(name).unwrap();
         assert!(have[usize::from(item)], "{name} has to be among the goods");
     }

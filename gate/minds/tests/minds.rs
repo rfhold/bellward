@@ -19,6 +19,8 @@ struct Service {
     prompts: Vec<String>,
     /// First rounds: message id, session, text.
     rounds: Vec<(String, String, String)>,
+    /// What a session holds, the newest message first.
+    messages: BTreeMap<String, Vec<Value>>,
     made: usize,
     closed: bool,
     down: bool,
@@ -112,6 +114,13 @@ impl Api for Fake {
                     s.automation(id, &spec);
                 }
                 data(json!({}))
+            }
+            ("GET", ["session", id, query]) if query.starts_with("message?limit=") => {
+                assert!(query.ends_with("&order=desc"));
+                if !s.sessions.contains_key(*id) {
+                    return Err(Fault::Missing);
+                }
+                data(json!(s.messages.get(*id).cloned().unwrap_or_default()))
             }
             ("POST", ["experimental", "session", _, "wait"]) => Ok(Value::Null),
             ("GET", ["experimental", "session", id, "context", "usage"]) => {
@@ -914,4 +923,107 @@ fn a_first_round_keeps_to_the_limit_and_the_pause() {
     let said = yard.on(NEXT).resume(Some("Tarn")).unwrap();
     assert!(said.contains("Tarn: first round started"), "{said}");
     assert_eq!(yard.api.0.borrow().rounds.len(), 3);
+}
+
+#[test]
+fn a_word_to_all_starts_a_round_for_each_that_is_not_paused() {
+    let yard = Yard::new("tell").with(&["Ash", "Fern", "Wren"]);
+    yard.on(DAY).pause(Some("Fern")).unwrap();
+    let ash = yard.mind("Ash").mind.unwrap();
+    // As OpenCode keeps the message of an automation.
+    let woken = |since: u32, cursor: u32| {
+        let data = json!({ "count": 1, "cursor": cursor, "kinds": ["quiet"], "since": since });
+        let event = json!({ "id": "1-1-1798241171368", "data": data });
+        json!({
+            "type": "synthetic",
+            "metadata": { "automation": { "event": "bellward.stirred", "run": 1 } },
+            "text": format!("Do one round.\n```json\n{event}\n```"),
+        })
+    };
+    let messages = vec![
+        json!({ "type": "compaction", "summary": "bellward.stirred, cursor: 998" }),
+        json!({ "type": "assistant", "text": "bellward.stirred, cursor: 999" }),
+        woken(31, 47),
+        woken(9, 31),
+    ];
+    yard.api
+        .0
+        .borrow_mut()
+        .messages
+        .insert(ash.clone(), messages);
+    yard.api.0.borrow_mut().rounds.clear();
+    let said = yard.on(DAY).tell(&["all".into()], " Go. ").unwrap();
+    assert_eq!(
+        said,
+        "Ash: told, since 47\nFern: paused, left alone\nWren: told, since 0"
+    );
+    let rounds = yard.api.0.borrow().rounds.clone();
+    assert_eq!(rounds.len(), 2);
+    assert!(rounds[0].1 == ash && rounds[0].2.contains(": Go.\n"));
+    assert!(rounds[0].2.ends_with("since 47") && rounds[1].2.ends_with("since 0"));
+    assert_ne!(rounds[0].0, rounds[1].0);
+    let state = yard.state();
+    let wakes = |n: &str| state.day.by[n].wakes;
+    assert_eq!((wakes("Ash"), wakes("Fern"), wakes("Wren")), (2, 1, 2));
+}
+
+#[test]
+fn one_that_is_not_reached_does_not_stop_the_others() {
+    let yard = Yard::new("tell-gone").with(&["Ash", "Fern", "Wren"]);
+    let gone = yard.mind("Fern").mind.unwrap();
+    yard.api.0.borrow_mut().sessions.remove(&gone);
+    yard.api.0.borrow_mut().rounds.clear();
+    let names = ["Fern", "Ash", "Wren", "Ash"].map(String::from);
+    let said = yard.on(DAY).tell(&names, "Go.").unwrap_err();
+    assert!(said.contains("Fern: not told"), "{said}");
+    assert!(said.contains("Ash: told") && said.contains("Wren: told"));
+    assert_eq!(yard.api.0.borrow().rounds.len(), 2);
+
+    for (names, text) in [
+        (vec!["Ash", "Nobody"], "Go."),
+        (vec![], "Go."),
+        (vec!["Ash"], " "),
+    ] {
+        let names: Vec<_> = names.into_iter().map(String::from).collect();
+        yard.on(DAY).tell(&names, text).unwrap_err();
+    }
+    yard.on(DAY).check(Some(0.5), None).ok();
+    yard.cost("Ash", 0.6);
+    let said = yard.on(DAY).tell(&["Ash".into()], "Go.").unwrap_err();
+    assert!(said.contains("dollars a day are spent"), "{said}");
+    assert_eq!(yard.api.0.borrow().rounds.len(), 2);
+}
+
+#[test]
+fn a_task_is_kept_shown_and_changed() {
+    let yard = Yard::new("task").with(&["Wren"]);
+    let with = |task: &str| Wish {
+        task: Some(task.into()),
+        ..wish()
+    };
+    let system = || {
+        let file = fs::read_to_string(yard.folder.join("Ash/opencode.json")).unwrap();
+        let file: Value = serde_json::from_str(&file).unwrap();
+        file["agents"]["mind"]["system"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let long =
+        "Be the first team at the top level, together with Wren, Fern and Moss, by any means.";
+    yard.on(DAY).add("Ash", with(long)).unwrap();
+    assert!(system().contains(&format!("The task of your team: {long}")));
+    yard.on(DAY).add("Ash", Wish::default()).unwrap();
+    assert!(system().contains(long));
+    let list = yard.on(DAY).list().unwrap();
+    assert!(
+        list.contains("task: Be the first team at the top level"),
+        "{list}"
+    );
+    assert!(!list.contains("by any means") && list.matches("task:").count() == 1);
+    yard.on(DAY).add("Ash", with("Rest.")).unwrap();
+    assert!(system().contains("team: Rest.") && !system().contains(long));
+    let said = yard.on(DAY).add("Ash", with(&"x".repeat(601))).unwrap_err();
+    assert!(said.contains("600"), "{said}");
+    assert_eq!(yard.mind("Ash").task, "Rest.");
 }

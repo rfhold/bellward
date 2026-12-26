@@ -6,7 +6,7 @@ import json, sys
 import numpy as np
 import aim, base, hold
 from hold import frame, put, rows, UP
-IDS = {"A": 5, "B": 5, "C": 3, "D": 5, "E": 4, "F": 3, "G": 3, "H": 5, "I": 30, "O": 4, "P": 8, "Q": 7}
+IDS = {"A": 5, "B": 5, "C": 3, "D": 5, "E": 4, "F": 3, "G": 3, "H": 5, "I": 30, "O": 4, "P": 8, "Q": 8}
 ALL = [f"{t}{n + 1:02}" for t, c in IDS.items() for n in range(c)]
 HELD = [i for i in ALL if i[0] in "ABCEFGHI"]
 # lowest point of each staff below its drawn grip, metres

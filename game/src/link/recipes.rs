@@ -104,7 +104,7 @@ fn houses(station: Station) -> String {
             let label = &TOWN[b.house].label;
             match b.level {
                 0 => label.to_string(),
-                up => format!("{label}, floor {}", up + 1),
+                up => format!("{label}, floor +{up}"),
             }
         })
         .collect();

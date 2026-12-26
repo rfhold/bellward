@@ -4,6 +4,7 @@ use super::{
     goods::Goods,
     moment::{Country, Moment, Strange, newcomer},
     places,
+    race::Standing,
     script::{Script, Shared},
     sheet::{self, Folder, Ground, Sheet, clock},
     shelves,
@@ -11,8 +12,15 @@ use super::{
     told::Tale,
 };
 use crate::{
-    bots::{Bonds, Bots, TEXT_MOST, Temper, arena::Entrant, brains, hears, spots, way},
-    sim::{DT, Pad, Part, Server, Snapshot, WORLD, items, rules::START_RUNES, start::START},
+    bots::{
+        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, hears, spots,
+        way,
+    },
+    sim::{
+        DT, Pad, Part, Play, Server, Snapshot, WORLD, items,
+        rules::{Event, START_RUNES},
+        start::START,
+    },
 };
 use bellward_gate::{
     Against, Ask, Asked, Door, Gate, Happening, Keepsakes, Kind, Memory, Notes, Refusal, Reply,
@@ -30,9 +38,8 @@ use std::{
 };
 
 pub const PORT: u16 = 46250;
-/// The window can draw no more, with the player among them.
+/// The window can draw no more, with whoever plays there among them.
 pub const PEOPLE: usize = 15;
-pub const PLAYER: &str = "player";
 /// Ticks from one saving of a character to the next.
 const KEEP: u32 = 600;
 /// Things on the ground in one look, the nearest first.
@@ -115,6 +122,11 @@ pub struct World {
     told: u32,
     goods: Goods,
     strange: Strange,
+    standing: Option<Standing>,
+    /// The world file has something new that must not get lost.
+    urgent: bool,
+    /// What the user should see now. The window takes it out.
+    pub notices: Vec<String>,
     /// What to tell the user about the files.
     pub news: Vec<String>,
 }
@@ -143,7 +155,7 @@ impl World {
         let mut parts = vec![];
         if player {
             parts.push(Part {
-                name: PLAYER.into(),
+                name: ground_file.player.clone(),
                 at: START,
                 dir: Vec2::Y,
                 human: 0,
@@ -167,7 +179,7 @@ impl World {
         let mut bots = Bots::default();
         bots.bonds.parties = ground_file.parties.clone();
         let mut friends = |name: &str, all| bots.bonds.friends.insert(name.into(), all);
-        friends(PLAYER, ground_file.friends.clone());
+        friends(&ground_file.player, ground_file.friends.clone());
         for s in &mut sheets {
             friends(&s.name, std::mem::take(&mut s.friends));
         }
@@ -244,7 +256,7 @@ impl World {
         let scribe = std::thread::Builder::new()
             .name("scribe".into())
             .spawn(move || write(papers, &desk.0, &desk.1, &desk.2))?;
-        let world = Self {
+        let mut world = Self {
             folder,
             ground: ground_file,
             since,
@@ -265,8 +277,12 @@ impl World {
             told: 0,
             goods: Goods::new(ages),
             strange,
+            standing: None,
+            urgent: false,
+            notices: vec![],
             news,
         };
+        world.count(&server);
         Ok((world, server))
     }
     pub fn url(&self) -> String {
@@ -274,6 +290,34 @@ impl World {
     }
     pub fn characters(&self) -> impl Iterator<Item = &str> {
         self.souls.iter().map(|s| s.sheet.name.as_str())
+    }
+    /// Of the race, if there is one.
+    pub fn standing(&self) -> Option<&Standing> {
+        self.standing.as_ref()
+    }
+    /// Count the points of the race. The first team that has all of them has won.
+    fn count(&mut self, server: &Server) {
+        let now = self.now();
+        let (Some(race), Some(play)) = (&mut self.ground.race, &server.snapshot().play) else {
+            return;
+        };
+        let away = &self.strange.away;
+        let mut standing = race.standing(&play.balance, |who| {
+            let here = play.fighters.iter().find(|f| f.name == who);
+            (here.map(|f| f.skills)).or_else(|| Some(away.get(who)?.skills()))
+        });
+        let won = race.finish(&mut standing, now);
+        self.standing = Some(standing);
+        let (Some(team), Some(gate)) = (won, &self.gate) else {
+            return;
+        };
+        let text = format!("Team {team} has won the race: it has the top level in every skill");
+        for soul in &self.souls {
+            let entry = Happening::new(Kind::Won, format!("{text}. The world goes on"));
+            gate.record(&soul.sheet.name, entry);
+        }
+        self.notices.push(text);
+        self.urgent = true;
     }
     fn now(&self) -> f64 {
         self.since + f64::from(self.tick) * f64::from(DT)
@@ -338,7 +382,11 @@ impl World {
         };
         match ask {
             Ask::Look(reply) => {
-                match self.bots.view(soul.id, s).map(|v| soul.look(v, s)) {
+                match self
+                    .bots
+                    .view(soul.id, s)
+                    .map(|v| soul.look(v, s, self.standing.as_ref()))
+                {
                     Some(look) => reply.ok(look),
                     None => {
                         reply.refuse(Refusal::No("The world has just begun. Look again".into()))
@@ -393,13 +441,15 @@ impl World {
                     });
                 }));
             }
-            Ask::Say(text, reply) => {
-                if self.bots.speak(s, soul.id, &text) {
-                    reply.ok(());
-                } else {
-                    let no = "You have just said a lot. Wait a few seconds";
-                    reply.refuse(Refusal::No(no.into()));
-                }
+            Ask::Say { text, party, reply } => {
+                let to = if party { To::Party(None) } else { To::Near };
+                match self.bots.speak(s, soul.id, &text, to) {
+                    Ok(heard) => reply.ok((heard.iter()).map(|i| self.names[*i].clone()).collect()),
+                    Err(why) => reply.refuse(Refusal::No(match why {
+                        NO_PARTY => "You are in no party".into(),
+                        _ => "You have just said a lot. Wait a few seconds".into(),
+                    })),
+                };
             }
             Ask::Shelf { shelf, name, reply } => {
                 let eyes = shelves::Eyes {
@@ -407,6 +457,7 @@ impl World {
                     met: &soul.sheet.met,
                     bonds: &self.bots.bonds,
                     now: clock(),
+                    race: self.standing.as_ref(),
                 };
                 match shelves::look_up(&shelf, name.as_deref(), &eyes) {
                     Some(v) => reply.ok(v),
@@ -482,8 +533,12 @@ impl World {
 
     /// Look at the tick that has just passed: tell the authors, keep what is new.
     pub fn after(&mut self, server: &mut Server) {
+        self.tick = server.snapshot().tick;
+        // A new balance changes levels too, and tells nobody.
+        if self.ground.race.is_some() && (self.tick.is_multiple_of(KEEP) || risen(server)) {
+            self.count(server);
+        }
         let s = server.snapshot();
-        self.tick = s.tick;
         let Some(gate) = &self.gate else {
             return;
         };
@@ -500,24 +555,37 @@ impl World {
             .filter(|w| w.tick >= self.told)
             .cloned()
             .collect();
+        let people: Vec<_> = (self.souls.iter())
+            .map(|o| (o.id, o.sheet.name.clone()))
+            .collect();
+        let answers: Vec<_> = (words.iter())
+            .map(|w| answers(w, &people, &self.ground.player, s))
+            .collect();
         self.told = s.tick;
         let invitations = std::mem::take(&mut self.bots.invitations);
         let ms = clock();
         let count = self.souls.len() as u32;
         for (i, soul) in self.souls.iter_mut().enumerate() {
             let who = &soul.sheet.name;
-            for w in &words {
+            for (w, answers) in words.iter().zip(&answers) {
+                let entry = |kind| {
+                    let entry = Happening::new(kind, &w.text).to_party(w.party);
+                    match w.place {
+                        Some(at) => entry.detail(json!({ "place": { "x": at.x, "y": at.y } })),
+                        None => entry,
+                    }
+                };
                 if w.by == soul.id {
-                    gate.record(who, Happening::new(Kind::Said, &w.text));
+                    gate.record(who, entry(Kind::Said));
                 } else if w.heard.contains(&soul.id) {
                     let by = name(w.by);
-                    let kind = if meant(&w.text, who, w.heard.len()) {
+                    let kind = if answers.contains(&soul.id) {
                         Kind::SpokenTo
                     } else {
                         Kind::Heard
                     };
                     soul.sheet.met.entry(by.clone()).or_default().words += 1;
-                    gate.record(who, Happening::new(kind, &w.text).by(by));
+                    gate.record(who, entry(kind).by(by));
                 }
             }
             for (by, _) in invitations.iter().filter(|i| i.1 == soul.id) {
@@ -600,8 +668,9 @@ impl World {
                 // A slow disk only means later.
                 soul.urgent = paper.try_send(Paper::Sheet(sheet)).is_err();
             }
-            if s.tick.is_multiple_of(KEEP) {
-                let _ = paper.try_send(Paper::Ground(Box::new(self.moment(server))));
+            if s.tick.is_multiple_of(KEEP) || self.urgent {
+                let sent = paper.try_send(Paper::Ground(Box::new(self.moment(server))));
+                self.urgent &= sent.is_err();
             }
         }
         self.goods.tick(server);
@@ -611,7 +680,8 @@ impl World {
         Ground {
             clock: self.now(),
             parties: self.bots.bonds.parties.clone(),
-            friends: (self.bots.bonds.friends.get(PLAYER).cloned()).unwrap_or_default(),
+            friends: (self.bots.bonds.friends.get(&self.ground.player).cloned())
+                .unwrap_or_default(),
             moment: Some(Moment::of(
                 server.snapshot(),
                 &self.goods.ages,
@@ -659,11 +729,39 @@ fn no_version(n: u32) -> Refusal {
         n => format!("There is no version {n}. The last 50 are kept"),
     })
 }
-/// Whether a text is for `who`: nobody else hears it, or it has the name in it.
-fn meant(text: &str, who: &str, ears: usize) -> bool {
-    ears == 1
-        || (text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-'))
-            .any(|word| word.eq_ignore_ascii_case(who))
+/// Whether somebody has reached a new level in this tick.
+fn risen(server: &Server) -> bool {
+    let play: Option<&Play> = server.snapshot().play.as_ref();
+    let level = |e: &Event| matches!(e, Event::Level(..));
+    play.is_some_and(|p| p.fighters.iter().any(|f| f.events.iter().any(level)))
+}
+/// Whether a text has the name in it.
+fn named(text: &str, who: &str) -> bool {
+    (text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-'))
+        .any(|word| word.eq_ignore_ascii_case(who))
+}
+/// Whose authors a text wakes, of these: whoever is named, or the only one who hears it. One to
+/// the party has to name somebody. The player always gets an answer, from the nearest one.
+fn answers(w: &Spoken, people: &[(usize, String)], player: &str, s: &Snapshot) -> Vec<usize> {
+    let hears = |p: &&(usize, String)| w.heard.contains(&p.0);
+    let all: Vec<_> = people.iter().filter(hears).collect();
+    let called: Vec<_> = (all.iter())
+        .filter(|p| named(&w.text, &p.1))
+        .map(|p| p.0)
+        .collect();
+    let player = (s.play.as_ref()).is_some_and(|p| p.fighters[w.by].name == player);
+    if !called.is_empty() {
+        return called;
+    }
+    if player {
+        let far = |id: usize| s.self_of(id).at.distance(s.self_of(w.by).at);
+        let nearest = all.iter().min_by(|a, b| far(a.0).total_cmp(&far(b.0)));
+        return nearest.map(|p| p.0).into_iter().collect();
+    }
+    match w.heard[..] {
+        [only] if !w.party => vec![only],
+        _ => vec![],
+    }
 }
 
 /// Keep the nearest spots, but of every kind only some. Gives how many went.
@@ -680,7 +778,7 @@ fn few(spots: &mut Vec<spots::Spot>) -> usize {
 }
 
 impl Soul {
-    fn look(&self, mut view: crate::bots::View, s: &Snapshot) -> Value {
+    fn look(&self, mut view: crate::bots::View, s: &Snapshot, race: Option<&Standing>) -> Value {
         let me = view.me.at;
         (view.items).sort_by(|a, b| a.at.distance(me).total_cmp(&b.at.distance(me)));
         let more = view.items.len().saturating_sub(ITEMS_SEEN);
@@ -707,6 +805,9 @@ impl Soul {
         // The author sees the belt.
         if let Some(me) = all["me"].as_object_mut() {
             me.remove("tools");
+        }
+        if let Some(race) = race {
+            all.insert("race".into(), race.brief(&self.sheet.name));
         }
         let (from, to) = (WORLD.low, WORLD.high);
         let near = places::near(me, NEAR).map(places::Spot::brief);

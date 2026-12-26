@@ -15,6 +15,8 @@ pub const COAL: u32 = 0x1b1816;
 pub const CELL_TONE: u32 = 0x292522;
 pub const LIFT: u32 = 0x3a342f;
 pub const LINE: u32 = 0x554c43;
+/// The tone of the circle around the party.
+pub const PARTY: u32 = 0xb9dfe0;
 /// The shape in an empty slot.
 pub const GHOST: u32 = 0x4a433c;
 

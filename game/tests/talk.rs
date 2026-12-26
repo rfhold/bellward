@@ -1,0 +1,467 @@
+//! Speech, giving things and the race in a saved world.
+#![cfg(feature = "minds")]
+use bellward_effects::{
+    bots::To,
+    link::{
+        World,
+        race::Race,
+        sheet::{Folder, Ground, NEWCOMER, PLAYER, Sheet},
+    },
+    sim::{Numbers, Pad, Play, Server, Skill, items},
+};
+use bellward_gate::{Entry, Kind};
+use bellward_mind::{Draft, Mind};
+use glam::{Vec2, vec2};
+use serde_json::json;
+use std::{process::Command, sync::Arc};
+
+/// The data folder belongs to a process, so a test runs again in one of its own.
+fn apart(name: &str) -> bool {
+    if std::env::var_os("TALK_APART").is_some() {
+        return true;
+    }
+    let data = format!("/tmp/opencode/bellward-talk-{}-{name}", std::process::id());
+    std::fs::create_dir_all(&data).unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env("TALK_APART", "1")
+        .env("XDG_DATA_HOME", &data)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&data).unwrap();
+    print!("{}", String::from_utf8_lossy(&out.stdout));
+    let wrong = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{wrong}");
+    false
+}
+const IDLE: &str = "while true do wait(1) end";
+fn found(people: &[(&str, &str, Vec2)], party: &[&str]) {
+    let folder = Folder::open("yard", "test", true).unwrap();
+    for (i, (name, text, at)) in people.iter().enumerate() {
+        let kit = ["A03", "G02", "X04"].map(String::from);
+        let mut sheet = Sheet::new(name, 0, kit.to_vec());
+        let mut mind = Mind::new(i as u64);
+        mind.change(Draft::new(text).unwrap(), "", 0.);
+        sheet.script = Some(mind.save(0.));
+        sheet.start = Some(*at);
+        folder.save(&sheet).unwrap();
+    }
+    let mut ground = Ground::default();
+    let party = party.iter().map(|n| n.to_string()).collect();
+    ground.parties.gather(party);
+    folder.save_ground(&ground).unwrap();
+}
+fn open(player: bool) -> (World, Server) {
+    World::open("yard", "test", 0, player).unwrap()
+}
+fn run(w: &mut World, s: &mut Server, seconds: f32) {
+    for _ in 0..(seconds * 60.) as u32 {
+        let mut pads = w.before(s);
+        pads.resize(
+            s.snapshot().play.as_ref().unwrap().fighters.len(),
+            Pad::default(),
+        );
+        s.play_step(pads);
+        w.after(s);
+    }
+}
+fn load() -> (Ground, Vec<Sheet>) {
+    let folder = Folder::open("yard", "test", false).unwrap();
+    let (ground, sheets, news) = folder.load().unwrap();
+    assert!(news.is_empty(), "{news:?}");
+    (ground.unwrap(), sheets)
+}
+fn told(sheets: &[Sheet], who: &str) -> Vec<Arc<Entry>> {
+    let sheet = sheets.iter().find(|s| s.name == who).unwrap();
+    let diary = sheet.diary.as_ref();
+    diary.map_or(vec![], |d| d.entries.iter().cloned().collect())
+}
+fn play(s: &Server) -> &Play {
+    s.snapshot().play.as_ref().unwrap()
+}
+
+#[test]
+fn whom_a_text_wakes() {
+    if !apart("whom_a_text_wakes") {
+        return;
+    }
+    let start = vec2(37.4, -5.6);
+    found(
+        &[
+            ("Ash", IDLE, start),
+            ("Birk", IDLE, start + Vec2::X * 2.),
+            ("Cole", IDLE, vec2(-123., 8.)),
+            ("Tarn", IDLE, start + Vec2::Y * 2.),
+        ],
+        &[NEWCOMER, "Ash", "Cole"],
+    );
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let id = |w: &World, n: &str| 1 + w.characters().position(|c| c == n).unwrap();
+    // Birk stands nearest to the player.
+    let place = s.snapshot().actors[id(&w, "Birk")].at;
+    s.stage().0[0].at = place + Vec2::X * 0.9;
+    let say = |w: &mut World, s: &mut Server, by: usize, text: &str, party: bool| {
+        let to = if party { To::Party(None) } else { To::Near };
+        w.bots.speak(s.snapshot(), by, text, to).unwrap();
+        run(w, s, 2.2);
+    };
+    let (ash, cole) = (id(&w, "Ash"), id(&w, "Cole"));
+    say(&mut w, &mut s, ash, "nobody in particular", false);
+    say(&mut w, &mut s, ash, "you there, tarn", false);
+    say(&mut w, &mut s, ash, "to all of us", true);
+    say(&mut w, &mut s, ash, "Cole, help", true);
+    say(&mut w, &mut s, 0, "is somebody here", false);
+    say(&mut w, &mut s, 0, "where are you all", true);
+    say(&mut w, &mut s, 0, "Cole, come home", true);
+    say(&mut w, &mut s, cole, "alone in the mine", false);
+    w.close(&s);
+    let (_, sheets) = load();
+    let words = |who: &str| -> Vec<(String, Kind, bool)> {
+        (told(&sheets, who).iter())
+            .filter(|e| e.what.by.is_some() && e.what.party.is_some())
+            .map(|e| {
+                assert_eq!(e.what.wakes, e.what.kind == Kind::SpokenTo);
+                (e.what.text.clone(), e.what.kind, e.what.party.unwrap())
+            })
+            .collect()
+    };
+    let (yes, no) = (Kind::SpokenTo, Kind::Heard);
+    let line = |text: &str, kind, party| (text.to_string(), kind, party);
+    assert_eq!(
+        words("Ash"),
+        [
+            line("is somebody here", no, false),
+            line("where are you all", yes, true),
+            line("Cole, come home", no, true),
+        ]
+    );
+    assert_eq!(
+        words("Birk"),
+        [
+            line("nobody in particular", no, false),
+            line("you there, tarn", no, false),
+            line("is somebody here", yes, false),
+        ]
+    );
+    assert_eq!(
+        words("Cole"),
+        [
+            line("to all of us", no, true),
+            line("Cole, help", yes, true),
+            line("where are you all", no, true),
+            line("Cole, come home", yes, true),
+        ]
+    );
+    assert_eq!(
+        words("Tarn"),
+        [
+            line("nobody in particular", no, false),
+            line("you there, tarn", yes, false),
+            line("is somebody here", no, false),
+        ]
+    );
+    let mine = told(&sheets, "Ash")
+        .iter()
+        .filter(|e| e.what.kind == Kind::Said)
+        .count();
+    assert_eq!(mine, 4);
+}
+
+#[test]
+fn what_is_given_belongs_to_whoever_takes_it() {
+    if !apart("what_is_given_belongs_to_whoever_takes_it") {
+        return;
+    }
+    let at = vec2(37.4, -5.6);
+    // Ash gives to Birk. Cole of the same party and Tarn, a stranger, take it.
+    let ash = "wait(1)\n\
+        print(me.counts.T01, me.counts.H01, me.counts.B09)\n\
+        local function tell(ok, what) print(ok, ok and what.item or what, ok and what.count) end\n\
+        tell(give(person(\"Birk\"), \"H01\"))\n\
+        tell(give(person(\"Birk\"), \"T01\", 2))\n\
+        tell(drop(\"fire\", 30))\n\
+        tell(drop(\"fire\", 9999))\n\
+        tell(drop(\"fire\"))\n\
+        tell(drop(\"H01\"))\n\
+        tell(give(person(\"Birk\"), \"B09\"))\n\
+        print(me.counts.T01, me.counts.H01)\n\
+        while true do wait(1) end";
+    found(
+        &[
+            ("Ash", ash, at),
+            ("Birk", IDLE, at + Vec2::X * 4.),
+            ("Cole", IDLE, at + Vec2::Y * 3.),
+            ("Tarn", IDLE, at + vec2(4., 3.)),
+        ],
+        &["Ash", "Birk", "Cole"],
+    );
+    let (mut w, mut s) = open(false);
+    let item = |id: &str| items::index(id).unwrap();
+    {
+        let f = &mut s.stage().1.fighters[0];
+        let mut potions = items::Thing::new(item("T01"));
+        potions.count = 5;
+        f.gear.pack.push(potions);
+        f.gear.pack.push(items::Thing::new(item("H01")));
+        s.stage().1.items.clear();
+    }
+    let runes = play(&s).fighters[0].gear.runes()[1];
+    run(&mut w, &mut s, 12.);
+    let lying = |s: &Server, id: &str| -> Vec<(u16, Vec2)> {
+        let all = play(s).items.iter().filter(|l| l.item == item(id));
+        all.map(|l| (l.count, l.at)).collect()
+    };
+    let birk = s.snapshot().actors[1].at;
+    let (sword, potion, fire) = (lying(&s, "H01"), lying(&s, "T01"), lying(&s, "R02"));
+    assert_eq!((sword.len(), potion.len()), (1, 1), "each is one heap");
+    assert_eq!(potion[0].0, 2, "part of a stack");
+    assert!(sword[0].1.distance(birk) < 1.6 && potion[0].1.distance(birk) < 1.6);
+    let mut heaps: Vec<_> = fire.iter().map(|f| f.0).collect();
+    heaps.sort();
+    assert_eq!(heaps, [30, runes - 30]);
+    assert_eq!(play(&s).fighters[0].gear.count(item("T01")), 3);
+    // Whoever comes first has it.
+    for (thief, id) in [(2, "H01"), (3, "T01")] {
+        let place = lying(&s, id)[0].1;
+        s.stage().0[thief].at = place;
+        let mut pads = vec![Pad::default(); 4];
+        pads[thief].pickup = true;
+        s.play_step(pads);
+        assert!(play(&s).fighters[thief].gear.owned(item(id)) > 0, "{id}");
+        assert!(lying(&s, id).is_empty(), "{id}");
+    }
+    run(&mut w, &mut s, 1.);
+    w.close(&s);
+    let (_, sheets) = load();
+    let printed: Vec<_> = (told(&sheets, "Ash").iter())
+        .filter(|e| e.what.kind == Kind::Printed)
+        .flat_map(|e| e.what.text.lines().map(String::from).collect::<Vec<_>>())
+        .collect();
+    assert_eq!(
+        printed,
+        [
+            "5 1 nil".to_string(),
+            "true H01 1".into(),
+            "true T01 2".into(),
+            "true R02 30".into(),
+            format!("true R02 {}", runes - 30),
+            "false you have none false".into(),
+            "false you have none false".into(),
+            "false you have none false".into(),
+            "3 nil".into(),
+        ]
+    );
+}
+
+fn world(args: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_world"))
+        .args(args)
+        .output()
+        .unwrap();
+    let text = [out.stdout, out.stderr].concat();
+    (out.status.success(), String::from_utf8(text).unwrap())
+}
+#[test]
+fn a_race_is_kept_counted_and_won_one_time() {
+    if !apart("a_race_is_kept_counted_and_won_one_time") {
+        return;
+    }
+    let at = vec2(37.4, -5.6);
+    let people = ["Ash", "Birk", "Cole", "Tarn"].map(|n| (n, IDLE, at));
+    found(&people, &["Ash", "Birk"]);
+    // A world without a race says nothing of it.
+    let (w, s) = open(false);
+    assert!(w.standing().is_none());
+    w.close(&s);
+    assert!(load().0.race.is_none());
+    assert!(!world(&["race", "yard"]).0);
+
+    assert!(world(&["race", "yard", "Red", "Ash", "Birk"]).0);
+    assert!(world(&["race", "yard", "Blue", "Cole", NEWCOMER]).0);
+    for bad in [
+        &["race", "yard", "Green", "Nobody"][..],
+        &["race", "yard", "Green", "Ash"],
+        &["race", "yard", "Green"],
+        &["race", "nowhere"],
+    ] {
+        let (ok, text) = world(bad);
+        assert!(!ok && text.trim().lines().count() == 1, "{text}");
+    }
+    let n = Numbers::default();
+    let (mut w, mut s) = open(false);
+    run(&mut w, &mut s, 0.5);
+    assert_eq!(w.standing().unwrap().of("Ash").unwrap().points, 15);
+    let set = |s: &mut Server, id: usize, skill, level| {
+        let f = &mut s.stage().1.fighters[id];
+        f.skills.set(skill, n.levels.start(level));
+    };
+    set(&mut s, 0, Skill::Mining, 9);
+    set(&mut s, 1, Skill::Arcana, 5);
+    // Leaving the party changes no team.
+    w.bots.bonds.parties.leave("Birk");
+    run(&mut w, &mut s, 11.);
+    let points = |w: &World, who: &str| w.standing().unwrap().of(who).unwrap().points;
+    assert_eq!((points(&w, "Birk"), points(&w, "Cole")), (15 + 8 + 4, 15));
+    // The standing can be read while the world is open, as it was saved last.
+    let mut text = String::new();
+    for _ in 0..50 {
+        text = world(&["race", "yard"]).1;
+        if text.contains("1. Red  27 points") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(text.contains("1. Red  27 points"), "{text}");
+    assert!(
+        text.contains("2. Blue  15 points") && text.contains("9  Ash"),
+        "{text}"
+    );
+    // But not changed.
+    assert!(!world(&["race", "yard", "Red", "Ash"]).0);
+    w.close(&s);
+
+    let (mut w, mut s) = open(false);
+    assert_eq!(points(&w, "Birk"), 27);
+    for skill in Skill::ALL {
+        set(&mut s, 2, skill, n.levels.top);
+        set(&mut s, 0, skill, n.levels.top);
+    }
+    // One step short of everything, and then the lesson that is missing.
+    let short = n.levels.start(n.levels.top) - 1.;
+    for id in [0, 2] {
+        s.stage().1.fighters[id].skills.set(Skill::Devotion, short);
+    }
+    run(&mut w, &mut s, 11.);
+    assert!(w.standing().unwrap().won.is_none());
+    set(&mut s, 2, Skill::Devotion, n.levels.top);
+    run(&mut w, &mut s, 11.);
+    set(&mut s, 0, Skill::Devotion, n.levels.top);
+    run(&mut w, &mut s, 11.);
+    assert_eq!(w.standing().unwrap().won.as_ref().unwrap().team, "Blue");
+    assert_eq!(w.notices.len(), 1, "{:?}", w.notices);
+    w.close(&s);
+    let (w, s) = open(false);
+    assert!(w.notices.is_empty());
+    w.close(&s);
+    let (ground, sheets) = load();
+    let won = ground.race.unwrap().won.unwrap();
+    assert!(won.team == "Blue" && won.at > 11. && won.at < ground.clock - 10.);
+    for who in ["Ash", "Birk", "Cole", "Tarn"] {
+        let told = told(&sheets, who);
+        let told: Vec<_> = told.iter().filter(|e| e.what.kind == Kind::Won).collect();
+        assert_eq!(told.len(), 1, "{who}");
+        assert!(told[0].what.wakes && told[0].what.text.contains("Team Blue has won"));
+    }
+    assert!(
+        world(&["race", "yard"])
+            .1
+            .contains("Team Blue won it after")
+    );
+}
+#[test]
+fn a_world_file_from_before_the_race_opens() {
+    let old = r#"{"form":4,"seed":3,"clock":7.5,"parties":[["Ash","Birk"]],"friends":[]}"#;
+    let ground: Ground = serde_json::from_str(old).unwrap();
+    assert!(ground.race.is_none() && ground.parties.together("Ash", "Birk"));
+    let text = serde_json::to_string(&ground).unwrap();
+    assert!(!text.contains("race"));
+    let mut race = Race::default();
+    race.set("Red", &["Ash"]).unwrap();
+    let ground = Ground {
+        race: Some(race.clone()),
+        ..ground
+    };
+    let back: Ground = serde_json::from_str(&serde_json::to_string(&ground).unwrap()).unwrap();
+    assert_eq!(back.race, Some(race));
+}
+
+/// In worlds from before, whoever played at the window was called `player`.
+#[test]
+fn a_new_name_goes_into_all_that_is_remembered() {
+    if !apart("a_new_name_goes_into_all_that_is_remembered") {
+        return;
+    }
+    let at = vec2(37.4, -5.6);
+    let text = "befriend(\"player\") -- the player is kind\n\
+        state.met = { player = 1 }\nwhile true do wait(1) end";
+    found(&[("Ash", text, at), ("Birk", IDLE, at)], &["player", "Ash"]);
+    let (mut ground, _) = load();
+    ground.player = PLAYER.into();
+    let race = ground.race.get_or_insert_with(Race::default);
+    race.set("Red", &["player", "Ash"]).unwrap();
+    let folder = Folder::open("yard", "test", false).unwrap();
+    folder.save_ground(&ground).unwrap();
+    drop(folder);
+    assert!(world(&["player", "yard"]).1.contains("You are player"));
+
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let words = "Ash, the player speaks";
+    w.bots.speak(s.snapshot(), 0, words, To::Near).unwrap();
+    run(&mut w, &mut s, 1.);
+    s.stage().1.fighters[0].gear.drop_held().unwrap();
+    s.stage().0[0].at = at + vec2(3., 1.);
+    let gear = s.snapshot().play.as_ref().unwrap().fighters[0].gear.clone();
+    w.close(&s);
+    let folder = Folder::open("yard", "test", false).unwrap();
+    let (_, mut sheets, _) = folder.load().unwrap();
+    sheets[0].notes.text = "Player hit me. Birk saw the player.".into();
+    folder.save(&sheets[0]).unwrap();
+    drop(folder);
+    let words = |of: &str| of.to_lowercase().matches("player").count();
+    let texts = |sheets: &[Sheet]| {
+        sheets
+            .iter()
+            .map(|s| json!(s).to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(texts(&load().1).iter().all(|t| words(t) > 0));
+
+    for bad in ["Ash", "birk", "a b", "9"] {
+        assert!(!world(&["player", "yard", bad]).0, "{bad}");
+    }
+    let (good, said) = world(&["player", "yard", "Edda"]);
+    assert!(good && said.contains("3 files"), "{said}");
+    assert!(!world(&["add", "yard", "Edda"]).0);
+    let (ground, sheets) = load();
+    // One is left: the field with the name.
+    assert_eq!(words(&json!(ground).to_string()), 1);
+    for text in texts(&sheets) {
+        assert_eq!(words(&text), 0, "{text}");
+    }
+    let ash = &sheets[0];
+    assert_eq!(ash.friends.all(), ["Edda"]);
+    assert_eq!(ash.notes.text, "Edda hit me. Birk saw Edda.");
+    assert!(ash.met.contains_key("Edda"));
+    let script = ash.script.as_ref().unwrap();
+    assert!(
+        script.versions[0]
+            .text
+            .starts_with("befriend(\"Edda\") -- Edda is kind")
+    );
+    assert_eq!(script.state["met"]["Edda"], 1);
+    let heard = told(&sheets, "Ash");
+    let heard = heard
+        .iter()
+        .find(|e| e.what.kind == Kind::SpokenTo)
+        .unwrap();
+    assert_eq!(heard.what.by.as_deref(), Some("Edda"));
+    assert_eq!(
+        ground.race.as_ref().unwrap().teams[0].members,
+        ["Edda", "Ash"]
+    );
+    assert!(ground.parties.together("Edda", "Ash"));
+
+    // The same body with the same things.
+    let (mut w, mut s) = open(true);
+    let me = &play(&s).fighters[0];
+    assert!(me.name == "Edda" && me.gear == gear);
+    assert!(s.snapshot().actors[0].at.distance(at + vec2(3., 1.)) < 0.5);
+    run(&mut w, &mut s, 1.);
+    w.close(&s);
+    let ash = &load().1[0];
+    assert_eq!(ash.friends.all(), ["Edda"]);
+    let failed = |e: &Arc<Entry>| e.what.kind == Kind::Failed;
+    assert!(!told(std::slice::from_ref(ash), "Ash").iter().any(failed));
+}

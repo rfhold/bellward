@@ -40,7 +40,10 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
                 station::paint(o, p, g, all);
             }
             Screen::Worn => worn(o, p, gear, b, all),
-            Screen::Skills => skills::paint(o, p, g, b),
+            Screen::Skills => {
+                skills::paint(o, p, g, b);
+                skills::teams(o, p, g);
+            }
             Screen::Elements => elements(o, p, g, all),
             Screen::Help => help(o, p, b),
         }
@@ -354,6 +357,7 @@ const HELP: [&[(&str, &str)]; 4] = [
         ("Tab", "Elements"),
         ("P", "Invite. Hold: leave"),
         ("B", "Friend, or not"),
+        ("Enter", "Talk. Tab: to whom"),
     ],
     &[
         ("K", "Change human"),

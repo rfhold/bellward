@@ -18,8 +18,9 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 | `found` | `item` (an id, or nil if there was nothing in it), `count`, `skill`. Your work brought it |
 | `made` | `item`, `count`, `skill`, and `lies` = true if it is on the ground because the pack is full. Your work at a station brought it |
 | `lost` | `item` that you wanted to make, `lost`, the material of which one piece is gone, and `how`, a text |
+| `dropped` | `item`, `count`. You let go of it |
 | `level` | `skill`, `level`. You have become better |
-| `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
+| `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at`. `party` is true if it came with `tell_party`, and `place` is the place it is about, or nil |
 | `invited` | `by`. Into their party, see `join` in verbs |
 | `died` | `by`, or nil. You are a ghost now. See Dying in verbs |
 | `risen` | `by`, the name of who revived you, or nil at your grave |

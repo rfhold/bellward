@@ -1,6 +1,6 @@
 //! What an author can read about the world: the handbook, the catalogs and the form of a look.
 //! All numbers come from the tables of the simulation.
-use super::{places, recipes, sheet::Met};
+use super::{places, race::Standing, recipes, sheet::Met};
 use crate::{
     bots::{Bonds, Element, reach},
     sim::{
@@ -12,7 +12,7 @@ use bellward_gate::{Handbook, Shelf, Topic};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-fn word<T: serde::Serialize>(v: T) -> String {
+pub(super) fn word<T: serde::Serialize>(v: T) -> String {
     match serde_json::to_value(v) {
         Ok(Value::String(word)) => word,
         _ => String::new(),
@@ -22,7 +22,7 @@ fn word<T: serde::Serialize>(v: T) -> String {
 pub fn spells() -> impl Iterator<Item = Spell> {
     BOOK.into_iter().chain([Spell::Lance, Spell::Vortex])
 }
-fn does(spell: Spell) -> &'static str {
+pub(super) fn does(spell: Spell) -> &'static str {
     use Spell::*;
     match spell {
         Beam => {
@@ -38,7 +38,7 @@ fn does(spell: Spell) -> &'static str {
         Chain => "Held lightning that jumps from one body to the next, whoever they are.",
         Burst => "A ring of lightning around you.",
         Strike => {
-            "Lightning from the sky on a place. A roll at the right moment gets you through it."
+            "Lightning from the sky on a place. It lands at once: a dome or a guard stops it, looking and rolling is too late."
         }
         Shield => {
             "A held shield in front of you that throws back rays and balls. You stand while you hold it."
@@ -101,6 +101,7 @@ pub struct Eyes<'a> {
     pub met: &'a BTreeMap<String, Met>,
     pub bonds: &'a Bonds,
     pub now: u64,
+    pub race: Option<&'a Standing>,
 }
 fn person(name: &str, m: &Met, eyes: &Eyes) -> Value {
     json!({
@@ -122,6 +123,9 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
             "spells" => spells().map(spell).collect(),
             "items" => (0..ITEMS.len()).map(item).collect(),
             "places" => places::all().iter().map(places::Spot::tell).collect(),
+            "race" => (eyes.race.iter())
+                .flat_map(|r| r.teams.iter().map(|t| r.tell(t)))
+                .collect(),
             "people" => met.iter().map(|(n, m)| person(n, m, eyes)).collect(),
             "recipes" => recipes::all(),
             _ => return None,
@@ -131,6 +135,7 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
         "spells" => spells().find(|s| word(*s) == name).map(spell),
         "items" => (0..ITEMS.len()).find(|i| ITEMS[*i].id == name).map(item),
         "places" => places::find(name).map(places::Spot::tell),
+        "race" => eyes.race.and_then(|r| Some(r.tell(r.score(name)?))),
         "people" => met.get(name).map(|m| person(name, m, eyes)),
         "recipes" => recipes::tell(name),
         _ => None,
@@ -193,6 +198,16 @@ pub fn shelves() -> Vec<Shelf> {
             })),
         ),
         shelf(
+            "race",
+            "The teams of the race to the top level, if there is one: points, and the best level in each skill",
+            true,
+            object(json!({
+                "name": text, "members": list(text.clone()), "points": int, "top": int, "place": int,
+                "best": { "type": "object", "additionalProperties": object(json!({ "level": int, "by": or_null(text.clone()) })) },
+                "won_at": or_null(int.clone()),
+            })),
+        ),
+        shelf(
             "people",
             "Everybody this character has met: when last, and whether they are its friend or in its party",
             false,
@@ -236,11 +251,13 @@ pub fn look() -> Value {
                 "description": "Skills you have practised, with the way to the next level from 0 to 1. The others are at level 1",
             },
             "belt": { "type": "object", "additionalProperties": text, "description": "Tools at the belt, by kind of tool" },
+            "worn": { "type": "array", "items": text, "description": "Ids of what is on the body" },
             "working": yes,
             "making": or_null(object(json!({ "item": text, "count": int, "made": int, "lost": int, "share": num }))),
             "counts": { "type": "object", "additionalProperties": int, "description": "Pieces in the pack, by item id" },
             "pages": list(object(json!({ "spell": text, "uses": int }))),
             "doing": doing, "weapons": weapons, "pack": list(text.clone()),
+            "counts": { "type": "object", "additionalProperties": int, "description": "Pieces in the pack, by item id" },
             "can_roll": yes, "own_rest": num, "broken": yes, "rolling": yes,
             "wet": yes, "helpless": yes, "sliding": num,
             "ghost": ghost, "body": or_null(place.clone()),
@@ -297,6 +314,15 @@ pub fn look() -> Value {
             "items": object(json!({ "name": text, "at": place, "metres": int })),
             "description": "Named places within 44 m, the nearest first. bellward://places has all",
         },
+        "race": {
+            "type": "object",
+            "properties": {
+                "team": or_null(text.clone()), "points": or_null(int.clone()), "place": or_null(int.clone()), "top": int,
+                "others": list(object(json!({ "team": text, "points": int }))),
+                "won_by": or_null(text.clone()),
+            },
+            "description": "Your team in the race to the top level, if there is a race. bellward://race has more",
+        },
         "solids": list(object(json!({ "at": place, "radius": num }))),
         "friends": names("Whom you call a friend. They are not told. The script does it with befriend and unfriend"),
         "party": names("The others in your party"),
@@ -344,16 +370,22 @@ pub fn handbook() -> Handbook {
         text: text.into(),
     };
     let mut all: Vec<_> = bellward_mind::TOPICS.iter().map(topic).collect();
+    let n = Numbers::default();
     all.push(Topic {
         name: "gathering".into(),
-        about: "Skills and what teaches them, what a level brings, tools and metals, and what every tree, rock and plant gives at which level. Load it to plan what to gather or practise.".into(),
-        text: super::lore::gathering(&Numbers::default()),
+        about: "Tools and metals, and what every tree, rock, plant and animal gives, at which level, and when it is back. Load it to plan what to gather.".into(),
+        text: super::lore::gathering(&n),
     });
     all.push(Topic {
         name: "crafting".into(),
         about: "Making things at furnaces, anvils, workbenches, rune tables and cauldrons: which skill and tool, where they stand, what can go wrong, and what a beginner can make. Load it before you make something.".into(),
-        text: recipes::crafting(&Numbers::default()),
+        text: recipes::crafting(&n),
     });
+    all.extend(super::chapters::all(&n).map(|(name, about, text)| Topic {
+        name: name.into(),
+        about: about.into(),
+        text,
+    }));
     Handbook(all)
 }
 
@@ -385,6 +417,7 @@ mod tests {
             bonds: &bonds,
             me: "Ash",
             now: 0,
+            race: None,
         };
         let all = |shelf| look_up(shelf, None, &eyes).unwrap();
         assert_eq!(all("spells").as_array().unwrap().len(), 21);

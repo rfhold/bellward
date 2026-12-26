@@ -1,5 +1,5 @@
 use crate::{Done, Fault, Minds, clean::*, state::*, watch::LOOKS};
-use bellward_gate::{Mind as Who, Token, client_config, write_client_config};
+use bellward_gate::{Mind as Who, TASK_MOST, Token, client_config, write_client_config};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -12,6 +12,7 @@ use std::{
 #[derive(Default)]
 pub struct Wish {
     pub ideal: Option<String>,
+    pub task: Option<String>,
     pub token: Option<Token>,
     pub model: Option<String>,
     pub url: Option<String>,
@@ -45,6 +46,15 @@ impl Minds<'_> {
         };
         let usual = Who::default().model;
         one.ideal = wish.ideal.unwrap_or(one.ideal);
+        if let Some(task) = wish.task {
+            let long = task.chars().count();
+            if long > TASK_MOST {
+                return Err(format!(
+                    "A task has up to {TASK_MOST} letters, this one {long}."
+                ));
+            }
+            one.task = task;
+        }
         one.model = wish.model.unwrap_or(pick(one.model, &usual));
         one.url = wish
             .url
@@ -191,6 +201,7 @@ fn write_config(folder: &Path, name: &str, one: &Mind, token: &Token) -> Done<()
     let who = Who {
         name: name.into(),
         ideal: one.ideal.clone(),
+        task: one.task.clone(),
         model: one.model.clone(),
         ..Who::default()
     };
@@ -217,7 +228,7 @@ fn write_config(folder: &Path, name: &str, one: &Mind, token: &Token) -> Done<()
 pub(crate) fn new_session_id() -> Done {
     new_id("ses", |time| !time)
 }
-fn new_message_id() -> Done {
+pub(crate) fn new_message_id() -> Done {
     new_id("msg", |time| time)
 }
 

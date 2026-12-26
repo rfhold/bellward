@@ -18,6 +18,7 @@ pub mod land;
 mod lull;
 pub(crate) mod memory;
 mod motion;
+mod necklace;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
 pub mod rules;
@@ -1812,7 +1813,7 @@ impl Server {
         let n = self.state.balance();
         for mut v in shots {
             let Shot(s) = v.kind else { continue };
-            let gain = self.state.gain(v.owner, s);
+            let sting = self.state.sting(v.owner, s);
             let mut step = match s {
                 Orb => orb_distance(orb_time(v.flight) + DT) - v.flight,
                 Spark => (20. + 6. * (-v.age * 9.).exp()) * DT,
@@ -1877,7 +1878,7 @@ impl Server {
                 blows.push(rules::Blow {
                     owner: j,
                     born,
-                    damage: n.blow(s, v.charge) * v.might(&n) * gain,
+                    damage: n.blow(s, v.charge) * v.might(&n) * sting,
                     at: v.a,
                     height: if s == Lance { 1.12 } else { 1.29 },
                 });
@@ -2046,11 +2047,11 @@ impl Server {
                     };
                     if let Some(play) = state.play.as_mut().filter(|_| !state.cover.iter().any(new))
                     {
-                        let gain = play.gain(wave.owner, Nova);
+                        let sting = play.sting(wave.owner, Nova);
                         play.blows.push(rules::Blow {
                             owner: ward.owner,
                             born: ward.born,
-                            damage: n.blow(Nova, 0.) * wave.might(&n) * gain,
+                            damage: n.blow(Nova, 0.) * wave.might(&n) * sting,
                             at: ward.a + (wave.a - ward.a).clamp_length_max(ward.radius()),
                             height: 0.6,
                         });
@@ -2134,6 +2135,7 @@ impl Server {
                 _ => continue,
             };
             let gain = self.state.gain(v.owner, spell);
+            let sting = self.state.sting(v.owner, spell);
             let land = self.state.play.as_ref().map(|p| &p.land);
             let count = self.state.actors.len();
             let end = if spell == Push { v.b } else { pos };
@@ -2255,7 +2257,7 @@ impl Server {
                         play.blows.push(rules::Blow {
                             owner: j,
                             born: w.born,
-                            damage: n.blow(spell, 0.) * v.might(&n) * gain,
+                            damage: n.blow(spell, 0.) * v.might(&n) * sting,
                             at: w.a + (pos - w.a).clamp_length_max(w.radius()),
                             height: 0.9,
                         });
@@ -2377,7 +2379,7 @@ impl Server {
                         Orb | Inferno | Spark | Strike => n.blow(spell, v.charge) * falloff,
                         _ => n.blow(spell, 0.),
                     } * v.might(&n)
-                        * gain;
+                        * sting;
                     if damage > 0. && matches!(spell, Spark | Inferno | Orb | Strike) {
                         let push = match spell {
                             Inferno => 3. + 6. * v.charge,
@@ -2417,7 +2419,7 @@ impl Server {
                                 amount: damage.min(p.hp),
                             });
                         }
-                        play.contact(j, p, spell, v, damage, v.might(&n) * gain);
+                        play.contact(j, p, spell, v, damage, v.might(&n) * sting);
                     }
                     p.hp = (p.hp - damage).max(if j == 0 && self.state.play.is_none() {
                         1.
