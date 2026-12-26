@@ -268,7 +268,7 @@ impl Frame {
         let v = arc.ray;
         self.bulk = v.size();
         let root = v.hop == 0;
-        let a = if root && state.play.is_some() && state.tick == arc.last {
+        let a = if root && state.play.is_some() && state.tick == arc.last && self.posed(v.owner) {
             self.hands[v.owner][v.hand]
         } else {
             pos(v.a, self.chest(v.a, if root { 1.34 } else { 1.28 }))
@@ -342,7 +342,7 @@ impl Frame {
         }
         let mid = flat(bolt[8]);
         self.glow(mid, mid, BLUE * (0.081 + 0.033 * strength), 1.73);
-        if root {
+        if root && self.posed(v.owner) {
             self.contact(
                 self.hands[v.owner][v.hand],
                 0.33,
@@ -375,10 +375,11 @@ impl Frame {
 
     pub(crate) fn lightning_burst(&mut self, v: Effect, state: &Snapshot) {
         let t = v.age;
-        let palms = self.hands[v.owner];
         let seed = v.born as usize % 3203 * 37;
-        for (i, p) in palms.into_iter().enumerate() {
-            self.contact(p, 0.38, 1. - smooth((t - 0.08) / 0.27), seed + i * 51);
+        if self.posed(v.owner) {
+            for (i, p) in self.hands[v.owner].into_iter().enumerate() {
+                self.contact(p, 0.38, 1. - smooth((t - 0.08) / 0.27), seed + i * 51);
+            }
         }
         let radius = v.radius();
         if radius <= 0. || t >= 0.29 {

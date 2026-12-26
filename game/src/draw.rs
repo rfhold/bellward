@@ -264,6 +264,7 @@ pub struct Frame {
     pub(crate) world: crate::world::ground::World,
     pub kept: crate::world::kept::Kept,
     pub(crate) hands: Vec<[Vec3; 2]>,
+    pub(crate) posed: Vec<bool>,
     pub character_light: Vec<[f32; 4]>,
     /// Who gets a circle in the next picture, and whether it is the one of the party.
     #[cfg(feature = "native")]
@@ -283,6 +284,10 @@ fn ceiling(storey: u8) -> f32 {
     f32::from(storey) * STOREY + 2.2
 }
 impl Frame {
+    /// Only bodies posed this frame have hands for attached effects.
+    pub(crate) fn posed(&self, id: usize) -> bool {
+        self.posed.is_empty() || self.posed.get(id).copied().unwrap_or(false)
+    }
     /// A count of ticks as this picture shows it.
     pub(crate) fn ticks(&self, count: u32) -> f32 {
         (count as f32 - self.lag).max(0.)
@@ -301,7 +306,12 @@ impl Frame {
         (self.base, self.raised) = (0., [0; 4]);
         self.enter(state);
         self.bulk = 1.;
+        self.hands.clear();
         self.hands.resize(state.actors.len(), [Vec3::ZERO; 2]);
+        self.posed.clear();
+        if let Some(play) = &state.play {
+            self.posed.resize(play.fighters.len(), false);
+        }
         self.character_light.clear();
         (self.character_light).resize(state.actors.len(), [0.; 4]);
         self.lag = state.lag;

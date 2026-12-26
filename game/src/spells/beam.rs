@@ -191,7 +191,11 @@ impl Frame {
         let impact = contact_time(v, state.beam_study);
         let hit = v.power >= 1.;
         let from_hand = v.owner == v.source;
-        let start = if state.play.is_some() && from_hand && matches!(v.kind, Kind::Ray(_)) {
+        let start = if state.play.is_some()
+            && from_hand
+            && matches!(v.kind, Kind::Ray(_))
+            && self.posed(v.owner)
+        {
             self.hands[v.owner][v.hand]
         } else {
             pos(v.a, 1.32)

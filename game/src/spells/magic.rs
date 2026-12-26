@@ -71,6 +71,9 @@ impl Frame {
             }
         }
         for (j, p) in state.actors.iter().enumerate() {
+            if j < self.posed.len() && !self.posed(j) {
+                continue;
+            }
             self.level(p.lift);
             let center = pos(p.at, 0.03);
             if p.chill > 0. && (state.play.is_none() || !p.kind.living()) {
