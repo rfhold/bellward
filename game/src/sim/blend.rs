@@ -226,15 +226,23 @@ impl Snapshot {
             }
         }
         // Logs and stones have no name. One that was taken shifts the rest of the list.
-        for (i, new) in shown.land.drops.iter_mut().enumerate() {
+        // So the search goes on behind the last one that was found.
+        let mut next = 0;
+        for new in &mut shown.land.drops {
             let near = |d: &&land::Drop| d.wood == new.wood && d.at.distance(new.at) < JUMP;
-            let far = |d: &&land::Drop| d.at.distance_squared(new.at);
-            let all = &was.land.drops;
-            let old = all.get(i).filter(near).or_else(|| {
-                let near = all.iter().filter(near);
-                near.min_by(|a, b| far(a).total_cmp(&far(b)))
-            });
-            if let Some(old) = old {
+            let far = |d: &land::Drop| d.at.distance_squared(new.at);
+            let mut best: Option<(usize, &land::Drop)> = None;
+            for (i, d) in was.land.drops.iter().enumerate().skip(next) {
+                // Beside the one that was taken lies its neighbour, so look a little further.
+                if best.is_some_and(|b| i > b.0 + 8 || far(b.1) < 1e-6) {
+                    break;
+                }
+                if near(&d) && best.is_none_or(|b| far(d) < far(b.1)) {
+                    best = Some((i, d));
+                }
+            }
+            if let Some((i, old)) = best {
+                next = i + 1;
                 new.at = old.at.lerp(new.at, t);
                 new.angle = mix(old.angle, new.angle, t);
             }

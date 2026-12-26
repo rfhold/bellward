@@ -51,7 +51,7 @@ end
 ## Drop and give
 `drop(what, count)` lays things before you: from the pack first, then from the book, the belt and the body. `what` is a thing, its id, or an element for runes. Without `count` it is one. `give(who, what, count)` walks to somebody and lays it at their feet. Both return `true` and what fell, `{ item, count }`, which can be less than you asked for, or `false` and the reason, like `you have none`.
 
-There is no safe hand to hand: it lies on the ground, and **whoever is first has it**, for good. Party and friendship protect nothing, and it is the same for whatever somebody drops, however rare. So give when nobody else is near, and tell the other before. What was dropped vanishes after %vanish% minutes.
+There is no safe hand to hand: it lies on the ground, and **whoever is first has it**, for good. Party and friendship protect nothing, and it is the same for whatever somebody drops, however rare. So give when nobody else is near, and tell the other before. What lies on the ground vanishes after %vanish% minutes, logs and stones after %decay%, so nothing can be stored there.
 
 ```lua
 local who = nearest("party", 10)

@@ -158,7 +158,7 @@ Press **F** at a station. Its panel opens over the pack: pick a thing, then 1, 5
 
 A station is a line in a building file, such as `furnace 5.2,2.86 180`. Move the line and the place to stand, the reach and the light move along. `src/sim/stations.rs` finds them, `src/sim/craft.rs` has the work, `src/range/ui/station.rs` the panel, `src/world/stations.rs` what glows, runs and spills, and `src/character/crafting.rs` the movements. A test names every station that nobody can reach. The recipes are in the balance.
 
-Nobody gets runes or goods for free. A new character starts with a hundred runes of each element and a belt of bronze tools. `[goods]` in the balance lists the few things that lie in the buildings, how many, and the minutes until the next one lies there. One line is enough for any item; `HOMES` in `src/sim/start.rs` gives it a house, and everything else goes to the warehouse. What somebody drops is gone after 30 minutes.
+Nobody gets runes or goods for free. A new character starts with a hundred runes of each element and a belt of bronze tools. `[goods]` in the balance lists the few things that lie in the buildings, how many, and the minutes until the next one lies there. One line is enough for any item; `HOMES` in `src/sim/start.rs` gives it a house, and everything else goes to the warehouse. What somebody drops is gone after 5 minutes, a log or a stone after 2, and of each at most 400 lie in the world (`src/link/goods.rs`).
 
 ## Animals
 

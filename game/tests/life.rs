@@ -642,14 +642,13 @@ fn goods_come_back_and_nobody_is_handed_anything() {
     // The ages go on through a restart.
     let (mut w, mut s) = again(w, s, true);
     play(&mut w, &mut s, 20 * 60, |_, _| {});
-    assert_eq!(lies(&s), [1, 0, 1], "one rope after the other");
+    // One rope after the other, and what was dropped is gone after five minutes.
+    assert_eq!(lies(&s), [1, 0, 0]);
     play(&mut w, &mut s, 295 * 60, |_, _| {});
-    assert_eq!(lies(&s), [2, 1, 1]);
+    assert_eq!(lies(&s), [2, 1, 0]);
     assert!(hp(&s) > 0., "the tree does not grow");
     // Runes come from the rune table.
     assert_eq!(runes(&s), [20; 7]);
-    play(&mut w, &mut s, 1210 * 60, |_, _| {});
-    assert_eq!(lies(&s), [2, 1, 0], "what was dropped is gone");
 
     // Another list: what lies there stays, but only what is in it comes back.
     list("Reed cape | 1 | 1");

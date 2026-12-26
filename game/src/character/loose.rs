@@ -118,6 +118,9 @@ pub fn arrow_place(tip: Vec3, dir: Vec3) -> Mat4 {
     )
 }
 
+/// So many shadows are kept, more than ever lie in one picture.
+const SHADOWS: usize = 1000;
+
 impl Frame {
     pub(crate) fn loose_items(&mut self, play: &Play, me: &Actor) {
         let near = (play.fighters.first()).filter(|f| f.doll.is_none() && f.ghost.is_none());
@@ -131,6 +134,9 @@ impl Frame {
             let beat = 0.75 + 0.25 * (self.time * 5.).sin();
             self.ring(at + UP * 0.03, 0.36, 0.022, vec4(1.5, 1.1, 0.45, beat), 2.);
             self.halo(at + UP * 0.1, 0.5, vec4(1., 0.7, 0.25, 0.25 * beat));
+        }
+        if self.world.items.len() > SHADOWS {
+            self.world.items.clear();
         }
         for l in &play.items {
             self.level(l.lift);
@@ -146,10 +152,11 @@ impl Frame {
                 let mats: Vec<_> = mats.iter().map(|m| [shift * m[0], m[1]]).collect();
                 self.figures.item(l.item, 0, NOBODY, true, &mats);
             }
-            // A shadow stays the same until the item is moved.
-            match self.world.items.get(&l.item) {
-                Some((old, solid)) if *old == l.at => self.solid.extend_from_slice(solid),
-                _ => {
+            // Things never move, so a shadow stays the same.
+            let key = (l.item, [l.at.x, l.at.y, l.lift].map(f32::to_bits));
+            match self.world.items.get(&key) {
+                Some(solid) => self.solid.extend_from_slice(solid),
+                None => {
                     let first = self.solid.len();
                     for mats in copies {
                         let mats: Vec<_> = mats.iter().map(|m| [shift * m[0], m[1]]).collect();
@@ -158,7 +165,7 @@ impl Frame {
                         }
                     }
                     let solid = self.solid[first..].to_vec();
-                    self.world.items.insert(l.item, (l.at, solid));
+                    self.world.items.insert(key, solid);
                 }
             }
             match item.kind {

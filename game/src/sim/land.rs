@@ -58,7 +58,15 @@ pub(crate) struct Drop {
     pub age: u32,
     velocity: Vec3,
     spin: f32,
+    /// Ticks for which it has not left `rest`. After `ASLEEP` it is no longer worked out.
+    still: u8,
+    rest: Vec3,
 }
+const ASLEEP: u8 = 60;
+/// Metres from `rest` that do not count as moving.
+const STIR: f32 = 0.002;
+/// No blast or wave gets this far.
+const BLAST: f32 = 30.;
 
 impl Drop {
     pub(crate) fn resting(wood: bool, at: Vec3) -> Self {
@@ -70,6 +78,28 @@ impl Drop {
             age: 0,
             velocity: Vec3::ZERO,
             spin: 0.,
+            still: 0,
+            rest: at,
+        }
+    }
+    /// Lies still, and nothing is near that could move it.
+    fn sleeps(&self, movers: &[(Vec2, f32)], blasts: &[Vec2]) -> bool {
+        let p = self.at.xz();
+        self.still >= ASLEEP
+            && self.at.distance_squared(self.rest) < STIR * STIR
+            && movers.iter().all(|(at, r)| at.distance_squared(p) > r * r)
+            && blasts
+                .iter()
+                .all(|at| at.distance_squared(p) > BLAST * BLAST)
+    }
+    /// After its step: has it moved?
+    fn settle(&mut self) {
+        if self.heat > 0. || self.at.distance_squared(self.rest) >= STIR * STIR {
+            (self.still, self.rest) = (0, self.at);
+        } else if self.still < ASLEEP {
+            self.still += 1;
+        } else {
+            (self.velocity, self.spin) = (Vec3::ZERO, 0.);
         }
     }
     fn collide(&mut self, other: &mut Self) {
@@ -400,10 +430,11 @@ impl Land {
         self.drops
             .iter()
             .enumerate()
-            .filter(|(_, d)| (-2.2..0.7).contains(&(d.at.y - lift)))
-            .filter(|(_, d)| reaches(self.solid, at, lift, d.at.xz(), d.at.y.max(lift)))
-            .map(|(i, d)| (i, d.at.xz().distance(at)))
-            .filter(|(_, d)| *d <= super::items::PICKUP_REACH)
+            .map(|(i, d)| (i, d, d.at.xz().distance(at)))
+            .filter(|(_, _, far)| *far <= super::items::PICKUP_REACH)
+            .filter(|(_, d, _)| (-2.2..0.7).contains(&(d.at.y - lift)))
+            .filter(|(_, d, _)| reaches(self.solid, at, lift, d.at.xz(), d.at.y.max(lift)))
+            .map(|(i, _, far)| (i, far))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
     /// Its catalog item and place.
@@ -427,13 +458,8 @@ impl Land {
     /// Let a log or stone fall from hand height.
     pub(crate) fn lay(&mut self, wood: bool, at: Vec2, lift: f32) {
         self.drops.push(Drop {
-            at: vec3(at.x, lift + 0.45, at.y),
-            wood,
-            heat: 0.,
             angle: at.x * 7. + at.y * 3.,
-            age: 0,
-            velocity: Vec3::ZERO,
-            spin: 0.,
+            ..Drop::resting(wood, vec3(at.x, lift + 0.45, at.y))
         });
     }
     pub fn populate(&mut self, actors: &mut Vec<Actor>, mut seed: u32) {
@@ -561,13 +587,11 @@ impl Land {
             let at = a.at + out * (a.radius() + 0.17);
             let v = out * (1.65 + 0.31 * i as f32);
             self.drops.push(Drop {
-                wood,
                 heat: damage.heat,
-                at: vec3(at.x, 0.99 - 0.13 * i as f32, at.y),
                 angle: out.to_angle(),
-                age: 0,
                 velocity: vec3(v.x, 2.4 + i as f32 * 0.23, v.y),
                 spin: 7. - 4. * i as f32,
+                ..Drop::resting(wood, vec3(at.x, 0.99 - 0.13 * i as f32, at.y))
             });
         }
         if harvest { off } else { 0 }
@@ -625,13 +649,11 @@ impl Land {
                             let at = a.at + a.dir * (0.45 + i as f32 * 0.79);
                             let v = a.dir * 0.58 + a.dir.perp() * side * 0.49;
                             self.drops.push(Drop {
-                                wood: true,
                                 heat: damage.heat,
-                                at: vec3(at.x, 0.2, at.y),
                                 angle: a.dir.to_angle(),
-                                age: 0,
                                 velocity: vec3(v.x, 0.72 + i as f32 * 0.14, v.y),
                                 spin: side * (0.57 + i as f32 * 0.3),
+                                ..Drop::resting(true, vec3(at.x, 0.2, at.y))
                             });
                         }
                     }
@@ -713,14 +735,34 @@ impl Land {
                 self.hit(actors, id, Action::Cast(spell), dir, amount, n);
             }
         }
+        let movers: Vec<_> = (actors.iter().take_while(|a| !a.kind.rooted()))
+            .filter(|a| a.hp > 0.)
+            .map(|a| (a.at, a.radius() + 0.5))
+            .collect();
+        let blasts: Vec<_> = (effects.iter())
+            .filter(|fx| matches!(fx.kind, Hit(_) | Wave(_) | Ray(Push)))
+            .map(|fx| fx.a)
+            .collect();
         let mut drops = std::mem::take(&mut self.drops);
+        let mut awake: Vec<usize> = vec![];
         for i in 0..drops.len() {
             let (earlier, rest) = drops.split_at_mut(i);
             let drop = &mut rest[0];
+            // Two that sleep need no look at each other.
+            if drop.sleeps(&movers, &blasts) {
+                for &j in &awake {
+                    drop.collide(&mut earlier[j]);
+                }
+                continue;
+            }
             drop.step(actors, effects, Some(self));
             for other in earlier {
                 drop.collide(other);
             }
+            awake.push(i);
+        }
+        for i in awake {
+            drops[i].settle();
         }
         self.drops = drops;
     }
@@ -802,13 +844,8 @@ mod tests {
         for wood in [true, false] {
             let floor = if wood { 0.145 } else { 0.18 };
             let mut drop = Drop {
-                at: vec3(1.4, floor, 0.),
-                wood,
-                heat: 0.,
                 angle: 0.,
-                age: 0,
-                spin: 0.,
-                velocity: Vec3::ZERO,
+                ..Drop::resting(wood, vec3(1.4, floor, 0.))
             };
             let mut vortex = Effect::new(Wave(Vortex), 0, Vec2::ZERO, Vec2::X, 1.6);
             let mut outside = drop.clone();
@@ -825,17 +862,43 @@ mod tests {
     }
 
     #[test]
+    fn what_lies_still_sleeps_until_something_can_move_it() {
+        let n = Numbers::default();
+        let asleep = |push: &dyn Fn(&mut Vec<Actor>, &mut Vec<Effect>)| {
+            let mut land = Land::default();
+            land.lay(true, vec2(3., 0.), 0.);
+            land.lay(false, vec2(-9., 0.), 0.);
+            let mut actors = vec![Actor::new(Vec2::ZERO, Vec2::X, Body::Person)];
+            let mut effects = vec![];
+            for tick in 0..400 {
+                land.step(&mut actors, &effects, tick, &n);
+            }
+            assert!(land.drops.iter().all(|d| d.sleeps(&[], &[])));
+            let before = land.drops[0].at;
+            push(&mut actors, &mut effects);
+            for tick in 400..430 {
+                land.step(&mut actors, &effects, tick, &n);
+                effects.iter_mut().for_each(|fx| fx.age += DT);
+            }
+            // The stone is too far away for both.
+            assert!(land.drops[1].sleeps(&[], &[]));
+            land.drops[0].at.distance(before)
+        };
+        assert_eq!(asleep(&|_, _| ()), 0.);
+        // Somebody walks into it: only the place changes, there is no push.
+        assert!(asleep(&|actors, _| actors[0].at = vec2(2.7, 0.)) > 0.1);
+        let burst = |_: &mut Vec<Actor>, effects: &mut Vec<Effect>| {
+            let mut fx = Effect::new(Hit(Orb), 0, vec2(2.5, 0.), Vec2::X, 1.);
+            fx.power = 1.;
+            effects.push(fx);
+        };
+        assert!(asleep(&burst) > 0.1);
+    }
+
+    #[test]
     fn drops_float_or_sink_by_material() {
         for wood in [true, false] {
-            let mut drop = Drop {
-                at: vec3(POND.x, 0.8, POND.y),
-                wood,
-                heat: 0.,
-                angle: 0.,
-                age: 0,
-                spin: 0.,
-                velocity: Vec3::ZERO,
-            };
+            let mut drop = Drop::resting(wood, vec3(POND.x, 0.8, POND.y));
             for _ in 0..360 {
                 drop.step(&[], &[], None);
             }

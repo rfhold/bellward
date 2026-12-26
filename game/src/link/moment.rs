@@ -19,8 +19,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
-/// Logs and stones on the ground.
-const DROPS: usize = 2000;
 /// Age in ticks of a grave and of a ghost that were there before: they do not appear anew, but
 /// the player is told once more what happened.
 const OLD: u32 = 3600;
@@ -711,7 +709,7 @@ impl Moment {
                 beasts::lose(actors, &mut play.fighters, n, kind, lost.at, back);
             }
         }
-        play.land.drops = (this.drops.into_iter().take(DROPS))
+        play.land.drops = (this.drops.into_iter())
             .map(|c| {
                 let at = inside(c.at);
                 let y = if c.height.is_finite() { c.height } else { 0. };

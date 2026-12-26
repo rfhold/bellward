@@ -231,6 +231,7 @@ fn facts(n: &Balance) -> Facts {
     f.insert("potion", num(n.potions.health));
     f.insert("haste", seconds(n.potions.haste));
     f.insert("vanish", (super::goods::VANISH / 60).to_string());
+    f.insert("decay", (super::goods::DECAY / 60).to_string());
 
     f.insert("tether", num(ghost::TETHER));
     f.insert("grave", num(n.healing.grave));

@@ -8,8 +8,12 @@ use crate::sim::{
 };
 use std::collections::{BTreeMap, HashMap};
 
-/// Seconds until something that was dropped is gone.
-pub(super) const VANISH: u32 = 1800;
+/// Seconds until something that was dropped is gone, and until a log or a stone is.
+pub(super) const VANISH: u32 = 300;
+pub(super) const DECAY: u32 = 120;
+/// So many dropped things lie in the whole world, and so many logs and stones. The oldest go first.
+const THINGS: usize = 400;
+const CHUNKS: usize = 400;
 
 /// How long things have been as they are, in seconds.
 #[derive(Clone, Debug, Default)]
@@ -70,10 +74,26 @@ impl Goods {
             }
             age < VANISH
         });
-        play.land.drops.retain_mut(|d| {
+        let mut ages: Vec<_> = (play.items.iter().map(|l| self.ages.of(l)))
+            .filter(|a| *a > 0)
+            .collect();
+        if ages.len() > THINGS {
+            ages.sort_unstable();
+            let mut more = ages.len() - THINGS;
+            let oldest = ages[THINGS];
+            play.items.retain(|l| {
+                let goes = more > 0 && self.ages.of(l) >= oldest;
+                more -= usize::from(goes);
+                !goes
+            });
+        }
+        let drops = &mut play.land.drops;
+        drops.retain_mut(|d| {
             d.age = d.age.saturating_add(1);
-            d.age < VANISH
+            d.age < DECAY
         });
+        // They lie in the order in which they fell.
+        drops.drain(..drops.len().saturating_sub(CHUNKS));
         let listed = |id: &String| (self.list.iter()).any(|g| ITEMS[usize::from(g.item)].id == id);
         self.ages.empty.retain(|id, _| listed(id));
         for good in &self.list {
@@ -96,6 +116,139 @@ impl Goods {
             if let Some(place) = places().find(|p| !taken(p)).cloned() {
                 self.ages.put(&place, 0);
                 play.items.push(place);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{Part, WORLD, foot, items};
+    use glam::{Vec2, vec2};
+    use std::time::Instant;
+
+    fn crowd() -> Vec<Part> {
+        let places = [vec2(-120., -2.), vec2(37.4, -5.6), vec2(-88., 46.)];
+        (0..12)
+            .map(|i| Part {
+                name: format!("P{i}"),
+                at: places[i % 3] + Vec2::from_angle(i as f32) * 3.,
+                dir: Vec2::X,
+                human: i % 6,
+                kit: vec!["I01"],
+                runes: 100,
+                skills: Default::default(),
+            })
+            .collect()
+    }
+    /// So many logs and stones, and so many leaves, in heaps all over the world.
+    fn litter(s: &mut Server, chunks: usize, things: usize) {
+        let (actors, play) = s.field();
+        let actors = actors.to_vec();
+        let leaf = items::index("Z04").unwrap();
+        for i in 0..chunks + things {
+            let heap = Vec2::from_angle((i % 60) as f32 * 2.4) * (9. * ((i % 60) as f32).sqrt());
+            let at = heap + Vec2::from_angle(i as f32) * (0.05 * i as f32 % 5.);
+            let at = foot::nearest(at.clamp(WORLD.low, WORLD.high), |_| true).unwrap();
+            if i < chunks {
+                play.land.lay(i % 3 > 0, at.0, at.1);
+            } else {
+                play.lay(items::Thing::new(leaf), at.0, at.1, &actors);
+            }
+        }
+    }
+
+    /// So many seconds of the ground, without anybody playing.
+    fn wait(s: &mut Server, goods: &mut Goods, seconds: u32) {
+        assert!(s.snapshot().tick.is_multiple_of(60));
+        for _ in 0..seconds {
+            goods.tick(s);
+        }
+    }
+    /// Things of the world, dropped things, logs and stones.
+    fn lies(s: &Server, goods: &Goods) -> [usize; 3] {
+        let play = s.snapshot().play.as_ref().unwrap();
+        let own = play.items.iter().filter(|l| goods.ages.of(l) == 0).count();
+        [own, play.items.len() - own, play.land.drops.len()]
+    }
+    fn settled() -> (Server, Goods, usize) {
+        let s = Server::river(&crowd());
+        let mut goods = Goods::default();
+        let play = s.snapshot().play.as_ref().unwrap();
+        for l in &play.items {
+            goods.ages.put(l, 0);
+        }
+        let own = play.items.len();
+        assert!(own > 0);
+        (s, goods, own)
+    }
+
+    #[test]
+    fn what_was_dropped_vanishes_and_the_goods_of_the_world_stay() {
+        let (mut s, mut goods, own) = settled();
+        litter(&mut s, 30, 20);
+        wait(&mut s, &mut goods, DECAY - 1);
+        assert_eq!(lies(&s, &goods), [own, 20, 30]);
+        wait(&mut s, &mut goods, 1);
+        assert_eq!(lies(&s, &goods), [own, 20, 0]);
+        wait(&mut s, &mut goods, VANISH - DECAY - 1);
+        assert_eq!(lies(&s, &goods), [own, 20, 0]);
+        wait(&mut s, &mut goods, 1);
+        assert_eq!(lies(&s, &goods), [own, 0, 0]);
+    }
+
+    #[test]
+    fn of_too_much_on_the_ground_the_oldest_goes_first() {
+        let (mut s, mut goods, own) = settled();
+        litter(&mut s, 10, 10);
+        wait(&mut s, &mut goods, 5);
+        let old: Vec<_> = (s.snapshot().play.as_ref().unwrap().items.iter())
+            .filter(|l| goods.ages.of(l) > 0)
+            .map(key)
+            .collect();
+        assert_eq!(old.len(), 10);
+        let (_, play) = s.field();
+        for i in 0..THINGS {
+            let mut l = play.items[0].clone();
+            l.at += Vec2::splat(1. + i as f32 * 0.01);
+            play.items.push(l);
+        }
+        for _ in 0..CHUNKS {
+            play.land.lay(true, vec2(30., -5.), 0.);
+        }
+        wait(&mut s, &mut goods, 1);
+        assert_eq!(lies(&s, &goods), [own, THINGS, CHUNKS]);
+        let play = s.snapshot().play.as_ref().unwrap();
+        assert!(!play.items.iter().any(|l| old.contains(&key(l))));
+        assert!(play.land.drops.iter().all(|d| d.age == 1));
+    }
+
+    #[test]
+    #[ignore = "a measurement"]
+    fn what_a_littered_world_costs() {
+        for (chunks, things) in [(0, 0), (500, 150), (3150, 840)] {
+            let mut s = Server::river(&crowd());
+            litter(&mut s, chunks, things);
+            for _ in 0..600 {
+                s.play_step([]);
+            }
+            let (mut tick, mut between) = (vec![], vec![]);
+            for _ in 0..300 {
+                let old = s.snapshot().clone();
+                let start = Instant::now();
+                s.play_step([]);
+                tick.push(start.elapsed().as_secs_f64() * 1000.);
+                let start = Instant::now();
+                std::hint::black_box(s.snapshot().since(&old, 0.5));
+                between.push(start.elapsed().as_secs_f64() * 1000.);
+            }
+            for (name, v) in [("tick", &mut tick), ("between", &mut between)] {
+                v.sort_by(f64::total_cmp);
+                let (half, most) = (v[v.len() / 2], v[v.len() - 1]);
+                println!(
+                    "{chunks} and {things}, {name}: median {half:.3} ms, longest {most:.3} ms"
+                );
             }
         }
     }
