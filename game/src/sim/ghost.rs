@@ -385,6 +385,8 @@ impl Fighter {
             endless: self.endless,
             events: std::mem::take(&mut self.events),
             skills: self.skills,
+            circles: self.circles,
+            party: self.party,
             stamina: balance::Numbers::default().stamina.all,
             notice: None::<Notice>,
             ..Default::default()

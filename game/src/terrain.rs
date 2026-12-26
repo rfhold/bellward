@@ -123,6 +123,8 @@ pub struct Terrain {
     /// Seats with the turn of their front, in degrees.
     pub benches: Vec<(Vec2, f32)>,
     pub scarecrows: Vec<Vec2>,
+    /// Rings of rune stones: name, middle and turn. See `sim::teleport`.
+    pub circles: Vec<(String, Vec2, f32)>,
     /// Animals: kind, how many, and where they stay.
     pub herds: Vec<(Beast, usize, Vec2, f32)>,
     /// Round pieces of other ground: middle and radius.
@@ -218,6 +220,7 @@ impl Terrain {
             fences: vec![],
             benches: vec![],
             scarecrows: vec![],
+            circles: vec![],
             herds: vec![],
             skins: vec![],
             spots: vec![],
@@ -336,6 +339,10 @@ impl Terrain {
                 number(3)?,
             )),
             "scarecrow" => self.scarecrows.extend(places(1)?),
+            "circle" => {
+                self.circles
+                    .push((words.get(1)?.to_string(), place(words.get(2)?)?, number(3)?))
+            }
             "spots" => {
                 let sort = Sort::named(words.get(1)?)?;
                 self.spots.extend(places(2)?.into_iter().map(|p| (sort, p)));

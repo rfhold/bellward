@@ -4,7 +4,7 @@ use super::{
     Bonds, Brain, Element, ItemId,
     orders::Word,
     sight::Eyes,
-    spots::{self, Belt, Craft, Practice, Spot, Stand, Tool},
+    spots::{self, Belt, Circle, Craft, Practice, Spot, Stand, Teleporting, Tool},
 };
 use crate::sim::{
     Action, BURST_RADIUS, Beast, Body, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL,
@@ -15,6 +15,7 @@ use crate::sim::{
     land::{self, depth_at},
     size,
     solid::{level, reaches},
+    teleport::CIRCLES,
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use serde::{Deserialize, Serialize};
@@ -152,6 +153,11 @@ pub struct Me {
     /// My work at a station.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub making: Option<spots::Making>,
+    /// The teleport that I cast.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub teleporting: Option<Teleporting>,
+    /// The teleport circles in which I have stood.
+    pub circles: Vec<Circle>,
     /// The name of whoever talks with me near by. My body stays for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub talking: Option<String>,
@@ -284,6 +290,9 @@ pub struct Person {
     pub rolling: bool,
     pub chilled: bool,
     pub frozen: bool,
+    /// The teleport that it casts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teleporting: Option<Teleporting>,
     /// A bound one is where its body lies, a free one where it walks.
     #[serde(default)]
     pub ghost: Option<Haunt>,
@@ -461,6 +470,22 @@ pub enum Event {
         /// In plain words.
         how: String,
     },
+    /// I stand in this circle for the first time and can teleport to it from now on.
+    NewCircle {
+        circle: Circle,
+    },
+    /// My teleport ended before its time.
+    TeleportBroke {
+        to: Circle,
+        /// In plain words.
+        why: String,
+    },
+    /// I stand in this circle now. `by`: who took me along, if I did not cast it myself.
+    Teleported {
+        to: Circle,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<usize>,
+    },
     /// What the hands did has taken effect and is over.
     Done {
         what: Action,
@@ -586,6 +611,7 @@ impl Frame {
                 rolling: f.roll != 0,
                 chilled: p.chill > 0.,
                 frozen: f.frozen > 0.,
+                teleporting: f.travel.as_ref().map(Teleporting::of),
                 ghost,
                 animal: f.beast.as_ref().map(|b| {
                     let doing = (p.kind != Body::Gone).then_some(b.doing);
@@ -708,6 +734,17 @@ impl Frame {
                         item: ItemId(*item),
                         lost: ItemId(*lost),
                         how: how.words(*item, *lost),
+                    },
+                    Told::NewCircle(circle) => Event::NewCircle {
+                        circle: Circle(*circle),
+                    },
+                    Told::TeleportBroke(to, why) => Event::TeleportBroke {
+                        to: Circle(*to),
+                        why: why.words(*to),
+                    },
+                    Told::Teleported { to, by } => Event::Teleported {
+                        to: Circle(*to),
+                        by: *by,
                     },
                     Told::Crumbled(_) | Told::Fewer(..) => continue,
                 };
@@ -870,6 +907,11 @@ impl View {
             skills: Practice::of(f, n),
             working: f.toil.is_some(),
             making: f.making.as_ref().map(spots::Making::of),
+            teleporting: f.travel.as_ref().map(Teleporting::of),
+            circles: (0..CIRCLES.len())
+                .filter(|i| f.knows(*i))
+                .map(Circle)
+                .collect(),
             talking: None,
             can_roll: f.roll_cd == 0
                 && !f.bursting()
@@ -967,7 +1009,7 @@ impl View {
                         ids.push(*id);
                     }
                 }
-                Event::Died { by } => ids.extend(by),
+                Event::Died { by } | Event::Teleported { by, .. } => ids.extend(by),
                 _ => {}
             }
         }

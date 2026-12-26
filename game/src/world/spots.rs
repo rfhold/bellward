@@ -10,7 +10,7 @@ use crate::{
         play::Play,
     },
     terrain::Tree,
-    world::wild::{Crown, Sway},
+    world::wild::{Crown, PLANTS, Sway},
 };
 use glam::{Quat, Vec2, Vec3};
 use std::{collections::HashMap, f32::consts::TAU, sync::OnceLock};
@@ -50,8 +50,6 @@ fn model(sort: Sort) -> Option<&'static Model> {
         out
     }))
 }
-/// Numbers of plants among all that stands, beyond any actor.
-const PLANTS: usize = 1 << 20;
 /// Where the trunk of an ancient tree is cut.
 const CUT: f32 = 0.62;
 /// Height of cut reeds.
@@ -154,27 +152,29 @@ impl Frame {
     }
     pub(crate) fn plants(&mut self, state: &Snapshot, play: &Play) {
         for (i, p) in play.plants.iter().enumerate() {
-            if !self.shows(p.at, 1.6, 1.8) {
-                continue;
+            if self.shows(p.at, 1.6, 1.8) {
+                self.crop(state, play, i);
             }
-            let worked = (play.fighters.iter()).any(|f| {
-                f.toil
-                    .is_some_and(|t| t.spot == Spot::Plant(i) && t.age > 8)
-            });
-            let id = PLANTS + i;
-            let mut sway = self.sway(state, p.at, id);
-            if worked {
-                sway.breeze += Vec2::new(
-                    (self.time * 19.).sin() * 0.09,
-                    (self.time * 23.).cos() * 0.06,
-                );
-            }
-            let mut key = [0.; 18];
-            (key[0], key[1]) = (p.at.x, p.at.y);
-            key[2] = 1. + f32::from(u8::from(p.gone.is_some()));
-            let plant = *p;
-            self.piece(id, key, sway, true, &|f, sway| f.plant_of(&plant, id, sway));
         }
+    }
+    pub(crate) fn crop(&mut self, state: &Snapshot, play: &Play, i: usize) {
+        let plant = play.plants[i];
+        let worked = (play.fighters.iter()).any(|f| {
+            f.toil
+                .is_some_and(|t| t.spot == Spot::Plant(i) && t.age > 8)
+        });
+        let id = PLANTS + i;
+        let mut sway = self.sway(state, plant.at, id);
+        if worked {
+            sway.breeze += Vec2::new(
+                (self.time * 19.).sin() * 0.09,
+                (self.time * 23.).cos() * 0.06,
+            );
+        }
+        let mut key = [0.; 18];
+        (key[0], key[1]) = (plant.at.x, plant.at.y);
+        key[2] = 1. + f32::from(u8::from(plant.gone.is_some()));
+        self.piece(id, key, sway, true, &|f, sway| f.plant_of(&plant, id, sway));
     }
     fn plant_of(&mut self, p: &Plant, key: usize, sway: Sway) {
         let picked = p.gone.is_some();

@@ -1,16 +1,16 @@
 {
  "id": "S01",
  "name": "Castle teleport tablet",
- "triangles": 664,
+ "triangles": 284,
  "size_m": [
-  0.1231,
-  0.0311,
-  0.12
+  0.2051,
+  0.0509,
+  0.2
  ],
  "origin": "bottom centre; front toward -Y, up +Z (Blender)",
  "slot": "Binding",
  "attach": null,
- "attach_note": "Pickup shown in the open hand. No bone offset was fitted; the rest pose has no holding grip.",
+ "attach_note": "No bone offset: the game lays it between both palms (dress.rs) while its owner teleports.",
  "defects": {
   "nonmanifold": 0,
   "selfhits": 0,
@@ -18,8 +18,8 @@
   "degenerate": 0
  },
  "fit": {
-  "body": "keeper-01-rig-01 rest pose, static only",
-  "result": "Placed against the open right palm for size: item 0.120 m tall, hand 0.146 m long. Grip and motion were not tested."
+  "body": "the six humans in the pose of the game",
+  "result": "Held flat before the chest in both hands, see offer in game/src/character/stance.rs."
  },
- "picture": "The castle of the world map River road."
+ "picture": "The sigil of the Castle circle from game/assets/circles.txt, cut into the stone in its color."
 }

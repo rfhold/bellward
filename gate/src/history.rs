@@ -15,16 +15,18 @@ pub enum Kind {
     Hurt,
     SpokenTo,
     Won,
+    /// Somebody of its party took it along to another place.
+    Taken,
     Quiet,
     Heard,
     Said,
     Printed,
-    /// A skill has reached a new level.
+    /// A skill has reached a new level, or it knows something new.
     Learned,
 }
 
 impl Kind {
-    pub const WAKING: [Kind; 8] = [
+    pub const WAKING: [Kind; 9] = [
         Kind::Asked,
         Kind::Failed,
         Kind::Died,
@@ -32,6 +34,7 @@ impl Kind {
         Kind::Hurt,
         Kind::SpokenTo,
         Kind::Won,
+        Kind::Taken,
         Kind::Quiet,
     ];
     pub(crate) const QUIET_ONES: [Kind; 4] =

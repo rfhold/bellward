@@ -170,7 +170,7 @@ impl World {
         }
         parts.extend(sheets.iter().map(newcomer));
         let moment = ground_file.moment.take().unwrap_or_else(Moment::new);
-        let (server, ages, strange, unknown) = moment.wake(parts);
+        let (mut server, ages, strange, unknown) = moment.wake(parts);
         news.extend(unknown);
         way::prepare();
         let play = server.snapshot().play.as_ref();
@@ -187,6 +187,7 @@ impl World {
         for s in &mut sheets {
             friends(&s.name, std::mem::take(&mut s.friends));
         }
+        bots.band(&mut server);
         let mut souls = vec![];
         for (i, mut sheet) in sheets.into_iter().enumerate() {
             let id = i + usize::from(player);
@@ -539,6 +540,7 @@ impl World {
     /// Look at the tick that has just passed: tell the authors, keep what is new.
     pub fn after(&mut self, server: &mut Server) {
         self.tick = server.snapshot().tick;
+        self.bots.band(server);
         // A new balance changes levels too, and tells nobody.
         if self.ground.race.is_some() && (self.tick.is_multiple_of(KEEP) || risen(server)) {
             self.count(server);

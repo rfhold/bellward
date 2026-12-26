@@ -1,5 +1,5 @@
 # Bellward balance: damage, costs, times, levels, gathering and crafting stand here and nowhere else.
-# Not here, but in the code: speeds, dash and roll, forces, sizes and ranges, chill, and how weak the later waves of a held spell are.
+# Not here, but in the code: speeds, dash and roll, forces, sizes and ranges of spells and weapons, chill, and how weak the later waves of a held spell are.
 # The game reads this file when it starts, and again when F5 is pressed. A wrong line changes nothing and is named.
 # To check it without the game:  python3 -I game/tools/balance.py                    also writes recipes.md and report.md to game/target/balance
 #                                python3 -I game/tools/balance.py --against OLD.txt  also lists what moved against an older copy
@@ -134,6 +134,14 @@ Lance page   | 12
 # 1 changes nothing. Healing, pushes and the work on trees and rocks stay as they are.
 [necklaces]
 Threefold pendant | 3
+
+# To travel with a teleport tablet. It takes Arcane and Wind runes, as many of the one as of the other,
+# and they are gone when you arrive.
+[teleport]
+seconds of the cast                   | 3
+runes of each kind alone              | 1
+runes of each kind with the party     | 7
+metres round the caster for the party | 4
 
 # metal | level | speed of its tools
 [metals]

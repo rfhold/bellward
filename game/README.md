@@ -100,7 +100,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Do the same with a pickaxe at a boulder. See [Gathering](#gathering). At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take loose logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
-* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
+* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. A teleport tablet takes you to its [circle](#teleport-circles). The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
 The native playtest uses six humans in `assets/humans/` and 189 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
@@ -123,6 +123,30 @@ The native playtest uses six humans in `assets/humans/` and 189 item models in `
 `assets/world.txt` describes the land: river, sea, cliffs, bridges, docks, boats, woods, fields and the orchard. `src/terrain.rs` reads it once for the rules, the drawing and the map, so they cannot disagree. Buildings, roads and yards are in `assets/buildings/town.txt`. `src/sim/start.rs` says who stands where, in which building each kind of item lies, and where trees and boulders grow. `tests/layout.rs` checks that buildings keep clear of each other, the water, the cliffs, the fields and the roads.
 
 The old field with its rows of items is still there for the rule tests and the capture scenes of spells (`Server::grounds`).
+
+### Teleport circles
+
+Seven rune stones stand in a ring round a flat stone with the sigil of the place. The tablet and the map show the same sigil in the same color.
+
+| Circle | Sigil | Where |
+| --- | --- | --- |
+| Castle | Tower, gold | South of the castle, beside the way |
+| Bridge | Arch, teal | West of the north end of the stone bridge |
+| Lighthouse | Lamp, white | Between the path and the lighthouse |
+| Mine | Pickaxe, copper | Between the smelter and the slate rocks |
+| Abbey | Bell, violet | Where the abbey path meets the cart road |
+
+Stand in a circle once and you know it. From then on its tablet takes you there. You stand still for 3 seconds and hold the tablet, while a ring of light grows round you that everybody sees.
+
+* Alone you pay 1 Arcane and 1 Wind rune. With the party you pay 7 of each, and the light reaches 4 m.
+* The living members of your party who stand in the light at the end come along, but not through a wall or from another floor. They need no tablet, no runes and no knowledge of the circle.
+* A hit, a push, a fall, a step or another action breaks the cast. You pay on arrival, so a broken cast costs nothing. The tablet stays with you.
+* The cast does not begin in water, or while you are frozen or knocked down.
+* The spells, links and work that you held end when you arrive.
+
+The map shows a circle as a grey ring until you know it. A saved world keeps the names of the circles that a character knows.
+
+A circle is a row in `assets/circles.txt`, with its tablet, its color and the outlines of its sigil, and a line in `assets/world.txt`, such as `circle Castle 83,22.5 0`. No tree or boulder stands within 4.6 m of its middle. `src/sim/teleport.rs` has the rule. `src/world/teleport.rs` cuts the sigils into the stones of `assets/world/circle.glb`, and `src/world/teleport/light.rs` draws the light. The models of the tablets read the same row: build them again when a sigil changes.
 
 ## Gathering
 
@@ -200,7 +224,7 @@ Two runes in one cast need level 10 of Arcana or Devotion, and three need level 
 
 ## Balance
 
-`assets/balance.txt` holds damage, costs, times, levels, gathering, animals, recipes, goods and what a necklace does. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
+`assets/balance.txt` holds damage, costs, times, levels, gathering, animals, recipes, goods, teleports and what a necklace does. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
 
 `python3 -I tools/balance.py` checks the file without the game and writes tables of recipes and learning times to `target/balance`. `--against OLD.txt` lists what changed, and `--list` prints level, seconds and experience of every recipe. `src/sim/balance.rs` reads the file for the game. The tests of the rules use the fixed numbers in `tests/data/balance.txt`, so a new balance breaks none of them.
 
@@ -243,12 +267,13 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 | `src/bots.rs`, `src/bots/` | Bots: what they see, what they can want, the brains, and fights without a window |
 | `src/spells/` | One file per spell family, plus shared strokes and the extras for stacked runes |
 | `src/build/` | Buildings: plans, materials, joins, roofs, furniture and the village |
-| `src/world/` | Ground, water, cliffs, bridges, docks, boats, fields, trees, boulders and lanterns |
+| `src/world/` | Ground, water, cliffs, bridges, docks, boats, fields, trees, boulders, lanterns and teleport circles |
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, shaders, capture scenes and `ui/` |
 | `src/sim/beasts.rs`, `src/sim/beasts/` | Animals: speeds and senses of each kind, clips, brain and herds |
 | `assets/humans/`, `assets/items/` | Six humans and 189 items, listed in `assets/items/CATALOG.md` |
 | `assets/animals/` | One model for each kind of animal |
+| `assets/circles.txt` | Tablet, color and sigil of each teleport circle |
 | `tools/` | Scripts that bring in changed models |
 
 ## Capture the native game
@@ -268,6 +293,8 @@ The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe f
 The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 
 The scene `beast/stag/run` shows one animal beside a human on the small field. In place of `run` it takes `stand`, `eat`, `walk`, `trot`, `leap`, `strike`, `hurt`, `fall`, `rise`, `dead`, `drops`, `frozen` or `burn`. `herd/-46/64` puts you among the animals of the world. `herd/-46/64/run` runs east there, and `herd/-46/64/hit` throws fire at the nearest one.
+
+`world/circle/Castle/to:Abbey/party/cast:2` stands in the Castle circle with five others, two seconds into a teleport to the Abbey circle. `src/range/lineup.rs` lists its other words, such as `broke:0.2` and `knows:Castle+Mine`.
 
 ## Bring in changed models
 
@@ -307,7 +334,7 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. You can be in a team too. `src/link/race.rs` has the rules. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name, and no rule of the game reads them. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it, and `player yard Edda` changes it while the world is closed, also in the notes, scripts and memories of the characters, or they would look for somebody who is gone. In worlds from before you were called `player`. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. You can be in a team too. `src/link/race.rs` has the rules. A world holds 15 characters and you. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name. Only the teleport reads the parties, and no rule of the game reads who is a friend. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it, and `player yard Edda` changes it while the world is closed, also in the notes, scripts and memories of the characters, or they would look for somebody who is gone. In worlds from before you were called `player`. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A saved world is the River road. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 

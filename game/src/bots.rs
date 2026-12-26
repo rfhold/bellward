@@ -11,7 +11,7 @@ mod sight;
 pub mod spots;
 mod view;
 pub mod way;
-use crate::sim::{DT, Pad, Snapshot, items};
+use crate::sim::{DT, Pad, Server, Snapshot, items};
 pub use bonds::{Bond, Bonds, Friends, Parties};
 pub use orders::{Buttons, Change, Goods, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
@@ -389,6 +389,22 @@ impl Bots {
             heard: heard.clone(),
         });
         Ok(heard)
+    }
+    /// Tell the rules who is in one party with whom. They know each party by a number and nothing
+    /// else about it.
+    pub fn band(&self, server: &mut Server) {
+        let fighters = &mut server.field().1.fighters;
+        let numbers: Vec<_> = (fighters.iter().enumerate())
+            .map(|(i, f)| {
+                let mut others = self.bonds.parties.with(&f.name).peekable();
+                others.peek()?;
+                let place = |name: &String| fighters.iter().position(|f| f.name == *name);
+                Some(1 + others.filter_map(place).fold(i, usize::min) as u32)
+            })
+            .collect();
+        for (f, number) in fighters.iter_mut().zip(numbers) {
+            f.party = number.unwrap_or(0);
+        }
     }
     /// Change the friends or the party of `by`, or say why not.
     pub fn bond(&mut self, s: &Snapshot, by: usize, bond: Bond) -> Result<(), &'static str> {

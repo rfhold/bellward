@@ -5,13 +5,14 @@ use super::{goods::Ages, sheet};
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
-        Actor, BENCHES, Beast, Bench, Body as Shape, DT, Ghost, Grave, Numbers, Part,
+        Actor, BENCHES, Beast, Bench, Body as Shape, DT, Fighter, Ghost, Grave, Numbers, Part,
         Plant as Spot, Server, Skill, Skills, Snapshot, Sort, Station, WORLD, beasts, foot,
         ghost::grave_place,
         items::{self, BELT, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
         land::{BREAKUP, Damage, Drop, Land, around, depth_at},
         rules::START_RUNES,
         start::{self, GROWN, START},
+        teleport::{self, CIRCLES},
     },
 };
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles, vec3};
@@ -198,6 +199,9 @@ pub struct Body {
     /// By name of the skill. Levels follow from it and stand nowhere.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub experience: BTreeMap<String, f64>,
+    /// The teleport circles it has stood in, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub circles: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ghost: Option<Spirit>,
     /// How it lies on the ground.
@@ -336,6 +340,7 @@ pub struct Strange {
     worn: BTreeMap<String, BTreeMap<String, Item>>,
     packs: BTreeMap<String, Vec<Item>>,
     experience: BTreeMap<String, BTreeMap<String, f64>>,
+    circles: BTreeMap<String, Vec<String>>,
     /// Those who are not here now.
     pub(super) away: BTreeMap<String, Body>,
 }
@@ -456,6 +461,11 @@ fn learned(who: &str, skills: &Skills, strange: &Strange) -> BTreeMap<String, f6
         }
     }
     out
+}
+fn seen(f: &Fighter, strange: &Strange) -> Vec<String> {
+    let known = CIRCLES.iter().enumerate().filter(|(i, _)| f.knows(*i));
+    let odd = strange.circles.get(&f.name).into_iter().flatten().cloned();
+    known.map(|(_, c)| c.name.into()).chain(odd).collect()
 }
 impl Body {
     pub fn skills(&self) -> Skills {
@@ -584,6 +594,7 @@ impl Moment {
                 belt: hung(gear),
                 tooled: true,
                 experience: learned(&f.name, &f.skills, strange),
+                circles: seen(f, strange),
                 ghost: f.ghost.as_ref().map(|g| Spirit {
                     kind: if g.bound { Haunt::Bound } else { Haunt::Free },
                     at: g.me.at,
@@ -753,6 +764,15 @@ impl Moment {
                 f.gear.belt = items::first_belt();
             }
             f.skills = skilled(&parts[id].name, body, &mut strange);
+            for name in &body.circles {
+                match teleport::named(name) {
+                    Some(circle) => f.circles |= 1 << circle,
+                    None => {
+                        let odd = strange.circles.entry(parts[id].name.clone());
+                        odd.or_default().push(name.clone());
+                    }
+                }
+            }
             f.stamina = share(body.stamina, play.balance.stamina.all);
             if body.arrives {
                 continue;

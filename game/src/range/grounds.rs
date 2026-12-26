@@ -121,6 +121,7 @@ pub fn reason(why: Refusal) -> String {
             let text = why.words(&Numbers::default());
             text[..1].to_uppercase() + &text[1..]
         }
+        Refusal::Teleport(to, why) => why.words(to),
     }
 }
 /// What the log says about a piece of work.
@@ -492,6 +493,9 @@ impl Session {
                     format!("{name} made{place}")
                 }
                 Event::Lost { item, lost, how } => how.words(item, lost),
+                Event::NewCircle(_) | Event::TeleportBroke(..) | Event::Teleported { .. } => {
+                    continue;
+                }
             };
             self.tell(&text);
         }

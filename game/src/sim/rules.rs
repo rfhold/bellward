@@ -10,6 +10,7 @@
 //! - `Fighter::sustains`: the spell that is held on after its first burst
 //! - `Fighter::can_cast`: Ok, or the `Refusal` that says why not
 //! - `Fighter::events`: what happened in the last tick, for the log
+//! - `teleport` lists what there is about the circles
 use super::{
     balance::Mishap,
     items::{self, Gear, PAGES, RUNES},
@@ -67,10 +68,22 @@ pub enum Refusal {
     Level(Sort),
     /// At a station.
     Lacks(Lack),
+    /// To this circle, by place in `teleport::CIRCLES`.
+    Teleport(usize, teleport::Why),
 }
+/// Circles go by their place in `teleport::CIRCLES`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Refused(Refusal),
+    /// It stands in this circle for the first time and knows it from now on.
+    NewCircle(usize),
+    /// Its teleport to this circle ended before its time.
+    TeleportBroke(usize, teleport::Why),
+    /// It stands in this circle now. `by`: who took it along, if it did not cast this itself.
+    Teleported {
+        to: usize,
+        by: Option<usize>,
+    },
     /// A held spell ended because the runes of this element ran out.
     RanOut(usize),
     /// A page was used up.

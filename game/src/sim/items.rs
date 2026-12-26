@@ -933,6 +933,8 @@ pub enum Pick {
     DropPage { from: Shelf, page: usize },
     /// Drink one of a counted catalog item.
     Drink(u8),
+    /// Cast a teleport with this tablet, alone or with the party. See `sim::teleport`.
+    Travel { tablet: u8, party: bool },
     /// Put a worn item in the pack.
     Stow(usize),
     /// Put on an item from a place in the pack.

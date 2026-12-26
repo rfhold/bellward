@@ -1,9 +1,14 @@
 //! Icon sheet, packed at startup from one 128 px PNG per icon.
 //! Replace a file under assets/ui and rebuild to change that icon.
-use bellward_effects::sim::items::{BELT, ITEMS, Kind, RUNES, fresh_uses};
+//! The sigils of the teleport circles are drawn here from their rows in assets/circles.txt.
+use bellward_effects::sim::{
+    items::{BELT, ITEMS, Kind, RUNES, fresh_uses},
+    teleport::CIRCLES,
+};
 use bevy::{
     asset::RenderAssetUsages,
     image::{Image, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    math::Vec2,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use std::sync::OnceLock;
@@ -42,9 +47,13 @@ static GLYPHS: [(&str, &[u8]); 11] = art!["glyphs":
     "burn" "frost" "push" "fallen" "wet" "boots" "bag" "help"
     "map-tree" "map-rock" "map-lantern"];
 const COUNT: usize = ITEM_ART.len() + GLYPHS.len();
-const ROWS: usize = COUNT.div_ceil(COLUMNS);
 const WIDE: usize = CELL * COLUMNS;
-const TALL: usize = CELL * ROWS;
+fn tall() -> usize {
+    CELL * (COUNT + CIRCLES.len()).div_ceil(COLUMNS)
+}
+/// How much of its picture a sigil fills, and the width of the dark line round it, in texels.
+const SIGIL: f32 = 0.86;
+const LINE: f32 = 7.;
 
 /// A place on the icon sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +84,10 @@ impl Icon {
     pub fn rune(base: usize) -> Self {
         Self::named(RUNES[base])
     }
+    /// The sigil of a teleport circle in its color, by place in `CIRCLES`.
+    pub fn sigil(circle: usize) -> Self {
+        Self((COUNT + circle) as u16)
+    }
     /// Shape shown in an empty equipment slot, by `Gear::worn` order.
     pub fn empty(slot: usize) -> Self {
         let kind = [
@@ -100,14 +113,53 @@ impl Icon {
     }
     pub(super) fn uv(self) -> [f32; 4] {
         let i = usize::from(self.0);
-        let (w, h) = (1. / COLUMNS as f32, CELL as f32 / TALL as f32);
+        let (w, h) = (1. / COLUMNS as f32, CELL as f32 / tall() as f32);
         [(i % COLUMNS) as f32 * w, (i / COLUMNS) as f32 * h, w, h]
     }
 }
 
+/// How much of each texel the outlines cover, and how much the line round them does.
+fn cut(sigil: &[Vec<Vec2>]) -> Vec<[f32; 2]> {
+    const FINE: usize = 8;
+    let mut out = vec![[0.; 2]; CELL * CELL];
+    for outline in sigil {
+        let p: Vec<_> = (outline.iter())
+            .map(|p| (*p * SIGIL + 0.5) * CELL as f32)
+            .collect();
+        let sides = || (0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()]));
+        for row in 0..CELL * FINE {
+            let y = (row as f32 + 0.5) / FINE as f32;
+            let through = sides().filter(|(a, b)| (a.y > y) != (b.y > y));
+            let mut ends: Vec<_> = through
+                .map(|(a, b)| a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y))
+                .collect();
+            ends.sort_by(f32::total_cmp);
+            for span in ends.chunks_exact(2) {
+                for x in span[0] as usize..=span[1] as usize {
+                    let part = span[1].min(x as f32 + 1.) - span[0].max(x as f32);
+                    out[row / FINE * CELL + x][0] += part.max(0.) / FINE as f32;
+                }
+            }
+        }
+        for (a, b) in sides() {
+            let (low, high) = (a.min(b) - LINE - 1., a.max(b) + LINE + 1.);
+            for y in low.y.max(0.) as usize..(high.y as usize + 1).min(CELL) {
+                for x in low.x.max(0.) as usize..(high.x as usize + 1).min(CELL) {
+                    let q = Vec2::new(x as f32, y as f32) + 0.5;
+                    let along = (q - a).dot(b - a) / a.distance_squared(b);
+                    let far = q.distance(a.lerp(b, along.clamp(0., 1.)));
+                    let dark = &mut out[y * CELL + x][1];
+                    *dark = dark.max((LINE + 0.5 - far).clamp(0., 1.));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Pack every icon into one texture with premultiplied color and small mips.
 pub fn sheet() -> Image {
-    let (w, h) = (WIDE, TALL);
+    let (w, h) = (WIDE, tall());
     let light: [f32; 256] = std::array::from_fn(|i| (i as f32 / 255.).powf(2.2));
     let dark: Vec<u8> = (0..=4095)
         .map(|i| ((i as f32 / 4095.).powf(1. / 2.2) * 255.).round() as u8)
@@ -125,6 +177,16 @@ pub fn sheet() -> Image {
         for (i, p) in data.chunks_exact(4).enumerate() {
             let a = f32::from(p[3]) / 255.;
             let c = |k: usize| light[usize::from(p[k])] * a;
+            level[(y + i / CELL) * w + x + i % CELL] = [c(0), c(1), c(2), a];
+        }
+    }
+    for (n, circle) in (COUNT..).zip(CIRCLES.iter()) {
+        let (x, y) = (n % COLUMNS * CELL, n / COLUMNS * CELL);
+        let tone = |rgb: u32| [16, 8, 0].map(|k| light[(rgb >> k & 255) as usize]);
+        let (own, ink) = (tone(circle.color), tone(super::page::INK));
+        for (i, [cover, line]) in cut(&circle.sigil).into_iter().enumerate() {
+            let a = f32::max(cover, line).min(1.);
+            let c = |k: usize| own[k] * cover + ink[k] * (a - cover);
             level[(y + i / CELL) * w + x + i % CELL] = [c(0), c(1), c(2), a];
         }
     }
@@ -195,5 +257,43 @@ fn every_item_and_element_has_its_own_picture() {
     for slot in 0..bellward_effects::sim::Gear::default().worn.len() {
         Icon::empty(slot);
     }
-    assert_eq!(sheet().size().to_array(), [WIDE as u32, TALL as u32]);
+    assert_eq!(sheet().size().to_array(), [WIDE as u32, tall() as u32]);
+}
+/// Outline, size and color, as on the stones.
+#[test]
+fn every_sigil_is_in_the_sheet() {
+    let sheet = sheet();
+    let data = sheet.data.as_ref().unwrap();
+    let mut seen = vec![];
+    for (i, circle) in CIRCLES.iter().enumerate() {
+        let place = usize::from(Icon::sigil(i).0);
+        let (x, y) = (place % COLUMNS * CELL, place / COLUMNS * CELL);
+        let texel = |i: usize, j: usize| {
+            let at = (y + j) * WIDE + x + i;
+            [0, 1, 2, 3].map(|k| data[at * 4 + k])
+        };
+        // No neighbor bleeds into it.
+        for n in 0..CELL {
+            for (i, j) in [(n, 0), (n, CELL - 1), (0, n), (CELL - 1, n)] {
+                assert_eq!(texel(i, j)[3], 0, "{}", circle.name);
+            }
+        }
+        let area = |p: &Vec<Vec2>| {
+            let turns = (0..p.len()).map(|i| p[i].perp_dot(p[(i + 1) % p.len()]));
+            turns.sum::<f32>().abs() / 2.
+        };
+        let whole: f32 = circle.sigil.iter().map(area).sum();
+        let own = cut(&circle.sigil).iter().map(|t| t[0]).sum::<f32>();
+        let hope = whole * (SIGIL * CELL as f32).powi(2);
+        assert!((own - hope).abs() < 0.01 * hope, "{}", circle.name);
+        let color = [16, 8, 0].map(|k| (circle.color >> k) as u8);
+        let texels = (0..CELL * CELL).map(|n| texel(n % CELL, n / CELL));
+        let own = |t: &[u8; 4]| t[3] == 255 && t.iter().zip(color).all(|(a, b)| a.abs_diff(b) < 3);
+        let share = texels.filter(own).count() as f32 / hope;
+        assert!(share > 0.8 && share < 1., "{} {share}", circle.name);
+        seen.push(place);
+    }
+    seen.dedup();
+    assert_eq!(seen.len(), CIRCLES.len());
+    assert!(seen.iter().all(|p| *p >= COUNT));
 }

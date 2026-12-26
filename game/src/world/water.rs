@@ -3,7 +3,10 @@
 use crate::{
     build::land::LAND,
     draw::*,
-    sim::land::depth,
+    sim::{
+        land::depth,
+        teleport::{CIRCLES, FLOOR},
+    },
     terrain::{Cliff, Deck, Field, Skin, TERRAIN, Tree, to_rim},
     world::ground::{PALETTE, Sprig, noise, outside_tarn, wear},
 };
@@ -25,7 +28,15 @@ pub(crate) struct Lot {
     posts: Vec<(Vec2, f32)>,
     cliff: Option<&'static Cliff>,
 }
-static POSTS: LazyLock<Vec<(Vec2, f32)>> = LazyLock::new(|| TERRAIN.posts());
+static POSTS: LazyLock<Vec<(Vec2, f32)>> = LazyLock::new(|| {
+    let mut all = TERRAIN.posts();
+    for c in CIRCLES.iter() {
+        all.push((c.at, FLOOR));
+        let middle = |foot: [Vec2; 8]| foot.iter().sum::<Vec2>() / 8.;
+        all.extend(c.stones().map(|foot| (middle(foot), 0.42)));
+    }
+    all
+});
 impl Lot {
     pub(crate) fn new(at: Vec2) -> Self {
         let near = |f: &&Field| f.inside(at) > -3.;
@@ -35,7 +46,7 @@ impl Lot {
             decks: TERRAIN.decks.iter().filter(by).copied().collect(),
             posts: POSTS
                 .iter()
-                .filter(|(p, _)| p.distance(at) < 3.)
+                .filter(|(p, r)| p.distance(at) < 3. + r)
                 .copied()
                 .collect(),
             cliff: TERRAIN.cliffs.iter().find(|c| to_rim(&c.rim, at) > -3.),
@@ -61,6 +72,8 @@ impl Lot {
     }
 }
 
+/// The bed under the floor of a teleport circle. Deeper the shader would take it for a river.
+const BED: f32 = -0.028;
 /// Metres from the shore where the bank changes its slope.
 const STEPS: [f32; 4] = [-0.40, -0.10, 0.02, 0.20];
 fn between(v: f32, at: [f32; 4]) -> f32 {
@@ -93,7 +106,8 @@ pub(crate) fn lip(p: Vec2) -> f32 {
     }
     between(v, [0., 0.03, 0.01, 0.])
 }
-/// What the land is at a whole metre: wood, metres to a field, stones or dry earth, moss, salt.
+/// What the land is at a whole metre: wood, metres to a field or another bed of earth, stones or
+/// dry earth, moss, salt.
 fn survey(p: Vec2) -> [f32; 5] {
     let mut wood = 0.;
     for i in 0..9 {
@@ -102,7 +116,8 @@ fn survey(p: Vec2) -> [f32; 5] {
         wood += ((share - 0.10) / 0.5).clamp(0., 1.) / 9.;
     }
     let fields = TERRAIN.fields.iter().map(|f| -f.inside(p));
-    let till = fields.fold(4., f32::min).max(-4.);
+    let beds = CIRCLES.iter().map(|c| p.distance(c.at) - FLOOR);
+    let till = fields.chain(beds).fold(4., f32::min).max(-4.);
     let (mut grit, mut moss) = (0f32, 0f32);
     for (skin, at, r) in &TERRAIN.skins {
         let far = p.distance(*at) / r + 0.5 * (noise(p * 0.21 + 3.) - 0.5);
@@ -237,8 +252,29 @@ impl Frame {
             water: self.fx.split_off(from),
         }
     }
+    /// The flags of a teleport circle lie in a bed of earth, level with the turf. `survey` bares it.
+    fn paved(&mut self, cell: Vec2, middle: Vec2) {
+        for n in 0..16 {
+            let from = cell + 0.25 * vec2((n % 4) as f32, (n / 4) as f32);
+            let quad = [
+                vec2(0., 0.),
+                vec2(0.25, 0.),
+                vec2(0.25, 0.25),
+                vec2(0., 0.25),
+            ]
+            .map(|d| {
+                let deep = (FLOOR - middle.distance(from + d)) / 0.25;
+                self.soil(pos(from + d, BED * deep.clamp(0., 1.)), 149., 0.)
+            });
+            self.solid.extend([0, 1, 2, 0, 2, 3].map(|i| quad[i]));
+        }
+    }
     /// Ground and bed.
     fn floor(&mut self, cell: Vec2) {
+        let near = |c: &&crate::sim::teleport::Circle| c.at.distance(cell + 0.5) < FLOOR + 1.;
+        if let Some(c) = CIRCLES.iter().find(near) {
+            return self.paved(cell, c.at);
+        }
         let corners = [vec2(0., 0.), vec2(1., 0.), vec2(1., 1.), vec2(0., 1.)];
         let far = corners.map(|d| TERRAIN.shore(cell + d));
         let (low, high) = far

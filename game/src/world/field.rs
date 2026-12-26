@@ -32,6 +32,8 @@ impl Frame {
             self.landscape(state);
             if wide {
                 self.features(state);
+                #[cfg(feature = "native")]
+                self.foresee(state);
             } else {
                 self.lanterns();
             }
@@ -79,6 +81,7 @@ impl Frame {
                 self.graves(play);
                 self.ghosts(state, play);
                 self.stations(state, play);
+                self.teleports(state, play);
             }
             self.level(0.);
             return;

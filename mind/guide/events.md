@@ -20,6 +20,9 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 | `lost` | `item` that you wanted to make, `lost`, the material of which one piece is gone, and `how`, a text |
 | `dropped` | `item`, `count`. You let go of it |
 | `level` | `skill`, `level`. You have become better |
+| `new_circle` | `circle`. You stand in this teleport circle for the first time and can teleport to it from now on |
+| `teleported` | `to`, the circle in which you stand now, and `by` if somebody of your party took you along |
+| `teleport_broke` | `to`, and `why`, a text like `you were hit`. Your teleport ended too early |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at`. `party` is true if it came with `tell_party`, and `place` is the place it is about, or nil |
 | `invited` | `by`. Into their party, see `join` in verbs |
 | `died` | `by`, or nil. You are a ghost now. See Dying in verbs |

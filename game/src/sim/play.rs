@@ -6,6 +6,7 @@ use super::{
     land::{Land, depth, depth_at},
     rules::{self, Blow, Event, Refusal},
     solid::reaches,
+    teleport::Travel,
     *,
 };
 use crate::{draw::pos, stance};
@@ -244,6 +245,12 @@ pub struct Fighter {
     pub(crate) balked: Option<usize>,
     /// Skills whose level for two and for three runes was already told, a bit for each.
     pub(crate) hinted: u8,
+    /// A teleport while it is cast.
+    pub travel: Option<Travel>,
+    /// The teleport circles it has stood in, a bit for each. See `knows`.
+    pub circles: u32,
+    /// Its party by number, 0 for none. Only the world says this.
+    pub party: u32,
     /// The body of an animal instead of a person's.
     pub beast: Option<Box<Animal>>,
 }
@@ -294,6 +301,11 @@ pub enum CueKind {
     Grave,
     /// Rose at the own grave, which lay at `end`.
     Back,
+    /// Came to this circle from `end`, where the floor was at `height`. `amount`: radius of the light
+    /// that the cast left there, 0 for those who were taken along.
+    Teleport(u8),
+    /// The cast to this circle ended when `shown` of it was done. `amount`: radius of its light.
+    TeleportBroke(u8),
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Cue {
@@ -963,17 +975,20 @@ impl Server {
         });
         // What somebody wanted when it died runs out. After that the pad is the ghost's alone.
         let wishes = pads.clone();
-        for ((pad, p), f) in pads.iter_mut().zip(&s.actors).zip(&play.fighters) {
+        for ((pad, p), f) in pads.iter_mut().zip(&s.actors).zip(&mut play.fighters) {
             if f.ghost
                 .as_ref()
                 .is_some_and(|g| !g.bound || g.age > ghost::LAST)
             {
+                f.stays(pad);
                 *pad = Pad {
                     aim: p.at + p.dir * 10.,
                     ..Default::default()
                 };
             }
         }
+        let arrived = teleport::arrive(s, &mut self.physics, &mut pads);
+        let play = s.play.as_mut().unwrap();
         let before: Vec<_> = s.actors.iter().map(|a| (a.at, a.hp)).collect();
         let tick = s.tick;
         let poses: Vec<_> = play
@@ -1141,6 +1156,9 @@ impl Server {
                 }
             }
             let able = enabled && !f.bursting();
+            // Both hands are at the tablet. Whoever has just arrived has to begin anew.
+            let arrived = arrived.contains(&id);
+            let able = !play.tablet(id, pad, &s.actors) && able && !arrived;
             let here = able && play.reachable(p.at, p.lift).is_some();
             if able && play.fighters[id].depth < 1.1 && play.handle(id, pad, &mut s.actors, s.tick)
             {
@@ -1169,7 +1187,7 @@ impl Server {
                 pad.action = None;
                 f.cancel();
             }
-            if !enabled || f.blink_cd == rules::BLINK_TICKS {
+            if !enabled || arrived || f.blink_cd == rules::BLINK_TICKS {
                 f.reaching = 0;
                 pad.action = None;
                 pad.movement = Vec2::ZERO;
@@ -1284,7 +1302,9 @@ impl Server {
         self.aftermath(&before);
         self.settle_blows(&before);
         let s = &mut self.state;
-        let fighters = &mut s.play.as_mut().unwrap().fighters;
+        let play = s.play.as_mut().unwrap();
+        play.circles(&s.actors, &before);
+        let fighters = &mut play.fighters;
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
             if let Some(b) = &mut f.beast {
                 if f.gesture.action == Some(Action::Butt) && f.gesture.age == 1 {

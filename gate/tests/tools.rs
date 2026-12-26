@@ -100,7 +100,7 @@ async fn notes_talk_and_attention() {
 
     let a = good(p, t, "attention", json!({})).await;
     assert_eq!(a["quiet_minutes"], 10);
-    assert_eq!(a["wake_on"].as_array().unwrap().len(), 8);
+    assert_eq!(a["wake_on"].as_array().unwrap().len(), 9);
     let a = good(
         p,
         t,

@@ -2,7 +2,9 @@
 //! Kinds, skills and tools go by their names, never by a place in a list.
 use super::{ItemId, view::shown};
 use crate::sim::{
-    Actor, BENCHES, Balance, Fighter, Play, Refusal, Skill, Snapshot, Sort, Station, items::BELT,
+    Actor, BENCHES, Balance, Fighter, Play, Refusal, Skill, Snapshot, Sort, Station,
+    items::BELT,
+    teleport::{self, CIRCLES, Travel},
 };
 use glam::Vec2;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error, ser::SerializeMap};
@@ -115,6 +117,32 @@ named!(
 named!(Tool, usize, "tool", |t: usize| BELT[t].0, |name: &str| {
     BELT.iter().position(|b| b.0 == name)
 });
+named!(
+    Circle,
+    usize,
+    "circle",
+    |i: usize| CIRCLES[i].name,
+    teleport::named
+);
+
+/// How far the cast of a teleport is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Teleporting {
+    pub to: Circle,
+    /// The party comes along, as far as it stands near.
+    pub party: bool,
+    /// 0 to 1.
+    pub share: f32,
+}
+impl Teleporting {
+    pub(super) fn of(t: &Travel) -> Self {
+        Self {
+            to: Circle(t.to),
+            party: t.party,
+            share: t.done(),
+        }
+    }
+}
 
 /// A skill as scripts write it.
 pub fn word(skill: Skill) -> &'static str {
@@ -232,6 +260,7 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
         }
         Refusal::Tool(sort) => format!("needs {}", a_tool(n.work(sort).tool?)),
         Refusal::Lacks(why) => why.words(n),
+        Refusal::Teleport(to, why) => why.words(to),
         Refusal::PackFull => "the pack is full".into(),
         Refusal::BookFull => "the book is full".into(),
         _ => return None,

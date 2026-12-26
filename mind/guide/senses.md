@@ -23,6 +23,8 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `tools` | list of the kinds of tools that are ready, in your hands or at your belt, such as `"hammer"` |
 | `working` | true while your work at a tree, a rock or a plant goes on |
 | `making` | nil, or your work at a station: `{ item, count, made, lost, share }`. `share` is how far the piece in work is, 0 to 1 |
+| `teleporting` | nil, or the teleport you cast: `{ to, party, share }`. `party` is true or false, `share` is how much of it is done, 0 to 1 |
+| `circles` | list of the teleport circles you know, such as `"Castle"` |
 | `talking` | nil, or the name of whoever talks with you near by. Your body stays for it, see `bellward:talking` |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
@@ -35,7 +37,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 ## Persons
 `nearest`, `all`, `person` and events give persons. A person always shows the newest look. If it is out of sight, it keeps the last one, and `seen` is false.
 
-Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
+Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `teleporting`, `seen`.
 
 A `name` stays for ever, an `id` can be another one after a restart of the game. So keep names, and compare them: `who.name == "THEIR NAME"`. A name may be empty.
 
@@ -56,7 +58,7 @@ They look up when somebody comes near, and run from spells, arrows and whoever c
 ## Friends and party
 A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
-Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, and that a party hears `tell_party`. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
+Neither changes a fight. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, that a party hears `tell_party`, and that it can teleport together. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
 
 ## Helpers
 | Call | Gives |

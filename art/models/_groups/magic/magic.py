@@ -1,16 +1,13 @@
 """Shared builders for the magic group. Units are icon pixels: x right, z down, y back (front face at y=0)."""
 import bpy, bmesh, math, pathlib, random, sys
 from mathutils import Vector
-from mathutils.geometry import tessellate_polygon
+from mathutils.geometry import convex_hull_2d, tessellate_polygon
 HERE = pathlib.Path(__file__).resolve().parent; ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from shapes import NAMES, STONE, GLYPH
+from shapes import NAMES, STONE, GLYPH, SIGIL
 COL = {'Rune stone': (112,107,108), 'Rune stone edge': (121,115,116), 'Moss stone': (102,115,90), 'Moss stone edge': (120,125,104),
-       'Tablet stone': (113,109,109), 'Tablet stone edge': (123,117,118), 'Glyph arcane': (212,155,226), 'Glyph fire': (255,174,102),
-       'Glyph ice': (156,193,250), 'Glyph wind': (156,193,250), 'Glyph life': (190,229,146), 'Glyph water': (122,157,212),
-       'Relief stone': (180,174,172), 'Peak stone': (192,180,190), 'Relief timber': (203,169,131), 'Offering stone': (158,149,143), 'Offering shade': (136,129,126),
-       'Slate roof': (97,108,134), 'Violet roof': (117,93,150), 'Banner red': (150,74,68), 'Lit window': (226,186,112), 'Lamp light': (222,200,232), 'Beam light': (158,150,172),
-       'Peak shade': (150,140,152), 'Iron wheel': (84,84,96), 'Ivy': (100,120,88), 'Bronze bell': (170,134,82)}
+       'Tablet stone': (80,77,80), 'Tablet stone edge': (120,115,116), 'Tablet groove': (50,48,51), 'Glyph arcane': (212,155,226),
+       'Glyph fire': (255,174,102), 'Glyph ice': (156,193,250), 'Glyph wind': (156,193,250), 'Glyph life': (190,229,146)}
 lin = lambda c: tuple((((v/255 + .055)/1.055)**2.4 if v > 10 else v/255/12.92) for v in c) + (1,)
 
 
@@ -89,30 +86,38 @@ def zipper(A, B, pa, pb, m):
     return F
 
 
-def relief(item, name, P, mat, h, b, holes=(), sink=1.2):
+def relief(item, name, P, mat, h, b, sink=1.2):
     """Raised prism with a chamfered front, seated in the stone face."""
-    V, F, front, back = [], [], [], []
-    if name.startswith(('Ridge', 'Ivy')): P = inset(P, -.35)  # its sides must not lie in the sides of what it covers
-    if name.startswith(('Glyph', 'Arch')): P = smooth(P)
-    for k, L in enumerate([P, *holes]):
-        I = inset(L, b if k == 0 else -b*.6); s = []
-        for y, Q in ((sink, L), (-(h-b*.8), L), (-h, I)):
-            s.append(range(len(V), len(V)+len(L))); V += [(x, y, z) for x, z in Q]
-        for a, c in zip(s, s[1:]):
-            F += [((a[i-1], a[i], c[i], c[i-1]), mat) for i in range(len(L))]
-        front.append(list(s[2])); back.append(list(s[0]))
-    for loops in (front, back):
-        flat = [i for l in loops for i in l]
-        F += [(tuple(flat[i] for i in t), mat) for t in tessellate_polygon([[Vector((V[i][0], V[i][2], 0)) for i in l] for l in loops])]
+    V, F, s, P = [], [], [], smooth(P)
+    for y, Q in ((sink, P), (-(h-b*.8), P), (-h, inset(P, b))):
+        s.append(range(len(V), len(V)+len(P))); V += [(x, y, z) for x, z in Q]
+    for a, c in zip(s, s[1:]): F += [((a[i-1], a[i], c[i], c[i-1]), mat) for i in range(len(P))]
+    for l in (s[2], s[0]):
+        F += [(tuple(l[i] for i in t), mat) for t in tessellate_polygon([[Vector((V[i][0], V[i][2], 0)) for i in l]])]
     item.add(name, V, F, None)
+
+
+def seated(face, sigil, margin=5):
+    """The outlines of a sigil as large as they fit into the face, and in the middle of where they fit."""
+    face = [face[i] for i in convex_hull_2d(face)]  # chips in its rim do not count
+    s = 1 if area(face) > 0 else -1; sides = []; x = (min(p[0] for p in face) + max(p[0] for p in face))/2
+    for a, b in zip(face, face[1:] + face[:1]):
+        l = math.dist(a, b); sides.append((a, (-(b[1]-a[1])/l*s, (b[0]-a[0])/l*s)))
+    # Cut by hand. Points exactly in one line would also make triangles without area.
+    off = lambda i: (.12*math.sin(i*1.7), .16*math.sin(i*2.4 + 1))
+    put = lambda size, z: [[(x+(u-50)*size/100+off(i)[0], z+(v-50)*size/100+off(i)[1]) for i, (u, v) in enumerate(o)] for o in sigil]
+    fits = lambda P: all((q[0]-a[0])*n[0] + (q[1]-a[1])*n[1] >= margin for o in P for q in o for a, n in sides)
+    for size in range(80, 0, -1):
+        found = [z/2 for z in range(200) if fits(put(size, z/2))]
+        if found: return put(size*.98, sum(found)/len(found))
 
 
 def stone(tag):
     outer, face = STONE[tag]; rune = tag[0] == 'R'; rnd = random.Random(tag)
     H = max(z for _, z in outer); W = max(x for x, _ in outer) + min(x for x, _ in outer)
-    it = Item(tag, (.105 if rune else .12)/(H - min(z for _, z in outer)), (W/2, H))
+    it = Item(tag, (.105 if rune else .2)/(H - min(z for _, z in outer)), (W/2, H))
     kind = 'Moss stone' if tag == 'R04' else 'Rune stone' if rune else 'Tablet stone'; edge = kind + ' edge'
-    D = 20 if rune else 19; n, V, F = len(outer), [], []
+    D = 20 if rune else 22; n, V, F = len(outer), [], []
     def ring(P, ys):
         r = range(len(V), len(V)+len(P)); V.extend((x, y, z) for (x, z), y in zip(P, ys)); return r
     near = [min(math.dist(p, q) for q in face) for p in outer]
@@ -122,8 +127,15 @@ def stone(tag):
     c = ring(outer, [D - 3.2 + rnd.uniform(-j, j)*.8 for _ in outer]); e = ring([(q if rnd.random() < .5 else r) for q, r in zip(inset(outer, 2.6), inset(outer, 4.2 if rune else 3))], [D]*n)
     F += zipper(b, a, outer, face, edge)
     for p, q in ((b, c), (c, e)): F += [((p[i-1], p[i], q[i], q[i-1]), edge) for i in range(n)]
-    for l, m in ((a, kind), (e, kind)):
-        F += [(tuple(l[i] for i in t), m) for t in tessellate_polygon([[Vector((V[i][0], V[i][2], 0)) for i in l]])]
-    it.add('Stone', V, F, None)
-    for name, g in GLYPH[tag].items(): relief(it, name, *g)
+    front = [a]; color, sigil = SIGIL.get(tag, (None, ()))
+    # A sigil is cut into the stone, a glyph stands on it.
+    for o in seated(face, sigil) if sigil else ():
+        rim, foot = ring(o, [0]*len(o)), ring(inset(o, .5), [1.7]*len(o)); front.append(rim)
+        F += [((rim[i-1], rim[i], foot[i], foot[i-1]), 'Tablet groove') for i in range(len(o))]
+        F += [(tuple(foot[i] for i in t), 'Rune sigil') for t in tessellate_polygon([[Vector((V[i][0], V[i][2], 0)) for i in foot]])]
+    for ls, m in ((front, kind), ([e], kind)):
+        flat = [i for l in ls for i in l]
+        F += [(tuple(flat[i] for i in t), m) for t in tessellate_polygon([[Vector((V[i][0], V[i][2], 0)) for i in l] for l in ls])]
+    it.add('Stone', V, F, {'Rune sigil': color})
+    for name, g in GLYPH.get(tag, {}).items(): relief(it, name, *g)
     it.save()

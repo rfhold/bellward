@@ -16,7 +16,7 @@ use bellward_effects::{
         land::{self as ground, Soil},
         plan::{Cells, border},
     },
-    sim::{Body, Snapshot, land},
+    sim::{Body, Snapshot, land, teleport::CIRCLES},
     terrain::{Crop, Span, TERRAIN},
 };
 use bevy::math::{Vec2, Vec3};
@@ -31,12 +31,16 @@ const PATH_STEP: f32 = 0.75;
 const SMALLEST: f32 = 1.6;
 /// Points in one feature of a long line.
 const PIECE: usize = 16;
+/// From the middle of a teleport circle to its stones, in metres.
+const RING: f32 = 3.1;
 /// The river and the sea come in square pieces of this many cells, each this many metres wide.
 const BLOCK: i32 = 16;
 const CELL: f32 = 1.;
 /// Page units.
 const SHORE_WIDTH: f32 = 2.2;
 const SYMBOL: f32 = 12.8;
+const SIGIL: f32 = 23.;
+const RING_WIDTH: f32 = 2.4;
 const DOT: f32 = 1.5;
 const TRIANGLE: Vec2 = Vec2::new(5.8, 8.8);
 
@@ -50,6 +54,7 @@ const HOUSE: u32 = 0x9b8672;
 const WALLS: u32 = 0x3a2f30;
 const ROCK: u32 = 0x55585c;
 const CLIFF: u32 = 0x85868a;
+const STONES: u32 = 0xa3a4a6;
 const ITEM: u32 = 0xdfc091;
 const FALLEN: u32 = 0x9a928a;
 const PLAYER: u32 = 0xfff0cf;
@@ -84,6 +89,9 @@ impl Lie {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mark {
+    /// A teleport circle in which the player has never stood, and one that it knows.
+    Ring(usize),
+    Sigil(usize),
     Tree,
     Rock,
     Lantern,
@@ -388,6 +396,21 @@ fn edge(at: Vec2, normal: Vec2, width: f32, rgb: u32) -> [Corner; 4] {
         ..corner(at, rgb)
     })
 }
+/// The stones of a teleport circle.
+fn ring(at: Vec2) -> Vec<Corner> {
+    let cut = |i: usize| {
+        let out = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 40.);
+        edge(at + out * RING, out, RING_WIDTH, STONES)
+    };
+    let mut all = vec![];
+    for i in 0..40 {
+        let (a, b) = (cut(i), cut(i + 1));
+        for k in 0..3 {
+            join(&mut all, [a[k], a[k + 1]], [b[k], b[k + 1]]);
+        }
+    }
+    all
+}
 fn stroke(all: &mut Vec<Corner>, a: Vec2, b: Vec2, width: f32, rgb: u32) {
     let normal = (b - a).perp().normalize_or_zero();
     let [a, b] = [a, b].map(|p| edge(p, normal, width, rgb));
@@ -521,6 +544,16 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
         .collect();
     // The nearer to the lower side, the further in front.
     all.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
+    let circles = CIRCLES.iter().enumerate();
+    let seen = circles.filter(|(_, c)| c.at.distance(me) < reach * (1. + 2. * slack) + RING);
+    for (i, c) in seen {
+        if play.fighters[0].knows(i) {
+            all.push((Mark::Sigil(i), near(c.at)));
+        } else {
+            // It lies flat, below all that stands.
+            all.insert(0, (Mark::Ring(i), near(c.at)));
+        }
+    }
     let close = play
         .items
         .iter()
@@ -553,14 +586,17 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     o.disc(c, r, LAND, 1.);
     let first = o.dots.len();
     let pixel = 1. / o.scale;
-    for f in chart.seen(me.at, reach) {
-        let Shape::Area(corners) = &f.shape else {
-            break;
-        };
+    let area = |o: &mut Page, corners: &[Corner]| {
         for q in corners {
             let at = c + lie.on(q.at - me.at) * k + lie.on(q.normal) * (q.out + q.soft * pixel);
             o.flat(at, q.color, q.a);
         }
+    };
+    for f in chart.seen(me.at, reach) {
+        let Shape::Area(corners) = &f.shape else {
+            break;
+        };
+        area(o, corners);
     }
     let all = marks(s, chart, lie, reach);
     // Far out, whole woods are in view.
@@ -568,6 +604,10 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     for &(mark, at) in &all {
         if let Some(name) = mark.picture() {
             o.sharp(Icon::named(name), c + at * r, symbol, 1.);
+        } else if let Mark::Ring(i) = mark {
+            area(o, &ring(CIRCLES[i].at));
+        } else if let Mark::Sigil(i) = mark {
+            o.sharp(Icon::sigil(i), c + at * r, SIGIL, 1.);
         }
     }
     o.cut(first, c, r);
@@ -819,6 +859,26 @@ mod tests {
                 "{}",
                 p.label
             );
+        }
+    }
+    #[test]
+    fn a_circle_is_a_ring_until_somebody_has_stood_in_it() {
+        let mut server = Server::world();
+        for (i, circle) in CIRCLES.iter().enumerate() {
+            server.stage().0[0].at = circle.at + Vec2::new(6., 0.);
+            for (known, reach) in [(0, 8.), (1 << i, 8.), (0, 44.), (1 << i, 44.), (0, 2.)] {
+                server.stage().1.fighters[0].circles = known;
+                let s = server.snapshot();
+                let chart = Chart::new(s);
+                for lie in lies(s) {
+                    let all = marks(s, &chart, lie, reach);
+                    let mut here = all.iter().filter(|(_, at)| at.length() < 1.);
+                    let own = [Mark::Ring(i), Mark::Sigil(i)];
+                    let found = here.find(|(m, _)| own.contains(m)).map(|m| m.0);
+                    let hope = (reach > 6.).then_some(own[usize::from(known > 0)]);
+                    assert_eq!(found, hope, "{}", circle.name);
+                }
+            }
         }
     }
     #[test]

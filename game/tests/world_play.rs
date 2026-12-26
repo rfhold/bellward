@@ -8,8 +8,9 @@ use bellward_effects::{
     sim::{
         Action::Cast,
         Spell::*,
-        items::{ITEMS, Thing, index},
+        items::{ITEMS, Pick, Thing, index},
         land::depth_at,
+        teleport::CIRCLES,
         *,
     },
     terrain::TERRAIN,
@@ -172,7 +173,7 @@ struct Game {
     who: [Watch; 2],
     from: [String; 2],
     faults: BTreeMap<&'static str, Vec<String>>,
-    count: [u32; 6],
+    count: [u32; 7],
 }
 impl Game {
     fn new(seed: u32) -> Self {
@@ -187,7 +188,7 @@ impl Game {
             who: Default::default(),
             from: Default::default(),
             faults: Default::default(),
-            count: [0; 6],
+            count: [0; 7],
         }
     }
     fn fault(&mut self, kind: &'static str, id: usize, more: String) {
@@ -223,6 +224,13 @@ impl Game {
             let _ = play.fighters[id]
                 .gear
                 .stow(Thing::new(index("U05").unwrap()));
+            for c in CIRCLES.iter() {
+                let gear = &mut play.fighters[id].gear;
+                if gear.count(c.tablet) == 0 {
+                    let _ = gear.stow(Thing::new(c.tablet));
+                }
+            }
+            (play.fighters[id].circles, play.fighters[id].party) = (u32::MAX, 1);
             self.from[id] = name.clone();
             self.who[id] = Watch {
                 anchor: *at,
@@ -232,9 +240,21 @@ impl Game {
     }
     fn wish(&mut self, id: usize) -> Pad {
         let v = self.s.snapshot();
-        let gear = &v.play.as_ref().unwrap().fighters[id].gear;
+        let f = &v.play.as_ref().unwrap().fighters[id];
+        let gear = &f.gear;
         let (me, other) = (v.actors[id].at, v.actors[1 - id].at);
         let dice = &mut self.dice;
+        // For a teleport it stands still, but does not always hold out.
+        let begins = dice.one_in(400);
+        if begins || f.travel.is_some() && !dice.one_in(600) {
+            let tablet = CIRCLES[dice.below(CIRCLES.len())].tablet;
+            let party = dice.one_in(2);
+            return Pad {
+                aim: me + Vec2::X,
+                pick: begins.then_some(Pick::Travel { tablet, party }),
+                ..Default::default()
+            };
+        }
         if self.who[id].left == 0 {
             let action = match dice.below(10) {
                 0 | 1 => Some(Cast(SPELLS[dice.below(21)])),
@@ -328,7 +348,10 @@ impl Game {
             let busy = f.gesture.action.is_some() || f.stagger > 0 || f.recovery > 0;
             let joints = f.joints(&a, v.tick);
             let fell = f.fell.0;
+            let travelled = (f.events.iter()).any(|e| matches!(e, Event::Teleported { .. }));
+            let apart = a.at.distance(v.actors[1 - id].at) > 0.75;
             self.count[0] += u32::from(blinked);
+            self.count[6] += u32::from(travelled);
             self.count[1] += u32::from(f.roll == 1);
             self.count[2] += u32::from(f.dash == 1);
             self.count[4] += u32::from(doll && stood[id]);
@@ -347,6 +370,14 @@ impl Game {
             }
             if a.at.cmplt(WORLD.low).any() || a.at.cmpgt(WORLD.high).any() || a.lift < -0.01 {
                 self.fault("outside", id, String::new());
+            }
+            if travelled {
+                if !WORLD.room(a.at, a.lift) || depth_at(a.at, a.lift) > 0. || !apart {
+                    self.fault("arrived in something", id, String::new());
+                }
+                self.who[id].anchor = a.at;
+                self.who[id].pressed = 0;
+                continue;
             }
             let gone = was[id].at.distance(a.at);
             // Someone who gets up may be moved a little to where there is room.
@@ -463,7 +494,7 @@ fn play(seeds: std::ops::Range<u32>, seconds: u32) -> BTreeMap<&'static str, Vec
         let play = g.s.snapshot().play.as_ref().unwrap();
         println!(
             "seed {seed}: {seconds} s of play in {:.1} s, slowest tick {worst:.1} ms at {at}, \
-             blinks/rolls/dashes/revived/falls/ticks upstairs {:?}, {} items, {} effects",
+             blinks/rolls/dashes/revived/falls/ticks upstairs/teleports {:?}, {} items, {} effects",
             begun.elapsed().as_secs_f32(),
             g.count,
             play.items.len(),
@@ -493,7 +524,12 @@ fn play(seeds: std::ops::Range<u32>, seconds: u32) -> BTreeMap<&'static str, Vec
 #[test]
 fn random_play_in_the_world() {
     let faults = play(1..5, 60);
-    for kind in ["not finite", "outside", "under a floor"] {
+    for kind in [
+        "not finite",
+        "outside",
+        "under a floor",
+        "arrived in something",
+    ] {
         assert!(!faults.contains_key(kind), "{kind}");
     }
 }

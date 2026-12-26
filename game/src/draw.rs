@@ -69,9 +69,10 @@ pub struct Camera {
     pub up: Vec3,
     pub eye: Vec3,
     pub width: f32,
-    /// Height that the view follows, and when it did so last, in seconds.
+    /// Height that the view follows, and when it did so last, in seconds, and where the player was.
     pub lift: f32,
     pub seen: f32,
+    pub was: Vec2,
 }
 impl Default for Camera {
     fn default() -> Self {
@@ -86,11 +87,14 @@ impl Default for Camera {
             width: 12.,
             lift: 0.,
             seen: 0.,
+            was: Vec2::ZERO,
         }
     }
 }
 /// How fast the view closes in on the height of the player, per second.
 const FOLLOW: f32 = 9.;
+/// Nobody moves as fast as this without a teleport, in metres per second.
+const LEAP: f32 = 60.;
 impl Camera {
     pub fn update(&mut self, scene: usize, state: &Snapshot) {
         let horiz = circle(self.yaw - if scene == 9 { 0.12 } else { 0. });
@@ -160,9 +164,11 @@ impl Camera {
     /// Lets the view rise and sink with the player. Call it once for each picture.
     pub fn follow(&mut self, state: &Snapshot) {
         let now = (state.tick as f32 - state.lag) / 60.;
-        let (gap, dt) = (state.self_of(0).lift - self.lift, now - self.seen);
-        self.seen = now;
-        if gap.abs() < 0.002 || gap.abs() > 4. || !(0. ..0.5).contains(&dt) {
+        let me = state.self_of(0);
+        let (gap, dt) = (me.lift - self.lift, now - self.seen);
+        let leap = me.at.distance(self.was) > 1. + LEAP * dt.max(0.);
+        (self.seen, self.was) = (now, me.at);
+        if gap.abs() < 0.002 || gap.abs() > 4. || leap || !(0. ..0.5).contains(&dt) {
             self.lift += gap;
         } else {
             self.lift += gap * (1. - (-FOLLOW * dt).exp());

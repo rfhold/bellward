@@ -16,6 +16,8 @@ pub(crate) mod spans;
 pub(crate) mod spots;
 #[cfg(feature = "native")]
 pub(crate) mod stations;
+#[cfg(feature = "native")]
+pub(crate) mod teleport;
 pub(crate) mod trees;
 pub(crate) mod water;
 pub(crate) mod wild;

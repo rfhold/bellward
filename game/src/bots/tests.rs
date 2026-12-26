@@ -1,6 +1,7 @@
 use super::{
     arena::{Entrant, fight, stage},
     brains::Fighter,
+    spots::Circle,
     *,
 };
 use crate::sim::{
@@ -840,10 +841,35 @@ fn every_word_of_the_data_survives_json() {
             by: 2,
             word: Word::Help(Vec2::ONE),
         },
+        Event::NewCircle { circle: Circle(1) },
+        Event::TeleportBroke {
+            to: Circle(0),
+            why: "you moved".into(),
+        },
+        Event::Teleported {
+            to: Circle(4),
+            by: Some(3),
+        },
     ];
     let text = serde_json::to_string(&events).unwrap();
     assert!(text.starts_with(r#"[{"kind":"hurt","by":1,"with":"bolt","amount":17.0}"#));
-    assert_eq!(serde_json::from_str::<[Event; 6]>(&text).unwrap(), events);
+    for told in [
+        r#"{"kind":"new_circle","circle":"Bridge"}"#,
+        r#"{"kind":"teleport_broke","to":"Castle","why":"you moved"}"#,
+        r#"{"kind":"teleported","to":"Abbey","by":3}"#,
+    ] {
+        assert!(text.contains(told), "{told} in {text}");
+    }
+    assert_eq!(serde_json::from_str::<[Event; 9]>(&text).unwrap(), events);
+    // A circle goes by its name in any letters, and a wrong name says what there is.
+    let way = r#"{"teleport":{"to":"lighthouse"}}"#;
+    let hands = serde_json::from_str::<Hands>(way).unwrap();
+    let (to, party) = (Circle(2), false);
+    assert_eq!(hands, Hands::Teleport { to, party });
+    let text = serde_json::to_string(&hands).unwrap();
+    assert_eq!(text, r#"{"teleport":{"to":"Lighthouse","party":false}}"#);
+    let wrong = r#"{"teleport":{"to":"Nowhere"}}"#;
+    assert!(serde_json::from_str::<Hands>(wrong).is_err());
     assert_eq!(serde_json::from_str::<Spell>("\"heal\"").unwrap(), Link);
 }
 #[cfg(feature = "minds")]
@@ -1156,4 +1182,134 @@ fn whoever_is_butted_is_told_by_what() {
             .iter()
             .any(|v| v.animals.iter().any(|a| a.id == 0 && a.kind == "stag"))
     );
+}
+
+/// Two in one party on a meadow of the world. The first has the tablets of the Castle and the Bridge
+/// and has stood in the first of them. Gives what it saw.
+fn travels(
+    tell: impl Fn(u32, &mut Orders) + Send + Sync + 'static,
+    ticks: u32,
+) -> (Server, Vec<View>) {
+    let at = vec2(37.4, -5.6);
+    let kit: &[&str] = &["S01", "S02"];
+    let mut server = Server::river(&[part(at, kit), part(at + vec2(1.5, 0.), &[])]);
+    for f in &mut server.stage().1.fighters[..2] {
+        (f.circles, f.party) = (1, 1);
+    }
+    let seen = Arc::new(Mutex::new(vec![]));
+    let (mine, mut looks) = (seen.clone(), 0);
+    let brain = Act(move |view: &View, orders: &mut Orders| {
+        mine.lock().unwrap().push(view.clone());
+        tell(looks, orders);
+        looks += 1;
+    });
+    let mut bots = Bots::default();
+    bots.add(0, Temper::default(), 1, Box::new(brain));
+    run(&mut server, &mut bots, ticks, |_| ());
+    let seen = std::mem::take(&mut *seen.lock().unwrap());
+    (server, seen)
+}
+fn teleport(to: usize, party: bool) -> Hands {
+    let to = Circle(to);
+    Hands::Teleport { to, party }
+}
+#[test]
+fn a_teleport_is_a_work_of_the_hands() {
+    let castle = crate::sim::teleport::CIRCLES[0].at;
+    for party in [false, true] {
+        let begin = move |look: u32, o: &mut Orders| {
+            if look == 0 {
+                o.hands = teleport(0, party);
+            }
+        };
+        let (s, seen) = travels(begin, 220);
+        let near = |id: usize| s.snapshot().actors[id].at.distance(castle) < 2.9;
+        assert_eq!([near(0), near(1)], [true, party]);
+        let shares: Vec<_> = seen.iter().filter_map(|v| v.me.teleporting).collect();
+        assert!(shares.len() > 10 && shares.windows(2).all(|w| w[0].share < w[1].share));
+        assert!(shares.iter().all(|t| (t.to, t.party) == (Circle(0), party)));
+        assert_eq!(seen[0].me.circles, [Circle(0)]);
+        let events: Vec<_> = seen.iter().flat_map(|v| v.events.clone()).collect();
+        let to = Circle(0);
+        assert_eq!(events, [Event::Teleported { to, by: None }]);
+    }
+}
+#[test]
+fn hands_that_cannot_teleport_say_why_and_are_free() {
+    let wrong = [
+        (
+            teleport(1, false),
+            "you have never stood in the Bridge circle",
+        ),
+        (teleport(2, false), "needs a Lighthouse teleport tablet"),
+    ];
+    for (hands, why) in wrong {
+        let begin = move |look: u32, o: &mut Orders| {
+            if look == 0 {
+                o.hands = hands;
+            } else if look > 15 {
+                assert_eq!(o.hands, Hands::Free);
+            }
+        };
+        let (_, seen) = travels(begin, 130);
+        assert!(seen.len() > 18);
+        let events: Vec<_> = seen.iter().flat_map(|v| v.events.clone()).collect();
+        assert!(
+            matches!(&events[..], [Event::Refused { why: Some(w), .. }] if w == why),
+            "{events:?}"
+        );
+    }
+    // Each of these ends it, and the character stays where it is.
+    type Tell = fn(&mut Orders);
+    let ends: [(Tell, &str); 5] = [
+        (|o| o.go(vec2(30., -5.), 0.5, false), "you moved"),
+        (|o| o.once.push(Once::Roll(Vec2::X)), "you moved"),
+        (|o| o.hands = Hands::Free, "you did something else"),
+        (|o| o.block(Target::Who(1)), "you did something else"),
+        (|o| o.once.push(Once::Drink), "you did something else"),
+    ];
+    for (tell, why) in ends {
+        let act = move |look: u32, o: &mut Orders| match look {
+            0 => o.hands = teleport(0, false),
+            8 => tell(o),
+            _ => {}
+        };
+        let (s, seen) = travels(act, 260);
+        let events: Vec<_> = seen.iter().flat_map(|v| v.events.clone()).collect();
+        let broke = |e: &&Event| matches!(e, Event::TeleportBroke { why: w, .. } if w == why);
+        assert_eq!(events.iter().filter(broke).count(), 1, "{why}: {events:?}");
+        assert!(s.snapshot().actors[0].at.distance(vec2(37.4, -5.6)) < 12.);
+        assert_eq!(fighter(&s, 0).gear.runes(), [50; 7]);
+    }
+}
+/// Whoever stands near sees the cast and how far it is, and can step out in time.
+#[test]
+fn others_see_a_teleport_coming() {
+    let at = vec2(37.4, -5.6);
+    let mut server = Server::river(&[part(at, &["S01"]), part(at + vec2(1.5, 0.), &[])]);
+    for f in &mut server.stage().1.fighters[..2] {
+        (f.circles, f.party) = (1, 1);
+    }
+    let mut bots = Bots::default();
+    bots.add(
+        0,
+        Temper::default(),
+        1,
+        Box::new(Act(|_: &View, o: &mut Orders| o.hands = teleport(0, true))),
+    );
+    let brain = Act(move |view: &View, o: &mut Orders| {
+        let coming = view
+            .others
+            .iter()
+            .find(|p| p.id == 0)
+            .and_then(|p| p.teleporting);
+        if coming.is_some_and(|t| t.party && t.share > 0.3) {
+            o.go(at + vec2(7., 0.), 0.3, false);
+        }
+    });
+    bots.add(1, Temper::default(), 2, Box::new(brain));
+    run(&mut server, &mut bots, 200, |_| ());
+    let castle = crate::sim::teleport::CIRCLES[0].at;
+    let far = |id: usize| server.snapshot().actors[id].at.distance(castle);
+    assert!(far(0) < 1. && far(1) > 20., "{} {}", far(0), far(1));
 }

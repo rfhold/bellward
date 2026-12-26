@@ -459,7 +459,7 @@ impl Frame {
             }
             // The hand that helps at a station puts away what it holds.
             let aside = |m: &crate::sim::Making| !m.wields(kind, side);
-            let away = f.slung() || f.crafts().is_some_and(aside);
+            let away = f.slung() || f.travel.is_some() || f.crafts().is_some_and(aside);
             let how = if solid && !(own && away) {
                 hold(kind, side, f)
             } else {
@@ -517,6 +517,24 @@ impl Frame {
             for shape in model.shapes.iter().filter(|_| solid) {
                 self.shade(shape, &mats);
             }
+        }
+        // It shows once both hands have it.
+        let have = !down && palms[0].distance(palms[1]) < 0.3;
+        if let Some(t) = f.travel.filter(|_| have) {
+            // Held out flat, so that its sigil shows from above, and upright to who stands before.
+            let x = (palms[0] - palms[1]).normalize_or(left);
+            let y = (UP * 0.97 + forward * 0.24).cross(x).normalize_or(-forward);
+            let z = x.cross(y);
+            let item = crate::sim::teleport::CIRCLES[t.to].tablet;
+            let model = &all.items[usize::from(item)];
+            // The fingers of the potter stand higher.
+            let above = if f.human == 1 { 0.108 } else { 0.06 };
+            let foot = palms[0].lerp(palms[1], 0.5) + z * above - y * 0.085;
+            let set = Mat4::from_cols(x.extend(0.), y.extend(0.), z.extend(0.), foot.extend(1.));
+            let mut mats: Vec<_> = model.slots.iter().map(|s| [set * s.own, s.own]).collect();
+            mats.resize(model.width, [Mat4::ZERO; 2]);
+            self.wear(i, f.human, item, &mats, false);
+            self.tablet_light(&t, set);
         }
         let bottle = f.notice.filter(|_| f.gesture.action.is_none() && !down);
         if let Some(n) = bottle.filter(|_| stance::sip(f) > 0.15) {

@@ -233,6 +233,11 @@ pub fn look() -> Value {
     let doing = or_null(object(
         json!({ "action": text, "since": num, "gathered": num, "power": int }),
     ));
+    let teleporting = json!({
+        "type": "object",
+        "properties": { "to": text, "party": yes, "share": num },
+        "description": "Only during a teleport: to which circle, whether with the party, and how much of the cast is done, from 0 to 1",
+    });
     object(json!({
         "name": text,
         "time": num,
@@ -254,6 +259,8 @@ pub fn look() -> Value {
             "worn": { "type": "array", "items": text, "description": "Ids of what is on the body" },
             "working": yes,
             "making": or_null(object(json!({ "item": text, "count": int, "made": int, "lost": int, "share": num }))),
+            "teleporting": teleporting,
+            "circles": names("The teleport circles you have stood in. Their tablets work for you"),
             "talking": { "type": "string", "description": "Who talks with you near by. Your body stays for it" },
             "counts": { "type": "object", "additionalProperties": int, "description": "Pieces in the pack, by item id" },
             "pages": list(object(json!({ "spell": text, "uses": int }))),
@@ -268,6 +275,7 @@ pub fn look() -> Value {
             "at": place, "speed": place, "facing": place,
             "health": num, "down": yes, "doing": doing, "weapons": weapons,
             "rolling": yes, "chilled": yes, "frozen": yes, "ghost": ghost,
+            "teleporting": teleporting,
         }))),
         "animals": {
             "type": "array",
@@ -352,7 +360,7 @@ pub fn handbook() -> Handbook {
             "What a script can see: me, persons, friends, party, animals, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, gather, make things, speak, friends and party. Load it to look up a verb, its options or why it returned false."
+            "What a script can do: walk, cast, strike, block, roll, pick up, gather, make things, teleport, speak, friends and party. Load it to look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."

@@ -1,6 +1,8 @@
 //! What a brain says instead of pressing buttons, and the hands that turn it into a `Pad`.
 use super::{
-    Dice, Element, ItemId, Temper, ticks,
+    Dice, Element, ItemId, Temper,
+    spots::Circle,
+    ticks,
     view::{Event, Haunt, Lying, PICTURE, Solid, View, pace},
     way::{self, Goal, Guide, Leg, Trip},
 };
@@ -9,6 +11,7 @@ use crate::sim::{
     Spell::{self, *},
     items::{Gear, Pick, RUNES, Shelf},
     solid::level,
+    teleport::CIRCLES,
 };
 use glam::{Vec2, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -106,6 +109,12 @@ pub enum Hands {
         count: u16,
         #[serde(with = "super::point")]
         at: Vec2,
+    },
+    /// Cast a teleport with the tablet of this circle, alone or with the party.
+    Teleport {
+        to: Circle,
+        #[serde(default)]
+        party: bool,
     },
 }
 fn piece() -> u16 {
@@ -395,11 +404,15 @@ pub(super) struct Body {
     had: u16,
     stuck: u32,
     trip: Trip,
+    /// Where it was a tick ago.
+    was: Option<Vec2>,
 }
 /// A shorter press of the sprint key would count as a dash.
 const RUN_LEAST: u32 = 14;
 /// Give up on a cast that never begins.
 const PATIENCE: u32 = 75;
+/// Metres in one tick that nobody goes, runs or falls.
+const JUMP: f32 = 1.;
 
 impl Body {
     pub(super) fn new(facing: Vec2) -> Self {
@@ -418,6 +431,7 @@ impl Body {
             had: 0,
             stuck: 0,
             trip: Trip::default(),
+            was: None,
         }
     }
     /// The buttons for this tick.
@@ -431,12 +445,18 @@ impl Body {
         events: &mut Vec<Event>,
         mut guide: Option<Guide>,
     ) -> Pad {
+        let me = &view.me;
+        // Whoever has come elsewhere at once lets go of all and finds its way anew.
+        let jumped = self.was.is_some_and(|was| was.distance(me.at) > JUMP);
+        self.was = Some(me.at);
+        if jumped && let Some(guide) = &mut guide {
+            self.trip.forget(guide);
+        }
         let raw = orders.raw.take();
         // A script may have divided by zero.
         if let Some(pad) = raw.filter(|p| p.aim.is_finite() && p.movement.is_finite()) {
             return pad.into();
         }
-        let me = &view.me;
         let mut pad = Pad::default();
         self.hands(&mut pad, orders, view, events);
         // The way to a thing waits for what the hands do meanwhile, and ends with a new job for the legs.
@@ -458,6 +478,9 @@ impl Body {
         if me.ghost.is_some() {
             (pad.action, pad.pick, pad.own) = (None, None, None);
         }
+        if jumped {
+            pad.action = None;
+        }
         if me.helpless {
             orders.let_go();
         }
@@ -468,12 +491,17 @@ impl Body {
         let same = match (orders.hands, self.last) {
             (Hands::Cast { spell: a, .. }, Hands::Cast { spell: b, .. }) => a == b,
             (Hands::Work { at: a }, Hands::Work { at: b }) => a == b,
-            (Hands::Make { .. }, Hands::Make { .. }) => orders.hands == self.last,
+            (Hands::Make { .. }, Hands::Make { .. })
+            | (Hands::Teleport { .. }, Hands::Teleport { .. }) => orders.hands == self.last,
             (a, b) => std::mem::discriminant(&a) == std::mem::discriminant(&b),
         };
         if !same {
             (self.waited, self.held, self.begun) = (0, 0, false);
-            if matches!(self.last, Hands::Make { .. }) {
+            let travels = |h: Hands| matches!(h, Hands::Teleport { .. });
+            // To another circle one goes without a stop between.
+            if matches!(self.last, Hands::Make { .. })
+                || travels(self.last) && !travels(orders.hands)
+            {
                 pad.make = Some(Make::Stop);
             }
         }
@@ -498,6 +526,10 @@ impl Body {
             }
             Hands::Make { item, count, at } => {
                 self.craft(pad, orders, view, (item.0, count, at));
+                return;
+            }
+            Hands::Teleport { to, party } => {
+                self.depart(pad, orders, view, (to.0, party));
                 return;
             }
         };
@@ -566,6 +598,21 @@ impl Body {
             let near = |b: &&Bench| b.stands.first().is_some_and(|s| s.distance(at) < 0.5);
             let at = BENCHES.iter().find(near).map_or(at, |b| b.at.xz());
             pad.make = Some(Make::Begin { item, count, at });
+        }
+    }
+    /// Begin the cast and wait. Whatever ends it, the hands are free then.
+    fn depart(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, way: (usize, bool)) {
+        self.waited += 1;
+        let busy = view.me.teleporting.is_some();
+        self.begun |= busy;
+        let over = self.begun && !busy || self.waited > PATIENCE && !self.begun;
+        if over || view.me.ghost.is_some() {
+            orders.hands = Hands::Free;
+            self.last = Hands::Free;
+        } else if self.waited == 1 {
+            let (to, party) = way;
+            let tablet = CIRCLES[to].tablet;
+            pad.pick = Some(Pick::Travel { tablet, party });
         }
     }
     /// Ticks until a quick action has taken effect.
@@ -942,7 +989,7 @@ impl Body {
             Hands::Strike { at, off } => (at, me.weapons.of(off)),
             Hands::Block { at } => (at, None),
             Hands::Work { at } | Hands::Make { at, .. } => (Target::Place(at), None),
-            Hands::Free => (orders.face, None),
+            Hands::Free | Hands::Teleport { .. } => (orders.face, None),
         };
         Some(match target {
             Target::Ahead => return None,

@@ -12,6 +12,7 @@ use crate::{
         Actor, DASH_TICKS, ROLL_TICKS, cadence,
         items::{CAPE, CHEST, ITEMS, Kind, MAIN, OFF},
         play::{Action, CHOP_CONTACT, CHOP_PERIOD, Deed, Fighter, PICKUP_TICKS, VEER},
+        teleport::Travel,
     },
 };
 use glam::{Quat, Vec2, Vec3, vec3};
@@ -129,7 +130,7 @@ impl Moment {
             step: h.step,
             age: h.age,
             bursting: f.bursting(),
-            picking: f.picks().is_some() || f.crafts().is_some(),
+            picking: f.picks().is_some() || f.crafts().is_some() || f.travel.is_some(),
             walking: walking(a, f),
             dir: a.dir,
             pace: a.locomotion,
@@ -585,11 +586,27 @@ pub(crate) fn plan(actor: &Actor, body: &Fighter, tick: u32) -> Plan {
     if let Some(m) = body.crafts() {
         crafting::bend(&mut p, m, actor.at);
     }
+    if let Some(t) = &body.travel {
+        offer(&mut p, t, breath);
+    }
     let dash = dashing(body) * (1. - swim);
     if dash > 0. {
         lunge(&mut p, local(forward, body.roll_dir), dash);
     }
     p
+}
+/// Both hands hold a tablet before the chest, and lift it while its light grows.
+fn offer(p: &mut Plan, t: &Travel, breath: f32) {
+    let up = ease(0.1, 1., t.done());
+    p[UP] = vec3(0., 1., 0.09 - 0.12 * up);
+    p[TURN] = vec3(0., 0., 0.42 - 0.34 * up);
+    for slot in 0..2 {
+        let s = if slot == 0 { 1. } else { -1. };
+        let root = shoulder(p, slot);
+        let high = root.y - 0.27 + 0.2 * up + 0.006 * breath;
+        p[WRIST + slot] = vec3(0.15 * s, high, root.z + 0.31 + 0.03 * up) - root;
+        p[POLE + slot] = vec3(0.8 * s, -0.8, -0.3);
+    }
 }
 /// One long low stride along `way`, arms swept back.
 fn lunge(p: &mut Plan, way: Vec3, t: f32) {

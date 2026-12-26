@@ -6,7 +6,7 @@ use bellward_effects::{
         World,
         sheet::{Folder, Ground, Sheet, home},
     },
-    sim::{Server, foot},
+    sim::{Server, foot, teleport::CIRCLES},
 };
 use bellward_mind::{Draft, Mind, guide};
 use glam::Vec2;
@@ -142,6 +142,59 @@ fn friends_and_party_outlast_scripts_death_and_restarts() {
     assert_eq!(ground("yard").parties.with("Ash").count(), 0);
 }
 
+/// Ash stands in a circle, walks out of it with Birk, and takes it along on its way back. Both of
+/// their authors read about it, and Cole, who stands as near, stays.
+#[test]
+fn a_party_teleports_together_and_its_authors_hear_of_it() {
+    if !apart("a_party_teleports_together_and_its_authors_hear_of_it") {
+        return;
+    }
+    let mine = CIRCLES[3].at;
+    let ash = "wait(1)\ngo_to({ x = me.at.x + 9, y = me.at.y })\nwait(3)\n\
+               state.went = { teleport(\"Mine\", \"party\") }\nwait(999)";
+    let birk = "on(\"teleported\", function(e) state.by = e.by.name end)\nwait(999)";
+    let folder = Folder::open("yard", "test", true).unwrap();
+    for (name, text, at) in [
+        ("Ash", ash, mine),
+        ("Birk", birk, mine + Vec2::new(10., 1.)),
+        ("Cole", "wait(999)", mine + Vec2::new(8., 1.)),
+    ] {
+        let mut sheet = sheet(name, text);
+        sheet.kit.push("S04".into());
+        sheet.start = Some(at);
+        folder.save(&sheet).unwrap();
+    }
+    let mut ground = Ground::default();
+    ground
+        .parties
+        .gather(["Ash", "Birk"].map(String::from).to_vec());
+    folder.save_ground(&ground).unwrap();
+    drop(folder);
+    let (mut w, mut s) = World::open("yard", "test", 0, false).unwrap();
+    play(&mut w, &mut s, 13 * 60);
+    let place = |name: &str| {
+        let s = s.snapshot();
+        let fighters = &s.play.as_ref().unwrap().fighters;
+        s.actors[fighters.iter().position(|f| f.name == name).unwrap()].at
+    };
+    assert!(place("Ash").distance(mine) < 0.1);
+    assert!(place("Birk").distance(mine) < 2.9);
+    assert!(place("Cole").distance(mine) > 6.);
+    w.close(&s);
+    assert_eq!(state("yard", "Ash")["went"], json!([true]));
+    assert_eq!(state("yard", "Birk")["by"], "Ash");
+    let told = |name: &str, text: &str| {
+        let diary = serde_json::to_value(read("yard", name).diary).unwrap();
+        diary.to_string().matches(text).count()
+    };
+    let (knows, taken) = (
+        "You know the Mine circle now",
+        "Ash took you along to the Mine circle",
+    );
+    assert_eq!((told("Ash", knows), told("Ash", taken)), (1, 0));
+    assert_eq!((told("Birk", knows), told("Birk", taken)), (1, 1));
+    assert_eq!((told("Cole", knows), told("Cole", taken)), (0, 0));
+}
 #[test]
 fn a_file_of_the_second_form_goes_on_without_foes() {
     if !apart("a_file_of_the_second_form_goes_on_without_foes") {

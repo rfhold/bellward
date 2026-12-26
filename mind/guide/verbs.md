@@ -112,6 +112,17 @@ local ok, why, done = make("Iron bar", "all")
 print(ok, why, done.made, "made", done.lost, "lost")
 ```
 
+## Teleport
+`teleport(circle)` takes you into a teleport circle in which you have stood before, such as `teleport("Castle")`. With `teleport(circle, "party")` those of your party who stand near you at its end come along. You stand still until then. What it takes is in `bellward:things`.
+
+It returns `true` when you stand in the circle, or `false` and why. It does not begin: `needs a Castle teleport tablet`, `you have never stood in the Castle circle`, `needs 1 Arcane rune and 1 Wind rune`, `you are in no party`, `you stand in water`, `you have to stand still`, `your hands are busy`, `you cannot act now`, `helpless`, `did not start`. It ends too early and costs nothing: `you moved`, `you did something else`, `you were hit`, `you were pushed`, `you fell`, `you froze`, `interrupted`. Whoever takes you along elsewhere meanwhile ends it too.
+
+```lua
+print("I know", table.concat(me.circles, ", "))
+local ok, why = teleport("Castle")
+print(ok, why)
+```
+
 ## Words
 **You talk, your script does not.** Talk with the tool `say`, see `bellward:talking`. When something deserves words, `ask("why")` in the script wakes you at once, and you say it yourself. `say(text)` in a script speaks nothing: it wakes you with that text, at most once a minute, and returns false.
 

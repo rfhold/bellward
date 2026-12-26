@@ -12,10 +12,11 @@ use bellward_effects::{
     sim::{
         Body, Numbers, Pad, Server, WORLD, foot,
         start::{START, goods},
+        teleport::CIRCLES,
     },
 };
 use glam::Vec2;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{collections::BTreeMap, process::Command, time::Instant};
 
 /// The data folder belongs to a process, so a test runs again in one of its own.
@@ -297,4 +298,94 @@ fn a_file_of_the_third_form_comes_over_to_the_river_road() {
     let ground = Folder::open("yard", "test", false).unwrap().load().unwrap();
     assert!(ground.0.unwrap().parties.together("Ash", "Cole"));
     assert!(foot::walkable(START));
+}
+
+/// Made by the game before there were teleport circles. By hand it got a felled tree and a cap where
+/// the circle of the Castle stands now, and another hurt tree. Birk stood in one of the stones.
+#[test]
+fn a_file_of_the_fourth_form_opens_without_loss_and_learns_circles() {
+    if !apart("a_file_of_the_fourth_form_opens_without_loss_and_learns_circles") {
+        return;
+    }
+    let files: BTreeMap<String, Value> =
+        serde_json::from_str(include_str!("data/form-4.json")).unwrap();
+    let folder = home().unwrap().join("yard");
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, text) in &files {
+        assert_eq!(text["form"], 4);
+        std::fs::write(folder.join(name), text.to_string()).unwrap();
+    }
+    let old = &files["world.json"]["moment"];
+    let castle = CIRCLES[0].at;
+    let (mut w, mut s) = open(false);
+    assert!(w.news.is_empty(), "{:?}", w.news);
+    let now = moment(&s);
+    for n in ["Ash", "Birk", "Cole"] {
+        let (was, is) = (&old["people"][n], &now["people"][n]);
+        assert!(is.get("circles").is_none(), "{n} knows a circle");
+        for part in ["worn", "pack", "belt", "health", "stamina"] {
+            same(&format!("{n}/{part}"), &was[part], &is[part]);
+        }
+        if n != "Birk" {
+            same(n, &was["at"], &is["at"]);
+        }
+    }
+    let things = |m: &Value| m["things"].as_array().unwrap().clone();
+    assert_eq!(things(old).len(), things(&now).len());
+    for (was, is) in things(old).iter().zip(things(&now)) {
+        for part in ["id", "at", "height"] {
+            same(part, &was[part], &is[part]);
+        }
+    }
+    // The tree in the circle is forgotten, the other one is as it was.
+    let trees = now["rooted"].as_array().unwrap();
+    assert_eq!(trees.len(), 1);
+    same("tree", &old["rooted"][1]["at"], &trees[0]["at"]);
+    assert_eq!(trees[0]["health"], 50.);
+    // Birk is beside the stone.
+    let id = |s: &Server, name: &str| {
+        let fighters = &s.snapshot().play.as_ref().unwrap().fighters;
+        fighters.iter().position(|f| f.name == name).unwrap()
+    };
+    let birk = s.snapshot().actors[id(&s, "Birk")];
+    assert!(WORLD.room(birk.at, birk.lift) && birk.at.distance(castle) < 4.5);
+
+    // Ash goes into the circle of the Castle, then of the Abbey.
+    let ash = id(&s, "Ash");
+    for c in [castle, CIRCLES[4].at] {
+        s.stage().0[ash].at = c;
+        play(&mut w, &mut s, 5, |_| {});
+    }
+    // A later game knows more circles. This one keeps their names.
+    w.close(&s);
+    let file = folder.join("world.json");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut world: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(world["form"], 4);
+    let known = world["moment"]["people"]["Ash"]["circles"]
+        .as_array_mut()
+        .unwrap();
+    assert_eq!(*known, ["Castle", "Abbey"]);
+    known.insert(1, "Swamp".into());
+    std::fs::write(&file, world.to_string()).unwrap();
+    // It goes on knowing them, whoever plays, and beyond its death.
+    for round in 0..3 {
+        let (mut w, mut s) = open(round == 1);
+        let ash = id(&s, "Ash");
+        if round == 2 {
+            s.stage().0[ash].hp = 0.;
+        }
+        play(&mut w, &mut s, 30, |_| {});
+        let f = &s.snapshot().play.as_ref().unwrap().fighters[ash];
+        assert_eq!(f.circles, 0b10001);
+        assert_eq!(f.ghost.is_some(), round == 2);
+        let now = moment(&s);
+        assert_eq!(now["people"]["Ash"]["circles"], json!(["Castle", "Abbey"]));
+        assert!(now["people"]["Cole"].get("circles").is_none());
+        w.close(&s);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let world: Value = serde_json::from_str(&text).unwrap();
+        let known = &world["moment"]["people"]["Ash"]["circles"];
+        assert_eq!(*known, json!(["Castle", "Abbey", "Swamp"]));
+    }
 }

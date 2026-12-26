@@ -1,6 +1,6 @@
 //! What happened to a character, told so that an author can learn from it: a fight is one line
 //! when it begins and a short account when it is over.
-use crate::sim::{Action, DT, Snapshot, rules::Event};
+use crate::sim::{Action, DT, Snapshot, rules::Event, teleport::CIRCLES};
 use bellward_gate::{Happening, Kind};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -90,10 +90,26 @@ impl Tale {
             self.down = now.clone();
         }
         for told in &play.fighters[id].events {
-            if let Event::Level(skill, level) = told {
-                let text = format!("Your {} is level {level} now", skill.name());
-                let detail = json!({ "skill": crate::bots::spots::word(*skill), "level": level });
-                news.push(Happening::new(Kind::Learned, text).detail(detail));
+            match *told {
+                Event::Level(skill, level) => {
+                    let text = format!("Your {} is level {level} now", skill.name());
+                    let skill = crate::bots::spots::word(skill);
+                    let detail = json!({ "skill": skill, "level": level });
+                    news.push(Happening::new(Kind::Learned, text).detail(detail));
+                }
+                Event::NewCircle(circle) => {
+                    let circle = CIRCLES[circle].name;
+                    let text = format!("You know the {circle} circle now");
+                    let detail = json!({ "circle": circle });
+                    news.push(Happening::new(Kind::Learned, text).detail(detail));
+                }
+                Event::Teleported { to, by: Some(by) } => {
+                    let (who, circle) = (name(by), CIRCLES[to].name);
+                    let text = format!("{who} took you along to the {circle} circle");
+                    let taken = Happening::new(Kind::Taken, text).by(who);
+                    news.push(taken.detail(json!({ "circle": circle })));
+                }
+                _ => {}
             }
         }
         let mine = |t: &&crate::sim::Touch| (t.id == id) != (t.by == id) && t.amount > 0.;
@@ -198,6 +214,27 @@ mod tests {
     use super::*;
     use crate::sim::{Server, Skill};
 
+    #[test]
+    fn a_new_circle_is_noted_and_who_is_taken_along_wakes() {
+        let mut s = Server::world();
+        s.stage().1.fighters[0].events = vec![
+            Event::NewCircle(0),
+            Event::Teleported { to: 1, by: None },
+            Event::Teleported { to: 1, by: Some(2) },
+        ];
+        let news = Tale::default().tick(s.snapshot(), 0, &|_| "Ash".into());
+        // Whoever cast it knows where it stands.
+        let [new, taken] = &news[..] else {
+            panic!("{news:?}");
+        };
+        assert_eq!(new.text, "You know the Castle circle now");
+        assert_eq!((new.kind, new.wakes), (Kind::Learned, false));
+        assert_eq!(new.detail, Some(json!({ "circle": "Castle" })));
+        assert_eq!(taken.text, "Ash took you along to the Bridge circle");
+        assert_eq!((taken.kind, taken.wakes), (Kind::Taken, true));
+        assert_eq!(taken.by.as_deref(), Some("Ash"));
+        assert_eq!(taken.detail, Some(json!({ "circle": "Bridge" })));
+    }
     #[test]
     fn a_new_level_is_noted_and_wakes_nobody() {
         let mut s = Server::world();

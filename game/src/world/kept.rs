@@ -78,6 +78,37 @@ pub(crate) struct Tile {
 }
 const TILE: i32 = 8;
 
+/// The tiles round the middle of a picture, and how far each lies out of it.
+fn round(cam: Camera) -> impl Iterator<Item = ((i32, i32), f32)> {
+    let (right, forward) = (flat(cam.right), flat(cam.eye).normalize());
+    let half = cam.width * 0.5;
+    let deep = half / (cam.ratio * cam.eye.y);
+    let size = TILE as f32;
+    let round = size * 0.71;
+    let far = ((half.hypot(deep) + round + size) / size).ceil() as i32;
+    let here = (cam.center / size).floor().as_ivec2();
+    let side = -far..=far;
+    let ids = (side.clone()).flat_map(move |x| side.clone().map(move |z| (here.x + x, here.y + z)));
+    ids.map(move |id| {
+        let d = (vec2(id.0 as f32, id.1 as f32) + 0.5) * size - cam.center;
+        // The bed of the river lies low, so more of it shows at the top of the screen.
+        let out = (d.dot(right).abs() - half - 0.5)
+            .max(d.dot(forward) - deep - 0.5)
+            .max(-d.dot(forward) - deep - 3.2)
+            - round;
+        (id, out)
+    })
+}
+/// Where a teleport that is cast now takes whoever the picture follows.
+#[cfg(feature = "native")]
+fn bound(state: &Snapshot) -> Option<Vec2> {
+    let play = state.play.as_ref()?;
+    let mut casts = (play.fighters.iter().enumerate()).filter_map(|(i, f)| Some((i, f.travel?)));
+    let (_, t) =
+        casts.find(|&(i, t)| i == 0 || t.party && play.company(i, &state.actors).contains(&0))?;
+    Some(crate::sim::teleport::CIRCLES[t.to].at)
+}
+
 impl Frame {
     pub(crate) fn patch(&mut self, state: &Snapshot, p: &mut Patch) {
         let play = state.play.as_ref();
@@ -148,46 +179,31 @@ impl Frame {
     }
     /// The ground of the open world in tiles, for a renderer that keeps them.
     pub(crate) fn tiles(&mut self, state: &Snapshot) {
-        let cam = self.cam;
-        let (right, forward) = (flat(cam.right), flat(cam.eye).normalize());
-        let half = cam.width * 0.5;
-        let deep = half / (cam.ratio * cam.eye.y);
         let size = TILE as f32;
-        let round = size * 0.71;
-        let far = ((half.hypot(deep) + round + size) / size).ceil() as i32;
-        let here = (cam.center / size).floor().as_ivec2();
         let mut tiles = std::mem::take(&mut self.world.tiles);
         let mut ahead = None;
-        for x in here.x - far..=here.x + far {
-            for z in here.y - far..=here.y + far {
-                let d = (vec2(x as f32, z as f32) + 0.5) * size - cam.center;
-                // The bed of the river lies low, so more of it shows at the top of the screen.
-                let out = (d.dot(right).abs() - half - 0.5)
-                    .max(d.dot(forward) - deep - 0.5)
-                    .max(-d.dot(forward) - deep - 3.2)
-                    - round;
-                if out > 0. {
-                    // One tile a frame is laid before it comes into sight.
-                    if out < size * 0.8 && !tiles.contains_key(&(x, z)) {
-                        ahead = Some((x, z));
-                    }
-                    continue;
+        for (id, out) in round(self.cam) {
+            if out > 0. {
+                // One tile a frame is laid before it comes into sight.
+                if out < size * 0.8 && !tiles.contains_key(&id) {
+                    ahead = Some(id);
                 }
-                let mut tile = tiles.remove(&(x, z)).unwrap_or_else(|| self.tile((x, z)));
-                self.fx.extend_from_slice(&tile.water);
-                self.patch(state, &mut tile.patch);
-                tiles.insert((x, z), tile);
+                continue;
             }
+            let mut tile = tiles.remove(&id).unwrap_or_else(|| self.tile(id));
+            self.fx.extend_from_slice(&tile.water);
+            self.patch(state, &mut tile.patch);
+            tiles.insert(id, tile);
         }
         if let Some(id) = ahead {
             let tile = self.tile(id);
             tiles.insert(id, tile);
         }
         if tiles.len() > 400 {
+            let near = self.near(70.);
             let kept = &mut self.kept;
             tiles.retain(|id, tile| {
-                let at = (vec2(id.0 as f32, id.1 as f32) + 0.5) * size;
-                let stays = at.distance_squared(cam.center) < 4900.;
+                let stays = near((vec2(id.0 as f32, id.1 as f32) + 0.5) * size);
                 if !stays {
                     kept.drop(tile.patch.sent.take().map(|s| s.0));
                 }
@@ -195,6 +211,63 @@ impl Frame {
             });
         }
         self.world.tiles = tiles;
+    }
+    /// Whether a place is so near to this picture, or to the one that a teleport leads to.
+    pub(crate) fn near(&self, reach: f32) -> impl Fn(Vec2) -> bool + use<> {
+        let middles = [Some(self.cam.center), self.world.bound];
+        move |at| (middles.iter().flatten()).any(|m| m.distance_squared(at) < reach * reach)
+    }
+    /// While a teleport is cast, every frame prepares one thing of each sort for the picture that it
+    /// leads to. All of them at once would hold up the frame of the arrival.
+    #[cfg(feature = "native")]
+    pub(crate) fn foresee(&mut self, state: &Snapshot) {
+        use crate::{
+            sim::teleport::INSIDE,
+            world::{features::PLACES, wild::PLANTS},
+        };
+        self.world.bound = bound(state);
+        let (Some(at), Some(play), true) = (self.world.bound, &state.play, self.kept.on) else {
+            return;
+        };
+        let here = std::mem::replace(&mut self.cam.center, at);
+        // Not everybody arrives in the middle.
+        let tiles = round(self.cam).filter(|(_, out)| *out < INSIDE);
+        let tiles = tiles.filter_map(|(id, out)| match self.world.tiles.get(&id) {
+            None => Some((false, out, id)),
+            // Laid ahead of this picture, but not sent yet.
+            Some(tile) => tile.patch.sent.is_none().then_some((true, out, id)),
+        });
+        let next = tiles.min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        if let Some((_, _, id)) = next {
+            let laid = self.world.tiles.remove(&id);
+            let mut tile = laid.unwrap_or_else(|| self.tile(id));
+            self.patch(state, &mut tile.patch);
+            self.world.tiles.insert(id, tile);
+        }
+        let place = (PLACES.iter().enumerate()).find(|(i, p)| {
+            !self.world.built.contains_key(i) && self.shows(p.at, p.reach + INSIDE, p.tall)
+        });
+        if let Some((i, p)) = place {
+            let mut patch = self.build(*p);
+            self.patch(state, &mut patch);
+            self.world.built.insert(i, patch);
+        }
+        let damage = |i: usize| play.land.damage.get(i).copied().unwrap_or_default();
+        let tree = (state.actors.iter().enumerate()).find(|(i, a)| {
+            // What burns is drawn anew in every frame, with a light of its own.
+            let rests = a.kind.rooted() && a.heat.max(damage(*i).heat) <= 0.;
+            rests && !self.world.stands.contains_key(i) && self.tree_shows(play, *i, a, INSIDE)
+        });
+        if let Some((i, a)) = tree {
+            self.stand(i, *a, damage(i), state);
+        }
+        let plant = (play.plants.iter().enumerate()).position(|(i, p)| {
+            !self.world.stands.contains_key(&(PLANTS + i)) && self.shows(p.at, 1.6 + INSIDE, 1.8)
+        });
+        if let Some(i) = plant {
+            self.crop(state, play, i);
+        }
+        self.cam.center = here;
     }
     /// Forgets the world, here and in the renderer.
     pub(crate) fn renew(&mut self, wide: bool) {
@@ -248,6 +321,79 @@ mod tests {
         }
         assert_eq!(last, 0);
         assert!(f.solid.len() < 40_000, "{}", f.solid.len());
+    }
+
+    /// To build a place at first sight takes as long as many frames. A teleport shows one from one
+    /// frame to the next, so all of it has to be there by then.
+    #[cfg(feature = "native")]
+    #[test]
+    fn a_teleport_leads_to_what_is_already_built() {
+        use super::{Patch, Tile};
+        use crate::sim::{
+            Part,
+            items::{Pick, Thing},
+            teleport::{CIRCLES, INSIDE},
+        };
+        // The first of them is the player, who casts or is taken along.
+        for (to, caster) in (1..CIRCLES.len()).flat_map(|to| [(to, 0), (to, 1)]) {
+            let part = |x: f32| Part {
+                name: String::new(),
+                at: CIRCLES[0].at + vec2(x, 0.),
+                dir: glam::Vec2::X,
+                human: 0,
+                kit: vec![],
+                runes: 0,
+                skills: Default::default(),
+            };
+            let mut s = Server::river(&[part(0.), part(1.4)]);
+            for f in &mut s.stage().1.fighters[..2] {
+                (f.circles, f.party, f.endless) = (u32::MAX, 1, true);
+                f.gear.pack = vec![Thing::new(CIRCLES[to].tablet)];
+            }
+            let mut f = Frame::default();
+            f.kept.on = true;
+            f.cam.zoom = 0.395;
+            let mut tick = 0;
+            loop {
+                let mut pads = [Pad::default(), Pad::default()];
+                if tick == 5 {
+                    pads[caster].pick = Some(Pick::Travel {
+                        tablet: CIRCLES[to].tablet,
+                        party: true,
+                    });
+                }
+                s.play_step(pads);
+                f.cam.update(LIVE, s.snapshot());
+                if caster == 1 {
+                    // Whoever has seen much of the world: there is more than is kept.
+                    let far = |i| {
+                        let patch = Patch::new(vec![], vec![]);
+                        (
+                            (9999 + i, 0),
+                            Tile {
+                                patch,
+                                water: vec![],
+                            },
+                        )
+                    };
+                    f.world.tiles.extend((0..400).map(far));
+                    let far = |i| (usize::MAX - i, Default::default());
+                    f.world.stands.extend((0..900).map(far));
+                }
+                f.paint(s.snapshot());
+                let new = std::mem::take(&mut f.kept.fresh).len();
+                tick += 1;
+                let name = CIRCLES[to].name;
+                if s.snapshot().actors[0].at.distance(CIRCLES[to].at) < INSIDE {
+                    assert!(tick > 60 && f.kept.shown.len() > 40, "{name}");
+                    assert_eq!(new, 0, "{name}, cast by {caster}");
+                    break;
+                }
+                // One of each sort.
+                assert!(tick < 7 || new <= 4, "{name}: {new} at once");
+                assert!(tick < 999, "{name}");
+            }
+        }
     }
 
     /// Spells, fire, axes and dropped things: whatever is not kept has to be sent.

@@ -86,6 +86,10 @@ pub enum Hands {
         count: u16,
         at: Point,
     },
+    Teleport {
+        to: String,
+        party: bool,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -212,11 +216,15 @@ fn book(name: &str) -> Option<Json> {
             json!({"id": "P01", "name": "Sun ring", "recipe": r})
         }
         "Iron ore" | "Y01" => json!({"id": "Y01", "name": "Iron ore"}),
+        "Castle teleport tablet" => json!({"id": "S01", "name": "Castle teleport tablet"}),
+        "Abbey teleport tablet" => json!({"id": "S05", "name": "Abbey teleport tablet"}),
         _ => return None,
     })
 }
 /// Where the only furnace is.
 pub const FURNACE: Point = Point { x: 0., y: -5. };
+/// Where every teleport leads.
+pub const CIRCLE: Point = Point { x: 40., y: 40. };
 
 #[derive(Clone)]
 pub struct World {
@@ -239,6 +247,10 @@ pub struct World {
     pub making: Option<(String, u16, u16, u16)>,
     /// This many of the next pieces go wrong.
     pub unlucky: u16,
+    /// The teleport circles that I know.
+    pub circles: Vec<String>,
+    /// Circle, with the party, and seconds so far.
+    pub teleporting: Option<(String, bool, f64)>,
     pub runes: Map<String, Json>,
     pub pages: Vec<String>,
     pub stamina: f64,
@@ -317,6 +329,8 @@ impl World {
             working: false,
             making: None,
             unlucky: 0,
+            circles: vec![],
+            teleporting: None,
             runes: runes
                 .map(|r| (r.to_string(), json!(60)))
                 .into_iter()
@@ -419,6 +433,8 @@ impl World {
         let making = self.making.as_ref().map(|(item, count, made, lost)| {
             json!({"item": item, "count": count, "made": made, "lost": lost, "share": self.toil})
         });
+        let teleporting = (self.teleporting.as_ref())
+            .map(|(to, party, time)| json!({"to": to, "party": party, "share": time / 3.}));
         let tools: Vec<_> = self.belt.keys().collect();
         json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
             "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "speed": me.speed, "facing": me.facing,
@@ -426,6 +442,7 @@ impl World {
                 "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
                 "making": making, "tools": tools, "talking": self.talking,
+                "teleporting": teleporting, "circles": self.circles,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
                 "pack": self.pack, "worn": self.worn, "counts": counts, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
@@ -538,6 +555,49 @@ impl World {
         (self.working, self.toil, self.orders.hands) = (false, 0., Hands::Free);
         self.making = None;
     }
+    /// Three seconds, and the runes go at the end.
+    fn teleport(&mut self, to: String, party: bool) {
+        let need = if party { 7 } else { 1 };
+        let tablet = if to == "Castle" { "S01" } else { "S05" };
+        let runes = ["arcane", "wind"].map(|r| self.runes[r].as_u64().unwrap());
+        let wrong = if !self.pack.iter().any(|i| i == tablet) {
+            Some(format!("needs a {to} teleport tablet"))
+        } else if !self.circles.contains(&to) {
+            Some(format!("you have never stood in the {to} circle"))
+        } else if party && self.party.is_empty() {
+            Some("you are in no party".into())
+        } else if runes.iter().any(|r| *r < need) {
+            let s = if party { "s" } else { "" };
+            Some(format!(
+                "needs {need} Arcane rune{s} and {need} Wind rune{s}"
+            ))
+        } else {
+            None
+        };
+        if let Some(why) = wrong {
+            self.events.push(json!({"kind": "refused", "why": why}));
+            return self.rest();
+        }
+        let now = self.teleporting.get_or_insert((to.clone(), party, 0.));
+        now.2 += DT;
+        if now.2 < 3. {
+            return;
+        }
+        for (rune, had) in ["arcane", "wind"].iter().zip(runes) {
+            self.runes[*rune] = (had - need).into();
+        }
+        self.teleporting = None;
+        self.bodies[ME].at = CIRCLE;
+        self.events.push(json!({"kind": "teleported", "to": to}));
+        self.rest();
+    }
+    pub fn end_teleport(&mut self, why: &str) {
+        if let Some((to, ..)) = self.teleporting.take() {
+            let e = json!({"kind": "teleport_broke", "to": to, "why": why});
+            self.events.push(e);
+            self.orders.hands = Hands::Free;
+        }
+    }
     pub fn hurt(&mut self, id: usize, by: usize, amount: f64) {
         let b = &mut self.bodies[id];
         if b.health <= 0. {
@@ -547,6 +607,9 @@ impl World {
         let dead = b.health == 0.;
         if id == ME && (self.working || self.making.is_some()) {
             self.rest();
+        }
+        if id == ME {
+            self.end_teleport("you were hit");
         }
         let b = &mut self.bodies[id];
         if dead {
@@ -597,6 +660,12 @@ impl World {
         self.stamina = (self.stamina + 10. * DT).min(100.);
         self.legs();
         self.walk();
+        if self.bodies[ME].at.far(start) > 0. {
+            self.end_teleport("you moved");
+        }
+        if !matches!(self.orders.hands, Hands::Teleport { .. }) {
+            self.end_teleport("you did something else");
+        }
         self.hands();
         let me = &mut self.bodies[ME];
         me.speed = p((me.at.x - start.x) / DT, (me.at.y - start.y) / DT);
@@ -779,6 +848,7 @@ impl World {
             }
             Hands::Work { at } => return self.toil(at),
             Hands::Make { item, count, at } => return self.craft(item, count, at),
+            Hands::Teleport { to, party } => return self.teleport(to, party),
             Hands::Cast {
                 spell,
                 power,
