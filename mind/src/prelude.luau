@@ -903,8 +903,10 @@ function api.gather(...)
 	clear("walk")
 	change.walk, change.hands = "stay", { work = { at = at } }
 	local began, seen, ended, hit, full = kit.now, false, nil, false, false
+	local got, empty = false, nil
 	local ok, reason = work("hands", 90, function()
 		local here, refused = spot_at(at), told.refused and told.refused.why
+		got = got or told.found ~= nil
 		full = full or refused == "the pack is full"
 		hit = hit or told.hurt ~= nil
 		if me.working then
@@ -913,7 +915,13 @@ function api.gather(...)
 			ended = ended or kit.now
 		end
 		if here and not here.ripe then
-			return true
+			-- Others may work there too, and what I found can be told a moment later.
+			empty = empty or kit.now
+			if got then
+				return true
+			elseif kit.now - empty > view.lag + 0.2 then
+				return false, "somebody else took it"
+			end
 		elseif me.ghost then
 			return false, GHOST
 		elseif not seen and refused then

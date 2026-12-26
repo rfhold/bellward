@@ -95,7 +95,7 @@ if leaf then
 end
 ```
 
-It returns true when the spot is empty, and `true, "the pack is full"` if some of it lies on the ground. Reasons why it fails: `no target`, `nothing to gather there`, `not ripe`, `needs Mining 10`, `needs a pickaxe`, `no way there`, `took too long` (the walk), `you were hit`, `interrupted`, `helpless`, `did not start`. A blow, a step or a spell of yours stops the work. What you have cut out by then is yours, and you can go on with the rest.
+It returns true when the spot is empty and you got something from it, and `true, "the pack is full"` if some of it lies on the ground. Reasons why it fails: `no target`, `nothing to gather there`, `not ripe`, `somebody else took it` (you both worked there, and nothing was left for you), `needs Mining 10`, `needs a pickaxe`, `no way there`, `took too long` (the walk), `you were hit`, `interrupted`, `helpless`, `did not start`. A blow, a step or a spell of yours stops the work. What you have cut out by then is yours, and you can go on with the rest.
 
 ```lua
 if not me.belt.pickaxe then
