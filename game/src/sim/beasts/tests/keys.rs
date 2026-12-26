@@ -255,7 +255,7 @@ fn try_it(kind: Beast, number: usize) {
             assert!(!t.holds() && t.body().act.is_none(), "{name} never ends");
         }
         What::Brace => {
-            let mut pushed = |firm: bool| {
+            let pushed = |firm: bool| {
                 let mut t = Led::new(kind, kit);
                 let from = t.me().at;
                 t.put(from + Vec2::X * 3.);

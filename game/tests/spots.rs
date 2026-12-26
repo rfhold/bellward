@@ -25,6 +25,7 @@ const HOLD: Pad = Pad {
     quaff: false,
     own: None,
     pick: None,
+    press: None,
 };
 const PRESS: Pad = Pad {
     pickup: true,

@@ -832,17 +832,18 @@ fn world_labels_stand_still_on_their_targets_while_walking() {
 /// A hurt animal has a bar over its head, and one in health has none.
 #[test]
 fn a_hurt_animal_has_its_bar_over_its_head() {
-    use bellward_effects::sim::{Beast, Numbers};
+    use bellward_effects::sim::{Beast, Body, Numbers, beasts::Animal};
     for &kind in Beast::ALL {
         let mut g = Range::default();
         let mut s = Session::default();
         s.field = false;
         s.reset(&mut g);
         let (actors, play) = g.server.stage();
-        let of = |f: &bellward_effects::sim::Fighter| f.beast.as_ref().map(|b| b.kind);
-        let j = (play.fighters.iter())
-            .position(|f| of(f) == Some(kind))
-            .unwrap();
+        let mut mobs = play.fighters.iter();
+        let j = mobs.position(|f| f.beast.is_some()).unwrap();
+        // Not every kind has a herd in this land.
+        actors[j].kind = Body::Beast(kind);
+        play.fighters[j].beast = Some(Box::new(Animal::new(kind, 1)));
         let me = actors[0];
         (actors[j].at, actors[j].lift) = (me.at + Vec2::new(-3., 1.), me.lift);
         let size = Page::size(1.6);

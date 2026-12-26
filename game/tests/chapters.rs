@@ -299,7 +299,7 @@ fn work_that_needs_nobody_teaches_two_at_once() {
 }
 #[test]
 fn the_hunter_learns_and_takes_what_an_animal_leaves() {
-    let text = program("fighting", "-- Hunts");
+    let text = program("mobs", "-- Hunts");
     for (kit, skill) in [
         (vec![], Skill::Arcana),
         (vec!["C01", "D01"], Skill::Archery),
