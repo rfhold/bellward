@@ -231,10 +231,10 @@ fn after_a_calm_minute_the_pause_is_short_again() {
 }
 #[test]
 fn a_script_that_ends_says_so() {
-    let mut play = Play::new("say('hello')");
+    let mut play = Play::new("ask('hello')");
     play.run(1.);
     assert!(play.guard && play.failures[0].message.contains("reached its end"));
-    assert_eq!(play.world.said.len(), 1);
+    assert_eq!(play.asks, ["hello"]);
     let mut play = Play::new("on('hurt', print)");
     play.run(1.).fine();
     assert!(!play.guard);

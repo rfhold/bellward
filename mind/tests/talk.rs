@@ -38,14 +38,28 @@ fn a_text_too_many_says_so() {
     world.party = vec!["p1".into()];
     let play = says(
         world,
-        "for i = 1, 5 do print((if i % 2 == 0 then say else tell_party)(i)) wait(0.2) end",
+        "for i = 1, 5 do print(tell_party(i)) wait(0.2) end",
         &["true", "true", "true", "true", "false too much"],
     );
     assert_eq!(play.world.said.len(), 4);
-    let mut play = Play::new("for i = 1, 4 do say(i) wait(0.2) end wait(8) print(say(5)) wait(99)");
+    let mut world = World::new();
+    world.party = vec!["p1".into()];
+    let text = "for i = 1, 4 do tell_party(i) wait(0.2) end wait(8) print(tell_party(5)) wait(99)";
+    let mut play = Play::with(world, text);
     play.run(10.).fine();
     assert_eq!(play.lines(), ["true"]);
     assert_eq!(play.world.said.len(), 5);
+}
+#[test]
+fn a_script_does_not_talk_but_wakes_its_author() {
+    let no = "false only you can talk, with the tool `say`";
+    let play = says(
+        World::new(),
+        "print(say('good day')) wait(1) print(say('hello'))",
+        &[no, no],
+    );
+    assert!(play.world.said.is_empty());
+    assert_eq!(play.asks, ["your script wants to say: good day"]);
 }
 #[test]
 fn what_the_party_says_is_marked() {

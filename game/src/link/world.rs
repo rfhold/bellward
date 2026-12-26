@@ -808,6 +808,9 @@ fn answers(
     partner: Option<(usize, u32)>,
     s: &Snapshot,
 ) -> Vec<usize> {
+    if w.signal {
+        return vec![];
+    }
     let hears = |p: &&(usize, String)| w.heard.contains(&p.0);
     let all: Vec<_> = people.iter().filter(hears).collect();
     let called: Vec<_> = (all.iter())

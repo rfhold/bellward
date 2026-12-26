@@ -16,9 +16,9 @@ print(who.at)
 `nearest` and `person` return nil when nobody fits. Write `if who then ... end`.
 
 ```lua fails: needs a function as its last value
-every(5, say("hello"))
+every(5, print("hello"))
 ```
-This speaks at once and gives `every` nothing to do. Write `every(5, function() say("hello") end)`.
+This prints at once and gives `every` nothing to do. Write `every(5, function() print("hello") end)`.
 
 ```lua fails: More than 64 handlers
 while true do

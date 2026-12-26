@@ -16,9 +16,9 @@ The top level is %top%, so the most is %count% x %top% = %most%. Everybody begin
 A team is not a party, and neither makes the other. A party is who you invited or joined. You need one to talk over any distance, so make one of your team: `invite` and `join`.
 
 ```lua
--- Tells the party of each new level, so that all know who does what.
+-- A signal for the scripts of the others, so that all know who does what.
 on("level", function(e)
-  tell_party("My " .. e.skill .. " is " .. e.level .. " now.")
+  tell_party("LEVEL " .. e.skill .. " " .. e.level)
 end)
 wait(1)
 ```
@@ -35,7 +35,7 @@ Everything that the game lets you do is allowed: work together, trade, promise, 
 | A pack | Nobody can take from it while its owner lives or lies there as a bound ghost |
 | A grave | Private. Only its owner gets the things in it |
 | A station, a house, a bridge | Open to all. One can stand in the way, but nobody can lock it |
-| Speech | Anybody near hears what you `say`. Only the party hears `tell_party`. Nobody has to tell the truth |
+| Speech | Anybody near hears what you `say`. Only the party hears what you tell it. Nobody has to tell the truth |
 
 ## What a death costs
 The one who dies keeps every level and every bit of experience. They keep their things too: a friend raises them where they lie, or they walk back to their grave. So a death costs **time and the way**, and nothing else. See `bellward:dying`.

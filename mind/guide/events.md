@@ -44,7 +44,7 @@ Looks at the condition at every look. It runs once when the condition becomes tr
 
 ```lua
 every(20, function()
-  say("All quiet.")
+  print("all quiet")
 end)
 when(function() return me.health < 35 end, function()
   cast("mend", me, { hold = 1.5 })

@@ -215,6 +215,9 @@ pub struct Spoken {
     pub text: String,
     /// It went to the party, and to nobody else.
     pub party: bool,
+    /// A script sent it, for other scripts. It wakes nobody and is not shown.
+    #[serde(default)]
+    pub signal: bool,
     /// The place that it is about.
     #[serde(with = "point::maybe")]
     pub place: Option<glam::Vec2>,
@@ -376,6 +379,7 @@ impl Bots {
             by,
             text,
             party: to != To::Near,
+            signal: false,
             place,
             heard: heard.clone(),
         });
@@ -516,7 +520,12 @@ impl Bots {
         }
         for (by, text, to) in texts {
             // Too much is not spoken, and the handbook says so.
-            let _ = self.speak(s, by, &text, to);
+            if self.speak(s, by, &text, to).is_ok()
+                && let Some(last) = self.spoken.back_mut()
+                && (last.by, last.tick) == (by, s.tick)
+            {
+                last.signal = true;
+            }
         }
         for (by, wish) in wishes {
             // A script was told already, from what it could see.

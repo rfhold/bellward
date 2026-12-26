@@ -16,7 +16,7 @@ fn the_design_example_runs() {
     let text = r#"
 state.wins = state.wins or 0
 on("hurt", function(e) foe = e.by end)
-every(20, function() say("Quiet night.") end)
+every(20, function() print("Quiet night.") end)
 when(function() return me.health < 35 end, function()
   roll_away(foe)
   cast("mend", me, { hold = 1.5 })
@@ -46,7 +46,7 @@ end"#;
     );
     assert!(play.world.done.iter().any(|o| matches!(o, Once::Roll(_))));
     assert_eq!(play.asks, ["out of runes"]);
-    assert_eq!(play.world.said, [Word::Text("Quiet night.".into())]);
+    assert_eq!(play.lines(), ["Quiet night."]);
 }
 #[test]
 fn wait_takes_its_time_and_zero_is_the_next_look() {

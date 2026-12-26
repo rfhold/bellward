@@ -220,12 +220,15 @@ fn a_script_alone_decides_whom_it_fights_and_helps() {
     }
 }
 #[test]
-fn company_is_greeted_once_and_never_hurt() {
+fn the_author_hears_once_of_company_and_nobody_is_hurt() {
     let mut play = example("Look for people and keep company", World::new());
     play.run(60.).fine();
-    let texts = play.world.said.iter();
-    let texts = texts.filter(|w| matches!(w, Word::Text(_))).count();
-    assert!((1..=2).contains(&texts), "{:?}", play.world.said);
+    let mut asks = play.asks.clone();
+    assert!((1..=2).contains(&asks.len()), "{asks:?}");
+    asks.dedup();
+    assert_eq!(asks.len(), play.asks.len(), "{asks:?}");
+    // Talking is left to the author.
+    assert!(play.world.said.is_empty(), "{:?}", play.world.said);
     assert!(play.world.casts.is_empty());
 }
 #[test]

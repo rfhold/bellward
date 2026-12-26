@@ -56,7 +56,6 @@ There is no safe hand to hand: it lies on the ground, and **whoever is first has
 ```lua
 local who = nearest("party", 10)
 if who then
-  tell_party(who.name .. ", I give you ore, take it at once.")
   print(give(who, "Y01", 5))
 end
 ```

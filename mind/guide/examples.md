@@ -16,7 +16,7 @@ when(function() return nearest("person") ~= nil end, function()
   face(who)
   if not state.greeted[who.name] then
     state.greeted[who.name] = true
-    say("Good day, " .. who.name .. ".")
+    ask("I stand beside " .. who.name)
   end
   wait(15)
 end)
@@ -34,7 +34,7 @@ state.asked = state.asked or {}
 on("invited", function(e)
   if #view.party == 0 and join(e.by) then
     state.lead = e.by.name
-    say("Gladly, " .. e.by.name .. ".")
+    ask("I go with " .. e.by.name .. " now")
   end
 end)
 local function new(p) return not p.party and not state.asked[p.name] end
@@ -47,8 +47,8 @@ while true do
   elseif who then
     state.asked[who.name] = true
     go_to(who, { near = 4, within = 4 })
-    say("Shall we go together, " .. who.name .. "?")
     invite(who)
+    ask("I invited " .. who.name)
     wait(6)
   else
     go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 4 })
@@ -222,7 +222,7 @@ on("hurt", function(e)
   end
 end)
 on("level", function(e)
-  say("My " .. e.skill .. " is " .. e.level .. " now.")
+  print(e.skill, e.level)
 end)
 for _, tool in { "I01", "I02", "I11" } do
   hang(tool)

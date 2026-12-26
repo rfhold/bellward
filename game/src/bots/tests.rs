@@ -675,6 +675,8 @@ fn a_text_reaches_whoever_can_see_the_speaker() {
     assert_eq!(*heard.lock().unwrap(), vec![said; TEXTS.0]);
     assert_eq!(bots.spoken.len(), TEXTS.0);
     assert_eq!(bots.spoken[0].heard, [1]);
+    // It came from a brain and not from an author.
+    assert!(bots.spoken.iter().all(|w| w.signal));
 }
 /// Everybody with a name, and these in one party.
 fn named(names: &[(&str, Vec2)], party: &[&str]) -> (Server, Bots) {

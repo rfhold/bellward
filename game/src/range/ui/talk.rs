@@ -50,7 +50,8 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
     let bots = p.world.as_ref().map_or(&p.bots, |w| &w.bots);
     for (j, f) in play.fighters.iter().enumerate() {
         // What went to the party of others stays with them.
-        let mine = |w: &&Spoken| w.by == j && (!w.party || j == 0 || w.heard.contains(&0));
+        let mine =
+            |w: &&Spoken| w.by == j && !w.signal && (!w.party || j == 0 || w.heard.contains(&0));
         let Some(said) = bots.spoken.iter().rfind(mine) else {
             continue;
         };

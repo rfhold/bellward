@@ -83,7 +83,7 @@ state.met = state.met or {}
 local new = nearest("person", 12, function(p) return not state.met[p.name] end)
 if new then
   state.met[new.name] = true
-  say("Good day, " .. new.name .. ".")
+  ask("somebody new: " .. new.name)
 end
 ```
 

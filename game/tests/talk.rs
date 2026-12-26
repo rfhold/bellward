@@ -266,6 +266,32 @@ fn a_blow_ends_the_talk_at_once() {
     w.close(&s);
 }
 
+#[test]
+fn a_script_sends_signals_and_its_author_talks() {
+    if !apart("a_script_sends_signals_and_its_author_talks") {
+        return;
+    }
+    let start = vec2(37.4, -5.6);
+    let text = "wait(1) tell_party('Birk, DOWN') say('hi Birk') while true do wait(1) end";
+    found(
+        &[("Ash", text, start), ("Birk", IDLE, start + Vec2::X * 2.)],
+        &["Ash", "Birk"],
+    );
+    let (mut w, mut s) = open(false);
+    run(&mut w, &mut s, 4.);
+    w.close(&s);
+    let (_, sheets) = load();
+    let words = |who: &str| -> Vec<(String, Kind)> {
+        let all = told(&sheets, who);
+        let kinds = [Kind::SpokenTo, Kind::Heard, Kind::Asked];
+        let all = all.iter().filter(|e| kinds.contains(&e.what.kind));
+        all.map(|e| (e.what.text.clone(), e.what.kind)).collect()
+    };
+    assert_eq!(words("Birk"), [("Birk, DOWN".to_string(), Kind::Heard)]);
+    let asked = "your script wants to say: hi Birk".to_string();
+    assert_eq!(words("Ash"), [(asked, Kind::Asked)]);
+}
+
 /// The verbs for the own things against the real rules, not the world made for tests.
 #[test]
 fn a_script_knows_whether_it_drank_changed_and_took() {

@@ -161,9 +161,12 @@ fn a_script_cannot_swallow_its_own_stop() {
 }
 #[test]
 fn outputs_have_limits() {
-    let mut play = Play::new(
+    let mut world = World::new();
+    world.party = vec!["p1".into()];
+    let mut play = Play::with(
+        world,
         "while true do
-           for i = 1, 22 do print(string.rep('x', 999)) say(string.rep('y', 999)) ask('n' .. i .. time()) drink end
+           for i = 1, 22 do print(string.rep('x', 999)) tell_party(string.rep('y', 999)) ask('n' .. i .. time()) drink end
            wait(0.1)
          end"
         .replace("drink ", "")

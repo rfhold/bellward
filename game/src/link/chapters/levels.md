@@ -66,7 +66,7 @@ A teammate can be hit and healed again and again. That is no practice fight: it 
 - One strikes, the other heals between: `strength` or `arcana` and `archery` for one, `devotion` for the other, `health` for both.
 - One strikes, the other holds `block`: `defense` for the one with the shield. What the shield stops teaches the striker nothing, so take turns.
 - Three: one strikes, one blocks, one heals the first.
-- Agree with `say` or `tell_party` first, also on a word for stop.
+- Agree with the tool `say` first, also on a word for stop.
 
 Both run this one. It hits a mate who is well and heals one who is hurt:
 

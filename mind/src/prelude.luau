@@ -1548,8 +1548,15 @@ local function short_text(value)
 	end
 	return text
 end
+-- A script does not talk. What it wants to say wakes its author, who finds the words.
+local SAY_TIME = 60
+local wanted
 function api.say(value)
-	return speak_text({ text = short_text(value) })
+	if not wanted or kit.now - wanted >= SAY_TIME then
+		wanted = kit.now
+		api.ask("your script wants to say: " .. short_text(value))
+	end
+	return false, "only you can talk, with the tool `say`"
 end
 function api.tell_party(value, thing)
 	if next(party) == nil then

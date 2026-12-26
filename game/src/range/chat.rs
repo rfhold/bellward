@@ -50,7 +50,7 @@ impl Chat {
         }
         // This tick is not over: somebody may still speak in it.
         let new = (bots.spoken.iter()).filter(|w| (self.told..tick).contains(&w.tick));
-        let mine = new.filter(|w| w.by == 0 || w.heard.contains(&0));
+        let mine = new.filter(|w| !w.signal && (w.by == 0 || w.heard.contains(&0)));
         self.heard.extend(mine.map(|w| Heard {
             tick: w.tick,
             name: name(w.by),

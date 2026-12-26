@@ -18,13 +18,13 @@ With no health left you are a ghost. Nobody can hurt you. You go through everyth
 - As long as you lie there bound, your things are on you, and nobody can take them.
 
 ## Which one
-Ask for help first, and name whoever could raise you. **A `revive` page has only %revives% casts**, then it is gone. If nobody near you has one left, give up at once: waiting costs more than the way. If somebody with the page is on the way, wait twenty seconds at most.
+Death wakes you. Ask for help first, with the tool `say`, and name whoever could raise you. **A `revive` page has only %revives% casts**, then it is gone. If nobody near you has one left, give up at once: waiting costs more than the way. If somebody with the page is on the way, wait twenty seconds at most.
 
 Without a word from your script you give up after a minute, and a free ghost walks back by itself after the same time. `stay_bound()` puts the first off, but two minutes after your death you give up in any case.
 
 ```lua
 on("died", function(e)
-  tell_party("I am dead at " .. math.floor(me.body.x) .. ", " .. math.floor(me.body.y) .. ". Can anybody revive me?")
+  tell_party("DOWN", me.body)
   for _ = 1, 15 do
     wait(1)
     if not me.ghost then

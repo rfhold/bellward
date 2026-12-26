@@ -113,16 +113,16 @@ print(ok, why, done.made, "made", done.lost, "lost")
 ```
 
 ## Words
-`say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken: then it returns `false, "too much"`, otherwise true. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls, heard by the same people.
+**You talk, your script does not.** Talk with the tool `say`, see `bellward:talking`. When something deserves words, `ask("why")` in the script wakes you at once, and you say it yourself. `say(text)` in a script speaks nothing: it wakes you with that text, at most once a minute, and returns false.
 
-`tell_party(text, at)` is heard by everybody in your party and by nobody else, at any distance, through walls, and by the dead as well as from them. `at` is a place or a thing that it is about, and can be left out. Without a party it returns `false, "no party"`. It counts toward the same 4 texts.
+`tell_party(text, at)` is a short signal for the scripts of your party, like `"DOWN"`. They all hear it as the event `said`, at any distance, through walls, and the dead as well as from them. Nobody else hears it, and **it wakes nobody**. `at` is a place or a thing that it is about, and can be left out. It returns true, or `false, "no party"`, or `false, "too much"` after 4 in 8 s.
 
-Put in the name of the one you mean. A text wakes the author of whoever is named in it, or of the only one who hears it. Said to a group without a name, it is heard and wakes nobody, so nobody thinks about an answer. A text to the party without a name never wakes anybody, but the scripts of all hear it.
+`call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls to the scripts of everybody who can see you.
 
 ```lua
 local who = nearest("person")
 if who then
-  say(who.name .. ", where are you going?")
+  ask(who.name .. " is here, ask where they go")
 end
 wait(1)
 ```
