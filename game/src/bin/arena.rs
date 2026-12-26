@@ -2,12 +2,15 @@
 //!
 //! `cargo run --release --bin arena -- fighter,healer quiet_fighter,quiet_fighter 200`
 //! `cargo run --release --bin arena -- swordsman@30 wolf,wolf,wolf`
+//!
+//! `BELLWARD_BALANCE=FILE` before it tries other numbers than those of the game, and `RUNES=200` gives
+//! everybody more runes than a duel takes.
 use bellward_effects::{
     bots::{
-        arena::{Entrant, Outcome, fight},
+        arena::{Entrant, Outcome, RUNES, fight},
         brains::NAMES,
     },
-    sim::beasts::Beast,
+    sim::{Balance, Numbers, beasts::Beast},
 };
 use std::{collections::BTreeMap, time::Instant};
 
@@ -25,11 +28,18 @@ fn main() {
     };
     let number = |i: usize, usual: u32| rest.get(i).map_or(usual, |v| v.parse().expect("a number"));
     let (fights, first, most) = (number(0, 100), number(1, 1), number(2, 120));
+    let runes = std::env::var("RUNES").map_or(RUNES, |v| v.parse().expect("a number of runes"));
     let side = |names: &str, side: u8| -> Vec<_> {
         (names.split(','))
             .map(|n| Entrant::named(n, side).unwrap_or_else(|| panic!("no brain called {n}")))
+            .map(|e| Entrant { runes, ..e })
             .collect()
     };
+    if let Ok(path) = std::env::var("BELLWARD_BALANCE") {
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let balance = Balance::read(&text).unwrap_or_else(|e| panic!("{path} is wrong:\n{e}"));
+        Numbers::from(balance).play_by();
+    }
     let begun = Instant::now();
     let all: Vec<_> = (first..first + fights)
         .map(|seed| {
@@ -59,6 +69,14 @@ fn main() {
         fights as usize - wins(1) - wins(2),
         fights as f32 / spent
     );
+    let open: Vec<_> = (first..)
+        .zip(&all)
+        .filter(|(_, o)| o.winner.is_none())
+        .collect();
+    if !open.is_empty() {
+        let seeds: Vec<_> = open.iter().map(|(seed, _)| seed.to_string()).collect();
+        println!("undecided seeds: {}", seeds.join(", "));
+    }
     let names = left.split(',').chain(right.split(','));
     for (i, name) in names.enumerate() {
         println!(

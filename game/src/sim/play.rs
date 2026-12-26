@@ -289,6 +289,8 @@ pub(crate) struct Later {
 }
 /// How fast somebody sinks into water, in metres a second.
 const SINK: f32 = 5.;
+/// Depth of water from which on hands can only cast.
+pub(crate) const CHEST: f32 = 1.04;
 /// Longest press of the sprint key that counts as a dash: 0.18 seconds.
 pub const DASH_TAP: u32 = 11;
 /// How early a roll or dash can be pressed: 0.2 seconds.
@@ -640,7 +642,7 @@ impl Fighter {
     /// Velocity of a roll or a dash.
     pub(super) fn burst(&self) -> Option<Vec2> {
         let speed = if let Some(b) = self.clips() {
-            return b.aloft().then_some(self.roll_dir * self.enter);
+            return b.thrown().then_some(self.roll_dir * self.enter);
         } else if self.roll != 0 {
             motion::roll_speed(self.roll, self.enter, self.leave)
         } else if self.dash != 0 {
@@ -1322,7 +1324,7 @@ impl Server {
                     s.actors[id].velocity = Vec2::ZERO;
                 }
             }
-            if f.depth > 1.04 {
+            if f.depth > CHEST {
                 if !matches!(f.gesture.action, Some(Action::Cast(_))) {
                     f.gesture = Hand::default();
                 }
@@ -1740,7 +1742,7 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         let mut p = s.actors[id];
-        if p.depth() > 1.04 {
+        if p.depth() > CHEST {
             return;
         }
         p.dir = play.fighters[id].aim;

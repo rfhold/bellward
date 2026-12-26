@@ -151,7 +151,9 @@ fn the_threefold_pendant_counts_against_animals_too() {
             let plain = first(kind, act, gap, &[]);
             let worn = first(kind, act, gap, &[items::THREEFOLD]);
             let want = (3. * plain).min(whole(kind));
-            assert!((worn - want).abs() < 0.001, "{act:?} {plain} {worn}");
+            // A large body has so much health that the last digits of a blow are lost.
+            let near = 0.001 + whole(kind) * f32::EPSILON * 4.;
+            assert!((worn - want).abs() < near, "{act:?} {plain} {worn}");
         }
     }
 }

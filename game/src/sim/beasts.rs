@@ -34,7 +34,7 @@ pub(crate) use rig::rigged;
 
 use super::play::Action;
 use super::{Spell, play::Natural::*};
-use moves::{BLOW, LEAP, blow, head};
+use moves::{BLOW, LEAP, blow, head, snap};
 
 /// What makes one kind move and act unlike another. Health, damage, drops and the time until another
 /// one comes are in `assets/balance.txt`.
@@ -203,14 +203,14 @@ kinds! {
             far: 40.,
             turns: 2,
             ring: 5.5,
-            pause: [0.8, 2.],
+            pause: [0.4, 1.3],
             darts: true,
             roams: 0.35,
             later: [&[], &[]],
         }),
         haunt: Haunt::Prowl,
         moves: &[
-            head("bite", Bite, 0.35, 1.4),
+            snap(Bite, 1.4, 0.5),
             blow(Button::Right, "pounce", Clip::Pounce, Blow {
                 reach: 0.4,
                 push: 5.5,
@@ -254,14 +254,14 @@ kinds! {
             far: 26.,
             turns: 1,
             ring: 5.,
-            pause: [0.9, 1.8],
+            pause: [0.4, 1.2],
             darts: true,
             roams: 0.15,
             later: [&[], &[]],
         }),
         haunt: Haunt::Prowl,
         moves: &[
-            head("bite", Bite, 0.35, 1.),
+            snap(Bite, 1., 0.7),
             Move::new(Button::Right, "web", Clip::Web, What::Web),
             Move::new(Button::Space, "climb", Clip::Climb, What::Go(Place::Thread)),
             blow(Button::Space, "drop", Clip::Drop, Blow {
@@ -299,6 +299,7 @@ kinds! {
             blow(Button::Left, "bite", Clip::Striking, Blow {
                 reach: 0.35,
                 push: 0.5,
+                step: 0.5,
                 grips: true,
                 ..BLOW
             }),

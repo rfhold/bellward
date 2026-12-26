@@ -200,6 +200,12 @@ pub(crate) fn drive(
                     f.enter *= 0.8;
                 }
             }
+            What::Blow(blow) if let Some([from, hit]) = b.snaps() => {
+                let past = m.tip(act.clip).unwrap_or(m.reach[1]) + blow.reach * 0.5;
+                let gap = (pad.aim.distance(p.at) - past).max(0.);
+                let left = (hit - act.time).max(DT);
+                (f.roll_dir, f.enter) = (p.dir, (gap / left).min(blow.step / (hit - from)));
+            }
             // It gathers way while it rises.
             What::Go(Place::Air) => {
                 let gone = ((act.time - up) / (down - up)).clamp(0., 1.);

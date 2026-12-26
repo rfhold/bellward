@@ -16,7 +16,7 @@ GAME = {m[2]: (m[1], m[3]) for m in re.finditer(r'item\(\s*"([A-Z]\d\d)",\s*"([^
 
 SIM = GAME_DIR / 'src' / 'sim'
 # The moves of each animal, by the names that its row in the code gives them.
-MOVES = {m[1]: re.findall(r'(?:head|blow|Move::new)\(\s*(?:Button::\w+,\s*)?"([^"]+)"', m[2]) + ['leap'] * ('LEAP' in m[2])
+MOVES = {m[1]: re.findall(r'(?:head|blow|Move::new)\(\s*(?:Button::\w+,\s*)?"([^"]+)"', m[2]) + ['leap'] * ('LEAP' in m[2]) + ['bite'] * ('snap(' in m[2])
          for m in re.finditer(r'^    ([A-Z]\w+) "\w+" \{(.*?)^    \}', (SIM / 'beasts.rs').read_text(), re.M | re.S)}
 AILS = re.findall(r'Self::\w+ => "(\w+)"', (SIM / 'ails.rs').read_text())
 

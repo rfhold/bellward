@@ -12,7 +12,7 @@ use crate::sim::{
     ails::Ail,
     arrow::{DRAW, NOCK},
     level,
-    play::Action,
+    play::{Action, CHEST},
     webs,
 };
 use glam::Vec2;
@@ -105,15 +105,15 @@ impl Me<'_> {
         let might = n.animal(b.kind).moves[i];
         let behind = (aim - self.p.at).dot(self.p.dir) < 0.;
         let there = match m.what {
-            What::Arm(action) => self.f.hand_for(action, false).is_some(),
+            What::Arm(action) => self.f.depth <= CHEST && self.f.hand_for(action, false).is_some(),
             What::Go(to) => b.kind.on(m.button, behind, b.place) == Some(i) && self.leads(to),
             _ => b.kind.on(m.button, behind, b.place) == Some(i),
         };
         there && b.rests[i] == 0 && self.f.able(might.stamina, n)
     }
-    /// A strong one does not show at once all that it can do.
+    /// A strong one does not show at once all that it can do. What flies comes down in any case.
     fn keeps_back(&self, i: usize) -> bool {
-        let Some(how) = self.fierce() else {
+        let Some(how) = self.fierce().filter(|_| self.b.place == Place::Ground) else {
             return false;
         };
         let whole = self.scene.play.balance.animal(self.b.kind).health;
@@ -156,6 +156,43 @@ impl Me<'_> {
         };
         (seconds / DT) as u32
     }
+    /// How near to the skin of somebody it goes to strike. From the edge of its reach the next push
+    /// or step back would take them out of it.
+    fn near(&self, reach: f32, q: &Actor) -> f32 {
+        let touch = self.p.radius() + q.radius() * 0.4;
+        (reach - 0.3).max(touch + 0.05)
+    }
+    /// Whether there is still somebody to fight.
+    fn stands(&self, foe: usize) -> bool {
+        let q = &self.scene.s.actors[foe];
+        q.hp > 0. && q.kind != Body::Gone
+    }
+    /// All whom it would go for, with the metres to them.
+    fn notices(&self, how: &Fierce) -> impl Iterator<Item = (f32, usize)> {
+        let (p, lurks) = (self.p, self.b.place == Place::Thread);
+        let people = self.scene.people.iter();
+        let strange = people.filter(|q| !q.wild && q.kind != Some(self.b.kind));
+        strange.filter_map(move |q| {
+            let to = q.at - p.at;
+            let d = to.length();
+            let behind = to.dot(p.dir) < -0.3 * d;
+            let quiet = how.near * if behind { 0.6 } else { 1. };
+            let near = if lurks {
+                self.drop_range()
+            } else {
+                quiet + (self.row.hearing - quiet).max(0.) * loud(q.speed)
+            };
+            let there = d < near
+                && level(q.lift, self.floor())
+                && q.at.distance(self.herd.at) < how.far * 0.9
+                && self.sees(&self.scene.s.actors[q.id]);
+            there.then_some((d, q.id))
+        })
+    }
+    /// Whether it is caught in teeth or threads.
+    fn caught(&self, foe: usize) -> bool {
+        self.scene.play.fighters[foe].ails.has(Ail::Hold)
+    }
     /// Whether this move would meet somebody who stands there.
     fn fits(&self, i: usize, q: &Actor, held: bool) -> bool {
         let (p, m) = (self.p, &self.row.moves[i]);
@@ -179,7 +216,8 @@ impl Me<'_> {
                             && !self.crowded(q.at)
                     }
                     Way::Front => {
-                        ahead > 0.75 && gap < past(front) - 0.05 && !self.between(to, blow.cos)
+                        let near = self.near(past(front), q);
+                        ahead > 0.75 && gap < near && !self.between(to, blow.cos)
                     }
                     Way::Rear => {
                         // A tail hits all but the front. Hooves turn there first.
@@ -274,14 +312,19 @@ impl Mind {
             Wish::Flee(from, _) if self.left > 0 => return self.flee(me, from),
             Wish::Flee(..) => (self.wish, self.left) = (Wish::Rest, 0),
             Wish::Fight(foe) => {
-                let foe = self.nearer(me, how, foe).unwrap_or(foe);
+                let other = self.nearer(me, how, foe);
+                let foe = other.or_else(|| self.turns_on(me, how)).unwrap_or(foe);
                 self.wish = Wish::Fight(foe);
                 if self.keeps(me, how, foe) {
                     self.queue(me, how, foe);
                     return self.steer(me, how, foe);
                 }
-                self.truce = self.ticks(5., 8.);
-                return self.walk_on(me);
+                if me.stands(foe) {
+                    self.truce = self.ticks(5., 8.);
+                    return self.walk_on(me);
+                }
+                // It has won, and looks for the next one.
+                (self.wish, self.left) = (Wish::Rest, self.ticks(1., 3.));
             }
             _ => {}
         }
@@ -324,32 +367,18 @@ impl Mind {
     }
     /// Somebody whom it goes for.
     fn notice(&self, me: &Me, how: &Fierce) -> Option<usize> {
-        let p = me.p;
-        let lurks = me.b.place == Place::Thread;
-        let mut best: Option<(f32, usize)> = None;
-        for q in &me.scene.people {
-            if q.wild || q.kind == Some(me.b.kind) {
-                continue;
-            }
-            let to = q.at - p.at;
-            let d = to.length();
-            let behind = to.dot(p.dir) < -0.3 * d;
-            let quiet = how.near * if behind { 0.6 } else { 1. };
-            let near = if lurks {
-                me.drop_range()
-            } else {
-                quiet + (me.row.hearing - quiet).max(0.) * loud(q.speed)
-            };
-            if d < near
-                && best.is_none_or(|b| d < b.0)
-                && level(q.lift, me.floor())
-                && q.at.distance(me.herd.at) < how.far * 0.9
-                && me.sees(&me.scene.s.actors[q.id])
-            {
-                best = Some((d, q.id));
-            }
+        let near = me.notices(how).min_by(|a, b| a.0.total_cmp(&b.0));
+        near.map(|q| q.1)
+    }
+    /// A strong one is there for all who came. It turns on somebody else now and then.
+    fn turns_on(&mut self, me: &Me, how: &Fierce) -> Option<usize> {
+        let begins = self.fight.turn == 0 && self.fight.wait == 0 && self.fight.key.is_none();
+        if how.later[0].is_empty() || !begins || !me.free() || self.roll() > 0.5 {
+            return None;
         }
-        best.map(|b| b.1)
+        let all: Vec<_> = me.notices(how).collect();
+        let i = (self.roll() * all.len() as f32) as usize;
+        all.get(i).map(|q| q.1)
     }
     /// The foe of one of its kind who fights close by or calls.
     fn joins(&self, me: &Me, how: &Fierce) -> Option<usize> {
@@ -368,10 +397,8 @@ impl Mind {
                 .cries
                 .iter()
                 .any(|c| c.by == m.id && c.what == Cry::Call && c.at.distance(p.at) < c.reach);
-            let q = &me.scene.s.actors[foe];
-            let there = q.hp > 0. && q.kind != Body::Gone;
-            let home = q.at.distance(me.herd.at) < how.far * 0.9;
-            (there && home && (far < BESIDE || calls)).then_some(foe)
+            let home = me.scene.s.actors[foe].at.distance(me.herd.at) < how.far * 0.9;
+            (me.stands(foe) && home && (far < BESIDE || calls)).then_some(foe)
         })
     }
     /// Somebody else who stands much closer than its foe.
@@ -415,12 +442,10 @@ impl Mind {
     /// Whether it still goes for this one.
     fn keeps(&mut self, me: &Me, how: &Fierce, foe: usize) -> bool {
         let (p, q) = (me.p, &me.scene.s.actors[foe]);
-        if q.hp <= 0. || q.kind == Body::Gone {
-            return false;
-        }
         let sees = me.sees(q);
         self.fight.unseen = if sees { 0 } else { self.fight.unseen + PAUSE };
-        self.fight.unseen < LOST
+        me.stands(foe)
+            && self.fight.unseen < LOST
             && self.fight.vain < VAIN
             && p.at.distance(me.herd.at) < how.far
             && q.at.distance(p.at) < me.row.sight * 1.5
@@ -447,14 +472,17 @@ impl Mind {
             self.fight.vain = 0;
         }
     }
-    fn stance(&self, me: &Me, far: f32) -> Stance {
+    fn stance(&self, me: &Me, foe: usize, far: f32) -> Stance {
         let Some(how) = me.fierce() else {
             return Stance::Hold;
         };
-        if self.fight.wait > 0 && how.darts && far < how.ring * 0.9 {
+        let goes = self.fight.turn > 0 && self.fight.blows > 0;
+        if goes && me.caught(foe) {
+            // Now they cannot get away.
+            Stance::In
+        } else if self.fight.wait > 0 && how.darts && far < how.ring * 0.9 {
             Stance::Out
-        } else if self.fight.turn == 0 || self.fight.blows == 0 || self.fight.wait > 0 && how.darts
-        {
+        } else if !goes || self.fight.wait > 0 && how.darts {
             Stance::Ring
         } else {
             Stance::In
@@ -465,7 +493,7 @@ impl Mind {
         let (p, q) = (me.p, &me.scene.s.actors[foe]);
         let to = q.at - p.at;
         let (far, ahead) = (to.length(), to.normalize_or(p.dir));
-        self.way = match self.stance(me, far) {
+        self.way = match self.stance(me, foe, far) {
             Stance::In | Stance::Hold => self.passage(me, false, |way| way.dot(ahead)),
             Stance::Out => self.passage(me, false, |way| 0.5 * way.dot(p.dir) - way.dot(ahead)),
             Stance::Ring => {
@@ -507,8 +535,7 @@ impl Mind {
         } else if self.fight.wait > 0 {
             self.fight.wait -= u32::from(free);
         } else if free && self.fight.blows > 0 && (self.fight.turn > 0 || !fierce) {
-            let held = me.scene.play.fighters[foe].ails.has(Ail::Hold);
-            if let Some(i) = self.pick(me, q, held) {
+            if let Some(i) = self.pick(me, q, me.caught(foe)) {
                 self.take(me, i, out);
             }
         }
@@ -551,7 +578,7 @@ impl Mind {
         self.fight.wait = self.ticks(low, high);
         if matches!(m.what, What::Web) {
             // Whoever is caught has to be met before the threads tear.
-            self.fight.wait = self.ticks(0., 0.2);
+            self.fight.wait = 0;
         } else {
             self.fight.blows = self.fight.blows.saturating_sub(1);
         }
@@ -595,14 +622,24 @@ impl Mind {
             _ => true,
         }
     }
-    /// Where it aims: at the foe, and with a bow at where they will be.
+    /// Where it aims: at where the foe will be once teeth, threads or an arrow get there. Whoever
+    /// changes their way in the meantime gets away.
     fn aim(&self, me: &Me, q: &Actor) -> Vec2 {
-        if !me.shoots() {
-            return q.at;
-        }
         let far = q.at.distance(me.p.at);
+        if !me.shoots() {
+            let Some((act, now)) = me.b.act.zip(me.b.current()) else {
+                return q.at;
+            };
+            let hit = me.b.model().hits(now.clip).first().copied();
+            let time = match now.what {
+                What::Web => far / webs::PACE,
+                What::Blow(_) => (hit.unwrap_or(0.) - act.time).max(0.),
+                _ => 0.,
+            };
+            return q.at + q.locomotion * time;
+        }
         // Nobody hits with every arrow.
-        let sway = (me.scene.s.tick as f32 * 0.021 + me.id as f32).sin() * 0.045;
+        let sway = (me.scene.s.tick as f32 * 0.021 + me.id as f32).sin() * 0.025;
         let to = q.at + q.locomotion * (far / 30.) - me.p.at;
         me.p.at + Vec2::from_angle(sway).rotate(to)
     }
@@ -615,6 +652,11 @@ impl Mind {
         let skin = q.closest(p.at).distance(p.at) - q.radius() * 0.6;
         // So little that it turns on the spot.
         let turn = |way: Vec2| way * 0.05;
+        if me.b.place == Place::Ground && !me.ground.free(p.at) {
+            // Out of the water or the house first, whatever the foe does.
+            out.pad.movement = self.way;
+            return;
+        }
         if me.shoots() {
             let clear = me.sees(q);
             out.pad.movement = if far > SHOT[1] || !clear {
@@ -635,8 +677,13 @@ impl Mind {
             return;
         }
         let stands = me.b.kind.upright();
-        let reach = me.b.kind.arm();
-        match self.stance(me, far) {
+        let near = if stands {
+            me.b.kind.arm() * 0.85
+        } else {
+            me.near(me.b.kind.arm(), q)
+        };
+        let darts = me.fierce().is_some_and(|how| how.darts);
+        match self.stance(me, foe, far) {
             Stance::Out => (out.pad.movement, out.pad.sprint) = (self.way, true),
             Stance::Ring => {
                 let ring = me.fierce().map_or(0., |how| how.ring);
@@ -644,10 +691,10 @@ impl Mind {
                 out.pad.movement = self.way * if late { 1. } else { ease.max(0.45) };
                 out.pad.sprint = far > ring + 6.;
             }
-            Stance::In | Stance::Hold if skin > reach * 0.85 => {
+            Stance::In | Stance::Hold if skin > near => {
                 let straight = far < 3.5 && me.b.place == Place::Ground;
                 out.pad.movement = if straight { ahead } else { self.way };
-                out.pad.sprint = far > 4.;
+                out.pad.sprint = far > 4. || darts && skin > near + 0.4;
             }
             _ if !stands && p.dir.dot(ahead) < 0.995 => out.pad.movement = turn(ahead),
             _ => {}

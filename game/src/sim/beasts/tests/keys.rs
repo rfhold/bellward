@@ -347,6 +347,7 @@ fn try_it(kind: Beast, number: usize) {
             );
         }
         What::Web => {
+            let (_, holds, _) = might.leaves.expect("a web holds");
             let at = from + Vec2::X * 5.;
             t.put(at);
             t.aim = at;
@@ -363,7 +364,7 @@ fn try_it(kind: Beast, number: usize) {
             let gone = t.other().at.distance(at);
             assert!(gone < 0.1, "{name}: {gone} m");
             assert!(
-                t.until(150, |t| t.other().at.distance(at) > 1.),
+                t.until(holds as usize, |t| t.other().at.distance(at) > 1.),
                 "{name} never ends"
             );
         }

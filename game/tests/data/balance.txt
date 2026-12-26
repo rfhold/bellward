@@ -190,13 +190,13 @@ Pearl       | Foraging | 15 | -      | 6  | 1 | 15
 Stag    | 40 | 8
 Sheep   | 25 | 8
 Chicken | 8  | 4
-Donkey    | 70   | 10
-Wolf      | 60   | 12
-Raven     | 9    | 6
-Spider    | 55   | 10
-Crocodile | 130  | 15
-Skeleton  | 50   | 10
-Dragon    | 2600 | 90
+Donkey    | 180   | 10
+Wolf      | 300   | 12
+Raven     | 9     | 6
+Spider    | 380   | 10
+Crocodile | 900   | 15
+Skeleton  | 150   | 10
+Dragon    | 26000 | 90
 
 [moves]
 Stag    | butt | 14 | 0 | 0
@@ -205,41 +205,41 @@ Sheep   | butt | 6  | 0 | 0
 Sheep   | leap | 0  | 0 | 0
 Chicken | peck | 1  | 0 | 0
 Chicken | leap | 0  | 0 | 0
-Donkey    | butt       | 8  | 0  | 0
-Donkey    | kick       | 24 | 18 | 0.4
-Donkey    | stand firm | 0  | 6  | 0
-Donkey    | bray       | 0  | 20 | 6
-Wolf      | bite       | 11 | 0  | 0
-Wolf      | pounce     | 17 | 30 | 2
-Wolf      | howl       | 0  | 15 | 15
-Raven     | peck       | 3  | 0  | 0
-Raven     | snatch     | 0  | 0  | 0
-Raven     | take off   | 0  | 10 | 0
-Raven     | land       | 0  | 0  | 0
-Spider    | bite       | 8  | 0  | 0
-Spider    | web        | 0  | 30 | 4
-Spider    | climb      | 0  | 20 | 1
-Spider    | drop       | 18 | 0  | 0
-Crocodile | bite       | 18 | 0  | 0
-Crocodile | roll       | 14 | 12 | 0
-Crocodile | sweep      | 20 | 25 | 1.5
-Crocodile | lunge      | 22 | 35 | 3
-Crocodile | dive       | 0  | 15 | 1
-Skeleton  | sword      | 12 | 0  | 0
-Skeleton  | bow        | 13 | 0  | 0
-Skeleton  | block      | 0  | 0  | 0
-Dragon    | bite       | 45 | 0  | 0
-Dragon    | breath     | 80 | 20 | 6
-Dragon    | take off   | 0  | 20 | 3
-Dragon    | land       | 35 | 0  | 0
-Dragon    | sweep      | 35 | 20 | 2
-Dragon    | gust       | 8  | 25 | 6
-Dragon    | dive       | 70 | 0  | 0
+Donkey    | butt       | 14  | 0  | 0
+Donkey    | kick       | 40  | 18 | 0.4
+Donkey    | stand firm | 0   | 6  | 0
+Donkey    | bray       | 0   | 20 | 6
+Wolf      | bite       | 26  | 0  | 0
+Wolf      | pounce     | 36  | 30 | 2
+Wolf      | howl       | 0   | 15 | 15
+Raven     | peck       | 3   | 0  | 0
+Raven     | snatch     | 0   | 0  | 0
+Raven     | take off   | 0   | 10 | 0
+Raven     | land       | 0   | 0  | 0
+Spider    | bite       | 28  | 0  | 0
+Spider    | web        | 0   | 30 | 4
+Spider    | climb      | 0   | 20 | 1
+Spider    | drop       | 38  | 0  | 0
+Crocodile | bite       | 24  | 0  | 0
+Crocodile | roll       | 18  | 12 | 0
+Crocodile | sweep      | 26  | 25 | 1.5
+Crocodile | lunge      | 30  | 35 | 3
+Crocodile | dive       | 0   | 15 | 1
+Skeleton  | sword      | 26  | 0  | 0
+Skeleton  | bow        | 28  | 0  | 0
+Skeleton  | block      | 0   | 0  | 0
+Dragon    | bite       | 80  | 0  | 0
+Dragon    | breath     | 120 | 20 | 6
+Dragon    | take off   | 0   | 20 | 3
+Dragon    | land       | 42  | 0  | 0
+Dragon    | sweep      | 38  | 20 | 2
+Dragon    | gust       | 9   | 25 | 6
+Dragon    | dive       | 75  | 0  | 0
 
 # animal | move | what whoever it hits suffers from | seconds | health that it takes in a second
 [leaves]
-Spider | bite | poison | 6   | 2.5
-Spider | web  | hold   | 2.5 | 0
+Spider | bite | poison | 6   | 3.5
+Spider | web  | hold   | 4   | 0
 
 [drops]
 Stag    | Stag hide | 2 | 100
