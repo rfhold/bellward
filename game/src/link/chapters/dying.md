@@ -1,6 +1,6 @@
 # Dying
 
-With no health left you are a ghost. Nobody can hurt you. You go through everything. Only ghosts hear what you `say`, but your party hears `tell_party` everywhere, and you hear them.
+With no health left you are a ghost. Nobody can hurt you. You go through everything. **You talk and hear like the living**: with the tool `say` you can ask, bargain or complain, also with whoever killed you.
 
 | | Bound ghost | Free ghost |
 |---|---|---|

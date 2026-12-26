@@ -59,9 +59,8 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
         let Some((lines, strong)) = part(&said.text, age) else {
             continue;
         };
-        // Only the dead hear the dead near them, and only they see where one stands.
-        let dead = play.fighters[0].ghost.is_some();
-        if f.ghost.is_some() && j != 0 && !(dead && said.heard.contains(&0)) {
+        // Where a ghost stands shows only to whoever hears it.
+        if f.ghost.is_some() && j != 0 && !said.heard.contains(&0) {
             continue;
         }
         let head = f.ghost.as_ref().map_or_else(

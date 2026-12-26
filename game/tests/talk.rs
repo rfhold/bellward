@@ -220,6 +220,48 @@ fn whoever_is_spoken_to_stays_for_the_talk() {
     assert_eq!(words("Ash", Kind::SpokenTo), both);
     assert!(words("Birk", Kind::SpokenTo).is_empty());
 }
+/// Also with those who are not in its party.
+#[test]
+fn a_ghost_talks_with_the_living() {
+    if !apart("a_ghost_talks_with_the_living") {
+        return;
+    }
+    let start = vec2(37.4, -5.6);
+    let roams = "local x, y = me.at.x, me.at.y\nwhile true do\n  \
+        go_to(place(x, y - 4), { within = 6 })\n  go_to(place(x, y), { within = 6 })\nend";
+    found(&[("Ash", roams, start)], &[]);
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let ash = 1;
+    s.stage().0[0].at = s.snapshot().actors[ash].at + Vec2::X * 2.;
+    s.stage().0[0].hp = 0.;
+    let far = |w: &mut World, s: &mut Server, seconds: f32| {
+        let from = s.snapshot().actors[ash].at;
+        let mut far = 0_f32;
+        for _ in 0..(seconds * 4.) as u32 {
+            run(w, s, 0.25);
+            far = far.max(s.snapshot().actors[ash].at.distance(from));
+        }
+        far
+    };
+    assert!(far(&mut w, &mut s, 4.) > 1.);
+    assert!(play(&s).fighters[0].ghost.is_some());
+    let heard = w.bots.speak(s.snapshot(), 0, "what was that for", To::Near);
+    assert_eq!(heard, Ok(vec![ash]));
+    run(&mut w, &mut s, 1.5);
+    // Ash stays for the talk, though the body beside it is dead.
+    assert!(far(&mut w, &mut s, 10.) < 0.1);
+    let heard = w
+        .bots
+        .speak(s.snapshot(), ash, "you hit me first", To::Near);
+    assert_eq!(heard, Ok(vec![0]));
+    run(&mut w, &mut s, 1.);
+    w.close(&s);
+    let (_, sheets) = load();
+    let woken = told(&sheets, "Ash");
+    let woken = woken.iter().find(|e| e.what.kind == Kind::SpokenTo);
+    assert_eq!(woken.unwrap().what.text, "what was that for");
+}
 #[test]
 fn a_blow_ends_the_talk_at_once() {
     if !apart("a_blow_ends_the_talk_at_once") {

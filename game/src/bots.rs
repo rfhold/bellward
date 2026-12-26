@@ -248,15 +248,20 @@ pub const TEXT_MOST: usize = 200;
 const TEXTS: (usize, f32) = (4, 8.);
 /// Changes of friends and party in one thought.
 const BONDS: usize = 50;
-/// Whether `id` would hear `by`: it can see it, and only ghosts hear a ghost. Animals do not count.
+/// Whether `id` would hear `by` near by: nothing stands between them. The dead talk and hear like
+/// the living. Animals do not count.
 pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
     if s.actors[id].kind.beast().is_some() {
         return false;
     }
-    let ghost = |i: usize| (s.play.as_ref()).is_some_and(|p| p.fighters[i].ghost.is_some());
     let (me, other) = (s.self_of(id), s.self_of(by));
     let eyes = || sight::Eyes::new(s.solid().is_some(), me.at, me.lift);
-    id != by && (ghost(id) || !ghost(by)) && eyes().see(other.at, other.lift)
+    id != by && eyes().see(other.at, other.lift)
+}
+/// Whether `id` meets `by`: as `hears`, but the living do not meet a ghost.
+pub fn meets(s: &Snapshot, id: usize, by: usize) -> bool {
+    let ghost = |i: usize| (s.play.as_ref()).is_some_and(|p| p.fighters[i].ghost.is_some());
+    (ghost(id) || !ghost(by)) && hears(s, id, by)
 }
 
 /// Every bot of a world.
@@ -396,7 +401,7 @@ impl Bots {
             Bond::Invite(name) => {
                 let people = s.play.as_ref().map_or(0, |p| p.fighters.len());
                 let to = (0..people)
-                    .find(|i| hears(s, *i, by) && bonds::name(s, *i) == name)
+                    .find(|i| meets(s, *i, by) && bonds::name(s, *i) == name)
                     .ok_or("not in sight")?;
                 parties.invite(&me, &name, s.tick)?;
                 self.said.push(Said {

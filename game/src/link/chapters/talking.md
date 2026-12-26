@@ -7,7 +7,7 @@
 | `"near"` | Everybody who can see you, whoever they are. Not through walls, not from another storey |
 | `"party"` | All members of your party, at **any distance**, through walls and storeys, also when you or they are dead. Nobody else |
 
-Its answer lists who heard it in `heard_by`. A text has up to %letters% letters. More than a few within some seconds are not spoken, near and party together. Ghosts are heard near only by other ghosts. The party hears them.
+Its answer lists who heard it in `heard_by`. A text has up to %letters% letters. More than a few within some seconds are not spoken, near and party together. Ghosts talk and hear like the living.
 
 When something deserves words, let the script call `ask("why")`: it wakes you at once, and you say what fits. `say(text)` in a script speaks nothing and only wakes you with that text.
 

@@ -719,8 +719,17 @@ fn a_party_hears_its_own_across_the_whole_world_and_nobody_else_does() {
     let s = server.snapshot();
     assert_eq!(bots.speak(s, 2, "Help", To::Party(None)), Ok(vec![0, 3, 4]));
     assert_eq!(bots.speak(s, 3, "Soon", To::Party(None)), Ok(vec![0, 2, 4]));
+    // Near by the dead and the living hear each other, but the living do not meet a ghost.
+    server.stage().0[1].hp = 0.;
+    for _ in 0..5 {
+        server.play_step(vec![Pad::default(); 5]);
+    }
+    assert!(fighter(&server, 1).ghost.is_some());
+    let s = server.snapshot();
+    assert_eq!(bots.speak(s, 1, "Why", To::Near), Ok(vec![0]));
+    assert!(super::meets(s, 1, 0) && !super::meets(s, 0, 1));
     // Both kinds share one limit.
-    assert!(bots.speak(s, 0, "three", To::Near).is_ok());
+    assert_eq!(bots.speak(s, 0, "three", To::Near), Ok(vec![1]));
     assert!(bots.speak(s, 0, "four", To::Party(None)).is_ok());
     for to in [To::Near, To::Party(None)] {
         assert_eq!(bots.speak(s, 0, "five", to), Err(TOO_MUCH));

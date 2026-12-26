@@ -138,7 +138,7 @@ wait(1)
 `who` is a person or a name. They return `true`, or `false` and the reason, and need no time. Everybody in a party may invite. An invitation comes as the event `invited`. See Friends and party in senses for what they mean.
 
 ## Dying
-At health 0 you are a ghost. Nobody can hurt you, and only ghosts hear you, except for your party with `tell_party`. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
+At health 0 you are a ghost. Nobody can hurt you, and you talk and hear like the living. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
 
 First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and anybody can cast `revive` on it. You keep everything.
 

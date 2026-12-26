@@ -31,6 +31,8 @@ pub struct Talk {
     pub name: String,
     /// In the time of a `View`.
     pub until: f32,
+    /// They were a ghost when they last spoke. Whoever dies in the middle of a talk ends it.
+    pub dead: bool,
 }
 /// Seconds a body stays after the last word.
 pub const STAYS: f32 = 20.;
@@ -101,7 +103,7 @@ impl Manners {
         let alarm = self.hurt.is_some_and(|t| view.time - t < ALARM);
         let here = |t: &Talk| {
             let them = view.person(t.who);
-            them.is_some_and(|p| !p.down && p.at.distance(view.me.at) < AWAY)
+            them.is_some_and(|p| (t.dead || !p.down) && p.at.distance(view.me.at) < AWAY)
         };
         let goes_on = |t: &Talk| view.time < t.until && here(t);
         if new || alarm || view.me.ghost.is_some() || !lead.talk.as_ref().is_some_and(goes_on) {

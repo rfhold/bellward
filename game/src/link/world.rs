@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     bots::{
-        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, hears, spots,
+        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, meets, spots,
         way,
     },
     sim::{
@@ -606,6 +606,8 @@ impl World {
                             who: w.by,
                             name: by.clone(),
                             until,
+                            dead: (s.play.as_ref())
+                                .is_some_and(|p| p.fighters[w.by].ghost.is_some()),
                         });
                     }
                     drop(lead);
@@ -673,7 +675,7 @@ impl World {
             if (s.tick + i as u32).is_multiple_of(30) {
                 soul.spot.keep(me.at, s.tick);
                 let near =
-                    (0..names.len()).filter(|&j| hears(s, soul.id, j) && !names[j].is_empty());
+                    (0..names.len()).filter(|&j| meets(s, soul.id, j) && !names[j].is_empty());
                 for j in near {
                     let met = soul.sheet.met.entry(names[j].clone()).or_default();
                     if met.first == 0 {
