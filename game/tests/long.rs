@@ -43,8 +43,8 @@ impl Dice {
 /// Everything that exists, by catalog index: pieces, or runes. And the uses left on all pages.
 #[derive(Clone, Default, Debug, PartialEq)]
 struct Stock {
-    things: BTreeMap<u8, i64>,
-    uses: BTreeMap<u8, i64>,
+    things: BTreeMap<u16, i64>,
+    uses: BTreeMap<u16, i64>,
 }
 impl Stock {
     fn add(&mut self, t: &Thing) {
@@ -89,7 +89,7 @@ impl Stock {
 #[derive(Default)]
 struct Seen {
     casts: BTreeSet<String>,
-    worn: BTreeSet<u8>,
+    worn: BTreeSet<u16>,
     ticks: u32,
     deaths: u32,
     resets: u32,
@@ -159,7 +159,7 @@ impl Game {
             // Often to the last place.
             let places = [20, 28][dice.below(2)];
             for _ in 0..28 {
-                let mut thing = Thing::new(dice.below(ITEMS.len()) as u8);
+                let mut thing = Thing::new(dice.below(ITEMS.len()) as u16);
                 if element(thing.item).is_some() {
                     thing.count = 60;
                 }

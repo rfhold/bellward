@@ -1,6 +1,7 @@
 //! Draws characters and items from their own meshes. `dress.rs` and `loose.rs` in the library say
 //! what is where. Meshes are uploaded once; each frame only moves matrices.
 use super::*;
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::{
     dress::{BEASTS, GHOST, NOBODY, Shape},
     models::{Corner, Mesh as Model, models},
@@ -277,14 +278,16 @@ pub fn setup(
     for (i, item) in all.items.iter().enumerate() {
         for (k, model) in item.meshes.iter().enumerate() {
             let shape = Shape::Item {
-                item: i as u8,
+                item: i as ItemIndex,
                 human: k as u8,
             };
             stock.insert(shape, meshes.add(upload(model)));
         }
         if !item.under.indices.is_empty() {
             stock.insert(
-                Shape::Under { item: i as u8 },
+                Shape::Under {
+                    item: i as ItemIndex,
+                },
                 meshes.add(upload(&item.under)),
             );
         }

@@ -2,6 +2,7 @@
 //! Everything in it comes from the balance.
 use super::{atlas::Icon, layout::*, page::*};
 use crate::grounds::Session;
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::{
     Range,
     sim::{
@@ -22,7 +23,7 @@ const COLD: u32 = 0xcfe3ee;
 pub struct Counter {
     pub station: Option<Station>,
     pub tab: usize,
-    pub item: Option<u8>,
+    pub item: Option<ItemIndex>,
     /// 1, 5 or all, as a place in `MANY`.
     pub many: usize,
 }
@@ -31,8 +32,8 @@ pub const MANY: [&str; 3] = ["1", "5", "All"];
 /// The things of one tab, with a word or the picture of a metal on it.
 pub struct Sort {
     pub word: &'static str,
-    pub metal: Option<u8>,
-    pub items: Vec<u8>,
+    pub metal: Option<ItemIndex>,
+    pub items: Vec<ItemIndex>,
 }
 /// The tabs of a station, in the order in which they open.
 pub fn sorts(n: &Balance, at: Station) -> Vec<Sort> {
@@ -79,7 +80,7 @@ fn verb(r: &Recipe) -> &'static str {
 
 /// One material: what, how much for all pieces, and how much there is.
 pub struct Need {
-    pub item: u8,
+    pub item: ItemIndex,
     pub count: u32,
     pub have: u32,
     pub fuel: bool,
@@ -116,7 +117,7 @@ fn sheet<'a>(c: &Counter, n: &'a Balance, play: &Play, f: &Fighter, bench: usize
     let tab = &sorts[c.tab.min(sorts.len() - 1)];
     let item = c.item.filter(|i| tab.items.contains(i));
     let recipe = n.recipe(item.unwrap_or(tab.items[0])).unwrap();
-    let have = |item: u8| u32::from(f.gear.count(item));
+    let have = |item: ItemIndex| u32::from(f.gear.count(item));
     let mut most = (recipe.needs.iter())
         .map(|(item, count)| have(*item) / u32::from(*count))
         .min()
@@ -184,7 +185,7 @@ impl Session {
             return self.tell("Nobody knows what to make here");
         }
         if self.counter.station != Some(station) {
-            let can = |item: &u8| play.can_make(f, *item, bench).is_ok();
+            let can = |item: &ItemIndex| play.can_make(f, *item, bench).is_ok();
             let last = |s: &Sort| s.items.iter().copied().rfind(can);
             let ready = sorts
                 .iter()
@@ -225,9 +226,9 @@ impl Session {
         match spot {
             Spot::Sort(i) => {
                 let all = sorts(&n, BENCHES[bench].station);
-                let level = |item: &&u8| n.recipe(**item).map_or(0, |r| r.level);
+                let level = |item: &&ItemIndex| n.recipe(**item).map_or(0, |r| r.level);
                 let known =
-                    |item: &&u8| level(item) <= f.level(n.recipe(**item).unwrap().skill, &n);
+                    |item: &&ItemIndex| level(item) <= f.level(n.recipe(**item).unwrap().skill, &n);
                 let items = &all[i].items;
                 let best = items.iter().rfind(known).unwrap_or(&items[0]);
                 (self.counter.tab, self.counter.item) = (i, Some(*best));
@@ -489,7 +490,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
     }
 }
 /// The thing on a cell of the panel.
-pub fn piece(p: &Session, n: &Balance, i: usize) -> Option<u8> {
+pub fn piece(p: &Session, n: &Balance, i: usize) -> Option<ItemIndex> {
     let sorts = sorts(n, BENCHES[p.bench?].station);
     let tab = sorts.get(p.counter.tab.min(sorts.len() - 1))?;
     tab.items.get(i).copied()

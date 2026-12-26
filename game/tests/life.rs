@@ -893,7 +893,7 @@ fn goods_come_back_and_nobody_is_handed_anything() {
     let (mut w, mut s) = open(true);
     play(&mut w, &mut s, 1900 * 60, |_, _| {});
     let cape = id("Reed cape");
-    let has = |s: &Server, item: u8| {
+    let has = |s: &Server, item: u16| {
         let play = s.snapshot().play.as_ref().unwrap();
         play.items.iter().any(|l| l.item == item)
     };

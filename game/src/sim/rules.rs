@@ -17,6 +17,7 @@ use super::{
     play::{Action, Hand},
     *,
 };
+use crate::sim::items::ItemIndex;
 
 /// A quick tap of a Push has this share of its force and reach.
 pub const PUSH_TAP: f32 = 0.4;
@@ -89,7 +90,7 @@ pub enum Event {
     /// A held spell ended because the runes of this element ran out.
     RanOut(usize),
     /// A page was used up.
-    Crumbled(u8),
+    Crumbled(ItemIndex),
     GuardBroke,
     /// A cast got fewer runes than wished: the skill, and the level that allows them.
     Fewer(Skill, u8),
@@ -98,14 +99,14 @@ pub enum Event {
     /// What work brought: an item, how many of it, and the experience. A piece of a rock can be
     /// without anything.
     Found {
-        item: Option<u8>,
+        item: Option<ItemIndex>,
         count: u8,
         skill: Skill,
         gain: u16,
     },
     /// A piece came off a station. `lies`: the pack had no room, so it is on the ground.
     Made {
-        item: u8,
+        item: ItemIndex,
         count: u16,
         skill: Skill,
         gain: u16,
@@ -113,8 +114,8 @@ pub enum Event {
     },
     /// The making of `item` went wrong and took one of `lost`.
     Lost {
-        item: u8,
-        lost: u8,
+        item: ItemIndex,
+        lost: ItemIndex,
         how: Mishap,
     },
 }
@@ -143,7 +144,7 @@ impl Spell {
         }
     }
     /// Catalog index of the page it needs.
-    pub fn page(self) -> Option<u8> {
+    pub fn page(self) -> Option<ItemIndex> {
         let i = [Inferno, Strike, Dome, Revive, Vortex, Lance]
             .iter()
             .position(|s| *s == self)?;
@@ -192,7 +193,7 @@ impl Gear {
         spell: Spell,
         level: u8,
         n: &Balance,
-    ) -> Result<Option<u8>, Refusal> {
+    ) -> Result<Option<ItemIndex>, Refusal> {
         self.affords(spell, level, n)?;
         self.spend_runes(spell.element(), n.rune_cost(level));
         let Some(at) = spell.page().and_then(|p| self.page(p)) else {

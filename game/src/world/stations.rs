@@ -28,7 +28,7 @@ fn metal(heat: f32) -> Vec3 {
     low.lerp(high, (heat * 2.).fract().max(f32::from(heat >= 1.)))
 }
 /// The color of what is brewed.
-fn brew(item: u8) -> u32 {
+fn brew(item: items::ItemIndex) -> u32 {
     match items::ITEMS[usize::from(item)].id {
         "T01" => 0xb8433a,
         "T02" => 0x7fa84a,
@@ -37,7 +37,7 @@ fn brew(item: u8) -> u32 {
     }
 }
 /// The color of a stone.
-fn stone(item: u8) -> u32 {
+fn stone(item: items::ItemIndex) -> u32 {
     let name = items::ITEMS[usize::from(item)].name.to_lowercase();
     [
         ("ruby", 0xb53a42),

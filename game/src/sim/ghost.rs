@@ -9,6 +9,7 @@ use super::{
     play::Notice,
     *,
 };
+use crate::sim::items::ItemIndex;
 use crate::{
     stance,
     terrain::{TERRAIN, to_rim},
@@ -62,7 +63,7 @@ impl Grave {
     pub fn stand(&self) -> Vec2 {
         self.at + self.dir * STAND
     }
-    fn things(&self) -> impl Iterator<Item = u8> + '_ {
+    fn things(&self) -> impl Iterator<Item = ItemIndex> + '_ {
         let worn = self.gear.worn.iter().flatten().copied();
         let belt = self.gear.belt.iter().flatten().copied();
         worn.chain(belt)
@@ -70,7 +71,7 @@ impl Grave {
     }
 }
 /// The one rule about who gets what out of a grave.
-pub(crate) fn may_take(grave: &Grave, taker: usize, _item: u8) -> bool {
+pub(crate) fn may_take(grave: &Grave, taker: usize, _item: ItemIndex) -> bool {
     grave.owner == taker
 }
 /// Where ghosts without a body begin.

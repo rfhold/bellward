@@ -407,14 +407,14 @@ mod tests {
 
     #[test]
     fn one_line_is_enough_for_any_item_of_the_game() {
-        let list = |all: &mut dyn Iterator<Item = u8>| {
+        let list = |all: &mut dyn Iterator<Item = items::ItemIndex>| {
             let rows = all.map(|i| format!("{} | 1 | 5", items::ITEMS[usize::from(i)].name));
             let rows: Vec<_> = rows.collect();
             let text = include_str!("../../tests/data/balance.txt");
             let (before, _) = text.split_once("[goods]").unwrap();
             Balance::read(&format!("{before}[goods]\n{}\n", rows.join("\n"))).unwrap()
         };
-        let count = items::ITEMS.len() as u8;
+        let count = items::ITEMS.len() as items::ItemIndex;
         let began = std::time::Instant::now();
         let all = goods(&list(&mut (0..count)));
         println!(

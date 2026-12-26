@@ -1,5 +1,6 @@
 //! What can be made, from what and where: the shelf, the book of the scripts and a part of the
 //! handbook. All of it comes from the balance. Nothing here says how often something goes wrong.
+use crate::sim::items::ItemIndex;
 use crate::{
     bots::spots::word,
     build::TOWN,
@@ -13,20 +14,20 @@ use std::fmt::Write;
 
 const ELEMENTS: [&str; 7] = ["arcane", "fire", "storm", "ward", "life", "wind", "ice"];
 
-fn id(item: u8) -> &'static str {
+fn id(item: ItemIndex) -> &'static str {
     ITEMS[usize::from(item)].id
 }
-fn name(item: u8) -> &'static str {
+fn name(item: ItemIndex) -> &'static str {
     ITEMS[usize::from(item)].name
 }
 /// By id or name. Big letters do not matter, and a hyphen is as good as a space.
-pub fn find(text: &str) -> Option<u8> {
+pub fn find(text: &str) -> Option<ItemIndex> {
     let plain = |s: &str| s.trim().to_lowercase().replace(['-', '_'], " ");
     let text = plain(text);
     let hit = ITEMS
         .iter()
         .position(|i| plain(i.id) == text || plain(i.name) == text);
-    hit.map(|i| i as u8)
+    hit.map(|i| i as ItemIndex)
 }
 fn lose(kind: Mishap) -> &'static str {
     match kind {

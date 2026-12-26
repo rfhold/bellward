@@ -1,6 +1,7 @@
 //! Scenes that put the UI in one known state, for captures. Names start with `ui-`.
 use super::{layout::*, page::Page};
 use crate::{grounds::Session, keys::Act};
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::{
     Range,
     sim::{
@@ -471,7 +472,7 @@ fn aim_at(g: &Range, at: Vec2) -> Vec2 {
 fn set(g: &mut Range) -> &mut items::Gear {
     &mut g.server.stage().1.fighters[0].gear
 }
-fn opened(g: &Range, id: &str) -> Option<(usize, u8)> {
+fn opened(g: &Range, id: &str) -> Option<(usize, ItemIndex)> {
     let item = items::index(id)?;
     let gear = &g.server.snapshot().play.as_ref()?.fighters[0].gear;
     let place = gear.pack.iter().position(|t| t.item == item)?;

@@ -7,6 +7,7 @@ use super::{
     solid::reaches,
     *,
 };
+use crate::sim::items::ItemIndex;
 use glam::Vec2;
 
 /// Work that goes on at a spot.
@@ -84,7 +85,7 @@ impl Fighter {
             .find(|item| item.kind == BELT[place].1)
     }
     /// Which tool of the belt somebody takes to work there. None: what is in the hands will do.
-    pub fn means(&self, sort: Sort, n: &Balance) -> Result<Option<u8>, Refusal> {
+    pub fn means(&self, sort: Sort, n: &Balance) -> Result<Option<ItemIndex>, Refusal> {
         let work = n.work(sort);
         if self.level(work.skill, n) < work.level {
             return Err(Refusal::Level(sort));
@@ -373,7 +374,14 @@ impl Play {
         }
     }
     /// Teach and fill the pack. Returns how many had no room.
-    fn give(&mut self, id: usize, item: Option<u8>, count: usize, of: Sort, gain: f64) -> usize {
+    fn give(
+        &mut self,
+        id: usize,
+        item: Option<ItemIndex>,
+        count: usize,
+        of: Sort,
+        gain: f64,
+    ) -> usize {
         let n = self.balance.clone();
         let skill = n.work(of).skill;
         let f = &mut self.fighters[id];
@@ -394,7 +402,7 @@ impl Play {
         }
         left
     }
-    fn leave(&mut self, item: u8, count: usize, at: Vec2, actors: &[Actor]) {
+    fn leave(&mut self, item: ItemIndex, count: usize, at: Vec2, actors: &[Actor]) {
         for _ in 0..count {
             self.lay(Thing::new(item), at, 0., actors);
         }

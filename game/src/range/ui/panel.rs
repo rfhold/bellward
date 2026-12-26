@@ -11,6 +11,7 @@ use crate::{
     grounds::{BASES, FORMS, Session, label},
     keys::{ACTS, Act, CASTS, ELEMENTS, LEADS, Table, WALK},
 };
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::{
     Range,
     sim::{
@@ -558,7 +559,7 @@ impl Note {
         }
     }
 }
-fn item_note(gear: &Gear, index: u8) -> Note {
+fn item_note(gear: &Gear, index: ItemIndex) -> Note {
     Note::new(ITEMS[usize::from(index)].name).say(facts::about(gear, index))
 }
 /// What is inside a book or a bag, and how worn a page is.
@@ -583,7 +584,7 @@ fn costs(last: &str) -> String {
     let [one, two, three] = [1, 2, 3].map(|power| n.rune_cost(power));
     format!("{one}, {two}{last}{three}")
 }
-fn uses(item: u8, left: u8) -> String {
+fn uses(item: ItemIndex, left: u8) -> String {
     let fresh = items::fresh_uses(item);
     format!("{left} of {fresh} uses left")
 }
@@ -997,7 +998,7 @@ fn the_pack_never_holds_equipment() {
     use bellward_effects::sim::items::Slot;
     for (i, item) in ITEMS.iter().enumerate() {
         let mut gear = Gear::default();
-        gear.equip(i as u8);
+        gear.equip(i as ItemIndex);
         assert_eq!(gear.pack.is_empty(), item.slot != Slot::Pack, "{}", item.id);
     }
 }

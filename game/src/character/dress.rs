@@ -1,5 +1,6 @@
 //! What a character shows: body regions, worn gear and whatever the hands or the back hold.
 //! The result is a list of meshes with matrices. Nothing here touches a vertex.
+use crate::sim::items::ItemIndex;
 use crate::{
     character::{crafting, picking, strokes},
     draw::*,
@@ -25,12 +26,12 @@ pub enum Shape {
     },
     /// `human` is 0 for a mesh that all humans share.
     Item {
-        item: u8,
+        item: ItemIndex,
         human: u8,
     },
     /// Plate ends that a glove or boot hides.
     Under {
-        item: u8,
+        item: ItemIndex,
     },
     Beast(Beast),
 }
@@ -75,7 +76,14 @@ impl Figures {
             owner,
         }));
     }
-    pub(crate) fn item(&mut self, item: u8, human: u8, owner: u8, under: bool, mats: &[[Mat4; 2]]) {
+    pub(crate) fn item(
+        &mut self,
+        item: ItemIndex,
+        human: u8,
+        owner: u8,
+        under: bool,
+        mats: &[[Mat4; 2]],
+    ) {
         let model = &models().items[usize::from(item)];
         let human = if model.meshes.len() > 1 { human } else { 0 };
         let under = (under && !model.under.indices.is_empty()).then_some(Shape::Under { item });
@@ -343,7 +351,7 @@ impl Frame {
             self.face([hull[0], hull[k - 1], hull[k]], Vec3::splat(0.03), 14.);
         }
     }
-    fn wear(&mut self, owner: u8, human: usize, item: u8, mats: &[[Mat4; 2]], under: bool) {
+    fn wear(&mut self, owner: u8, human: usize, item: ItemIndex, mats: &[[Mat4; 2]], under: bool) {
         self.figures.item(item, human as u8, owner, under, mats);
     }
 

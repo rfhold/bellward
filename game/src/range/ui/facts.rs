@@ -1,6 +1,7 @@
 //! What the UI says about items. Every number comes from the simulation.
 use super::page::{BAD, GOOD, MUTED};
 use crate::keys::{Act, Table};
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::sim::{
     Action, Balance, Fighter, Numbers, Recipe, Snapshot, arrow,
     items::*,
@@ -83,11 +84,11 @@ pub fn no_cast(s: &Snapshot, f: &Fighter) -> Option<&'static str> {
     }
 }
 /// The potion Q would drink, or the one it would offer at full health.
-pub fn potion(s: &Snapshot, f: &Fighter) -> Option<u8> {
+pub fn potion(s: &Snapshot, f: &Fighter) -> Option<ItemIndex> {
     let any = || (f.gear.pack.iter().map(|t| t.item)).find(|&i| is_potion(i));
     f.next_potion(s.actors[0].hp, &s.balance()).or_else(any)
 }
-pub fn is_potion(item: u8) -> bool {
+pub fn is_potion(item: ItemIndex) -> bool {
     ITEMS[usize::from(item)].kind == Kind::Potion
 }
 
@@ -141,7 +142,7 @@ pub fn job(kind: Kind) -> &'static str {
     }
 }
 /// One or two plain sentences on what an item does now.
-pub fn about(gear: &Gear, index: u8) -> String {
+pub fn about(gear: &Gear, index: ItemIndex) -> String {
     let n = Numbers::default();
     let item = &ITEMS[usize::from(index)];
     if let Some(d) = damage_of(item, gear.item(AMMO)) {
@@ -214,7 +215,7 @@ fn threefold(times: f32) -> String {
     }
 }
 /// What is made from a thing, from the recipes.
-fn purpose(n: &Balance, index: u8) -> Option<String> {
+fn purpose(n: &Balance, index: ItemIndex) -> Option<String> {
     let needs = |r: &&Recipe| r.needs.iter().any(|(item, _)| *item == index);
     let mut all: Vec<_> = n.recipes.iter().filter(needs).collect();
     all.sort_by_key(|r| r.level);
@@ -250,7 +251,7 @@ pub struct Change {
     pub place: String,
     pub effect: Option<(Ordering, String)>,
 }
-pub fn change(gear: &Gear, index: u8, keys: &Table) -> Change {
+pub fn change(gear: &Gear, index: ItemIndex, keys: &Table) -> Change {
     let item = &ITEMS[usize::from(index)];
     if belt_place(index).is_some_and(|place| gear.belt[place].is_none()) {
         return Change {

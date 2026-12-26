@@ -1,6 +1,7 @@
 //! Icon sheet, packed at startup from one 128 px PNG per icon.
 //! Replace a file under assets/ui and rebuild to change that icon.
 //! The sigils of the teleport circles are drawn here from their rows in assets/circles.txt.
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::sim::{
     items::{BELT, ITEMS, Kind, RUNES, fresh_uses},
     teleport::CIRCLES,
@@ -59,7 +60,7 @@ const LINE: f32 = 7.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Icon(u16);
 impl Icon {
-    pub fn item(index: u8) -> Self {
+    pub fn item(index: ItemIndex) -> Self {
         static PLACES: OnceLock<Vec<Icon>> = OnceLock::new();
         let find = || ITEMS.iter().map(|i| Icon::named(i.id)).collect();
         PLACES.get_or_init(find)[usize::from(index)]
@@ -70,7 +71,7 @@ impl Icon {
         Self(i.expect("unknown picture") as u16)
     }
     /// A page as worn as its uses say.
-    pub fn page(item: u8, uses: u8) -> Self {
+    pub fn page(item: ItemIndex, uses: u8) -> Self {
         let id = ITEMS[usize::from(item)].id;
         let fresh = fresh_uses(item);
         let worn = match uses {
@@ -104,12 +105,12 @@ impl Icon {
             Kind::Necklace,
             Kind::Ring,
         ][slot];
-        Self::item(ITEMS.iter().position(|i| i.kind == kind).unwrap() as u8)
+        Self::item(ITEMS.iter().position(|i| i.kind == kind).unwrap() as ItemIndex)
     }
     /// Shape shown in an empty place of the tool belt.
     pub fn tool(place: usize) -> Self {
         let bronze = ITEMS.iter().position(|i| i.kind == BELT[place].1);
-        Self::item(bronze.unwrap() as u8)
+        Self::item(bronze.unwrap() as ItemIndex)
     }
     pub(super) fn uv(self) -> [f32; 4] {
         let i = usize::from(self.0);
@@ -235,7 +236,9 @@ pub fn sheet() -> Image {
 
 #[test]
 fn every_item_and_element_has_its_own_picture() {
-    let mut places: Vec<_> = (0..ITEMS.len()).map(|i| Icon::item(i as u8).0).collect();
+    let mut places: Vec<_> = (0..ITEMS.len())
+        .map(|i| Icon::item(i as ItemIndex).0)
+        .collect();
     places.dedup();
     assert_eq!(places.len(), ITEMS.len());
     assert!(places.is_sorted());

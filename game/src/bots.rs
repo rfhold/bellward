@@ -88,7 +88,7 @@ pub(crate) mod point {
 /// An item of the catalog, written as its ID, such as `A03`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-pub struct ItemId(u8);
+pub struct ItemId(items::ItemIndex);
 impl ItemId {
     pub fn info(self) -> &'static items::Item {
         &items::ITEMS[usize::from(self.0)]

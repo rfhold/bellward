@@ -2,6 +2,7 @@ use super::{
     Actor, Balance, Body, DT, Effect, Kind::*, Near, Solid, Sort, Spell::*, Wards, play::Action,
     rules, solid::reaches, ward_hit,
 };
+use crate::sim::items::ItemIndex;
 use crate::terrain::TERRAIN;
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
 use std::{
@@ -47,7 +48,7 @@ pub fn depth_at(at: Vec2, lift: f32) -> f32 {
 /// The items a log and a stone become when taken.
 const CHUNKS: [&str; 2] = ["U05", "U06"];
 /// Whether an item is a log, or a stone, or neither.
-pub(crate) fn chunk_kind(item: u8) -> Option<bool> {
+pub(crate) fn chunk_kind(item: ItemIndex) -> Option<bool> {
     let id = super::items::ITEMS[usize::from(item)].id;
     CHUNKS.iter().position(|c| *c == id).map(|i| i == 0)
 }
@@ -451,7 +452,7 @@ impl Land {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
     /// Its catalog item and place.
-    pub(crate) fn chunk(&self, i: usize) -> (u8, Vec3) {
+    pub(crate) fn chunk(&self, i: usize) -> (ItemIndex, Vec3) {
         let d = &self.drops[i];
         let id = CHUNKS[usize::from(!d.wood)];
         let radius = if d.wood { 0.145 } else { 0.18 };

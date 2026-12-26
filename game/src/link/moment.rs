@@ -2,6 +2,7 @@
 //! body with its gear, its ghost and its grave. One file holds it, so no thing is lost or doubled.
 //! Spells in flight are not kept. A body lies again as it lay, but one still falling loses its speed.
 use super::{goods::Ages, sheet};
+use crate::sim::items::ItemIndex;
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
@@ -320,7 +321,7 @@ fn leaves(pages: &[Page]) -> Vec<Leaf> {
         .collect()
 }
 /// Whether an item can be worn there.
-fn fits(slot: usize, item: u8) -> bool {
+fn fits(slot: usize, item: ItemIndex) -> bool {
     let kind = ITEMS[usize::from(item)].slot;
     match kind {
         Slot::Both | Slot::Main => slot == MAIN,

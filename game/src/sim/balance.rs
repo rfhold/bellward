@@ -12,6 +12,7 @@ use super::{
     spots::Sort,
     stations::Station,
 };
+use crate::sim::items::ItemIndex;
 use std::{
     collections::BTreeMap,
     ops::Deref,
@@ -264,13 +265,16 @@ pub struct Work {
 #[derive(Clone, Debug)]
 pub enum Yield {
     /// All pieces are this.
-    Sure(u8),
+    Sure(ItemIndex),
     /// Luck decides for each piece.
-    Luck { miss: Option<u8>, finds: Vec<Find> },
+    Luck {
+        miss: Option<ItemIndex>,
+        finds: Vec<Find>,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Find {
-    pub item: u8,
+    pub item: ItemIndex,
     /// Mining level from which it can be found.
     pub level: u8,
     /// Percent for a piece at that level, and at the top level.
@@ -300,7 +304,7 @@ pub struct Might {
 /// What a dead animal leaves.
 #[derive(Clone, Debug)]
 pub struct Remains {
-    pub item: u8,
+    pub item: ItemIndex,
     pub pieces: u16,
     pub percent: f32,
 }
@@ -318,18 +322,18 @@ pub struct Recipe {
     pub skill: Skill,
     pub station: Station,
     pub level: u8,
-    pub item: u8,
+    pub item: ItemIndex,
     pub count: u16,
     /// The main material first.
-    pub needs: Vec<(u8, u16)>,
+    pub needs: Vec<(ItemIndex, u16)>,
     /// What goes wrong, and the materials of which one is lost.
-    pub risk: Option<(Mishap, Vec<u8>)>,
+    pub risk: Option<(Mishap, Vec<ItemIndex>)>,
     line: usize,
 }
 /// Something that lies about in the world, and comes back after it was taken.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Good {
-    pub item: u8,
+    pub item: ItemIndex,
     /// Pieces in one pile if it stacks, or else so many places.
     pub count: u16,
     pub minutes: f32,
@@ -513,7 +517,7 @@ impl Work {
         }
     }
     /// What is in a piece when luck finds nothing.
-    pub fn miss(&self) -> Option<u8> {
+    pub fn miss(&self) -> Option<ItemIndex> {
         match self.yields {
             Yield::Luck { miss, .. } => miss,
             Yield::Sure(_) => None,
@@ -524,7 +528,7 @@ impl Work {
         100. * super::play::CHOP_PERIOD as f32 / 60. / self.seconds
     }
     /// What an item from this spot pays, or a piece without a find.
-    pub fn lesson(&self, levels: &Levels, find: Option<u8>) -> f64 {
+    pub fn lesson(&self, levels: &Levels, find: Option<ItemIndex>) -> f64 {
         let level = match &self.yields {
             Yield::Luck { finds, .. } => finds
                 .iter()
@@ -535,7 +539,7 @@ impl Work {
         levels.worth(level) * f64::from(self.seconds) / self.pieces as f64
     }
     /// What one piece holds, for a roll from 0 to 1.
-    pub(crate) fn find(&self, level: u8, top: u8, roll: f32) -> Option<u8> {
+    pub(crate) fn find(&self, level: u8, top: u8, roll: f32) -> Option<ItemIndex> {
         let Yield::Luck { miss, finds } = &self.yields else {
             return None;
         };
@@ -672,7 +676,7 @@ impl<'a> Reader<'a> {
         }
         Some(level as u8)
     }
-    fn item(&mut self, line: usize, name: &str) -> Option<u8> {
+    fn item(&mut self, line: usize, name: &str) -> Option<ItemIndex> {
         let item = items::named(name);
         if item.is_none() {
             self.say(line, format!("the game has no item \"{name}\""));
@@ -680,7 +684,7 @@ impl<'a> Reader<'a> {
         item
     }
     /// `Log`, or `15 Bronze arrowheads`.
-    fn amount(&mut self, line: usize, text: &str) -> Option<(u8, u16)> {
+    fn amount(&mut self, line: usize, text: &str) -> Option<(ItemIndex, u16)> {
         let (count, name) = match text.split_once(' ') {
             Some((n, name)) if n.starts_with(|c: char| c.is_ascii_digit()) => {
                 (self.whole(line, n, 1)?, name.trim())
@@ -1541,7 +1545,7 @@ impl<'a> Reader<'a> {
 impl Balance {
     /// What only shows once everything is read.
     fn check(&self, r: &mut Reader) {
-        let name = |item: u8| ITEMS[usize::from(item)].name;
+        let name = |item: ItemIndex| ITEMS[usize::from(item)].name;
         let top = self.levels.top;
         for sort in Sort::ALL.into_iter().filter(|s| s.rock()) {
             let work = self.work(sort);
@@ -1561,7 +1565,7 @@ impl Balance {
                 r.say(line, what);
             }
         }
-        let gathered = |item: u8| {
+        let gathered = |item: ItemIndex| {
             self.works.iter().any(|w| match &w.yields {
                 Yield::Sure(i) => *i == item,
                 Yield::Luck { miss, finds } => {
@@ -1600,7 +1604,7 @@ impl Balance {
         }
     }
     /// How a thing is made. Every thing has one way at most.
-    pub fn recipe(&self, item: u8) -> Option<&Recipe> {
+    pub fn recipe(&self, item: ItemIndex) -> Option<&Recipe> {
         self.recipes.iter().find(|r| r.item == item)
     }
     pub fn trade(&self, station: Station, skill: Skill) -> Option<&Trade> {
@@ -1630,7 +1634,7 @@ impl Balance {
     }
     fn needs_itself(&self, of: &Recipe) -> bool {
         let mut seen = vec![];
-        let mut next: Vec<u8> = of.needs.iter().map(|n| n.0).collect();
+        let mut next: Vec<ItemIndex> = of.needs.iter().map(|n| n.0).collect();
         while let Some(item) = next.pop() {
             if item == of.item {
                 return true;

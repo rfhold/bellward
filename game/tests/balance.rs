@@ -598,7 +598,7 @@ fn everything_in_the_game_can_be_made_or_found() {
         let all = (0..ITEMS.len()).filter(|i| miss(*i));
         all.map(|i| ITEMS[i].name).collect()
     };
-    let made = |i: usize| b.recipe(i as u8).is_some();
+    let made = |i: usize| b.recipe(i as u16).is_some();
     let nowhere = names(&|i| !have[i] && !made(i));
     println!("no recipe makes, no work gives and no animal drops: {nowhere:?}");
     for good in &b.goods {

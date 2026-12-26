@@ -1,5 +1,6 @@
 //! The chapter on gathering. It is made from the balance, so it never
 //! says another number than the game.
+use crate::sim::items::ItemIndex;
 use crate::{
     bots::spots::word,
     sim::{
@@ -10,7 +11,7 @@ use crate::{
 };
 use std::fmt::Write;
 
-pub(super) fn item(i: u8) -> String {
+pub(super) fn item(i: ItemIndex) -> String {
     let it = &ITEMS[usize::from(i)];
     format!("{} `{}`", it.name, it.id)
 }
