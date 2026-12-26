@@ -20,6 +20,19 @@ use std::sync::{
 #[derive(Resource, Clone, Default)]
 pub struct Over(Arc<AtomicBool>);
 
+/// A demonstration can replace the whole cast. Never save it over a world.
+pub fn check_scene() {
+    if std::env::args_os().any(|a| a == "--world") {
+        for key in ["RANGE_BENCH", "GROUNDS_POSE", "GROUNDS_SEQUENCE"] {
+            if std::env::var_os(key).is_some() {
+                stop(&format!(
+                    "Unset {key} before opening a saved world with --world"
+                ));
+            }
+        }
+    }
+}
+
 /// The world after `--world`, or nothing. Ends the program if it cannot be opened.
 pub fn wish(g: &mut Range, over: &Over) -> Option<World> {
     let args: Vec<_> = std::env::args().collect();
