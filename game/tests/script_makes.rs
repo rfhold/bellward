@@ -252,6 +252,32 @@ wait(999)
     assert_eq!(said[1], "false interrupted 0");
     assert_eq!((a.has("Bronze bar"), a.has("Bronze knife")), (3, 1));
 }
+/// Letting go of the piece and the wish to leave come in one tick.
+#[test]
+fn a_teleport_in_the_middle_of_a_piece_begins_at_once() {
+    let text = "local once = true\n\
+                when(function() return once and me.making end,\n\
+                function() once = false print(teleport(\"Castle\")) end)\n\
+                print((make(\"Bronze knife\", \"all\")))\nwait(999)";
+    let mut a = scene(first(Station::Anvil).stands[0], 30, text);
+    a.give(&[("Bronze bar", 3), ("Castle teleport tablet", 1)]);
+    a.s.stage().1.fighters[0].circles = u32::MAX;
+    a.until(12., |a| a.lines().len() == 2);
+    let mut said = a.lines();
+    said.sort();
+    assert_eq!(said, ["false", "true"]);
+    assert_eq!(a.has("Bronze bar"), 3);
+}
+/// What only the game knows it says at every call, also to the same words.
+#[test]
+fn a_cold_furnace_is_named_each_time() {
+    let text = "for i = 1, 4 do local ok, why = make(\"Bronze bar\") print(ok, why) end\nwait(999)";
+    let mut a = scene(first(Station::Furnace).stands[0], 30, text);
+    a.give(&[("Copper ore", 1), ("Tin ore", 1)]);
+    a.until(3., |a| a.lines().len() == 4);
+    let why = "false the furnace is cold and there is no Log to heat it";
+    assert_eq!(a.lines(), [why; 4]);
+}
 /// The nearest rune table to the beacon stands under its roof.
 #[test]
 fn it_climbs_the_stairs_to_a_station() {

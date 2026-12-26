@@ -1071,24 +1071,27 @@ function api.teleport(name, who)
 	elseif me.ghost then
 		return no(GHOST)
 	end
-	local to = string.sub(tablet.name, 1, -#TABLET - 1)
+	local to, party = string.sub(tablet.name, 1, -#TABLET - 1), who == "party"
 	clear("walk")
-	change.walk, change.hands = "stay", { teleport = { to = to, party = who == "party" } }
+	change.walk, change.hands = "stay", { teleport = { to = to, party = party } }
 	local began, seen, ended = kit.now, false, nil
 	-- The game knows what it takes and what ends it.
 	return work("hands", 60, function()
 		local came, broke, refused = told.teleported, told.teleport_broke, told.refused
+		-- An older cast can go on for a moment.
+		local mine = me.teleporting
+		mine = mine and mine.to == to and mine.party == party
 		if came and came.to == to then
 			return true
 		elseif came then
 			return false, "you were taken along to the " .. came.to .. " circle"
 		elseif me.ghost then
 			return false, GHOST
-		elseif broke and broke.to == to then
-			return false, broke.why
 		elseif refused and refused.why and not seen then
 			return false, refused.why
-		elseif me.teleporting then
+		elseif broke and broke.to == to then
+			return false, broke.why
+		elseif mine then
 			seen, ended = true, nil
 		elseif seen then
 			ended = ended or kit.now

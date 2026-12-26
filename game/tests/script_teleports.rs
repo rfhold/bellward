@@ -127,8 +127,7 @@ fn a_script_hears_why_a_teleport_does_not_begin() {
             |w| w.s.stage().1.fighters[0].circles = 0b10,
         ),
         (START, "\"Castle\"", "needs a Castle teleport tablet", |w| {
-            let pack = &mut w.s.stage().1.fighters[0].gear.pack;
-            pack.retain(|t| t.item != CIRCLES[0].tablet);
+            without(w, 0)
         }),
         (
             START,
@@ -168,6 +167,46 @@ fn a_script_hears_why_a_teleport_does_not_begin() {
         assert_eq!(w.lines(), [format!("false {why}")], "{how}");
         assert!(w.at().distance(CIRCLES[0].at) > 20.);
     }
+}
+/// Nobody waits between two calls, so letting go and the next wish come in one tick.
+#[test]
+fn each_call_is_a_new_try() {
+    let text = "for i = 1, 4 do print(teleport(\"Castle\")) end";
+    let mut w = Scene::new(START, text);
+    without(&mut w, 0);
+    w.step(1.5);
+    assert_eq!(w.lines(), ["false needs a Castle teleport tablet"; 4]);
+    let text = "for i = 1, 3 do print(teleport(\"Castle\")) end\nprint(me.runes.arcane)";
+    let mut w = Scene::new(START, text);
+    w.step(12.);
+    assert_eq!(w.lines(), ["true", "true", "true", "17"]);
+}
+/// It names its own reason, whatever the hands did until then.
+#[test]
+fn a_call_in_the_middle_of_a_cast_is_refused_in_words() {
+    let cases = [
+        ("\"Lighthouse\"", "needs a Lighthouse teleport tablet"),
+        ("\"Castle\", \"party\"", "you are in no party"),
+    ];
+    for (how, why) in cases {
+        let text = format!(
+            "local once = true\n\
+             when(function() return once and me.teleporting and me.teleporting.share > 0.3 end,\n\
+             function() once = false print(teleport({how})) end)\nprint(teleport(\"Castle\"))"
+        );
+        let mut w = Scene::new(START, &text);
+        without(&mut w, 2);
+        w.step(5.);
+        let mut said = w.lines();
+        said.sort();
+        assert_eq!(said, ["false interrupted".into(), format!("false {why}")]);
+        assert!(!w.casts() && w.at().distance(START) < 1.);
+    }
+}
+/// The tablet of this circle is lost.
+fn without(w: &mut Scene, circle: usize) {
+    let pack = &mut w.s.stage().1.fighters[0].gear.pack;
+    pack.retain(|t| t.item != CIRCLES[circle].tablet);
 }
 /// What the bag in the pack holds.
 fn runes(w: &mut Scene, all: [u16; 7]) {

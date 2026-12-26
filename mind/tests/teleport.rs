@@ -110,6 +110,21 @@ fn a_cast_that_breaks_says_what_broke_it() {
     play.run(1.);
     assert_eq!(play.lines(), ["false you were hit", "0"]);
 }
+/// The cast before it can go on for a look, and that is not the one that this call waits for.
+#[test]
+fn a_refusal_is_heard_although_an_older_cast_goes_on() {
+    let text = "print(teleport(\"Abbey\"))\nwait(999)";
+    let mut play = Play::with(world(), text);
+    play.world.teleporting = Some(("Castle".into(), false, 1.));
+    // Two looks before the world has done anything.
+    play.think();
+    play.think();
+    play.run(1.);
+    assert_eq!(
+        play.lines(),
+        ["false you have never stood in the Abbey circle"]
+    );
+}
 /// Somebody of the party was faster.
 #[test]
 fn whoever_is_taken_along_meanwhile_is_told_where() {

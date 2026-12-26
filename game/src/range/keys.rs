@@ -603,9 +603,14 @@ impl Table {
             .iter()
             .map(|n| if same { &n[word.len()..] } else { n });
         let ends: Vec<_> = ends.collect();
-        let number = |n: &str| n.trim_start_matches('F').parse::<u8>().ok();
-        let row = (ends.windows(2)).all(|p| number(p[0]).map(|n| n + 1) == number(p[1]))
-            && number(ends[0]).is_some();
+        // `F1` and `1` are no neighbours.
+        let number = |n: &str| {
+            let bare = n.strip_prefix('F');
+            Some((bare.is_some(), bare.unwrap_or(n).parse::<u8>().ok()?))
+        };
+        let next = |n: &str| number(n).map(|(f, n)| (f, n + 1));
+        let row =
+            (ends.windows(2)).all(|p| next(p[0]) == number(p[1])) && number(ends[0]).is_some();
         let first = if same { word } else { "" };
         Some(match ends[..] {
             [from, .., to] if row && ends.len() > 2 && names.len() == acts.len() => {
@@ -809,6 +814,13 @@ mod tests {
             t.set(act, 0, Press::Key(key));
         }
         assert_eq!(t.several(&ELEMENTS).unwrap(), "F1 to F5");
+        for (act, key) in ELEMENTS
+            .into_iter()
+            .zip([F1, Digit2, Digit3, Digit4, Digit5])
+        {
+            t.set(act, 0, Press::Key(key));
+        }
+        assert_eq!(t.several(&ELEMENTS).unwrap(), "F1 2 3 4 5");
         for act in WALK {
             t.empty(act, 0);
         }

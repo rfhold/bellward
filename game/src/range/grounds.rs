@@ -32,7 +32,7 @@ use bellward_effects::{
 use bevy::input::keyboard::KeyboardInput;
 use serde_json::Value;
 use std::{
-    io::Write,
+    io::{ErrorKind::NotFound, Write},
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -186,17 +186,13 @@ struct Settings {
     keys: Table,
 }
 impl Settings {
-    /// What is missing, broken or unknown stays as at the start.
-    fn read(data: &[u8]) -> Self {
-        let all: Value = serde_json::from_slice(data).unwrap_or_else(|e| {
-            warn!("The settings file is broken: {e}");
-            Value::Null
-        });
+    /// What is missing or unknown stays as at the start.
+    fn read(all: &Value) -> Self {
         let base = |name: &Value| BASES.iter().position(|b| name.as_str() == Some(*b));
         let slots = all["elements"].as_array();
         let slots = slots.and_then(|s| s.iter().map(base).collect::<Option<Vec<_>>>());
         let slots = slots.and_then(|s| s.try_into().ok());
-        Self::new(&all, slots, Table::read(&all["keys"]))
+        Self::new(all, slots, Table::read(&all["keys"]))
     }
     /// The old file: a bare list of elements, or that list under `keys`.
     fn read_old(data: &[u8]) -> Self {
@@ -213,15 +209,41 @@ impl Settings {
             keys,
         }
     }
-    fn write(&self) -> Vec<u8> {
-        let all = serde_json::json!({
+    fn write(&self) -> Value {
+        serde_json::json!({
             "elements": self.slots.map(|base| BASES[base]),
             "map_turns": self.turning,
             "roofs_off": self.roofless,
             "keys": self.keys.write(),
-        });
-        // People may want to change it by hand.
-        serde_json::to_vec_pretty(&all).unwrap()
+        })
+    }
+}
+/// What a settings file says, or what is wrong with it.
+fn parse(data: &[u8]) -> Result<Value, String> {
+    let blank = data.trim_ascii().is_empty();
+    match serde_json::from_slice(if blank { b"{}" } else { data }) {
+        Ok(all @ Value::Object(_)) => Ok(all),
+        Ok(_) => Err("there are no names in it".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+/// Changes in `file` what is not the same in `old` and `new`, and leaves the rest of it alone.
+fn merge(file: &mut Value, old: &Value, new: &Value) {
+    let (Value::Object(file), Value::Object(old), Value::Object(new)) = (file, old, new) else {
+        return;
+    };
+    for name in old.keys().chain(new.keys()) {
+        let (was, is) = (old.get(name), new.get(name));
+        let Some(is) = is.filter(|_| was != is) else {
+            if is.is_none() {
+                file.remove(name);
+            }
+            continue;
+        };
+        match (file.get_mut(name), was) {
+            (Some(part), Some(was)) if part.is_object() && is.is_object() => merge(part, was, is),
+            _ => drop(file.insert(name.clone(), is.clone())),
+        }
     }
 }
 /// Write a file in one step. After a crash it is the old or the new one, and never a part.
@@ -306,8 +328,9 @@ pub struct Session {
     /// Whether all buildings are always drawn without their roofs and upper storeys.
     pub roofless: bool,
     pub keys: Table,
-    /// The settings are kept here. Tests and captures have no file.
-    file: Option<PathBuf>,
+    /// The settings are kept here, and this is what was last read from there or written to it.
+    /// Tests and captures have no file.
+    file: Option<(PathBuf, Value)>,
     /// The cell of the tab Keys that waits for a key.
     pub asks: Option<(Act, usize)>,
     /// Keys and buttons that do nothing until they are let go.
@@ -753,10 +776,45 @@ impl Session {
             keys: self.keys.clone(),
         }
     }
-    fn save(&self) {
-        let Some(path) = &self.file else { return };
-        if let Err(e) = replace(path, &self.settings().write()) {
-            warn!("The settings cannot be written to {}: {e}", path.display());
+    /// Into the file goes only what this session has changed. What another one has changed since
+    /// stays, and so does what this version does not know.
+    fn save(&mut self) {
+        let new = self.settings().write();
+        let Some((path, old)) = &mut self.file else {
+            return;
+        };
+        let now = std::fs::read(&*path);
+        let broken = now.as_ref().is_ok_and(|data| parse(data).is_err());
+        let all = match now {
+            Ok(data) => parse(&data).map_or(new.clone(), |mut all| {
+                merge(&mut all, old, &new);
+                all
+            }),
+            Err(e) if e.kind() == NotFound => new.clone(),
+            // Whatever is in there must not be lost.
+            Err(e) => {
+                warn!("The settings in {} cannot be read: {e}", path.display());
+                return;
+            }
+        };
+        // What somebody has written by hand is worth more than a missing comma.
+        let kept = path.with_extension("json.broken");
+        let done = if broken {
+            std::fs::copy(&*path, &kept).map(drop)
+        } else {
+            Ok(())
+        };
+        // People may want to change it by hand.
+        let data = serde_json::to_vec_pretty(&all).unwrap();
+        match done.and_then(|()| replace(path, &data)) {
+            Ok(()) => *old = new,
+            Err(e) => {
+                warn!("The settings cannot be written to {}: {e}", path.display());
+                return;
+            }
+        }
+        if broken {
+            self.tell("Your old settings are in settings.json.broken");
         }
     }
     /// Take the settings of the user, and keep them from now on. Only the window does this.
@@ -767,9 +825,15 @@ impl Session {
         }
     }
     fn load_from(&mut self, path: PathBuf, old: &Path) {
-        use std::io::ErrorKind::NotFound;
         let (new, before) = match std::fs::read(&path) {
-            Ok(data) => (Settings::read(&data), false),
+            Ok(data) => match parse(&data) {
+                Ok(all) => (Settings::read(&all), false),
+                Err(e) => {
+                    warn!("The settings in {} have a mistake: {e}", path.display());
+                    self.tell("Your settings file has a mistake: all is as at the start");
+                    (self.settings(), false)
+                }
+            },
             // The old file stays. With the new one in place nobody reads it again.
             Err(e) if e.kind() == NotFound => match std::fs::read(old) {
                 Ok(data) => (Settings::read_old(&data), true),
@@ -783,7 +847,7 @@ impl Session {
         };
         (self.slots, self.turning, self.roofless) = (new.slots, new.turning, new.roofless);
         self.keys = new.keys;
-        self.file = Some(path);
+        self.file = Some((path, self.settings().write()));
         if before {
             self.save();
         }
@@ -1191,6 +1255,8 @@ impl Session {
             Spot::Cell(act, place) => {
                 self.asks = Some((act, place));
                 self.walk.end();
+                // The next key is for the cell alone.
+                self.chat.typing = None;
             }
             Spot::Shut => self.open = None,
             Spot::Tab(to) => self.toggle(to),
@@ -1245,6 +1311,11 @@ impl Session {
     }
     fn draw_inputs(&mut self, g: &mut Range) {
         let mut pad = self.pad;
+        let making = &g.server.snapshot().play.as_ref().unwrap().fighters[0].making;
+        if matches!(pad.make, Some(Make::Stop)) && making.is_none() {
+            // Whoever only closes a panel does nothing with the hands, so a cast goes on.
+            pad.make = None;
+        }
         pad.action = self
             .tap
             .take()
@@ -1301,11 +1372,16 @@ impl Session {
         let state = g.server.snapshot();
         let fighter = &state.play.as_ref().unwrap().fighters[0];
         let travelled = |e: &Event| matches!(e, Event::Teleported { .. });
+        let travelled = fighter.events.iter().any(travelled);
+        if travelled {
+            // Where a tap led to is far away by now.
+            self.walk.stop();
+        }
         // An action held before a roll or dash ends with it. One pressed during it goes on after.
         if fighter.roll == 1
             || fighter.dash == 1
             || fighter.blink_cd == BLINK_TICKS
-            || fighter.events.iter().any(travelled)
+            || travelled
             || fighter.stagger > 0
             || fighter.doll.is_some()
             || fighter.frozen > 0.
@@ -1697,6 +1773,8 @@ impl Session {
 /// F at a station opens its panel, or closes it. What lies on the ground is nearer.
 fn station_key(p: &mut Session, g: &Range) {
     if p.bench.is_some() && p.screen == Some(Screen::Pack) {
+        // It does nothing else then.
+        p.pad.pickup = false;
         return p.leave();
     }
     let s = g.server.snapshot();
@@ -4037,13 +4115,16 @@ mod tests {
             },
         };
         assert_eq!(Settings::read(&whole.write()), whole);
-        for broken in [&b""[..], b"7", b"[3,1,6,4,5]", b"{}", &whole.write()[..90]] {
-            assert_eq!(Settings::read(broken), first);
+        for empty in ["", " \n", "{}"] {
+            assert_eq!(Settings::read(&parse(empty.as_bytes()).unwrap()), first);
+        }
+        let text = serde_json::to_string_pretty(&whole.write()).unwrap();
+        for broken in ["7", "[3,1,6,4,5]", &text[..90]] {
+            assert!(parse(broken.as_bytes()).is_err(), "{broken}");
         }
         let read = |part: &str, to: &str| {
-            let text = String::from_utf8(whole.write()).unwrap();
             assert!(text.contains(part), "{text}");
-            Settings::read(text.replace(part, to).as_bytes())
+            Settings::read(&parse(text.replace(part, to).as_bytes()).unwrap())
         };
         let slots = |slots| Settings {
             slots,
@@ -4064,6 +4145,79 @@ mod tests {
         for (part, to) in [("KeyL", "Hyper"), ("roll", "jump"), ("KeyL", "Escape")] {
             assert_eq!(read(part, to), plain);
         }
+    }
+    /// A game that has just read this file.
+    fn loaded(file: &Path) -> Session {
+        let mut p = Session::default();
+        p.load_from(file.into(), Path::new("/none"));
+        p
+    }
+    #[test]
+    fn a_mistake_in_the_settings_file_loses_nothing() {
+        let folder = folder("mistake");
+        let file = folder.join("settings.json");
+        let read = |name: &str| std::fs::read_to_string(folder.join(name)).ok();
+        let told = |p: &Session, text: &str| p.log.iter().any(|(line, _)| line == text);
+        let kept = "Your old settings are in settings.json.broken";
+        // A comma is missing.
+        let own = r#"{"map_turns": true "keys": {"roll": [null, "KeyL"]}}"#;
+        std::fs::write(&file, own).unwrap();
+        let mut p = loaded(&file);
+        assert_eq!(p.settings(), Session::default().settings());
+        let line = "Your settings file has a mistake: all is as at the start";
+        assert!(told(&p, line) && !told(&p, kept));
+        assert_eq!(read("settings.json").as_deref(), Some(own));
+        // The first change writes a new file, and the old text is beside it.
+        p.roofless = true;
+        p.save();
+        assert!(told(&p, kept));
+        p.turning = true;
+        p.save();
+        assert_eq!(read("settings.json.broken").as_deref(), Some(own));
+        assert_eq!(loaded(&file).settings(), p.settings());
+        // Mended while the game runs, it gets only what has changed there.
+        std::fs::write(&file, own).unwrap();
+        let mut p = loaded(&file);
+        std::fs::write(&file, own.replace("true", "true,")).unwrap();
+        p.roofless = true;
+        p.save();
+        let now = loaded(&file).settings();
+        assert!(now.turning && now.roofless && !told(&p, kept));
+        assert_eq!(now.keys.of(Act::Roll)[1], Some(Press::Key(KeyCode::KeyL)));
+        // There is nothing to keep of an empty one.
+        std::fs::remove_file(folder.join("settings.json.broken")).unwrap();
+        std::fs::write(&file, "\n").unwrap();
+        let mut p = loaded(&file);
+        p.roofless = true;
+        p.save();
+        assert!(p.log.is_empty() && read("settings.json.broken").is_none());
+        assert_eq!(loaded(&file).settings(), p.settings());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
+    fn a_save_changes_only_what_this_game_has_changed() {
+        let folder = folder("shared");
+        let file = folder.join("settings.json");
+        let own = r#"{"fog": 3, "roofs_off": true,
+            "keys": {"fly": ["KeyU"], "roll": [null, "KeyL"]}}"#;
+        std::fs::write(&file, own).unwrap();
+        // Two games at the same time.
+        let [mut one, mut two] = [loaded(&file), loaded(&file)];
+        one.keys.set(Act::Drink, 0, Press::Key(KeyCode::KeyK));
+        one.save();
+        two.turning = true;
+        two.save();
+        let now = loaded(&file).settings();
+        assert_eq!(now.keys, one.keys);
+        assert!(now.turning && now.roofless);
+        // What only another version knows stays, also when all keys are as at the start again.
+        one.keys = default();
+        one.save();
+        let all = parse(&std::fs::read(&file).unwrap()).unwrap();
+        let rest = serde_json::json!({ "fly": ["KeyU"] });
+        assert_eq!((&all["fog"], &all["keys"]), (&3.into(), &rest));
+        assert_eq!(loaded(&file).settings().keys, Table::default());
+        std::fs::remove_dir_all(folder).unwrap();
     }
     #[test]
     fn a_crash_leaves_a_whole_file_and_a_link_stays_a_link() {
@@ -4089,7 +4243,7 @@ mod tests {
         let mut app = ready(&["A03", "T02", "T02"], 0);
         let file = folder(name).join("bellward/settings.json");
         let mut p = session_mut(&mut app);
-        p.file = Some(file.clone());
+        p.file = Some((file.clone(), p.settings().write()));
         p.screen = Some(Screen::Keys);
         (app, file)
     }
@@ -4152,8 +4306,7 @@ mod tests {
             assert!(me(&app).roll == 0 && me(&app).gesture.action.is_none());
             tick(&mut app, &[], &[]);
             // Each change is in the file at once.
-            let saved = Settings::read(&std::fs::read(&file).unwrap());
-            assert_eq!(saved, session(&app).settings());
+            assert_eq!(loaded(&file).settings(), session(&app).settings());
         }
         assert_eq!(me(&app).gear.count(items::index("T02").unwrap()), runs);
         for _ in 0..40 {
@@ -4168,11 +4321,7 @@ mod tests {
         use KeyCode::*;
         use MouseButton::*;
         let (mut app, file) = keyed("trade");
-        let load = || {
-            let mut p = Session::default();
-            p.load_from(file.clone(), Path::new("/none"));
-            p.keys
-        };
+        let load = || loaded(&file).keys;
         // Drink has the key. It gets the old one of this cell.
         click(&mut app, Spot::Cell(Act::Cursor, 0), Left);
         tick(&mut app, &[KeyQ], &[]);
@@ -4208,6 +4357,29 @@ mod tests {
         assert_eq!(session(&app).keys, Table::default());
         assert_eq!(session(&app).slots, [3, 1, 6, 4, 5]);
         assert_eq!(load(), Table::default());
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+    #[test]
+    fn a_line_of_talk_outlasts_its_key_and_gives_way_to_a_cell() {
+        let (mut app, file) = keyed("talk");
+        let back = MouseButton::Back;
+        (session_mut(&mut app).keys).set(Act::Talk, 1, Press::Mouse(back));
+        let text = |app: &App| session(app).chat.typing.clone().map(|t| t.text);
+        tick(&mut app, &[], &[back]);
+        tick(&mut app, &[], &[]);
+        write(&mut app, &letters("half a"));
+        tick(&mut app, &[], &[back]);
+        tick(&mut app, &[], &[]);
+        assert_eq!(text(&app).as_deref(), Some("half a"));
+        // The next key is for the cell alone.
+        click(&mut app, Spot::Cell(Act::Roll, 1), MouseButton::Left);
+        assert_eq!(
+            (text(&app), session(&app).asks),
+            (None, Some((Act::Roll, 1)))
+        );
+        write(&mut app, &[(KeyCode::KeyL, Key::Character("l".into()))]);
+        assert_eq!(cell(&app, Act::Roll, 1), Some(Press::Key(KeyCode::KeyL)));
+        assert_eq!(text(&app), None);
         std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
     }
     #[test]
@@ -4498,6 +4670,52 @@ mod tests {
         }
         let line = "Ash took you along to the Castle circle";
         assert!(logged(&app, line), "{:?}", session(&app).log);
+
+        // On a walk after a tap, which leads nowhere from there.
+        gather(&mut app);
+        game_mut(&mut app)
+            .server
+            .play_step([Pad::default(), friend]);
+        let whole = state(game(&app)).balance().teleport.cast;
+        wait(&mut app, whole - 30);
+        tap(&mut app, GRASS);
+        let mut walks = 0;
+        while !there(&app) {
+            assert!(goal(&app).is_some());
+            tick(&mut app, &[], &[]);
+            walks += 1;
+            assert!(walks < 60);
+        }
+        assert!(walks > 10 && goal(&app).is_none(), "{walks}");
+        wait(&mut app, 60);
+        assert!(there(&app) && pace(&app) == 0.);
+    }
+    #[test]
+    fn a_panel_that_closes_breaks_no_teleport() {
+        use KeyCode::*;
+        let mut app = crafter(bellward_effects::sim::Station::Anvil);
+        let (_, play) = game_mut(&mut app).server.stage();
+        play.fighters[0].circles = 1;
+        game_mut(&mut app).server.endless(0, true);
+        let pack = &mut gear(&mut app).pack;
+        pack.push(thing("S01"));
+        let tablet = Spot::Packed(pack.len() - 1);
+        for close in [KeyF, Escape, KeyI] {
+            tick(&mut app, &[KeyF], &[]);
+            tick(&mut app, &[], &[]);
+            assert!(session(&app).bench.is_some());
+            choose(&mut app, tablet, "Teleport");
+            wait(&mut app, 5);
+            assert!(me(&app).travel.is_some());
+            tick(&mut app, &[close], &[]);
+            wait(&mut app, 5);
+            assert!(session(&app).bench.is_none());
+            assert!(me(&app).travel.is_some(), "{close:?}");
+            let (_, play) = game_mut(&mut app).server.stage();
+            play.fighters[0].travel = None;
+            session_mut(&mut app).screen = None;
+            wait(&mut app, 5);
+        }
     }
     #[test]
     fn a_tap_walks_to_the_cursor_and_a_held_key_follows_it() {
@@ -4669,6 +4887,12 @@ mod tests {
         set_out(&mut app);
         tick(&mut app, &[], &[MouseButton::Left]);
         assert!(me(&app).gesture.action.is_some() && goal(&app).is_none());
+        // On oneself too.
+        set_out(&mut app);
+        tick(&mut app, &[Digit2], &[]);
+        assert!(goal(&app).is_some());
+        tick(&mut app, &[], &[MouseButton::Middle]);
+        assert!(session(&app).queued.is_none() && goal(&app).is_none());
         set_out(&mut app);
         tick(&mut app, &[KeyX], &[]);
         assert!(me(&app).blink_cd > 0 && goal(&app).is_none());
@@ -4702,6 +4926,17 @@ mod tests {
         assert!(goal(&app).is_some());
         tick(&mut app, &[KeyF], &[]);
         assert!(goal(&app).is_none() && session(&app).screen.is_some());
+        // The moves of a mob.
+        let mut app = stroller(ROAD);
+        session_mut(&mut app).animal = Some(Beast::Wolf);
+        game_mut(&mut app).server.become_beast(Beast::Wolf);
+        stand(&mut app, ROAD);
+        tap(&mut app, GRASS);
+        wait(&mut app, 30);
+        assert!(goal(&app).is_some() && pace(&app) > 1.);
+        tick(&mut app, &[], &[MouseButton::Left]);
+        assert!(me(&app).beast.as_ref().unwrap().current().is_some());
+        assert_eq!(goal(&app), None);
     }
     #[test]
     fn a_tapped_walk_goes_on_while_one_does_other_things() {

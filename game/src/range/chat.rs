@@ -135,7 +135,8 @@ pub fn keys<'a>(
     true
 }
 pub fn open(p: &mut Session) {
-    p.chat.typing = Some(default());
+    // Its key may be a button of the mouse, which also works while somebody types.
+    p.chat.typing.get_or_insert_default();
     p.hud = true;
 }
 

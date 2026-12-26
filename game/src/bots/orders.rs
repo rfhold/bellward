@@ -290,6 +290,10 @@ pub struct Orders {
     pub raw: Option<Buttons>,
     /// A condition the script named. It ends up with the reports.
     pub ask: Option<String>,
+    /// Goes up with every word of a script to the hands, or they would not notice the same word
+    /// said twice.
+    #[serde(skip)]
+    pub turn: u32,
 }
 /// Orders as a script sends them. What is missing stays as it was.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -312,7 +316,10 @@ impl Orders {
         self.walk = new.walk.unwrap_or(self.walk);
         self.run = new.run.unwrap_or(self.run);
         self.face = new.face.unwrap_or(self.face);
-        self.hands = new.hands.unwrap_or(self.hands);
+        if let Some(hands) = new.hands {
+            self.hands = hands;
+            self.turn = self.turn.wrapping_add(1);
+        }
         self.once.extend(new.once);
         self.once.truncate(MANY);
         self.say.extend(new.say);
@@ -428,6 +435,8 @@ pub(super) struct Body {
     held: u32,
     begun: bool,
     last: Hands,
+    /// The last word of the script that they heard.
+    turn: u32,
     /// Ticks spent on the first entry of `once`.
     busy: u32,
     /// How many of a thing there were when the letting go or drinking began.
@@ -457,6 +466,7 @@ impl Body {
             held: 0,
             begun: false,
             last: Hands::Free,
+            turn: 0,
             busy: 0,
             had: 0,
             stuck: 0,
@@ -522,24 +532,32 @@ impl Body {
     }
     fn hands(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, events: &mut Vec<Event>) {
         let me = &view.me;
+        let again = self.turn != orders.turn;
+        self.turn = orders.turn;
         let same = match (orders.hands, self.last) {
             (Hands::Cast { spell: a, .. }, Hands::Cast { spell: b, .. }) => a == b,
-            (Hands::Work { at: a }, Hands::Work { at: b }) => a == b,
-            (Hands::Make { .. }, Hands::Make { .. })
-            | (Hands::Teleport { .. }, Hands::Teleport { .. }) => orders.hands == self.last,
+            // One press begins these, so each word needs its own.
+            (Hands::Work { .. }, Hands::Work { .. })
+            | (Hands::Make { .. }, Hands::Make { .. })
+            | (Hands::Teleport { .. }, Hands::Teleport { .. }) => {
+                orders.hands == self.last && !again
+            }
             (a, b) => std::mem::discriminant(&a) == std::mem::discriminant(&b),
         };
+        let last = std::mem::replace(&mut self.last, orders.hands);
         if !same {
             (self.waited, self.held, self.begun) = (0, 0, false);
+            let makes = |h: Hands| matches!(h, Hands::Make { .. });
             let travels = |h: Hands| matches!(h, Hands::Teleport { .. });
-            // To another circle one goes without a stop between.
-            if matches!(self.last, Hands::Make { .. })
-                || travels(self.last) && !travels(orders.hands)
-            {
+            // From one of a kind to the next one goes without a stop between.
+            if makes(last) && !makes(orders.hands) || travels(last) && !travels(orders.hands) {
                 pad.make = Some(Make::Stop);
+                if travels(orders.hands) {
+                    // Whoever still stops something else cannot begin a cast.
+                    return;
+                }
             }
         }
-        self.last = orders.hands;
         let (action, off, power, hold, gather) = match orders.hands {
             Hands::Free => return,
             Hands::Cast {
@@ -637,10 +655,16 @@ impl Body {
     /// Begin the cast and wait. Whatever ends it, the hands are free then.
     fn depart(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, way: (usize, bool)) {
         self.waited += 1;
-        let busy = view.me.teleporting.is_some();
-        self.begun |= busy;
-        let over = self.begun && !busy || self.waited > PATIENCE && !self.begun;
-        if over || view.me.ghost.is_some() {
+        let now = view.me.teleporting;
+        let mine = now.is_some_and(|t| (t.to.0, t.party) == way);
+        self.begun |= mine;
+        // This one was refused, and nobody waits for the one before it any more.
+        let old = now.is_some() && !mine && self.waited > 1;
+        if old {
+            pad.make = Some(Make::Stop);
+        }
+        let over = self.begun && !mine || self.waited > PATIENCE && !self.begun;
+        if over || old || view.me.ghost.is_some() {
             orders.hands = Hands::Free;
             self.last = Hands::Free;
         } else if self.waited == 1 {
