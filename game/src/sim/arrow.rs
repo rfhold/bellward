@@ -78,8 +78,15 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
     }
     let height = 1.34 - f.depth;
     // Lob just enough to reach this height at the cursor.
-    let t = ((toward.length() - 0.62).max(0.5) / speed).min(2.);
-    let rise = ((high - height + 0.5 * GRAVITY * t * t) / t / speed).clamp(-0.35, 0.42);
+    let (far, up) = ((toward.length() - 0.62).max(0.5), high - height);
+    let rise = if up > 2. {
+        // Something flies there.
+        let t = far.hypot(up) / speed;
+        (up + 0.5 * GRAVITY * t * t) / far
+    } else {
+        let t = (far / speed).min(2.);
+        ((up + 0.5 * GRAVITY * t * t) / t / speed).clamp(-0.35, 0.42)
+    };
     let dir = vec3(flat.x, rise, flat.y).normalize();
     if play.arrows.len() >= MOST {
         play.arrows.remove(0);

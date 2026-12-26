@@ -1,6 +1,6 @@
 //! The skeleton and the clips of an animal, as the rules and the drawing need them.
 use super::{Beast, Json, glb::Glb};
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec3, Vec3Swizzles};
 use std::sync::LazyLock;
 
 /// Room for joints in a pose.
@@ -38,6 +38,12 @@ clips! {
 pub enum Build {
     FourLegs,
     Bird,
+    /// Eight legs round a body of two parts.
+    ManyLegs,
+    /// Close to the ground, with a heavy tail.
+    Long,
+    /// Four legs, wings, a long neck and a long tail.
+    Dragon,
 }
 /// Where a joint is and how it is turned.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,8 +112,15 @@ struct Track {
     hold: Option<[f32; 2]>,
     /// No foot is on the ground in between.
     air: [f32; 2],
-    /// Metres between the ground and the end in the air.
+    /// Metres between the ground and the end in the air, below 0 for one under water.
     rise: f32,
+    /// Height of the hips at the end that is on the ground.
+    ground: f32,
+    /// Metres that one round covers.
+    stride: f32,
+    /// Metres from the middle of the body to the part that strikes, at the first hit. Only if the
+    /// file names one.
+    tip: Option<f32>,
 }
 /// Metres that one round of steps covers, and the pace at which it was made.
 #[derive(Clone, Copy, Debug)]
@@ -137,14 +150,20 @@ pub struct Model {
     pub twins: Vec<usize>,
     pub walk: Gait,
     pub run: Gait,
+    /// Metres from the soles up to the water line, for those that swim.
+    pub water: Option<f32>,
     /// Joint and place in it of each of the 17 joints that spells and hits ask for.
     usual: [(usize, Vec3); 17],
     pub(crate) top: (usize, Vec3),
     pub mouth: (usize, Vec3),
+    /// The end of a long tail, or of the body behind the legs of a spider.
+    pub tail: Option<(usize, Vec3)>,
     /// Tips of horns or antlers, from the head.
     pub horns: [Vec3; 2],
     /// Joints that share a look to the side, from the neck to the head.
     pub neck: Vec<usize>,
+    /// How far they turn, in radians.
+    pub look: f32,
     /// Metres from each joint to the skin around it.
     pub girth: Vec<f32>,
     /// By clip. No body has all of them.
@@ -185,6 +204,23 @@ impl Model {
     /// Metres between the ground and the end of a clip that is in the air.
     pub fn rise(&self, clip: Clip) -> f32 {
         self.track(clip).rise
+    }
+    /// Metres that a clip lifts the body at this time. Crouching before a jump does not count.
+    pub fn raise(&self, clip: Clip, time: f32) -> f32 {
+        let track = self.track(clip);
+        if track.rise == 0. {
+            return 0.;
+        }
+        let over = self.sample(clip, time).hips.y - track.ground;
+        over.clamp(track.rise.min(0.), track.rise.max(0.))
+    }
+    /// Metres that one round of a clip covers.
+    pub fn stride(&self, clip: Clip) -> f32 {
+        self.track(clip).stride
+    }
+    /// Metres from the middle of the body to the part that strikes, if the file names one.
+    pub fn tip(&self, clip: Clip) -> Option<f32> {
+        self.track(clip).tip
     }
     /// The pose `time` seconds into a clip. A clip that is over keeps its last pose.
     pub fn sample(&self, clip: Clip, time: f32) -> Pose {
@@ -270,14 +306,17 @@ impl Model {
                 nodes[node]["translation"].vec3().unwrap_or(Vec3::ZERO),
             )
         };
-        let build = if joints.iter().any(|j| j.name == "Wing.L") {
-            Build::Bird
-        } else {
-            Build::FourLegs
+        let named = |name: &str| joints.iter().any(|j| j.name == name);
+        let build = match (named("Wing.L"), named("Upper.L")) {
+            _ if named("Coxa1.L") => Build::ManyLegs,
+            (true, true) => Build::Dragon,
+            (true, false) => Build::Bird,
+            _ if named("Tail4") => Build::Long,
+            _ => Build::FourLegs,
         };
         let at = |name: &str| (find(name), Vec3::ZERO);
         let usual = match build {
-            Build::FourLegs => [
+            Build::FourLegs | Build::Long => [
                 "Hips",
                 "Spine",
                 "Chest",
@@ -309,6 +348,37 @@ impl Model {
                 (all[10], all[16]) = (anchor("Cast.R"), anchor("Cast.L"));
                 all
             }
+            Build::Dragon => {
+                let mut all = [
+                    "Hips",
+                    "Hips",
+                    "Chest",
+                    "Neck",
+                    "Head",
+                    "Thigh.R",
+                    "Shin.R",
+                    "Foot.R",
+                    "Upper.R",
+                    "Fore.R",
+                    "ForeFoot.R",
+                    "Thigh.L",
+                    "Shin.L",
+                    "Foot.L",
+                    "Upper.L",
+                    "Fore.L",
+                    "ForeFoot.L",
+                ]
+                .map(at);
+                all[1].1 = joints[find("Chest")].offset * 0.5;
+                all
+            }
+            // The first and the last pair of legs stand for arms and legs.
+            Build::ManyLegs => [
+                "Abdomen", "Hips", "Hips", "Head", "Head", "Coxa4.R", "Knee4.R", "Foot4.R",
+                "Coxa1.R", "Knee1.R", "Foot1.R", "Coxa4.L", "Knee4.L", "Foot4.L", "Coxa1.L",
+                "Knee1.L", "Foot1.L",
+            ]
+            .map(at),
         };
         let twins = (joints.iter())
             .map(|j| match j.name.rsplit_once('.') {
@@ -318,7 +388,7 @@ impl Model {
             })
             .collect();
         let neck = (joints.iter().enumerate())
-            .filter(|(_, j)| ["Neck", "Neck2", "Head"].contains(&j.name.as_str()))
+            .filter(|(_, j)| ["Neck", "Neck2", "Neck3", "Head"].contains(&j.name.as_str()))
             .map(|(i, _)| i)
             .collect();
         let body = nodes
@@ -348,25 +418,32 @@ impl Model {
             };
             let pair = |name: &str| <[f32; 2]>::try_from(numbers(name)).ok();
             let by = facts["by"].text();
+            let frames = frames(glb, clip, &bones, still);
+            let ends = [frames[0].hips.y, frames[frames.len() - 1].hips.y];
+            let over = ends.map(|y| (y - still.y).abs());
+            // The roll goes round as a whole.
+            let whole = [0., (frames.len() - 1) as f32 / RATE];
             Some(Track {
-                frames: frames(glb, clip, &bones, still),
                 hits: numbers("hits"),
                 by: anchor(if by.is_empty() { "HeadTop" } else { by }),
-                hold: pair("hold"),
+                hold: pair("hold").or((c == Clip::Roll).then_some(whole)),
                 air: pair("air").unwrap_or_default(),
                 rise: facts["rise"].number().unwrap_or(0.),
+                ground: ends[usize::from(over[1] < over[0])],
+                stride: facts["stride"].number().unwrap_or(0.),
+                tip: (!by.is_empty()).then_some(0.),
+                frames,
             })
         };
-        let reach = [
-            joints[0].rest.z,
-            joints[find(if build == Build::Bird {
-                "Neck"
-            } else {
-                "Chest"
-            })]
-            .rest
-            .z,
-        ];
+        let ends = match build {
+            Build::Bird => ["Hips", "Neck"],
+            Build::ManyLegs => ["Abdomen", "Head"],
+            _ => ["Hips", "Chest"],
+        };
+        let reach = ends.map(|name| joints[find(name)].rest.z);
+        let has = |name: &str| nodes.iter().any(|n| n["name"].text() == name);
+        let tail = (["TailTip", "Spinner"].into_iter().find(|name| has(name))).map(anchor);
+        let swims = clip(Clip::Swimming).map(|c| &c["extras"]);
         let girth = girths(glb, &joints);
         let horns = ["Cast.R", "Cast.L"].map(|name| match anchor(name) {
             (bone, tip) if bone == find("Head") => tip,
@@ -382,17 +459,33 @@ impl Model {
             twins,
             walk: gait(Clip::Walking),
             run: gait(Clip::Running),
+            water: swims.and_then(|facts| facts["water"].number()),
             usual,
             top: anchor("HeadTop"),
             mouth: anchor("Mouth"),
+            tail,
             horns,
             neck,
+            look: match build {
+                Build::ManyLegs => 0.35,
+                Build::Long => 0.7,
+                _ => 1.25,
+            },
             girth,
             tracks: CLIPS.iter().map(|c| read(*c)).collect(),
             joints,
         };
         if model.hits(Clip::Striking).is_empty() {
             model.guess();
+        }
+        for &c in CLIPS.iter().filter(|c| model.has(**c)).collect::<Vec<_>>() {
+            let track = model.track(c);
+            let Some(&hit) = track.hits.first().filter(|_| track.tip.is_some()) else {
+                continue;
+            };
+            let limbs = model.limbs(&model.sample(c, hit), Vec3::ZERO, Quat::IDENTITY);
+            let far = limbs[track.by.0].point(track.by.1).xz().length();
+            model.tracks[c as usize].as_mut().unwrap().tip = Some(far);
         }
         model
     }

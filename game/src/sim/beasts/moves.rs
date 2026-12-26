@@ -1,10 +1,20 @@
 //! What mobs can do. Every move has a key, a clip and an effect, and a brain, a script and a player
 //! press the same keys. Damage, stamina and rest of each stand in `assets/balance.txt`.
-use super::{Beast, model::Clip, pose::Animal};
-use crate::sim::{
-    DT, Server,
-    play::{Action, Cue, CueKind, Melee, Natural},
+use super::{
+    Beast,
+    model::Clip,
+    pose::{Animal, Place},
 };
+use crate::sim::{
+    Actor, Balance, Body, Command, DT, Server, Spell,
+    ails::{Ail, Bout},
+    flame::Parcel,
+    items::Loose,
+    level,
+    play::{Action, Cue, CueKind, Melee, Natural, Touch},
+    webs::{self, Web},
+};
+use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// The keys for whoever leads a mob.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -31,6 +41,13 @@ impl Button {
 }
 /// No kind has more moves than this.
 pub(super) const MOST_MOVES: usize = 8;
+/// Ticks for which teeth hold on: three rounds of the clip, and the way there.
+const GRIP: u32 = 190;
+/// Metres around the bill in which a thing is taken.
+const SNATCH: f32 = 0.6;
+/// What a person weighs, and the weight from which a push moves a body less.
+const PERSON: f32 = 75.;
+const STEADY: f32 = 200.;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Move {
@@ -38,7 +55,24 @@ pub struct Move {
     /// In `assets/balance.txt`, and for whoever leads it.
     pub name: &'static str,
     pub clip: Clip,
+    /// Where the body has to be for it.
+    pub from: Place,
     pub what: What,
+}
+impl Move {
+    pub(super) const fn new(button: Button, name: &'static str, clip: Clip, what: What) -> Self {
+        Self {
+            button,
+            name,
+            clip,
+            from: Place::Ground,
+            what,
+        }
+    }
+    /// The same from another place.
+    pub(super) const fn when(self, from: Place) -> Self {
+        Self { from, ..self }
+    }
 }
 #[derive(Clone, Copy, Debug)]
 pub enum What {
@@ -46,12 +80,47 @@ pub enum What {
     Leap,
     /// Strikes in the ticks that the clip names.
     Blow(Blow),
+    /// Shakes whom it has in its teeth, for as long as the key stays down after the bite.
+    Roll,
+    /// Stands firm for as long as the key is down. No push moves it.
+    Brace,
+    /// A call that is heard so many metres away.
+    Cry(Cry, f32),
+    /// Takes a thing from the ground, or lays down what it has.
+    Take,
+    /// Throws a web that holds whoever it meets.
+    Web,
+    /// Into the air, up a thread, under water, or back to the ground.
+    Go(Place),
+    /// A stream of this spell for as long as the key is down.
+    Breath(Spell),
+    /// This spell at each beat of the clip.
+    Cast(Spell),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cry {
+    /// Animals of other kinds run from it.
+    Fright,
+    /// Its own kind comes.
+    Call,
+}
+/// A cry that can still be heard.
+#[derive(Clone, Copy, Debug)]
+pub struct Shout {
+    pub by: usize,
+    pub kind: Beast,
+    pub what: Cry,
+    pub at: Vec2,
+    pub lift: f32,
+    pub reach: f32,
+    pub age: u32,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Blow {
     pub with: Natural,
     pub way: Way,
-    /// Metres that it reaches past the own body.
+    /// Metres that it reaches past the part of the body that strikes, or past the chest if the file
+    /// names none. For one that goes all round: from the middle of the body.
     pub reach: f32,
     /// Cosine of half the angle in which it hits.
     pub cos: f32,
@@ -60,45 +129,73 @@ pub struct Blow {
     pub sweep: bool,
     /// The most metres that the body jumps with it.
     pub far: f32,
+    /// The teeth keep hold of whom they meet. See `What::Roll`.
+    pub grips: bool,
 }
+/// The tables name only what differs from this one.
+pub(super) const BLOW: Blow = Blow {
+    with: Natural::Bite,
+    way: Way::Front,
+    reach: 0.3,
+    cos: 0.55,
+    push: 1.5,
+    sweep: false,
+    far: 0.,
+    grips: false,
+};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
     Front,
     Rear,
     Round,
 }
+pub(super) const fn blow(button: Button, name: &'static str, clip: Clip, blow: Blow) -> Move {
+    Move::new(button, name, clip, What::Blow(blow))
+}
 /// A blow with the head, to the front.
 pub(super) const fn head(name: &'static str, with: Natural, reach: f32, push: f32) -> Move {
-    Move {
-        button: Button::Left,
-        name,
-        clip: Clip::Striking,
-        what: What::Blow(Blow {
-            with,
-            way: Way::Front,
-            reach,
-            cos: 0.55,
-            push,
-            sweep: false,
-            far: 0.,
-        }),
-    }
+    let how = Blow {
+        with,
+        reach,
+        push,
+        ..BLOW
+    };
+    blow(Button::Left, name, Clip::Striking, how)
 }
-pub(super) const LEAP: Move = Move {
-    button: Button::Space,
-    name: "leap",
-    clip: Clip::Leaping,
-    what: What::Leap,
-};
+pub(super) const LEAP: Move = Move::new(Button::Space, "leap", Clip::Leaping, What::Leap);
+
+/// How far a push throws this body, against a person.
+pub(crate) fn yields(kind: Body) -> f32 {
+    kind.beast()
+        .map_or(1., |b| (STEADY / b.model().mass).min(1.))
+}
 
 impl Beast {
-    /// The number of the move on this key. One that strikes to the rear is for what stands there.
-    pub(super) fn on(self, key: Button, behind: bool) -> Option<usize> {
+    /// The number of the move on this key, for a body in this place. One that strikes to the rear is
+    /// for what stands there.
+    pub(super) fn on(self, key: Button, behind: bool, place: Place) -> Option<usize> {
         let all = self.row().moves;
-        let rear = |i: &usize| matches!(all[*i].what, What::Blow(b) if b.way == Way::Rear);
-        let mine = |i: &usize| all[*i].button == key;
+        let rear =
+            |i: &usize| matches!(all[*i].what, What::Blow(b) if b.way == Way::Rear && !b.sweep);
+        let mine = |i: &usize| {
+            let m = &all[*i];
+            // Out of the water it can jump at somebody.
+            let surges = place == Place::Under && matches!(m.what, What::Blow(b) if b.far > 0.);
+            m.button == key && (m.from == place || surges) && !matches!(m.what, What::Roll)
+        };
         let fits = (0..all.len()).filter(mine).find(|i| rear(i) == behind);
         fits.or_else(|| (0..all.len()).find(mine))
+    }
+    /// Metres from the middle of the body that its main blow reaches.
+    pub(crate) fn arm(self) -> f32 {
+        let m = self.model();
+        m.tip(Clip::Striking).unwrap_or(m.reach[1]) + self.blow().reach
+    }
+    /// What a spell of its own takes by the table: at once, or in a second for a stream.
+    pub(crate) fn own(self, spell: Spell, n: &Balance) -> Option<f32> {
+        let mine = |m: &Move| matches!(m.what, What::Breath(s) | What::Cast(s) if s == spell);
+        let mut all = self.row().moves.iter().zip(&n.animal(self).moves);
+        all.find(|(m, _)| mine(m)).map(|(_, might)| might.damage)
     }
     /// Its main blow to the front.
     pub(super) fn blow(self) -> Blow {
@@ -123,14 +220,34 @@ impl Animal {
     /// While a move can still be aimed: 1 if the front turns there, -1 if the rear does.
     pub(crate) fn aims(&self) -> Option<f32> {
         let side = match self.current()?.what {
-            What::Leap => return None,
-            What::Blow(Blow { way: Way::Rear, .. }) => -1.,
-            What::Blow(_) => 1.,
+            What::Blow(Blow {
+                way: Way::Rear,
+                sweep,
+                ..
+            }) => {
+                if sweep {
+                    return None;
+                }
+                -1.
+            }
+            What::Blow(_) | What::Take | What::Web | What::Breath(_) | What::Cast(_) => 1.,
+            _ => return None,
         };
         let (m, act) = (self.model(), self.act?);
         let held = m.hold(act.clip).map(|h| h[1]);
         let until = held.or(m.hits(act.clip).first().copied())?;
         (act.time < until).then_some(side)
+    }
+    /// It stands so firm that no push moves it.
+    pub(crate) fn firm(&self) -> bool {
+        let braced = self.act.filter(|_| {
+            let what = self.current().map(|m| m.what);
+            matches!(what, Some(What::Brace))
+        });
+        braced.is_some_and(|act| {
+            let [from, to] = self.model().hold(act.clip).unwrap_or_default();
+            (from * 0.6..=to).contains(&act.time)
+        })
     }
     /// The number of a move whose clip strikes in this tick.
     fn due(&self) -> Option<usize> {
@@ -140,6 +257,15 @@ impl Animal {
         let mut hits = self.model().hits(act.clip).iter();
         act.number.filter(|_| hits.any(now))
     }
+    /// What streams out of its mouth in this tick.
+    fn breathes(&self) -> Option<Spell> {
+        let What::Breath(spell) = self.current()?.what else {
+            return None;
+        };
+        let act = self.act?;
+        let [from, to] = self.model().hold(act.clip)?;
+        (from..to).contains(&act.time).then_some(spell)
+    }
 }
 
 impl Server {
@@ -147,27 +273,73 @@ impl Server {
     pub(in crate::sim) fn mob_moves(&mut self) {
         let s = &self.state;
         let all = s.play.as_ref().unwrap().fighters.iter().zip(&s.actors);
-        let due: Vec<(usize, usize)> = (all.enumerate())
-            .filter(|(_, (f, p))| p.hp > 0. && f.doll.is_none() && f.frozen == 0.)
-            .filter_map(|(id, (f, _))| Some((id, f.beast.as_ref()?.due()?)))
-            .collect();
-        for (id, number) in due {
-            self.mob_blow(id, number);
+        let (mut due, mut breaths, mut lost) = (vec![], vec![], vec![]);
+        for (id, (f, p)) in all.enumerate() {
+            let full = f.beast.as_ref().is_some_and(|b| b.holds.is_some());
+            if full && (p.hp <= 0. || f.doll.is_some()) {
+                lost.push(id);
+            }
+            let Some(b) = f.beast.as_ref().filter(|b| b.act.is_some()) else {
+                continue;
+            };
+            if p.hp <= 0. || f.doll.is_some() || f.frozen > 0. {
+                continue;
+            }
+            due.extend(b.due().map(|number| (id, b.kind, number)));
+            breaths.extend(b.breathes().map(|spell| (id, spell)));
+        }
+        for id in lost {
+            // The bill opens.
+            self.snatch(id);
+        }
+        for (id, kind, number) in due {
+            match kind.row().moves[number].what {
+                What::Blow(blow) => self.mob_blow(id, number, blow),
+                What::Cry(what, reach) => self.cry(id, kind, what, reach),
+                What::Take => self.snatch(id),
+                What::Web => self.spin(id, number),
+                What::Cast(spell) => {
+                    let p = &self.state.actors[id];
+                    let mut cmd = Command::idle(spell, p.at + p.dir * 8.);
+                    cmd.pressed = true;
+                    self.cast_part(id, cmd, 1., 0, 3, 0.);
+                }
+                _ => {}
+            }
+        }
+        for (id, spell) in breaths {
+            debug_assert_eq!(spell, Spell::Fire);
+            let (mouth, way) = self.tip(id);
+            let s = &mut self.state;
+            let mut parcel = Parcel::launch(id, mouth.xz(), way, s.tick);
+            (parcel.ray.stack, parcel.ray.lift) = (3, s.actors[id].lift);
+            s.fire_history.push(parcel);
         }
     }
-    fn mob_blow(&mut self, id: usize, number: usize) {
+    /// The part of the body that does the move: where it is over the floor, and where it points.
+    fn tip(&self, id: usize) -> (Vec3, Vec2) {
+        let p = &self.state.actors[id];
+        let f = &self.state.play.as_ref().unwrap().fighters[id];
+        let b = f.beast.as_ref().unwrap();
+        let m = b.model();
+        let (joint, local) = b.act.map_or(m.mouth, |a| m.by(a.clip));
+        let limb = b.limbs(p, f.depth)[joint];
+        let way = (limb.turn * Vec3::Z).xz().normalize_or(p.dir);
+        (limb.point(local), way)
+    }
+    fn mob_blow(&mut self, id: usize, number: usize, blow: Blow) {
         let play = self.state.play.as_ref().unwrap();
         let mut p = self.state.actors[id];
         let kind = play.fighters[id].beast.as_ref().unwrap().kind;
-        let What::Blow(blow) = kind.row().moves[number].what else {
-            return;
-        };
-        let [rear, front] = kind.model().reach;
+        let might = play.balance.animal(kind).moves[number];
+        let m = kind.model();
+        let tip = m.tip(kind.row().moves[number].clip);
+        let [rear, front] = m.reach;
         let past = match blow.way {
-            Way::Front => front,
+            Way::Front => tip.unwrap_or(front),
             Way::Rear => {
                 p.dir = -p.dir;
-                -rear
+                tip.unwrap_or(-rear)
             }
             Way::Round => 0.,
         };
@@ -177,9 +349,168 @@ impl Server {
             push: blow.push,
             sweep: blow.sweep,
         };
-        let damage = play.balance.animal(kind).moves[number].damage * play.harm(id);
+        let damage = might.damage * play.harm(id);
         let with = Action::Natural(blow.with);
         let cue = Cue::new(CueKind::Slash(with), id, p.at, p.at + p.dir * hit.range);
-        self.land_blow(id, &p, with, &hit, damage, cue.on(p.lift));
+        let met = self.land_blow(id, &p, with, &hit, damage, cue.on(p.lift));
+        if let Some((ail, left, takes)) = might.leaves {
+            let fighters = &mut self.state.play.as_mut().unwrap().fighters;
+            for &j in &met {
+                let bout = Bout {
+                    left,
+                    by: id,
+                    with,
+                    takes,
+                };
+                fighters[j].ails.give(ail, bout);
+            }
+        }
+        if let Some(&j) = met.first().filter(|_| blow.grips) {
+            self.seize(id, j, with);
+        }
+    }
+    /// Teeth that met somebody keep hold, unless that is too heavy or stands firm.
+    fn seize(&mut self, id: usize, j: usize, with: Action) {
+        let mass = |p: &Actor| p.kind.beast().map_or(PERSON, |b| b.model().mass);
+        let (p, q) = (&self.state.actors[id], &self.state.actors[j]);
+        let fighters = &mut self.state.play.as_mut().unwrap().fighters;
+        if q.hp <= 0. || mass(q) > mass(p) * 0.8 || fighters[j].firm() {
+            return;
+        }
+        let bout = Bout {
+            left: GRIP,
+            by: id,
+            with,
+            takes: 0.,
+        };
+        fighters[j].ails.give(Ail::Hold, bout);
+        fighters[id].beast.as_mut().unwrap().grip = Some(j);
+    }
+    /// Whoever is in the teeth of a mob is shaken for as long as it holds on.
+    pub(in crate::sim) fn grips(&mut self) {
+        let play = self.state.play.as_ref().unwrap();
+        let all: Vec<(usize, usize)> = (play.fighters.iter().enumerate())
+            .filter_map(|(id, f)| Some((id, f.beast.as_ref()?.grip?)))
+            .collect();
+        for (id, j) in all {
+            let (mouth, _) = self.tip(id);
+            let s = &mut self.state;
+            let play = s.play.as_mut().unwrap();
+            let p = s.actors[id];
+            let f = &play.fighters[id];
+            let able = p.hp > 0. && f.doll.is_none() && f.frozen == 0. && s.actors[j].hp > 0.;
+            let hold = play.fighters[j].ails.get(Ail::Hold);
+            let holds = able && hold.is_some_and(|h| h.by == id);
+            let b = f.beast.as_ref().unwrap();
+            let (kind, act) = (b.kind, b.act.filter(|_| holds));
+            let Some(act) = act else {
+                self.let_go(id, j);
+                continue;
+            };
+            if act.clip != Clip::Roll {
+                continue;
+            }
+            let q = &mut s.actors[j];
+            let mass = q.kind.beast().map_or(PERSON, |b| b.model().mass);
+            let v = &mut play.fighters[j];
+            match &v.doll {
+                // The first pull takes it off its feet.
+                None => v.impulse += Vec3::Y * mass * 1.2,
+                Some(doll) => {
+                    let to = mouth + Vec3::Y * p.lift - (doll.joints[0] + Vec3::Y * q.lift);
+                    v.impulse += to * mass * 1.5;
+                    // Nobody gets up in between.
+                    v.down_ticks = v.down_ticks.min(20);
+                }
+            }
+            if act.time + DT < kind.model().length(Clip::Roll) {
+                continue;
+            }
+            let number = act.number.unwrap();
+            let damage = play.balance.animal(kind).moves[number].damage * play.harm(id);
+            let old = q.hp;
+            play.wound(j, q, damage, Vec2::ZERO);
+            play.touches.push(Touch {
+                id: j,
+                by: id,
+                with: Action::Natural(Natural::Bite),
+                amount: old - q.hp,
+            });
+            play.memory.sources.push((j, p.at));
+            if !act.held {
+                let side = if act.rounds % 2 == 0 { 1. } else { -1. };
+                let out = (p.dir + p.dir.perp() * side).normalize() * 3.2;
+                play.fighters[j].impulse += Vec3::new(out.x, 2.4, out.y) * mass;
+                self.let_go(id, j);
+            }
+        }
+    }
+    fn let_go(&mut self, id: usize, j: usize) {
+        let fighters = &mut self.state.play.as_mut().unwrap().fighters;
+        if fighters[j].ails.get(Ail::Hold).is_some_and(|h| h.by == id) {
+            fighters[j].ails.end(Ail::Hold);
+        }
+        let b = fighters[id].beast.as_mut().unwrap();
+        b.grip = None;
+        if let Some(act) = &mut b.act {
+            act.held = false;
+        }
+    }
+    fn cry(&mut self, id: usize, kind: Beast, what: Cry, reach: f32) {
+        let p = &self.state.actors[id];
+        let shout = Shout {
+            by: id,
+            kind,
+            what,
+            at: p.at,
+            lift: p.lift,
+            reach,
+            age: 0,
+        };
+        self.state.play.as_mut().unwrap().cries.push(shout);
+    }
+    /// The bill closes on the nearest thing, or opens.
+    fn snatch(&mut self, id: usize) {
+        let bill = self.tip(id).0.xz();
+        let s = &mut self.state;
+        let lift = s.actors[id].lift;
+        let play = s.play.as_mut().unwrap();
+        let held = play.fighters[id].beast.as_mut().unwrap().holds.take();
+        if let Some(thing) = held {
+            play.lay(thing, bill, lift, &s.actors);
+            return;
+        }
+        let far = |l: &Loose| l.at.distance(bill);
+        let near = (play.items.iter().enumerate())
+            .filter(|(_, l)| far(l) < SNATCH && level(l.lift, lift))
+            .min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
+        let Some((i, _)) = near else { return };
+        let mut thing = play.items[i].thing.clone();
+        if thing.count > 1 {
+            // One piece is all that it can carry.
+            thing.count = 1;
+            play.items[i].thing.count -= 1;
+        } else {
+            play.items.remove(i);
+        }
+        play.fighters[id].beast.as_mut().unwrap().holds = Some(thing);
+    }
+    fn spin(&mut self, id: usize, number: usize) {
+        let from = self.tip(id).0.xz();
+        let s = &mut self.state;
+        let p = &s.actors[id];
+        let play = s.play.as_mut().unwrap();
+        let b = play.fighters[id].beast.as_ref().unwrap();
+        let leaves = play.balance.animal(b.kind).moves[number].leaves;
+        let to = b.mark - from;
+        play.webs.push(Web {
+            owner: id,
+            at: from,
+            lift: p.lift,
+            way: to.normalize_or(p.dir),
+            left: to.length().clamp(1., webs::RANGE),
+            age: 0,
+            holds: leaves.map_or(0, |l| l.1),
+        });
     }
 }

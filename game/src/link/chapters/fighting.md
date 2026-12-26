@@ -121,41 +121,4 @@ Without arcane and storm runes it goes on with the blade.
 ## Running away
 `flee(who)` runs until your stamina is out; everybody runs equally fast. Break it up: `cast("push", who)` or `cast("ice", who, { hold = 1 })` first, then run, round a house or over a bridge. In water only spells reach you, but all swim slowly. Heal out of reach of their spells.
 
-## Animals
-| `kind` | Health | Blows |
-|---|---|---|
-%animals%
-
-They run from noise and quick steps, and a hurt one that is cornered butts. Go slowly, or shoot from `distance` `8`. Hurting them teaches as a fight does.
-
-```lua
--- Hunts with bolts, a bow or a blade. What a dead one leaves lies there some seconds later.
-local prey
-while true do
-  local item = nearest("item", 12)
-  if prey and prey.down then
-    go_to(prey, { near = 1, run = true, within = 8 })
-    wait(6)
-    prey = nil
-  elseif item and pick_up(item) then
-    wait(0.1)
-  else
-    prey = nearest("animal", 14)
-    if not prey then
-      go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 5 })
-    elseif can_cast("bolt") and distance(prey) > 2 then
-      cast("bolt", prey)
-    elseif me.weapons.main == "bow" then
-      strike(prey)
-    else
-      follow(prey, 1, { run = me.stamina > 30 })
-      if distance(prey) < 1.6 then
-        strike(prey)
-      end
-    end
-  end
-  wait(0.2)
-end
-```
-
-Try a fight with `spar` first, see `bellward:sparring`.
+Animals: see `bellward:mobs`. Try a fight with `spar` first, see `bellward:sparring`.

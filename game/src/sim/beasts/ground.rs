@@ -1,7 +1,7 @@
 //! Where animals go by themselves: dry ground under the open sky.
 use crate::{
     build::{
-        TOWN,
+        STOREY, TOWN,
         land::{LAND, Shape, to_segment},
     },
     sim::{
@@ -73,6 +73,46 @@ static OPEN: LazyLock<Vec<bool>> = LazyLock::new(|| {
 /// Whether an animal goes here of its own will.
 pub fn open(p: Vec2) -> bool {
     index(cell(p)).is_some_and(|i| OPEN[i])
+}
+/// Metres of a roof over the storey under it, and past its walls.
+const ROOF: f32 = 3.5;
+const EAVES: f32 = 1.;
+/// How high the houses are, by cell.
+static ROOFS: LazyLock<Vec<f32>> = LazyLock::new(|| {
+    let n = size();
+    let mut out = vec![0f32; (n.x * n.y) as usize];
+    for t in TOWN.iter().filter(|t| t.is_building()) {
+        let by = t.reach + EAVES;
+        let (low, high) = (cell(t.middle() - by), cell(t.middle() + by));
+        for z in low.y..=high.y {
+            for x in low.x..=high.x {
+                let c = ivec2(x, z);
+                let Some(i) = index(c) else { continue };
+                let p = WORLD.low + (c.as_vec2() + 0.5) * PACE;
+                for storey in 0..t.site.plan.storeys.len() {
+                    let there = |q: Vec2| t.inside(q, storey);
+                    if there(p) || around(p, EAVES).any(there) {
+                        out[i] = out[i].max((storey + 1) as f32 * STOREY + ROOF);
+                    }
+                }
+            }
+        }
+    }
+    out
+});
+/// How high something has to fly to get over what stands here. 0 under the open sky.
+pub(crate) fn clear(p: Vec2) -> f32 {
+    index(cell(p)).map_or(0., |i| ROOFS[i])
+}
+pub(crate) fn sky(p: Vec2) -> bool {
+    clear(p) == 0.
+}
+/// The way of something that flies: over all that is lower, and along the rest.
+pub(crate) fn glide(from: Vec2, to: Vec2, lift: f32) -> Vec2 {
+    let to = to.clamp(WORLD.low + 1., WORLD.high - 1.);
+    let free = |p: &Vec2| clear(*p) <= lift.max(clear(from));
+    let ways = [to, Vec2::new(to.x, from.y), Vec2::new(from.x, to.y)];
+    ways.into_iter().find(free).unwrap_or(from)
 }
 /// The middle of every path, and half its width.
 static PATHS: LazyLock<Vec<([Vec2; 2], f32)>> = LazyLock::new(|| {

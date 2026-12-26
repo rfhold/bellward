@@ -82,11 +82,17 @@ impl Server {
         play.cues.retain(|c| c.owner != id);
         play.touches.retain(|t| t.id != id && t.by != id);
         play.blows.retain(|b| b.owner != id);
+        play.webs.retain(|w| w.owner != id);
+        play.cries.retain(|c| c.by != id);
         play.memory.forget(id);
         for f in &mut play.fighters {
             f.tether = f.tether.filter(|t| t.target != id);
-            if let Some(mind) = f.beast.as_mut().and_then(|b| b.mind.as_mut()) {
-                mind.forget(id);
+            f.ails.forget(id);
+            if let Some(b) = &mut f.beast {
+                b.grip = b.grip.filter(|j| *j != id);
+                if let Some(mind) = &mut b.mind {
+                    mind.forget(id);
+                }
             }
         }
         for (i, t) in self.triggers.iter_mut().enumerate() {

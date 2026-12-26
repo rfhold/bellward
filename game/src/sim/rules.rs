@@ -67,6 +67,8 @@ pub enum Refusal {
     Level(Sort),
     /// At a station.
     Lacks(Lack),
+    /// A mob cannot take off, climb or dive where it is.
+    Nowhere(super::beasts::Place),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -395,10 +397,11 @@ impl Server {
             };
             // Only the first segment of a returned beam meets the guard.
             v.counted = true;
+            let power = play.power(v, spell);
             play.blows.push(Blow {
                 owner,
                 born,
-                damage: n.blow(spell, 0.) * v.share * v.might(&n) * play.sting(v.owner, spell),
+                damage: power.blow * v.share * power.might * power.sting,
                 at: if matches!(v.kind, Ray(_) | Tail(_)) {
                     v.b
                 } else {

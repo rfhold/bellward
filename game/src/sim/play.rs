@@ -1,12 +1,14 @@
 use super::{
+    ails::{Ail, Ails},
     arrow::{self, Arrow},
-    beasts::{self, Animal, Button, Limb, drive},
+    beasts::{self, Animal, Button, Limb, Shout, drive},
     doll::Doll,
     items::{self, Gear, Loose, MAIN, OFF, Thing},
     land::{Land, depth, depth_at},
     rules::{self, Blow, Event, Refusal},
     solid::reaches,
     stay::empty,
+    webs::Web,
     *,
 };
 use crate::{draw::pos, stance};
@@ -44,6 +46,8 @@ pub enum Natural {
     Peck,
     Tail,
     Slam,
+    /// The threads of a spider.
+    Web,
 }
 /// Reach, facing cosine and push of one melee hit.
 pub(super) struct Melee {
@@ -265,6 +269,10 @@ pub struct Fighter {
     pub(crate) hinted: u8,
     /// The body of an animal instead of a person's.
     pub beast: Option<Box<Animal>>,
+    /// Poison, and what holds it.
+    pub ails: Ails,
+    /// The roll key was down in the last tick.
+    pub(crate) tugged: bool,
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Later {
@@ -354,6 +362,9 @@ pub struct Play {
     /// Pieces that each furnace is still hot for, by place in `BENCHES`. See `Play::heat`.
     pub(crate) heat: Vec<u16>,
     pub messes: Vec<Mess>,
+    pub webs: Vec<Web>,
+    /// Cries of mobs that can still be heard.
+    pub cries: Vec<Shout>,
     /// Drawing only.
     pub(crate) memory: memory::Memory,
     /// The numbers all of this goes by.
@@ -450,7 +461,9 @@ impl Play {
         let stops = f.gear.protection(n);
         f.learn(Skill::Defense, damage.min(p.hp) * stops, n);
         p.hp = (p.hp - damage * (1. - stops) * f.suffers(n)).max(0.);
-        p.velocity += push;
+        if !f.firm() {
+            p.velocity += push * beasts::yields(p.kind);
+        }
         p.flinch = 0.15;
     }
 }
@@ -584,6 +597,10 @@ impl Fighter {
     pub fn evading(&self) -> bool {
         (3..=19).contains(&self.roll)
     }
+    /// No push moves it.
+    pub(crate) fn firm(&self) -> bool {
+        self.beast.as_ref().is_some_and(|b| b.firm())
+    }
     /// In a roll or a dash.
     pub fn bursting(&self) -> bool {
         self.roll != 0 || self.dash != 0
@@ -683,6 +700,13 @@ impl Cue {
 }
 
 impl Play {
+    /// How far a push moves this body, against a person. Nothing moves one that stands firm.
+    pub(super) fn gives(&self, j: usize, kind: Body) -> f32 {
+        if self.fighters.get(j).is_some_and(Fighter::firm) {
+            return 0.;
+        }
+        beasts::yields(kind)
+    }
     pub(super) fn contact(
         &mut self,
         j: usize,
@@ -726,7 +750,7 @@ impl Play {
         } else {
             (p.at - v.a).normalize_or(-p.dir)
         };
-        let falloff = (1. - p.at.distance(v.a) / v.radius().max(0.1)).clamp(0., 1.);
+        let falloff = (1. - p.gap(v.a) / v.radius().max(0.1)).clamp(0., 1.);
         // Knockback follows its own gentler curve instead of the damage curve.
         let damage = damage / might;
         let (force, up) = match spell {
@@ -738,6 +762,10 @@ impl Play {
             _ => return,
         };
         let (force, up) = (force * v.force(), up * v.force());
+        let steady = f.firm() || beasts::yields(p.kind) < TOWERS;
+        if steady && f.doll.is_none() && p.hp > damage * might {
+            return;
+        }
         if f.doll.is_some()
             || matches!(spell, Push | Gust) && v.wane == 0.
             || force > 390.
@@ -748,6 +776,9 @@ impl Play {
         }
     }
 }
+
+/// Bodies that yield less than this to a push are never thrown over while they live.
+const TOWERS: f32 = 0.2;
 
 /// A cast that takes effect in this tick.
 struct Order {
@@ -994,6 +1025,10 @@ impl Server {
             }
             c.age < 55
         });
+        play.cries.retain_mut(|c| {
+            c.age += 1;
+            c.age < HEARD
+        });
         // What somebody wanted when it died runs out. After that the pad is the ghost's alone.
         let wishes = pads.clone();
         for ((pad, p), f) in pads.iter_mut().zip(&s.actors).zip(&play.fighters) {
@@ -1025,7 +1060,10 @@ impl Server {
             }
             if play.fighters[id].beast.is_some() {
                 if !Beast::asleep(&play.fighters[id]) {
-                    commands[id] = drive(&mut s.actors[id], &mut play.fighters[id], pad, &n);
+                    let mut p = s.actors[id];
+                    let f = &mut play.fighters[id];
+                    commands[id] = drive(&mut p, f, pad, &n, &play.land, &s.actors);
+                    s.actors[id] = p;
                 }
                 continue;
             }
@@ -1119,6 +1157,15 @@ impl Server {
             if !enabled {
                 (f.dash, f.soon, f.later) = (0, [0; 2], None);
             }
+            if f.ails.has(Ail::Hold) {
+                // The roll key pulls at what holds, and nothing else moves the feet.
+                if pad.roll && !f.tugged {
+                    f.ails.pull();
+                }
+                (f.roll, f.dash, f.soon) = (0, 0, [0; 2]);
+                (pad.movement, pad.sprint) = (Vec2::ZERO, false);
+            }
+            f.tugged = pad.roll;
             let aim = (pad.aim - p.at).normalize_or(p.dir);
             let ring = pad
                 .ring
@@ -1156,6 +1203,7 @@ impl Server {
                         f.blink_cd = rules::BLINK_TICKS;
                         f.gear.rests[ring] = rules::BLINK_TICKS;
                         (f.roll, f.dash, f.soon) = (0, 0, [0; 2]);
+                        f.ails.end(Ail::Hold);
                         f.start_pose = None;
                         f.recovery = 0;
                         f.cancel();
@@ -1324,11 +1372,16 @@ impl Server {
         }
         self.tick_range(commands, true, Some(&pads));
         self.fly();
+        self.webs();
+        self.grips();
+        self.suffer();
         self.aftermath(&before);
         self.settle_blows(&before);
         let s = &mut self.state;
-        let fighters = &mut s.play.as_mut().unwrap().fighters;
-        for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
+        let play = s.play.as_mut().unwrap();
+        let solid = play.land.solid;
+        let all = play.fighters.iter_mut().zip(&mut s.actors);
+        for ((f, a), (was, old)) in all.zip(poses) {
             if empty(a, f) {
                 continue;
             }
@@ -1336,7 +1389,11 @@ impl Server {
                 if b.asleep {
                     continue;
                 }
-                b.settle(a, was.dir.angle_to(a.dir));
+                let limp = f.frozen > 0. || f.ails.has(Ail::Hold);
+                b.settle(a, was.dir.angle_to(a.dir), f.depth, limp);
+                if f.doll.is_none() {
+                    b.carry(a, solid, f.depth);
+                }
                 continue;
             }
             f.settle(was, old, a, s.tick);
@@ -1375,7 +1432,7 @@ impl Server {
                 let goal = aims.map_or(pad.movement, |side| (pad.aim - p.at) * side);
                 let able = b.free() || b.leaping() || aims.is_some();
                 if f.doll.is_none() && f.frozen == 0. && p.hp > 0. && able {
-                    let most = b.kind.row().turn * DT * if b.leaping() { 0.3 } else { 1. };
+                    let most = b.turn() * DT * if b.leaping() { 0.3 } else { 1. };
                     let turn = p.dir.angle_to(goal.normalize_or(p.dir)).clamp(-most, most);
                     p.dir = Vec2::from_angle(turn).rotate(p.dir).normalize();
                 }
@@ -1615,7 +1672,11 @@ impl Server {
             let near = near.map(|j| &actors[j]).filter(|a| {
                 matches!(a.kind, Body::Beast(_)) && a.hp > 0. && a.closest(aim).distance(aim) < 0.9
             });
-            let high = near.map(Actor::waist).fold(1., f32::min);
+            // What flies is aimed at too.
+            let high = near.fold(1., |high: f32, a| match a.lift - p.lift {
+                up if up >= 1.5 => a.waist() + up,
+                _ => high.min(a.waist()),
+            });
             arrow::loose(self.state.play.as_mut().unwrap(), id, &p, aim, high, draw);
         }
     }
@@ -1650,6 +1711,7 @@ impl Server {
         self.land_blow(id, &p, a, &hit, damage, cue);
     }
     /// A blow lands on the nearest who stands in its arc, or on all of them. `p` looks where it goes.
+    /// Gives whom it wounded.
     pub(super) fn land_blow(
         &mut self,
         id: usize,
@@ -1658,7 +1720,8 @@ impl Server {
         hit: &Melee,
         damage: f32,
         mut cue: Cue,
-    ) {
+    ) -> Vec<usize> {
+        let mut met = vec![];
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         let range = hit.range;
@@ -1726,10 +1789,12 @@ impl Server {
                 amount: old - s.actors[j].hp,
             });
             play.memory.sources.push((j, p.at));
+            met.push(j);
             if !hit.sweep {
                 break;
             }
         }
+        met
     }
 
     /// What fights and falls leave behind in a tick.
@@ -1964,6 +2029,10 @@ impl Server {
                         l.at.y += p.lift - under;
                     }
                     (p.lift, p.fall) = (under, 0.);
+                } else if p.lift != 0. {
+                    doll.joints.iter_mut().for_each(|q| q.y += p.lift);
+                    doll.limbs.iter_mut().for_each(|l| l.at.y += p.lift);
+                    p.lift = 0.;
                 }
                 p.velocity = Vec2::ZERO;
                 p.locomotion = Vec2::ZERO;
@@ -2014,6 +2083,8 @@ impl Server {
     }
 }
 
+/// Ticks for which a cry can be heard. Minds listen only now and then.
+const HEARD: u32 = 30;
 /// Ticks after which someone gets up however the body lies.
 const LIE_TICKS: u32 = 150;
 /// Metres that lightning goes through water.

@@ -13,6 +13,7 @@ use bellward_effects::sim::{
     Natural::*,
     Numbers, Pad, Refusal, Server, Skill, Snapshot, Spell,
     Spell::*,
+    beasts::Place,
     items::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
         Slot, book_limit, element,
@@ -54,6 +55,7 @@ pub fn label(action: Action) -> &'static str {
             Peck => "Peck",
             Tail => "Tail",
             Slam => "Slam",
+            Web => "Web",
         },
         Cast(spell) => match spell {
             Beam => "Beam",
@@ -129,6 +131,13 @@ pub fn reason(why: Refusal) -> String {
             let text = why.words(&Numbers::default());
             text[..1].to_uppercase() + &text[1..]
         }
+        Refusal::Nowhere(to) => match to {
+            Place::Ground => "There is no place to land here",
+            Place::Air => "You can only take off under the open sky",
+            Place::Thread => "There is nothing here to climb",
+            Place::Under => "The water is not deep enough to dive",
+        }
+        .into(),
     }
 }
 /// What the log says about a piece of work.

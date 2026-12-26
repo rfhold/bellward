@@ -2,6 +2,7 @@
 use Spell::*;
 use glam::{Vec2, vec2};
 use serde::{Deserialize, Serialize};
+pub mod ails;
 pub mod arrow;
 pub mod balance;
 pub mod beasts;
@@ -29,6 +30,7 @@ pub mod spots;
 pub mod start;
 pub mod stations;
 pub(crate) mod stay;
+pub mod webs;
 pub mod work;
 pub use arrow::{Arrow, Rest};
 pub use balance::{Balance, Mishap, Numbers, Recipe};
@@ -289,6 +291,12 @@ impl Actor {
         };
         let [back, front] = b.model().reach;
         self.at + self.dir * (from - self.at).dot(self.dir).clamp(back, front)
+    }
+    /// Metres from there to the body as spells count them: to the middle of a person, and into a
+    /// mob no deeper than that.
+    pub(crate) fn gap(&self, from: Vec2) -> f32 {
+        let deep = (self.kind.beast()).map_or(0., |b| (b.model().radius - BODY).max(0.));
+        (self.closest(from).distance(from) - deep).max(0.)
     }
     /// Height of the middle of a body that stands.
     pub(crate) fn waist(&self) -> f32 {
@@ -1829,7 +1837,7 @@ impl Server {
         let wards = Wards::of(&self.state.effects);
         for mut v in shots {
             let Shot(s) = v.kind else { continue };
-            let sting = self.state.sting(v.owner, s);
+            let power = self.state.power(&v, s, &n);
             let mut step = match s {
                 Orb => orb_distance(orb_time(v.flight) + DT) - v.flight,
                 Spark => (20. + 6. * (-v.age * 9.).exp()) * DT,
@@ -1893,7 +1901,7 @@ impl Server {
                 blows.push(rules::Blow {
                     owner: j,
                     born,
-                    damage: n.blow(s, v.charge) * v.might(&n) * sting,
+                    damage: power.whole(),
                     at: v.a,
                     height: if s == Lance { 1.12 } else { 1.29 },
                 });
@@ -1993,7 +2001,6 @@ impl Server {
     fn intercept_novas(&mut self) {
         let state = &mut self.state;
         state.cover.retain(|cut| state.tick - cut.wave.born < 47);
-        let n = state.balance();
         let wards = Wards::of(&state.effects);
         if wards.is_empty() {
             return;
@@ -2066,11 +2073,11 @@ impl Server {
                     };
                     if let Some(play) = state.play.as_mut().filter(|_| !state.cover.iter().any(new))
                     {
-                        let sting = play.sting(wave.owner, Nova);
+                        let power = play.power(&wave, Nova);
                         play.blows.push(rules::Blow {
                             owner: ward.owner,
                             born: ward.born,
-                            damage: n.blow(Nova, 0.) * wave.might(&n) * sting,
+                            damage: power.whole(),
                             at: ward.a + (wave.a - ward.a).clamp_length_max(ward.radius()),
                             height: 0.6,
                         });
@@ -2162,7 +2169,7 @@ impl Server {
                 _ => continue,
             };
             let gain = self.state.gain(v.owner, spell);
-            let sting = self.state.sting(v.owner, spell);
+            let power = self.state.power(&v, spell, &n);
             let land = self.state.play.as_ref().map(|p| &p.land);
             let count = self.state.actors.len();
             let end = if spell == Push { v.b } else { pos };
@@ -2194,6 +2201,7 @@ impl Server {
                     continue;
                 }
                 let dist = p.at.distance(pos);
+                let gap = p.gap(pos);
                 let aimed = self.state.play.is_some()
                     && matches!(
                         v.kind,
@@ -2201,7 +2209,9 @@ impl Server {
                     );
                 if self.state.play.is_some() && spell == Push {
                     let dir = (v.b - v.a).normalize_or_zero();
-                    let delta = p.at - v.a;
+                    // Of a long body the place that is closest to the way of the push.
+                    let beside = v.a + dir * (p.at - v.a).dot(dir);
+                    let delta = p.closest(beside) - v.a;
                     let along = delta.dot(dir);
                     if !p.kind.living()
                         || along <= 0.
@@ -2226,7 +2236,7 @@ impl Server {
                         continue;
                     }
                 } else if aimed && v.direct != Some(j)
-                    || !aimed && dist > r + if p.kind == Body::Rock { 0.65 } else { 0. }
+                    || !aimed && gap > r + if p.kind == Body::Rock { 0.65 } else { 0. }
                 {
                     continue;
                 }
@@ -2280,7 +2290,7 @@ impl Server {
                         play.blows.push(rules::Blow {
                             owner: j,
                             born: w.born,
-                            damage: n.blow(spell, 0.) * v.might(&n) * sting,
+                            damage: power.whole(),
                             at: w.a + (pos - w.a).clamp_length_max(w.radius()),
                             height: 0.9,
                         });
@@ -2302,6 +2312,8 @@ impl Server {
                     let most = self.state.play.as_ref().map_or(100., |p| p.most_health(j));
                     // The numbers are for a person. An animal rises with the same share of its health.
                     let whole = p.kind.beast().map_or(1., |_| most * 0.01);
+                    let play = self.state.play.as_ref();
+                    let give = play.map_or(1., |play| play.gives(j, p.kind));
                     match spell {
                         Revive if self.state.play.is_some() && v.wane == 0. => {
                             if p.hp <= 0. {
@@ -2364,7 +2376,7 @@ impl Server {
                                 if f.doll.is_some() {
                                     f.impulse += crate::draw::pos(wind * (75. * 15. * DT), 0.);
                                 } else {
-                                    p.velocity += wind * (18. * DT);
+                                    p.velocity += wind * (18. * DT * give);
                                 }
                             }
                         }
@@ -2380,7 +2392,8 @@ impl Server {
                                 Push => 14.,
                                 Gust => 12.,
                                 _ => 10.,
-                            } * v.force();
+                            } * v.force()
+                                * give;
                             p.velocity = (p.velocity + impulse).clamp_length_max(16.);
                             p.flinch = 0.15;
                             result = "Knockback";
@@ -2391,15 +2404,15 @@ impl Server {
                     let falloff = if direct {
                         1.
                     } else {
-                        0.7 * (1. - (dist / r.max(0.001)).powi(2)).max(0.)
+                        0.7 * (1. - (gap / r.max(0.001)).powi(2)).max(0.)
                     };
                     let damage = match spell {
-                        Beam => n.blow(spell, 0.) * v.share,
-                        Fire => n.blow(spell, 0.) * v.power * falloff,
-                        Orb | Inferno | Spark | Strike => n.blow(spell, v.charge) * falloff,
-                        _ => n.blow(spell, 0.),
-                    } * v.might(&n)
-                        * sting;
+                        Beam => power.blow * v.share,
+                        Fire => power.blow * v.power * falloff,
+                        Orb | Inferno | Spark | Strike => power.blow * falloff,
+                        _ => power.blow,
+                    } * power.might
+                        * power.sting;
                     if damage > 0. && matches!(spell, Spark | Inferno | Orb | Strike) {
                         let push = match spell {
                             Inferno => 3. + 6. * v.charge,
@@ -2412,7 +2425,7 @@ impl Server {
                         } else {
                             (p.at - pos).normalize_or_zero()
                         };
-                        p.velocity += direction * (push * falloff);
+                        p.velocity += direction * (push * falloff * give);
                         p.flinch = 0.15;
                         if direct || result != "Direct hit" {
                             result = if direct {
@@ -2439,7 +2452,7 @@ impl Server {
                                 amount: damage.min(p.hp),
                             });
                         }
-                        play.contact(j, p, spell, v, damage, v.might(&n) * sting);
+                        play.contact(j, p, spell, v, damage, power.might * power.sting);
                     }
                     p.hp = (p.hp - damage).max(if j == 0 && self.state.play.is_none() {
                         1.

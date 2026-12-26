@@ -5,6 +5,7 @@
 use super::{
     Beast, DT,
     Spell::{self, *},
+    ails::Ail,
     items::{self, BELT, ITEMS},
     play::Action,
     skills::Skill,
@@ -274,6 +275,9 @@ pub struct Might {
     pub stamina: f32,
     /// Ticks until it can be done again.
     pub rest: u32,
+    /// What whoever it hits suffers from: for how many ticks, and how much health that takes in a
+    /// second.
+    pub leaves: Option<(Ail, u32, f32)>,
 }
 /// What a dead animal leaves.
 #[derive(Clone, Debug)]
@@ -1238,10 +1242,32 @@ impl<'a> Reader<'a> {
                     damage,
                     stamina,
                     rest: (rest / DT).round() as u32,
+                    leaves: None,
                 };
                 if moves[kind as usize][i].replace(might).is_some() {
                     self.say(line, format!("{} of a {} stands twice", c[1], kind.name()));
                 }
+            }
+        }
+        for (line, c) in self.rows("leaves", 5) {
+            let kind = named(c[0]).filter(|k| lines[*k as usize] > 0);
+            let place = kind.and_then(|k| {
+                let i = k.row().moves.iter().position(|m| m.name == c[1])?;
+                Some((k as usize, i))
+            });
+            if place.is_none() {
+                self.say(line, format!("{} of {} is not in [moves]", c[1], c[0]));
+            }
+            let ail = Ail::ALL.into_iter().find(|a| a.name() == c[2]);
+            if ail.is_none() {
+                self.say(line, format!("nobody suffers from {}", c[2]));
+            }
+            let (seconds, takes) = (self.some(line, c[3]), self.at_least(line, c[4], 0.));
+            if let (Some((k, i)), Some(ail), Some(seconds), Some(takes)) =
+                (place, ail, seconds, takes)
+                && let Some(might) = &mut moves[k][i]
+            {
+                might.leaves = Some((ail, (seconds / DT).round() as u32, takes));
             }
         }
         for (kind, mights) in Beast::ALL.iter().zip(moves) {

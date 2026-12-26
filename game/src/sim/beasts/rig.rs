@@ -55,6 +55,52 @@ const BIRD: &[Part] = &[
     part("Thigh.L", "Foot.L", 0, [0.08, 0.6, 0.3, 0.9]),
     part("Thigh.R", "Foot.R", 0, [0.08, 0.6, 0.3, 0.9]),
 ];
+/// The legs keep the bend that they had, so it lies there with some of them in the air.
+const MANY_LEGS: &[Part] = &[
+    part("Hips", "Head", 0, [0.42, 0.95, 0., 0.]),
+    part("Abdomen", "TailEnd", 0, [0.34, 0.95, 0.3, 0.5]),
+    part("Coxa1.L", "Foot1.L", 0, [0.03, 0.8, 0.3, 0.8]),
+    part("Coxa2.L", "Foot2.L", 0, [0.03, 0.8, 0.3, 0.8]),
+    part("Coxa3.L", "Foot3.L", 0, [0.03, 0.8, 0.3, 0.8]),
+    part("Coxa4.L", "Foot4.L", 0, [0.03, 0.8, 0.3, 0.8]),
+    part("Coxa1.R", "Foot1.R", 0, [0.03, 0.8, 0.3, 0.8]),
+    part("Coxa2.R", "Foot2.R", 0, [0.03, 0.8, 0.3, 0.8]),
+    part("Coxa3.R", "Foot3.R", 0, [0.03, 0.8, 0.3, 0.8]),
+    part("Coxa4.R", "Foot4.R", 0, [0.03, 0.8, 0.3, 0.8]),
+];
+const LONG: &[Part] = &[
+    part("Hips", "Spine", 0, [0.26, 0.95, 0., 0.]),
+    part("Chest", "Neck2", 0, [0.3, 0.95, 0.25, 0.3]),
+    part("Head", "Mouth", 1, [0.12, 0.8, 0.3, 0.4]),
+    part("Tail", "Tail3", 0, [0.13, 0.9, 0.2, 0.5]),
+    part("Tail3", "Tail5", 3, [0.06, 0.9, 0.2, 0.5]),
+    part("Tail5", "TailEnd", 4, [0.03, 0.9, 0.2, 0.5]),
+    part("Upper.L", "ForeFoot.L", 1, [0.025, 0.8, 0.3, 0.6]),
+    part("Thigh.L", "Foot.L", 0, [0.025, 0.8, 0.3, 0.6]),
+    part("Upper.R", "ForeFoot.R", 1, [0.025, 0.8, 0.3, 0.6]),
+    part("Thigh.R", "Foot.R", 0, [0.025, 0.8, 0.3, 0.6]),
+];
+const DRAGON: &[Part] = &[
+    part("Hips", "Chest", 0, [0.28, 0.95, 0., 0.]),
+    part("Chest", "Neck", 0, [0.24, 0.95, 0.2, 0.25]),
+    part("Neck", "Neck3", 1, [0.06, 0.85, 0.3, 0.5]),
+    part("Neck3", "Head", 2, [0.04, 0.85, 0.3, 0.5]),
+    part("Head", "Mouth", 3, [0.04, 0.8, 0.3, 0.5]),
+    part("Tail", "Tail3", 0, [0.06, 0.9, 0.2, 0.5]),
+    part("Tail3", "TailEnd", 5, [0.03, 0.9, 0.2, 0.5]),
+    part("Upper.L", "Fore.L", 1, [0.03, 0.8, 0.3, 0.6]),
+    part("Fore.L", "ForeFoot.L", 7, [0.015, 0.8, 0.7, 0.]),
+    part("Thigh.L", "Shin.L", 0, [0.04, 0.8, 0.3, 0.6]),
+    part("Shin.L", "Foot.L", 9, [0.02, 0.8, 0.7, 0.]),
+    part("Wing.L", "Wing2.L", 1, [0.012, 0.8, 0.4, 0.9]),
+    part("Wing2.L", "Wing3.L", 11, [0.008, 0.8, 0.4, 0.9]),
+    part("Upper.R", "Fore.R", 1, [0.03, 0.8, 0.3, 0.6]),
+    part("Fore.R", "ForeFoot.R", 13, [0.015, 0.8, 0.7, 0.]),
+    part("Thigh.R", "Shin.R", 0, [0.04, 0.8, 0.3, 0.6]),
+    part("Shin.R", "Foot.R", 15, [0.02, 0.8, 0.7, 0.]),
+    part("Wing.R", "Wing2.R", 1, [0.012, 0.8, 0.4, 0.9]),
+    part("Wing2.R", "Wing3.R", 17, [0.008, 0.8, 0.4, 0.9]),
+];
 /// A person's weight, for which the push of spells is meant.
 const PERSON: f32 = 75.;
 
@@ -74,9 +120,13 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
     let plan = match m.build {
         Build::FourLegs => FOUR_LEGS,
         Build::Bird => BIRD,
+        Build::ManyLegs => MANY_LEGS,
+        Build::Long => LONG,
+        Build::Dragon => DRAGON,
     };
     let at = |name: &str| match name {
         "Mouth" => limbs[m.mouth.0].point(m.mouth.1),
+        "TailEnd" => (m.tail).map_or(limbs[0].at, |(i, end)| limbs[i].point(end)),
         _ => limbs[m.joint(name)].at,
     };
     let side = limbs[0].turn * Vec3::X;
@@ -88,6 +138,10 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
             let r = (m.girth[m.joint(p.from)] * p.thick).max(0.008);
             let deep = (a.lerp(b, 0.5).y - limbs[0].at.y) / m.shoulder;
             let mut segments = vec![(a, b, r)];
+            if p.from.starts_with("Coxa") {
+                let knee = at(&p.from.replace("Coxa", "Knee"));
+                segments = vec![(a, knee, r), (knee, b, r * 0.6)];
+            }
             if p.from == "Head" {
                 // Horns and antlers keep a head off the ground.
                 let head = limbs[m.joint("Head")];
@@ -128,6 +182,10 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
         bonds,
         part,
         force: weight.powf(0.75).min(weight * 1.7),
-        flat: [m.shoulder * 0.36; 2],
+        flat: [m.shoulder
+            * match m.build {
+                Build::ManyLegs | Build::Long => 0.7,
+                _ => 0.36,
+            }; 2],
     }
 }

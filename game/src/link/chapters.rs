@@ -16,7 +16,7 @@ use glam::Vec2;
 use std::collections::BTreeMap;
 
 /// Name, when to load it, and the prose.
-const CHAPTERS: [(&str, &str, &str); 8] = [
+const CHAPTERS: [(&str, &str, &str); 9] = [
     (
         "race",
         "The task of the teams: how points count, what the game allows, stealing, deals, killing and what it costs, when things come back. Load it to decide what to do next for your team.",
@@ -29,8 +29,13 @@ const CHAPTERS: [(&str, &str, &str); 8] = [
     ),
     (
         "fighting",
-        "Weapons, bow, shield, armor, stamina, what a roll dodges, many opponents, running away, hunting animals, whole fights. Load it before you write how you fight or flee.",
+        "Weapons, bow, shield, armor, stamina, what a roll dodges, many opponents, running away, whole fights. Load it before you write how you fight or flee.",
         include_str!("chapters/fighting.md"),
+    ),
+    (
+        "mobs",
+        "The animals of the land: their health, their blows, how to come close to them, and a whole hunt. Load it before you hunt, or when one attacks you.",
+        include_str!("chapters/mobs.md"),
     ),
     (
         "levels",
@@ -206,7 +211,7 @@ fn facts(n: &Balance) -> Facts {
     }
     f.insert(
         "animals",
-        list(Beast::ALL, "\n", |&kind| {
+        list(here(), "\n", |kind| {
             let a = n.animal(kind);
             let blows: Vec<_> = (kind.row().moves.iter().zip(&a.moves))
                 .filter(|(_, might)| might.damage > 0.)
@@ -369,6 +374,11 @@ fn weapons(n: &Balance) -> String {
     ]
     .join("\n")
 }
+/// The kinds of mobs that live somewhere in the land.
+fn here() -> impl Iterator<Item = Beast> {
+    let lives = |kind: &Beast| TERRAIN.herds.iter().any(|h| h.0 == *kind);
+    Beast::ALL.iter().copied().filter(lives)
+}
 fn returns(n: &Balance) -> String {
     let mut by: BTreeMap<u32, Vec<String>> = BTreeMap::new();
     for sort in Sort::ALL {
@@ -377,7 +387,7 @@ fn returns(n: &Balance) -> String {
             .or_default()
             .push(format!("`{}`", sort.slug()));
     }
-    for &kind in Beast::ALL {
+    for kind in here() {
         let minutes = n.animal(kind).back / 60;
         by.entry(minutes)
             .or_default()

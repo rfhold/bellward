@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    beasts::{Animal, glide},
+    *,
+};
 
 pub(super) const WALK: f32 = 4.3;
 pub(super) const SPRINT: f32 = 7.15;
@@ -117,6 +120,9 @@ pub(super) fn skirt(way: Vec2, n: Vec2) -> Vec2 {
 
 /// How far from the middle a character may walk in the small field for rule tests.
 pub(super) const EDGE: f32 = 21.;
+fn mob(play: Option<&Play>, id: usize) -> Option<&Animal> {
+    play?.fighters.get(id)?.beast.as_deref()
+}
 pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&mut Play>) {
     let play = all.as_deref();
     let limit = Vec2::splat(if play.is_some() { EDGE } else { 7. });
@@ -146,9 +152,9 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
             continue;
         }
         if let Some(&cmd) = orders.get(id) {
-            let (cap, grip) = match p.kind {
-                Body::Beast(b) => (b.row().paces[1 + usize::from(cmd.sprint)], HEAVY),
-                _ => (pace(cmd), 1.),
+            let (cap, grip) = match mob(play, id) {
+                Some(b) => (b.pace(cmd.sprint, p.depth()), HEAVY),
+                None => (pace(cmd), 1.),
             };
             pinned[id] = cap == 0.;
             if pinned[id] || p.hp <= 0. {
@@ -173,7 +179,16 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
         match solid {
             // Whoever has fallen moves with the limbs.
             Some(_) if lies(play, id) => {}
-            Some(solid) => stuck[id] = solid.walk(p).is_some(),
+            Some(_) if mob(play, id).is_some_and(Animal::soars) => {
+                p.at = glide(p.at, p.at + (p.velocity + p.locomotion) * DT, p.lift);
+            }
+            Some(solid) => {
+                // What is in the way at the surface is so under water too.
+                let under = p.lift.min(0.);
+                p.lift -= under;
+                stuck[id] = solid.walk(p).is_some();
+                p.lift += under;
+            }
             None => p.at = go(p, p.at + (p.velocity + p.locomotion) * DT),
         }
         p.velocity *= 0.9;
@@ -247,6 +262,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
         }
         if let Some(solid) = solid
             && !lies(play, id)
+            && !mob(play, id).is_some_and(Animal::lifted)
         {
             solid.settle(p);
         }

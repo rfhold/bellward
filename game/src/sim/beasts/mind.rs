@@ -4,8 +4,8 @@ use super::{
     Beast,
     ground::open,
     herds::Herd,
-    moves::Button,
-    pose::{Animal, Doing},
+    moves::{Button, Cry},
+    pose::{Animal, Doing, Place},
 };
 use crate::{
     draw::rand,
@@ -96,6 +96,14 @@ impl Mind {
         ((low + (high - low) * self.roll()) / DT) as u32
     }
 }
+/// Something flies, bursts or cries out and frightens whoever is near.
+struct Noise {
+    at: Vec2,
+    lift: f32,
+    reach: f32,
+    /// The kind that does not mind.
+    by: Option<Beast>,
+}
 /// What everybody can see and hear in this tick.
 pub(crate) struct Scene {
     herds: &'static [Herd],
@@ -104,8 +112,7 @@ pub(crate) struct Scene {
     /// Persons who are there: number, place, height and speed.
     people: Vec<(usize, Vec2, f32, f32)>,
     eyes: Vec<Vec2>,
-    /// Places where something flies or bursts.
-    noise: Vec<(Vec2, f32)>,
+    noise: Vec<Noise>,
     /// Animals that run from something: herd, place, what they fear and how often it was passed on.
     frights: Vec<(usize, Vec2, Vec2, u8)>,
     /// Where each herd stands on average.
@@ -143,12 +150,25 @@ impl Scene {
         let bursts = (s.effects.iter().filter(loud)).flat_map(|e| [(e.a, e.lift), (e.b, e.lift)]);
         let flying = |a: &&Arrow| a.rest.is_none();
         let arrows = (play.arrows.iter().filter(flying)).map(|a| (a.at.xz(), a.at.y - 1.));
+        let sudden = bursts.chain(arrows).map(|(at, lift)| Noise {
+            at,
+            lift,
+            reach: FRIGHT,
+            by: None,
+        });
+        let frightful = play.cries.iter().filter(|c| c.what == Cry::Fright);
+        let cries = frightful.map(|c| Noise {
+            at: c.at,
+            lift: c.lift,
+            reach: c.reach,
+            by: Some(c.kind),
+        });
         Self {
             herds,
             actors: s.actors[..play.fighters.len()].to_vec(),
             people,
             eyes: eyes(&s.actors, &play.fighters).collect(),
-            noise: bursts.chain(arrows).collect(),
+            noise: sudden.chain(cries).collect(),
             frights,
             middles: (middles.iter().zip(herds))
                 .map(|((sum, n), herd)| if *n > 0. { *sum / *n } else { herd.at })
@@ -190,6 +210,7 @@ pub(crate) fn think(
         && f.doll.is_none()
         && (f.frozen, f.depth) == (0., 0.)
         && b.act.is_none()
+        && b.place == Place::Ground
         && !matches!(mind.wish, Wish::Flee(..) | Wish::Fight(_));
     let alone = |by: f32| (scene.eyes.iter()).all(|e| e.distance_squared(p.at) > by * by);
     b.asleep = calm
@@ -228,7 +249,7 @@ impl Mind {
         }
         if let Some(by) = hurt.filter(|by| *by < scene.actors.len()) {
             let from = scene.actors[by].at;
-            let close = from.distance(p.at) < b.model().reach[1] + b.kind.blow().reach + 2.5;
+            let close = from.distance(p.at) < b.kind.arm() + 2.5;
             let share = row.defends[usize::from(self.cornered(p, from))];
             if close && self.roll() < share {
                 (self.wish, self.blows) = (Wish::Fight(by), 1 + (self.roll() * 2.) as u32);
@@ -293,11 +314,12 @@ impl Mind {
             };
         }
         let noise = (scene.noise.iter())
-            .filter(|(at, lift)| at.distance(p.at) < FRIGHT && (lift - p.lift).abs() < 2.5)
-            .min_by(|a, b| a.0.distance(p.at).total_cmp(&b.0.distance(p.at)));
-        if let Some((at, _)) = noise {
-            self.run(*at, 0);
-            return self.flee(p, herd, *at);
+            .filter(|n| n.at.distance(p.at) < n.reach && (n.lift - p.lift).abs() < 2.5)
+            .filter(|n| n.by != Some(b.kind))
+            .min_by(|a, b| a.at.distance(p.at).total_cmp(&b.at.distance(p.at)));
+        if let Some(noise) = noise {
+            self.run(noise.at, 0);
+            return self.flee(p, herd, noise.at);
         }
         if let Some((share, _, at, _)) = threat
             && share < 1.
@@ -451,7 +473,7 @@ impl Mind {
                 b.doing = Doing::Fighting;
                 let q = &actors[foe];
                 let to = q.at - p.at;
-                let reach = b.model().reach[1] + b.kind.blow().reach + q.radius() * 0.5;
+                let reach = b.kind.arm() + q.radius() * 0.5;
                 if b.striking().is_some() {
                     pad.aim = q.at;
                 } else if to.length() < reach * 0.92 {

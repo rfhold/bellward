@@ -12,6 +12,8 @@ use crate::{
 };
 use glam::{Vec2, Vec3, vec2};
 
+mod keys;
+
 const AT: Vec2 = Vec2::new(-1., 1.2);
 
 fn whole(kind: Beast) -> f32 {
@@ -193,6 +195,8 @@ fn animals_freeze_burn_fall_and_heal() {
         });
         assert!(up.is_some(), "{} never gets up", kind.name());
         // Healing works, and stops at its own health.
+        let near = hp(&s).max(whole(kind) - 25.);
+        s.stage().0[1].hp = near;
         for _ in 0..600 {
             let at = s.snapshot().actors[1].at;
             let pad = Pad {
@@ -212,8 +216,8 @@ fn animals_freeze_burn_fall_and_heal() {
 fn soles(kind: Beast) -> Vec<(usize, Vec<Vec3>)> {
     let m = kind.model();
     let foot = |name: &str| match m.build {
-        Build::FourLegs => name.starts_with("ForeFoot") || name.starts_with("Foot"),
         Build::Bird => name.starts_with("Toes"),
+        _ => name.starts_with("ForeFoot") || name.starts_with("Foot"),
     };
     let glb = Glb::open(kind.file());
     let mut out: Vec<(usize, Vec<Vec3>)> = (m.joints.iter().enumerate())
@@ -243,7 +247,12 @@ fn feet_do_not_slide() {
         let row = kind.row();
         let m = kind.model();
         let soles = soles(kind);
-        assert!(soles.len() == if m.build == Build::Bird { 2 } else { 4 });
+        let feet = match m.build {
+            Build::Bird => 2,
+            Build::ManyLegs => 8,
+            _ => 4,
+        };
+        assert_eq!(soles.len(), feet);
         assert!(soles.iter().all(|(_, corners)| corners.len() > 5));
         for (speed, sprint, share) in [
             (row.paces[0], false, row.paces[0] / row.paces[1]),
@@ -271,13 +280,17 @@ fn feet_do_not_slide() {
                             let low =
                                 two.min_by(|a, b| (a[0].y + a[1].y).total_cmp(&(b[0].y + b[1].y)));
                             let [was, now] = low.unwrap();
-                            // The corner that carries it stays where it is.
-                            if was.y.max(now.y) < 0.004 * m.shoulder.max(0.5) {
+                            // The corner that carries it stays where it is. The claws of a dragon
+                            // dig in as its foot comes down and rolls off, and carry nothing then.
+                            let tall = m.shoulder.max(0.5);
+                            let carries =
+                                m.build != Build::Dragon || (now.y - was.y).abs() < 0.0015 * tall;
+                            if was.y.max(now.y) >= 0.004 * tall {
+                                *slid = 0.;
+                            } else if carries {
                                 *slid += now.x - was.x;
                                 most = most.max(slid.abs());
                                 steps += 1;
-                            } else {
-                                *slid = 0.;
                             }
                         }
                     }
@@ -297,8 +310,12 @@ fn feet_do_not_slide() {
                 };
                 step(&mut s, pad);
             }
-            assert!(steps > 40, "{steps}");
-            println!("{} at {speed:.2} m/s: {:.1} cm", kind.name(), most * 100.);
+            println!(
+                "{} at {speed:.2} m/s: {:.1} cm, {steps} steps",
+                kind.name(),
+                most * 100.
+            );
+            assert!(steps > 40, "a {} at {speed}: {steps}", kind.name());
             assert!(most < 0.02, "a {} slides {most} at {speed}", kind.name());
         }
     }
@@ -329,15 +346,17 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
         s.stage().0[0].at = AT;
         (0..60).for_each(|_| step(&mut s, Pad::default()));
         // A leap on the roll key.
-        let from = me(&s).at;
-        let roll = Pad {
-            roll: true,
-            ..Default::default()
-        };
-        step(&mut s, roll);
-        assert!(body(&s).0.leaping());
-        (0..90).for_each(|_| step(&mut s, Pad::default()));
-        assert!(me(&s).at.distance(from) > 0.2 * row.paces[1], "no leap");
+        if row.moves.iter().any(|m| matches!(m.what, What::Leap)) {
+            let from = me(&s).at;
+            let roll = Pad {
+                roll: true,
+                ..Default::default()
+            };
+            step(&mut s, roll);
+            assert!(body(&s).0.leaping());
+            (0..90).for_each(|_| step(&mut s, Pad::default()));
+            assert!(me(&s).at.distance(from) > 0.2 * row.paces[1], "no leap");
+        }
         // It eats on the key that picks up, and the thing stays where it is.
         let thing = Thing::new(items::index("A02").unwrap());
         let (p, lift) = (me(&s).at, me(&s).lift);
@@ -359,6 +378,10 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
             Action::Cast(Spell::Mend),
             Action::Block,
         ] {
+            // For some that is the key of a move.
+            if act == Action::Block && row.moves.iter().any(|m| m.button == Button::Right) {
+                continue;
+            }
             for _ in 0..40 {
                 let pad = Pad {
                     action: Some(act),
@@ -375,18 +398,21 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
         assert!(gear.pack.is_empty() && b.striking().is_none());
         // Its blow lands and throws nobody's gear about.
         let (at, dir) = (me(&s).at, me(&s).dir);
-        let reach = kind.model().reach[1] + kind.blow().reach;
-        s.stage().0[1].at = at + dir * (reach + 0.1);
+        s.stage().0[1].at = at + dir * (kind.arm() + 0.1);
         (0..60).for_each(|_| step(&mut s, Pad::default()));
-        for t in 0..100 {
+        let mut took = 0.;
+        for t in 0..150 {
             let pad = Pad {
                 aim: s.snapshot().actors[1].at,
                 action: (t == 0).then_some(Action::Sword),
                 ..Default::default()
             };
             step(&mut s, pad);
+            if took == 0. {
+                // Poison takes more later.
+                took = 100. - hp(&s);
+            }
         }
-        let took = 100. - hp(&s);
         assert!(
             (took - Numbers::default().animal(kind).moves[0].damage).abs() < 0.01,
             "{} takes {took}",

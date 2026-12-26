@@ -36,7 +36,7 @@ class Balance:
             if m := re.fullmatch(r'\[(.+)\]', s): part = self.sections.setdefault(m[1], []); continue
             if part is None: raise Wrong(f'line {i}: a row before the first [section]')
             part.append((i, [c.strip() for c in s.split('|')]))
-        columns = dict(levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=3, moves=5, drops=4, stations=4, anvil=6, goods=3, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2, necklaces=2)
+        columns = dict(levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=3, moves=5, leaves=5, drops=4, stations=4, anvil=6, goods=3, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2, necklaces=2)
         plain = ('fighting', 'lessons', 'casting', 'holding', 'stamina', 'spells', 'healing', 'weapons', 'tiers', 'armor', 'wear', 'burning', 'potions', 'pages', 'necklaces')
         for name, rows in self.sections.items():
             low = columns.get(name) or (3 if name.startswith('make ') else 0)
