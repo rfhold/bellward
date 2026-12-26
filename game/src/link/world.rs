@@ -13,8 +13,8 @@ use super::{
 };
 use crate::{
     bots::{
-        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, indoors,
-        meets, spots, way,
+        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, meets, spots,
+        way,
     },
     sim::{
         DT, Pad, Part, Play, Server, Snapshot, WORLD, items,
@@ -857,7 +857,7 @@ fn few(spots: &mut Vec<spots::Spot>) -> usize {
 
 impl Soul {
     fn look(&self, mut view: crate::bots::View, s: &Snapshot, race: Option<&Standing>) -> Value {
-        let me = view.me.at;
+        let (me, inside) = (view.me.at, view.me.indoors);
         view.me.talking = (self.lead.lock().talk.as_ref())
             .filter(|t| s.tick as f32 * DT < t.until)
             .map(|t| t.name.clone());
@@ -878,10 +878,6 @@ impl Soul {
         all.insert("same_place_for".into(), json!(self.spot.seconds(s.tick)));
         let lift = f64::from(s.self_of(self.id).lift);
         all["me"]["height"] = shelves::tidy(json!(lift));
-        if indoors(me, lift as f32) {
-            // In words: nobody took notice of a mere `true`.
-            all["me"]["indoors"] = INDOORS.into();
-        }
         if let Some(skills) = all["me"]["skills"].as_object_mut() {
             // Every author pays for fifteen lines of nothing.
             skills.retain(|_, g| g["level"] != 1 || g["share"] != 0.);
@@ -890,6 +886,11 @@ impl Soul {
         // The author sees the belt.
         if let Some(me) = all["me"].as_object_mut() {
             me.remove("tools");
+            me.remove("indoors");
+            if inside {
+                // In words: nobody took notice of a mere `true`.
+                me.insert("indoors".into(), INDOORS.into());
+            }
         }
         if let Some(race) = race {
             all.insert("race".into(), race.brief(&self.sheet.name));

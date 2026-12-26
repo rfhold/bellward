@@ -421,7 +421,7 @@ impl World {
         });
         let tools: Vec<_> = self.belt.keys().collect();
         json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
-            "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "speed": me.speed, "facing": me.facing,
+            "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "indoors": false, "speed": me.speed, "facing": me.facing,
                 "health": me.health, "most_health": 100., "stamina": self.stamina,
                 "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,

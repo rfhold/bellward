@@ -479,6 +479,18 @@ fn who_is_in_a_house_is_told_that_nobody_sees_in() {
     let said = me(&ash)["indoors"].to_string();
     assert!(said.contains("nobody outside sees you"), "{said}");
     assert!(me(&wren).get("indoors").is_none());
+    // A script has it as true or false.
+    let text = "print('indoors', me.indoors)\nwhile true do wait(1) end";
+    for (token, inside) in [(&ash, "indoors true"), (&wren, "indoors false")] {
+        let edit = json!({ "text": text, "based_on": 0, "why": "to know it" });
+        home.good(token, "write_script", edit);
+        until("the script said it", 5., || {
+            !home.told(token, "printed").is_empty() || !home.told(token, "failed").is_empty()
+        });
+        assert!(home.told(token, "failed").is_empty());
+        let said = home.told(token, "printed")[0].to_string();
+        assert!(said.contains(inside), "{said}");
+    }
 }
 #[test]
 fn a_kill_in_the_middle_of_saving_loses_no_world() {

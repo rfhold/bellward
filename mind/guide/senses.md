@@ -7,6 +7,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 |---|---|
 | `at`, `speed`, `facing` | places with `x` and `y`, in metres |
 | `height` | metres of your feet above the ground outdoors. A storey has 3 |
+| `indoors` | true in a house, else false. You see out, but nobody outside sees you |
 | `health`, `most_health` | what is left, and what it can be |
 | `stamina` | 0 to 100. A roll takes a part of it, see `can_roll` |
 | `runes` | `arcane fire ice life storm ward wind`. 999 never run out |

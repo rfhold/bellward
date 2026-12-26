@@ -121,6 +121,8 @@ pub struct Me {
     pub at: Vec2,
     /// Metres of my feet above the ground outdoors.
     pub height: f32,
+    /// Under a roof: I see out, but nobody outside sees me.
+    pub indoors: bool,
     #[serde(with = "super::point")]
     pub speed: Vec2,
     #[serde(with = "super::point")]
@@ -847,6 +849,7 @@ impl View {
             name: f.name.clone(),
             at: p.at,
             height: p.lift,
+            indoors: super::indoors(p.at, p.lift),
             speed: p.velocity + p.locomotion,
             facing: p.dir,
             health: then.people[id].health,
