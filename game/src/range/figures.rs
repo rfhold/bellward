@@ -365,7 +365,7 @@ pub fn update(
         let (owner, cloth, share, tall) = match &body.beast {
             Some(b) => (
                 usize::from(BEASTS) + id,
-                Vec4::new(-1., 0., 0., 1.),
+                Vec4::new(-1., b.model().span, 0., 1.),
                 (b.left < 1.).then_some(-b.left.max(0.001)),
                 (b.model().height / 1.8).min(1.),
             ),
