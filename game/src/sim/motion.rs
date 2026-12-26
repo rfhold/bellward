@@ -13,6 +13,9 @@ const SKIRT: f32 = 1.7;
 /// Share of a person's gain and brake that an animal has.
 const HEAVY: f32 = 0.32;
 
+/// Metres that others can push somebody in one tick, more or less.
+const SHOVE: f32 = 0.4;
+
 /// Ticks of a roll and a dash, and their length in metres.
 pub(crate) const ROLL_TICKS: u32 = 25;
 pub(crate) const DASH_TICKS: u32 = 10;
@@ -210,7 +213,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
         if actors[i].kind == Body::Gone || asleep(play, i) {
             continue;
         }
-        let near = land::around(land, actors.len(), actors[i].at, actors[i].at, 1.4);
+        let near = close(land, actors, i);
         for j in (near.into_iter()).filter(|j| *j > i || asleep(play, *j)) {
             let (a, b) = (actors[i], actors[j]);
             if !level(a.lift, b.lift) {
@@ -273,9 +276,40 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
     }
 }
 
+/// Whom one can touch in this tick.
+fn close(land: Option<&land::Land>, actors: &[Actor], i: usize) -> Vec<usize> {
+    let (at, wide) = (actors[i].at, actors[i].radius().max(1.) + SHOVE);
+    land::around(land, actors.len(), at, at, wide)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_largest_body_finds_each_tree_that_it_touches() {
+        let part = Part {
+            name: "One".into(),
+            at: start::START,
+            dir: Vec2::X,
+            human: 0,
+            kit: vec![],
+            runes: 0,
+            skills: Default::default(),
+        };
+        let mut s = Server::open_to(&[part], 1);
+        let (actors, play) = s.stage();
+        actors[0].kind = Body::Beast(Beast::Dragon);
+        let trees: Vec<_> = (1..actors.len())
+            .filter(|&j| actors[j].kind.rooted())
+            .collect();
+        assert!(trees.len() > 100);
+        for (k, j) in trees.into_iter().enumerate() {
+            let far = actors[0].radius() + actors[j].radius() - 0.01;
+            actors[0].at = actors[j].at + Vec2::from_angle(k as f32 * 2.4) * far;
+            assert!(close(Some(&play.land), actors, 0).contains(&j), "{j}");
+        }
+    }
 
     #[test]
     fn rolls_and_dashes_keep_their_length_and_never_dip() {

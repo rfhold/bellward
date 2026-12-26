@@ -83,6 +83,7 @@ impl Server {
         play.touches.retain(|t| t.id != id && t.by != id);
         play.blows.retain(|b| b.owner != id);
         play.webs.retain(|w| w.owner != id);
+        play.rest(id, None);
         play.cries.retain(|c| c.by != id);
         play.memory.forget(id);
         for f in &mut play.fighters {

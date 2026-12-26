@@ -94,6 +94,11 @@ impl Spot {
             .map_or(0, |(_, since)| tick.saturating_sub(since) / 60)
     }
 }
+/// The next of so many whose turn it is, after the one who had the last. All come to it, also if
+/// more are due than there are turns.
+fn turn(last: usize, count: usize, due: impl Fn(usize) -> bool) -> Option<usize> {
+    (1..=count).map(|k| (last + k) % count).find(|&i| due(i))
+}
 struct Written {
     who: String,
     draft: Result<Draft, Problem>,
@@ -115,6 +120,8 @@ pub struct World {
     pub bots: Bots,
     names: Vec<String>,
     souls: Vec<Soul>,
+    /// Whose file was written last.
+    saved: usize,
     gate: Option<Gate>,
     door: Door,
     history: Arc<Memory>,
@@ -291,6 +298,7 @@ impl World {
             bots,
             names,
             souls,
+            saved: 0,
             gate: Some(gate),
             door,
             history,
@@ -780,7 +788,14 @@ impl World {
         }
         let now = self.now();
         if let Some(paper) = &self.paper {
-            if let Some(soul) = self.souls.iter_mut().find(|s| s.urgent) {
+            // So many in a tick that all have had their turn before they are due again.
+            for _ in 0..self.souls.len().div_ceil(KEEP as usize) {
+                let due = |i: usize| self.souls[i].urgent;
+                let Some(i) = turn(self.saved, self.souls.len(), due) else {
+                    break;
+                };
+                self.saved = i;
+                let soul = &mut self.souls[i];
                 let sheet = Box::new(soul.keep(now, &self.bots.bonds));
                 // A slow disk only means later.
                 soul.urgent = paper.try_send(Paper::Sheet(sheet)).is_err();
@@ -1071,6 +1086,29 @@ mod tests {
         assert_eq!(spot.seconds(1230), 20);
         spot.keep(Vec2::new(11., 0.), 1260);
         assert_eq!((spot.seconds(1260), spot.seconds(1500)), (0, 4));
+    }
+    #[test]
+    fn everybody_is_saved_in_time_however_many_there_are() {
+        let turns = |count: usize| count.div_ceil(KEEP as usize);
+        // With one turn in each tick as many as 1,000 are late, but nobody is left out.
+        let all = [1, 15, 600, 601, 1000].map(|n| (n, turns(n), KEEP + 60));
+        for (count, turns, most) in all.into_iter().chain([(1000, 1, 1660)]) {
+            let (mut urgent, mut saved) = (vec![false; count], vec![0; count]);
+            let mut last = 0;
+            for t in 1..KEEP * 6 {
+                for (i, u) in urgent.iter_mut().enumerate() {
+                    *u |= (t + i as u32 * KEEP / count as u32).is_multiple_of(KEEP);
+                }
+                for _ in 0..turns {
+                    if let Some(i) = turn(last, count, |i| urgent[i]) {
+                        (last, urgent[i], saved[i]) = (i, false, t);
+                    }
+                }
+                let longest = saved.iter().map(|s| t - s).max();
+                assert!(longest <= Some(most), "{count}: {longest:?} ticks");
+            }
+        }
+        assert_eq!(turn(0, 0, |_| true), None);
     }
     #[test]
     fn a_look_has_the_nearest_spots_of_many_kinds() {

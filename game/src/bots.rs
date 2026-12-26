@@ -175,6 +175,8 @@ pub trait Brain: Send + Sync {
     fn rival(&self) -> Option<usize> {
         None
     }
+    /// This number belongs to somebody else from now on.
+    fn forget(&mut self, _id: usize) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -441,6 +443,11 @@ impl Bots {
             .iter_mut()
             .for_each(|w| w.heard.retain(|i| *i != id));
         self.invitations.retain(|(by, to)| *by != id && *to != id);
+        for b in &mut self.bots {
+            b.orders.forget(id);
+            b.body.forget(id);
+            b.brain.forget(id);
+        }
     }
     /// What a bot sees now, without its events.
     pub fn view(&self, id: usize, s: &Snapshot) -> Option<View> {

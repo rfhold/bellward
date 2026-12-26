@@ -155,8 +155,7 @@ fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -
         seed: sheet::seed(name),
         ..Ground::default()
     });
-    if (sheets.iter().map(|s| &s.name).chain([&ground.player])).any(|n| n.eq_ignore_ascii_case(who))
-    {
+    if ground.names(&sheets).any(|n| n.eq_ignore_ascii_case(who)) {
         return Err(wrong(format!("{who} already lives in {name}")));
     }
     if sheets.len() >= ROOM {
@@ -341,7 +340,14 @@ fn remove(name: &str, who: &str) -> io::Result<()> {
     let folder = Folder::open(name, "world remove", false)?;
     let (ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
+    // Whoever only came to play has a body here and no file.
+    let guest = || {
+        let ground = ground.as_ref().filter(|g| g.player != who)?;
+        let body = ground.moment.as_ref()?.people.contains_key(who);
+        body.then(|| Sheet::new(who, 0, vec![]))
+    };
     let sheet = (sheets.into_iter().find(|s| s.name == who))
+        .or_else(guest)
         .ok_or(wrong(format!("Nobody called {who} lives in {name}")))?;
     let path = folder.remove(sheet, ground)?;
     tell!(

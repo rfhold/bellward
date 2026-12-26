@@ -203,7 +203,7 @@ impl Snapshot {
             let from = old.grains.iter().find(|g| key(g) == key(new));
             new.age = mix(from.map_or(0., |g| g.age), new.age, t);
         }
-        for new in &mut shown.arrows {
+        for new in shown.arrows.iter_mut().filter(|a| a.rest.is_none()) {
             let from = |a: &&arrow::Arrow| {
                 (a.owner, a.item, a.age + 1) == (new.owner, new.item, new.age)
                     && a.at.distance(new.at) < 2. * a.velocity.length() * DT + 0.05
