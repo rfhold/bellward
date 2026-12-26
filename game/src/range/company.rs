@@ -27,6 +27,7 @@ fn under(p: &Session, g: &Range) -> Option<usize> {
         _ => s.actors[i].at,
     };
     (1..s.play.as_ref()?.fighters.len())
+        .filter(|&i| g.frame.figures.selected(i))
         .filter(|i| s.actors[*i].kind.beast().is_none())
         .map(|i| (i, at(i).distance(cursor)))
         .filter(|(_, d)| *d < NEAR && p.hover.is_none())
@@ -103,6 +104,7 @@ pub fn circles(p: &Session, g: &Range) -> Vec<(usize, bool)> {
     }
     let count = s.play.as_ref().map_or(0, |p| p.fighters.len());
     (1..count)
+        .filter(|&i| g.frame.figures.selected(i))
         .filter_map(|i| {
             let name = bonds::name(s, i);
             let party = all.parties.together(&me, &name);
@@ -117,6 +119,7 @@ pub fn waiting(p: &Session, g: &Range) -> Vec<usize> {
     let all: Vec<_> = known(p).parties.invited_by(&me).collect();
     let count = s.play.as_ref().map_or(0, |p| p.fighters.len());
     (1..count)
+        .filter(|&i| g.frame.figures.selected(i))
         // A ghost is not to be given away.
         .filter(|i| s.actors[*i].kind != Body::Gone)
         .filter(|i| !all.is_empty() && all.contains(&bonds::name(s, *i).as_str()))

@@ -20,6 +20,10 @@ impl Frame {
         if f.beast.is_some() {
             return;
         }
+        #[cfg(feature = "native")]
+        if !self.figures.selected(i) || !self.shows(a.at, 4., 2.5) {
+            return;
+        }
         for (u, v, r) in [
             (0, 3, 0.236),
             (3, 4, 0.146),

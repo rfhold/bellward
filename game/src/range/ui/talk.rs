@@ -49,6 +49,9 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range) {
     let size = Vec2::new(o.w, o.h);
     let bots = p.world.as_ref().map_or(&p.bots, |w| &w.bots);
     for (j, f) in play.fighters.iter().enumerate() {
+        if !g.frame.figures.selected(j) {
+            continue;
+        }
         // What went to the party of others stays with them.
         let mine =
             |w: &&Spoken| w.by == j && !w.signal && (!w.party || j == 0 || w.heard.contains(&0));

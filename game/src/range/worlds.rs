@@ -9,7 +9,6 @@ use bellward_effects::{
         script::{Script, Shared},
         world::PORT,
     },
-    sim::beasts::MOST_LIVING,
 };
 use bellward_mind::{Draft, Mind};
 use std::sync::{
@@ -42,12 +41,6 @@ pub fn wish(g: &mut Range, over: &Over) -> Option<World> {
         Ok((world, server)) => {
             for line in &world.news {
                 warn!("{line}");
-            }
-            let bodies = (server.snapshot().play.as_ref()).map_or(0, |p| p.fighters.len());
-            if bodies > MOST_LIVING {
-                stop(&format!(
-                    "{name} has {bodies} characters and animals, and the window draws {MOST_LIVING}"
-                ));
             }
             info!("{name} is open at {}", world.url());
             g.server = server;
