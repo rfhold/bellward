@@ -481,6 +481,8 @@ impl Server {
             let damage = play.balance.animal(kind).moves[number].damage * play.harm(id);
             let old = q.hp;
             play.wound(j, q, damage, Vec2::ZERO);
+            play.trace
+                .health(j, old, q.hp, id, crate::sim::trace::Via::Roll);
             play.touches.push(Touch {
                 id: j,
                 by: id,

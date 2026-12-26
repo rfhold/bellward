@@ -119,7 +119,10 @@ impl Server {
                 b.next = b.next.checked_sub(1).filter(|n| *n > 0).unwrap_or(PAUSE);
                 if b.takes > 0. && b.next == PAUSE {
                     let amount = p.hp.min(b.takes * bite);
+                    let old = p.hp;
                     p.hp -= amount;
+                    play.trace
+                        .health(id, old, p.hp, b.by, super::trace::Via::Poison(b.with));
                     play.touches.push(Touch {
                         id,
                         by: b.by,

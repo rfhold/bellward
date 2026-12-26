@@ -28,6 +28,8 @@ pub struct Arrow {
     /// Catalog index of the arrow.
     pub item: ItemIndex,
     pub owner: usize,
+    pub(crate) bow: &'static str,
+    pub(crate) level: u8,
     /// Point of the head.
     pub at: Vec3,
     pub velocity: Vec3,
@@ -99,6 +101,8 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
     play.arrows.push(Arrow {
         item,
         owner: id,
+        bow: bow.name,
+        level: f.level(Skill::Archery, n),
         at: vec3(start.x, p.lift + height, start.y),
         velocity: dir * speed,
         dir,
@@ -256,6 +260,13 @@ impl Server {
             play.memory.sources.push((j, from));
             let old = s.actors[j].hp;
             play.wound(j, &mut s.actors[j], a.damage, flat * 1.6);
+            play.trace.health(
+                j,
+                old,
+                s.actors[j].hp,
+                a.owner,
+                super::trace::Via::Arrow(a.bow, a.level),
+            );
             play.touches.push(super::Touch {
                 id: j,
                 by: a.owner,
