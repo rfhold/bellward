@@ -150,7 +150,7 @@ impl Frame {
     #[cfg(feature = "native")]
     pub(crate) fn skin(&mut self, owner: u8, kind: Beast, left: f32, mats: &[[Mat4; 2]]) {
         self.figures.add([Shape::Beast(kind)], owner, mats);
-        if left == 1. {
+        if left == 1. && !self.moon_shadows {
             for shape in &kind.look().shapes {
                 self.shade(shape, mats);
             }

@@ -552,6 +552,7 @@ mod tests {
     fn paint(frame: &mut Frame, state: &Snapshot) {
         frame.kept.on = true;
         frame.lamplit = true;
+        frame.moon_shadows = true;
         frame.cam.update(LIVE, state);
         frame.figures.select(state, 0, 0);
         frame.paint(state);

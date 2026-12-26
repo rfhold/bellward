@@ -414,6 +414,7 @@ impl Frame {
         // A ghost casts no shadow and has its weapons put away.
         let mob = f.beast.as_deref();
         let solid = i & GHOST == 0;
+        let shadow = solid && !self.moon_shadows;
         let Some(owner) = self.figures.owner(i) else {
             return;
         };
@@ -505,7 +506,7 @@ impl Frame {
                     lower(&mut mats, &model.place(f.human, "", copy, bones));
                 }
                 self.wear(owner, f.human, item, &mats, under);
-                if solid && matches!(slot, items::HEAD | items::CAPE | items::AMMO) {
+                if shadow && matches!(slot, items::HEAD | items::CAPE | items::AMMO) {
                     for shape in &model.shapes {
                         self.shade(shape, &mats);
                     }
@@ -583,7 +584,7 @@ impl Frame {
                 }
             }
             self.wear(owner, f.human, item, &mats, false);
-            for shape in model.shapes.iter().filter(|_| solid) {
+            for shape in model.shapes.iter().filter(|_| shadow) {
                 self.shade(shape, &mats);
             }
         }

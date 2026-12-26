@@ -257,6 +257,8 @@ pub struct Frame {
     pub cut: Vec<(usize, u8)>,
     /// The lamps along the roads shine from the list in `src/range/sky.rs`.
     pub lamplit: bool,
+    /// The native window casts the models themselves into the moon's map.
+    pub moon_shadows: bool,
     /// Width multiplier for lightning, so strong bolts thicken without wider zigzags.
     pub(crate) bulk: f32,
     pub(crate) arcane_study: bool,

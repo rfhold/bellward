@@ -1421,6 +1421,7 @@ impl Session {
         g.frame.cam.update(LIVE, shown);
         g.frame.figures.select(shown, 0, 0);
         g.frame.lamplit = true;
+        g.frame.moon_shadows = true;
         g.frame.company = crate::company::circles(self, g);
         (g.frame.goal, g.frame.sign) = (self.walk.goal(), self.walk.sign());
         let new = g.server.snapshot();

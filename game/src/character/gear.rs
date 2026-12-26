@@ -17,7 +17,7 @@ impl Frame {
             self.hands[i][0] = palms[0].lerp(palms[1], 0.5);
         }
         // The bones of a mob cast their own shadow.
-        if f.beast.is_some() {
+        if f.beast.is_some() || self.moon_shadows {
             return;
         }
         #[cfg(feature = "native")]

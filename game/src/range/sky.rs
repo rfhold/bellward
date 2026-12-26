@@ -96,7 +96,7 @@ pub fn setup(
     commands.insert_resource(Sky { data, moon, ground });
 }
 impl Sky {
-    /// Lays the map over what the player sees. `on` is false when no building is near.
+    /// Lays the map over the buildings and characters in the picture.
     pub fn write(
         &self,
         buffers: &mut Assets<ShaderBuffer>,

@@ -337,7 +337,7 @@ pub fn update(
         })
         .map(|(_, b)| b.to_world(vec3(0., 0., 1.5)).xz())
         .collect();
-    let mut any = false;
+    let mut any = g.frame.moon_shadows && !g.frame.figures.owners.is_empty();
     // Buildings that hide the player open just like the one the player is in.
     let level = g.frame.open.map_or(storey_at(me.lift), |o| o.1);
     let now = g.frame.time;
