@@ -1004,6 +1004,33 @@ fn names_that_are_item_ids_do_not_change_the_world_or_the_pack() {
         .unwrap();
     let gear = play(&s).fighters[0].gear.clone();
     w.close(&s);
+    {
+        use bellward_gate::{Failure, Happening};
+        let (_, mut sheets) = load();
+        let diary = sheets[0].diary.get_or_insert_default();
+        let victory = Happening::new(Kind::Won, "You defeated S90").detail(json!({
+            "fallen": ["S90", "S90-other"], "dealt": [{"who":"S90", "with":"A01"}]
+        }));
+        let failure = Happening::failed(&Failure {
+            view: json!({
+                "friends":["S90"], "party":["S90"], "invited_by":["S90"], "invited":["S90"],
+                "items":[{"item":"A01"}, {"item":"S90"}]
+            }),
+            ..Default::default()
+        });
+        for what in [victory, failure] {
+            diary.newest += 1;
+            diary.entries.push_back(Arc::new(Entry {
+                id: diary.newest,
+                at: 1,
+                what,
+            }));
+        }
+        Folder::open("yard", "test", false)
+            .unwrap()
+            .save(&sheets[0])
+            .unwrap();
+    }
     let mut expected = json!(load().0.moment);
     for (old, new) in [("S90", "A01"), ("A01", "S90")] {
         let body = expected["people"]
@@ -1015,6 +1042,25 @@ fn names_that_are_item_ids_do_not_change_the_world_or_the_pack() {
         assert!(world(&["player", "yard", new]).0);
         let (ground, sheets) = load();
         assert_eq!(sheets[0].kit[0], "A03");
+        let entries = told(&sheets, "Ash");
+        let detail = |kind| {
+            entries
+                .iter()
+                .find(|e| e.what.kind == kind)
+                .unwrap()
+                .what
+                .detail
+                .as_ref()
+                .unwrap()
+        };
+        let won = detail(Kind::Won);
+        assert_eq!(won["fallen"], json!([new, "S90-other"]));
+        assert_eq!(won["dealt"][0], json!({"who":new,"with":"A01"}));
+        let view = &detail(Kind::Failed)["view"];
+        for field in ["friends", "party", "invited_by", "invited"] {
+            assert_eq!(view[field], json!([new]));
+        }
+        assert_eq!(view["items"], json!([{"item":"A01"},{"item":"S90"}]));
         assert!(ground.admins.contains(new) && !ground.admins.contains(old));
         assert!(
             json!(ground.moment) == expected,

@@ -2,7 +2,7 @@
 //! it stands, and presses the key. Those that hunt together go in by turns, and the others walk
 //! around the foe meanwhile.
 use super::{
-    Fierce, Temper,
+    Beast, Fierce, Temper,
     mind::{AHEAD, Me, Mind, PAUSE, Thought, Wish, loud},
     moves::{Button, Cry, Way, What},
     pose::{Doing, Place},
@@ -400,24 +400,25 @@ impl Mind {
     }
     /// The foe of one of its kind who fights close by or calls.
     fn joins(&self, me: &Me, how: &Fierce) -> Option<usize> {
-        if me.b.place == Place::Thread {
+        if me.b.kind != Beast::Wolf {
             return None;
         }
-        let (p, kind) = (me.p, me.b.kind);
-        let others = me.scene.hunters.iter();
-        let mut fight = others.filter(|m| m.id != me.id && m.kind == kind);
-        fight.find_map(|m| {
-            let foe = m.foe?;
-            let far = m.at.distance(p.at);
-            let calls = me
-                .scene
-                .play
-                .cries
-                .iter()
-                .any(|c| c.by == m.id && c.what == Cry::Call && c.at.distance(p.at) < c.reach);
-            let home = me.scene.s.actors[foe].at.distance(me.herd.at) < how.far * 0.9;
-            (me.stands(foe) && home && (far < BESIDE || calls)).then_some(foe)
-        })
+        let calls = me.scene.play.cries.iter().filter(|c| {
+            c.by != me.id
+                && c.kind == Beast::Wolf
+                && c.what == Cry::Call
+                && c.at.distance(me.p.at) < c.reach
+        });
+        let beside =
+            me.scene.hunters.iter().filter(|m| {
+                m.id != me.id && m.kind == Beast::Wolf && m.at.distance(me.p.at) < BESIDE
+            });
+        calls
+            .filter_map(|c| c.foe)
+            .chain(beside.filter_map(|m| m.foe))
+            .find(|&foe| {
+                me.stands(foe) && me.scene.s.actors[foe].at.distance(me.herd.at) < how.far * 0.9
+            })
     }
     /// Somebody else who stands much closer than its foe.
     fn nearer(&self, me: &Me, how: &Fierce, foe: usize) -> Option<usize> {
@@ -471,7 +472,8 @@ impl Mind {
     /// Takes a turn to go in, if not too many of its kind do already.
     fn queue(&mut self, me: &Me, how: &Fierce, foe: usize) {
         let kind = me.b.kind;
-        let all = (me.scene.hunters.iter()).filter(|m| m.kind == kind && m.foe == Some(foe));
+        let all = (me.scene.hunters.iter())
+            .filter(|m| kind == Beast::Wolf && m.kind == kind && m.foe == Some(foe));
         let (mut rank, mut count, mut inside) = (0, 0, 0);
         for m in all.filter(|m| m.id != me.id) {
             rank += usize::from(m.id < me.id);

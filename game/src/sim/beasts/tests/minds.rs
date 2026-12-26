@@ -43,6 +43,22 @@ impl Wild {
     fn wait(&mut self, ticks: usize) {
         (0..ticks).for_each(|_| self.tick());
     }
+    fn howl(&mut self, aim: Vec2) -> Option<usize> {
+        assert!(self.stage().1.mark(0, true));
+        self.pads[0].pick = Some(items::Pick::Possess(Some(2)));
+        self.tick();
+        assert_eq!(self.s.snapshot().leads(0), 2);
+        self.pads[0] = Pad {
+            aim,
+            press: Some(Button::Space),
+            ..Default::default()
+        };
+        assert!(self.until(120, |w| w.act(2) == Some("howl")));
+        self.pads[0].press = None;
+        assert!(self.until(180, |w| w.play().cries.iter().any(|c| c.by == 2)));
+        assert!(!self.fights(2));
+        self.play().cries.iter().find(|c| c.by == 2).unwrap().foe
+    }
     /// Goes on until this is so. False if it takes longer than that.
     fn until(&mut self, most: usize, done: impl Fn(&Self) -> bool) -> bool {
         (0..most).any(|_| {
@@ -190,6 +206,46 @@ fn a_howl_brings_those_who_are_far_off() {
     // Alone it knows nothing of somebody so far off.
     let mut w = Wild::new(&[them], Beast::Wolf, &[far]);
     assert!(!w.until(900, |w| w.fights(1)));
+}
+#[test]
+fn a_possessed_wolf_calls_the_pack_to_its_mark() {
+    let (them, near, far) = (vec2(17., 12.), vec2(8., 16.), vec2(-14., 12.));
+    let leader = vec2(19., 16.);
+    for aim in [leader, them] {
+        let mut w = Wild::new(&[leader, them], Beast::Wolf, &[near, far]);
+        assert_eq!(w.howl(aim), (aim == them).then_some(1));
+        if aim == leader {
+            assert!(!w.until(30, |w| w.fights(3)));
+        } else {
+            assert!(w.until(30, |w| w.foe(3) == Some(1)));
+            assert!(w.until(900, |w| w.blow(3, 1).is_some()));
+        }
+    }
+    let mut w = Wild::new(&[leader, them], Beast::Wolf, &[far]);
+    assert_eq!(w.howl(them), None);
+}
+#[test]
+fn spiders_find_their_own_foes() {
+    let mut w = Wild::new(
+        &[vec2(12., 12.)],
+        Beast::Spider,
+        &[vec2(5., 12.), vec2(-7., 12.)],
+    );
+    assert!(w.until(18, |w| w.fights(1)));
+    assert!(!w.until(30, |w| w.fights(2)));
+}
+#[test]
+fn spiders_that_see_the_same_foe_each_take_a_turn() {
+    let mut w = Wild::new(
+        &[vec2(6., 12.)],
+        Beast::Spider,
+        &[vec2(0., 9.), vec2(0., 15.)],
+    );
+    w.wait(30);
+    for id in [1, 2] {
+        assert_eq!(w.foe(id), Some(0));
+        assert!(w.mind(id).fight.turn > 0);
+    }
 }
 #[test]
 fn it_lets_go_far_from_home_and_goes_back() {
@@ -410,6 +466,39 @@ fn a_raven_carries_off_what_nobody_watches() {
     }
     assert!(brought && !lies(&w, lone, 1.), "it brings nothing home");
     assert!(!wants && lies(&w, watched, 0.5));
+}
+#[test]
+fn a_raven_killed_after_its_move_drops_what_it_stole() {
+    let home = vec2(-12., 12.);
+    let mut w = Wild::new(&[vec2(13., 12.)], Beast::Raven, &[home]);
+    let thing = Thing::new(items::index("A02").unwrap());
+    w.stage().1.items.push(Loose {
+        thing: thing.clone(),
+        at: vec2(-2., 12.),
+        lift: 0.,
+    });
+    assert!(w.until(60 * 240, |w| w.mob(1).holds.is_some()));
+    assert!(w.play().items.is_empty());
+    // A killing blow after mob_moves, before the end of the tick.
+    w.stage().0[1].hp = 0.;
+    w.s.tend();
+    assert!(w.mob(1).holds.is_none());
+    assert_eq!(w.play().items[0].thing, thing);
+    w.seat(0, Vec2::splat(80.));
+    w.stage().1.fighters[1].beast.as_mut().unwrap().dead = 10000.;
+    for _ in 0..120 {
+        w.s.stage();
+        w.s.tend();
+        if w.s.snapshot().actors[1].hp > 0. {
+            break;
+        }
+    }
+    assert!(w.s.snapshot().actors[1].hp > 0.);
+    assert!(w.mob(1).holds.is_none());
+    assert_eq!(
+        w.play().items.iter().filter(|l| l.thing == thing).count(),
+        1
+    );
 }
 #[test]
 fn a_donkey_kicks_whoever_beats_it() {
@@ -687,6 +776,19 @@ fn a_wolf_cannot_see_through_a_wall() {
     );
     w.seat(0, clear);
     assert!(w.until(18, |w| w.fights(1)), "it sees nobody at {from}");
+
+    for target in [from + Vec2::X * 10., clear] {
+        let parts = [
+            part("One", START, &[]),
+            part("Two", target, &[]),
+            part("Wolf", from, &[]),
+        ];
+        let mut w = Wild::of(Server::river(&parts), 2, Beast::Wolf, 1);
+        w.seat(0, START);
+        w.seat(1, target);
+        w.seat(2, from);
+        assert_eq!(w.howl(target), (target == clear).then_some(1));
+    }
 }
 /// Somebody is always right behind a sheep.
 #[test]

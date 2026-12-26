@@ -2,6 +2,7 @@
 //! press the same keys. Damage, stamina and rest of each stand in `assets/balance.txt`.
 use super::{
     Beast,
+    ground::Ground,
     model::{Build, Clip},
     pose::{Animal, Place},
 };
@@ -106,6 +107,7 @@ pub struct Shout {
     pub at: Vec2,
     pub lift: f32,
     pub reach: f32,
+    pub foe: Option<usize>,
     pub age: u32,
 }
 #[derive(Clone, Copy, Debug)]
@@ -509,6 +511,38 @@ impl Server {
             act.held = false;
         }
     }
+    fn marked_foe(&self, id: usize) -> Option<usize> {
+        let s = &self.state;
+        let play = s.play.as_ref().unwrap();
+        let (p, f) = (&s.actors[id], &play.fighters[id]);
+        let b = f.beast.as_ref()?;
+        let ground = Ground::of(b.kind, &play.land);
+        play.fighters
+            .iter()
+            .zip(&s.actors)
+            .enumerate()
+            .filter_map(|(other, (fighter, q))| {
+                if other == id
+                    || Some(other) == f.ridden
+                    || q.hp <= 0.
+                    || !q.kind.living()
+                    || fighter
+                        .beast
+                        .as_ref()
+                        .is_some_and(|other| other.kind == b.kind)
+                {
+                    return None;
+                }
+                let gap = q.closest(b.mark).distance(b.mark);
+                (gap < q.radius() + 0.9
+                    && p.at.distance(q.at) < b.kind.row().sight
+                    && reaches(play.land.solid, p.at, p.lift, q.at, q.lift)
+                    && !ground.shelters(q.at))
+                .then_some((gap, other))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, other)| other)
+    }
     fn cry(&mut self, id: usize, kind: Beast, what: Cry, reach: f32) {
         let p = &self.state.actors[id];
         let shout = Shout {
@@ -518,6 +552,11 @@ impl Server {
             at: p.at,
             lift: p.lift,
             reach,
+            foe: if what == Cry::Call {
+                self.marked_foe(id)
+            } else {
+                None
+            },
             age: 0,
         };
         self.state.play.as_mut().unwrap().cries.push(shout);
