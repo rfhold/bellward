@@ -327,6 +327,31 @@ fn striking_a_rock_above_the_level_does_nothing() {
     assert_eq!(t.s.snapshot().actors[rock].hp, 100.);
 }
 
+/// A step ends the work in the middle of a stroke, and the tool goes back to the belt.
+#[test]
+fn the_next_press_works_at_any_moment() {
+    let mut t = scene(Sort::Tree, 1, &["Bronze short sword"], &TOOLS);
+    let Spot::Rooted(tree) = t.spot else { panic!() };
+    let aside = Pad {
+        movement: vec2(0.01, 0.),
+        ..LET_GO
+    };
+    for stroke in [4, 14, 24] {
+        for pause in 0..24 {
+            t.step(PRESS, 1);
+            t.step(HOLD, stroke);
+            t.step(aside, 1);
+            t.step(LET_GO, pause);
+            t.s.stage().0[tree].hp = 100.;
+            t.step(PRESS, 1);
+            t.step(HOLD, 60);
+            let left = t.s.snapshot().actors[tree].hp;
+            assert!(left < 100., "{pause} ticks after a step at {stroke}");
+            t.step(LET_GO, 60);
+            t.s.stage().0[tree].hp = 100.;
+        }
+    }
+}
 #[test]
 fn letting_go_moving_and_a_blow_stop_the_work_and_lose_nothing() {
     for sort in [Sort::Tree, Sort::Boulder, Sort::Hemp] {

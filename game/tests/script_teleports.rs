@@ -203,6 +203,59 @@ fn a_call_in_the_middle_of_a_cast_is_refused_in_words() {
         assert!(!w.casts() && w.at().distance(START) < 1.);
     }
 }
+/// Alone and with the party are two casts, also when they go to the same circle.
+#[test]
+fn a_cast_with_other_company_answers_for_itself() {
+    for (first, then) in [("", ", \"party\""), (", \"party\"", "")] {
+        let text = format!(
+            "local once = true\n\
+             when(function() return once and me.teleporting and me.teleporting.share > 0.3 end,\n\
+             function() once = false print(\"then\", teleport(\"Castle\"{then})) end)\n\
+             print(\"first\", teleport(\"Castle\"{first}))"
+        );
+        let mut w = Scene::new(START, &text);
+        w.band();
+        w.step(7.);
+        let mut said = w.lines();
+        said.sort();
+        assert_eq!(said, ["first false interrupted", "then true"]);
+        assert!(w.at().distance(CIRCLES[0].at) < 14.);
+    }
+}
+/// What broke the cast before is told a moment later, when the next one has begun.
+#[test]
+fn a_new_cast_does_not_answer_for_the_one_before() {
+    for pause in ["", "wait(0.05)", "wait(0.1)", "wait(0.2)", "wait(0.3)"] {
+        let text = format!(
+            "local once = true\n\
+             when(function() return once and me.teleporting and me.teleporting.share > 0.3 end,\n\
+             function() once = false block(nearest(\"person\"), 0.1) {pause} \
+             print(\"then\", teleport(\"Castle\")) end)\nprint(\"first\", teleport(\"Castle\"))"
+        );
+        let mut w = Scene::new(START, &text);
+        w.step(7.);
+        let said = w.lines();
+        assert!(said.iter().any(|l| l == "then true"), "{pause}: {said:?}");
+        assert!(w.at().distance(CIRCLES[0].at) < 14.);
+    }
+    // Whoever lies or is frozen hears why the new one does not begin, not what broke the old one.
+    let blows: [Change; 2] = [
+        |w| w.s.shove(0, vec3(2., 2., 0.)),
+        |w| w.s.stage().1.fighters[0].frozen = 1.,
+    ];
+    for blow in blows {
+        let text = "local was = false\n\
+             when(function() return me.teleporting ~= nil end, function() was = true end)\n\
+             when(function() return was and not me.teleporting end,\n\
+             function() was = false print(\"then\", teleport(\"Castle\")) end)\nteleport(\"Castle\")";
+        let mut w = Scene::new(START, text);
+        w.step(1.);
+        assert!(w.casts());
+        blow(&mut w);
+        w.step(1.);
+        assert_eq!(w.lines(), ["then false you cannot act now"]);
+    }
+}
 /// The tablet of this circle is lost.
 fn without(w: &mut Scene, circle: usize) {
     let pack = &mut w.s.stage().1.fighters[0].gear.pack;

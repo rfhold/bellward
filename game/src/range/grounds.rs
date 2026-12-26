@@ -217,6 +217,17 @@ impl Settings {
             "keys": self.keys.write(),
         })
     }
+    /// Puts into a file what is not the same as in `old`, and leaves the rest of it alone.
+    fn merge(&self, old: &Self, file: &mut Value) {
+        let (was, is) = (old.write(), self.write());
+        for name in ["elements", "map_turns", "roofs_off"] {
+            if was[name] != is[name] {
+                file[name] = is[name].clone();
+            }
+        }
+        let keys = Table::read(&file["keys"]).changed(&old.keys, &self.keys);
+        keys.write_to(&mut file["keys"]);
+    }
 }
 /// What a settings file says, or what is wrong with it.
 fn parse(data: &[u8]) -> Result<Value, String> {
@@ -225,25 +236,6 @@ fn parse(data: &[u8]) -> Result<Value, String> {
         Ok(all @ Value::Object(_)) => Ok(all),
         Ok(_) => Err("there are no names in it".into()),
         Err(e) => Err(e.to_string()),
-    }
-}
-/// Changes in `file` what is not the same in `old` and `new`, and leaves the rest of it alone.
-fn merge(file: &mut Value, old: &Value, new: &Value) {
-    let (Value::Object(file), Value::Object(old), Value::Object(new)) = (file, old, new) else {
-        return;
-    };
-    for name in old.keys().chain(new.keys()) {
-        let (was, is) = (old.get(name), new.get(name));
-        let Some(is) = is.filter(|_| was != is) else {
-            if is.is_none() {
-                file.remove(name);
-            }
-            continue;
-        };
-        match (file.get_mut(name), was) {
-            (Some(part), Some(was)) if part.is_object() && is.is_object() => merge(part, was, is),
-            _ => drop(file.insert(name.clone(), is.clone())),
-        }
     }
 }
 /// Write a file in one step. After a crash it is the old or the new one, and never a part.
@@ -330,7 +322,7 @@ pub struct Session {
     pub keys: Table,
     /// The settings are kept here, and this is what was last read from there or written to it.
     /// Tests and captures have no file.
-    file: Option<(PathBuf, Value)>,
+    file: Option<(PathBuf, Settings)>,
     /// The cell of the tab Keys that waits for a key.
     pub asks: Option<(Act, usize)>,
     /// Keys and buttons that do nothing until they are let go.
@@ -779,18 +771,21 @@ impl Session {
     /// Into the file goes only what this session has changed. What another one has changed since
     /// stays, and so does what this version does not know.
     fn save(&mut self) {
-        let new = self.settings().write();
+        let new = self.settings();
         let Some((path, old)) = &mut self.file else {
             return;
         };
         let now = std::fs::read(&*path);
         let broken = now.as_ref().is_ok_and(|data| parse(data).is_err());
         let all = match now {
-            Ok(data) => parse(&data).map_or(new.clone(), |mut all| {
-                merge(&mut all, old, &new);
-                all
-            }),
-            Err(e) if e.kind() == NotFound => new.clone(),
+            Ok(data) => match parse(&data) {
+                Ok(mut all) => {
+                    new.merge(old, &mut all);
+                    all
+                }
+                Err(_) => new.write(),
+            },
+            Err(e) if e.kind() == NotFound => new.write(),
             // Whatever is in there must not be lost.
             Err(e) => {
                 warn!("The settings in {} cannot be read: {e}", path.display());
@@ -847,7 +842,7 @@ impl Session {
         };
         (self.slots, self.turning, self.roofless) = (new.slots, new.turning, new.roofless);
         self.keys = new.keys;
-        self.file = Some((path, self.settings().write()));
+        self.file = Some((path, self.settings()));
         if before {
             self.save();
         }
@@ -4217,6 +4212,20 @@ mod tests {
         let rest = serde_json::json!({ "fly": ["KeyU"] });
         assert_eq!((&all["fog"], &all["keys"]), (&3.into(), &rest));
         assert_eq!(loaded(&file).settings().keys, Table::default());
+        // A key that stands there twice is put right.
+        let key = Press::Key(KeyCode::KeyG);
+        std::fs::write(&file, r#"{"keys": {"drink": ["KeyG", "KeyG"]}}"#).unwrap();
+        let mut one = loaded(&file);
+        one.keys.set(Act::Roll, 0, key);
+        one.save();
+        assert_eq!(loaded(&file).keys, one.keys);
+        // Somebody takes all keys out by hand. Only the next change comes into the file.
+        std::fs::write(&file, "{}").unwrap();
+        one.keys.set(Act::Drink, 0, Press::Key(KeyCode::KeyL));
+        one.save();
+        let mut hope = Table::default();
+        hope.set(Act::Drink, 0, Press::Key(KeyCode::KeyL));
+        assert_eq!(loaded(&file).keys, hope);
         std::fs::remove_dir_all(folder).unwrap();
     }
     #[test]
@@ -4243,7 +4252,7 @@ mod tests {
         let mut app = ready(&["A03", "T02", "T02"], 0);
         let file = folder(name).join("bellward/settings.json");
         let mut p = session_mut(&mut app);
-        p.file = Some((file.clone(), p.settings().write()));
+        p.file = Some((file.clone(), p.settings()));
         p.screen = Some(Screen::Keys);
         (app, file)
     }

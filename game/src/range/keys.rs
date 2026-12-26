@@ -539,6 +539,16 @@ pub const GROUPS: [(&str, usize); 6] = [
     ("Game", 5),
 ];
 
+/// The key that a row of the file puts there, or that there is none. Nothing if it says nothing
+/// that is known.
+fn given(row: Option<&Value>, place: usize) -> Option<Option<Press>> {
+    match row?.get(place)? {
+        Value::Null => Some(None),
+        Value::String(name) => Press::read(name).map(Some),
+        _ => None,
+    }
+}
+
 /// The keys of every act. No key is in two places.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Table([Places; COUNT]);
@@ -622,15 +632,45 @@ impl Table {
     fn arrows(&self, act: Act) -> bool {
         (self.of(act).into_iter().flatten().next()).is_some_and(|p| p.arrow().is_some())
     }
+    /// This table with what somebody has changed from `old` to `new`.
+    pub fn changed(mut self, old: &Self, new: &Self) -> Self {
+        for act in ACTS.iter().map(|row| row.act) {
+            let (was, is) = (old.of(act), new.of(act));
+            for place in (0..2).filter(|&i| was[i] != is[i]) {
+                match is[place] {
+                    Some(key) => self.set(act, place, key),
+                    // Another game may have put something else there.
+                    None if self.of(act)[place] == was[place] => self.empty(act, place),
+                    None => {}
+                }
+            }
+        }
+        self
+    }
     /// The acts whose keys are not those from the start, for the file.
     pub fn write(&self) -> Value {
-        let all = ACTS
-            .iter()
-            .zip(&self.0)
-            .filter(|(row, now)| row.keys != **now);
+        let mut file = Value::Null;
+        self.write_to(&mut file);
+        file
+    }
+    /// The same into what a file says already. A row with these keys stays as it is, and so does
+    /// what only another version knows.
+    pub fn write_to(&self, file: &mut Value) {
+        let mut all = match file.take() {
+            Value::Object(all) => all,
+            _ => Map::new(),
+        };
         let name = |p: &Option<Press>| p.map_or(Value::Null, |p| p.write().into());
-        let all = all.map(|(row, now)| (row.file.to_string(), now.iter().map(name).collect()));
-        Value::Object(all.collect::<Map<_, _>>())
+        for (row, now) in ACTS.iter().zip(&self.0) {
+            let said = all.get(row.file);
+            let said: Places = std::array::from_fn(|i| given(said, i).unwrap_or(row.keys[i]));
+            if row.keys == *now && said != *now {
+                all.remove(row.file);
+            } else if said != *now {
+                all.insert(row.file.into(), now.iter().map(name).collect());
+            }
+        }
+        *file = Value::Object(all);
     }
     /// What the file does not say, or says with an unknown name, stays as at the start. A key that
     /// the file gives to one act is gone from every other.
@@ -639,15 +679,9 @@ impl Table {
         let mut all = Self::default();
         for (i, row) in ACTS.iter().enumerate() {
             for place in 0..2 {
-                let new = match file.get(row.file).and_then(|keys| keys.get(place)) {
-                    Some(Value::Null) => None,
-                    Some(Value::String(name)) => match Press::read(name) {
-                        Some(key) => Some(key),
-                        None => continue,
-                    },
-                    _ => continue,
-                };
-                (all.0[i][place], said[i][place]) = (new, true);
+                if let Some(new) = given(file.get(row.file), place) {
+                    (all.0[i][place], said[i][place]) = (new, true);
+                }
             }
         }
         // What the file says goes first, and of two cells in it the upper one.
@@ -764,6 +798,59 @@ mod tests {
                 "skills": ["KeyW", null], "up": [null, null] })
         );
         assert_eq!(Table::read(&file), t);
+    }
+    #[test]
+    fn a_change_comes_back_from_every_file() {
+        let g = Press::Key(KeyG);
+        for file in [
+            json!(null),
+            // The same key three times, and names that nobody knows.
+            json!({ "fly": ["KeyU"], "drink": ["KeyG", "KeyG"], "use": ["KeyG", "Nothing"] }),
+            json!({ "drink": ["KeyE"], "roll": ["Bogus", "KeyL"], "drop": ["KeyL"] }),
+        ] {
+            let old = Table::read(&file);
+            for act in ACTS.iter().map(|row| row.act) {
+                for (place, key) in [(0, Some(g)), (1, Some(g)), (1, Some(V)), (0, None)] {
+                    let mut new = old.clone();
+                    match key {
+                        Some(key) => new.set(act, place, key),
+                        None => new.empty(act, place),
+                    }
+                    let mut now = file.clone();
+                    Table::read(&now).changed(&old, &new).write_to(&mut now);
+                    assert_eq!(Table::read(&now), new, "{now}");
+                    assert_eq!(now.get("fly"), file.get("fly"));
+                }
+            }
+        }
+        // A row that says the same already stays as it was written.
+        let mut file = json!({ "roll": ["Bogus", "KeyL"] });
+        let old = Table::read(&file);
+        old.write_to(&mut file);
+        assert_eq!(file, json!({ "roll": ["Bogus", "KeyL"] }));
+        // Two games give one key to two acts, a free one or that of a third act. The later one has
+        // it, and nobody loses the last key.
+        for key in [KeyL, KeyK].map(Press::Key) {
+            let old = Table::default();
+            let [mut one, mut two] = [old.clone(), old.clone()];
+            one.set(Act::Drink, 0, key);
+            two.set(Act::Roll, 0, key);
+            let both = one.changed(&old, &two);
+            assert_eq!(both.of(Act::Roll)[0], Some(key));
+            for act in ACTS.iter().map(|row| row.act) {
+                assert_eq!(both.of(act) == NONE, old.of(act) == NONE);
+            }
+        }
+        // One game puts a new key into a cell, and the other has moved the old one to an empty cell.
+        let (old, free) = (Table::default(), Press::Key(KeyL));
+        let was = old.of(Act::Roll)[1].unwrap();
+        assert_eq!(old.of(Act::Drink)[1], None);
+        let [mut one, mut two] = [old.clone(), old.clone()];
+        one.set(Act::Roll, 1, free);
+        two.set(Act::Drink, 1, was);
+        let both = one.changed(&old, &two);
+        assert_eq!(both.of(Act::Roll)[1], Some(free));
+        assert_eq!(both.of(Act::Drink)[1], Some(was));
     }
     #[test]
     fn what_a_file_says_wrong_stays_as_at_the_start() {

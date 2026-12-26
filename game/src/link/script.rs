@@ -74,6 +74,9 @@ pub struct Script {
     manners: Manners,
     /// Only in a practice fight.
     rival: Option<usize>,
+    /// Numbers given away since its last thought. It hears of them with the next one, or everybody
+    /// who comes would cost a call into each script of the world.
+    gone: Vec<usize>,
 }
 impl Script {
     pub fn new(lead: Shared) -> Self {
@@ -85,6 +88,7 @@ impl Script {
             afterlife: Afterlife::default(),
             manners: Manners::default(),
             rival: None,
+            gone: vec![],
         }
     }
 }
@@ -261,11 +265,16 @@ impl Brain for Script {
             walk.forget(id);
             face.forget(id);
         }
-        self.lead.lock().mind.forget(id);
+        if !self.gone.contains(&id) {
+            self.gone.push(id);
+        }
     }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let mut lead = self.lead.lock();
         let lead = &mut *lead;
+        for id in self.gone.drain(..) {
+            lead.mind.forget(id);
+        }
         let now = lead.since + f64::from((view.time / DT).round()) * f64::from(DT);
         let talk = self.manners.begin(lead, view, orders);
         let told = talk.as_ref().map(|t| {

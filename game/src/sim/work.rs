@@ -226,7 +226,8 @@ impl Play {
                 Spot::Rooted(_) => 1.,
             };
             let f = &mut self.fighters[id];
-            f.eager = false;
+            // The tool of the last stroke is not their own.
+            (f.eager, f.tool) = (false, None);
             match f.means(sort, &n) {
                 Ok(tool) => {
                     f.tool = tool;
