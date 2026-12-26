@@ -1,7 +1,7 @@
 use super::{
     ails::{Ail, Ails},
     arrow::{self, Arrow},
-    beasts::{self, Animal, Button, Limb, Shout, drive},
+    beasts::{self, Animal, Button, Herd, Limb, Shout, drive},
     doll::Doll,
     items::{self, Gear, Loose, MAIN, OFF, Thing},
     land::{Land, depth, depth_at},
@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{draw::pos, stance};
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Arc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -377,6 +377,8 @@ pub struct Play {
     pub webs: Vec<Web>,
     /// Cries of mobs that can still be heard.
     pub cries: Vec<Shout>,
+    /// Where the wild mobs live.
+    pub herds: Arc<Vec<Herd>>,
     /// Drawing only.
     pub(crate) memory: memory::Memory,
     /// The numbers all of this goes by.

@@ -13,6 +13,7 @@ use crate::{
 use glam::{Vec2, Vec3, vec2};
 
 mod keys;
+mod watch;
 
 const AT: Vec2 = Vec2::new(-1., 1.2);
 

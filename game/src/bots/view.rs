@@ -344,6 +344,12 @@ impl Animal {
     }
 }
 impl Person {
+    /// Metres from there to the body, as the blow of a weapon counts them.
+    pub(super) fn gap(&self, from: Vec2) -> f32 {
+        let body = self.animal.map_or(Body::Person, |a| Body::Beast(a.0));
+        let line = body.closest(self.at, self.facing, from);
+        (line.distance(from) - body.radius() * 0.62).max(0.)
+    }
     /// Whether `at` lies in front, within an angle given by its cosine.
     pub fn faces(&self, at: Vec2, cos: f32) -> bool {
         self.facing.dot((at - self.at).normalize_or_zero()) >= cos
@@ -581,6 +587,15 @@ pub(super) fn pace(what: Action) -> f32 {
     }
 }
 pub(super) fn doing(f: &crate::sim::Fighter) -> Option<Doing> {
+    if let Some(b) = f.clips() {
+        let (action, since, gathered) = b.stroke()?;
+        return Some(Doing {
+            action,
+            since,
+            gathered,
+            power: 1,
+        });
+    }
     let h = f.gesture;
     let action = h.action.filter(|_| h.release == 0)?;
     Some(Doing {

@@ -1,9 +1,9 @@
 //! Where animals live, what is left of a dead one, and when the next one comes.
 use super::{
     Beast,
-    ground::{open, pasture},
+    ground::{Ground, pasture},
     mind::{Mind, Scene, think, watched},
-    pose::{Animal, Bones},
+    pose::{Animal, Bones, Place},
 };
 use crate::{
     draw::rand,
@@ -15,7 +15,7 @@ use crate::{
     terrain::TERRAIN,
 };
 use glam::{Vec2, vec2};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 /// The window can draw no more people and animals together.
 pub const MOST_LIVING: usize = 64;
@@ -34,8 +34,11 @@ const APART: f32 = 1.3;
 const AGAIN: f32 = 0.5;
 const BOWS: f32 = 0.4;
 
+/// Metres around the middle of mobs that somebody let loose in which they live.
+const LOOSE: f32 = 7.;
+
 /// One line of the world file, with the places where its animals can stand.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Herd {
     pub kind: Beast,
     pub count: usize,
@@ -43,14 +46,15 @@ pub struct Herd {
     pub radius: f32,
     pub spots: Vec<Vec2>,
 }
-pub static HERDS: LazyLock<Vec<Herd>> = LazyLock::new(|| {
+/// Those of the world file. A world has its own in `Play::herds`.
+pub static HERDS: LazyLock<Arc<Vec<Herd>>> = LazyLock::new(|| {
     let lines = TERRAIN.herds.iter();
-    lines
+    let all = lines
         .map(|&(kind, count, at, radius)| {
-            let n = radius as i32;
-            let all = (-n..=n).flat_map(|z| (-n..=n).map(move |x| vec2(x as f32, z as f32)));
-            let near = all.filter(|p| p.length() <= radius).map(|p| at + p);
-            let spots: Vec<_> = near.filter(|p| pasture(*p)).collect();
+            let haunt = kind.row().haunt;
+            let spots: Vec<_> = (within(at, radius))
+                .filter(|p| pasture(haunt, *p))
+                .collect();
             assert!(
                 spots.len() >= count * 4,
                 "no room for a herd: {} at {at}",
@@ -64,8 +68,16 @@ pub static HERDS: LazyLock<Vec<Herd>> = LazyLock::new(|| {
                 spots,
             }
         })
-        .collect()
+        .collect();
+    Arc::new(all)
 });
+/// Places a metre apart.
+fn within(at: Vec2, radius: f32) -> impl Iterator<Item = Vec2> {
+    let n = radius as i32;
+    let all = (-n..=n).flat_map(move |z| (-n..=n).map(move |x| vec2(x as f32, z as f32)));
+    all.filter(move |p| p.length() <= radius)
+        .map(move |p| at + p)
+}
 /// A place in the herd where nobody stands yet.
 fn spot(herd: &Herd, salt: usize, taken: impl Fn(Vec2) -> bool) -> Option<Vec2> {
     // Close together first, then wherever there is room.
@@ -132,29 +144,29 @@ pub(crate) fn think_all(s: &mut Snapshot, pads: &mut Vec<Pad>) {
     let Some(last) = play.fighters.iter().rposition(Beast::wild) else {
         return;
     };
-    let scene = Scene::of(s, &HERDS);
     let mut hurt = vec![None; last + 1];
-    for t in play
-        .touches
-        .iter()
-        .filter(|t| t.id <= last && t.amount > 0.)
-    {
-        hurt[t.id] = Some(t.by);
+    for t in play.touches.iter().filter(|t| t.amount > 0.) {
+        if let Some(hurt) = hurt.get_mut(t.id) {
+            *hurt = Some(t.by);
+        }
     }
-    for id in pads.len()..=last {
-        let p = &s.actors[id];
+    for p in s.actors.iter().take(last + 1).skip(pads.len()) {
         pads.push(Pad {
             aim: p.at + p.dir * 10.,
             ..Default::default()
         });
     }
-    for (id, f) in s.play.as_mut().unwrap().fighters[..=last]
-        .iter_mut()
-        .enumerate()
-    {
-        if Beast::wild(f) {
-            pads[id] = think(id, s.tick, f, &scene, hurt[id]);
-        }
+    // All of them look at the same tick.
+    let scene = Scene::of(s);
+    let thoughts: Vec<_> = (0..=last).map(|id| think(id, &scene, hurt[id])).collect();
+    let fighters = &mut s.play.as_mut().unwrap().fighters;
+    for (id, thought) in thoughts.into_iter().enumerate() {
+        let (Some(b), Some(t)) = (&mut fighters[id].beast, thought) else {
+            continue;
+        };
+        pads[id] = t.pad;
+        (b.doing, b.glance, b.asleep) = (t.doing, t.glance, t.asleep);
+        b.mind = Some(t.mind);
     }
 }
 
@@ -163,7 +175,7 @@ impl Server {
     pub(crate) fn tend(&mut self) {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
-        let n = play.balance.clone();
+        let (n, herds) = (play.balance.clone(), play.herds.clone());
         for id in 0..play.fighters.len() {
             let Some(b) = &mut play.fighters[id].beast else {
                 continue;
@@ -175,10 +187,11 @@ impl Server {
                 // One that was thrown into a house or a river goes home once nobody looks.
                 if let Some(home) = home
                     && (s.tick + id as u32).is_multiple_of(ASTRAY)
-                    && !open(p.at)
+                    && b.place == Place::Ground
+                    && !Ground::of(b.kind, &play.land).free(p.at)
                 {
                     let seen = |at: Vec2| watched(&s.actors, &play.fighters, at, SEEN);
-                    let to = spot(&HERDS[home], id + s.tick as usize, seen);
+                    let to = spot(&herds[home], id + s.tick as usize, seen);
                     if let Some(at) = to.filter(|_| !seen(p.at)) {
                         (s.actors[id].at, s.actors[id].lift) = (at, WORLD.stand(at, 0.));
                         play.fighters[id].previous_at = at;
@@ -222,7 +235,7 @@ impl Server {
             }
             let salt = id * 131 + s.tick as usize;
             let next = if let Some(mind) = &b.mind {
-                let herd = &HERDS[mind.home];
+                let herd = &herds[mind.home];
                 let there = |at: Vec2| {
                     watched(&s.actors, &play.fighters, at, SEEN)
                         || (s.actors[..play.fighters.len()].iter())
@@ -240,6 +253,38 @@ impl Server {
             }
         }
     }
+    /// These characters become wild mobs of one herd, with their home where they stand now.
+    pub fn loose(&mut self, kind: Beast, ids: &[usize]) {
+        let s = &mut self.state;
+        let play = s.play.as_mut().unwrap();
+        let n = play.balance.clone();
+        let sum: Vec2 = ids.iter().map(|&id| s.actors[id].at).sum();
+        let at = sum / ids.len().max(1) as f32;
+        let ground = Ground::of(kind, &play.land);
+        let mut spots: Vec<_> = (within(at, LOOSE)).filter(|p| ground.free(*p)).collect();
+        if spots.is_empty() {
+            spots.push(at);
+        }
+        let home = play.herds.len();
+        Arc::make_mut(&mut play.herds).push(Herd {
+            kind,
+            count: ids.len(),
+            at,
+            radius: LOOSE,
+            spots,
+        });
+        for &id in ids {
+            let p = s.actors[id];
+            let mut beast = Animal::new(kind, id * 131 + home);
+            beast.mind = Some(Mind::new(home, id * 131 + home));
+            s.actors[id] = body(kind, p.at, p.dir, p.lift, &n);
+            let life = play.fighters[id].life;
+            play.fighters[id] = Fighter {
+                life,
+                ..fighter(beast, p.at)
+            };
+        }
+    }
     /// Turn the first character into an animal that is led by its pad.
     pub fn become_beast(&mut self, kind: Beast) {
         let n = self.state.balance();
@@ -253,7 +298,7 @@ impl Server {
 /// Every dead wild animal for a saved world: its herd, the seconds until another one comes, and
 /// what it has still to give.
 #[cfg(feature = "minds")]
-pub(crate) fn lost(s: &Snapshot) -> Vec<(&'static Herd, f32, Vec<items::Loose>)> {
+pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Vec<items::Loose>)> {
     let play = s.play.as_ref().unwrap();
     let all = play.fighters.iter().zip(&s.actors).enumerate();
     all.filter_map(|(id, (f, p))| {
@@ -268,7 +313,7 @@ pub(crate) fn lost(s: &Snapshot) -> Vec<(&'static Herd, f32, Vec<items::Loose>)>
             }));
         }
         let wait = play.balance.animal(b.kind).back as f32 - (b.dead - LIES).max(0.);
-        Some((&HERDS[b.mind.as_ref()?.home], wait.max(0.), given))
+        Some((&play.herds[b.mind.as_ref()?.home], wait.max(0.), given))
     })
     .collect()
 }
@@ -277,12 +322,13 @@ pub(crate) fn lost(s: &Snapshot) -> Vec<(&'static Herd, f32, Vec<items::Loose>)>
 pub(crate) fn lose(
     actors: &mut [Actor],
     fighters: &mut [Fighter],
+    herds: &[Herd],
     n: &Balance,
     kind: Beast,
     at: Vec2,
     back: f32,
 ) {
-    let Some(home) = (HERDS.iter()).position(|h| h.kind == kind && h.at.distance(at) < 1.) else {
+    let Some(home) = (herds.iter()).position(|h| h.kind == kind && h.at.distance(at) < 1.) else {
         return;
     };
     let mut alive = fighters.iter_mut().zip(actors).filter(|(f, p)| {

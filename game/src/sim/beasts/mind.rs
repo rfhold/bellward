@@ -1,8 +1,11 @@
-//! What a wild animal wants: to eat in peace and to be far from trouble. It presses the same keys
-//! as a player.
+//! What a wild mob wants. Some want to eat in peace, some take what lies about, and some go for
+//! whoever comes near. All of them press the same keys as a player. `fight` holds how they fight, and
+//! `habits` what only some of them do.
 use super::{
-    Beast,
-    ground::open,
+    Beast, Clip, Row, Temper,
+    drive::{bough, leads},
+    fight::Fight,
+    ground::Ground,
     herds::Herd,
     moves::{Button, Cry},
     pose::{Animal, Doing, Place},
@@ -10,91 +13,83 @@ use super::{
 use crate::{
     draw::rand,
     sim::{
-        Actor, Arrow, Body, DT, Effect, Kind, Snapshot, Spell, foot, level,
+        Actor, Arrow, Body, DT, Effect, Kind, Snapshot, Spell,
+        ails::Ail,
+        foot, level,
         motion::{SPRINT, WALK},
-        play::{Fighter, Pad},
+        play::{Fighter, Pad, Play},
+        solid::reaches,
     },
 };
 use glam::{Vec2, Vec3Swizzles};
 
 /// Ticks between two thoughts, and the same with nobody within `ALONE` metres.
-const PAUSE: u32 = 6;
+pub(super) const PAUSE: u32 = 6;
 const DOZE: u32 = 60;
 const ALONE: f32 = 60.;
-/// With nobody this close a calm animal falls asleep. It wakes when somebody comes within `ALONE`,
-/// and the widest view ends at 32 m.
+/// With nobody this close a calm mob falls asleep. It wakes when somebody comes within `ALONE`, and
+/// the widest view ends at 32 m.
 const UNSEEN: f32 = 70.;
 /// Metres to a spell or an arrow that frighten, and to a neighbour whose fright is catching.
 const FRIGHT: f32 = 6.5;
 const CATCHING: f32 = 11.;
 /// Metres it looks ahead for free ground, and its steps in doing so.
-const AHEAD: f32 = 7.;
+pub(super) const AHEAD: f32 = 7.;
 const STEP: f32 = 0.5;
 /// With less free ground than this in every direction it is cornered.
 const CORNER: f32 = 2.5;
-/// How far past the pasture an animal runs before it turns back.
+/// How far past the pasture a mob runs before it turns back.
 const STRAY: f32 = 18.;
+/// Metres to a goal from which wings are quicker than feet, and metres around one where it lands.
+const WINGS: f32 = 9.;
+const LANDS: f32 = 1.4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Wish {
+pub(super) enum Wish {
     Rest,
     Eat,
-    /// Walk there.
+    /// Walk or fly there.
     Go(Vec2),
     /// Look at somebody.
     Watch(usize),
     /// Away from there. How often this fright was passed on already.
     Flee(Vec2, u8),
     Fight(usize),
+    /// Take the thing that lies there.
+    Fetch(Vec2),
+    /// Hang on a thread or stay under water until somebody comes.
+    Lurk,
 }
 #[derive(Clone, Debug)]
 pub(crate) struct Mind {
     /// Number of its herd.
     pub home: usize,
-    wish: Wish,
+    pub(super) wish: Wish,
     /// Ticks for which the wish lasts.
-    left: u32,
+    pub(super) left: u32,
     /// Ticks since it was frightened.
     scare: u32,
     /// The way it goes now.
-    way: Vec2,
+    pub(super) way: Vec2,
     /// A way that something stops, a fence for one, and the ticks until it tries it again.
     barred: (Vec2, u32),
     /// Who it has got used to, and how close they may come before it looks again.
     used: Option<(usize, f32)>,
-    /// Blows it still wants to strike.
-    blows: u32,
+    pub(super) fight: Fight,
+    /// Ticks for which it leaves others alone, once it has let somebody go.
+    pub(super) truce: u32,
+    /// It is about to go under water.
+    pub(super) hide: bool,
     /// Counts what it rolled.
     rolls: usize,
 }
-impl Mind {
-    /// Somebody left the world.
-    pub(crate) fn forget(&mut self, id: usize) {
-        if matches!(self.wish, Wish::Watch(j) | Wish::Fight(j) if j == id) {
-            (self.wish, self.left) = (Wish::Rest, 0);
-        }
-        self.used = self.used.filter(|u| u.0 != id);
-    }
-    pub fn new(home: usize, salt: usize) -> Self {
-        Self {
-            home,
-            wish: Wish::Rest,
-            left: 30 + (rand(salt * 3) * 200.) as u32,
-            scare: u32::MAX,
-            way: Vec2::ZERO,
-            barred: (Vec2::ZERO, 0),
-            used: None,
-            blows: 0,
-            rolls: salt * 100_003,
-        }
-    }
-    fn roll(&mut self) -> f32 {
-        self.rolls += 1;
-        rand(self.rolls)
-    }
-    fn ticks(&mut self, low: f32, high: f32) -> u32 {
-        ((low + (high - low) * self.roll()) / DT) as u32
-    }
+/// The keys of a mob in this tick, and what has changed about it.
+pub(crate) struct Thought {
+    pub pad: Pad,
+    pub mind: Mind,
+    pub doing: Doing,
+    pub glance: f32,
+    pub asleep: bool,
 }
 /// Something flies, bursts or cries out and frightens whoever is near.
 struct Noise {
@@ -104,41 +99,80 @@ struct Noise {
     /// The kind that does not mind.
     by: Option<Beast>,
 }
+/// Somebody of whom a mob takes notice: whoever is not wild, and all that hunt.
+pub(super) struct Seen {
+    pub id: usize,
+    pub at: Vec2,
+    pub lift: f32,
+    /// Metres a second.
+    pub speed: f32,
+    pub kind: Option<Beast>,
+    pub wild: bool,
+}
+/// A wild mob that goes for others.
+pub(super) struct Hunter {
+    pub id: usize,
+    pub kind: Beast,
+    pub at: Vec2,
+    pub foe: Option<usize>,
+    /// It goes in now and does not wait for its turn.
+    pub turn: bool,
+}
 /// What everybody can see and hear in this tick.
-pub(crate) struct Scene {
-    herds: &'static [Herd],
-    /// People and animals.
-    actors: Vec<Actor>,
-    /// Persons who are there: number, place, height and speed.
-    people: Vec<(usize, Vec2, f32, f32)>,
+pub(crate) struct Scene<'a> {
+    pub(super) s: &'a Snapshot,
+    pub(super) play: &'a Play,
+    pub(super) people: Vec<Seen>,
+    pub(super) hunters: Vec<Hunter>,
     eyes: Vec<Vec2>,
     noise: Vec<Noise>,
-    /// Animals that run from something: herd, place, what they fear and how often it was passed on.
+    /// Mobs that run from something: herd, place, what they fear and how often it was passed on.
     frights: Vec<(usize, Vec2, Vec2, u8)>,
     /// Where each herd stands on average.
     middles: Vec<Vec2>,
 }
-impl Scene {
-    pub fn of(s: &Snapshot, herds: &'static [Herd]) -> Self {
+impl<'a> Scene<'a> {
+    pub fn of(s: &'a Snapshot) -> Self {
         let play = s.play.as_ref().unwrap();
-        let mut middles = vec![(Vec2::ZERO, 0.); herds.len()];
-        let mut frights = vec![];
-        let mut people = vec![];
-        for (i, (p, f)) in s.actors.iter().zip(&play.fighters).enumerate() {
-            if p.hp <= 0. {
+        let mut middles = vec![(Vec2::ZERO, 0.); play.herds.len()];
+        let (mut frights, mut people, mut hunters) = (vec![], vec![], vec![]);
+        for (id, (p, f)) in s.actors.iter().zip(&play.fighters).enumerate() {
+            if p.hp <= 0. || p.kind == Body::Gone {
                 continue;
             }
-            let Some(mind) = f.beast.as_ref().and_then(|b| b.mind.as_ref()) else {
-                people.push((i, p.at, p.lift, p.locomotion.length()));
-                continue;
-            };
-            let sum = &mut middles[mind.home];
-            *sum = (sum.0 + p.at, sum.1 + 1.);
-            if let Wish::Flee(from, passed) = mind.wish
-                && mind.scare < 90
-            {
-                frights.push((mind.home, p.at, from, passed));
+            let b = f.beast.as_ref();
+            let mind = b.and_then(|b| b.mind.as_ref());
+            let kind = b.map(|b| b.kind);
+            if let (Some(mind), Some(kind)) = (mind, kind) {
+                let sum = &mut middles[mind.home];
+                *sum = (sum.0 + p.at, sum.1 + 1.);
+                if let Wish::Flee(from, passed) = mind.wish
+                    && mind.scare < 90
+                {
+                    frights.push((mind.home, p.at, from, passed));
+                }
+                if !kind.hunts() {
+                    continue;
+                }
+                hunters.push(Hunter {
+                    id,
+                    kind,
+                    at: p.at,
+                    foe: match mind.wish {
+                        Wish::Fight(foe) => Some(foe),
+                        _ => None,
+                    },
+                    turn: mind.fight.turn > 0,
+                });
             }
+            people.push(Seen {
+                id,
+                at: p.at,
+                lift: p.lift,
+                speed: p.locomotion.length(),
+                kind,
+                wild: mind.is_some(),
+            });
         }
         let loud = |e: &&Effect| {
             let spell = match e.kind {
@@ -164,121 +198,226 @@ impl Scene {
             by: Some(c.kind),
         });
         Self {
-            herds,
-            actors: s.actors[..play.fighters.len()].to_vec(),
+            s,
+            play,
             people,
+            hunters,
             eyes: eyes(&s.actors, &play.fighters).collect(),
             noise: sudden.chain(cries).collect(),
             frights,
-            middles: (middles.iter().zip(herds))
+            middles: (middles.iter().zip(play.herds.iter()))
                 .map(|((sum, n), herd)| if *n > 0. { *sum / *n } else { herd.at })
                 .collect(),
         }
     }
 }
-/// Metres of free ground in this direction.
-fn free(at: Vec2, way: Vec2) -> f32 {
-    let steps = (AHEAD / STEP) as usize;
-    let ahead = (1..=steps).take_while(|k| open(at + way * (*k as f32 * STEP)));
-    ahead.count() as f32 * STEP
+/// The mob that thinks, and what it knows.
+pub(super) struct Me<'a> {
+    pub id: usize,
+    pub p: &'a Actor,
+    pub f: &'a Fighter,
+    pub b: &'a Animal,
+    pub row: &'static Row,
+    pub herd: &'a Herd,
+    pub ground: Ground,
+    pub scene: &'a Scene<'a>,
 }
-/// The pad of a wild animal in this tick.
-pub(crate) fn think(
-    id: usize,
-    tick: u32,
-    f: &mut Fighter,
-    scene: &Scene,
-    hurt: Option<usize>,
-) -> Pad {
-    let p = &scene.actors[id];
-    let mut pad = Pad {
-        aim: p.at + p.dir * 10.,
-        ground: p.at,
-        ..Default::default()
+impl Me<'_> {
+    /// Height of the floor, however high it hangs or flies over it.
+    pub fn floor(&self) -> f32 {
+        if self.b.lifted() {
+            self.b.base()
+        } else {
+            self.p.lift
+        }
+    }
+    /// Whether nothing stands between it and this one.
+    pub fn sees(&self, q: &Actor) -> bool {
+        let solid = self.scene.play.land.solid;
+        reaches(solid, self.p.at, self.floor(), q.at, q.lift) && !self.ground.shelters(q.at)
+    }
+    /// Whether its body can go there from here: into the air, up a thread, under water.
+    pub fn leads(&self, to: Place) -> bool {
+        let land = &self.scene.play.land;
+        leads(to, self.p, self.f.depth, land, &self.scene.s.actors)
+    }
+    /// Whether a thread would hold there.
+    pub fn bough(&self, at: Vec2) -> bool {
+        bough(at, &self.scene.play.land, &self.scene.s.actors)
+    }
+    /// Metres of free ground in this direction.
+    pub fn room(&self, way: Vec2) -> f32 {
+        let steps = (AHEAD / STEP) as usize;
+        let free = |k: &usize| self.ground.free(self.p.at + way * (*k as f32 * STEP));
+        (1..=steps).take_while(free).count() as f32 * STEP
+    }
+    pub fn middle(&self, home: usize) -> Vec2 {
+        self.scene.middles[home]
+    }
+}
+/// 0 for somebody who is quiet, up to 1 for somebody who runs.
+pub(super) fn loud(speed: f32) -> f32 {
+    let quiet = 0.3 * WALK;
+    ((speed - quiet) / (SPRINT - quiet)).clamp(0., 1.).powi(2)
+}
+/// What a wild mob does in this tick. Nothing for one that sleeps on.
+pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Thought> {
+    let (p, f) = (&scene.s.actors[id], &scene.play.fighters[id]);
+    let b = f.beast.as_deref()?;
+    let mut out = Thought {
+        pad: Pad {
+            aim: p.at + p.dir * 10.,
+            ground: p.at,
+            ..Default::default()
+        },
+        mind: b.mind.clone()?,
+        doing: b.doing,
+        glance: b.glance,
+        asleep: false,
     };
-    let Some(b) = f.beast.as_deref_mut() else {
-        return pad;
+    let beat = scene.s.tick + id as u32;
+    let fights = matches!(out.mind.wish, Wish::Fight(_));
+    let still = match b.place {
+        Place::Ground => f.depth == 0. || b.model().has(Clip::Swimming),
+        Place::Thread => true,
+        Place::Air | Place::Under => false,
     };
-    let Some(mut mind) = b.mind.take() else {
-        return pad;
-    };
-    let beat = tick + id as u32;
     let calm = hurt.is_none()
         && p.hp > 0.
         && (p.heat, p.chill, p.fall) == (0., 0., 0.)
         && p.velocity.length_squared() < 1e-4
         && f.doll.is_none()
-        && (f.frozen, f.depth) == (0., 0.)
+        && f.frozen == 0.
         && b.act.is_none()
-        && b.place == Place::Ground
-        && !matches!(mind.wish, Wish::Flee(..) | Wish::Fight(_));
+        && still
+        && !fights
+        && !matches!(out.mind.wish, Wish::Flee(..));
     let alone = |by: f32| (scene.eyes.iter()).all(|e| e.distance_squared(p.at) > by * by);
-    b.asleep = calm
+    out.asleep = calm
         && if b.asleep {
             !beat.is_multiple_of(PAUSE) || alone(ALONE)
         } else {
             beat.is_multiple_of(DOZE) && alone(UNSEEN)
         };
-    if b.asleep {
-        b.mind = Some(mind);
-        return pad;
+    if out.asleep {
+        return (!b.asleep).then_some(out);
     }
     if p.hp > 0. && f.doll.is_none() && f.frozen == 0. {
-        let near = |q: &(usize, Vec2, f32, f32)| q.1.distance_squared(p.at) < ALONE * ALONE;
+        let me = Me {
+            id,
+            p,
+            f,
+            b,
+            row: b.kind.row(),
+            herd: &scene.play.herds[out.mind.home],
+            ground: Ground::of(b.kind, &scene.play.land),
+            scene,
+        };
+        let near = |q: &Seen| !q.wild && q.at.distance_squared(p.at) < ALONE * ALONE;
         let due = beat.is_multiple_of(DOZE)
-            || beat.is_multiple_of(PAUSE) && scene.people.iter().any(near);
+            || beat.is_multiple_of(PAUSE) && (fights || scene.people.iter().any(near));
+        let mut mind = out.mind.clone();
         mind.left = mind.left.saturating_sub(1);
         mind.scare = mind.scare.saturating_add(1);
+        mind.truce = mind.truce.saturating_sub(1);
         mind.barred.1 = mind.barred.1.saturating_sub(1);
         if hurt.is_some() || due {
-            mind.weigh(p, b, scene, hurt);
+            mind.weigh(&me, hurt);
         }
-        mind.press(p, b, &scene.actors, &mut pad);
+        mind.press(&me, &mut out);
+        out.mind = mind;
     }
-    b.mind = Some(mind);
-    pad
+    Some(out)
 }
 impl Mind {
+    /// Somebody left the world.
+    pub(crate) fn forget(&mut self, id: usize) {
+        if matches!(self.wish, Wish::Watch(j) | Wish::Fight(j) if j == id) {
+            (self.wish, self.left) = (Wish::Rest, 0);
+        }
+        self.used = self.used.filter(|u| u.0 != id);
+    }
+    pub fn new(home: usize, salt: usize) -> Self {
+        Self {
+            home,
+            wish: Wish::Rest,
+            left: 30 + (rand(salt * 3) * 200.) as u32,
+            scare: u32::MAX,
+            way: Vec2::ZERO,
+            barred: (Vec2::ZERO, 0),
+            used: None,
+            fight: Fight::default(),
+            truce: 0,
+            hide: false,
+            rolls: salt * 100_003,
+        }
+    }
+    pub(super) fn roll(&mut self) -> f32 {
+        self.rolls += 1;
+        rand(self.rolls)
+    }
+    pub(super) fn ticks(&mut self, low: f32, high: f32) -> u32 {
+        ((low + (high - low) * self.roll()) / DT) as u32
+    }
     /// Sees what is around and decides.
-    fn weigh(&mut self, p: &Actor, b: &Animal, scene: &Scene, hurt: Option<usize>) {
-        let row = b.kind.row();
-        let herd = &scene.herds[self.home];
+    fn weigh(&mut self, me: &Me, hurt: Option<usize>) {
+        let p = me.p;
         let (wanted, made) = (p.locomotion.length(), p.speed * WALK);
-        if wanted > row.paces[0] * 0.5 && made < wanted * 0.4 {
+        if wanted > me.row.paces[0] * 0.5 && made < wanted * 0.4 {
             self.barred = (p.dir, 90);
         }
-        if let Some(by) = hurt.filter(|by| *by < scene.actors.len()) {
-            let from = scene.actors[by].at;
-            let close = from.distance(p.at) < b.kind.arm() + 2.5;
-            let share = row.defends[usize::from(self.cornered(p, from))];
+        // In a throng its own kind hits it now and then, and it does not mind.
+        let fighters = &me.scene.play.fighters;
+        let hurt = hurt.filter(|&by| {
+            by < fighters.len()
+                && !(Beast::wild(&fighters[by]) && me.scene.s.actors[by].kind == p.kind)
+        });
+        match &me.row.temper {
+            Temper::Fierce(how) => self.hunt(me, how, hurt),
+            _ => self.graze(me, hurt),
+        }
+    }
+    /// What those want who leave others alone.
+    fn graze(&mut self, me: &Me, hurt: Option<usize>) {
+        let (p, row, actors) = (me.p, me.row, &me.scene.s.actors);
+        let calm = matches!(row.temper, Temper::Calm);
+        if let Some(by) = hurt {
+            let from = actors[by].at;
+            let close = from.distance(p.at) < me.b.kind.arm() + 2.5;
+            let share = row.defends[usize::from(self.cornered(me, from))];
             if close && self.roll() < share {
-                (self.wish, self.blows) = (Wish::Fight(by), 1 + (self.roll() * 2.) as u32);
-                self.left = self.ticks(4., 7.);
-            } else if !matches!(self.wish, Wish::Fight(_)) || self.blows == 0 {
+                self.defend(me, by);
+            } else if !matches!(self.wish, Wish::Fight(_)) || self.fight.over() {
                 self.run(from, 0);
             }
         }
         if let Wish::Fight(foe) = self.wish {
-            let q = &scene.actors[foe];
+            let q = &actors[foe];
             let far = q.at.distance(p.at) > 9.;
-            if q.hp > 0. && !far && self.left > 0 && self.blows > 0 {
-                self.way = self.passage(p, herd, |way| way.dot((q.at - p.at).normalize_or(p.dir)));
+            let done = self.fight.over() && me.b.free();
+            if q.hp > 0. && !far && self.left > 0 && !done {
+                let to = (q.at - p.at).normalize_or(p.dir);
+                self.way = self.passage(me, false, |way| way.dot(to));
                 return;
             }
-            self.run(q.at, 0);
+            if calm {
+                (self.wish, self.left) = (Wish::Watch(foe), self.ticks(2., 4.));
+            } else {
+                self.run(q.at, 0);
+            }
         }
-        // Whoever runs is heard further than one who walks slowly.
-        let shy = |v: f32| {
-            let loud = ((v - 0.3 * WALK) / (SPRINT - 0.3 * WALK)).clamp(0., 1.);
-            row.shy + (row.hearing - row.shy).max(0.) * loud * loud
-        };
+        let shy = |v: f32| row.shy + (row.hearing - row.shy).max(0.) * loud(v);
         let mut threat: Option<(f32, usize, Vec2, f32)> = None;
-        for &(i, at, lift, speed) in &scene.people {
-            let d = at.distance(p.at);
-            if d < row.sight.max(row.hearing) && level(lift, p.lift) {
-                let share = d / shy(speed);
+        for q in &me.scene.people {
+            // Of all kinds only those that hunt are to be feared.
+            if q.kind.is_some_and(|k| k == me.b.kind || !k.hunts()) {
+                continue;
+            }
+            let d = q.at.distance(p.at);
+            if d < row.sight.max(row.hearing) && level(q.lift, p.lift) {
+                let share = d / shy(q.speed);
                 if threat.is_none_or(|t| share < t.0) {
-                    threat = Some((share, i, at, d));
+                    threat = Some((share, q.id, q.at, d));
                 }
             }
         }
@@ -290,17 +429,16 @@ impl Mind {
             }
             if self.left > 0 {
                 self.wish = Wish::Flee(from, passed);
-                self.flee(p, herd, from);
+                self.flee(me, from);
                 let foe = again.filter(|t| t.3 < 2.6 && self.scare > 20);
                 if let Some((_, foe, at, _)) = foe
                     && self.scare < 600
-                    && self.cornered(p, at)
+                    && self.cornered(me, at)
                 {
                     // One chance for each fright.
                     self.scare = 600;
                     if self.roll() < row.defends[1] {
-                        (self.wish, self.blows) = (Wish::Fight(foe), 1);
-                        self.left = self.ticks(2., 4.);
+                        self.defend(me, foe);
                     }
                 }
                 return;
@@ -313,33 +451,32 @@ impl Mind {
                 None => (Wish::Rest, self.ticks(1., 2.5)),
             };
         }
-        let noise = (scene.noise.iter())
-            .filter(|n| n.at.distance(p.at) < n.reach && (n.lift - p.lift).abs() < 2.5)
-            .filter(|n| n.by != Some(b.kind))
-            .min_by(|a, b| a.at.distance(p.at).total_cmp(&b.at.distance(p.at)));
-        if let Some(noise) = noise {
-            self.run(noise.at, 0);
-            return self.flee(p, herd, noise.at);
-        }
-        if let Some((share, _, at, _)) = threat
-            && share < 1.
-        {
-            self.run(at, 0);
-            return self.flee(p, herd, at);
-        }
-        let caught = scene.frights.iter().find(|(home, at, _, passed)| {
-            *home == self.home && *passed < 2 && at.distance(p.at) < CATCHING
-        });
-        if let Some(&(_, _, from, passed)) = caught
-            && from.distance(p.at) < AHEAD + CATCHING
-        {
-            self.run(from, passed + 1);
-            return self.flee(p, herd, from);
+        if !calm {
+            if let Some(at) = self.startled(me) {
+                self.run(at, 0);
+                return self.flee(me, at);
+            }
+            if let Some((share, _, at, _)) = threat
+                && share < 1.
+            {
+                self.run(at, 0);
+                return self.flee(me, at);
+            }
+            let caught = me.scene.frights.iter().find(|(home, at, _, passed)| {
+                *home == self.home && *passed < 2 && at.distance(p.at) < CATCHING
+            });
+            if let Some(&(_, _, from, passed)) = caught
+                && from.distance(p.at) < AHEAD + CATCHING
+            {
+                self.run(from, passed + 1);
+                return self.flee(me, from);
+            }
         }
         if let Some((share, i, _, d)) = threat
             && d < row.sight
             && share < 2.2
-            && !matches!(self.wish, Wish::Watch(_))
+            && matches!(self.wish, Wish::Rest | Wish::Eat | Wish::Go(_))
+            && me.b.place == Place::Ground
             && self.used.is_none_or(|(who, near)| who != i || d < near)
         {
             // It looks up once, and again when they have come closer.
@@ -349,41 +486,84 @@ impl Mind {
         if threat.is_none() {
             self.used = None;
         }
-        match self.wish {
-            Wish::Go(goal) if self.left > 0 && goal.distance(p.at) > 0.5 => {
-                let ahead = (goal - p.at).normalize_or(p.dir);
-                self.way = self.passage(p, herd, |way| way.dot(ahead));
-            }
-            _ if self.left > 0 && !matches!(self.wish, Wish::Go(_)) => {}
-            _ => self.idle(p, herd, scene.middles[self.home]),
+        if !self.goes_on(me) {
+            self.idle(me);
         }
     }
-    fn run(&mut self, from: Vec2, passed: u8) {
+    /// Whether it is still busy with what it does in peace. Looks for the way on.
+    pub(super) fn goes_on(&mut self, me: &Me) -> bool {
+        match self.wish {
+            _ if self.left == 0 => false,
+            Wish::Go(goal) if goal.distance(me.p.at) > 0.5 => {
+                self.towards(me, goal);
+                true
+            }
+            Wish::Go(_) => false,
+            Wish::Fetch(at) => {
+                self.towards(me, at);
+                self.fetches(me, at)
+            }
+            _ => me.b.place != Place::Air,
+        }
+    }
+    pub(super) fn towards(&mut self, me: &Me, goal: Vec2) {
+        let ahead = (goal - me.p.at).normalize_or(me.p.dir);
+        self.way = self.passage(me, true, |way| way.dot(ahead));
+        if me.b.soars() {
+            self.way = ahead;
+        }
+    }
+    /// Where something bursts or cries out so close that it runs.
+    pub(super) fn startled(&self, me: &Me) -> Option<Vec2> {
+        let p = me.p;
+        let near = (me.scene.noise.iter())
+            .filter(|n| n.at.distance(p.at) < n.reach && (n.lift - p.lift).abs() < 2.5)
+            .filter(|n| n.by != Some(me.b.kind));
+        let nearest = near.min_by(|a, b| {
+            let far = |n: &Noise| n.at.distance(p.at);
+            far(a).total_cmp(&far(b))
+        });
+        nearest.map(|n| n.at)
+    }
+    /// The same, for those who are used to spells and arrows.
+    pub(super) fn called_off(&self, me: &Me) -> Option<Vec2> {
+        let mut cries = me.scene.noise.iter().filter(|n| n.by.is_some());
+        let cry = cries.find(|n| {
+            let close = n.at.distance(me.p.at) < n.reach && (n.lift - me.p.lift).abs() < 2.5;
+            close && n.by != Some(me.b.kind)
+        });
+        cry.map(|n| n.at)
+    }
+    pub(super) fn run(&mut self, from: Vec2, passed: u8) {
         self.wish = Wish::Flee(from, passed);
         self.left = self.ticks(3., 5.5);
         self.scare = 0;
     }
     /// The way out that leads furthest off.
-    fn flee(&mut self, p: &Actor, herd: &Herd, from: Vec2) {
+    pub(super) fn flee(&mut self, me: &Me, from: Vec2) {
+        let p = me.p;
         let off = (p.at - from).normalize_or(p.dir);
         let ran = self.way;
-        self.way = self.passage(p, herd, |way| {
-            way.dot(off) + 0.45 * way.dot(ran) + 0.15 * way.dot(p.dir)
-        });
+        let worth = |way: Vec2| way.dot(off) + 0.45 * way.dot(ran) + 0.15 * way.dot(p.dir);
+        self.way = self.passage(me, true, worth);
     }
-    /// The best way with ground to walk on.
-    fn passage(&self, p: &Actor, herd: &Herd, worth: impl Fn(Vec2) -> f32) -> Vec2 {
-        if !open(p.at) {
+    /// The best way with ground to walk on. One that keeps `near` turns back before it is far from
+    /// home.
+    pub(super) fn passage(&self, me: &Me, near: bool, worth: impl Fn(Vec2) -> f32) -> Vec2 {
+        let (p, herd) = (me.p, me.herd);
+        let soars = me.b.soars();
+        if !soars && !me.ground.free(p.at) {
             // Out of the water, the house or the bush first.
-            let out = foot::around(p.at).take(2000).find(|q| open(*q));
+            let out = foot::around(p.at).take(2000).find(|q| me.ground.free(*q));
             return (out.unwrap_or(herd.at) - p.at).normalize_or(p.dir);
         }
         let astray = p.at.distance(herd.at) - herd.radius;
-        let home = (herd.at - p.at).normalize_or_zero() * (astray / STRAY).clamp(0., 1.6);
+        let pull = if near { astray / STRAY } else { 0. };
+        let home = (herd.at - p.at).normalize_or_zero() * pull.clamp(0., 1.6);
         let ways = (0..16).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.));
         let best = ways
             .map(|way| {
-                let open = free(p.at, way);
+                let open = if soars { AHEAD } else { me.room(way) };
                 // A short way is worth little, and no way at all is worth nothing.
                 let short = if open < 0.6 {
                     9.
@@ -397,107 +577,134 @@ impl Mind {
             .max_by(|a, b| a.0.total_cmp(&b.0));
         best.unwrap().1
     }
-    /// Nothing but walls, water and cliffs on the side away from there.
-    fn cornered(&self, p: &Actor, from: Vec2) -> bool {
-        let off = (p.at - from).normalize_or(p.dir);
-        (-4..=4).all(|k| {
-            let way = Vec2::from_angle(k as f32 * 0.39).rotate(off);
-            free(p.at, way) < CORNER
-        })
+    /// Nothing but walls, water and cliffs on the side away from there. Whoever flies has a way out.
+    fn cornered(&self, me: &Me, from: Vec2) -> bool {
+        let off = (me.p.at - from).normalize_or(me.p.dir);
+        let shut = |k: i32| me.room(Vec2::from_angle(k as f32 * 0.39).rotate(off)) < CORNER;
+        me.row.flies.is_none() && (-4..=4).all(shut)
     }
     /// Nothing is the matter: eat, look up, walk on.
-    fn idle(&mut self, p: &Actor, herd: &Herd, middle: Vec2) {
-        let away = p.at.distance(herd.at) > herd.radius;
+    fn idle(&mut self, me: &Me) {
+        if self.steals(me) {
+            return;
+        }
+        let away = me.p.at.distance(me.herd.at) > me.herd.radius;
         let grazed = self.wish == Wish::Eat;
         let r = self.roll();
-        if away || r < if grazed { 0.4 } else { 0.25 } {
-            // Of a few places the one close to the others, so that the herd stays together.
-            let mut best = (f32::MAX, p.at);
-            for _ in 0..4 {
-                let k = (self.roll() * herd.spots.len() as f32) as usize;
-                let to = herd.spots[k.min(herd.spots.len() - 1)];
-                let far = to.distance(p.at);
-                let cost = to.distance(middle) * 0.7 + far * 0.5 + self.roll() * herd.radius * 0.8;
-                if far > 1. && cost < best.0 {
-                    best = (cost, to);
-                }
-            }
-            (self.wish, self.left) = (Wish::Go(best.1), self.ticks(5., 14.));
-            let ahead = (best.1 - p.at).normalize_or(p.dir);
-            self.way = self.passage(p, herd, |way| way.dot(ahead));
+        let airborne = me.b.place == Place::Air;
+        if away || airborne || r < if grazed { 0.4 } else { 0.25 } {
+            self.walk_on(me);
         } else if r < 0.8 {
             (self.wish, self.left) = (Wish::Eat, self.ticks(5., 14.));
         } else {
             (self.wish, self.left) = (Wish::Rest, self.ticks(2., 5.));
         }
     }
+    /// Goes to another place of its herd.
+    pub(super) fn walk_on(&mut self, me: &Me) {
+        let (p, herd) = (me.p, me.herd);
+        let middle = me.middle(self.home);
+        // Of a few places the one close to the others, so that the herd stays together.
+        let mut best = (f32::MAX, p.at);
+        for _ in 0..4 {
+            let k = (self.roll() * herd.spots.len() as f32) as usize;
+            let to = herd.spots[k.min(herd.spots.len() - 1)];
+            let far = to.distance(p.at);
+            let cost = to.distance(middle) * 0.7 + far * 0.5 + self.roll() * herd.radius * 0.8;
+            let cost = cost + self.dislikes(me, to);
+            if far > 1. && cost < best.0 {
+                best = (cost, to);
+            }
+        }
+        (self.wish, self.left) = (Wish::Go(best.1), self.ticks(5., 14.));
+        self.towards(me, best.1);
+    }
     /// Presses the keys for what it wants.
-    fn press(&mut self, p: &Actor, b: &mut Animal, actors: &[Actor], pad: &mut Pad) {
-        let row = b.kind.row();
-        let ease = row.paces[0] / row.paces[1];
+    fn press(&mut self, me: &Me, out: &mut Thought) {
+        let (p, b) = (me.p, me.b);
+        let actors = &me.scene.s.actors;
+        let ease = me.row.paces[0] / me.row.paces[1];
         let mut eats = false;
-        b.glance = 0.;
-        b.doing = Doing::Standing;
+        (out.glance, out.doing) = (0., Doing::Standing);
+        if me.f.ails.has(Ail::Hold) {
+            // It tears at what holds it, again and again.
+            out.pad.press = (me.scene.s.tick % 16 < 8).then_some(Button::Space);
+            out.doing = Doing::Fighting;
+            return;
+        }
         match self.wish {
-            Wish::Rest => {
+            Wish::Rest | Wish::Lurk => {
                 // Now and then it turns its head.
                 let turn = rand(self.rolls + (self.left / 100) as usize);
-                b.glance = if turn < 0.5 { 0. } else { (turn - 0.75) * 3.6 };
+                out.glance = if turn < 0.5 { 0. } else { (turn - 0.75) * 3.6 };
+                if self.wish == Wish::Lurk {
+                    self.lurks(me, out);
+                }
             }
-            Wish::Eat => (eats, b.doing) = (true, Doing::Eating),
-            Wish::Go(_) => {
-                pad.movement = self.way * ease;
-                b.doing = Doing::Walking;
+            Wish::Eat => (eats, out.doing) = (true, Doing::Eating),
+            Wish::Go(goal) => {
+                out.pad.movement = self.way * ease;
+                out.doing = Doing::Walking;
+                self.wing(me, goal, out);
+                self.lays_down(me, goal, out);
+            }
+            Wish::Fetch(at) => {
+                out.pad.movement = self.way * ease;
+                out.doing = Doing::Walking;
+                self.wing(me, at, out);
+                self.picks(me, at, out);
             }
             Wish::Watch(i) => {
                 let turn = p.dir.angle_to((actors[i].at - p.at).normalize_or(p.dir));
-                b.glance = -turn;
-                b.doing = Doing::Watching;
+                out.glance = -turn;
+                out.doing = Doing::Watching;
                 if turn.abs() > 1.9 {
                     // It cannot look behind itself, so it takes a step around.
-                    pad.movement = (actors[i].at - p.at).normalize_or(p.dir) * 0.05;
+                    out.pad.movement = (actors[i].at - p.at).normalize_or(p.dir) * 0.05;
                 }
             }
             Wish::Flee(..) => {
-                pad.movement = self.way;
-                pad.sprint = true;
-                b.doing = Doing::Fleeing;
+                out.pad.movement = self.way;
+                out.pad.sprint = true;
+                out.doing = Doing::Fleeing;
                 let turned = p.dir.dot(self.way) > 0.6;
                 // One leap for each fright of its own, and none that ends in the river.
-                let leaps = self.scare == 12 && turned && rand(self.rolls) < row.leaps;
-                if leaps && free(p.at, p.dir) > AHEAD * 0.7 {
-                    pad.press = Some(Button::Space);
+                let leaps = self.scare == 12 && turned && rand(self.rolls) < me.row.leaps;
+                if leaps && me.room(p.dir) > AHEAD * 0.7 {
+                    out.pad.press = Some(Button::Space);
+                }
+                if me.row.flies.is_some() && self.rises(me) {
+                    out.pad.press = Some(Button::Space);
                 }
             }
-            Wish::Fight(foe) => {
-                b.doing = Doing::Fighting;
-                let q = &actors[foe];
-                let to = q.at - p.at;
-                let reach = b.kind.arm() + q.radius() * 0.5;
-                if b.striking().is_some() {
-                    pad.aim = q.at;
-                } else if to.length() < reach * 0.92 {
-                    pad.aim = q.at;
-                    if p.dir.dot(to.normalize_or(p.dir)) > 0.9 && b.free() && b.rest == 0 {
-                        pad.press = Some(Button::Left);
-                        self.blows -= 1;
-                        self.left = self.left.max(90);
-                        if self.blows == 0 {
-                            // Long enough for this one to land.
-                            self.blows = 1;
-                            self.left = b.kind.strike_pause();
-                        }
-                    } else {
-                        pad.movement = to.normalize_or(p.dir) * 0.05;
-                    }
-                } else {
-                    pad.movement = self.way;
-                    pad.sprint = to.length() > 4.;
-                }
-            }
+            Wish::Fight(foe) => return self.strike(me, foe, out),
+        }
+        if b.kind.upright() && out.pad.movement != Vec2::ZERO {
+            // It has a face like a person, and that goes first.
+            out.pad.aim = p.at + self.way * 10.;
         }
         if eats != b.eating && b.free() {
-            pad.pickup = true;
+            out.pad.pickup = true;
+        }
+    }
+    /// Whether it can take off now.
+    fn rises(&self, me: &Me) -> bool {
+        me.b.place == Place::Ground && me.b.free() && me.b.rest == 0 && me.leads(Place::Air)
+    }
+    /// Whoever has wings takes them for a long way, and comes down at its end.
+    fn wing(&self, me: &Me, goal: Vec2, out: &mut Thought) {
+        if me.row.flies.is_none() {
+            return;
+        }
+        let far = goal.distance(me.p.at);
+        if me.b.place == Place::Air {
+            // It slows down on the last metres, or it would fly around the place for ever.
+            out.pad.movement = self.way * (far / 6.).clamp(0.3, 1.);
+            if far < LANDS && me.b.next.is_none() {
+                out.pad.press = Some(Button::Space);
+            }
+        } else if far > WINGS && self.rises(me) {
+            out.pad.press = Some(Button::Space);
         }
     }
 }
@@ -509,6 +716,10 @@ impl Beast {
     /// Nobody is close enough to see this one, so it does not move until somebody comes.
     pub(crate) fn asleep(f: &Fighter) -> bool {
         f.beast.as_ref().is_some_and(|b| b.asleep)
+    }
+    /// Whether this kind goes for others.
+    pub(crate) fn hunts(self) -> bool {
+        matches!(self.row().temper, Temper::Fierce(_))
     }
 }
 /// The places from which somebody looks at the world: bodies and ghosts of all who are not wild.

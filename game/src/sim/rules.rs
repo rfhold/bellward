@@ -226,13 +226,16 @@ impl Fighter {
             1.
         }
     }
+    /// Whether there is enough stamina for this.
+    pub(crate) fn able(&self, cost: f32, n: &Balance) -> bool {
+        self.stamina >= cost * self.effort(n)
+    }
     /// Spend stamina on a roll or a dash if there is enough.
     pub fn exert(&mut self, cost: f32, n: &Balance) -> bool {
-        let cost = cost * self.effort(n);
-        if self.stamina < cost {
+        if !self.able(cost, n) {
             return false;
         }
-        self.stamina -= cost;
+        self.stamina -= cost * self.effort(n);
         self.winded = n.stamina.wait;
         true
     }

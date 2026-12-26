@@ -1,9 +1,13 @@
-//! Lets two sides of bots fight without a window and prints how it went.
+//! Lets two sides of bots and mobs fight without a window and prints how it went.
 //!
 //! `cargo run --release --bin arena -- fighter,healer quiet_fighter,quiet_fighter 200`
-use bellward_effects::bots::{
-    arena::{Entrant, Outcome, fight},
-    brains::NAMES,
+//! `cargo run --release --bin arena -- swordsman@30 wolf,wolf,wolf`
+use bellward_effects::{
+    bots::{
+        arena::{Entrant, Outcome, fight},
+        brains::NAMES,
+    },
+    sim::beasts::Beast,
 };
 use std::{collections::BTreeMap, time::Instant};
 
@@ -11,13 +15,16 @@ fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [left, right, rest @ ..] = &args[..] else {
         eprintln!(
-            "arena SIDE SIDE [FIGHTS] [FIRST SEED]\nA side is a list such as fighter,healer."
+            "arena SIDE SIDE [FIGHTS] [FIRST SEED] [MOST SECONDS]\nA side is a list such as \
+             fighter,healer or swordsman@30,healer@30 for people of level 30."
         );
         eprintln!("Brains: {}", NAMES.join(", "));
+        let mobs: Vec<_> = Beast::ALL.iter().map(|b| b.name()).collect();
+        eprintln!("Mobs: {}", mobs.join(", "));
         std::process::exit(2);
     };
     let number = |i: usize, usual: u32| rest.get(i).map_or(usual, |v| v.parse().expect("a number"));
-    let (fights, first) = (number(0, 100), number(1, 1));
+    let (fights, first, most) = (number(0, 100), number(1, 1), number(2, 120));
     let side = |names: &str, side: u8| -> Vec<_> {
         (names.split(','))
             .map(|n| Entrant::named(n, side).unwrap_or_else(|| panic!("no brain called {n}")))
@@ -31,7 +38,7 @@ fn main() {
             let turn = if seed % 2 == 1 { sides[1].len() } else { 0 };
             let mut both: Vec<_> = sides.into_iter().flatten().collect();
             both.rotate_right(turn);
-            let mut o = fight(seed, 120., both);
+            let mut o = fight(seed, most as f32, both);
             let count = o.people.len();
             o.people.rotate_left(turn);
             for d in &mut o.deaths {

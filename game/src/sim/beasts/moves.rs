@@ -223,6 +223,18 @@ impl Animal {
         let blow = matches!(self.current()?.what, What::Blow(_));
         self.act.filter(|_| blow).map(|a| a.time)
     }
+    /// What it strikes with, for how many seconds already, and how much of the way to the hit is over.
+    pub(crate) fn stroke(&self) -> Option<(Action, f32, f32)> {
+        let (act, m) = (self.act?, self.current()?);
+        let with = match m.what {
+            What::Blow(blow) => Action::Natural(blow.with),
+            What::Web => Action::Natural(Natural::Web),
+            What::Breath(spell) | What::Cast(spell) => Action::Cast(spell),
+            _ => return None,
+        };
+        let hit = self.model().hits(m.clip).first().copied().unwrap_or(0.);
+        Some((with, act.time, (act.time / hit.max(DT)).min(1.)))
+    }
     /// While a move can still be aimed: 1 if the front turns there, -1 if the rear does.
     pub(crate) fn aims(&self) -> Option<f32> {
         let side = match self.current()?.what {

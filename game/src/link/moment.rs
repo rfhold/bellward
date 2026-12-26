@@ -727,7 +727,8 @@ impl Moment {
         for lost in &this.herds {
             if let Some(kind) = Beast::named(&lost.kind) {
                 let (n, back) = (&play.balance, lost.back as f32);
-                beasts::lose(actors, &mut play.fighters, n, kind, lost.at, back);
+                let fighters = &mut play.fighters;
+                beasts::lose(actors, fighters, &play.herds, n, kind, lost.at, back);
             }
         }
         play.land.drops = (this.drops.into_iter())

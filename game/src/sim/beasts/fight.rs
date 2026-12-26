@@ -1,0 +1,656 @@
+//! How a mob fights. It takes any move from the table of its kind that would meet the foe from where
+//! it stands, and presses the key. Those that hunt together go in by turns, and the others walk
+//! around the foe meanwhile.
+use super::{
+    Fierce, Temper,
+    mind::{AHEAD, Me, Mind, PAUSE, Thought, Wish, loud},
+    moves::{Button, Cry, Way, What},
+    pose::{Doing, Place},
+};
+use crate::sim::{
+    Actor, Body, DT,
+    ails::Ail,
+    arrow::{DRAW, NOCK},
+    level,
+    play::Action,
+    webs,
+};
+use glam::Vec2;
+
+/// Ticks without a sight of the foe, and ticks of going in without one attack, until it lets go.
+const LOST: u32 = 240;
+const VAIN: u32 = 720;
+/// Metres to one of its kind that fights from which it comes along without a call.
+const BESIDE: f32 = 15.;
+/// Ticks for which a key goes down, if nothing goes on for longer.
+const TAP: u32 = 3;
+/// Metres to the foe between which it shoots.
+const SHOT: [f32; 2] = [5., 13.];
+/// Metres past the chest at which fire from the mouth still burns.
+const FLAMES: f32 = 6.5;
+/// Seconds between two blows of those who only defend themselves.
+const TEMPER: [f32; 2] = [0.2, 0.6];
+/// Ticks into a stroke of the foe at which a shield goes up, and for how long.
+const REACTS: u32 = 7;
+const GUARDS: [f32; 2] = [0.35, 0.8];
+
+/// What a mob remembers of its fight.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Fight {
+    /// Ticks left of its turn to go in. Without one it waits around the foe.
+    pub turn: u32,
+    /// Ticks until the next attack.
+    wait: u32,
+    /// Attacks that it still makes, in this turn or at all.
+    blows: u32,
+    /// Ticks since it saw the foe, and since it did something to them while it was its turn.
+    unseen: u32,
+    vain: u32,
+    /// The key that is down, and for how many ticks.
+    key: Option<(Button, u32)>,
+    /// Which way round the foe it goes, 1 or -1.
+    side: f32,
+}
+impl Default for Fight {
+    fn default() -> Self {
+        Self {
+            turn: 0,
+            wait: 0,
+            blows: 0,
+            unseen: 0,
+            vain: 0,
+            key: None,
+            side: 1.,
+        }
+    }
+}
+impl Fight {
+    /// It has made all the attacks that it wanted to.
+    pub fn over(&self) -> bool {
+        self.blows == 0 && self.key.is_none()
+    }
+}
+/// What it does while it does not strike.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stance {
+    /// Goes up to the foe.
+    In,
+    /// Gets away from the foe before it comes again.
+    Out,
+    /// Walks around the foe.
+    Ring,
+    /// Stays and faces the foe.
+    Hold,
+}
+
+impl Me<'_> {
+    fn fierce(&self) -> Option<&'static Fierce> {
+        match &self.row.temper {
+            Temper::Fierce(how) => Some(how),
+            _ => None,
+        }
+    }
+    /// Whether nothing keeps it from the next move.
+    fn free(&self) -> bool {
+        let b = self.b;
+        if b.kind.upright() {
+            return self.f.recovery == 0 && self.f.gesture.action.is_none();
+        }
+        b.free() && b.rest == 0 && b.next.is_none()
+    }
+    /// Whether the key of this move would do it now, wherever the foe stands.
+    fn ready(&self, i: usize, aim: Vec2) -> bool {
+        let (b, m) = (self.b, &self.row.moves[i]);
+        let n = &self.scene.play.balance;
+        let might = n.animal(b.kind).moves[i];
+        let behind = (aim - self.p.at).dot(self.p.dir) < 0.;
+        let there = match m.what {
+            What::Arm(action) => self.f.hand_for(action, false).is_some(),
+            What::Go(to) => b.kind.on(m.button, behind, b.place) == Some(i) && self.leads(to),
+            _ => b.kind.on(m.button, behind, b.place) == Some(i),
+        };
+        there && b.rests[i] == 0 && self.f.able(might.stamina, n)
+    }
+    /// A strong one does not show at once all that it can do.
+    fn keeps_back(&self, i: usize) -> bool {
+        let Some(how) = self.fierce() else {
+            return false;
+        };
+        let whole = self.scene.play.balance.animal(self.b.kind).health;
+        let share = self.p.hp / whole;
+        let name = &self.row.moves[i].name;
+        let [second, third] = how.later;
+        share > 2. / 3. && second.contains(name) || share > 1. / 3. && third.contains(name)
+    }
+    /// One of its own kind stands closer in this direction.
+    fn between(&self, to: Vec2, cos: f32) -> bool {
+        let (far, way) = (to.length(), to.normalize_or(self.p.dir));
+        self.scene.hunters.iter().any(|m| {
+            let off = m.at - self.p.at;
+            m.id != self.id && off.length() < far && off.dot(way) > off.length() * cos
+        })
+    }
+    /// One of its own kind is on the straight way there, or goes for the same side of the same place.
+    fn crowded(&self, goal: Vec2) -> bool {
+        let (p, wide) = (self.p.at, self.p.radius() + 0.5);
+        let way = goal - p;
+        self.scene
+            .hunters
+            .iter()
+            .filter(|m| m.id != self.id)
+            .any(|m| {
+                let along = (m.at - p).dot(way) / way.length_squared().max(0.01);
+                let passes = (p + way * along.clamp(0., 1.)).distance(m.at) < wide;
+                let (mine, other) = (p - goal, m.at - goal);
+                let beside = mine.dot(other) > mine.length() * other.length() * 0.6;
+                passes || m.turn && beside && other.length() < mine.length()
+            })
+    }
+    /// Ticks that a move takes.
+    fn lasts(&self, i: usize) -> u32 {
+        let (model, clip) = (self.b.model(), self.row.moves[i].clip);
+        let seconds = if model.has(clip) {
+            model.length(clip)
+        } else {
+            0.6
+        };
+        (seconds / DT) as u32
+    }
+    /// Whether this move would meet somebody who stands there.
+    fn fits(&self, i: usize, q: &Actor, held: bool) -> bool {
+        let (p, m) = (self.p, &self.row.moves[i]);
+        let model = self.b.model();
+        let [rear, front] = model.reach;
+        let to = q.closest(p.at) - p.at;
+        // From the middle of its body to the skin of the foe.
+        let gap = to.length() - q.radius() * 0.6;
+        let ahead = to.normalize_or(p.dir).dot(p.dir);
+        match m.what {
+            What::Blow(blow) => {
+                let past = |usual: f32| model.tip(m.clip).unwrap_or(usual) + blow.reach;
+                match blow.way {
+                    Way::Front if blow.far > 0. => {
+                        let jump = q.at.distance(p.at) - past(front) + blow.reach * 0.5;
+                        let far = blow.far * 0.25..blow.far + blow.reach * 0.5;
+                        let way = to.normalize_or(p.dir);
+                        ahead > 0.85
+                            && far.contains(&jump)
+                            && self.room(way) >= jump.min(AHEAD)
+                            && !self.crowded(q.at)
+                    }
+                    Way::Front => {
+                        ahead > 0.75 && gap < past(front) - 0.05 && !self.between(to, blow.cos)
+                    }
+                    Way::Rear => {
+                        // A tail hits all but the front. Hooves turn there first.
+                        let side = if blow.sweep { -blow.cos - 0.15 } else { -0.2 };
+                        ahead < side && gap < past(-rear) - 0.05
+                    }
+                    Way::Round if blow.far > 0. => gap < blow.far + blow.reach * 0.5,
+                    Way::Round => gap < blow.reach * 0.8,
+                }
+            }
+            What::Web => {
+                let far = 2.2..webs::RANGE - 0.8;
+                far.contains(&gap) && ahead > 0.7 && !held && !self.between(to, 0.95)
+            }
+            What::Breath(_) => (front..front + FLAMES).contains(&gap) && ahead > 0.85,
+            What::Cast(_) => gap < front + 3.5 && ahead > 0.5,
+            What::Go(Place::Air) => self.fierce().is_some(),
+            What::Arm(Action::Bow) => {
+                let far = SHOT[0] * 0.5..SHOT[1] + 2.;
+                far.contains(&gap) && ahead > 0.8 && !self.between(to, 0.97)
+            }
+            What::Arm(Action::Sword) => {
+                gap < Action::Sword.reach() * 0.95 && ahead > 0.75 && !self.between(to, 0.7)
+            }
+            _ => false,
+        }
+    }
+    /// Whether the foe begins to strike in this very tick, so that it is asked once for each blow.
+    fn threatened(&self, foe: usize) -> bool {
+        let (q, f) = (&self.scene.s.actors[foe], &self.scene.play.fighters[foe]);
+        let to = self.p.at - q.at;
+        let faces = to.dot(q.dir) > to.length() * 0.6;
+        let close = to.length() < 3.6 + q.radius() + self.p.radius();
+        let begins = match f.beast.as_ref().filter(|b| !b.kind.upright()) {
+            Some(b) => b
+                .striking()
+                .is_some_and(|t| (t / DT).round() as u32 == REACTS),
+            None => {
+                let g = &f.gesture;
+                let arms = !matches!(g.action, None | Some(Action::Block | Action::Cast(_)));
+                arms && g.release == 0 && g.age == REACTS
+            }
+        };
+        faces && close && begins
+    }
+    /// Whether it stands with a bow in its hands.
+    fn shoots(&self) -> bool {
+        self.b.kind.upright() && self.f.hand_for(Action::Bow, false).is_some()
+    }
+}
+impl Mind {
+    /// Strikes back for a while.
+    pub(super) fn defend(&mut self, me: &Me, foe: usize) {
+        let calm = matches!(me.row.temper, Temper::Calm);
+        let new = !matches!(self.wish, Wish::Fight(_));
+        self.wish = Wish::Fight(foe);
+        if new {
+            self.fight = Fight::default();
+        }
+        // Whoever is stubborn does not run after two blows.
+        let (blows, left) = if calm { (6, [8., 13.]) } else { (1, [4., 7.]) };
+        self.fight.blows = blows + (self.roll() * 2.) as u32;
+        self.left = self.ticks(left[0], left[1]);
+        let bray = me
+            .row
+            .moves
+            .iter()
+            .position(|m| matches!(m.what, What::Cry(..)));
+        if new
+            && calm
+            && let Some(i) = bray
+            && self.roll() < 0.4
+        {
+            self.call(me, i);
+        }
+    }
+    /// What those want who go for others.
+    pub(super) fn hunt(&mut self, me: &Me, how: &Fierce, hurt: Option<usize>) {
+        if let Some(by) = hurt {
+            self.struck(me, how, by);
+        }
+        // A cry of fright drives them off for a moment, but nothing with hands and nothing big.
+        let timid = !me.b.kind.upright() && me.b.model().mass < 120.;
+        if timid
+            && !matches!(self.wish, Wish::Flee(..))
+            && let Some(at) = self.called_off(me)
+        {
+            self.run(at, 2);
+            self.left = self.ticks(1.5, 2.5);
+        }
+        match self.wish {
+            Wish::Flee(from, _) if self.left > 0 => return self.flee(me, from),
+            Wish::Flee(..) => (self.wish, self.left) = (Wish::Rest, 0),
+            Wish::Fight(foe) => {
+                let foe = self.nearer(me, how, foe).unwrap_or(foe);
+                self.wish = Wish::Fight(foe);
+                if self.keeps(me, how, foe) {
+                    self.queue(me, how, foe);
+                    return self.steer(me, how, foe);
+                }
+                self.truce = self.ticks(5., 8.);
+                return self.walk_on(me);
+            }
+            _ => {}
+        }
+        if self.truce == 0
+            && let Some(foe) = self.notice(me, how).or_else(|| self.joins(me, how))
+        {
+            self.begin(me, foe);
+            self.queue(me, how, foe);
+            return self.steer(me, how, foe);
+        }
+        if !self.goes_on(me) {
+            self.prowl(me, how);
+        }
+    }
+    /// Somebody hurt it.
+    fn struck(&mut self, me: &Me, how: &Fierce, by: usize) {
+        let (p, q) = (me.p, &me.scene.s.actors[by]);
+        let far = q.at.distance(p.at);
+        let home = q.at.distance(me.herd.at);
+        let reaches = me.sees(q) && home < how.far + 4. && far < me.row.sight;
+        if let Wish::Fight(foe) = self.wish {
+            let now = me.scene.s.actors[foe].at.distance(p.at);
+            if foe != by && reaches && far < now * 0.8 {
+                self.wish = Wish::Fight(by);
+            }
+            if foe != by || reaches {
+                return;
+            }
+        }
+        if self.dives(me, far) {
+            return;
+        }
+        if reaches && (self.truce == 0 || far < how.near * 0.6) {
+            self.truce = 0;
+            self.begin(me, by);
+        } else {
+            // It cannot get at them, so it gets out of their sight.
+            self.run(q.at, 2);
+        }
+    }
+    /// Somebody whom it goes for.
+    fn notice(&self, me: &Me, how: &Fierce) -> Option<usize> {
+        let p = me.p;
+        let lurks = me.b.place == Place::Thread;
+        let mut best: Option<(f32, usize)> = None;
+        for q in &me.scene.people {
+            if q.wild || q.kind == Some(me.b.kind) {
+                continue;
+            }
+            let to = q.at - p.at;
+            let d = to.length();
+            let behind = to.dot(p.dir) < -0.3 * d;
+            let quiet = how.near * if behind { 0.6 } else { 1. };
+            let near = if lurks {
+                me.drop_range()
+            } else {
+                quiet + (me.row.hearing - quiet).max(0.) * loud(q.speed)
+            };
+            if d < near
+                && best.is_none_or(|b| d < b.0)
+                && level(q.lift, me.floor())
+                && q.at.distance(me.herd.at) < how.far * 0.9
+                && me.sees(&me.scene.s.actors[q.id])
+            {
+                best = Some((d, q.id));
+            }
+        }
+        best.map(|b| b.1)
+    }
+    /// The foe of one of its kind who fights close by or calls.
+    fn joins(&self, me: &Me, how: &Fierce) -> Option<usize> {
+        if me.b.place == Place::Thread {
+            return None;
+        }
+        let (p, kind) = (me.p, me.b.kind);
+        let others = me.scene.hunters.iter();
+        let mut fight = others.filter(|m| m.id != me.id && m.kind == kind);
+        fight.find_map(|m| {
+            let foe = m.foe?;
+            let far = m.at.distance(p.at);
+            let calls = me
+                .scene
+                .play
+                .cries
+                .iter()
+                .any(|c| c.by == m.id && c.what == Cry::Call && c.at.distance(p.at) < c.reach);
+            let q = &me.scene.s.actors[foe];
+            let there = q.hp > 0. && q.kind != Body::Gone;
+            let home = q.at.distance(me.herd.at) < how.far * 0.9;
+            (there && home && (far < BESIDE || calls)).then_some(foe)
+        })
+    }
+    /// Somebody else who stands much closer than its foe.
+    fn nearer(&self, me: &Me, how: &Fierce, foe: usize) -> Option<usize> {
+        if self.fight.key.is_some() || !me.b.free() {
+            return None;
+        }
+        let far = me.scene.s.actors[foe].at.distance(me.p.at);
+        let other = self.notice(me, how).filter(|&other| other != foe)?;
+        let near = me.scene.s.actors[other].at.distance(me.p.at);
+        (near < far * 0.55).then_some(other)
+    }
+    fn begin(&mut self, me: &Me, foe: usize) {
+        if matches!(self.wish, Wish::Fight(now) if now == foe) {
+            return;
+        }
+        let side = if self.roll() < 0.5 { 1. } else { -1. };
+        self.wish = Wish::Fight(foe);
+        self.fight = Fight {
+            side,
+            ..Fight::default()
+        };
+        // The first of a pack calls those who are too far off to see it.
+        let kind = me.b.kind;
+        let howl = |m: &super::Move| matches!(m.what, What::Cry(Cry::Call, _));
+        let Some(i) = me.row.moves.iter().position(howl) else {
+            return;
+        };
+        let mut pack = (me.scene.hunters.iter()).filter(|m| m.id != me.id && m.kind == kind);
+        let first = pack.clone().all(|m| m.foe != Some(foe));
+        let far = pack.any(|m| m.foe.is_none() && m.at.distance(me.p.at) > BESIDE);
+        if first && far {
+            self.call(me, i);
+        }
+    }
+    fn call(&mut self, me: &Me, i: usize) {
+        if me.free() && me.ready(i, me.p.at + me.p.dir) {
+            self.fight.key = Some((me.row.moves[i].button, TAP));
+        }
+    }
+    /// Whether it still goes for this one.
+    fn keeps(&mut self, me: &Me, how: &Fierce, foe: usize) -> bool {
+        let (p, q) = (me.p, &me.scene.s.actors[foe]);
+        if q.hp <= 0. || q.kind == Body::Gone {
+            return false;
+        }
+        let sees = me.sees(q);
+        self.fight.unseen = if sees { 0 } else { self.fight.unseen + PAUSE };
+        self.fight.unseen < LOST
+            && self.fight.vain < VAIN
+            && p.at.distance(me.herd.at) < how.far
+            && q.at.distance(p.at) < me.row.sight * 1.5
+    }
+    /// Takes a turn to go in, if not too many of its kind do already.
+    fn queue(&mut self, me: &Me, how: &Fierce, foe: usize) {
+        let kind = me.b.kind;
+        let all = (me.scene.hunters.iter()).filter(|m| m.kind == kind && m.foe == Some(foe));
+        let (mut rank, mut count, mut inside) = (0, 0, 0);
+        for m in all.filter(|m| m.id != me.id) {
+            rank += usize::from(m.id < me.id);
+            inside += usize::from(m.turn && (self.fight.turn == 0 || m.id < me.id));
+            count += 1;
+        }
+        if inside >= how.turns {
+            self.fight.turn = 0;
+            return;
+        }
+        // In each round of thoughts one of them may, so no two take the last place at once.
+        let round = (me.scene.s.tick / PAUSE) as usize;
+        if self.fight.turn == 0 && self.fight.wait == 0 && round % (count + 1) == rank {
+            self.fight.turn = self.ticks(5., 8.);
+            self.fight.blows = 1 + (self.roll() * 2.) as u32;
+            self.fight.vain = 0;
+        }
+    }
+    fn stance(&self, me: &Me, far: f32) -> Stance {
+        let Some(how) = me.fierce() else {
+            return Stance::Hold;
+        };
+        if self.fight.wait > 0 && how.darts && far < how.ring * 0.9 {
+            Stance::Out
+        } else if self.fight.turn == 0 || self.fight.blows == 0 || self.fight.wait > 0 && how.darts
+        {
+            Stance::Ring
+        } else {
+            Stance::In
+        }
+    }
+    /// Looks for the way that belongs to its stance.
+    fn steer(&mut self, me: &Me, how: &Fierce, foe: usize) {
+        let (p, q) = (me.p, &me.scene.s.actors[foe]);
+        let to = q.at - p.at;
+        let (far, ahead) = (to.length(), to.normalize_or(p.dir));
+        self.way = match self.stance(me, far) {
+            Stance::In | Stance::Hold => self.passage(me, false, |way| way.dot(ahead)),
+            Stance::Out => self.passage(me, false, |way| 0.5 * way.dot(p.dir) - way.dot(ahead)),
+            Stance::Ring => {
+                // Away from the next one of the pack on its way around, and from walls and water.
+                let round = |side: f32| -ahead.perp() * side;
+                let next = |side: f32| {
+                    let mates = (me.scene.hunters.iter()).filter(|m| m.id != me.id);
+                    let mut ahead = mates.filter(|m| m.foe == Some(foe)).map(|m| m.at - p.at);
+                    ahead.any(|off| off.length() < 2.6 && off.dot(round(side)) > 0.4)
+                };
+                let side = self.fight.side;
+                if next(side) || me.room(round(side)) < 1. {
+                    self.fight.side = -side;
+                }
+                let way =
+                    round(self.fight.side) - ahead * ((how.ring - far) * 0.7).clamp(-1.5, 1.5);
+                let way = way.normalize_or(p.dir);
+                self.passage(me, false, |w| w.dot(way))
+            }
+        };
+    }
+    /// The keys of a fight in this tick.
+    pub(super) fn strike(&mut self, me: &Me, foe: usize, out: &mut Thought) {
+        let (p, b, q) = (me.p, me.b, &me.scene.s.actors[foe]);
+        let to = q.at - p.at;
+        out.doing = Doing::Fighting;
+        out.pad.aim = self.aim(me, q);
+        out.glance = -p.dir.angle_to(to.normalize_or(p.dir));
+        let free = me.free();
+        let fierce = me.fierce().is_some();
+        self.fight.turn = self.fight.turn.saturating_sub(1);
+        self.fight.vain += u32::from(self.fight.turn > 0);
+        if let Some((key, left)) = self.fight.key.take() {
+            if left > 0 && self.holds_on(me, key, q) {
+                self.fight.key = Some((key, left - 1));
+                out.pad.press = Some(key);
+            }
+            // Otherwise the key is up for this tick, or the next press would not count.
+        } else if self.fight.wait > 0 {
+            self.fight.wait -= u32::from(free);
+        } else if free && self.fight.blows > 0 && (self.fight.turn > 0 || !fierce) {
+            let held = me.scene.play.fighters[foe].ails.has(Ail::Hold);
+            if let Some(i) = self.pick(me, q, held) {
+                self.take(me, i, out);
+            }
+        }
+        if self.fight.key.is_none() && me.threatened(foe) && self.roll() < 0.55 {
+            self.guard(me, out);
+        }
+        if b.free() {
+            self.step(me, foe, out);
+        }
+    }
+    /// One of the moves that fit. Those that need a long rest are taken when they can be.
+    fn pick(&mut self, me: &Me, q: &Actor, held: bool) -> Option<usize> {
+        let might = &me.scene.play.balance.animal(me.b.kind).moves;
+        let (mut best, mut sum) = (None, 0.);
+        for (i, m) in might.iter().enumerate() {
+            if me.keeps_back(i) || !me.ready(i, q.at) || !me.fits(i, q, held) {
+                continue;
+            }
+            let weight = 1. + m.rest as f32 * DT;
+            sum += weight;
+            if self.roll() * sum < weight {
+                best = Some(i);
+            }
+        }
+        best
+    }
+    fn take(&mut self, me: &Me, i: usize, out: &mut Thought) {
+        let m = &me.row.moves[i];
+        let down = match m.what {
+            What::Breath(_) => self.ticks(1.5, 2.8),
+            What::Blow(blow) if blow.grips => self.ticks(1.6, 4.),
+            What::Arm(Action::Bow) => NOCK + DRAW + 2 + self.ticks(0., 0.3),
+            // Held for longer, a sword strikes once more.
+            What::Arm(_) => self.ticks(0.05, 0.75),
+            _ => TAP,
+        };
+        self.fight.key = Some((m.button, down));
+        out.pad.press = Some(m.button);
+        let [low, high] = me.fierce().map_or(TEMPER, |how| how.pause);
+        self.fight.wait = self.ticks(low, high);
+        if matches!(m.what, What::Web) {
+            // Whoever is caught has to be met before the threads tear.
+            self.fight.wait = self.ticks(0., 0.2);
+        } else {
+            self.fight.blows = self.fight.blows.saturating_sub(1);
+        }
+        self.fight.vain = 0;
+        if self.fight.blows == 0 {
+            // Nobody takes its place before this move is over.
+            self.fight.turn = self.fight.turn.min(me.lasts(i));
+        }
+    }
+    /// Raises a shield, or stands firm.
+    fn guard(&mut self, me: &Me, out: &mut Thought) {
+        let shield = |m: &super::Move| matches!(m.what, What::Arm(Action::Block) | What::Brace);
+        let Some(i) = me.row.moves.iter().position(shield) else {
+            return;
+        };
+        if me.free() && me.ready(i, out.pad.aim) && !me.f.broken {
+            let button = me.row.moves[i].button;
+            self.fight.key = Some((button, self.ticks(GUARDS[0], GUARDS[1])));
+            out.pad.press = Some(button);
+        }
+    }
+    /// Whether there is still a reason to keep this key down.
+    fn holds_on(&self, me: &Me, key: Button, q: &Actor) -> bool {
+        let (p, b) = (me.p, me.b);
+        let Some((act, now)) = b.act.zip(b.current()) else {
+            return true;
+        };
+        if now.button != key {
+            return true;
+        }
+        match now.what {
+            What::Blow(blow) if blow.grips => {
+                let hit = b.model().hits(now.clip).first().copied().unwrap_or(0.);
+                act.time < hit + 0.1 || b.grip.is_some()
+            }
+            What::Breath(_) => {
+                let to = q.at - p.at;
+                let far = to.length() - b.model().reach[1];
+                q.hp > 0. && far < FLAMES + 2. && to.dot(p.dir) > to.length() * 0.4
+            }
+            _ => true,
+        }
+    }
+    /// Where it aims: at the foe, and with a bow at where they will be.
+    fn aim(&self, me: &Me, q: &Actor) -> Vec2 {
+        if !me.shoots() {
+            return q.at;
+        }
+        let far = q.at.distance(me.p.at);
+        // Nobody hits with every arrow.
+        let sway = (me.scene.s.tick as f32 * 0.021 + me.id as f32).sin() * 0.045;
+        let to = q.at + q.locomotion * (far / 30.) - me.p.at;
+        me.p.at + Vec2::from_angle(sway).rotate(to)
+    }
+    /// Where it goes between two attacks.
+    fn step(&mut self, me: &Me, foe: usize, out: &mut Thought) {
+        let (p, q) = (me.p, &me.scene.s.actors[foe]);
+        let to = q.at - p.at;
+        let (far, ahead) = (to.length(), to.normalize_or(p.dir));
+        let ease = me.row.paces[0] / me.row.paces[1];
+        let skin = q.closest(p.at).distance(p.at) - q.radius() * 0.6;
+        // So little that it turns on the spot.
+        let turn = |way: Vec2| way * 0.05;
+        if me.shoots() {
+            let clear = me.sees(q);
+            out.pad.movement = if far > SHOT[1] || !clear {
+                self.way
+            } else if far < SHOT[0] {
+                -ahead
+            } else {
+                Vec2::ZERO
+            };
+            return;
+        }
+        let rear =
+            |m: &super::Move| matches!(m.what, What::Blow(b) if b.way == Way::Rear && !b.sweep);
+        if me.fierce().is_none() && me.row.moves.iter().any(rear) {
+            // Hooves point at whoever is close. It does not go after anybody.
+            let faces = me.f.stamina < 20.;
+            out.pad.movement = turn(if faces || far > 5. { ahead } else { -ahead });
+            return;
+        }
+        let stands = me.b.kind.upright();
+        let reach = me.b.kind.arm();
+        match self.stance(me, far) {
+            Stance::Out => (out.pad.movement, out.pad.sprint) = (self.way, true),
+            Stance::Ring => {
+                let ring = me.fierce().map_or(0., |how| how.ring);
+                let late = far > ring + 2.5;
+                out.pad.movement = self.way * if late { 1. } else { ease.max(0.45) };
+                out.pad.sprint = far > ring + 6.;
+            }
+            Stance::In | Stance::Hold if skin > reach * 0.85 => {
+                let straight = far < 3.5 && me.b.place == Place::Ground;
+                out.pad.movement = if straight { ahead } else { self.way };
+                out.pad.sprint = far > 4.;
+            }
+            _ if !stands && p.dir.dot(ahead) < 0.995 => out.pad.movement = turn(ahead),
+            _ => {}
+        }
+    }
+}

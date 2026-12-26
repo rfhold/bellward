@@ -1,6 +1,5 @@
 //! What the keys do with a mob, whether its brain, a script or a player presses them.
 use super::{
-    Beast,
     ground::{open, sky},
     model::Clip,
     moves::{Button, Way, What},
@@ -24,12 +23,6 @@ const BOUGH: f32 = 3.;
 /// Seconds after a bite in which the teeth close.
 const JAWS: f32 = 0.12;
 
-impl Beast {
-    /// Ticks from one blow to the next.
-    pub(crate) fn strike_pause(self) -> u32 {
-        (self.model().length(Clip::Striking) / DT) as u32 + 14
-    }
-}
 impl Pad {
     /// The key for a mob that is down. Whoever knows only the keys of people has the left one for
     /// every weapon, the right one for a shield and Space for a roll.
@@ -42,19 +35,22 @@ impl Pad {
         })
     }
 }
+fn roofed(at: Vec2, land: &Land) -> bool {
+    land.solid.is_some() && !sky(at)
+}
+/// Whether a ceiling or a tree is over this place and holds a thread.
+pub(super) fn bough(at: Vec2, land: &Land, actors: &[Actor]) -> bool {
+    let near = land::around(Some(land), actors.len(), at, at, BOUGH);
+    let tree = |t: &Actor| t.kind == Body::Post && t.hp > 0. && t.at.distance(at) < BOUGH;
+    roofed(at, land) || near.into_iter().any(|j| tree(&actors[j]))
+}
 /// Whether the place allows it to go there.
-fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Actor]) -> bool {
-    let roofed = land.solid.is_some() && !sky(p.at);
+pub(super) fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Actor]) -> bool {
     match to {
         Place::Ground => true,
-        Place::Air => !roofed && depth == 0.,
+        Place::Air => depth == 0. && !roofed(p.at, land),
         Place::Under => depth > DEEP,
-        // A ceiling holds a thread, and so does a tree.
-        Place::Thread => {
-            let near = land::around(Some(land), actors.len(), p.at, p.at, BOUGH);
-            let tree = |t: &Actor| t.kind == Body::Post && t.hp > 0. && t.at.distance(p.at) < BOUGH;
-            depth == 0. && (roofed || near.into_iter().any(|j| tree(&actors[j])))
-        }
+        Place::Thread => depth == 0. && bough(p.at, land, actors),
     }
 }
 /// Reads a pad for a mob and keeps only what its body can do. It has no hands, so everything about

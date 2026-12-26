@@ -6,8 +6,10 @@
 //! Another one with a build that is in `model::Build` needs its file in `assets/animals`, a block in
 //! the table, rows in `assets/balance.txt` and a line in `assets/world.txt`.
 mod drive;
+mod fight;
 mod glb;
 mod ground;
+mod habits;
 mod herds;
 mod mind;
 mod model;
@@ -16,6 +18,7 @@ mod pose;
 mod rig;
 pub(crate) use drive::{drive, wield};
 pub use glb::{Glb, Json};
+pub use ground::Haunt;
 pub(crate) use ground::glide;
 pub use herds::{HERDS, Herd, MOST_LIVING};
 #[cfg(feature = "minds")]
@@ -57,8 +60,40 @@ pub struct Row {
     pub swims: [f32; 2],
     /// Seconds after which dead bones stand again, once. 0 for whoever stays dead.
     pub gathers: f32,
+    /// What it does about others, and the ground on which it goes of its own will.
+    pub temper: Temper,
+    pub haunt: Haunt,
     /// All that it can do.
     pub moves: &'static [Move],
+}
+#[derive(Clone, Copy, Debug)]
+pub enum Temper {
+    /// Runs from whoever comes close, see `Row::shy`.
+    Shy,
+    /// Goes on with what it does, and strikes back.
+    Calm,
+    /// Flies from people, and takes what they leave lying.
+    Thief,
+    /// Goes for whoever comes near.
+    Fierce(Fierce),
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Fierce {
+    /// Metres at which it goes for somebody quiet. Whoever runs is noticed from `Row::hearing`.
+    pub near: f32,
+    /// Metres from home at which it lets them go.
+    pub far: f32,
+    /// How many of a pack go in at once, and metres from the foe at which the others wait.
+    pub turns: usize,
+    pub ring: f32,
+    /// Seconds from one attack to the next.
+    pub pause: [f32; 2],
+    /// Goes back to the ring after each attack.
+    pub darts: bool,
+    /// Share of its quiet moments in which it walks to another place.
+    pub roams: f32,
+    /// Moves that it does not show before it has lost a third of its health, and two thirds.
+    pub later: [&'static [&'static str]; 2],
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Flight {
@@ -82,6 +117,8 @@ const PLAIN: Row = Row {
     leaps: 0.,
     flies: None,
     swims: [0.; 2],
+    temper: Temper::Shy,
+    haunt: Haunt::Meadow,
     moves: &[],
     gathers: 0.,
 };
@@ -141,6 +178,7 @@ kinds! {
         paces: [1.4, 3.1, 6.],
         turn: 3.6,
         shy: 1.2,
+        temper: Temper::Calm,
         moves: &[
             head("butt", Butt, 0.35, 3.6),
             blow(Button::Left, "kick", Clip::Kick, Blow {
@@ -160,6 +198,17 @@ kinds! {
         turn: 6.,
         sight: 26.,
         hearing: 18.,
+        temper: Temper::Fierce(Fierce {
+            near: 13.,
+            far: 40.,
+            turns: 2,
+            ring: 5.5,
+            pause: [0.8, 2.],
+            darts: true,
+            roams: 0.35,
+            later: [&[], &[]],
+        }),
+        haunt: Haunt::Prowl,
         moves: &[
             head("bite", Bite, 0.35, 1.4),
             blow(Button::Right, "pounce", Clip::Pounce, Blow {
@@ -185,6 +234,7 @@ kinds! {
             climb: 3.6,
             turn: 2.8,
         }),
+        temper: Temper::Thief,
         moves: &[
             head("peck", Peck, 0.25, 0.3),
             Move::new(Button::Right, "snatch", Clip::Snatch, What::Take),
@@ -199,6 +249,17 @@ kinds! {
         turn: 5.,
         sight: 15.,
         hearing: 14.,
+        temper: Temper::Fierce(Fierce {
+            near: 10.,
+            far: 26.,
+            turns: 1,
+            ring: 5.,
+            pause: [0.9, 1.8],
+            darts: true,
+            roams: 0.15,
+            later: [&[], &[]],
+        }),
+        haunt: Haunt::Prowl,
         moves: &[
             head("bite", Bite, 0.35, 1.),
             Move::new(Button::Right, "web", Clip::Web, What::Web),
@@ -223,6 +284,17 @@ kinds! {
         sight: 12.,
         hearing: 9.,
         swims: [1.5, 4.6],
+        temper: Temper::Fierce(Fierce {
+            near: 5.,
+            far: 14.,
+            turns: 1,
+            ring: 3.,
+            pause: [0.5, 1.2],
+            darts: false,
+            roams: 0.08,
+            later: [&[], &[]],
+        }),
+        haunt: Haunt::Bank,
         moves: &[
             blow(Button::Left, "bite", Clip::Striking, Blow {
                 reach: 0.35,
@@ -257,6 +329,17 @@ kinds! {
         sight: 18.,
         hearing: 10.,
         gathers: 3.,
+        temper: Temper::Fierce(Fierce {
+            near: 8.,
+            far: 14.,
+            turns: 2,
+            ring: 3.5,
+            pause: [0.4, 1.2],
+            darts: false,
+            roams: 0.1,
+            later: [&[], &[]],
+        }),
+        haunt: Haunt::Prowl,
         moves: &[
             Move::new(Button::Left, "sword", Clip::Striking, What::Arm(Action::Sword)),
             Move::new(Button::Left, "bow", Clip::Striking, What::Arm(Action::Bow)),
@@ -275,6 +358,17 @@ kinds! {
             climb: 3.5,
             turn: 1.2,
         }),
+        temper: Temper::Fierce(Fierce {
+            near: 24.,
+            far: 60.,
+            turns: 1,
+            ring: 8.,
+            pause: [0.8, 1.8],
+            darts: false,
+            roams: 0.1,
+            later: [&["sweep", "gust"], &["take off", "land", "dive"]],
+        }),
+        haunt: Haunt::Prowl,
         moves: &[
             head("bite", Bite, 0.7, 7.),
             Move::new(Button::Right, "breath", Clip::Breath, What::Breath(Spell::Fire)),
@@ -320,6 +414,10 @@ impl Beast {
     }
     pub fn name(self) -> &'static str {
         self.row().name
+    }
+    /// The ground on which it lives.
+    pub fn haunt(self) -> Haunt {
+        self.row().haunt
     }
     pub fn named(name: &str) -> Option<Self> {
         let mut all = Self::ALL.iter().copied();
