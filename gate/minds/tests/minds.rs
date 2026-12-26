@@ -1015,7 +1015,7 @@ fn a_task_is_kept_shown_and_changed() {
     let long =
         "Be the first team at the top level, together with Wren, Fern and Moss, by any means.";
     yard.on(DAY).add("Ash", with(long)).unwrap();
-    assert!(system().contains(&format!("The task of your team: {long}")));
+    assert!(system().contains(&format!("What is asked of you: {long}")));
     yard.on(DAY).add("Ash", Wish::default()).unwrap();
     assert!(system().contains(long));
     let list = yard.on(DAY).list().unwrap();
@@ -1025,7 +1025,7 @@ fn a_task_is_kept_shown_and_changed() {
     );
     assert!(!list.contains("by any means") && list.matches("task:").count() == 1);
     yard.on(DAY).add("Ash", with("Rest.")).unwrap();
-    assert!(system().contains("team: Rest.") && !system().contains(long));
+    assert!(system().contains("asked of you: Rest.") && !system().contains(long));
     let said = yard.on(DAY).add("Ash", with(&"x".repeat(601))).unwrap_err();
     assert!(said.contains("600"), "{said}");
     assert_eq!(yard.mind("Ash").task, "Rest.");

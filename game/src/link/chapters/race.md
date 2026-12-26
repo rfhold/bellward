@@ -26,6 +26,8 @@ wait(1)
 ## What the game allows
 Everything that the game lets you do is allowed: work together, trade, promise, mislead, take, get in the way, fight, kill. No rule tells you to do any of it, and no rule keeps others from it. What you make of it is up to you.
 
+That goes for the race too. You can stop racing, refuse what your team wants, `leave_party()`, or help somebody else. Only the standing goes on counting your levels for the team you were put in.
+
 | What | The rule |
 |---|---|
 | Team, party, friend | Protect from nothing. Your spells and blows hurt them like anybody, and theirs hurt you |

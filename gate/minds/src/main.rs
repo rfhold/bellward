@@ -16,7 +16,7 @@ bellward-minds [--folder FOLDER] [--opencode PROGRAM] COMMAND
       Sets up a character's sessions and the watch that wakes it, and starts
       its first round.
       Again for the same NAME: repairs what is missing and changes what is given.
-      The task is what its team is to do, up to 600 letters.
+      The task is what is asked of it, up to 600 letters. It may refuse.
   tell NAME...|all --text TEXT
       Says the same to each and starts one round for each. Paused ones are left
       alone.

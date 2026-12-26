@@ -62,7 +62,7 @@ impl Minds<'_> {
         self.reachable(name, state, LOOKS)?;
         let since = self.since(&mind)?;
         let text = format!(
-            "A word from those who run this world: {text}\n\nDo one round as bellward:waking says. since {since}"
+            "A word from those who run this world: {text}\n\nWhat this says about the world is true. What it asks of you, you may refuse. Do one round as bellward:waking says. since {since}"
         );
         let body = json!({ "id": new_message_id()?, "text": text });
         let path = format!("/api/session/{mind}/prompt");
