@@ -22,7 +22,7 @@ pub use ground::Haunt;
 pub(crate) use ground::glide;
 pub use herds::{HERDS, Herd};
 #[cfg(feature = "minds")]
-pub(crate) use herds::{lose, lost};
+pub(crate) use herds::{carried, lose, lost};
 pub(crate) use herds::{settle, think_all};
 pub use model::{Build, Clip, MOST_JOINTS, Model};
 pub(crate) use model::{Limb, middle};
