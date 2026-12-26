@@ -1,4 +1,4 @@
-//! The webs that spiders throw. One flies until it meets somebody and holds them. One that meets
+//! Spider webs and camel spit share the same flight. A web that meets
 //! nobody lies there for a while and holds the next who steps into it.
 use super::{
     ails::{Ail, Bout},
@@ -29,8 +29,9 @@ pub struct Web {
     pub left: f32,
     /// Ticks since it was thrown, or since it lies.
     pub age: u32,
-    /// Ticks for which it holds a person.
-    pub holds: u32,
+    /// For spit, muzzle height and distance at launch. Only webs lie on the ground.
+    pub spit: Option<(f32, f32)>,
+    pub leaves: (Ail, u32, f32),
 }
 /// Fire that touches it.
 fn burns(e: &Effect, w: &Web) -> bool {
@@ -93,13 +94,17 @@ impl Server {
                 let f = play.fighters.get(j);
                 j != w.owner
                     && q.kind.living()
-                    && q.kind != Body::Beast(Beast::Spider)
+                    && (w.spit.is_some() || q.kind != Body::Beast(Beast::Spider))
                     && q.hp > 0.
                     && level(q.lift, w.lift)
                     && q.closest(w.at).distance(w.at) < reach + q.radius()
+                    && (w.spit.is_none()
+                        || solid::reaches(play.land.solid, from, w.lift, q.at, q.lift))
                     && f.is_some_and(|f| f.doll.is_none() && !f.evading())
             });
-            let Some(j) = caught else { return true };
+            let Some(j) = caught else {
+                return w.left > 0. || w.spit.is_none();
+            };
             let q = &s.actors[j];
             if flies && play.fighters[j].guards(q, from) {
                 let cue = Cue::new(CueKind::Block, j, q.at - w.way * 0.45, from);
@@ -107,9 +112,17 @@ impl Server {
                 return false;
             }
             let mass = q.kind.beast().map_or(75., |b| b.model().mass);
-            let left = (w.holds as f32 * (STRONG / mass).min(1.)).max(1.) as u32;
-            let bout = Bout::new(left, w.owner, Action::Natural(Natural::Web), 0.);
-            play.fighters[j].ails.give(Ail::Hold, bout);
+            let (ail, ticks, takes) = w.leaves;
+            let (with, left) = if w.spit.is_some() {
+                (Natural::Spit, ticks)
+            } else {
+                (
+                    Natural::Web,
+                    (ticks as f32 * (STRONG / mass).min(1.)).max(1.) as u32,
+                )
+            };
+            let bout = Bout::new(left, w.owner, Action::Natural(with), takes);
+            play.fighters[j].ails.give(ail, bout);
             false
         });
         play.webs = all;

@@ -11,14 +11,16 @@ pub enum Ail {
     Poison,
     /// No step, no roll and no leap. Whoever pulls at it is free sooner, and fire frees at once.
     Hold,
+    Slow,
 }
 impl Ail {
-    pub const ALL: [Self; 2] = [Self::Poison, Self::Hold];
+    pub const ALL: [Self; 3] = [Self::Poison, Self::Hold, Self::Slow];
     /// In `assets/balance.txt`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Poison => "poison",
             Self::Hold => "hold",
+            Self::Slow => "slow",
         }
     }
 }
@@ -51,8 +53,11 @@ impl Bout {
     }
 }
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Ails([Option<Bout>; 2]);
+pub struct Ails([Option<Bout>; Ail::ALL.len()]);
 impl Ails {
+    pub(super) fn pace(&self) -> f32 {
+        if self.has(Ail::Slow) { 0.55 } else { 1. }
+    }
     pub fn get(&self, ail: Ail) -> Option<Bout> {
         self.0[ail as usize]
     }

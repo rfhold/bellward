@@ -71,6 +71,9 @@ pub fn label(action: Action) -> &'static str {
             Tail => "Tail",
             Slam => "Slam",
             Web => "Web",
+            Spit => "Spit",
+            Pincers => "Pincers",
+            Sting => "Sting",
         },
         Cast(spell) => match spell {
             Beam => "Beam",
@@ -145,6 +148,7 @@ pub fn reason(why: Refusal) -> String {
             Place::Air => "You can only take off under the open sky",
             Place::Thread => "There is nothing here to climb",
             Place::Under => "The water is not deep enough to dive",
+            Place::Sand => "You need dry, open ground to dig",
         }
         .into(),
         Refusal::Teleport(to, why) => large(&why.words(to)),

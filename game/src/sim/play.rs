@@ -50,6 +50,9 @@ pub enum Natural {
     Slam,
     /// The threads of a spider.
     Web,
+    Spit,
+    Pincers,
+    Sting,
 }
 /// Reach, facing cosine and push of one melee hit.
 pub(super) struct Melee {
@@ -1406,6 +1409,7 @@ impl Server {
             let steady = pad.action.is_some_and(Action::held);
             let laden = f.laden();
             let moving = pad.movement.clamp_length_max(1.)
+                * f.ails.pace()
                 * (1. - 0.54 * f.depth.min(1.))
                 * if steady { 0.55 } else { 1. }
                 * if laden { rules::HOLD_PACE } else { 1. }

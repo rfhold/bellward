@@ -172,7 +172,7 @@ impl Led {
     pub fn is_at(&self, place: Place) -> bool {
         let b = self.body();
         let goal = match place {
-            Place::Ground => 0.,
+            Place::Ground | Place::Sand => 0.,
             Place::Air => b.kind.row().flies.unwrap().height,
             Place::Thread => 3.,
             Place::Under => -1.55,
@@ -182,7 +182,7 @@ impl Led {
     /// Puts it where it can go there from, and says with which key.
     fn before(&mut self, place: Place) -> Button {
         match place {
-            Place::Ground | Place::Air => {}
+            Place::Ground | Place::Air | Place::Sand => {}
             Place::Under => self.stand(pond()),
             Place::Thread => {
                 let free = |t: &&(usize, Actor)| {
@@ -267,6 +267,12 @@ fn try_it(kind: Beast, number: usize) {
                 p.at.distance(from)
             );
             assert!((took - might.damage).abs() < 0.01, "{name} takes {took}");
+            if let Some((ail, _, _)) = might.leaves {
+                assert!(
+                    t.play().fighters[1].ails.has(ail),
+                    "{name} leaves no {ail:?}"
+                );
+            }
             t.key = None;
             assert!(
                 t.until(400, |t| t.is_at(Place::Ground)),
@@ -364,6 +370,24 @@ fn try_it(kind: Beast, number: usize) {
                 "{name}"
             );
         }
+        What::Spit => {
+            let at = from + Vec2::X * 5.;
+            t.put(at);
+            t.aim = at;
+            t.tap(m.button);
+            let slow = |t: &Led| t.play().fighters[1].ails.has(Ail::Slow);
+            assert!(t.until(60, |t| !t.play().webs.is_empty()));
+            assert!(!slow(&t));
+            assert!(t.until(30, slow));
+            assert!(t.play().webs.is_empty());
+            t.them.movement = Vec2::Y;
+            t.wait(60);
+            let pace = t.other().locomotion.length();
+            assert!(pace > 0.);
+            assert!(t.until(130, |t| !slow(t)));
+            t.wait(15);
+            assert!(t.other().locomotion.length() > pace * 1.6);
+        }
         What::Web => {
             let (_, holds, _) = might.leaves.expect("a web holds");
             let at = from + Vec2::X * 5.;
@@ -388,6 +412,10 @@ fn try_it(kind: Beast, number: usize) {
         }
         What::Go(Place::Ground) => {
             t.tap(m.button);
+            if m.from == Place::Sand {
+                assert_eq!(t.body().act.unwrap().clip, Clip::Emerge);
+                assert!(!t.body().buried());
+            }
             assert!(
                 t.until(700, |t| t.is_at(Place::Ground)),
                 "{name}: {}",
@@ -397,6 +425,13 @@ fn try_it(kind: Beast, number: usize) {
         What::Go(to) => {
             t.bring(to);
             let from = t.me().at;
+            if to == Place::Sand {
+                t.go = Vec2::X;
+                t.tap(Button::Left);
+                t.wait(60);
+                assert!(t.body().buried());
+                assert_eq!(t.me().at, from);
+            }
             if to == Place::Air {
                 t.go = Vec2::X;
                 t.wait(60);
@@ -576,6 +611,49 @@ fn bones_gather_once_unless_a_push_scatters_them() {
     }
 }
 #[test]
+fn a_possessed_scorpion_sinks_and_rises_without_changing_floors() {
+    let mut t = Led::possessed(Beast::Scorpion, &[]);
+    let start = t.me();
+    let hips = |t: &Led| t.body().limbs(&t.me(), 0.)[0].at.y;
+    let standing = hips(&t);
+    t.go = Vec2::X;
+    t.tap(Button::Space);
+    t.wait(80);
+    assert_eq!(t.body().act.unwrap().clip, Clip::Dig);
+    assert!(hips(&t) < standing - 0.35);
+    assert!(t.until(20, |t| t.body().buried()));
+    t.tap(Button::Space);
+    assert!(hips(&t) < standing - 0.35);
+    t.wait(65);
+    assert!(hips(&t) > standing - 0.15);
+    assert_eq!(t.me().at, start.at);
+    assert_eq!(t.me().lift, start.lift);
+    assert!(t.until(20, |t| t.is_at(Place::Ground)));
+    t.wait(30);
+    assert!(t.me().at.x > start.at.x + 0.1);
+}
+#[test]
+fn death_exposes_a_buried_scorpion_and_releases_its_leader() {
+    let mut t = Led::possessed(Beast::Scorpion, &[]);
+    t.bring(Place::Sand);
+    t.s.stage().0[0].hp = 0.;
+    t.tick();
+    assert_eq!(t.s.snapshot().leads(2), 2);
+    assert!(!t.body().buried());
+    assert!(t.play().fighters[0].doll.is_some());
+}
+#[test]
+fn missed_spit_never_lies_in_wait_like_a_web() {
+    let mut t = Led::possessed(Beast::Camel, &[]);
+    t.aim = t.me().at + Vec2::X * 6.;
+    t.tap(Button::Right);
+    assert!(t.until(60, |t| !t.play().webs.is_empty()));
+    assert!(t.until(40, |t| t.play().webs.is_empty()));
+    t.put(t.aim);
+    t.wait(5);
+    assert!(!t.play().fighters[1].ails.has(Ail::Slow));
+}
+#[test]
 fn a_mob_is_told_where_it_cannot_go() {
     for (kind, place) in [
         (Beast::Spider, Place::Thread),
@@ -599,6 +677,7 @@ fn a_key_that_stays_down_goes_there_and_not_back_again() {
         (Beast::Raven, Place::Air),
         (Beast::Dragon, Place::Air),
         (Beast::Crocodile, Place::Under),
+        (Beast::Scorpion, Place::Sand),
     ] {
         let name = kind.name();
         let mut t = Led::new(kind, &[]);
@@ -915,7 +994,8 @@ fn a_press_that_tears_at_a_hold_does_nothing_else() {
         t.key = Some(Button::Space);
         t.wait(3);
         let nowhere = t.told(Refusal::Nowhere(Place::Thread)) || kind == Beast::Spider;
-        assert!(moves(&t) || nowhere, "a {name} does nothing more");
+        let space = kind.row().moves.iter().any(|m| m.button == Button::Space);
+        assert_eq!(moves(&t) || nowhere, space, "Space on a {name}");
     }
 }
 #[test]

@@ -80,6 +80,11 @@ fn a_script_sees_the_same_animal_before_during_and_after_a_move() {
 fn scripts_start_moves_with_each_key() {
     use Button::*;
     for (kind, key, button, name) in [
+        (Beast::Camel, "left", Left, "kick"),
+        (Beast::Camel, "right", Right, "spit"),
+        (Beast::Scorpion, "left", Left, "pincers"),
+        (Beast::Scorpion, "right", Right, "sting"),
+        (Beast::Scorpion, "space", Space, "dig"),
         (Beast::Dragon, "left", Left, "bite"),
         (Beast::Dragon, "right", Right, "breath"),
         (Beast::Dragon, "space", Space, "take off"),

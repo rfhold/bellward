@@ -408,6 +408,55 @@ kinds! {
         ],
         ..PLAIN
     }
+    Camel "camel" {
+        paces: [1.72, 3.1, 6.5],
+        turn: 3.6,
+        temper: Temper::Calm,
+        moves: &[
+            blow(Button::Left, "kick", Clip::Kick, Blow {
+                with: Kick,
+                way: Way::Rear,
+                reach: 0.4,
+                push: 7.,
+                ..BLOW
+            }),
+            Move::new(Button::Right, "spit", Clip::Spit, What::Spit),
+        ],
+        ..PLAIN
+    }
+    Scorpion "scorpion" {
+        paces: [1.18, 2., 3.65],
+        turn: 5.5,
+        sight: 12.,
+        hearing: 8.,
+        temper: Temper::Fierce(Fierce {
+            near: 5.,
+            far: 18.,
+            turns: 1,
+            ring: 3.,
+            pause: [0.25, 0.7],
+            darts: false,
+            roams: 0.,
+            later: [&[], &[]],
+        }),
+        moves: &[
+            blow(Button::Left, "pincers", Clip::Striking, Blow {
+                with: Pincers,
+                push: 0.,
+                step: 0.4,
+                ..BLOW
+            }),
+            blow(Button::Right, "sting", Clip::Sting, Blow {
+                with: Sting,
+                step: 0.45,
+                ..BLOW
+            }),
+            Move::new(Button::Space, "dig", Clip::Dig, What::Go(Place::Sand)),
+            Move::new(Button::Space, "emerge", Clip::Emerge, What::Go(Place::Ground))
+                .when(Place::Sand),
+        ],
+        ..PLAIN
+    }
 }
 impl Beast {
     pub fn row(self) -> &'static Row {
