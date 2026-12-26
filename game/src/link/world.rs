@@ -61,6 +61,8 @@ const NEAR: f32 = 44.;
 const PRINTED: usize = 20;
 /// Ticks after which a near text without a name is no longer for whom one talked with.
 const TALKS: u32 = 3600;
+/// Ticks for which whoever asked somebody by name is woken by what they say next.
+const WAITS: u32 = 3600;
 
 struct Soul {
     sheet: Sheet,
@@ -124,6 +126,8 @@ pub struct World {
     told: u32,
     /// Whom whoever plays talks with near by, and the tick of the last word.
     partner: Option<(usize, u32)>,
+    /// Who asked whom by name, and when. The first answer takes it away.
+    waiting: Vec<(usize, usize, u32)>,
     goods: Goods,
     strange: Strange,
     standing: Option<Standing>,
@@ -280,6 +284,7 @@ impl World {
             scribe: Some(scribe),
             told: 0,
             partner: None,
+            waiting: vec![],
             goods: Goods::new(ages),
             strange,
             standing: None,
@@ -566,8 +571,24 @@ impl World {
         let player = &self.ground.player;
         let mut woken = vec![];
         for w in &words {
-            let all = answers(w, &people, player, self.partner, s);
+            let mut all = answers(w, &people, player, self.partner, s);
             self.partner = partner(w, &all, player, self.partner, s);
+            if !w.signal {
+                self.waiting.retain(|&(who, whom, tick)| {
+                    let answered = whom == w.by && w.heard.contains(&who);
+                    let late = s.tick - tick >= WAITS;
+                    if answered && !late && !all.contains(&who) {
+                        all.push(who);
+                    }
+                    !answered && !late
+                });
+                if w.text.contains('?') {
+                    let asked = (w.heard.iter()).filter(|&&i| {
+                        (names.get(i)).is_some_and(|n| !n.is_empty() && named(&w.text, n))
+                    });
+                    self.waiting.extend(asked.map(|&i| (w.by, i, s.tick)));
+                }
+            }
             woken.push(all);
         }
         let until = s.tick as f32 * DT + STAYS;

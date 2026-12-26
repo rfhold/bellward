@@ -168,6 +168,85 @@ fn whom_a_text_wakes() {
     assert_eq!(mine, 4);
 }
 
+/// Without the name of whoever asked, but only once for each question.
+#[test]
+fn an_answer_wakes_whoever_asked() {
+    if !apart("an_answer_wakes_whoever_asked") {
+        return;
+    }
+    let start = vec2(37.4, -5.6);
+    found(
+        &[
+            ("Ash", IDLE, start),
+            ("Birk", IDLE, start + Vec2::X * 2.),
+            ("Cole", IDLE, vec2(-123., 8.)),
+            ("Tarn", IDLE, start + Vec2::Y * 2.),
+        ],
+        &["Ash", "Birk", "Cole"],
+    );
+    let (mut w, mut s) = open(false);
+    run(&mut w, &mut s, 1.);
+    let id = |w: &World, n: &str| {
+        let all = &s.snapshot().play.as_ref().unwrap().fighters;
+        assert!(w.characters().any(|c| c == n));
+        all.iter().position(|f| f.name == n).unwrap()
+    };
+    let (ash, birk, cole, tarn) = (
+        id(&w, "Ash"),
+        id(&w, "Birk"),
+        id(&w, "Cole"),
+        id(&w, "Tarn"),
+    );
+    let mut say = |by: usize, text: &str, party: bool| {
+        let to = if party { To::Party(None) } else { To::Near };
+        w.bots.speak(s.snapshot(), by, text, to).unwrap();
+        run(&mut w, &mut s, 2.2);
+    };
+    say(ash, "Cole, Birk, shall we go?", true);
+    say(cole, "sounds good to me", true);
+    say(cole, "it rains here", true);
+    say(birk, "fine by me", true);
+    say(ash, "thanks, Cole", true);
+    say(cole, "any time", true);
+    say(ash, "tarn, got any rope?", false);
+    say(tarn, "two of them", false);
+    say(tarn, "and a hat", false);
+    w.close(&s);
+    let (_, sheets) = load();
+    let words = |who: &str| -> Vec<(String, bool)> {
+        (told(&sheets, who).iter())
+            .filter(|e| matches!(e.what.kind, Kind::SpokenTo | Kind::Heard))
+            .map(|e| (e.what.text.clone(), e.what.kind == Kind::SpokenTo))
+            .collect()
+    };
+    let line = |text: &str, wakes| (text.to_string(), wakes);
+    assert_eq!(
+        words("Ash"),
+        [
+            line("sounds good to me", true),
+            line("it rains here", false),
+            line("fine by me", true),
+            line("any time", false),
+            line("two of them", true),
+            line("and a hat", false),
+        ]
+    );
+    // Whoever did not ask is not woken by an answer.
+    assert_eq!(
+        words("Birk"),
+        [
+            line("Cole, Birk, shall we go?", true),
+            line("sounds good to me", false),
+            line("it rains here", false),
+            line("thanks, Cole", false),
+            line("any time", false),
+            line("tarn, got any rope?", false),
+            line("two of them", false),
+            line("and a hat", false),
+        ]
+    );
+}
+
 #[test]
 fn whoever_is_spoken_to_stays_for_the_talk() {
     if !apart("whoever_is_spoken_to_stays_for_the_talk") {
