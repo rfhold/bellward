@@ -2,17 +2,21 @@
 use super::{
     atlas::Icon,
     facts,
-    hud::{Key, number, rune_key},
+    hud::{Key, corner, number, rune_key},
     layout::*,
     page::*,
     skills, station,
 };
-use crate::grounds::{BASES, CAST_INPUTS, FORMS, Session, label};
+use crate::{
+    grounds::{BASES, FORMS, Session, label},
+    keys::{ACTS, Act, CASTS, ELEMENTS, LEADS, Table, WALK},
+};
 use bellward_effects::{
     Range,
     sim::{
         Action::Cast,
         Gear, Numbers,
+        beasts::Clip,
         items::{self, BELT, ITEMS, Kind, MAIN, OFF, RINGS, RUNES, Shelf, Thing},
         play::Find,
     },
@@ -25,8 +29,8 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
     let size = Vec2::new(o.w, o.h);
     if let Some(screen) = p.screen {
         let b = panel(size, screen);
-        // Help has the most text.
-        if screen == Screen::Help {
+        // These two have the most text.
+        if matches!(screen, Screen::Keys | Screen::Help) {
             o.sheet(b)
         } else {
             o.panel(b)
@@ -45,6 +49,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
                 skills::teams(o, p, g);
             }
             Screen::Elements => elements(o, p, g, all),
+            Screen::Keys => acts(o, p, b, all),
             Screen::Help => help(o, p, b),
         }
     }
@@ -57,10 +62,10 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
             o.fill(Rect::new(r.x + 1., r.y, r.w - 2., 2.), 0., BRASS, 1.);
         }
         let a = if on || over { 1. } else { 0.6 };
-        if to == Screen::Skills {
-            skills::bars(o, r.middle(), a);
-        } else {
-            o.icon(Icon::named(icon), r.middle(), 20., a);
+        match to {
+            Screen::Skills => skills::bars(o, r.middle(), a),
+            Screen::Keys => caps(o, r.middle(), a),
+            _ => o.icon(Icon::named(icon), r.middle(), 20., a),
         }
     }
     if let Some(list) = &p.menu {
@@ -237,7 +242,8 @@ fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)]) {
             o.shade(Icon::empty(slot), r.middle(), 29., GHOST, 1.);
         }
         if let Some(n) = RINGS.iter().position(|&s| s == slot) {
-            o.rim_text(r.x + 4., r.y + 13., facts::RING_KEYS[n], SMALL, MUTED);
+            let key = p.keys.short(facts::RING_KEYS[n]).unwrap_or_default();
+            corner(o, r, Vec2::new(4., 13.), &key, MUTED);
         }
     }
     let y = b.y + BELT_ROW;
@@ -275,20 +281,35 @@ fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)]) {
 
 /// Left ends of the element's name, its key, and its three spells.
 const COLUMN: [f32; 5] = [30., 82., 102., 157., 211.];
-fn inputs(o: &mut Page, x: f32, y: f32) {
-    for (name, at) in CAST_INPUTS.into_iter().zip(&COLUMN[2..]) {
-        o.text(x + at, y, name, SMALL, MUTED);
+/// The same beside keys with long names.
+const CLOSE: [f32; 5] = [30., 77., 119., 162., 205.];
+fn columns(keys: &Table) -> [f32; 5] {
+    let long = |name: String| Page::width(&name, SMALL) > 18.;
+    if (ELEMENTS.into_iter()).any(|act| keys.short(act).is_some_and(long)) {
+        CLOSE
+    } else {
+        COLUMN
+    }
+}
+fn inputs(o: &mut Page, keys: &Table, x: f32, y: f32) {
+    let all = columns(keys);
+    for (act, at) in CASTS.into_iter().zip(&all[2..]) {
+        let name = keys.short(act).unwrap_or_default();
+        let t = Page::fit(&name, all[3] - all[2] - 3.);
+        o.text(x + at, y, &name, t, MUTED);
     }
 }
 /// What each input casts with one element, on a line around `y`.
-fn spells(o: &mut Page, x: f32, y: f32, base: usize, key: Option<usize>) {
+fn spells(o: &mut Page, keys: &Table, x: f32, y: f32, base: usize, key: Option<usize>) {
+    let all = columns(keys);
     o.sharp(Icon::rune(base), Vec2::new(x + 15., y), 20., 1.25);
     let tone = if key.is_some() { CREAM } else { MUTED };
-    o.text(x + COLUMN[0], y + 4.5, BASES[base], SMALL, tone);
-    if let Some(key) = key {
-        o.text(x + COLUMN[1], y + 4.5, &(key + 1).to_string(), SMALL, MUTED);
+    o.text(x + all[0], y + 4.5, BASES[base], SMALL, tone);
+    if let Some(name) = key.and_then(|key| keys.short(ELEMENTS[key])) {
+        let t = Page::fit(&name, all[2] - all[1] - 2.);
+        o.text(x + all[1], y + 4.5, &name, t, MUTED);
     }
-    for (spell, at) in FORMS[base].into_iter().zip(&COLUMN[2..]) {
+    for (spell, at) in FORMS[base].into_iter().zip(&all[2..]) {
         o.text(x + at, y + 4.5, label(Cast(spell)), SMALL, tone);
     }
 }
@@ -299,7 +320,7 @@ fn elements(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
         let r = find(all, Spot::Key(i));
         let key = Key {
             base,
-            name: i + 1,
+            name: p.keys.short(ELEMENTS[i]).unwrap_or_default(),
             count: (!f.endless).then(|| f.gear.runes()[base]),
             over: p.hover == Some(Spot::Key(i)),
             chosen: p.slot == i,
@@ -308,7 +329,7 @@ fn elements(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
         rune_key(o, r, key);
     }
     let first = find(all, Spot::Base(0));
-    inputs(o, first.x, first.y - 4.);
+    inputs(o, &p.keys, first.x, first.y - 4.);
     for base in 0..BASES.len() {
         let r = find(all, Spot::Base(base));
         let key = p.slots.iter().position(|&b| b == base);
@@ -320,55 +341,134 @@ fn elements(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
         if key == Some(p.slot) {
             o.fill(Rect { w: 2., ..r }, 0., BRASS, 1.);
         }
-        spells(o, r.x, r.y + r.h * 0.5, base, key);
+        spells(o, &p.keys, r.x, r.y + r.h * 0.5, base, key);
     }
+    defaults(o, p, all);
+}
+fn defaults(o: &mut Page, p: &Session, all: &[(Spot, Rect)]) {
     let r = find(all, Spot::Defaults);
     let over = p.hover == Some(Spot::Defaults);
     let tone = if over { CREAM } else { MUTED };
     o.right(r.x + r.w - 7., r.y + 15.5, "Defaults", SMALL, tone);
 }
 
-const HELP: [&[(&str, &str)]; 4] = [
+/// The sign of the tab Keys: four of them.
+fn caps(o: &mut Page, at: Vec2, a: f32) {
+    for (x, y) in [(0., -1.), (-1., 0.), (0., 0.), (1., 0.)] {
+        let r = Rect::new(at.x + x * 6.5 - 2.75, at.y + y * 6.5 + 0.5, 5.5, 5.5);
+        o.fill(r, 0., BRASS, a);
+    }
+}
+/// What the tab Keys says at its end, and while a cell waits.
+const CLICK: [&str; 2] = ["Click a key to change it.", "Right click: no key."];
+const PRESS: [&str; 2] = ["Press a key or a mouse button.", "Esc keeps the old one."];
+/// Every act with its two keys.
+fn acts(o: &mut Page, p: &Session, b: Rect, all: &[(Spot, Rect)]) {
+    let (heads, lines) = binds(b);
+    for (name, at) in heads {
+        o.text(at.x, at.y, name, TINY, MUTED);
+    }
+    for (act, line) in lines {
+        let y = line.y + 14.;
+        o.text(line.x, y, ACTS[act as usize].name, SMALL, CREAM);
+        for (place, key) in p.keys.of(act).into_iter().enumerate() {
+            let spot = Spot::Cell(act, place);
+            let r = find(all, spot);
+            o.cell(r, p.hover == Some(spot));
+            let x = r.middle().x;
+            match key {
+                _ if p.asks == Some((act, place)) => {
+                    o.chosen(r);
+                    o.mid(x, y, "Press", SMALL, BRASS);
+                }
+                Some(key) => match key.arrow() {
+                    Some(way) => o.triangle(r.middle(), way, Vec2::new(9., 10.), CREAM),
+                    None => o.mid(x, y, &key.short(), SMALL, CREAM),
+                },
+                None => {}
+            }
+        }
+    }
+    let (lines, tone) = match p.asks {
+        Some(_) => (PRESS, CREAM),
+        None => (CLICK, MUTED),
+    };
+    for (i, line) in lines.into_iter().enumerate() {
+        let y = b.y + b.h - 24. + 15.5 * i as f32;
+        o.text(b.x + BINDS, y, line, SMALL, tone);
+    }
+    defaults(o, p, all);
+}
+
+/// What a line of the Help tab names: the keys of some acts, a short press, or what is fixed.
+enum By {
+    Of(&'static [Act]),
+    Tap(Act),
+    Fixed(&'static str),
+}
+use By::{Fixed, Of, Tap};
+const HELP: [&[(By, &str)]; 4] = [
     &[
-        ("W A S D", "Walk"),
-        ("Shift", "Hold to sprint"),
-        ("Tap Shift", "Dash a short way"),
-        ("Ctrl", "Roll"),
-        ("Z  E", "Turn the view"),
-        ("Wheel", "Zoom view or map"),
+        (Of(&WALK), "Walk"),
+        (Of(&[Act::Cursor]), "Walk to the cursor"),
+        (Fixed(""), "Hold: follow it"),
+        (Of(&[Act::Sprint]), "Hold to sprint"),
+        (Tap(Act::Sprint), "Dash a short way"),
+        (Of(&[Act::Roll]), "Roll"),
+        (Of(&[Act::TurnLeft, Act::TurnRight]), "Turn the view"),
+        (Fixed("Wheel"), "Zoom view or map"),
     ],
     &[
-        ("1 to 5", "Queue up to 3 runes"),
-        ("Left", "Spell 1 or main hand"),
-        ("Right", "Spell 2 or off hand"),
-        ("Space", "Spell 3. Most"),
-        ("", "need a page"),
-        ("Middle", "Cast on yourself"),
-        ("Backspace", "Clear the queue"),
+        (Of(&ELEMENTS), "Queue up to 3 runes"),
+        (Of(&[Act::First]), "Spell 1 or main hand"),
+        (Of(&[Act::Second]), "Spell 2 or off hand"),
+        (Of(&[Act::Third]), "Spell 3. Most"),
+        (Fixed(""), "need a page"),
+        (Of(&[Act::Own]), "Cast on yourself"),
+        (Of(&[Act::Clear]), "Clear the queue"),
+        (Of(&[Act::Ring, Act::Ring2]), "Use a ring"),
     ],
     &[
-        ("X  C", "Use a ring"),
-        ("F", "Take, open a station"),
-        ("", "Hold: gather, or"),
-        ("", "as a ghost, rise"),
-        ("G", "Drop held item"),
-        ("Q", "Drink a potion"),
-        ("I", "Pack, book, runes"),
-        ("Tab", "Elements"),
-        ("P", "Invite. Hold: leave"),
-        ("B", "Friend, or not"),
-        ("Enter", "Talk. Tab: to whom"),
+        (Of(&[Act::Use]), "Take, use a station"),
+        (Fixed(""), "Hold: gather, or"),
+        (Fixed(""), "as a ghost, rise"),
+        (Of(&[Act::Drop]), "Drop held item"),
+        (Of(&[Act::Drink]), "Drink a potion"),
+        (Of(&[Act::Pack]), "Pack, book, runes"),
+        (Of(&[Act::Elements]), "Elements"),
+        (Of(&[Act::Invite]), "Invite. Hold: leave"),
+        (Of(&[Act::Friend]), "Friend, or not"),
+        (Of(&[Act::Talk]), "Talk. Tab: to whom"),
     ],
     &[
-        ("K", "Change human"),
-        ("J", "Change the drill"),
-        ("R", "Start again"),
-        ("F1", "Hide the display"),
-        ("F5", "Read balance.txt"),
-        ("Esc", "Close or pause"),
+        (Of(&[Act::Human]), "Change human"),
+        (Of(&[Act::Drill]), "Change the drill"),
+        (Of(&[Act::Again]), "Start again"),
+        (Of(&[Act::Hide]), "Hide the display"),
+        (Of(&[Act::Balance]), "Read balance.txt"),
+        (Fixed("Esc"), "Close or pause"),
     ],
 ];
+/// Width of the column for keys on the Help tab.
+const KEYS: f32 = 69.;
+impl By {
+    fn name(&self, keys: &Table) -> String {
+        let names = match self {
+            Fixed(name) => return name.to_string(),
+            Of([act]) => [keys.name(*act), keys.short(*act)],
+            Of(acts) => [keys.several(acts), None],
+            Tap(act) => [keys.name(*act), keys.short(*act)].map(|n| Some(format!("Tap {}", n?))),
+        };
+        if names[0].is_none() {
+            return "No key".into();
+        }
+        let fits = |name: &String| Page::width(name, TINY) <= KEYS;
+        (names.into_iter().flatten().find(fits)).unwrap_or("See Keys".into())
+    }
+}
 fn help(o: &mut Page, p: &Session, b: Rect) {
+    let change = "The tab Keys changes them";
+    o.right(b.x + b.w - 7., b.y + 15.5, change, SMALL, MUTED);
     let mut choice = |r: Rect, name: &str, on: bool, spot: Spot| {
         let over = p.hover == Some(spot);
         if on || over {
@@ -397,8 +497,9 @@ fn help(o: &mut Page, p: &Session, b: Rect) {
         let x = b.x + 7. + column as f32 * 208.;
         let mut y = b.y + TITLE + 2. * ROW + 16.;
         for rows in groups {
-            for (key, what) in *rows {
-                o.text(x, y, key, SMALL, CREAM);
+            for (by, what) in *rows {
+                let key = by.name(&p.keys);
+                o.text(x, y, &key, Page::fit(&key, KEYS), CREAM);
                 o.text(x + 71., y, what, SMALL, MUTED);
                 y += 17.;
             }
@@ -408,9 +509,10 @@ fn help(o: &mut Page, p: &Session, b: Rect) {
     }
     let y = end - 10.;
     o.rule(b.x + 1., y, b.w - 2.);
-    inputs(o, b.x, y + 17.);
+    inputs(o, &p.keys, b.x, y + 17.);
     for (key, &base) in p.slots.iter().enumerate() {
-        spells(o, b.x, y + 30. + key as f32 * 19., base, Some(key));
+        let y = y + 30. + key as f32 * 19.;
+        spells(o, &p.keys, b.x, y, base, Some(key));
     }
     // Beside the spells, in what is left of the width.
     let ring = "Only the Amethyst signet has a power so far. It blinks, and lies beside the start.";
@@ -440,6 +542,20 @@ impl Note {
     pub fn act(mut self, line: impl Into<String>) -> Self {
         self.lines.push((line.into(), CREAM));
         self
+    }
+    /// The key of an act, if it has one.
+    fn by(self, keys: &Table, act: Act) -> Self {
+        match keys.name(act) {
+            Some(key) => self.act(format!("Key: {key}")),
+            None => self,
+        }
+    }
+    /// What the key of an act does here, if it has one.
+    fn does(self, keys: &Table, act: Act, what: &str) -> Self {
+        match keys.name(act) {
+            Some(key) => self.act(format!("{key}: {what}")),
+            None => self,
+        }
     }
 }
 fn item_note(gear: &Gear, index: u8) -> Note {
@@ -471,10 +587,10 @@ fn uses(item: u8, left: u8) -> String {
     let fresh = items::fresh_uses(item);
     format!("{left} of {fresh} uses left")
 }
-fn slot_note(gear: &Gear, slot: usize) -> Note {
+fn slot_note(p: &Session, gear: &Gear, slot: usize) -> Note {
     match gear.worn[slot] {
         Some(item) => item_note(gear, item),
-        None => Note::new(facts::SLOTS[slot]).say("Empty"),
+        None => Note::new(facts::slot_name(&p.keys, slot)).say("Empty"),
     }
 }
 fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
@@ -483,23 +599,22 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
     let f = &play.fighters[0];
     let gear = &f.gear;
     let spells = |base: usize| {
-        let forms = FORMS[base].into_iter().zip(CAST_INPUTS);
-        forms.fold(Note::new(BASES[base]), |n, (spell, key)| {
-            n.say(format!("{key}: {}", label(Cast(spell))))
+        let forms = FORMS[base].into_iter().zip(CASTS);
+        forms.fold(Note::new(BASES[base]), |n, (spell, act)| {
+            let spell = label(Cast(spell));
+            n.say(match p.keys.name(act) {
+                Some(key) => format!("{key}: {spell}"),
+                None => spell.into(),
+            })
         })
     };
     Some(match spot {
         Spot::Tab(to) => {
-            let (_, name, key, _) = SCREENS.into_iter().find(|s| s.0 == to).unwrap();
-            let note = Note::new(name);
-            if key.is_empty() {
-                note
-            } else {
-                note.act(format!("Key: {key}"))
-            }
+            let (_, name, act, _) = SCREENS.into_iter().find(|s| s.0 == to).unwrap();
+            Note::new(name).by(&p.keys, act)
         }
         Spot::Worn(slot) => {
-            let mut note = slot_note(gear, slot);
+            let mut note = slot_note(p, gear, slot);
             if gear.worn[slot].is_some() {
                 note = note
                     .act("Click: put in the pack")
@@ -513,7 +628,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 if after.worn[slot] == Some(item) && gear.worn[slot] != Some(item) {
                     let name = ITEMS[usize::from(item)].name;
                     note.lines.push((format!("On the ground: {name}"), CREAM));
-                    if let Some((order, text)) = facts::change(gear, item).effect {
+                    if let Some((order, text)) = facts::change(gear, item, &p.keys).effect {
                         let line = format!("{}: {text}", facts::verdict(order));
                         note.lines.push((line, facts::tone(order)));
                         note.order = Some(order);
@@ -551,14 +666,21 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             note.act(click).say("Right click or drag for more")
         }
         Spot::Key(i) => {
-            Note::new(BASES[p.slots[i]]).act(format!("Pick an element for key {}", i + 1))
+            let note = Note::new(BASES[p.slots[i]]);
+            match p.keys.name(ELEMENTS[i]) {
+                Some(key) => note.act(format!("Pick an element for key {key}")),
+                None => note.act("Pick an element for this place"),
+            }
         }
         Spot::Base(base) => {
             let note = Note::new(BASES[base]);
             match p.slots.iter().position(|&b| b == base) {
                 Some(key) if key == p.slot => note,
                 Some(_) => note.act("Click to trade places"),
-                None => note.act(format!("Click to put on key {}", p.slot + 1)),
+                None => match p.keys.name(ELEMENTS[p.slot]) {
+                    Some(key) => note.act(format!("Click to put on key {key}")),
+                    None => note.act("Click to put on the chosen place"),
+                },
             }
         }
         Spot::Chip(i) => Note::new(facts::chips(s, f).get(i)?.0.1),
@@ -569,18 +691,23 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             let most = f.most_health(&n).floor();
             let note = Note::new(format!("Health {hp:.0} of {most:.0}"));
             if let Some(b) = &f.beast {
-                let note = note.act("Shift: run").act("F: eat");
-                let moves = b.kind.row().moves.iter();
-                return Some(moves.fold(note, |note, m| {
-                    note.act(format!("{}: {}", m.button.label(), m.name))
-                }));
+                let mut note = note.does(&p.keys, Act::Sprint, "run");
+                for (act, button) in LEADS {
+                    let all = b.kind.row().moves.iter().filter(|m| m.button == button);
+                    let names: Vec<_> = all.map(|m| m.name).collect();
+                    if !names.is_empty() {
+                        note = note.does(&p.keys, act, &names.join(", "));
+                    }
+                }
+                if b.model().has(Clip::Eating) {
+                    note = note.does(&p.keys, Act::Use, "eat");
+                }
+                return Some(note.does(&p.keys, Act::Cursor, "go to the cursor"));
             }
+            let roll = n.stamina.roll * f.effort(&n);
             note.say(stamina)
-                .act(format!(
-                    "Ctrl: roll, costs {}",
-                    n.stamina.roll * f.effort(&n)
-                ))
-                .act("Shift: sprint, or tap to dash")
+                .does(&p.keys, Act::Roll, &format!("roll, costs {roll}"))
+                .does(&p.keys, Act::Sprint, "sprint, or tap to dash")
         }
         Spot::Rune(e) => Note::new(ITEMS[usize::from(items::index(RUNES[e])?)].name)
             .say(format!("You have {}", gear.runes()[e]))
@@ -597,6 +724,21 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 .say("Right click or drag for more")
         }
         Spot::Shut => Note::new("Close"),
+        Spot::Cell(act, place) => {
+            let [title, more] = ACTS[act as usize].about;
+            let mut note = Note::new(title);
+            if !more.is_empty() {
+                note = note.say(more);
+            }
+            if p.asks == Some((act, place)) {
+                return Some(note.act("Press a key or a mouse button"));
+            }
+            let note = note.act("Click, then press a key");
+            match p.keys.of(act)[place] {
+                Some(key) => note.say(format!("Right click: without {}", key.name())),
+                None => note,
+            }
+        }
         Spot::Piece(i) => {
             let n = s.balance();
             let item = station::piece(p, &n, i)?;
@@ -633,13 +775,15 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                     }
                 };
             }
-            note = note.act(format!("Key {}: queue, again for up to level 3", i + 1));
+            if let Some(key) = p.keys.name(ELEMENTS[i]) {
+                note = note.act(format!("Key {key}: queue, again for up to level 3"));
+            }
             if let Some(why) = facts::no_cast(s, f) {
                 note.lines.push((why.into(), BAD));
             }
             note
         }
-        Spot::Ring(n) => slot_note(gear, RINGS[n]).act(format!("Key: {}", facts::RING_KEYS[n])),
+        Spot::Ring(n) => slot_note(p, gear, RINGS[n]).by(&p.keys, facts::RING_KEYS[n]),
         Spot::Potion => match facts::potion(s, f) {
             Some(item) => {
                 let mut note = item_note(gear, item);
@@ -648,11 +792,11 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                     let name = ITEMS[usize::from(item)].name;
                     note = note.say(format!("{name}: {}", gear.count(item)));
                 }
-                note.act("Key: Q")
+                note.by(&p.keys, Act::Drink)
             }
             None => Note::new("Potions").say("None in the pack"),
         },
-        Spot::Ammo => slot_note(gear, items::AMMO),
+        Spot::Ammo => slot_note(p, gear, items::AMMO),
         Spot::North if p.turning => {
             Note::new("The map turns with the camera").act("Click: north up")
         }
@@ -710,9 +854,142 @@ pub fn note(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
 
 #[test]
 fn help_lines_fit_their_columns() {
-    for (key, what) in HELP.into_iter().flatten() {
-        assert!(Page::width(key, SMALL) <= 69., "{key}");
-        assert!(Page::width(what, SMALL) <= 134., "{what}");
+    use crate::keys::Press;
+    use bevy::prelude::{KeyCode::*, MouseButton};
+    let mut long = Table::default();
+    let keys = [
+        PrintScreen,
+        ScrollLock,
+        NumpadEnter,
+        PageDown,
+        Backspace,
+        ControlRight,
+    ];
+    for (act, key) in WALK.into_iter().chain([Act::Sprint, Act::Use]).zip(keys) {
+        long.empty(act, 1);
+        long.set(act, 0, Press::Key(key));
+    }
+    long.set(Act::Roll, 0, Press::Mouse(MouseButton::Forward));
+    for (i, act) in ELEMENTS.into_iter().enumerate() {
+        long.set(act, 0, Press::Mouse(MouseButton::Other(10 + i as u16)));
+    }
+    for (i, group) in HELP.into_iter().enumerate() {
+        for (by, what) in group {
+            for keys in [&Table::default(), &long] {
+                let key = by.name(keys);
+                assert!(Page::width(&key, Page::fit(&key, KEYS)) <= KEYS, "{key}");
+            }
+            // The panel ends beside the second column.
+            let room = if i < 2 { 134. } else { 121. };
+            assert!(Page::width(what, SMALL) <= room, "{what}");
+        }
+    }
+    // The spells below them end above the tabs.
+    for column in HELP.chunks(2) {
+        assert!(column.iter().map(|group| group.len()).sum::<usize>() <= 16);
+    }
+    assert_eq!(Of(&WALK).name(&long), "See Keys");
+    for line in CLICK.into_iter().chain(PRESS) {
+        assert!(Page::width(line, SMALL) <= 196., "{line}");
+    }
+}
+/// What the whole screen says, without the spaces.
+#[cfg(test)]
+fn said(p: &Session, g: &Range) -> String {
+    let mut o = Page::sized(1232., 770.);
+    let all = spots(&p.view(g, Vec2::new(o.w, o.h)));
+    super::hud::paint(&mut o, p, g, &super::Motion::default());
+    paint(&mut o, p, g, &all);
+    note(&mut o, p, g, &all);
+    o.letters()
+}
+#[test]
+fn every_text_names_the_key_that_is_set() {
+    use crate::keys::Press;
+    use bevy::prelude::KeyCode::*;
+    let mut g = Range::default();
+    let mut p = Session::default();
+    p.reset(&mut g);
+    let item = g.server.snapshot().play.as_ref().unwrap().items[0].item;
+    let name = ITEMS[usize::from(item)].name.replace(' ', "");
+    g.server.stand_on(0);
+    p.draw(&mut g, 1. / 60., 1.6);
+    let mut new = Table::default();
+    for (act, key) in [
+        (Act::Use, KeyL),
+        (Act::Cursor, KeyU),
+        (Act::Pack, KeyO),
+        (Act::Sprint, KeyM),
+        (Act::One, Digit9),
+        (Act::Ring, KeyN),
+        (Act::Drink, Digit0),
+    ] {
+        new.empty(act, 1);
+        new.set(act, 0, Press::Key(key));
+    }
+    let mut none = Table::default();
+    for row in &ACTS {
+        none.empty(row.act, 0);
+        none.empty(row.act, 1);
+    }
+    // What is open and under the cursor, and what it says with the old, the new and without a key.
+    let all: [(Option<Screen>, Option<Spot>, [&str; 3]); 12] = [
+        (
+            None,
+            None,
+            [&format!("F{name}"), &format!("L{name}"), &name],
+        ),
+        (None, None, ["VTothecursor", "UTothecursor", ""]),
+        (None, None, ["ShiftSprintordash", "MSprintordash", ""]),
+        (None, None, ["1to5Element", "92345Element", ""]),
+        (
+            Some(Screen::Help),
+            None,
+            ["FTake,use", "LTake,use", "NokeyTake,use"],
+        ),
+        (
+            Some(Screen::Help),
+            None,
+            ["TapShiftDash", "TapMDash", "NokeyDash"],
+        ),
+        (
+            Some(Screen::Help),
+            None,
+            ["XCUsearing", "NCUsearing", "NokeyUsearing"],
+        ),
+        (
+            Some(Screen::Keys),
+            None,
+            ["TothecursorV", "TothecursorU", "TothecursorSprint,dash"],
+        ),
+        (
+            None,
+            Some(Spot::Tab(Screen::Pack)),
+            ["PackKey:I", "PackKey:O", "Pack"],
+        ),
+        (None, Some(Spot::Health), ["Shift:sprint", "M:sprint", ""]),
+        (
+            None,
+            Some(Spot::Ring(0)),
+            ["RingXEmptyKey:X", "RingNEmptyKey:N", "FirstringEmpty"],
+        ),
+        (
+            None,
+            Some(Spot::Element(0)),
+            ["Key1:queue", "Key9:queue", ""],
+        ),
+    ];
+    for (screen, hover, texts) in all {
+        (p.screen, p.hover) = (screen, hover);
+        for (i, keys) in [&Table::default(), &new, &none].into_iter().enumerate() {
+            p.keys = keys.clone();
+            let said = said(&p, &g);
+            assert!(said.contains(texts[i]), "{} in {said}", texts[i]);
+            for (k, other) in texts.into_iter().enumerate() {
+                let part = texts[i].contains(other);
+                assert!(k == i || part || !said.contains(other), "{other} in {said}");
+            }
+        }
     }
 }
 #[test]

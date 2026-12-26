@@ -26,19 +26,6 @@ pub enum Button {
     Two,
     Three,
 }
-impl Button {
-    /// The key in the window.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Left => "Left",
-            Self::Right => "Right",
-            Self::Space => "Space",
-            Self::One => "1",
-            Self::Two => "2",
-            Self::Three => "3",
-        }
-    }
-}
 /// No kind has more moves than this.
 pub(super) const MOST_MOVES: usize = 8;
 /// Ticks for which teeth hold on: three rounds of the clip, and the way there.

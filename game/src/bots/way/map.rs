@@ -32,6 +32,8 @@ const BESIDE: u32 = 2;
 /// More where one has to squeeze round a corner.
 const TIGHT: u32 = 6;
 const WADING: u32 = 4;
+/// What the shortest way costs for each step of its line, and a third more.
+const SWIM: f32 = 6.5;
 /// More for a place that a tree or a rock takes in the untouched world. Going round costs less.
 const WILD: u32 = 24;
 /// Above any price.
@@ -250,6 +252,27 @@ impl Map {
             return None;
         }
         self.next(n, way)
+    }
+    /// The same, for some also into deep water. `step` only leads out of it.
+    pub(super) fn go(&self, node: u32, way: usize, swims: bool) -> Option<u32> {
+        if !swims {
+            return self.step(node, way);
+        }
+        let next = self.next(&self.nodes[node as usize], way)?;
+        let back = (way + 4) % 8;
+        // From under the edge of a deck one gets out beside it, but the way back leads onto it.
+        let same = self.next(&self.nodes[next as usize], back) == Some(node);
+        let free = self.step(node, way).is_some() || self.step(next, back).is_some();
+        (same && free).then_some(next)
+    }
+    /// Where one lands who steps over an edge on this side. There is no way back up.
+    pub(super) fn fall(&self, node: u32, way: usize) -> Option<u32> {
+        let high = self.nodes[node as usize].height;
+        let next = self.next(&self.nodes[node as usize], way)?;
+        let (to, low) = (self.at(next), self.nodes[next as usize].height);
+        let free = WORLD.slide(self.at(node), to, high).0.distance(to) < 0.04;
+        let lands = (WORLD.stand(to, high) - low).abs() < 0.02;
+        (low < high && free && lands).then_some(next)
     }
     /// Tries every step with the rules for bodies.
     fn connect(&mut self, solid: &Solid) {
@@ -503,6 +526,12 @@ impl Map {
             }
         }
         least.into()
+    }
+    /// The same where one may swim, which the prices to the marks do not know. It says a little too
+    /// much: half as many places are looked at, and hardly any way gets longer.
+    pub(super) fn least_wet(&self, a: u32, b: u32) -> u32 {
+        let [a, b] = [a, b].map(|i| self.middle(self.nodes[i as usize].cell as usize));
+        (a.distance(b) / PITCH * SWIM) as u32
     }
     /// The node on which somebody stands.
     pub(super) fn here(&self, at: Vec2, height: f32) -> Option<u32> {

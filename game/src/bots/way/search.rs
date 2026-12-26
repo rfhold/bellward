@@ -9,7 +9,7 @@ use std::{
 
 /// Places looked at in one tick, for all characters together.
 const SHARE: usize = 2000;
-/// A search that has seen as many gives up.
+/// A search that has seen as many gives up, and one that also swims after twice as many.
 const MOST: usize = 250_000;
 /// So many are looked at from the goal, to see whether trees shut it in.
 const PROBE: usize = 300;
@@ -19,6 +19,10 @@ const FLIGHT: usize = 6000;
 const LEAVE: u32 = 14;
 /// Price of a step where somebody was stuck or stands in the way.
 const JAM: u32 = 60;
+/// The same for the crowd: whoever stands cannot be pushed, so the way round them may be long.
+const FULL: u8 = 250;
+/// And of a step beside them, so many metres further away than a touch.
+const TIGHT: (u8, f32) = (8, 0.15);
 
 /// What a character looks for.
 #[derive(Clone, Debug)]
@@ -27,6 +31,14 @@ pub(super) enum Want {
     /// The best place to be far from here.
     Away(Vec2),
 }
+/// Somebody who stands around.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Stand {
+    pub at: Vec2,
+    pub lift: f32,
+    /// Others get so close to them.
+    pub touch: f32,
+}
 #[derive(Clone, Debug)]
 pub(super) struct Ask {
     pub who: usize,
@@ -34,6 +46,12 @@ pub(super) struct Ask {
     pub want: Want,
     /// Better not through these places.
     pub avoid: Vec<(Vec2, f32)>,
+    /// Nor through these people.
+    pub crowd: Vec<Stand>,
+    /// Through deep water too, and not only out of it.
+    pub swims: bool,
+    /// A way that costs more is none.
+    pub most: u32,
 }
 /// Which trees and rocks are close to a place, counted from the first of them.
 #[derive(Default)]
@@ -50,6 +68,8 @@ pub(super) struct Land<'a> {
     pub map: &'static Map,
     wild: &'a Wild,
     actors: &'a [Actor],
+    /// Whether one may go into deep water.
+    pub swims: bool,
 }
 impl Land<'_> {
     /// Does a tree or a rock stand here?
@@ -82,7 +102,7 @@ impl Land<'_> {
             if n > 1 && !plain {
                 return None;
             }
-            node = self.map.step(node, way)?;
+            node = self.map.go(node, way, self.swims)?;
             let wet = self.map.nodes[node as usize].water > worst;
             if wet || trees && i > 2 && self.blocked(node) {
                 return None;
@@ -124,8 +144,16 @@ pub(crate) struct Ways {
     price: Vec<u32>,
     mark: Vec<u32>,
     last: Vec<u8>,
+    /// What a step costs more because of the crowd. Empty without one.
+    dear: Vec<u8>,
     open: BinaryHeap<Reverse<(u32, u32, u32)>>,
     round: u32,
+}
+impl Stand {
+    /// Whether there is no room for others on this place.
+    pub fn fills(&self, at: Vec2, height: f32) -> bool {
+        level(height, self.lift) && at.distance(self.at) < self.touch + 0.02
+    }
 }
 impl Ways {
     pub fn new() -> Self {
@@ -141,6 +169,7 @@ impl Ways {
             price: vec![1; count],
             mark: vec![1; count],
             last: vec![1; count],
+            dear: vec![],
             open: BinaryHeap::with_capacity(8192),
             round: 2,
         }
@@ -174,6 +203,7 @@ impl Ways {
             map: self.map,
             wild: &self.wild,
             actors,
+            swims: false,
         }
     }
     pub(super) fn ask(&mut self, ask: Ask) {
@@ -192,7 +222,10 @@ impl Ways {
     }
     /// The work of one tick. It counts places and not time, so each run finds the same.
     pub fn work(&mut self, actors: &[Actor]) {
-        let mut left = SHARE;
+        self.spend(actors, SHARE);
+    }
+    /// Looks at so many places.
+    pub(super) fn spend(&mut self, actors: &[Actor], mut left: usize) {
         while left > 0 {
             if self.now.is_none() {
                 let Some(ask) = self.asks.pop_front() else {
@@ -209,14 +242,18 @@ impl Ways {
         }
     }
     fn begin(&mut self, ask: Ask, actors: &[Actor]) -> usize {
-        let swim = self.map.ashore(ask.from);
+        let swim = if ask.swims {
+            vec![ask.from]
+        } else {
+            self.map.ashore(ask.from)
+        };
         let start = swim[swim.len() - 1];
         let mut seen = 1;
         if let Want::Place(goal) = ask.want {
             let area = |i: u32| self.map.nodes[i as usize].area;
-            let open = area(start) == area(goal) && {
+            let open = (ask.swims || area(start) == area(goal)) && {
                 let all;
-                (all, seen) = self.probe(goal, start, actors);
+                (all, seen) = self.probe(goal, start, ask.swims, actors);
                 all
             };
             if !open {
@@ -224,6 +261,7 @@ impl Ways {
                 return seen;
             }
         }
+        self.press(&ask.crowd);
         self.round += 2;
         self.open.clear();
         self.mark[start as usize] = self.round;
@@ -237,8 +275,28 @@ impl Ways {
         });
         seen
     }
+    /// Makes it dear to go through people. Where there is no other way, one still leads there.
+    fn press(&mut self, crowd: &[Stand]) {
+        self.dear.clear();
+        if !crowd.is_empty() {
+            self.dear.resize(self.map.nodes.len(), 0);
+        }
+        let (price, room) = TIGHT;
+        for s in crowd {
+            for i in self.map.around(s.at, s.touch + room) {
+                let (at, height) = (self.map.at(i), self.map.nodes[i as usize].height);
+                let price = match () {
+                    _ if s.fills(at, height) => FULL,
+                    _ if level(height, s.lift) && at.distance(s.at) < s.touch + room => price,
+                    _ => 0,
+                };
+                let dear = &mut self.dear[i as usize];
+                *dear = price.max(*dear);
+            }
+        }
+    }
     /// Whether one gets away from the goal, or to the start. Also how many places it took.
-    fn probe(&mut self, goal: u32, start: u32, actors: &[Actor]) -> (bool, usize) {
+    fn probe(&mut self, goal: u32, start: u32, swims: bool, actors: &[Actor]) -> (bool, usize) {
         self.round += 2;
         let mut all = vec![goal];
         self.mark[goal as usize] = self.round;
@@ -246,7 +304,7 @@ impl Ways {
         let mut i = 0;
         while i < all.len() && all.len() < PROBE {
             let at = all[i];
-            for j in (0..8).filter_map(|way| map.step(at, way)) {
+            for j in (0..8).filter_map(|way| map.go(at, way, swims)) {
                 if j == start {
                     return (true, i);
                 }
@@ -278,7 +336,9 @@ impl Ways {
         run.seen += 1;
         let goal = match run.ask.want {
             Want::Place(goal) if goal == node => return Some(Some(self.trace(node))),
-            Want::Place(_) if run.seen > MOST => return Some(None),
+            Want::Place(_) if run.seen > MOST * (1 + usize::from(run.ask.swims)) => {
+                return Some(None);
+            }
             Want::Place(goal) => Some(goal),
             Want::Away(foe) => {
                 let worth = self.map.at(node).distance(foe) - price as f32 * 0.05 * 0.35;
@@ -296,13 +356,15 @@ impl Ways {
             map: self.map,
             wild: &self.wild,
             actors,
+            swims: run.ask.swims,
         };
         for way in 0..8 {
-            let Some(next) = self.map.step(node, way) else {
+            let Some(next) = self.map.go(node, way, land.swims) else {
                 continue;
             };
             let i = next as usize;
-            let mut more = price + self.map.price(node, next, way);
+            let crowd = self.dear.get(i).map_or(0, |d| u32::from(*d));
+            let mut more = price + self.map.price(node, next, way) + crowd;
             if self.mark[i] == self.round + 1
                 || self.mark[i] == self.round && self.price[i] <= more
                 || price > LEAVE && land.blocked(next)
@@ -317,21 +379,28 @@ impl Ways {
                     continue;
                 }
             }
+            let left = goal.map_or(0, |goal| match land.swims {
+                true => self.map.least_wet(next, goal),
+                false => self.map.least(next, goal),
+            });
+            if more.saturating_add(left) > run.ask.most {
+                continue;
+            }
             (self.mark[i], self.price[i], self.last[i]) = (self.round, more, way as u8);
-            let left = goal.map_or(0, |goal| self.map.least(next, goal));
             self.open
                 .push(Reverse((more + left, u32::MAX - more, next)));
         }
         None
     }
     fn trace(&self, mut node: u32) -> Vec<u32> {
-        let swim = &self.now.as_ref().unwrap().swim;
+        let Run { swim, ask, .. } = self.now.as_ref().unwrap();
         let start = swim[swim.len() - 1];
         let mut all = vec![];
         while node != start {
             all.push(node);
             let back = (usize::from(self.last[node as usize]) + 4) % 8;
-            node = self.map.step(node, back).expect("each step has a way back");
+            let last = self.map.go(node, back, ask.swims);
+            node = last.expect("each step has a way back");
         }
         all.extend(swim.iter().rev());
         all.reverse();

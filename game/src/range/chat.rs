@@ -126,7 +126,11 @@ pub fn keys<'a>(
     // The right Alt makes letters on many keyboards.
     let held = held.any_pressed([AltLeft, ControlLeft, ControlRight, SuperLeft, SuperRight]);
     for key in new.filter(|k| k.state.is_pressed()) {
-        press(p, g, key, held);
+        // The key that opened the line may still be down. It writes nothing.
+        let empty = (p.chat.typing.as_ref()).is_some_and(|t| t.text.is_empty());
+        if !(key.repeat && empty) {
+            press(p, g, key, held);
+        }
     }
     true
 }

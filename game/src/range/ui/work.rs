@@ -1,6 +1,6 @@
 //! What stands at a tree, a rock, a plant or a station within reach, and how far the work there is.
 use super::page::*;
-use crate::grounds::Session;
+use crate::{grounds::Session, keys::Act};
 use bellward_effects::{
     Range,
     bots::spots::a_tool,
@@ -16,7 +16,7 @@ fn high(sort: Sort) -> f32 {
         _ => 1.2,
     }
 }
-/// Name and tool of the spot that F would work, or what is missing for it.
+/// Name and tool of the spot that one could work, or what is missing for it.
 pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
@@ -53,7 +53,9 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
         }
     };
     let widest = lines.iter().map(|(l, _)| Page::width(l, SMALL));
-    let w = widest.fold(Page::width(sort.name(), SMALL) + 24., f32::max) + 16.;
+    let key = p.keys.name(Act::Use);
+    let first = Page::cap_width(&key) + Page::width(sort.name(), SMALL);
+    let w = widest.fold(first, f32::max) + 16.;
     let h = 25. + 15. * lines.len() as f32;
     let (wide, lift) = match spot {
         Spot::Rooted(id) => (s.actors[id].radius(), s.actors[id].lift),
@@ -70,8 +72,8 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
         ..o.crisp(Rect::new(x.min(o.w - w - 4.), at.y - h * 0.4, w, h))
     };
     o.sheet(r);
-    let end = o.key(r.x + 6., r.y + 14.5, "F");
-    o.text(end + 6., r.y + 19., sort.name(), SMALL, tone);
+    let x = o.cap(r.x + 6., r.y + 14.5, &key);
+    o.text(x, r.y + 19., sort.name(), SMALL, tone);
     for (i, (line, tone)) in lines.iter().enumerate() {
         o.text(r.x + 7., r.y + 35. + 15. * i as f32, line, SMALL, *tone);
     }
@@ -92,7 +94,9 @@ fn station(o: &mut Page, p: &Session, g: &Range, bench: usize) {
     }
     let name = b.station.name();
     let widest = lines.iter().map(|l| Page::width(l, SMALL));
-    let w = widest.fold(Page::width(name, SMALL) + 24., f32::max) + 16.;
+    let key = p.keys.name(Act::Use);
+    let first = Page::cap_width(&key) + Page::width(name, SMALL);
+    let w = widest.fold(first, f32::max) + 16.;
     let h = 25. + 15. * lines.len() as f32;
     let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), b.work);
     let x = at.x + 0.9 * o.w / g.frame.cam.width;
@@ -102,8 +106,8 @@ fn station(o: &mut Page, p: &Session, g: &Range, bench: usize) {
         ..o.crisp(Rect::new(x.min(o.w - w - 4.), at.y - h * 0.4, w, h))
     };
     o.sheet(r);
-    let end = o.key(r.x + 6., r.y + 14.5, "F");
-    o.text(end + 6., r.y + 19., name, SMALL, CREAM);
+    let x = o.cap(r.x + 6., r.y + 14.5, &key);
+    o.text(x, r.y + 19., name, SMALL, CREAM);
     for (i, line) in lines.iter().enumerate() {
         o.text(r.x + 7., r.y + 35. + 15. * i as f32, line, SMALL, MUTED);
     }

@@ -268,6 +268,12 @@ pub struct Frame {
     /// Who gets a circle in the next picture, and whether it is the one of the party.
     #[cfg(feature = "native")]
     pub company: Vec<(usize, bool)>,
+    /// Where the player walks to after a tap, with the height of the ground there.
+    #[cfg(feature = "native")]
+    pub goal: Option<(Vec2, f32)>,
+    /// Where there is no way for them, with the height, and how much of its time the sign is over.
+    #[cfg(feature = "native")]
+    pub sign: Option<(Vec2, f32, f32)>,
     /// Characters and items, drawn from their own meshes.
     #[cfg(feature = "native")]
     pub figures: crate::dress::Figures,

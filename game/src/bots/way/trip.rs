@@ -382,6 +382,9 @@ impl Trip {
             from,
             want,
             avoid,
+            crowd: vec![],
+            swims: false,
+            most: u32::MAX,
         });
         (self.asked, self.rest) = (true, REST);
     }

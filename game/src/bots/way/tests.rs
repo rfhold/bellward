@@ -21,7 +21,7 @@ impl<F: FnMut(&View, &mut Orders) + Send + Sync> Brain for Act<F> {
     }
 }
 /// The world with other people in it.
-fn peopled(places: &[Vec2]) -> Server {
+pub(super) fn peopled(places: &[Vec2]) -> Server {
     let mut s = Server::world();
     let (actors, play) = s.stage();
     let wild = actors.split_off(play.fighters.len());
