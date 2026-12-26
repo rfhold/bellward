@@ -348,7 +348,15 @@ cargo run --release --locked -j 3 --bin range -- --world yard
 
 A saved world is the River road. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 
-A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`, with one file for each character. Changes are written at once for scripts and notes, and every 10 s for the rest. The file before stays as `.old`. A file that cannot be read is put aside with `.broken` in its name.
+A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`. Form 5 keeps each character in three files:
+
+* `NAME.character.json` holds the name, appearance, friends, first kit and token hash.
+* `NAME.script.json` holds script versions and script state.
+* `NAME.diary.json` holds the diary, notes, lessons, attention, practice fights and people the character met.
+
+The first game or command that takes the lock on an older world copies its files into `before-form-5/` before it changes them. The copy includes tokens. Keep it private. A retry leaves earlier copies alone and adds a number to the new folder. `list`, `player` without a new name and `race` without a team only read the files.
+
+The game queues scripts and notes at once and the rest every 10 s. A separate thread writes only files whose text changed. The previous file stays as `.old`. If a file breaks, the game puts it aside with `.broken` in its name and restores `.old`. If it cannot recover a file or finds a newer form, it stops. `remove` keeps the character and its memories together in `removed/`, without the token hash.
 
 `src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, `src/link/shelves.rs` holds what an author can look up, and `src/link/places.rs` the places with a name. The handbook for scripts is in `../mind/guide`, and `src/link/lore.rs` and `src/link/recipes.rs` add the chapters on gathering and crafting from the balance. `src/link/moment.rs` keeps the trees, rocks and plants that somebody touched, the things and everybody's body as one moment in `world.json`, and `src/link/goods.rs` brings back the goods of the balance and clears away what was dropped.
 

@@ -797,7 +797,7 @@ fn a_world_of_the_first_form_goes_on() {
     let file = world_file();
     assert_eq!(
         (&file["form"], &file["seed"]),
-        (&4.into(), &files["world.json"]["seed"])
+        (&5.into(), &files["world.json"]["seed"])
     );
     assert!(file["clock"].as_f64().unwrap() > 3.9);
     let sheet = bellward_effects::link::sheet::peek("yard")

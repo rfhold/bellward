@@ -133,7 +133,7 @@ fn run(name: &str, port: u16) -> io::Result<()> {
             next = now;
         }
     }
-    world.close(&server);
+    world.try_close(&server)?;
     tell!("{name} is saved");
     Ok(())
 }

@@ -53,6 +53,33 @@ fn good(args: &str) {
 fn open(player: bool) -> (World, Server) {
     World::open("yard", "test", 0, player).unwrap()
 }
+
+#[test]
+fn close_keeps_unchanged_files_and_reports_a_failed_flush() {
+    if !apart("close_keeps_unchanged_files_and_reports_a_failed_flush") {
+        return;
+    }
+    good("add yard world");
+    let dir = home().unwrap().join("yard");
+    let stamps = || {
+        ["character", "diary", "script"].map(|part| {
+            let path = dir.join(format!("world.{part}.json"));
+            path.metadata().unwrap().modified().unwrap()
+        })
+    };
+    let (w, s) = open(false);
+    w.try_close(&s).unwrap();
+    let first = stamps();
+    let (w, s) = open(false);
+    w.try_close(&s).unwrap();
+    assert_eq!(stamps(), first);
+    let (mut w, mut s) = open(false);
+    play(&mut w, &mut s, 3, |_| {});
+    std::fs::create_dir(dir.join("world.json.new")).unwrap();
+    assert!(w.try_close(&s).is_err());
+    assert!(Folder::open("yard", "test", false).is_ok());
+}
+
 fn play(w: &mut World, s: &mut Server, ticks: u32, mut turn: impl FnMut(&mut [Pad])) {
     for _ in 0..ticks {
         let mut pads = w.before(s);
@@ -326,7 +353,7 @@ fn a_file_of_the_third_form_comes_over_to_the_river_road() {
     }
     let ash = peek("yard").unwrap().into_iter().find(|s| s.name == "Ash");
     let ash: Sheet = ash.unwrap();
-    assert_eq!((ash.form, ash.country), (4, Country::RiverRoad));
+    assert_eq!((ash.form, ash.country), (5, Country::RiverRoad));
     assert_eq!(ash.notes.text, "Birk is kind. The pond is north.");
     assert_eq!(ash.friends.all(), ["Birk", "player"]);
     let script = ash.script.unwrap();
@@ -397,7 +424,7 @@ fn a_file_of_the_fourth_form_opens_without_loss_and_learns_circles() {
     let file = folder.join("world.json");
     let text = std::fs::read_to_string(&file).unwrap();
     let mut world: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(world["form"], 4);
+    assert_eq!(world["form"], 5);
     let known = world["moment"]["people"]["Ash"]["circles"]
         .as_array_mut()
         .unwrap();
