@@ -205,12 +205,14 @@ fn an_answer_wakes_whoever_asked() {
     say(ash, "Cole, Birk, shall we go?", true);
     say(cole, "sounds good to me", true);
     say(cole, "it rains here", true);
+    say(cole, "and it is cold", true);
     say(birk, "fine by me", true);
     say(ash, "thanks, Cole", true);
     say(cole, "any time", true);
     say(ash, "tarn, got any rope?", false);
     say(tarn, "two of them", false);
     say(tarn, "and a hat", false);
+    say(tarn, "a green one", false);
     w.close(&s);
     let (_, sheets) = load();
     let words = |who: &str| -> Vec<(String, bool)> {
@@ -224,11 +226,14 @@ fn an_answer_wakes_whoever_asked() {
         words("Ash"),
         [
             line("sounds good to me", true),
-            line("it rains here", false),
+            // The first word is often only that they will have a look.
+            line("it rains here", true),
+            line("and it is cold", false),
             line("fine by me", true),
             line("any time", false),
             line("two of them", true),
-            line("and a hat", false),
+            line("and a hat", true),
+            line("a green one", false),
         ]
     );
     // Whoever did not ask is not woken by an answer.
@@ -238,11 +243,13 @@ fn an_answer_wakes_whoever_asked() {
             line("Cole, Birk, shall we go?", true),
             line("sounds good to me", false),
             line("it rains here", false),
+            line("and it is cold", false),
             line("thanks, Cole", false),
             line("any time", false),
             line("tarn, got any rope?", false),
             line("two of them", false),
             line("and a hat", false),
+            line("a green one", false),
         ]
     );
 }

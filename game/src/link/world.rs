@@ -63,6 +63,8 @@ const PRINTED: usize = 20;
 const TALKS: u32 = 3600;
 /// Ticks for which whoever asked somebody by name is woken by what they say next.
 const WAITS: u32 = 3600;
+/// Words of whoever was asked that wake whoever asked. The first is often only `I'll have a look`.
+const ANSWERS: u8 = 2;
 
 struct Soul {
     sheet: Sheet,
@@ -126,8 +128,8 @@ pub struct World {
     told: u32,
     /// Whom whoever plays talks with near by, and the tick of the last word.
     partner: Option<(usize, u32)>,
-    /// Who asked whom by name, and when. The first answer takes it away.
-    waiting: Vec<(usize, usize, u32)>,
+    /// Who asked whom, when, and how many of their words still wake whoever asked.
+    waiting: Vec<(usize, usize, u32, u8)>,
     goods: Goods,
     strange: Strange,
     standing: Option<Standing>,
@@ -574,14 +576,19 @@ impl World {
             let mut all = answers(w, &people, player, self.partner, s);
             self.partner = partner(w, &all, player, self.partner, s);
             if !w.signal {
-                let mut askers = vec![];
-                self.waiting.retain(|&(who, whom, tick)| {
-                    let answered = whom == w.by && w.heard.contains(&who);
-                    let late = s.tick - tick >= WAITS;
-                    if answered && !late && !askers.contains(&who) {
-                        askers.push(who);
+                let (mut askers, mut first) = (vec![], vec![]);
+                self.waiting.retain_mut(|(who, whom, tick, left)| {
+                    if s.tick - *tick >= WAITS {
+                        return false;
                     }
-                    !answered && !late
+                    if *whom == w.by && w.heard.contains(who) {
+                        askers.push(*who);
+                        if *left == ANSWERS {
+                            first.push(*who);
+                        }
+                        *left -= 1;
+                    }
+                    *left > 0
                 });
                 let mut asked = vec![];
                 if w.text.contains('?') {
@@ -590,12 +597,13 @@ impl World {
                     }));
                     if asked.is_empty() && w.party {
                         // A question back goes to whoever asked, else two would wake all for ever.
-                        let back = if askers.is_empty() { &w.heard } else { &askers };
+                        let back = if first.is_empty() { &w.heard } else { &first };
                         asked.clone_from(back);
                     }
                 }
+                (self.waiting).retain(|&(who, whom, ..)| who != w.by || !asked.contains(&whom));
                 self.waiting
-                    .extend(asked.iter().map(|&i| (w.by, i, s.tick)));
+                    .extend(asked.iter().map(|&i| (w.by, i, s.tick, ANSWERS)));
                 for i in askers.into_iter().chain(asked) {
                     if !all.contains(&i) {
                         all.push(i);
