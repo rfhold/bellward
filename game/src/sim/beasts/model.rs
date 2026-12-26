@@ -26,7 +26,7 @@ macro_rules! clips {
 // All that move by clips have the first nine. The others belong to single moves.
 clips! {
     Standing Eating Walking Running Leaping Striking Hurt Falling Rising
-    Kick Brace Bray
+    Kick Brace Bray Spit Sting Dig Emerge
     Pounce Howl
     Snatch TakeOff Flying Gliding Landing
     Web Climb Drop
@@ -397,6 +397,25 @@ impl Model {
                 "Hand.L",
             ]
             .map(at),
+            Build::ManyLegs if !named("Head") => [
+                at("Abdomen"),
+                at("Hips"),
+                at("Hips"),
+                anchor("Mouth"),
+                anchor("HeadTop"),
+                at("Coxa4.R"),
+                at("Foot4.R"),
+                at("Foot4.R"),
+                at("Arm.R"),
+                at("Hand.R"),
+                anchor("Pincer.R"),
+                at("Coxa4.L"),
+                at("Foot4.L"),
+                at("Foot4.L"),
+                at("Arm.L"),
+                at("Hand.L"),
+                anchor("Pincer.L"),
+            ],
             // The first and the last pair of legs stand for arms and legs.
             Build::ManyLegs => [
                 "Abdomen", "Hips", "Hips", "Head", "Head", "Coxa4.R", "Knee4.R", "Foot4.R",
@@ -469,16 +488,20 @@ impl Model {
         };
         let ends = match build {
             Build::Bird => ["Hips", "Neck"],
+            Build::ManyLegs if !named("Head") => ["Abdomen", "Hips"],
             Build::ManyLegs => ["Abdomen", "Head"],
             _ => ["Hips", "Chest"],
         };
         let reach = ends.map(|name| joints[find(name)].rest.z);
         let has = |name: &str| nodes.iter().any(|n| n["name"].text() == name);
-        let tail = (["TailTip", "Spinner"].into_iter().find(|name| has(name))).map(anchor);
+        let tail = (["TailTip", "Spinner", "Sting"]
+            .into_iter()
+            .find(|name| has(name)))
+        .map(anchor);
         let swims = clip(Clip::Swimming).map(|c| &c["extras"]);
         let girth = girths(glb, &joints);
         let horns = ["Cast.R", "Cast.L"].map(|name| match anchor(name) {
-            (bone, tip) if bone == find("Head") => tip,
+            (bone, tip) if named("Head") && bone == find("Head") => tip,
             _ => Vec3::ZERO,
         });
         let mut model = Self {
@@ -500,6 +523,7 @@ impl Model {
             horns,
             neck,
             look: match build {
+                Build::ManyLegs if !named("Head") => 0.,
                 Build::ManyLegs => 0.35,
                 Build::Long => 0.7,
                 _ => 1.25,

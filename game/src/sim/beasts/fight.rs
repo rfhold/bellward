@@ -242,13 +242,15 @@ impl Me<'_> {
                     Way::Round => gap < blow.reach * 0.8,
                 }
             }
-            What::Web => {
+            What::Web | What::Spit => {
                 // Whoever walks away has to be in reach when it gets there.
                 let hit = model.hits(m.clip).first().copied().unwrap_or(0.);
                 let there = q.at + q.locomotion * (hit + gap / webs::PACE);
                 let far = 2.2..webs::RANGE - 0.8;
                 let near = far.contains(&gap) && there.distance(p.at) < far.end;
-                near && ahead > 0.7 && !held && !self.between(to, 0.95)
+                near && ahead > 0.7
+                    && (!held || matches!(m.what, What::Spit))
+                    && !self.between(to, 0.95)
             }
             What::Breath(_) => (front..front + FLAMES).contains(&gap) && ahead > 0.85,
             What::Cast(_) => gap < AROUND && ahead > 0.5,
@@ -659,7 +661,7 @@ impl Mind {
             };
             let hit = me.b.model().hits(now.clip).first().copied();
             let time = match now.what {
-                What::Web => far / webs::PACE,
+                What::Web | What::Spit => far / webs::PACE,
                 What::Blow(_) => (hit.unwrap_or(0.) - act.time).max(0.),
                 _ => 0.,
             };
@@ -699,7 +701,8 @@ impl Mind {
             |m: &super::Move| matches!(m.what, What::Blow(b) if b.way == Way::Rear && !b.sweep);
         if me.fierce().is_none() && me.row.moves.iter().any(rear) {
             // Hooves point at whoever is close. It does not go after anybody.
-            let faces = me.f.stamina < 20.;
+            let spits = me.row.moves.iter().any(|m| matches!(m.what, What::Spit));
+            let faces = me.f.stamina < 20. || spits && skin > me.b.kind.arm() - 0.05;
             out.pad.movement = turn(if faces || far > 5. { ahead } else { -ahead });
             return;
         }
@@ -707,7 +710,19 @@ impl Mind {
         let near = if stands {
             me.b.kind.arm() * 0.85
         } else {
-            me.near(me.b.kind.arm(), q)
+            // Close enough for the shorter blows too, e.g. the sting behind the pincers.
+            let reach = me
+                .row
+                .moves
+                .iter()
+                .filter_map(|m| match m.what {
+                    What::Blow(b) if b.way == Way::Front && b.far == 0. => {
+                        Some(me.b.model().tip(m.clip)? + b.reach)
+                    }
+                    _ => None,
+                })
+                .fold(me.b.kind.arm(), f32::min);
+            me.near(reach, q)
         };
         let darts = me.fierce().is_some_and(|how| how.darts);
         match self.stance(me, foe, far) {

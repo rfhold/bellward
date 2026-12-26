@@ -1,6 +1,6 @@
 use crate::{
     draw::*,
-    sim::{Actor, BEAM_WINDUP, Body, Kind, Snapshot, Spell::*},
+    sim::{Actor, BEAM_WINDUP, Body, Kind, Snapshot, Spell::*, beasts::Clip},
 };
 use glam::{Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
@@ -46,6 +46,26 @@ impl Frame {
                 self.circles(state, play);
             }
             self.settle(first);
+            for w in &play.webs {
+                let Some((height, range)) = w.spit else {
+                    continue;
+                };
+                self.level(w.lift);
+                if self.covered(w.at, w.lift) || !self.shows(w.at, 1., 3.) {
+                    continue;
+                }
+                for k in 0..5 {
+                    let tail = k as f32 * 0.095;
+                    let u = 1. - (w.left + tail) / range;
+                    if u < 0. {
+                        break;
+                    }
+                    let y = height + (0.85 - height) * u + 1.3 * u * (1. - u);
+                    let p = pos(w.at - w.way * tail, y);
+                    self.mote(p, 0.105 - 0.018 * k as f32, rgb(0xc7e8ad), 0.9);
+                    self.mote(p + UP * 0.04, 0.034, rgb(0xfffeed), 0.92);
+                }
+            }
             for (i, f) in play.fighters.iter().enumerate() {
                 #[cfg(feature = "native")]
                 if !self.figures.selected(i) {
@@ -75,6 +95,27 @@ impl Frame {
                 // A herd out of the picture costs nothing. The reach leaves room for shadows.
                 if f.beast.is_some() && !self.shows(a.at, 5., 3.) {
                     continue;
+                }
+                if let Some(b) = &f.beast {
+                    if b.buried() {
+                        continue;
+                    }
+                    if let Some(act) = b
+                        .act
+                        .filter(|act| matches!(act.clip, Clip::Dig | Clip::Emerge))
+                    {
+                        let progress = act.time / b.model().length(act.clip);
+                        for k in 0..40 {
+                            let u = progress * 2. - rand(k);
+                            if !(0. ..1.).contains(&u) {
+                                continue;
+                            }
+                            let dir = circle(k as f32 * 2.4);
+                            let at = a.at + dir * (0.24 + u * (0.45 + rand(k + 40)));
+                            let y = 0.05 + u * (1. - u) * (0.7 + rand(k + 80));
+                            self.mote(pos(at, y), 0.04 + 0.055 * u, rgb(0xf5cb88), 0.95 - u * 0.9);
+                        }
+                    }
                 }
                 let joints = f.joints(a, state.tick);
                 self.posed[i] = true;

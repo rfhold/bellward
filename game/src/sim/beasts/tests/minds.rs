@@ -501,6 +501,40 @@ fn a_raven_killed_after_its_move_drops_what_it_stole() {
     );
 }
 #[test]
+fn a_camel_leaves_passers_by_alone_and_answers_a_blow_at_either_distance() {
+    let at = vec2(0., 12.);
+    for distance in [1.7, 5.5] {
+        let mut w = Wild::new(&[at + Vec2::X * distance], Beast::Camel, &[at]);
+        w.wait(60);
+        assert!(!w.fights(1));
+        w.seat(0, w.at(1) + Vec2::X * distance);
+        w.hurt(0, 1);
+        if distance < 2. {
+            assert!(w.until(300, |w| w.blow(1, 0)
+                == Some(Action::Natural(Natural::Kick))));
+        } else {
+            assert!(w.until(300, |w| w.play().fighters[0].ails.has(Ail::Slow)));
+        }
+    }
+}
+#[test]
+fn a_scorpion_waits_buried_then_emerges_to_seize_and_poison() {
+    let at = vec2(0., 12.);
+    let mut w = Wild::new(&[at + Vec2::X * 14.], Beast::Scorpion, &[at]);
+    assert!(w.until(300, |w| w.mob(1).buried()));
+    w.wait(300);
+    assert!(w.mob(1).buried());
+    w.seat(0, at + Vec2::X * 3.);
+    assert!(w.until(100, |w| w.act(1) == Some("emerge")));
+    let (mut held, mut poisoned) = (false, false);
+    for _ in 0..900 {
+        w.tick();
+        held |= w.held(0);
+        poisoned |= w.play().fighters[0].ails.has(Ail::Poison);
+    }
+    assert!(held && poisoned, "held: {held}, poisoned: {poisoned}");
+}
+#[test]
 fn a_donkey_kicks_whoever_beats_it() {
     let at = vec2(0., 12.);
     let mut w = Wild::new(&[at - Vec2::X * 1.6], Beast::Donkey, &[at]);

@@ -52,6 +52,8 @@ pub enum Place {
     Thread,
     /// It is under water, where nothing from above gets to it.
     Under,
+    /// Motionless under dry ground.
+    Sand,
 }
 /// A clip that plays over everything else: once, or round for as long as the key is down.
 #[derive(Clone, Copy, Debug)]
@@ -197,6 +199,7 @@ fn leads(m: &Model, clip: Clip) -> Option<Place> {
     match clip {
         _ if m.rise(clip) == 0. => None,
         Clip::TakeOff => Some(Place::Air),
+        Clip::Dig => Some(Place::Sand),
         Clip::Dive if m.rise(clip) < 0. => Some(Place::Under),
         _ => Some(Place::Ground),
     }
@@ -278,6 +281,10 @@ impl Animal {
     }
     /// Something else than its feet carries it, and the height is worked out in `carry`.
     pub(crate) fn lifted(&self) -> bool {
+        // The sand clips move the mesh. The feet stay on the same floor for collisions.
+        if self.place == Place::Sand || self.playing(Clip::Dig).is_some() {
+            return false;
+        }
         let climbs = |a: Act| self.model().rise(a.clip) != 0.;
         self.place != Place::Ground || self.act.is_some_and(climbs)
     }
@@ -302,7 +309,8 @@ impl Animal {
         let fast = usize::from(sprint);
         match self.place {
             Place::Air => row.flies.map_or(0., |f| f.pace),
-            Place::Thread => 0.,
+            Place::Thread | Place::Sand => 0.,
+            Place::Ground if self.playing(Clip::Dig).is_some() => 0.,
             Place::Under => row.swims[fast],
             Place::Ground if self.floats(depth) => row.swims[fast],
             Place::Ground => row.paces[1 + fast],
@@ -334,6 +342,8 @@ impl Animal {
         self.begin(now.clip);
         let act = self.act.as_mut().unwrap();
         (act.number, act.key, act.held) = (Some(number), Some(now.button), true);
+        // The pincers close once. The hold on the victim has its own duration.
+        act.held &= !matches!(now.what, super::What::Blow(blow) if !blow.grips);
         if self.place != Place::Ground && rise > 0. {
             act.scale = (lift - self.base) / rise;
         }
@@ -402,6 +412,9 @@ impl Animal {
         if let Some(clip) = over {
             self.act = None;
             self.rest = (REST / DT) as u32;
+            if clip == Clip::Dig {
+                self.rest = 0;
+            }
             self.place = leads(m, clip).unwrap_or(self.place);
         }
         // What the clip covers as a whole changes behind it at once.
@@ -468,7 +481,7 @@ impl Animal {
             return;
         }
         match self.place {
-            Place::Ground => {}
+            Place::Ground | Place::Sand => {}
             Place::Air => self.fly(p, solid, floor),
             Place::Thread => {
                 let roofed = solid.is_some() && !sky(p.at);
@@ -525,8 +538,14 @@ impl Animal {
             self.start(i, p.lift);
         }
     }
+    pub fn buried(&self) -> bool {
+        self.place == Place::Sand && self.act.is_none()
+    }
     fn pose(&self) -> Pose {
         let m = self.model();
+        if self.buried() {
+            return m.sample(Clip::Dig, m.length(Clip::Dig));
+        }
         let mut pose = m.round(Clip::Standing, self.idle);
         if self.bowed > 0. {
             pose = pose.mix(&m.round(Clip::Eating, self.idle), smooth(self.bowed));
@@ -567,19 +586,25 @@ impl Animal {
         if let Some(act) = self.act {
             let mut now = m.sample(act.clip, act.time);
             // The height belongs to the place of the body, see `carry`.
-            now.hips.y -= m.raise(act.clip, act.time);
+            if !matches!(act.clip, Clip::Dig | Clip::Emerge) {
+                now.hips.y -= m.raise(act.clip, act.time);
+            }
             if self.mirror && act.clip == Clip::Rising {
                 now = m.mirror(&now);
             }
             let start = match act.clip {
                 _ if act.rounds > 0 => 1.,
-                Clip::Rising => 1.,
+                Clip::Rising | Clip::Emerge => 1.,
                 _ if self.place != Place::Ground => act.time / 0.2,
                 _ => act.time / 0.09,
             };
             let len = m.length(act.clip);
             let goes_on = act.held && m.hold(act.clip).is_some_and(|h| h[1] >= len);
-            let end = if goes_on { 1. } else { (len - act.time) / 0.2 };
+            let end = if goes_on || act.clip == Clip::Dig {
+                1.
+            } else {
+                (len - act.time) / 0.2
+            };
             pose = pose.mix(&now, smooth(start.min(end)));
         }
         pose
@@ -606,6 +631,9 @@ impl Animal {
     }
     /// Stop in this pose.
     pub(crate) fn freeze(&mut self, p: &Actor, depth: f32) {
+        if self.place == Place::Sand {
+            self.place = Place::Ground;
+        }
         let at = pos(p.at, 0.);
         let limbs = self.limbs(p, depth).into_iter();
         self.ice = Some(limbs.map(|l| Limb { at: l.at - at, ..l }).collect());

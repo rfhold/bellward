@@ -28,7 +28,7 @@ impl Me<'_> {
         self.row.moves.iter().position(|m| mine(m.what))
     }
     /// The key that takes it to this place.
-    fn key(&self, to: Place) -> Option<Button> {
+    pub(super) fn key(&self, to: Place) -> Option<Button> {
         let there = |w: What| matches!(w, What::Go(place) if place == to);
         self.number(there).map(|i| self.row.moves[i].button)
     }

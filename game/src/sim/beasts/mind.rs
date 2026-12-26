@@ -172,6 +172,9 @@ impl<'a> Scene<'a> {
                         .is_some_and(|m| matches!(m.what, What::Blow(blow) if blow.far > 0.)),
                 });
             }
+            if b.is_some_and(|b| b.buried()) {
+                continue;
+            }
             people.push(Seen {
                 id,
                 at: p.at,
@@ -289,7 +292,7 @@ pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Tho
     let fights = matches!(out.mind.wish, Wish::Fight(_));
     let still = match b.place {
         Place::Ground => f.depth == 0. || b.model().has(Clip::Swimming),
-        Place::Thread => true,
+        Place::Thread | Place::Sand => true,
         Place::Air | Place::Under => false,
     };
     let calm = hurt.is_none()
@@ -395,7 +398,13 @@ impl Mind {
         let calm = matches!(row.temper, Temper::Calm);
         if let Some(by) = hurt {
             let from = actors[by].at;
-            let close = from.distance(p.at) < me.b.kind.arm() + 2.5;
+            let spits = row.moves.iter().any(|m| matches!(m.what, What::Spit));
+            let close = from.distance(p.at)
+                < if spits {
+                    crate::sim::webs::RANGE
+                } else {
+                    me.b.kind.arm() + 2.5
+                };
             let share = row.defends[usize::from(self.cornered(me, from))];
             if close && self.roll() < share {
                 self.defend(me, by);
@@ -644,8 +653,19 @@ impl Mind {
             out.doing = Doing::Fighting;
             return;
         }
+        if b.place == Place::Sand {
+            if b.free() && b.rest == 0 && !matches!(self.wish, Wish::Rest | Wish::Lurk) {
+                out.pad.press = me.key(Place::Ground);
+            }
+            return;
+        }
         match self.wish {
             Wish::Rest | Wish::Lurk => {
+                if b.free() && b.rest == 0 && me.key(Place::Sand).is_some() && me.leads(Place::Sand)
+                {
+                    out.pad.press = me.key(Place::Sand);
+                    return;
+                }
                 // Now and then it turns its head.
                 let turn = rand(self.rolls + (self.left / 100) as usize);
                 out.glance = if turn < 0.5 { 0. } else { (turn - 0.75) * 3.6 };

@@ -49,6 +49,7 @@ pub(super) fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Act
         Place::Ground => true,
         Place::Air => depth == 0. && !roofed(p.at, land),
         Place::Under => depth > DEEP,
+        Place::Sand => depth == 0. && !roofed(p.at, land) && (land.solid.is_none() || open(p.at)),
         Place::Thread => depth == 0. && bough(p.at, 0., land, actors),
     }
 }
@@ -111,7 +112,7 @@ pub(crate) fn drive(
         told = Some(Refusal::Nowhere(Place::Ground));
     }
     let behind = (pad.aim - p.at).dot(p.dir) < 0.;
-    let ready = b.free() && b.rest == 0 && !deep && b.next.is_none();
+    let ready = b.free() && b.rest == 0 && (!deep || b.place == Place::Sand) && b.next.is_none();
     let number = press.and_then(|key| b.kind.on(key, behind, b.place));
     if let Some(number) = number.filter(|_| ready)
         && b.rests[number] == 0
@@ -251,6 +252,9 @@ pub(crate) fn drive(
     }
     b.eating &= pad.movement == Vec2::ZERO && grounded && f.depth == 0.;
     // The body goes where it faces, so it slows down to turn.
+    if b.place == Place::Sand {
+        pad.movement = Vec2::ZERO;
+    }
     let facing = pad.movement.normalize_or_zero().dot(p.dir);
     let slowest = if b.place == Place::Air { 0.35 } else { 0. };
     let mut share = pad.movement.length() * (facing * 1.5 - 0.5).clamp(slowest, 1.);
@@ -270,7 +274,7 @@ pub(crate) fn drive(
     }
     f.beast = Some(b);
     Command {
-        movement: p.dir * share,
+        movement: p.dir * share * f.ails.pace(),
         aim: pad.aim,
         spell: Spell::Beam,
         pressed: false,

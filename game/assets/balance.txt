@@ -225,6 +225,8 @@ Pearl          | Foraging | 15      | -       | 6   | 1 | 15 | mussels in shallo
 
 # animal | health | minutes until another comes
 [animals]
+Camel     | 500   | 10
+Scorpion  | 450   | 10
 Stag    | 40 | 8
 Sheep   | 25 | 8
 Chicken | 8  | 4
@@ -240,6 +242,12 @@ Dragon    | 22000 | 90
 # What goes on while its key is down takes its stamina again with each round of the clip. The breath burns: its damage is health in a second.
 # A skeleton strikes, shoots and covers itself by the rules for people, so of its rows only the damage counts.
 [moves]
+Camel     | kick       | 32  | 16 | 0.5
+Camel     | spit       | 0   | 12 | 3
+Scorpion  | pincers    | 15  | 12 | 4
+Scorpion  | sting      | 18  | 0  | 1
+Scorpion  | dig        | 0   | 12 | 3
+Scorpion  | emerge     | 0   | 0  | 0
 Stag    | butt | 14 | 0 | 0
 Stag    | leap | 0  | 0 | 0
 Sheep   | butt | 6  | 0 | 0
@@ -279,6 +287,9 @@ Dragon    | dive       | 75  | 0  | 0
 
 # animal | move | what whoever it hits suffers from | seconds | health that it takes in a second
 [leaves]
+Camel     | spit    | slow   | 3   | 0
+Scorpion  | pincers | hold   | 1.1 | 0
+Scorpion  | sting   | poison | 4   | 2.5
 Spider | bite | poison | 6   | 3.5
 Spider | web  | hold   | 4   | 0
 

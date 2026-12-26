@@ -666,7 +666,7 @@ impl Frame {
                 teleporting: f.travel.as_ref().map(Teleporting::of),
                 ghost,
                 animal: f.beast.as_ref().map(|b| {
-                    let activity = (p.kind != Body::Gone).then_some(b.doing);
+                    let activity = (p.kind != Body::Gone && !b.buried()).then_some(b.doing);
                     let motion = b
                         .current()
                         .zip(b.act)

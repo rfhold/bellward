@@ -425,7 +425,9 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
             keys::arm(&mut s, &["A01", "H01"]);
         }
         let (at, dir) = (me(&s).at, me(&s).dir);
-        s.stage().0[1].at = at + dir * (kind.arm() + 0.1);
+        let rear = matches!(kind.row().moves[0].what, What::Blow(b) if b.way == Way::Rear);
+        let way = if rear { -dir } else { dir };
+        s.stage().0[1].at = at + way * (kind.arm() + 0.1);
         (0..60).for_each(|_| step(&mut s, Pad::default()));
         let mut took = 0.;
         for t in 0..150 {

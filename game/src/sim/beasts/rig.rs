@@ -126,6 +126,7 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
         Build::Upright => unreachable!("it falls like a person"),
     };
     let at = |name: &str| match name {
+        "Head" if kind == Beast::Scorpion => limbs[m.mouth.0].point(m.mouth.1),
         "Mouth" => limbs[m.mouth.0].point(m.mouth.1),
         "TailEnd" => (m.tail).map_or(limbs[0].at, |(i, end)| limbs[i].point(end)),
         _ => limbs[m.joint(name)].at,
@@ -139,7 +140,7 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
             let r = (m.girth[m.joint(p.from)] * p.thick).max(0.008);
             let deep = (a.lerp(b, 0.5).y - limbs[0].at.y) / m.shoulder;
             let mut segments = vec![(a, b, r)];
-            if p.from.starts_with("Coxa") {
+            if p.from.starts_with("Coxa") && kind != Beast::Scorpion {
                 let knee = at(&p.from.replace("Coxa", "Knee"));
                 segments = vec![(a, knee, r), (knee, b, r * 0.6)];
             }

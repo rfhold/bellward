@@ -26,6 +26,15 @@ fn rests(t: &mut Led) -> bool {
     t.me().at.distance(from) < 0.001
 }
 #[test]
+fn a_scorpion_cannot_dig_through_a_house_floor() {
+    let mut t = Led::outside(Beast::Scorpion);
+    let at = rooms(0).into_iter().find(|p| !sky(*p)).unwrap();
+    set(&mut t, at, 0., Place::Ground);
+    t.tap(Button::Space);
+    assert!(t.told(Refusal::Nowhere(Place::Sand)));
+    assert!(t.body().act.is_none());
+}
+#[test]
 fn a_thread_goes_straight_up_under_a_floor() {
     let mut t = Led::outside(Beast::Spider);
     let all: Vec<Vec2> = rooms(0).into_iter().filter(|p| !sky(*p)).collect();

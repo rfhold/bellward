@@ -82,6 +82,8 @@ pub enum What {
     Take,
     /// Throws a web that holds whoever it meets.
     Web,
+    /// A glob that slows the first body it hits.
+    Spit,
     /// Into the air, up a thread, under water, or back to the ground.
     Go(Place),
     /// A stream of this spell for as long as the key is down.
@@ -201,7 +203,19 @@ impl Beast {
         if self.upright() {
             return Action::Sword.reach();
         }
-        m.tip(Clip::Striking).unwrap_or(m.reach[1]) + self.blow().reach
+        let (clip, blow) = self
+            .row()
+            .moves
+            .iter()
+            .find_map(|mv| match mv.what {
+                What::Blow(b) => Some((mv.clip, b)),
+                _ => None,
+            })
+            .expect("a mob without a blow");
+        let [rear, front] = m.reach;
+        m.tip(clip)
+            .unwrap_or(if blow.way == Way::Rear { -rear } else { front })
+            + blow.reach
     }
     /// Built like a person, and moved by the rules for people.
     pub(crate) fn upright(self) -> bool {
@@ -222,15 +236,6 @@ impl Beast {
         let mut all = self.row().moves.iter().zip(&n.animal(self).moves);
         all.find(|(m, _)| mine(m.what))
             .map(|(_, might)| might.damage)
-    }
-    /// Its main blow to the front.
-    pub(super) fn blow(self) -> Blow {
-        let blows = self.row().moves.iter().filter_map(|m| match m.what {
-            What::Blow(blow) => Some(blow),
-            _ => None,
-        });
-        let mut front = blows.filter(|b| b.way == Way::Front);
-        front.next().expect("a mob without a blow")
     }
 }
 impl Animal {
@@ -263,6 +268,7 @@ impl Animal {
         let with = match m.what {
             What::Blow(blow) => Action::Natural(blow.with),
             What::Web => Action::Natural(Natural::Web),
+            What::Spit => Action::Natural(Natural::Spit),
             What::Breath(spell) | What::Cast(spell) => Action::Cast(spell),
             _ => return None,
         };
@@ -282,7 +288,12 @@ impl Animal {
                 }
                 -1.
             }
-            What::Blow(_) | What::Take | What::Web | What::Breath(_) | What::Cast(_) => 1.,
+            What::Blow(_)
+            | What::Take
+            | What::Web
+            | What::Spit
+            | What::Breath(_)
+            | What::Cast(_) => 1.,
             _ => return None,
         };
         let (m, act) = (self.model(), self.act?);
@@ -349,7 +360,7 @@ impl Server {
                 What::Blow(blow) => self.mob_blow(id, number, blow),
                 What::Cry(what, reach) => self.cry(id, kind, what, reach),
                 What::Take => self.snatch(id),
-                What::Web => self.spin(id, number),
+                What::Web | What::Spit => self.throw_glob(id, number),
                 What::Cast(spell) => {
                     let p = &self.state.actors[id];
                     let mut cmd = Command::idle(spell, p.at + p.dir * 8.);
@@ -586,22 +597,33 @@ impl Server {
         }
         play.fighters[id].beast.as_mut().unwrap().holds = Some(thing);
     }
-    fn spin(&mut self, id: usize, number: usize) {
-        let (from, _) = self.reach_out(id);
+    fn throw_glob(&mut self, id: usize, number: usize) {
+        let (tip, _) = self.tip(id);
+        let p = &self.state.actors[id];
+        let from = self.outlet(id, tip.xz(), (tip.xz() - p.at).normalize_or(p.dir), true);
         let s = &mut self.state;
         let p = &s.actors[id];
         let play = s.play.as_mut().unwrap();
         let b = play.fighters[id].beast.as_ref().unwrap();
-        let leaves = play.balance.animal(b.kind).moves[number].leaves;
+        let Some((ail, ticks, takes)) = play.balance.animal(b.kind).moves[number].leaves else {
+            return;
+        };
+        let spit = matches!(b.kind.row().moves[number].what, What::Spit);
         let to = b.mark - from;
+        let mut way = to.normalize_or(p.dir);
+        if spit && way.dot(p.dir) < 0.7 {
+            way = p.dir;
+        }
+        let left = to.length().clamp(1., webs::RANGE);
         play.webs.push(Web {
             owner: id,
             at: from,
             lift: p.lift,
-            way: to.normalize_or(p.dir),
-            left: to.length().clamp(1., webs::RANGE),
+            way,
+            left,
             age: 0,
-            holds: leaves.map_or(0, |l| l.1),
+            spit: spit.then_some((tip.y, left)),
+            leaves: (ail, ticks, takes),
         });
     }
 }
