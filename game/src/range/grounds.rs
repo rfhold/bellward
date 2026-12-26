@@ -1418,6 +1418,7 @@ impl Session {
         let shown = g.shown.as_ref().unwrap_or(new);
         g.frame.cam.follow(shown);
         g.frame.cam.update(LIVE, shown);
+        g.frame.figures.select(shown, 0, 0);
         g.frame.lamplit = true;
         g.frame.company = crate::company::circles(self, g);
         (g.frame.goal, g.frame.sign) = (self.walk.goal(), self.walk.sign());

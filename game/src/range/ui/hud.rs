@@ -667,12 +667,16 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
     let lift = s.self_of(0).lift;
     let cursor = g.frame.cam.mouse(g.cursor, lift + 0.9);
     let near = (1..play.fighters.len())
+        .filter(|&i| g.frame.figures.selected(i))
         .filter(|j| (seen(*j).lift - lift).abs() < 1.5)
         .map(|j| (j, seen(j).at.distance(cursor)))
         .filter(|(_, d)| *d < 0.75 && p.hover.is_none())
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(j, _)| j);
     for (j, f) in play.fighters.iter().enumerate().skip(1) {
+        if !g.frame.figures.selected(j) {
+            continue;
+        }
         let a = &s.actors[j];
         let (hp, most) = (a.hp, play.most_health(j));
         // An animal has no name to show, and says nothing when it is dead.

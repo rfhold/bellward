@@ -38,10 +38,10 @@ use std::{
 };
 
 pub const PORT: u16 = 46250;
-/// The window can draw no more, with whoever plays there among them.
-pub const PEOPLE: usize = 15;
-/// Places for people in a world without a window.
+/// Places for people in a world, including the player.
 pub const ROOM: usize = 1000;
+/// Places left for other people when the player joins.
+pub const PEOPLE: usize = ROOM - 1;
 /// So many scripts may run at once.
 const HANDS: usize = 6;
 /// Ticks from one saving of a character to the next.
@@ -198,7 +198,7 @@ impl World {
     ) -> io::Result<(Self, Server)> {
         let folder = Arc::new(Folder::open(name, what, false)?);
         let (ground_file, mut sheets, mut news) = folder.load()?;
-        let most = room.map_or(PEOPLE, |room| room.saturating_sub(usize::from(player)));
+        let most = room.unwrap_or(ROOM).saturating_sub(usize::from(player));
         if sheets.len() > most {
             for s in sheets.drain(most..) {
                 news.push(format!("{} has no room: a world holds {most}", s.name));

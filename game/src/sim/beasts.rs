@@ -17,7 +17,7 @@ mod rig;
 pub(crate) use drive::{drive, wield};
 pub use glb::{Glb, Json};
 pub(crate) use ground::glide;
-pub use herds::{HERDS, Herd, MOST_LIVING};
+pub use herds::{HERDS, Herd};
 #[cfg(feature = "minds")]
 pub(crate) use herds::{lose, lost};
 pub(crate) use herds::{settle, think_all};
