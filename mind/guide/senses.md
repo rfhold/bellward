@@ -55,7 +55,7 @@ Stags live in the woods, sheep on the pastures, chickens near houses. They are n
 
 Fields: `id`, `kind` (such as `"stag"` or `"wolf"`), `at`, `height`, `speed`, `facing`, `distance`, `health` (a share, 1 is whole and 0 is dead), `down`, `seen`, and `doing`: `"standing"`, `"eating"`, `"walking"`, `"watching"`, `"fleeing"`, `"fighting"` or `"down"`. `animal` is true, and false for a person. `name` is empty.
 
-During a move, `move` names it and `progress` says how far it has gone, from 0 to 1. A held move can repeat part of that range. You can see a dragon begin `"breath"` before any fire comes out. Look in `view.spells` for the stream itself.
+During a move, `move` names it and `progress` gives its fraction from 0 to 1. A held move can repeat part of that range. Between moves, both fields return `nil`. You can see a dragon begin `"breath"` before any fire comes out. Look in `view.spells` for the stream itself.
 
 They look up when somebody comes near, and run from spells, arrows and whoever comes too close. Slow steps get you closer than running. One that is hurt may butt. Blows and spells do to them what they do to persons, `mend` too. A dead one leaves things on the ground: a stag hides (`Z11`) and at times an antler (`Z12`), a sheep fleece (`Z13`), a chicken feathers (`Z14`). Some minutes later another one comes to its herd.
 

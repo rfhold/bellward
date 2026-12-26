@@ -8,7 +8,7 @@ use super::{
 };
 use crate::sim::items::ItemIndex;
 use crate::sim::{
-    Action, BENCHES, Bench, DASH_TICKS, DT, Make, Pad,
+    Action, BENCHES, Bench, Button, DASH_TICKS, DT, Make, Pad,
     Spell::{self, *},
     items::{Gear, Pick, RUNES, Shelf},
     solid::level,
@@ -248,6 +248,34 @@ pub struct Buttons {
     /// The first or the second ring.
     pub ring: Option<usize>,
     pub own: Option<Element>,
+    /// One key from the mob's table of moves.
+    #[serde(with = "button", skip_serializing_if = "Option::is_none")]
+    pub press: Option<Button>,
+}
+mod button {
+    use super::*;
+    const KEYS: [(&str, Button); 6] = [
+        ("left", Button::Left),
+        ("right", Button::Right),
+        ("space", Button::Space),
+        ("1", Button::One),
+        ("2", Button::Two),
+        ("3", Button::Three),
+    ];
+    pub fn serialize<S: serde::Serializer>(key: &Option<Button>, s: S) -> Result<S::Ok, S::Error> {
+        key.map(|key| KEYS.iter().find(|k| k.1 == key).unwrap().0)
+            .serialize(s)
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Button>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|name| {
+                KEYS.iter()
+                    .find(|k| k.0 == name)
+                    .map(|k| k.1)
+                    .ok_or_else(|| serde::de::Error::custom("unknown mob button"))
+            })
+            .transpose()
+    }
 }
 impl From<Buttons> for Pad {
     fn from(b: Buttons) -> Self {
@@ -269,7 +297,7 @@ impl From<Buttons> for Pad {
             pick: None,
             work: None,
             make: None,
-            press: None,
+            press: b.press,
         }
     }
 }
