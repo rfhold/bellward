@@ -575,6 +575,15 @@ impl Moment {
             })
             .chain(strange.things.iter().cloned())
             .collect();
+        // Live animals start at home with empty bills. A death can also fall between
+        // the last move and this save. Let anything still carried fall in the copy.
+        let dropped = |l: Loose| Lying {
+            at: l.at,
+            height: l.lift,
+            age: 1,
+            thing: Item::of(&l.thing),
+        };
+        m.things.extend(beasts::carried(s).into_iter().map(dropped));
         for (herd, back, given) in beasts::lost(s) {
             m.herds.push(Lost {
                 kind: herd.kind.name().into(),
@@ -582,12 +591,7 @@ impl Moment {
                 back: back.round() as u32,
             });
             // Dropped just now. With 0 it would belong to the world and lie there for ever.
-            m.things.extend(given.into_iter().map(|l| Lying {
-                at: l.at,
-                height: l.lift,
-                age: 1,
-                thing: Item::of(&l.thing),
-            }));
+            m.things.extend(given.into_iter().map(dropped));
         }
         m.drops = (play.land.drops.iter())
             .map(|d| Chunk {

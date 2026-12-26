@@ -204,6 +204,11 @@ impl Server {
                 }
                 continue;
             }
+            // A hit after mob_moves can still kill a carrier in this tick.
+            if let Some(thing) = b.holds.take() {
+                play.shed(thing, p.at, p.lift, &s.actors);
+            }
+            let b = play.fighters[id].beast.as_mut().unwrap();
             b.dead += DT;
             let (kind, led) = (b.kind, b.mind.is_none());
             let gathers = kind.row().gathers;
@@ -300,6 +305,31 @@ impl Server {
         *p = a;
         s.play.as_mut().unwrap().fighters[0] = fighter(Animal::new(kind, 1), a.at);
     }
+}
+/// Settle what is still in a bill as in Play::shed, without touching the running world.
+#[cfg(feature = "minds")]
+pub(crate) fn carried(s: &Snapshot) -> Vec<items::Loose> {
+    use crate::sim::{foot, land::depth_at};
+
+    let play = s.play.as_ref().unwrap();
+    let mut loose = None;
+    for (f, p) in play.fighters.iter().zip(&s.actors) {
+        let Some(thing) = f.beast.as_ref().and_then(|b| b.holds.as_ref()) else {
+            continue;
+        };
+        let (mut at, mut lift) = (p.at, 0.);
+        if let Some(solid) = play.land.solid {
+            lift = solid.stand(at, p.lift);
+            if !foot::reached(at, foot::storey(lift)) || depth_at(at, lift) > 0. {
+                (at, lift) = foot::nearest(at, |_| true).unwrap_or((at, lift));
+            }
+        }
+        let all = loose.get_or_insert_with(|| play.items.clone());
+        items::settle(all, thing.clone(), at, lift, &play.land, &s.actors);
+    }
+    loose
+        .map(|mut all| all.split_off(play.items.len()))
+        .unwrap_or_default()
 }
 /// Every dead wild animal for a saved world: its herd, the seconds until another one comes, and
 /// what it has still to give.
