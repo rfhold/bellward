@@ -140,7 +140,7 @@ impl Frame {
             .map(|f| {
                 let v = f.ray;
                 let mut at = pos(v.b, parcel_height(f) + v.lift - self.base);
-                if state.play.is_some() {
+                if state.play.is_some() && self.posed(owner) {
                     // Fire starts in the palm and joins its straight path after a step.
                     let palm = self.hands[owner][v.hand] - pos(v.a, 1.3);
                     let near = 1. - smooth(v.flight / 1.6);
@@ -293,6 +293,9 @@ impl Frame {
 
     pub(crate) fn fire(&mut self, state: &Snapshot) {
         for (i, actor) in state.actors.iter().enumerate() {
+            if state.play.is_some() && (actor.charge <= 0. || !self.posed(i)) {
+                continue;
+            }
             self.level(actor.lift);
             if actor.charge > 0. {
                 self.charging(state, i);

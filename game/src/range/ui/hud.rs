@@ -725,20 +725,44 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
 
 fn damage(o: &mut Page, g: &Range) {
     let s = super::state(g);
-    for c in &s.play.as_ref().unwrap().cues {
-        if matches!(c.kind, CueKind::Hit) && c.age < 48 && c.amount > 0. {
-            splat(o, g, c);
-        }
-    }
-}
-fn splat(o: &mut Page, g: &Range, c: &Cue) {
-    let s = super::state(g);
     let play = s.play.as_ref().unwrap();
-    let size = Vec2::new(o.w, o.h);
-    let onto = |p: Vec3| project(&g.frame.uniforms, size, p);
-    if g.frame.covered(c.at, c.lift) {
+    let mut hits = play
+        .cues
+        .iter()
+        .filter(|c| {
+            matches!(c.kind, CueKind::Hit)
+                && c.age < 48
+                && c.amount > 0.
+                && g.frame.figures.selected(c.owner)
+                && !g.frame.covered(c.at, c.lift)
+        })
+        .peekable();
+    if hits.peek().is_none() {
         return;
     }
+    let size = Vec2::new(o.w, o.h);
+    let heads: Vec<_> = play
+        .fighters
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| g.frame.figures.selected(*j))
+        .filter_map(|(j, fighter)| {
+            let a = &s.actors[j];
+            if a.kind == Body::Gone || g.frame.covered(a.at, a.lift) {
+                return None;
+            }
+            let head = fighter.joints(a, s.tick)[4] + Vec3::Y * a.lift;
+            Some((j, project(&g.frame.uniforms, size, head)))
+        })
+        .collect();
+    for c in hits {
+        splat(o, g, c, &heads);
+    }
+}
+fn splat(o: &mut Page, g: &Range, c: &Cue, heads: &[(usize, Vec2)]) {
+    let s = super::state(g);
+    let size = Vec2::new(o.w, o.h);
+    let onto = |p: Vec3| project(&g.frame.uniforms, size, p);
     let head = Vec3::new(c.at.x, c.lift + c.height, c.at.y);
     let since = |ticks: u32| (ticks as f32 - s.lag).max(0.);
     let t = since(c.age);
@@ -747,12 +771,11 @@ fn splat(o: &mut Page, g: &Range, c: &Cue) {
     // Start clear of the health bar over the same head.
     let mut center =
         onto(head) + damage_drift(since(c.elapsed), since(c.age), seed) - Vec2::Y * 14.;
-    for (j, fighter) in play.fighters.iter().enumerate() {
+    for &(j, other) in heads {
         if j == c.owner {
             continue;
         }
-        let other = fighter.joints(&s.actors[j], s.tick)[4] + Vec3::Y * s.actors[j].lift;
-        let delta = center - onto(other);
+        let delta = center - other;
         let weight = (1. - delta.length() / 72.).clamp(0., 1.);
         center += delta.normalize_or(Vec2::NEG_Y) * weight.powi(2) * 34.;
     }
@@ -776,6 +799,48 @@ fn damage_drift(elapsed: f32, released: f32, seed: u32) -> Vec2 {
         dir * (6. + drift + 9. * (t * 2.47 + phase).sin() * lift + away * 9.),
         -15. - (24. + 4. * phase.sin()) * lift - t.min(5.) * 3. - 19. * away * away,
     )
+}
+#[test]
+fn crowd_damage_ignores_hidden_victims_and_their_heads() {
+    let mut g = Range::default();
+    g.server = bellward_effects::sim::Server::grounds(35);
+    let (actors, play) = g.server.stage();
+    actors[0].at = Vec2::ZERO;
+    actors.truncate(1);
+    actors.resize(102, actors[0]);
+    play.fighters.resize(102, play.fighters[0].clone());
+    for a in &mut actors[1..101] {
+        a.at = Vec2::X * 2.;
+    }
+    actors[101].at = Vec2::X * 3.;
+    play.cues.push(Cue {
+        kind: CueKind::Hit,
+        owner: 101,
+        at: actors[101].at,
+        end: Vec2::ZERO,
+        hand: 0,
+        amount: 10.,
+        shown: 10.,
+        age: 0,
+        impact_age: 0,
+        elapsed: 0,
+        lift: 0.,
+        height: 1.6,
+    });
+    g.frame.figures.select(g.server.snapshot(), 0, 0);
+    g.frame.uniforms[0] = [0.2, 0., 0., 0.];
+    let labels = |g: &Range| {
+        let mut page = Page::sized(1280., 720.);
+        damage(&mut page, g);
+        page.dots.first().map(|d| d.position)
+    };
+    assert_eq!(labels(&g), None);
+    g.server.stage().1.cues[0].owner = 1;
+    let visible = labels(&g).unwrap();
+    // Keep the tick fixed so the drift seed stays the same.
+    g.shown = Some(g.server.snapshot().clone());
+    g.shown.as_mut().unwrap().actors[101].at = Vec2::X * 20.;
+    assert_eq!(labels(&g), Some(visible));
 }
 #[test]
 fn damage_lifts_and_drifts_before_and_after_release() {

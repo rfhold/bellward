@@ -72,8 +72,14 @@ impl Frame {
             }
             let here = |m: &&Making| m.bench == i;
             let all = play.fighters.iter().enumerate();
-            let work = all.filter_map(|(id, f)| Some((id, f.crafts().filter(here)?)));
-            for (n, (id, m)) in work.enumerate() {
+            let mut n = 0;
+            for (id, f) in all {
+                if !self.posed(id) {
+                    continue;
+                }
+                let Some(m) = f.crafts().filter(here) else {
+                    continue;
+                };
                 match b.station {
                     Station::Furnace => self.pouring(b, m, id, n),
                     Station::Anvil => self.forging(b, m, id),
@@ -86,6 +92,7 @@ impl Frame {
                         self.workpiece(b, play, m)
                     }
                 }
+                n += 1;
             }
             for m in play.messes.iter().filter(|m| m.bench == i) {
                 self.mess(b, m);

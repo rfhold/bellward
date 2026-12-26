@@ -210,6 +210,9 @@ impl Frame {
         for l in &state.lulls {
             let mut l = *l;
             if l.ended.is_none() && l.stage != Stage::Whirl {
+                if !self.posed(l.owner) {
+                    continue;
+                }
                 l.at = state.actors[l.owner].at;
                 l.lift = state.actors[l.owner].lift;
                 l.dir = state.play.as_ref().unwrap().fighters[l.owner].aim;

@@ -63,6 +63,7 @@ impl Frame {
                     continue;
                 }
                 let joints = f.joints(a, state.tick);
+                self.posed[i] = true;
                 let first = self.solid.len();
                 if f.clips().is_some() {
                     self.beast(i, f, a);

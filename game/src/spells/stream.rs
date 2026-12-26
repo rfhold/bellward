@@ -72,7 +72,7 @@ pub(crate) fn airway(frame: &Frame, f: &Flow, end: Vec3) -> Path {
     let last = f.points.len() - 1;
     let total = f.points[last].run.max(0.01);
     let from = if f.spell == Spell::Beam { 1.32 } else { 1.31 };
-    let shift = if f.held {
+    let shift = if f.held && frame.posed(f.source) {
         frame.hands[f.source][f.hand] - pos(f.points[0].at, from)
     } else {
         Vec3::ZERO
@@ -308,6 +308,9 @@ impl Frame {
         owners.sort_unstable();
         owners.dedup();
         for owner in owners {
+            if !self.posed(owner) {
+                continue;
+            }
             let held = state
                 .flows
                 .iter()
