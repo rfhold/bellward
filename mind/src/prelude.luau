@@ -1705,6 +1705,10 @@ local function someone_new(id, name)
 		people[id] = nil
 	end
 end
+-- The game knows it at once, a look only when the next one comes into sight.
+function kit.forget(id)
+	people[id] = nil
+end
 -- A new look: the view and what happened, each event with its name in `kind`.
 function kit.look(new, events)
 	view = new

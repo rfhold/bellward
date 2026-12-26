@@ -244,3 +244,36 @@ fn a_number_that_goes_to_somebody_else_is_another_person() {
     let last = play.log.last().unwrap();
     assert!(last.contains("place"), "{last}");
 }
+/// No look tells of the second one while they are out of sight, but the game knows it.
+#[test]
+fn a_number_given_away_out_of_sight_is_nobody() {
+    let mut play = Play::new(
+        r#"local a = person("p1")
+           follow(a)
+           wait(1)
+           while true do
+             print(a.name, a.seen, person("p1"), follow(a), flee(a), circle(a, 4),
+               keep_distance(a, 4), call_out("attack", a))
+             face(a)
+             wait(1)
+           end"#,
+    );
+    play.run(0.5).fine();
+    play.world.renamed = Some((1, "Nia"));
+    play.world.bodies[1].at = p(40., 0.);
+    play.mind.forget(1);
+    let said = play.log.len();
+    play.run(2.).fine();
+    let nothing = "false false false false false no target";
+    let lines = play.lines();
+    assert_eq!(lines, vec![format!("p1 false nil {nothing}"); 2]);
+    // And once they are here they are somebody else.
+    play.world.bodies[1].at = p(5., 0.);
+    play.run(1.).fine();
+    assert_eq!(play.lines().last().unwrap(), &lines[0]);
+    let orders = play.log[said..].join(" ");
+    assert!(
+        !orders.contains("who") && orders.contains("place"),
+        "{orders}"
+    );
+}

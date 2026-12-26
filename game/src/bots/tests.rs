@@ -1143,6 +1143,48 @@ fn careful_attacks_nobody_and_backs_off_from_who_hurt_it() {
     }
     assert!(!attacked && far > 8., "{attacked} {far}");
 }
+/// Whoever leaves gives their number away.
+#[test]
+fn nobody_goes_after_a_number_given_away() {
+    let at = Target::Who(1);
+    let all = [
+        orders(|o| o.circle(1, 2., 4., 1.)),
+        orders(|o| o.face = at),
+        orders(|o| o.hold(Beam, 1, at, 60.)),
+        orders(|o| o.strike(at, false)),
+        orders(|o| o.hands = Hands::Block { at }),
+        orders(|o| o.say = vec![Word::Attack(1), Word::Coming(1)]),
+    ];
+    for given in all {
+        let mut other = given.clone();
+        other.forget(2);
+        assert_eq!(other, given);
+        other.forget(1);
+        assert_eq!(other, Orders::default(), "{given:?}");
+    }
+    // Nor does whoever was hurt by the one before keep away from the next.
+    let (mut server, mut bots) = noting(&[AT, AT + Vec2::X * 3.], &Arc::default());
+    bots.bots.remove(0);
+    let careful = Box::new(brains::Careful::default());
+    bots.add(0, Temper::default(), 1, careful);
+    let walk = |bots: &Bots| bots.bots.last().unwrap().orders.walk;
+    let away = |bots: &Bots| matches!(walk(bots), Walk::Around { who: 1, .. });
+    for _ in 0..120 {
+        let mut pads = bots.pads(server.snapshot());
+        if away(&bots) {
+            break;
+        }
+        let at = server.snapshot().actors[0].at;
+        (pads[1].aim, pads[1].ground) = (at, at);
+        pads[1].action = Some(Action::Cast(Beam));
+        server.play_step(pads);
+    }
+    run(&mut server, &mut bots, 20, |_| {});
+    assert!(away(&bots), "{:?}", walk(&bots));
+    bots.forget(1);
+    run(&mut server, &mut bots, 12, |_| {});
+    assert_eq!(walk(&bots), Walk::Stay);
+}
 
 /// The last view of a bot, for the test to look at.
 fn watching(bots: &mut Bots, id: usize, first: Orders) -> Arc<Mutex<Vec<View>>> {

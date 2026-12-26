@@ -96,10 +96,35 @@ impl Spot {
             .map_or(0, |(_, since)| tick.saturating_sub(since) / 60)
     }
 }
-/// The next of so many whose turn it is, after the one who had the last. All come to it, also if
-/// more are due than there are turns.
-fn turn(last: usize, count: usize, due: impl Fn(usize) -> bool) -> Option<usize> {
-    (1..=count).map(|k| (last + k) % count).find(|&i| due(i))
+/// Files on their way to the disk.
+const WAITING: usize = 64;
+/// Hands over what is due. The file of the world goes first, for all bodies and things are in it.
+/// The characters take turns after `last`, so that nobody is left out, and so many in a tick that
+/// all have had theirs before they are due again. `send` gets nobody for the world and fails while
+/// the disk is behind. That only means later.
+fn hand_over<T>(
+    world: &mut bool,
+    souls: &mut [T],
+    last: &mut usize,
+    due: impl Fn(&mut T) -> &mut bool,
+    mut send: impl FnMut(Option<&mut T>) -> bool,
+) {
+    if *world && !send(None) {
+        return;
+    }
+    *world = false;
+    let count = souls.len();
+    for _ in 0..count.div_ceil(KEEP as usize) {
+        let mut turns = (1..=count).map(|k| (*last + k) % count);
+        let Some(i) = turns.find(|&i| *due(&mut souls[i])) else {
+            return;
+        };
+        if !send(Some(&mut souls[i])) {
+            return;
+        }
+        *due(&mut souls[i]) = false;
+        *last = i;
+    }
 }
 struct Written {
     who: String,
@@ -287,7 +312,7 @@ impl World {
             .name("compile".into())
             .spawn(move || texts.into_iter().for_each(|job| job()))?;
         let (compiled, done) = mpsc::channel();
-        let (paper, papers) = mpsc::sync_channel::<Paper>(64);
+        let (paper, papers) = mpsc::sync_channel::<Paper>(WAITING);
         let desk = (folder.clone(), history.clone(), kept.clone());
         let scribe = std::thread::Builder::new()
             .name("scribe".into())
@@ -794,25 +819,20 @@ impl World {
                 soul.urgent = true;
             }
         }
-        let now = self.now();
+        self.urgent |= s.tick.is_multiple_of(KEEP);
+        let mut souls = std::mem::take(&mut self.souls);
+        let (mut world, mut last) = (self.urgent, self.saved);
         if let Some(paper) = &self.paper {
-            // So many in a tick that all have had their turn before they are due again.
-            for _ in 0..self.souls.len().div_ceil(KEEP as usize) {
-                let due = |i: usize| self.souls[i].urgent;
-                let Some(i) = turn(self.saved, self.souls.len(), due) else {
-                    break;
+            let send = |soul: Option<&mut Soul>| {
+                let next = match soul {
+                    Some(soul) => Paper::Sheet(Box::new(soul.keep(self.now(), &self.bots.bonds))),
+                    None => Paper::Ground(Box::new(self.moment(server))),
                 };
-                self.saved = i;
-                let soul = &mut self.souls[i];
-                let sheet = Box::new(soul.keep(now, &self.bots.bonds));
-                // A slow disk only means later.
-                soul.urgent = paper.try_send(Paper::Sheet(sheet)).is_err();
-            }
-            if s.tick.is_multiple_of(KEEP) || self.urgent {
-                let sent = paper.try_send(Paper::Ground(Box::new(self.moment(server))));
-                self.urgent &= sent.is_err();
-            }
+                paper.try_send(next).is_ok()
+            };
+            hand_over(&mut world, &mut souls, &mut last, |s| &mut s.urgent, send);
         }
+        (self.souls, self.urgent, self.saved) = (souls, world, last);
         self.goods.tick(server);
     }
     /// The world file as it is now.
@@ -1082,6 +1102,7 @@ fn write(papers: mpsc::Receiver<Paper>, folder: &Folder, history: &Memory, kept:
 mod tests {
     use super::*;
     use crate::sim::Sort;
+    use std::collections::VecDeque;
 
     #[test]
     fn only_leaving_the_place_counts() {
@@ -1094,28 +1115,61 @@ mod tests {
         spot.keep(Vec2::new(11., 0.), 1260);
         assert_eq!((spot.seconds(1260), spot.seconds(1500)), (0, 4));
     }
+    /// The disk takes so many ticks for each file. All that is due reaches it in time, and nobody
+    /// is left out if it takes longer than a round of all.
     #[test]
-    fn everybody_is_saved_in_time_however_many_there_are() {
-        let turns = |count: usize| count.div_ceil(KEEP as usize);
-        // With one turn in each tick as many as 1,000 are late, but nobody is left out.
-        let all = [1, 15, 600, 601, 1000].map(|n| (n, turns(n), KEEP + 60));
-        for (count, turns, most) in all.into_iter().chain([(1000, 1, 1660)]) {
-            let (mut urgent, mut saved) = (vec![false; count], vec![0; count]);
-            let mut last = 0;
-            for t in 1..KEEP * 6 {
-                for (i, u) in urgent.iter_mut().enumerate() {
-                    *u |= (t + i as u32 * KEEP / count as u32).is_multiple_of(KEEP);
+    fn everything_is_saved_in_time_however_many_there_are_and_however_slow_the_disk() {
+        for (count, cost) in [
+            (0, 0.),
+            (1, 0.),
+            (15, 0.),
+            (600, 0.3),
+            (601, 0.3),
+            (1000, 0.3),
+            (1000, 0.78),
+            (1000, 1.4),
+        ] {
+            let mut world = false;
+            let behind = WAITING as f32 * cost + 10.;
+            let round = KEEP as f32 + behind;
+            let all = (count + 5) as f32 * cost;
+            // Whoever is not yet due when their turn comes waits for the next one.
+            let turn = round + if all > KEEP as f32 { all } else { 0. };
+            // Whether it is due, and its number.
+            let mut souls: Vec<_> = (0..count).map(|i| (false, i)).collect();
+            let (mut last, mut queue, mut busy) = (0, VecDeque::new(), 0.);
+            // When each was written, the world behind all others.
+            let mut saved = vec![0; count + 1];
+            for t in 1..KEEP * 12 {
+                world |= t.is_multiple_of(KEEP);
+                for (i, soul) in souls.iter_mut().enumerate() {
+                    soul.0 |= (t + (i as u32 * KEEP) / count as u32).is_multiple_of(KEEP);
                 }
-                for _ in 0..turns {
-                    if let Some(i) = turn(last, count, |i| urgent[i]) {
-                        (last, urgent[i], saved[i]) = (i, false, t);
+                busy = f32::max(busy - 1., 0.);
+                while busy < 1.
+                    && let Some(i) = queue.pop_front()
+                {
+                    saved[i] = t;
+                    busy += cost;
+                }
+                let send = |soul: Option<&mut (bool, usize)>| {
+                    let room = queue.len() < WAITING;
+                    if room {
+                        queue.push_back(soul.map_or(count, |s| s.1));
                     }
+                    room
+                };
+                hand_over(&mut world, &mut souls, &mut last, |s| &mut s.0, send);
+                for (i, s) in saved.iter().enumerate() {
+                    let most = if i == count { round } else { turn };
+                    let late = t - s;
+                    assert!(
+                        late as f32 <= most,
+                        "{i} of {count} at {cost}: {late} ticks"
+                    );
                 }
-                let longest = saved.iter().map(|s| t - s).max();
-                assert!(longest <= Some(most), "{count}: {longest:?} ticks");
             }
         }
-        assert_eq!(turn(0, 0, |_| true), None);
     }
     #[test]
     fn a_look_has_the_nearest_spots_of_many_kinds() {

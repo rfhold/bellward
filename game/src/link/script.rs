@@ -261,6 +261,7 @@ impl Brain for Script {
             walk.forget(id);
             face.forget(id);
         }
+        self.lead.lock().mind.forget(id);
     }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let mut lead = self.lead.lock();

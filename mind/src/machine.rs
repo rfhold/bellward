@@ -199,6 +199,13 @@ impl Machine {
             None
         })
     }
+    /// This number belongs to somebody else from now on, who may be out of sight.
+    pub fn forget(&mut self, id: usize) {
+        let forget = self.kit.get::<Function>("forget");
+        if let Err(e) = forget.and_then(|f| f.call::<()>(id)) {
+            self.fault("view", &e, None);
+        }
+    }
     fn see<V: Serialize, E: Serialize>(&mut self, view: &V, events: &[E]) -> mlua::Result<()> {
         self.kit.raw_set("now", self.now)?;
         let view = self.tape.give(view, &self.builder)?;

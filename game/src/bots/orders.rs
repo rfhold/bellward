@@ -1109,3 +1109,18 @@ impl Body {
         pad.ground = pad.aim;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_given_away_was_seen_nowhere() {
+        let mut body = Body::new(Vec2::X);
+        body.trip.seen = Some((1, Vec2::ZERO, 0.));
+        body.forget(2);
+        assert!(body.trip.seen.is_some());
+        body.forget(1);
+        assert!(body.trip.seen.is_none());
+    }
+}
