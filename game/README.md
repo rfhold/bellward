@@ -292,7 +292,7 @@ Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the for
 RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
 ```
 
-`RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. A scene can stand in place of `x,z`, such as `station/anvil/make:Iron sword/count:9,0.8`. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
+`RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. A scene can stand in place of `x,z`, such as `station/anvil/make:Iron sword/count:9,0.8`. Use `RANGE_BENCH=company/hundred,0.395` for a view of 100 equipped visitors around you. The last line includes the number of bodies and meshes drawn. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
 
 The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe from the belt. `src/range/gather.rs` lists its other words, such as `gone`, `level:20` and `tab:skills`.
 
