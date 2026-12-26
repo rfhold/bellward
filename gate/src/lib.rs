@@ -19,7 +19,7 @@ mod text;
 mod tokens;
 mod tools;
 
-pub use config::{Mind, client_config, system_text, write_client_config};
+pub use config::{Mind, TASK_MOST, client_config, system_text, write_client_config};
 pub use door::{
     Against, Ask, Asked, Door, Notes, Refusal, Reply, Script, ScriptChoice, SparResult, VersionInfo,
 };

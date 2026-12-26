@@ -16,7 +16,7 @@ Where a verb takes `who` or `at`, it takes a person, an animal, an item, a spell
 All but `stop` and `face` take the option `run`.
 
 ## Walking that ends
-`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more.
+`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more. A place alone means your own floor, or any that is there. In a house add the height, 0 is the ground floor: `go_to({ x = 3, y = 2, height = 3 })`.
 
 ```lua
 local ok, why = go_to(place(3, 2), { run = true, within = 5 })
@@ -32,7 +32,7 @@ print("there:", ok, why)
 | `let_go()` | ends what the hands do |
 | `cast_on_me(element, { runes = 1 })` | an element on yourself |
 
-Options of `cast`: `runes` is the level 1, 2 or 3. It costs `me.costs[1]`, `[2]` or `[3]` runes. If your practice does not allow so many yet, the spell goes out with `me.most_runes` and costs only that. `hold` keeps it up for that many seconds. `gather`, 0 to 1, is how full `inferno` and `push` get.
+Options of `cast`: `runes` is the level 1, 2 or 3. It costs `me.costs[1]`, `[2]` or `[3]` runes. If your practice does not allow so many yet, the spell goes out with `me.most_runes` and costs only that. `hold` keeps it up for that many seconds. `gather`, 0 to 1, is how full `inferno` and `push` get. What each spell does and costs is in `bellward:runes`.
 
 | Element | Spells with their reach in metres |
 |---|---|
@@ -63,7 +63,7 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 `roll_away(who)`, `roll_toward(who)`, `roll(direction)`, `dash(direction)` wait until the roll is over. `false, "cannot roll now"` if there is not enough stamina.
 
 ## Things
-`pick_up(item)` walks there and takes it; without an item it takes the nearest. `put_on(id)` puts on something from the pack. `drink()` drinks.
+`pick_up(item)` walks there and takes it; without an item it takes the nearest. Gear is worn at once, and what it replaces falls on the ground. `put_on(id)` puts on something from the pack. `drink()` drinks a health potion if you are hurt, else a stamina potion, and returns `true` even if you have none. More in `bellward:things`.
 
 `hang(id)` hangs a tool from the pack on your belt, where it is ready for work while your hands keep their weapon. The belt has one place for each kind of tool; the old one goes in the pack. It fails with `not in the pack` or `not a tool`.
 

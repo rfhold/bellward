@@ -142,6 +142,35 @@ async fn schemas_are_strict_and_short() {
     assert!(v.to_string().len() < 20_000);
 }
 
+/// All are alike to each other: nothing that is served tells of one led in another way.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_served_speaks_of_a_player() {
+    let y = Yard::open(quick());
+    let (p, t) = (y.port(), y.ash.as_str());
+    let mut served = vec![system_text("Ash", "Be fair.", "Be the first.")];
+    for method in [
+        "server/discover",
+        "tools/list",
+        "resources/list",
+        "resources/templates/list",
+        "events/list",
+        "skills/list",
+    ] {
+        let (_, v) = req(p, t, method, json!({})).send(p).await;
+        assert!(v["error"].is_null(), "{method}: {v}");
+        for s in v["result"]["skills"].as_array().into_iter().flatten() {
+            served.push(read(p, t, s["uri"].as_str().unwrap()).await.unwrap());
+        }
+        served.push(v.to_string());
+    }
+    assert!(served.len() > 10);
+    for text in served {
+        let mut words = text.split(|c: char| !c.is_alphanumeric());
+        let found = words.find(|w| ["player", "players"].contains(&w.to_lowercase().as_str()));
+        assert_eq!(found, None, "{text}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_view_too_long_is_cut_and_says_so() {
     let (gate, mut door, t) = idle(quick());

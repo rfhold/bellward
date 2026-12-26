@@ -8,6 +8,7 @@ macro_rules! complain {
     }};
 }
 use complain;
+mod chapters;
 mod lore;
 pub mod moment;
 pub mod places;

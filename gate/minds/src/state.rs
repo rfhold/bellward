@@ -22,6 +22,8 @@ pub enum Paused {
 #[serde(default)]
 pub struct Mind {
     pub ideal: String,
+    /// What its team is to do, or empty.
+    pub task: String,
     pub model: String,
     pub url: String,
     /// The session that leads the character.

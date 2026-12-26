@@ -12,7 +12,7 @@ use bellward_gate::{Handbook, Shelf, Topic};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-fn word<T: serde::Serialize>(v: T) -> String {
+pub(super) fn word<T: serde::Serialize>(v: T) -> String {
     match serde_json::to_value(v) {
         Ok(Value::String(word)) => word,
         _ => String::new(),
@@ -22,7 +22,7 @@ fn word<T: serde::Serialize>(v: T) -> String {
 pub fn spells() -> impl Iterator<Item = Spell> {
     BOOK.into_iter().chain([Spell::Lance, Spell::Vortex])
 }
-fn does(spell: Spell) -> &'static str {
+pub(super) fn does(spell: Spell) -> &'static str {
     use Spell::*;
     match spell {
         Beam => {
@@ -38,7 +38,7 @@ fn does(spell: Spell) -> &'static str {
         Chain => "Held lightning that jumps from one body to the next, whoever they are.",
         Burst => "A ring of lightning around you.",
         Strike => {
-            "Lightning from the sky on a place. A roll at the right moment gets you through it."
+            "Lightning from the sky on a place. It lands at once: a dome or a guard stops it, looking and rolling is too late."
         }
         Shield => {
             "A held shield in front of you that throws back rays and balls. You stand while you hold it."
@@ -322,11 +322,17 @@ pub fn handbook() -> Handbook {
         text: text.into(),
     };
     let mut all: Vec<_> = bellward_mind::TOPICS.iter().map(topic).collect();
+    let n = Numbers::default();
     all.push(Topic {
         name: "gathering".into(),
-        about: "Skills and what teaches them, what a level brings, tools and metals, and what every tree, rock and plant gives at which level. Load it to plan what to gather or practise.".into(),
-        text: super::lore::gathering(&Numbers::default()),
+        about: "Tools and metals, and what every tree, rock, plant and animal gives, at which level, and when it is back. Load it to plan what to gather.".into(),
+        text: super::lore::gathering(&n),
     });
+    all.extend(super::chapters::all(&n).map(|(name, about, text)| Topic {
+        name: name.into(),
+        about: about.into(),
+        text,
+    }));
     Handbook(all)
 }
 
