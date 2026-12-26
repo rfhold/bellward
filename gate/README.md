@@ -80,6 +80,67 @@ bellward-minds remove Ash
   in `sent-mind.json` or `sent-warden.json`. A request it cannot judge is not
   sent. `list` shows this under CLEAN, and `check` fails when it says `no`.
 
+## Test A: roster and report
+
+Run these commands from the repository root. The Python commands use only
+local files and the standard library. Choose 25, 50 or 100 characters.
+Use a new world and a private directory for each trial.
+
+```sh
+trial=$(mktemp -d)
+python3 -I gate/minds/tools/trial.py roster 25 > "$trial/roster.json"
+```
+
+For each row, copy `name` and `kit` into this command. Keep the token path
+that `world add` prints for each character. Use a fresh world name in place
+of `TrialA25` if it already exists.
+
+```sh
+world add TrialA25 "$name" --kit "$kit"
+```
+
+After the last row, start the world with a new facts file:
+
+```sh
+world run TrialA25 --facts "$trial/facts.jsonl"
+```
+
+**Costs:** Only the user starts paid sessions. `bellward-minds add` starts
+model calls and a watch that can trigger further charges. The estimate for
+all three one-hour runs totals $250 to $570. No automatic budget limit
+applies here.
+
+For an approved paid run, use a second terminal with the same `trial` path.
+Copy `name`, `ideal` and `task` from one row. Set `token_file` to that
+character's token path. Keep `group` private. Omit `--task "$task"` for
+an empty task. Use the same isolated `--folder` for all trial commands:
+
+```sh
+bellward-minds --folder "$trial/minds" add "$name" --ideal "$ideal" --task "$task" --token-file "$token_file"
+```
+
+At the end of a paid run, pause just the trial sessions:
+
+```sh
+bellward-minds --folder "$trial/minds" pause
+```
+
+Press Ctrl+C in the world terminal. Wait for the world to save.
+
+```sh
+python3 -I gate/minds/tools/trial.py report "$trial/roster.json" "$trial/facts.jsonl"
+```
+
+The report checks sequence numbers, ticks and the final record. Check the
+unexplained health loss count even if the command succeeds. Each skill's
+first interval starts at the first join. Later intervals start at the last
+gain for that skill. Time away does not count. A fighter wins on a fatal
+hit against another fighter. The report makes no assumptions about teams.
+Stock changes compare the first and last snapshots. Lack counts describe
+recipe attempts. The report lists each explorer's first ten stalls and
+counts all stalls. A character with no activity has only join, leave or
+stock records. The facts cannot tell you why a character chose an action.
+
 ## Try it without the game
 
 ```sh
