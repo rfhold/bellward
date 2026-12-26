@@ -63,7 +63,7 @@ pub struct Act {
     pub number: Option<usize>,
     pub key: Option<Button>,
     pub held: bool,
-    /// Rounds of a clip that goes on, and those for which stamina was paid.
+    /// Rounds of a clip that goes on, after the first one, and those for which stamina was paid.
     pub rounds: u32,
     pub(super) paid: u32,
     /// How much higher than in the clip it begins.
@@ -345,10 +345,10 @@ impl Animal {
             self.hurt = Some(0.);
         }
     }
-    /// Neither wings nor a thread carry it any longer.
+    /// Neither wings nor a thread carry it any longer. Along its thread it falls in `carry`.
     fn let_fall(&mut self) {
         let m = self.model();
-        if matches!(self.place, Place::Air | Place::Thread) {
+        if self.place == Place::Air {
             self.place = Place::Ground;
         }
         self.next = None;
@@ -428,7 +428,7 @@ impl Animal {
     }
     /// The height of a body in the air, on a thread or under water. What stands on its feet follows
     /// the ground in `Solid::settle`.
-    pub(crate) fn carry(&mut self, p: &mut Actor, solid: Option<&Solid>, depth: f32) {
+    pub(crate) fn carry(&mut self, p: &mut Actor, solid: Option<&Solid>, depth: f32, limp: bool) {
         if !self.lifted() {
             self.base = p.lift;
             if solid.is_none() && p.lift > 0. {
@@ -436,6 +436,15 @@ impl Animal {
                 p.fall += GRAVITY * DT;
                 p.lift = (p.lift - p.fall * DT).max(0.);
                 p.fall *= share(p.lift > 0.);
+            }
+            return;
+        }
+        if self.place == Place::Thread && limp {
+            // As long as it falls it belongs to the floor under it, not to what is up there.
+            p.fall += GRAVITY * DT;
+            p.lift -= p.fall * DT;
+            if p.lift <= self.base {
+                (self.place, p.lift, p.fall) = (Place::Ground, self.base, 0.);
             }
             return;
         }

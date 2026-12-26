@@ -101,8 +101,17 @@ pub(crate) fn drive(
     if held {
         if fresh && press == Some(Button::Space) {
             f.ails.pull();
+            // That is all that this press does.
+            (b.down.served, b.down.spent) = (true, true);
         }
         pad.movement = Vec2::ZERO;
+    }
+    let mut told = None;
+    // It is no longer over ground on which it could land. A key that is still down tries it again.
+    if let Some(i) = b.next.filter(|_| !Animal::lands(p, land.solid)) {
+        b.next = None;
+        b.down.served &= press != Some(row.moves[i].button);
+        told = Some(Refusal::Nowhere(Place::Ground));
     }
     let behind = (pad.aim - p.at).dot(p.dir) < 0.;
     let ready = b.free() && b.rest == 0 && !deep && b.next.is_none();
@@ -127,9 +136,8 @@ pub(crate) fn drive(
             What::Go(to) => (!leads(to, p, f.depth, land, actors)).then_some(to),
             _ => None,
         };
-        let mut told = None;
         if let Some(to) = barred {
-            told = Some(Refusal::Nowhere(to));
+            told = told.or(Some(Refusal::Nowhere(to)).filter(|_| wanted));
         } else if wanted && !(held && jumps) {
             let might = n.animal(b.kind).moves[number];
             if might.stamina == 0. || f.exert(might.stamina, n) {
@@ -154,10 +162,6 @@ pub(crate) fn drive(
                 told = Some(Refusal::Tired);
             }
         }
-        if let Some(why) = told.filter(|_| wanted && !b.down.told) {
-            b.down.told = true;
-            f.events.push(Event::Refused(why));
-        }
     }
     // The key that took it under brings it up again.
     let under = |i: usize| matches!(row.moves[i].what, What::Go(Place::Under));
@@ -169,11 +173,15 @@ pub(crate) fn drive(
     }
     if let Some(act) = &mut b.act {
         act.held &= press.is_some() && act.key == press;
-        // Every round of a clip that goes on costs the same again.
+        // Another round of a clip that goes on costs the same again, and that before it begins.
         let cost = (act.number).map_or(0., |i| n.animal(b.kind).moves[i].stamina);
-        if act.rounds > act.paid {
-            act.paid = act.rounds;
-            act.held &= cost == 0. || f.exert(cost, n);
+        let ends = m.hold(act.clip).is_some_and(|h| act.time + DT >= h[1]);
+        if act.held && ends && act.paid == act.rounds {
+            act.paid += 1;
+            if cost > 0. && !f.exert(cost, n) {
+                act.held = false;
+                told = Some(Refusal::Tired);
+            }
         }
     }
     if let Some(act) = b
@@ -182,7 +190,17 @@ pub(crate) fn drive(
         && (m.hits(act.clip).first()).is_none_or(|hit| act.time > hit + JAWS)
         && let Some(roll) = row.moves.iter().position(|m| matches!(m.what, What::Roll))
     {
-        b.pass(p, f.depth, roll);
+        let cost = n.animal(b.kind).moves[roll].stamina;
+        if cost == 0. || f.exert(cost, n) {
+            b.pass(p, f.depth, roll);
+        } else {
+            b.act.as_mut().unwrap().held = false;
+            told = Some(Refusal::Tired);
+        }
+    }
+    if let Some(why) = told.filter(|_| !b.down.told) {
+        b.down.told = true;
+        f.events.push(Event::Refused(why));
     }
     if let (Some(act), Some(now)) = (b.act, b.current()) {
         let [up, down] = m.air(act.clip);
@@ -239,9 +257,10 @@ pub(crate) fn drive(
     if !b.free() && !b.leaping() {
         share = 0.;
     }
-    // Haste takes the same as from people. Wings know none.
+    // Haste takes the same as from people. Wings and threads know none.
     f.spent &= pad.sprint;
-    let hastes = pad.sprint && !deep && share > 0. && b.place != Place::Air;
+    let runs = matches!(b.place, Place::Ground | Place::Under);
+    let hastes = pad.sprint && !deep && share > 0. && runs;
     f.sprinting = hastes && !f.spent && !f.tired;
     if f.sprinting && !f.run(n) {
         (f.sprinting, f.spent) = (false, true);

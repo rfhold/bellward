@@ -1444,7 +1444,7 @@ impl Server {
             if let Some(b) = f.clips_mut() {
                 b.settle(a, was.dir.angle_to(a.dir), depth, limp);
                 if stands {
-                    b.carry(a, solid, depth);
+                    b.carry(a, solid, depth, limp);
                 }
                 continue;
             }
