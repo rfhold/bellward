@@ -217,15 +217,16 @@ impl Watch {
         // A busy computer may have put this thread aside. That is not the script's doing.
         passed > left && worked().saturating_sub(work) > left
     }
-    /// The longest step of this think, up to half the limit. It is not counted: a busy computer can hold up any step,
-    /// even in the time of this thread. The limits in `library.luau` keep real ones short.
+    /// The longest step of this think. It is not counted: a busy computer can hold up any step, even
+    /// in the time of this thread, and what is over cannot be saved by a stop. The limits in
+    /// `library.luau` keep real ones short.
     fn held(&self, passed: Duration, now: u64) -> Duration {
         let all = now.saturating_sub(self.from.get()).max(1) as f64;
         let share = (self.longest.get() as f64 / all).min(1.);
         self.held
             .get()
             .max(passed.mul_f64(share))
-            .min(TIME_MOST / 2)
+            .min(TIME_MOST * 10)
     }
 }
 

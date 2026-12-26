@@ -23,7 +23,7 @@ const LOOSE: f32 = 0.2;
 const FINE: f32 = 0.002;
 /// Water up to this depth is waded, and up to the first it does not count.
 const WET: f32 = 0.1;
-const DEEP: f32 = 0.9;
+pub(super) const DEEP: f32 = 0.9;
 /// Fewer places than this that hang together are the top of a wall or a cupboard.
 const FEW: usize = 64;
 /// Prices are twentieths of a metre: a step, one at an angle, and more beside something.

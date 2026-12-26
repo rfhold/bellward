@@ -6,7 +6,7 @@ use super::{
     cursor::{Spot, under},
     map::{MAP, Map},
     past,
-    search::{Ask, Land, Stand, Want, Ways},
+    search::{Ask, JAM, Land, Stand, Want, Ways},
     turned,
 };
 use crate::{
@@ -331,6 +331,7 @@ fn solids(state: &Snapshot) -> Vec<Solid> {
         .map(|a| Solid {
             at: a.closest(me.at),
             radius: a.radius() + me.radius() - BODY,
+            who: None,
         })
         .collect()
 }
@@ -403,7 +404,7 @@ struct Legs {
     /// Where I have been for so many ticks.
     place: (Vec2, u32),
     /// What stopped me without being on the map.
-    jams: Vec<(Vec2, f32)>,
+    jams: Vec<(Vec2, f32, u32)>,
     /// How often I left the way because the goal was in sight, and where the goal was.
     fooled: (u32, Vec2),
     /// Ticks until the finder is asked again after a held key.
@@ -474,7 +475,7 @@ impl Legs {
             let ahead = (aim - me.at).normalize_or_zero();
             if clears(me.at, me.at + ahead * 0.5, &solids) {
                 // It is nobody, but something that is not on the map.
-                self.jams.push((me.at + ahead * 0.6, 0.5));
+                self.jams.push((me.at + ahead * 0.6, 0.5, JAM));
             }
             self.round = true;
             self.ask(own, state, here, end, f32::MAX);
@@ -601,7 +602,16 @@ impl Legs {
     /// In the air, or on top of something that is not on the map. If one does not get down on the
     /// side of the goal, one tries the others.
     fn down(&mut self, state: &Snapshot, spot: &Spot) -> Go {
-        let ahead = spot.from - state.self_of(0).at;
+        let me = state.self_of(0);
+        let under = |n: &&(u32, f32)| MAP.nodes[n.0 as usize].height < me.lift;
+        if me.fall > 0.
+            && let Some(next) = self.way.iter().skip(self.at).take(4).find(under)
+        {
+            // Over an edge one falls to the next place of the way, and not past it.
+            let to = MAP.at(next.0) - me.at;
+            return Go::On(to, to.length());
+        }
+        let ahead = spot.from - me.at;
         let f = &state.play.as_ref().unwrap().fighters[0];
         self.air += u32::from(f.frozen == 0. && f.stagger == 0);
         if self.air > 8 * SIDE {
@@ -802,6 +812,7 @@ fn lets(state: &Snapshot, to: Vec2) -> bool {
     let near = near.map(|s| Solid {
         at: s.at,
         radius: s.touch - BODY,
+        who: None,
     });
     clears(me.at, to, &near.collect::<Vec<_>>())
 }

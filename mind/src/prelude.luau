@@ -110,7 +110,7 @@ local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
 	"belt", "working", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
-	"talking", "teleporting", "circles" })
+	"talking", "teleporting", "circles", "indoors" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
@@ -630,7 +630,10 @@ function api.face(thing)
 end
 -- Walking that ends.
 local told = {} -- events of this look by name
-local NO_WAY = "no way there"
+local NO_WAY, LATE = "no way there", "took too long"
+local function no_way()
+	return if told.no_way.deep then NO_WAY .. ": deep water" else NO_WAY
+end
 -- How high a person or a thing is. A mere place has no height.
 local function height_of(thing)
 	local high = type(thing) == "table" and (rawget(thing, DATA) or thing).height
@@ -647,13 +650,17 @@ function api.go_to(thing, given)
 	local close = o.near or if high and type(thing.id) == "string" then 0.95 else 0.5
 	local to = copy(at)
 	change.walk, change.run = { to = { at = copy(to), near = close, height = high } }, o.run or false
-	return work("walk", o.within or 10, function()
+	local blocker, met
+	local ok, why = work("walk", o.within or 10, function()
+		if told.blocked then
+			blocker, met = told.blocked.by[DATA], kit.now
+		end
 		local now, up = where(thing, "go_to"), height_of(thing)
 		if apart(now, to) > 0.5 or up and high and math.abs(up - high) > 0.5 then
 			to, high = copy(now), up
 			change.walk = { to = { at = copy(to), near = close, height = high } }
 		elseif told.no_way and kit.now > began then
-			return false, NO_WAY
+			return false, no_way()
 		end
 		-- The body stops at `close`; what it is told arrives a moment later.
 		local level = not up or math.abs(me.height - up) < 1.5
@@ -661,6 +668,12 @@ function api.go_to(thing, given)
 	end, function()
 		change.walk = "stay"
 	end)
+	if ok then
+		return true
+	elseif why == LATE and blocker and kit.now - met < 6 then
+		why = (blocker.name or blocker.kind and "the " .. blocker.kind or "somebody") .. " is in the way"
+	end
+	return false, why
 end
 
 -- Hands.
@@ -906,8 +919,10 @@ function api.gather(...)
 	clear("walk")
 	change.walk, change.hands = "stay", { work = { at = at } }
 	local began, seen, ended, hit, full = kit.now, false, nil, false, false
+	local got, empty = false, nil
 	local ok, reason = work("hands", 90, function()
 		local here, refused = spot_at(at), told.refused and told.refused.why
+		got = got or told.found ~= nil
 		full = full or refused == "the pack is full"
 		hit = hit or told.hurt ~= nil
 		if me.working then
@@ -916,7 +931,13 @@ function api.gather(...)
 			ended = ended or kit.now
 		end
 		if here and not here.ripe then
-			return true
+			-- Others may work there too, and what I found can be told a moment later.
+			empty = empty or kit.now
+			if got then
+				return true
+			elseif kit.now - empty > view.lag + 0.2 then
+				return false, "somebody else took it"
+			end
 		elseif me.ghost then
 			return false, GHOST
 		elseif not seen and refused then
@@ -1207,7 +1228,7 @@ function api.pick_up(item)
 		-- Runes may be spent on the way.
 		had = has
 		if told.no_way and kit.now > began then
-			return false, NO_WAY
+			return false, no_way()
 		elseif far and far < 1 and refused(FULL) then
 			return false, FULL
 		end
@@ -1727,7 +1748,7 @@ function kit.look(new, events)
 		if job and not job.done then
 			local ok, why = job.check()
 			if ok == nil and kit.now - job.began > job.limit then
-				ok, why = false, "took too long"
+				ok, why = false, LATE
 				if job.quit then
 					job.quit()
 				end

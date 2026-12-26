@@ -123,6 +123,8 @@ pub struct Me {
     pub at: Vec2,
     /// Metres of my feet above the ground outdoors.
     pub height: f32,
+    /// Under a roof: I see out, but nobody outside sees me.
+    pub indoors: bool,
     #[serde(with = "super::point")]
     pub speed: Vec2,
     #[serde(with = "super::point")]
@@ -406,6 +408,9 @@ pub struct Solid {
     #[serde(with = "super::point")]
     pub at: Vec2,
     pub radius: f32,
+    /// The person or animal it is.
+    #[serde(skip)]
+    pub who: Option<usize>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -516,7 +521,15 @@ pub enum Event {
         by: Option<String>,
     },
     /// My walk has ended, because nothing leads there.
-    NoWay,
+    NoWay {
+        /// The place lies in deep water.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deep: bool,
+    },
+    /// My walk goes on, but somebody has stood in the way for a while.
+    Blocked {
+        by: usize,
+    },
 }
 
 /// The world in one tick as anybody could see it, before it is cut down to one bot.
@@ -704,6 +717,7 @@ impl Frame {
             .map(|a| Solid {
                 at: a.at,
                 radius: a.radius(),
+                who: None,
             })
             .collect();
         frame.touches = (play.touches.iter())
@@ -888,6 +902,7 @@ impl View {
             name: f.name.clone(),
             at: p.at,
             height: p.lift,
+            indoors: super::indoors(p.at, p.lift),
             speed: p.velocity + p.locomotion,
             facing: p.dir,
             health: then.people[id].health,

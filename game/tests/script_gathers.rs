@@ -144,6 +144,45 @@ fn it_empties_every_kind_of_spot() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 #[test]
+fn of_two_at_one_plant_only_one_has_gathered() {
+    let leaf = items::index("Z05").unwrap();
+    let mut won = [false; 2];
+    for late in 0..8 {
+        let mut a = scene(Sort::Heartleaf, 50, &[], GATHER);
+        a.until(12., |a| play(&a.s).fighters[0].toil.is_some());
+        for _ in 0..late {
+            a.step(0.017, Pad::default());
+        }
+        let (at, me) = (a.at, a.s.snapshot().actors[0].at);
+        a.s.stage().0[1].at = at + (at - me).normalize() * 0.7;
+        let hold = Pad {
+            hold: true,
+            ..Pad::default()
+        };
+        a.step(
+            0.017,
+            Pad {
+                pickup: true,
+                ..hold
+            },
+        );
+        for _ in 0..200 {
+            if a.lines().is_empty() {
+                a.step(0.05, hold);
+            }
+        }
+        let has = |i: usize| {
+            let pack = &play(&a.s).fighters[i].gear.pack;
+            pack.iter().any(|t| t.item == leaf)
+        };
+        assert!(has(0) != has(1), "{late}");
+        let hope = ["false somebody else took it", "true nil"][usize::from(has(0))];
+        assert_eq!(a.lines(), [hope], "{late}");
+        won[usize::from(has(0))] = true;
+    }
+    assert_eq!(won, [true; 2], "each of them comes first at times");
+}
+#[test]
 fn it_is_told_what_is_missing_and_stays_where_it_is() {
     let n = fixed::numbers();
     let level = n.work(Sort::Quartz).level;

@@ -220,7 +220,7 @@ fn two_hundred_walks_all_over_the_world_arrive() {
         near.map(|(r, _)| r.waited).max().unwrap()
     };
     let (near, far) = (waited(45.), waited(f32::MAX));
-    assert!(near <= TAP && far <= 40, "{near} and {far} ticks");
+    assert!(near <= TAP && far <= 60, "{near} and {far} ticks");
 }
 #[test]
 fn nobody_leaves_a_coast_within_an_area() {

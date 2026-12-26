@@ -51,7 +51,7 @@ impl Trek {
         let (mine, mut told) = (news.clone(), false);
         let brain = Act(move |view: &View, orders: &mut Orders| {
             let mut news = mine.lock().unwrap();
-            news.no_way |= view.events.contains(&Event::NoWay);
+            news.no_way |= view.events.iter().any(|e| matches!(e, Event::NoWay { .. }));
             if !told {
                 tell(orders);
                 told = true;
@@ -416,6 +416,66 @@ fn a_script_learns_that_there_is_no_way() {
     let lead = lead.lock();
     let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
     assert_eq!(lines, ["false no way there", "true", "true"]);
+}
+/// The river is 15 m wide there, and the footbridge near by leads across.
+#[cfg(feature = "minds")]
+#[test]
+fn a_script_learns_that_a_place_lies_in_the_river() {
+    use bellward_effects::link::script::{Script, Shared};
+    use bellward_mind::{Draft, Mind};
+    let text = "print(go_to({ x = 64, y = 64, height = 0 }, { near = 2, within = 25 }))
+        print(go_to(place(76, 55), { within = 60 }))
+        wait(99)";
+    let mut mind = Mind::new(1);
+    mind.change(Draft::new(text).unwrap(), "", 0.);
+    let lead = Shared::new(mind, 0.);
+    let mut w = Trek::new(glam::vec2(52.4, 66.), 0., |_| {});
+    w.bots = Bots::default();
+    let brain = Box::new(Script::new(lead.clone()));
+    w.bots.add(0, Temper::default(), 1, brain);
+    for _ in 0..1200 {
+        w.tick();
+    }
+    let lead = lead.lock();
+    let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
+    assert_eq!(lines, ["false no way there: deep water", "true"]);
+}
+/// Somebody stands in each of the two doors of a house, and then one of them leaves.
+#[cfg(feature = "minds")]
+#[test]
+fn a_script_learns_who_stands_in_the_door() {
+    use bellward_effects::link::script::{Script, Shared};
+    use bellward_mind::{Draft, Mind};
+    let text = "local out = place(-33, 90)
+        print(go_to(out, { near = 1, within = 12 }))
+        print(go_to(out, { near = 1, within = 15 }))
+        wait(99)";
+    let mut mind = Mind::new(1);
+    mind.change(Draft::new(text).unwrap(), "", 0.);
+    let lead = Shared::new(mind, 0.);
+    let farm = TOWN.iter().find(|b| b.label == "farmhouse").unwrap();
+    let door = |x, y| farm.site.to_world(vec2(x, y) * CELL);
+    let mut w = Trek::new(vec2(-34.37, 87.12), 0., |_| {});
+    for (id, name, at) in [(1, "Hob", door(0.5, 3.)), (2, "Corin", door(5.5, 4.))] {
+        put(&mut w.s, id, at, 0.);
+        w.s.stage().1.fighters[id].name = name.into();
+    }
+    w.bots = Bots::default();
+    let brain = Box::new(Script::new(lead.clone()));
+    w.bots.add(0, Temper::default(), 1, brain);
+    for _ in 0..13 * 60 {
+        w.tick();
+    }
+    put(&mut w.s, 2, START, 0.);
+    for _ in 0..16 * 60 {
+        w.tick();
+    }
+    let lead = lead.lock();
+    let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    let who = ["false Hob is in the way", "false Corin is in the way"];
+    assert!(who.contains(&lines[0]), "{lines:?}");
+    assert_eq!(lines[1], "true", "{lines:?}");
 }
 
 /// The nearest place with room to one in the plan of a building, in its cells, on a storey.

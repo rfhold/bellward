@@ -19,6 +19,25 @@ print(ok, why, done.made, done.lost, me.counts.V04 or 0, me.counts.Y01 or 0, me.
 "#;
 
 #[test]
+fn only_who_gets_something_has_gathered() {
+    let text = "print(gather(nearest(\"spot\", 9, function(s) return s.can end)))\nwait(999)";
+    for (taken, hope) in [(false, "true nil"), (true, "false somebody else took it")] {
+        let mut play = Play::new(text);
+        for _ in 0..80 {
+            if !play.world.working {
+                play.run(0.1);
+            }
+        }
+        assert!(play.world.working);
+        if taken {
+            play.world.spots[0].ripe = false;
+        }
+        play.run(3.).fine();
+        assert_eq!(play.lines(), [hope]);
+        assert_eq!(play.world.pack.iter().any(|i| i == "Z05"), !taken);
+    }
+}
+#[test]
 fn it_walks_to_the_station_and_makes_as_many_as_asked() {
     for (count, ores, hope) in [
         ("2", 7, "true nil 2 0 2 3 nil"),

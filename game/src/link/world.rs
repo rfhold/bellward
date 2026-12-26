@@ -65,6 +65,8 @@ const NEAR: f32 = 44.;
 const PRINTED: usize = 20;
 /// Ticks after which a near text without a name is no longer for whom one talked with.
 const TALKS: u32 = 3600;
+/// Ticks for which whoever asked somebody by name is woken by what they say next.
+const WAITS: u32 = 3600;
 
 struct Soul {
     sheet: Sheet,
@@ -128,6 +130,8 @@ pub struct World {
     told: u32,
     /// Whom whoever plays talks with near by, and the tick of the last word.
     partner: Option<(usize, u32)>,
+    /// Who asked whom by name, and when. The first answer takes it away.
+    waiting: Vec<(usize, usize, u32)>,
     goods: Goods,
     strange: Strange,
     standing: Option<Standing>,
@@ -299,6 +303,7 @@ impl World {
             scribe: Some(scribe),
             told: 0,
             partner: None,
+            waiting: vec![],
             goods: Goods::new(ages),
             strange,
             standing: None,
@@ -327,6 +332,7 @@ impl World {
     /// Nobody waits for the next word of this one.
     fn end_talk(&mut self, id: usize) {
         self.partner = self.partner.filter(|p| p.0 != id);
+        self.waiting.retain(|w| w.0 != id && w.1 != id);
         for soul in &self.souls {
             let mut lead = soul.lead.lock();
             lead.talk = lead.talk.take().filter(|t| t.who != id);
@@ -620,8 +626,37 @@ impl World {
         let player = &self.ground.player;
         let mut woken = vec![];
         for w in &words {
-            let all = answers(w, &people, player, self.partner, s);
+            let mut all = answers(w, &people, player, self.partner, s);
             self.partner = partner(w, &all, player, self.partner, s);
+            if !w.signal {
+                let mut askers = vec![];
+                self.waiting.retain(|&(who, whom, tick)| {
+                    let answered = whom == w.by && w.heard.contains(&who);
+                    let late = s.tick - tick >= WAITS;
+                    if answered && !late && !askers.contains(&who) {
+                        askers.push(who);
+                    }
+                    !answered && !late
+                });
+                let mut asked = vec![];
+                if w.text.contains('?') {
+                    asked.extend(w.heard.iter().copied().filter(|&i| {
+                        (names.get(i)).is_some_and(|n| !n.is_empty() && named(&w.text, n))
+                    }));
+                    if asked.is_empty() && w.party {
+                        // A question back goes to whoever asked, else two would wake all for ever.
+                        let back = if askers.is_empty() { &w.heard } else { &askers };
+                        asked.clone_from(back);
+                    }
+                }
+                self.waiting
+                    .extend(asked.iter().map(|&i| (w.by, i, s.tick)));
+                for i in askers.into_iter().chain(asked) {
+                    if !all.contains(&i) {
+                        all.push(i);
+                    }
+                }
+            }
             woken.push(all);
         }
         let until = s.tick as f32 * DT + STAYS;
@@ -855,7 +890,7 @@ fn partner(
     now
 }
 /// Whose authors a text wakes, of these: whoever is named, or the only one who hears it. One to
-/// the party has to name somebody. The player always gets an answer: from whoever they talk with,
+/// the party has to name somebody or ask, see `World::after`. The player always gets an answer: from whoever they talk with,
 /// else from the nearest one.
 fn answers(
     w: &Spoken,
@@ -893,6 +928,9 @@ fn answers(
     }
 }
 
+const INDOORS: &str =
+    "You are inside a house. You see out, but nobody outside sees you, your party neither";
+
 /// Keep the nearest spots, but of every kind only some. Gives how many went.
 fn few(spots: &mut Vec<spots::Spot>) -> usize {
     let all = spots.len();
@@ -908,7 +946,7 @@ fn few(spots: &mut Vec<spots::Spot>) -> usize {
 
 impl Soul {
     fn look(&self, mut view: crate::bots::View, s: &Snapshot, race: Option<&Standing>) -> Value {
-        let me = view.me.at;
+        let (me, inside) = (view.me.at, view.me.indoors);
         view.me.talking = (self.lead.lock().talk.as_ref())
             .filter(|t| s.tick as f32 * DT < t.until)
             .map(|t| t.name.clone());
@@ -937,6 +975,11 @@ impl Soul {
         // The author sees the belt.
         if let Some(me) = all["me"].as_object_mut() {
             me.remove("tools");
+            me.remove("indoors");
+            if inside {
+                // In words: nobody took notice of a mere `true`.
+                me.insert("indoors".into(), INDOORS.into());
+            }
         }
         if let Some(race) = race {
             all.insert("race".into(), race.brief(&self.sheet.name));

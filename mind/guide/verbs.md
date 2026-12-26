@@ -16,7 +16,7 @@ Where a verb takes `who` or `at`, it takes a person, an animal, an item, a spell
 All but `stop` and `face` take the option `run`.
 
 ## Walking that ends
-`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more. A place alone means your own floor, or any that is there. In a house add the height, 0 is the ground floor: `go_to({ x = 3, y = 2, height = 3 })`.
+`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "no way there: deep water"` if the place lies in the river or the sea: choose one on dry land, it finds the bridges by itself. After `within` seconds it returns `false, "took too long"`: give a far place more. If somebody stands in a door and there is no other way round, it says who, as in `false, "Hob is in the way"`: ask them to move. A place alone means your own floor, or any that is there. In a house add the height, 0 is the ground floor: `go_to({ x = 3, y = 2, height = 3 })`.
 
 ```lua
 local ok, why = go_to(place(3, 2), { run = true, within = 5 })
@@ -86,9 +86,16 @@ Both return `true` and what fell, `{ item, count }`, which can be less than you 
 ## Gathering
 `gather(spot, { run = false, within = 10 })` walks to a tree, a rock or a plant and works there until it is empty. Without a spot it takes the nearest ripe one that you can work. The tool comes from your hand or your belt by itself. What you find goes in the pack.
 
-**Do not wait beside an empty spot**: it only comes back while nobody is near it, not even you. Go to another one and come back later.
+**Do not wait beside an empty spot**: it only comes back while nobody is near it, not even you. Go to another one and come back later. Others gather too, and you look only when something wakes you, so let the script take a ripe one the moment it sees it:
 
-It returns true when the spot is empty, and `true, "the pack is full"` if some of it lies on the ground. Reasons why it fails: `no target`, `nothing to gather there`, `not ripe`, `needs Mining 10`, `needs a pickaxe`, `no way there`, `took too long` (the walk), `you were hit`, `interrupted`, `helpless`, `did not start`. A blow, a step or a spell of yours stops the work. What you have cut out by then is yours, and you can go on with the rest.
+```lua
+local leaf = nearest("spot", 35, function(s) return s.kind == "heartleaf" and s.ripe end)
+if leaf then
+  gather(leaf, { run = true, within = 20 })
+end
+```
+
+It returns true when the spot is empty and you got something from it, and `true, "the pack is full"` if some of it lies on the ground. Reasons why it fails: `no target`, `nothing to gather there`, `not ripe`, `somebody else took it` (you both worked there, and nothing was left for you), `needs Mining 10`, `needs a pickaxe`, `no way there`, `took too long` (the walk), `you were hit`, `interrupted`, `helpless`, `did not start`. A blow, a step or a spell of yours stops the work. What you have cut out by then is yours, and you can go on with the rest.
 
 ```lua
 if not me.belt.pickaxe then

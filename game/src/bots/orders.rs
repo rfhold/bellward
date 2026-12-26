@@ -715,6 +715,7 @@ impl Body {
         solids.extend(bodies.filter(near).map(|p| Solid {
             at: view.guess(p, 0.),
             radius: 0.38,
+            who: Some(p.id),
         }));
         solids
     }
@@ -803,12 +804,18 @@ impl Body {
             (Some(target), _) => {
                 let busy = me.helpless || orders.casting() == Some(Shield);
                 match self.trip.toward(guide, view, target, &solids, side, busy) {
-                    Leg::Go(dir) => dir,
+                    Leg::Go(dir) => {
+                        if let (Some(by), Walk::To { .. }) = (self.trip.blocked, orders.walk) {
+                            events.push(Event::Blocked { by });
+                        }
+                        dir
+                    }
                     leg => {
-                        if matches!(orders.walk, Walk::To { .. }) {
+                        if let Walk::To { at, height, .. } = orders.walk {
                             orders.walk = Walk::Stay;
                             if leg == Leg::NoWay {
-                                events.push(Event::NoWay);
+                                let deep = way::deep(at, height.unwrap_or(0.));
+                                events.push(Event::NoWay { deep });
                             }
                         } else if last.is_some_and(|l| view.person(l.0).is_none()) {
                             self.trip.seen = None;
@@ -901,7 +908,8 @@ impl Body {
                     pad.pickup = near.is_some();
                 }
                 if lost {
-                    events.push(Event::NoWay);
+                    let deep = way::deep(at, near.map_or(0., |i| i.height));
+                    events.push(Event::NoWay { deep });
                 }
                 there || lost || self.busy > 600
             }
