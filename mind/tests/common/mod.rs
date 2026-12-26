@@ -83,11 +83,21 @@ pub enum Hands {
     },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Goods {
+    Item(String),
+    Runes(String),
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Once {
     Roll(Point),
     Dash(Point),
     PickUp(String),
+    Drop {
+        what: Goods,
+        count: u16,
+    },
     Drink,
     PutOn(String),
     Hang(String),
@@ -102,6 +112,10 @@ pub enum Once {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Word {
+    Party {
+        text: String,
+        at: Option<Point>,
+    },
     Attack(usize),
     Help(Point),
     Coming(usize),
@@ -347,13 +361,17 @@ impl World {
                     "down": *health <= 0., "doing": if *health > 0. { "eating" } else { "down" }})
             })
             .collect();
+        let mut counts = std::collections::BTreeMap::<&str, u16>::new();
+        for id in &self.pack {
+            *counts.entry(id).or_default() += 1;
+        }
         json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
             "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "speed": me.speed, "facing": me.facing,
                 "health": me.health, "most_health": 100., "stamina": self.stamina,
                 "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
-                "pack": self.pack, "can_roll": self.stamina >= 30. && self.roll == 0.,
+                "pack": self.pack, "counts": counts, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
                 "helpless": false, "ghost": me.ghost, "body": me.body},
             "others": others, "spells": spells,
@@ -509,6 +527,31 @@ impl World {
                             continue;
                         }
                     }
+                }
+                Once::Drop { what, count } => {
+                    let item = match what {
+                        Goods::Item(id) => id.clone(),
+                        Goods::Runes(_) => "R02".into(),
+                    };
+                    let had = self.pack.len();
+                    let mut left = *count;
+                    let runes = matches!(what, Goods::Runes(_));
+                    self.pack.retain(|i| {
+                        let goes = *i == item && left > 0;
+                        left -= u16::from(goes);
+                        !goes
+                    });
+                    let gone = if runes {
+                        usize::from(*count)
+                    } else {
+                        had - self.pack.len()
+                    };
+                    let me = self.bodies[ME].at;
+                    if gone > 0 {
+                        self.items.push((item.clone(), me));
+                    }
+                    self.events
+                        .push(json!({"kind": "dropped", "item": item, "count": gone}));
                 }
                 Once::PutOn(id) => self.pack.retain(|i| i != id),
                 Once::Hang(id) if id == "I02" => {

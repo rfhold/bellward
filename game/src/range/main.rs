@@ -18,13 +18,14 @@ use bevy::{
         view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
     },
     shader::ShaderRef,
-    window::ExitCondition,
+    window::{ExitCondition, PresentMode},
     winit::WinitPlugin,
 };
 use std::time::Duration;
 mod beasts;
 mod bouts;
 mod casts;
+mod chat;
 mod company;
 mod course;
 mod deaths;
@@ -217,6 +218,7 @@ fn main() {
             grounds::input
                 .before(render)
                 .run_if(not(resource_exists::<Capture>)),
+            pace,
             render,
             (figures::update, houses::update, kept::update, ui::update).after(render),
         ),
@@ -457,9 +459,20 @@ fn ink() -> String {
     format!("{start}{}\n//{rest}", sky::TEXT)
 }
 type RenderKey = (u32, f32, f32, f32, usize);
+/// Waiting for the screen would hold up the world while another window covers this one.
+fn pace(mut window: Single<&mut Window>) {
+    let mode = if window.focused {
+        PresentMode::default()
+    } else {
+        PresentMode::Mailbox
+    };
+    if window.present_mode != mode {
+        window.present_mode = mode;
+    }
+}
 fn render(
     mut state: ResMut<Game>,
-    (time, window): (Res<Time>, Option<Single<&Window>>),
+    (time, window): (Res<Time<Real>>, Option<Single<&Window>>),
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<Ink>>,
     mut layers: Query<(&Layer, &Mesh3d, &MeshMaterial3d<Ink>, &mut Visibility)>,

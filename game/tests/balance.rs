@@ -16,7 +16,7 @@ fn with(section: &str, row: &str, new: &str) -> (String, usize) {
     (lines.join("\n"), at + 1)
 }
 /// Section, start of the row, what stands there instead, and what has to be said about it.
-const WRONG: [(&str, &str, &str, &str); 61] = [
+const WRONG: [(&str, &str, &str, &str); 63] = [
     (
         "[levels]",
         "top level",
@@ -150,6 +150,18 @@ const WRONG: [(&str, &str, &str, &str); 61] = [
         "\"x\" should be a number",
     ),
     ("[pages]", "Dome page", "Dome page | 300", "250 is the most"),
+    (
+        "[necklaces]",
+        "Threefold",
+        "Threefold pendant | 0",
+        "more than 0",
+    ),
+    (
+        "[necklaces]",
+        "Threefold",
+        "Moon pendant | 3",
+        "[necklaces] has no use for \"Moon pendant\"",
+    ),
     (
         "[metals]",
         "Steel",

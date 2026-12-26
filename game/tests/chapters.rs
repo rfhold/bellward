@@ -46,19 +46,6 @@ fn program(chapter: &str, part: &str) -> String {
     assert!(fits.next().is_none(), "{chapter}: {part} is there twice");
     one
 }
-/// Verbs that another part of the game brings. Without them their programs wait.
-fn missing(text: &str) -> bool {
-    ["tell_party", "drop", "give"].into_iter().any(|verb| {
-        let mut mind = Mind::new(1);
-        let ask =
-            format!("print(pcall(function() return {verb} ~= nil end)) while true do wait(1) end");
-        mind.change(Draft::new(&ask).unwrap(), "", 0.);
-        let view = bellward_effects::bots::View::default();
-        let _ = mind.think::<_, _, bellward_effects::bots::Change>(0.1, &view, &view.events);
-        let there = mind.lines().next().is_some_and(|l| l.text == "true true");
-        text.contains(&format!("{verb}(")) && !there
-    })
-}
 fn led(name: &str, text: &str, side: u8, kit: &[&'static str], seed: u32) -> (Entrant, Shared) {
     let mut mind = Mind::new(u64::from(seed));
     mind.change(Draft::new(text).unwrap(), "", 0.);
@@ -98,12 +85,7 @@ fn friends(text: &str) -> String {
 fn every_program_of_the_chapters_runs_in_the_game() {
     let all = programs();
     assert!(all.len() >= 14, "{}", all.len());
-    let mut waiting = vec![];
     for (chapter, heading, text) in all {
-        if missing(&text) {
-            waiting.push(format!("{chapter}: {heading}"));
-            continue;
-        }
         for quiet in [false, true] {
             let kit = arena::kit("healer");
             let (ash, lead) = led("Ash", &text, 1, &kit, 5);
@@ -124,7 +106,6 @@ fn every_program_of_the_chapters_runs_in_the_game() {
             );
         }
     }
-    println!("waiting for their verbs: {waiting:?}");
 }
 #[test]
 fn the_whole_fight_wins_more_than_it_loses() {
@@ -412,6 +393,7 @@ fn no_text_speaks_of_a_player() {
         met: &BTreeMap::new(),
         bonds: &Bonds::default(),
         now: 0,
+        race: None,
     };
     let mut told = vec![
         ("the look".into(), shelves::look().to_string()),

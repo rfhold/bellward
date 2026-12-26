@@ -116,6 +116,7 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | Q05 | Golden seed | Necklace |
 | Q06 | Moon pendant | Necklace |
 | Q07 | Sapphire drop | Necklace |
+| Q08 | Threefold pendant | Necklace |
 | R01 | Arcane rune | Binding |
 | R02 | Fire rune | Binding |
 | R03 | Ice rune | Binding |

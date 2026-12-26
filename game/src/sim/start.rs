@@ -352,6 +352,7 @@ mod tests {
         for (i, a) in lying.iter().enumerate() {
             let id = a.info().id;
             assert!(!("I03".."J").contains(&id) && id < "Y", "{id}");
+            assert_ne!(id, items::THREEFOLD);
             for b in &lying[..i] {
                 assert!(a.at.distance(b.at) >= items::ITEM_GAP, "{a:?} {b:?}");
             }

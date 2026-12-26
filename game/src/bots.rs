@@ -13,7 +13,7 @@ mod view;
 pub mod way;
 use crate::sim::{DT, Pad, Snapshot, items};
 pub use bonds::{Bond, Bonds, Friends, Parties};
-pub use orders::{Buttons, Change, Hands, Once, Orders, Target, Walk, Word};
+pub use orders::{Buttons, Change, Goods, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 #[cfg(feature = "minds")]
@@ -213,9 +213,27 @@ pub struct Spoken {
     pub tick: u32,
     pub by: usize,
     pub text: String,
-    /// Everybody who could see the speaker. A ghost is heard only by ghosts.
+    /// It went to the party, and to nobody else.
+    pub party: bool,
+    /// The place that it is about.
+    #[serde(with = "point::maybe")]
+    pub place: Option<glam::Vec2>,
+    /// Everybody who could see the speaker, or the others in its party. Near, a ghost is heard
+    /// only by ghosts.
     pub heard: Vec<usize>,
 }
+/// For whom a text is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum To {
+    /// Whoever can see the speaker.
+    #[default]
+    Near,
+    /// The others in the party, wherever they are, dead or alive. It may be about a place.
+    Party(Option<glam::Vec2>),
+}
+/// Why a text was not spoken.
+pub const NO_PARTY: &str = "no party";
+pub const TOO_MUCH: &str = "too much";
 struct Said {
     tick: u32,
     event: Event,
@@ -301,8 +319,19 @@ impl Bots {
             view
         })
     }
-    /// Everybody who can see the speaker hears it. False if it has just said too much.
-    pub fn speak(&mut self, s: &Snapshot, by: usize, text: &str) -> bool {
+    /// Say something, and who hears it, or why it was not spoken.
+    pub fn speak(
+        &mut self,
+        s: &Snapshot,
+        by: usize,
+        text: &str,
+        to: To,
+    ) -> Result<Vec<usize>, &'static str> {
+        let me = bonds::name(s, by);
+        let parties = &self.bonds.parties;
+        if to != To::Near && parties.with(&me).next().is_none() {
+            return Err(NO_PARTY);
+        }
         let plain: String = text
             .chars()
             .map(|c| if c.is_control() { ' ' } else { c })
@@ -312,28 +341,45 @@ impl Bots {
         self.spoken.retain(|w| since(w) < 2. * TEXTS.1);
         let lately = self.spoken.iter().filter(|w| w.by == by);
         if lately.filter(|w| since(w) < TEXTS.1).count() >= TEXTS.0 {
-            return false;
+            return Err(TOO_MUCH);
         }
         let people = s.play.as_ref().map_or(0, |p| p.fighters.len());
         if text.is_empty() || by >= people {
-            return true;
+            return Ok(vec![]);
         }
-        let to: Vec<_> = (0..people).filter(|i| hears(s, *i, by)).collect();
+        let (heard, word, place): (Vec<_>, _, _) = match to {
+            To::Near => (
+                (0..people).filter(|i| hears(s, *i, by)).collect(),
+                Word::Text(text.clone()),
+                None,
+            ),
+            To::Party(at) => {
+                let at = at.filter(|p| p.is_finite());
+                let word = Word::Party {
+                    text: text.clone(),
+                    at,
+                };
+                let with = |i: &usize| {
+                    s.actors[*i].kind.beast().is_none()
+                        && parties.together(&me, &bonds::name(s, *i))
+                };
+                ((0..people).filter(with).collect(), word, at)
+            }
+        };
         self.said.push(Said {
             tick: s.tick,
-            event: Event::Said {
-                by,
-                word: Word::Text(text.clone()),
-            },
-            to: to.clone(),
+            event: Event::Said { by, word },
+            to: heard.clone(),
         });
         self.spoken.push_back(Spoken {
             tick: s.tick,
             by,
             text,
-            heard: to,
+            party: to != To::Near,
+            place,
+            heard: heard.clone(),
         });
-        true
+        Ok(heard)
     }
     /// Change the friends or the party of `by`, or say why not.
     pub fn bond(&mut self, s: &Snapshot, by: usize, bond: Bond) -> Result<(), &'static str> {
@@ -437,10 +483,17 @@ impl Bots {
                 let more = self.reports.len().saturating_sub(REPORTS);
                 self.reports.drain(..more);
                 for word in b.orders.say.drain(..) {
-                    if let Word::Text(text) = word {
-                        texts.push((b.id, text));
-                        continue;
-                    }
+                    let word = match word {
+                        Word::Text(text) => {
+                            texts.push((b.id, text, To::Near));
+                            continue;
+                        }
+                        Word::Party { text, at } => {
+                            texts.push((b.id, text, To::Party(at)));
+                            continue;
+                        }
+                        word => word,
+                    };
                     self.said.push(Said {
                         tick: s.tick,
                         event: Event::Said { by: b.id, word },
@@ -455,13 +508,15 @@ impl Bots {
                 who: b.id,
             });
             let (dice, events) = (&mut b.dice, &mut b.events);
-            pads[b.id] = (b.body).pad(&mut b.orders, &view, &b.temper, dice, events, guide);
+            let gear = s.play.as_ref().map(|p| &p.fighters[b.id].gear);
+            pads[b.id] = (b.body).pad(&mut b.orders, &view, gear, &b.temper, dice, events, guide);
         }
         if let Some(ways) = self.ways.as_mut() {
             ways.work(&s.actors);
         }
-        for (by, text) in texts {
-            self.speak(s, by, &text);
+        for (by, text, to) in texts {
+            // Too much is not spoken, and the handbook says so.
+            let _ = self.speak(s, by, &text, to);
         }
         for (by, wish) in wishes {
             // A script was told already, from what it could see.

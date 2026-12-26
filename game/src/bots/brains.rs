@@ -97,7 +97,7 @@ impl Wits {
                 Event::Said { by, word } if self.sides.mine.contains(by) => match word {
                     Word::Attack(id) => self.called = Some((*id, view.time + 4.)),
                     Word::Help(at) => self.help = Some((*at, view.time + 3.)),
-                    Word::Coming(_) | Word::Text(_) => {}
+                    Word::Coming(_) | Word::Text(_) | Word::Party { .. } => {}
                 },
                 _ => {}
             }

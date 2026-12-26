@@ -69,9 +69,18 @@ pub async fn look(s: &Shared, who: &str, a: Look) -> Done {
 #[serde(deny_unknown_fields)]
 pub struct Say {
     text: String,
+    to: Option<String>,
 }
 
 pub async fn say(s: &Shared, who: &str, a: Say) -> Done {
+    let party = match a.to.as_deref() {
+        None | Some("near") => false,
+        Some("party") => true,
+        Some(_) => {
+            let next = "Give near or party, or leave it out for near.";
+            return Err(no("not_allowed", "There is no such to.", next));
+        }
+    };
     let plain = |c: char| if c.is_control() { ' ' } else { c };
     let text: String = a.text.chars().map(plain).collect();
     let text = text.trim().to_string();
@@ -82,8 +91,8 @@ pub async fn say(s: &Shared, who: &str, a: Say) -> Done {
         let message = format!("Too long: the most is {} characters.", s.say);
         return Err(no("too_much", message, "Say it shorter."));
     }
-    ask(s, who, |r| Ask::Say(text, r)).await?;
-    Ok(json!({ "ok": true }))
+    let heard = ask(s, who, |reply| Ask::Say { text, party, reply }).await?;
+    Ok(json!({ "ok": true, "heard_by": heard }))
 }
 
 #[derive(Deserialize)]

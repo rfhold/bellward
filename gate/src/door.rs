@@ -28,7 +28,13 @@ pub enum Ask {
         why: String,
         reply: Reply<u32>,
     },
-    Say(String, Reply<()>),
+    /// Answers with the names of those who heard it.
+    Say {
+        text: String,
+        /// Only to its party, at any distance. Otherwise to whoever is near.
+        party: bool,
+        reply: Reply<Vec<String>>,
+    },
     /// A whole shelf, or one thing on it by its name. Refuse with `NotFound`.
     Shelf {
         shelf: String,
@@ -58,7 +64,7 @@ impl Ask {
             Ask::ReadScript(_, r) => r.gone(),
             Ask::Versions { reply, .. } => reply.gone(),
             Ask::WriteScript { reply, .. } => reply.gone(),
-            Ask::Say(_, r) => r.gone(),
+            Ask::Say { reply, .. } => reply.gone(),
             Ask::Shelf { reply, .. } => reply.gone(),
             Ask::Notes(r) => r.gone(),
             Ask::WriteNotes { reply, .. } => reply.gone(),

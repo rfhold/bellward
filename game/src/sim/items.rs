@@ -102,7 +102,7 @@ const fn item(id: &'static str, name: &'static str, slot: Slot, kind: Kind, tier
 }
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 188] = [
+pub const ITEMS: [Item; 189] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -215,6 +215,13 @@ pub const ITEMS: [Item; 188] = [
     item("Q05", "Golden seed", Slot::Necklace, Kind::Necklace, 1),
     item("Q06", "Moon pendant", Slot::Necklace, Kind::Necklace, 1),
     item("Q07", "Sapphire drop", Slot::Necklace, Kind::Necklace, 1),
+    item(
+        "Q08",
+        "Threefold pendant",
+        Slot::Necklace,
+        Kind::Necklace,
+        1,
+    ),
     item("R01", "Arcane rune", Slot::Pack, Kind::Rune, 1),
     item("R02", "Fire rune", Slot::Pack, Kind::Rune, 1),
     item("R03", "Ice rune", Slot::Pack, Kind::Rune, 1),
@@ -331,6 +338,8 @@ pub const RING2: usize = 11;
 pub const RINGS: [usize; 2] = [RING, RING2];
 /// The ring that lets its wearer blink.
 pub const BLINK_RING: &str = "P08";
+/// It lies nowhere and nobody makes it: only `world give` hands it out.
+pub const THREEFOLD: &str = "Q08";
 
 /// Places in the pack.
 pub const PACK_SLOTS: usize = 28;
@@ -706,6 +715,9 @@ impl Gear {
             Pick::DropWorn(slot) if slot < self.worn.len() => self.lift(slot),
             Pick::DropPack(place) if place < self.pack.len() => Some(self.split(place, 1)),
             Pick::DropStack(place) if place < self.pack.len() => Some(self.pack.remove(place)),
+            Pick::DropSome { place, count } if place < self.pack.len() && count > 0 => {
+                Some(self.split(place, count))
+            }
             Pick::DropBelt(tool) if tool < self.belt.len() => {
                 self.belt[tool].take().map(Thing::new)
             }
@@ -717,8 +729,12 @@ impl Gear {
                     ..Thing::new(page.item)
                 })
             }
-            Pick::DropRunes(e) if e < RUNES.len() => {
-                let count = self.runes()[e].min(RUNE_PILE);
+            Pick::DropRunes(element) => self.drop_pick(Pick::DropSomeRunes {
+                element,
+                count: RUNE_PILE,
+            }),
+            Pick::DropSomeRunes { element: e, count } if e < RUNES.len() => {
+                let count = self.runes()[e].min(count);
                 (count > 0 && self.spend_runes(e, count)).then(|| Thing {
                     count,
                     ..Thing::new(index(RUNES[e]).unwrap())
@@ -825,6 +841,38 @@ impl Gear {
             _ => Some(vec![]),
         }
     }
+    /// How many of a kind there are on the body, in the pack and in the held book.
+    pub fn owned(&self, item: u8) -> u16 {
+        if let Some(e) = element(item) {
+            return self.runes()[e];
+        }
+        let mut hands = self.worn;
+        if self.two_handed() {
+            hands[OFF] = None;
+        }
+        let single = (hands.iter().chain(&self.belt)).filter(|i| **i == Some(item));
+        let pages = self.book.iter().filter(|p| p.item == item);
+        (self.pack.iter().filter(|t| t.item == item))
+            .fold((single.count() + pages.count()) as u16, |n, t| {
+                n.saturating_add(t.count)
+            })
+    }
+    /// The next step to let go of up to so many: from the pack first, what is worn last.
+    pub fn letting_go(&self, item: u8, count: u16) -> Option<Pick> {
+        if let Some(element) = element(item) {
+            return (self.runes()[element] > 0).then_some(Pick::DropSomeRunes { element, count });
+        }
+        let is = |i: &Option<u8>| *i == Some(item);
+        let packed = self.pack.iter().position(|t| t.item == item);
+        (packed.map(|place| Pick::DropSome { place, count }))
+            .or_else(|| {
+                let page = self.book.iter().position(|p| p.item == item)?;
+                let from = Shelf::Held;
+                Some(Pick::DropPage { from, page })
+            })
+            .or_else(|| self.belt.iter().position(is).map(Pick::DropBelt))
+            .or_else(|| self.worn.iter().position(is).map(Pick::DropWorn))
+    }
     /// Let go of the main hand item, or the off hand item if the main hand is empty.
     pub fn drop_held(&mut self) -> Option<Thing> {
         self.lift(MAIN).or_else(|| self.lift(OFF))
@@ -840,8 +888,12 @@ pub enum Pick {
     DropPack(usize),
     /// Drop the whole stack from a place in the pack.
     DropStack(usize),
+    /// Drop up to so many from a place in the pack, as one stack.
+    DropSome { place: usize, count: u16 },
     /// Drop up to `RUNE_PILE` runes of one element, from bags or stacks.
     DropRunes(usize),
+    /// Drop up to so many runes of one element, as one stack.
+    DropSomeRunes { element: usize, count: u16 },
     /// Drop a page out of a book.
     DropPage { from: Shelf, page: usize },
     /// Drink one of a counted catalog item.
@@ -959,7 +1011,8 @@ pub(super) fn first(start: Vec2) -> Vec<Loose> {
     book.thing.pages = FIRST_PAGES.map(Page::new).to_vec();
     vec![ring, book]
 }
-/// Every item once, grouped by kind south of the start. For the field of the rule tests.
+/// Every item but the Threefold pendant once, grouped by kind south of the start.
+/// For the field of the rule tests.
 pub fn layout() -> Vec<Loose> {
     let first = first(Vec2::ZERO);
     let mut all: Vec<_> = (ITEMS.iter().enumerate())
@@ -969,7 +1022,7 @@ pub fn layout() -> Vec<Loose> {
             let n = n - ITEMS.partition_point(|i| i.id < id);
             pile(item.id, start + Vec2::X * (gap * n as f32))
         })
-        .filter(|l| first.iter().all(|f| f.item != l.item))
+        .filter(|l| l.info().id != THREEFOLD && first.iter().all(|f| f.item != l.item))
         .collect();
     all.extend(first);
     all.sort_by_key(|l| l.item);
@@ -1042,9 +1095,9 @@ mod tests {
     fn catalog_is_sorted_and_the_layout_places_each_item_once() {
         assert!(ITEMS.windows(2).all(|w| w[0].id < w[1].id));
         let all = layout();
-        assert_eq!(all.len(), ITEMS.len());
+        let laid = (0u8..).zip(&ITEMS).filter(|(_, i)| i.id != THREEFOLD);
+        assert!(laid.map(|(n, _)| n).eq(all.iter().map(|l| l.item)));
         for (i, a) in all.iter().enumerate() {
-            assert_eq!(usize::from(a.item), i);
             for b in &all[..i] {
                 assert!(a.at.distance(b.at) >= ITEM_GAP, "{a:?} {b:?}");
             }

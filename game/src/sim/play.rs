@@ -840,13 +840,6 @@ impl Server {
             .gear
             .equip(item);
     }
-    pub fn cancel_hands(&mut self) {
-        if let Some(play) = &mut self.state.play {
-            for f in &mut play.fighters {
-                f.cancel()
-            }
-        }
-    }
     /// Move the first character to a loose item, for capture scenes.
     pub fn stand_on(&mut self, item: u8) {
         let play = self.state.play.as_mut().unwrap();
@@ -1604,6 +1597,7 @@ impl Server {
             damage *= n.tier_damage(tier);
         }
         damage *= n.sharper(play.fighters[id].skills.level(Skill::Strength, &n));
+        damage *= play.harm(id);
         let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range).on(p.lift);
         cue.hand = hand.lead();
         cue.height = f32::from(hand.step);
@@ -1699,6 +1693,7 @@ impl Server {
             }
             _ => None,
         });
+        let harm = source.map_or(1., |(_, _, by)| play.harm(by));
         let mut shocked = vec![];
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
@@ -1803,7 +1798,9 @@ impl Server {
                         && w.roof(p.at).is_some()
                 })
             {
-                let hurt = p.hp.min(n.healing.water * might * f.suffers(&n));
+                // The water gives its caster no more than the bare spell.
+                let harm = if by == id { 1. } else { harm };
+                let hurt = p.hp.min(n.healing.water * might * f.suffers(&n) * harm);
                 p.hp = (p.hp - hurt).max(0.);
                 if by != id {
                     shocked.push((by, hurt));

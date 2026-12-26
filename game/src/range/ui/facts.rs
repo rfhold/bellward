@@ -175,8 +175,16 @@ pub fn about(gear: &Gear, index: u8) -> String {
             let spell = item.name.trim_end_matches(" page");
             format!("Lets you cast {spell} from the book in your hand.")
         }
+        Kind::Necklace if item.id == THREEFOLD => threefold(n.threefold),
         Kind::Cape | Kind::Necklace => "Worn for looks. It has no effect yet.".into(),
         _ => "It has no use yet.".into(),
+    }
+}
+fn threefold(times: f32) -> String {
+    if times == 3. {
+        "Triples the damage you do.".into()
+    } else {
+        format!("Your damage counts {times} times.")
     }
 }
 /// What a raw thing is made into.

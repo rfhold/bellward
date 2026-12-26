@@ -7,7 +7,7 @@ use bellward_effects::{
         World,
         moment::{Country, Moment},
         places,
-        sheet::{Folder, Sheet, home, peek},
+        sheet::{Folder, NEWCOMER, Sheet, home, peek},
     },
     sim::{
         Body, Pad, Server, WORLD, foot,
@@ -217,7 +217,7 @@ fn three_parties_begin_at_three_places() {
         let id = play.fighters.iter().position(|f| f.name == n).unwrap();
         s.snapshot().actors[id].at
     };
-    assert_eq!(at("player"), START);
+    assert_eq!(at(NEWCOMER), START);
     for (who, place) in parties {
         let place = places::find(place).unwrap().at;
         for n in who.split(' ') {
