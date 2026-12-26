@@ -23,7 +23,13 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
     all(&mut ground.friends, &old, new)?;
     let mut files = 1;
     for sheet in sheets {
-        files += usize::from(all(sheet, &old, new)?);
+        let mut script = std::mem::take(&mut sheet.script_more);
+        let mut diary = std::mem::take(&mut sheet.diary_more);
+        let changed =
+            all(sheet, &old, new)? | all(&mut script, &old, new)? | all(&mut diary, &old, new)?;
+        sheet.script_more = script;
+        sheet.diary_more = diary;
+        files += usize::from(changed);
     }
     Ok(files)
 }
@@ -34,25 +40,39 @@ fn all<T: Serialize + DeserializeOwned>(
 ) -> Result<bool, String> {
     let before = serde_json::to_value(&*file).map_err(|e| e.to_string())?;
     let mut value = before.clone();
-    walk(&mut value, old, new);
+    walk(&mut value, old, new, "", false)?;
     let changed = value != before;
     if changed {
         *file = serde_json::from_value(value).map_err(|e| e.to_string())?;
     }
     Ok(changed)
 }
-fn walk(value: &mut Value, old: &str, new: &str) {
+fn walk(value: &mut Value, old: &str, new: &str, field: &str, state: bool) -> Result<(), String> {
     match value {
         Value::String(text) => *text = put(text, old, new),
-        Value::Array(all) => all.iter_mut().for_each(|v| walk(v, old, new)),
+        Value::Array(all) => {
+            for v in all {
+                walk(v, old, new, "", state)?;
+            }
+        }
         Value::Object(all) => {
+            // A player can have the same name as a field, for instance `script`.
+            let names = matches!(field, "people" | "met" | "lessons");
             for (key, mut v) in std::mem::take(all) {
-                walk(&mut v, old, new);
-                all.insert(put(&key, old, new), v);
+                walk(&mut v, old, new, &key, state || key == "state")?;
+                let key = if names || state {
+                    put(&key, old, new)
+                } else {
+                    key
+                };
+                if all.insert(key, v).is_some() {
+                    return Err(format!("The name {new} would overwrite a memory"));
+                }
             }
         }
         _ => {}
     }
+    Ok(())
 }
 /// Whole words only: a name never stands inside another one. `player` was a word and not a name, so
 /// it is found in any case.
