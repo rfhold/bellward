@@ -1,14 +1,15 @@
 //! Death, ghosts and graves in saved worlds, through restarts, kills and hours of play.
 #![cfg(feature = "minds")]
 use bellward_effects::{
+    build::{STOREY, TOWN},
     link::{
         World,
         moment::{Item, Lying, Moment},
         sheet::{Folder, Ground, NEWCOMER, Sheet},
     },
     sim::{
-        BENCHES, Balance, Beast, Body, HUMANS, Make, Numbers, Pad, Server, Skill, Station, WORLD,
-        foot, items, land::depth_at, start::*,
+        BENCHES, Balance, Beast, Body, HUMANS, Make, Numbers, Pad, Part, Server, Skill, Station,
+        WORLD, foot, items, land::depth_at, start::*,
     },
 };
 use bellward_mind::{Draft, Mind};
@@ -543,6 +544,133 @@ fn unknown_things_wait_in_the_file() {
         assert_eq!(ash.pack.iter().filter(|i| **i == odd).count(), 1);
         assert_eq!(ash.worn["tail"], odd);
         assert_eq!(m.things.iter().filter(|l| l.thing == odd).count(), 1);
+    }
+}
+
+/// Out of a world that runs and in again, in every state that a character can be in.
+#[test]
+fn whoever_leaves_comes_back_as_they_were() {
+    if !apart("whoever_leaves_comes_back_as_they_were") {
+        return;
+    }
+    found(&[("Ash", "")]);
+    let begin = || World::open_to("yard", "test", 0, false, Some(3)).unwrap();
+    let bram = Part {
+        name: "Bram".into(),
+        at: START,
+        dir: Vec2::X,
+        human: 2,
+        kit: vec!["A03", "G02", "J07", "P08"],
+        runes: 30,
+        skills: Default::default(),
+    };
+    let body = |s: &Server| moment(s)["people"]["Bram"].clone();
+    let litter = |s: &Server| moment(s)["things"].as_array().unwrap().len();
+    let (mut w, mut s) = begin();
+    let mut id = w.join(&mut s, &bram).unwrap();
+    assert_eq!(w.join(&mut s, &bram), None, "twice");
+    assert_eq!(
+        w.join(
+            &mut s,
+            &Part {
+                name: "Ash".into(),
+                ..bram.clone()
+            }
+        ),
+        None
+    );
+    // Who lives here does not leave like a guest.
+    w.leave(&mut s, "Ash");
+    assert_eq!(id_of(&s, "Ash"), 0);
+
+    let round = |w: &mut World, s: &mut Server, id: &mut usize, what: &str| {
+        let (before, lay) = (body(s), litter(s));
+        w.leave(s, "Bram");
+        assert!(body(s).is_null(), "{what}");
+        let play_of = |s: &Server| s.snapshot().play.clone().unwrap();
+        assert!(play_of(s).graves.iter().all(|g| g.owner != *id));
+        assert_eq!(
+            w.join(
+                s,
+                &Part {
+                    name: "Cole".into(),
+                    ..bram.clone()
+                }
+            )
+            .is_some(),
+            true
+        );
+        w.leave(s, "Cole");
+        play(w, s, 130, |_, _| {});
+        assert_eq!(litter(s), lay, "{what}: it left something on the ground");
+        *id = w.join(s, &bram).unwrap();
+        same(what, &before, &body(s));
+    };
+    let f = &mut s.stage().1.fighters[id];
+    f.gear.belt[items::belt_place(items::index("I07").unwrap()).unwrap()] = items::index("I07");
+    f.skills.set(Skill::Mining, 1234.5);
+    f.stamina = 41.;
+    f.endurance = 80 * 60;
+    round(&mut w, &mut s, &mut id, "alive");
+    let had = body(&s);
+    assert_eq!(had["belt"]["pickaxe"]["id"], "I07");
+
+    let inn = TOWN.iter().find(|p| p.label == "inn").unwrap();
+    let up = (0..40_000)
+        .map(|i| inn.middle() + Vec2::new((i % 200) as f32, (i / 200) as f32) * 0.2 - 20.)
+        .find(|p| inn.inside(*p, 1) && WORLD.room(*p, STOREY) && WORLD.stand(*p, STOREY) > 2.)
+        .unwrap();
+    let a = &mut s.stage().0[id];
+    (a.at, a.lift, a.hp) = (up, STOREY, 33.);
+    round(&mut w, &mut s, &mut id, "upstairs");
+    assert!(body(&s)["height"].as_f64().unwrap() > 2.);
+
+    put(&mut s, id, START);
+    kill(&mut s, id);
+    play(&mut w, &mut s, 260, |_, _| {});
+    assert_eq!(ghost(&s, id), Some(true));
+    round(&mut w, &mut s, &mut id, "dead");
+    assert_eq!(ghost(&s, id), Some(true));
+
+    play(&mut w, &mut s, 5, |_, _| {});
+    play(&mut w, &mut s, 130, |_, pads| pads[id].hold = true);
+    assert_eq!(ghost(&s, id), Some(false));
+    play(&mut w, &mut s, 90, |_, pads| pads[id].movement = Vec2::X);
+    round(&mut w, &mut s, &mut id, "buried");
+    assert_eq!(ghost(&s, id), Some(false));
+    let mine = |s: &Server| {
+        let graves = &s.snapshot().play.as_ref().unwrap().graves;
+        graves.iter().filter(|g| g.owner == id).count()
+    };
+    assert_eq!(mine(&s), 1);
+
+    // While he is away the world ends and begins again, and a later game gave him something.
+    w.leave(&mut s, "Bram");
+    w.close(&s);
+    let odd: Item = serde_json::from_str(r#"{"id":"Z99","count":3,"glow":{"red":1}}"#).unwrap();
+    {
+        let folder = Folder::open("yard", "test", false).unwrap();
+        let mut ground = folder.load().unwrap().0.unwrap();
+        let bram = ground.moment.as_mut().unwrap().people.get_mut("Bram");
+        bram.unwrap().pack.push(odd.clone());
+        folder.save_ground(&ground).unwrap();
+    }
+    for _ in 0..3 {
+        let (mut w, mut s) = begin();
+        id = w.join(&mut s, &bram).unwrap();
+        assert_eq!(ghost(&s, id), Some(false));
+        for part in ["worn", "pack", "belt", "experience"] {
+            assert_eq!(body(&s)[part], had[part], "{part}");
+        }
+        w.leave(&mut s, "Bram");
+        play(&mut w, &mut s, 130, |_, _| {});
+        // Once he is still there when it ends.
+        w.join(&mut s, &bram).unwrap();
+        w.close(&s);
+        let m: Moment = serde_json::from_value(world_file()["moment"].clone()).unwrap();
+        assert_eq!(m.people.len(), 3, "{:?}", m.people.keys());
+        let odds = m.people["Bram"].pack.iter().filter(|i| **i == odd).count();
+        assert_eq!(odds, 1);
     }
 }
 

@@ -186,7 +186,7 @@ fn a_view_ends_with_the_picture() {
     let mut people = vec![part(me, &[])];
     people.extend(places.map(|p| part(me + p, &[])));
     let server = Server::crowd(1, &people);
-    let frame = view::Frame::of(server.snapshot());
+    let frame = view::Frame::of(server.snapshot(), &[0]);
     let view = View::of(0, &frame, server.snapshot(), &brains::Careful::default());
     let seen: Vec<_> = view.others.iter().map(|p| p.id).collect();
     assert_eq!(seen, [1, 3]);
@@ -277,6 +277,52 @@ fn a_failing_brain_stops_alone_and_leaves_a_report() {
     // The others fought on.
     let spent = |id| fighter(&server, id).gear.runes().iter().sum::<u16>() < 7 * arena::RUNES;
     assert!(spent(1) && spent(2));
+}
+/// More threads change nothing, neither what the bots do nor what they tell.
+#[test]
+fn bots_think_side_by_side_as_they_do_one_by_one() {
+    let course = |hands: usize| {
+        let people: Vec<_> = (0..40)
+            .map(|i| {
+                let at = Vec2::from_angle(i as f32 * 2.4) * (0.9 * (i as f32).sqrt());
+                part(vec2(-2., 7.) + at, &["E01", "G04"])
+            })
+            .collect();
+        let mut server = Server::crowd(3, &people);
+        let mut bots = Bots {
+            hands,
+            ..Bots::default()
+        };
+        for id in 0..people.len() {
+            let mut brain: Box<dyn Brain> = match id % 8 {
+                7 => Box::new(Act(move |view: &View, orders: &mut Orders| {
+                    orders.ask = (view.time > 1.).then(|| format!("{id} at {}", view.time));
+                    orders.say.push(Word::Help(view.me.at));
+                })),
+                _ => Box::new(Fighter::default()),
+            };
+            let (mine, others): (Vec<_>, Vec<_>) = (0..people.len()).partition(|i| i % 2 == id % 2);
+            brain.sides(&mine, &others);
+            bots.add(id, Temper::default(), 5, brain);
+        }
+        bots.spread();
+        let mut all = vec![];
+        for _ in 0..400 {
+            let pads = bots.pads(server.snapshot());
+            all.push(format!("{pads:?}"));
+            server.play_step(pads);
+        }
+        let told = bots.reports.iter().map(|r| (r.bot, r.message.clone()));
+        (all, told.collect::<Vec<_>>())
+    };
+    let (one, told) = course(1);
+    assert!(told.len() > 20 && one.iter().any(|pads| pads.contains("Cast")));
+    for hands in [2, 5] {
+        let many = course(hands);
+        let first = one.iter().zip(&many.0).position(|(a, b)| a != b);
+        assert_eq!(first, None, "{hands} hands");
+        assert_eq!(told, many.1);
+    }
 }
 #[test]
 fn an_idle_brain_does_nothing() {

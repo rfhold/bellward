@@ -152,7 +152,8 @@ local function field(what, fields, get)
 end
 local body_meta = field("a person", BODY, function(self, key, data)
 	if key == "seen" then
-		return seen_now[data.id] == true
+		-- The number may belong to somebody else by now.
+		return seen_now[data.id] == true and rawequal(people[data.id], self)
 	elseif key == "friend" then
 		return friends[data.name] == true
 	elseif key == "party" then
@@ -560,14 +561,16 @@ local function someone(who, verb)
 	if type(who) ~= "table" or not rawget(who, DATA) or who == me then
 		fail(verb .. " needs another person, such as `nearest(\"person\")`, got " .. kit.show(who, 1) .. ".")
 	end
-	return who
+	-- Not whoever has the number of one who left.
+	return if rawequal(people[who.id], who) then who else nil
 end
 local function copy(p)
 	return { x = p.x, y = p.y }
 end
 local function target(thing, verb)
-	if thing ~= me and type(thing) == "table" and rawget(thing, DATA) then
-		return { who = thing.id }
+	local id = if thing ~= me and type(thing) == "table" and rawget(thing, DATA) then thing.id else nil
+	if id and rawequal(people[id], thing) then
+		return { who = id }
 	end
 	return { place = copy(where(thing, verb)) }
 end
@@ -1628,6 +1631,14 @@ local function make_room()
 		people[oldest] = nil
 	end
 end
+-- When somebody leaves the world, another one can get the number. Whoever is kept under it stays
+-- as it was, and out of sight.
+local function someone_new(id, name)
+	local was = people[id] and people[id][DATA].name
+	if was ~= nil and was ~= name then
+		people[id] = nil
+	end
+end
 -- A new look: the view and what happened, each event with its name in `kind`.
 function kit.look(new, events)
 	view = new
@@ -1641,6 +1652,7 @@ function kit.look(new, events)
 	for _, p in new.others or {} do
 		seen_now[p.id] = true
 		p.last, p.friend, p.party = kit.now, nil, nil
+		someone_new(p.id, p.name)
 		body(p.id)[DATA] = p
 	end
 	for _, p in new.animals or {} do
@@ -1652,6 +1664,7 @@ function kit.look(new, events)
 		if p.animal then
 			body(p.id, animal_meta)[DATA].kind = p.animal
 		else
+			someone_new(p.id, p.name)
 			body(p.id)[DATA].name = p.name
 		end
 	end

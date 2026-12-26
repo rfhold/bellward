@@ -73,6 +73,20 @@ impl Fight {
     }
 }
 impl Tale {
+    /// Somebody left the world. That is no victory.
+    pub fn gone(&mut self, id: usize) {
+        if let Some(down) = self.down.get_mut(id) {
+            *down = true;
+        }
+    }
+    /// The number belongs to somebody else from now on.
+    pub fn forget(&mut self, id: usize) {
+        if let Some(fight) = &mut self.fight {
+            fight.taken.retain(|k, _| k.0 != id);
+            fight.dealt.retain(|k, _| k.0 != id);
+            fight.fallen.retain(|i| *i != id);
+        }
+    }
     /// Look at a tick that has just passed.
     pub fn tick(
         &mut self,

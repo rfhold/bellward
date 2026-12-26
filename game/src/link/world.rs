@@ -2,7 +2,7 @@
 //! `before` and `after` stand around every tick and never wait for anything.
 use super::{
     goods::Goods,
-    moment::{Country, Moment, Strange, newcomer},
+    moment::{self, Country, Moment, Strange, newcomer},
     places,
     race::Standing,
     script::{STAYS, Script, Shared, Talk},
@@ -40,6 +40,10 @@ use std::{
 pub const PORT: u16 = 46250;
 /// The window can draw no more, with whoever plays there among them.
 pub const PEOPLE: usize = 15;
+/// Places for people in a world without a window.
+pub const ROOM: usize = 1000;
+/// So many scripts may run at once.
+const HANDS: usize = 6;
 /// Ticks from one saving of a character to the next.
 const KEEP: u32 = 600;
 /// Things on the ground in one look, the nearest first.
@@ -142,13 +146,24 @@ fn kit(sheet: &Sheet) -> Vec<&'static str> {
 }
 
 impl World {
-    /// `what` tells the next one who holds the world.
+    /// A world with those who live in it. `what` tells the next one who holds it.
     pub fn open(name: &str, what: &str, port: u16, player: bool) -> io::Result<(Self, Server)> {
+        Self::open_to(name, what, port, player, None)
+    }
+    /// The same with so many places for people, who come and go while it runs.
+    pub fn open_to(
+        name: &str,
+        what: &str,
+        port: u16,
+        player: bool,
+        room: Option<usize>,
+    ) -> io::Result<(Self, Server)> {
         let folder = Arc::new(Folder::open(name, what, false)?);
         let (ground_file, mut sheets, mut news) = folder.load()?;
-        if sheets.len() > PEOPLE {
-            for s in sheets.drain(PEOPLE..) {
-                news.push(format!("{} has no room: a world holds {PEOPLE}", s.name));
+        let most = room.map_or(PEOPLE, |room| room.saturating_sub(usize::from(player)));
+        if sheets.len() > most {
+            for s in sheets.drain(most..) {
+                news.push(format!("{} has no room: a world holds {most}", s.name));
             }
         }
         let mut ground_file = ground_file.unwrap_or_else(|| Ground {
@@ -170,7 +185,8 @@ impl World {
         }
         parts.extend(sheets.iter().map(newcomer));
         let moment = ground_file.moment.take().unwrap_or_else(Moment::new);
-        let (server, ages, strange, unknown) = moment.wake(parts);
+        let room = room.unwrap_or(parts.len());
+        let (server, ages, strange, unknown) = moment.wake(parts, room);
         news.extend(unknown);
         way::prepare();
         let play = server.snapshot().play.as_ref();
@@ -180,7 +196,9 @@ impl World {
 
         let (history, kept) = (Arc::new(Memory::default()), Arc::new(Keepsakes::default()));
         let tokens = Tokens::load(sheets.iter().filter_map(|s| s.token.clone()).collect());
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
         let mut bots = Bots::default();
+        bots.hands = cores.min(HANDS);
         bots.bonds.parties = ground_file.parties.clone();
         let mut friends = |name: &str, all| bots.bonds.friends.insert(name.into(), all);
         friends(&ground_file.player, ground_file.friends.clone());
@@ -289,6 +307,40 @@ impl World {
         };
         world.count(&server);
         Ok((world, server))
+    }
+    /// Somebody comes in to play, as they left this world or as a newcomer.
+    /// `None`: they are here already, or the world is full.
+    pub fn join(&mut self, server: &mut Server, part: &Part) -> Option<usize> {
+        let play = server.snapshot().play.as_ref()?;
+        if play.fighters.iter().any(|f| f.name == part.name) {
+            return None;
+        }
+        let id = moment::enter(server, part, &mut self.strange)?;
+        // The number was somebody else's.
+        self.names[id].clone_from(&part.name);
+        self.bots.forget(id);
+        self.souls.iter_mut().for_each(|s| s.tale.forget(id));
+        self.end_talk(id);
+        Some(id)
+    }
+    /// Nobody waits for the next word of this one.
+    fn end_talk(&mut self, id: usize) {
+        self.partner = self.partner.filter(|p| p.0 != id);
+        for soul in &self.souls {
+            let mut lead = soul.lead.lock();
+            lead.talk = lead.talk.take().filter(|t| t.who != id);
+        }
+    }
+    /// Somebody who came to play goes. All that is theirs waits for them.
+    pub fn leave(&mut self, server: &mut Server, name: &str) {
+        let play = server.snapshot().play.as_ref();
+        let id = play.and_then(|p| p.fighters.iter().position(|f| f.name == name));
+        if let Some(id) = id.filter(|id| self.souls.iter().all(|s| s.id != *id)) {
+            moment::exit(server, id, &mut self.strange);
+            self.souls.iter_mut().for_each(|s| s.tale.gone(id));
+            self.end_talk(id);
+            self.urgent = true;
+        }
     }
     pub fn url(&self) -> String {
         self.gate.as_ref().map_or(String::new(), Gate::url)

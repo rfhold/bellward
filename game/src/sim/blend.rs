@@ -109,7 +109,9 @@ impl Snapshot {
         for (i, (a, b)) in old.actors.iter().zip(&mut s.actors).enumerate() {
             let pair = was.fighters.get(i).zip(play.fighters.get(i));
             let blinked = pair.is_some_and(|(_, f)| f.blink_cd == rules::BLINK_TICKS);
-            if blinked || a.at.distance(b.at) > JUMP {
+            // Nobody is there, or not the one who was.
+            let other = pair.is_some_and(|(f, g)| f.life != g.life || stay::empty(b, g));
+            if other || blinked || a.at.distance(b.at) > JUMP {
                 continue;
             }
             // Even the way between two equal places rounds a little, and the look of a tree hangs on

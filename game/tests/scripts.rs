@@ -276,16 +276,36 @@ fn what_scripts_cost() {
     }
     drop(servers);
 
-    found("yard", 11, &text);
-    let (mut world, mut server) = World::open("yard", "test", port(2), false).unwrap();
-    let mut times = vec![];
-    for _ in 0..7200 {
-        let began = Instant::now();
-        tick(&mut world, &mut server);
-        times.push(began.elapsed());
-        heal(&mut server);
+    for (n, name) in [(11, "yard"), (100, "town")] {
+        found(name, n, &text);
+        let (mut world, mut server) =
+            World::open_to(name, "test", port(2), false, Some(1000)).unwrap();
+        // Once, because `stage` makes the world forget who is near whom.
+        for id in 0..n {
+            server.endless(id, true);
+            server.stage().0[id].hp = 1e6;
+        }
+        let mut times: [Vec<Duration>; 4] = Default::default();
+        for _ in 0..3600 {
+            let mut began = Instant::now();
+            let whole = began;
+            let mut lap = |i: usize| {
+                times[i].push(began.elapsed());
+                began = Instant::now();
+            };
+            let pads = world.before(&server);
+            lap(0);
+            server.play_step(pads);
+            lap(1);
+            world.after(&mut server);
+            lap(2);
+            times[3].push(whole.elapsed());
+        }
+        println!("a world with {n} scripts, saving");
+        for (what, times) in ["minds", "rules", "after", "whole"].iter().zip(times) {
+            println!("  {what}: {}", worst(times));
+        }
+        drop(world);
+        assert_eq!(sheet::peek(name).unwrap().len(), n);
     }
-    println!("a world with 11 scripts, saving: {}", worst(times));
-    drop(world);
-    assert_eq!(sheet::peek("yard").unwrap().len(), 11);
 }

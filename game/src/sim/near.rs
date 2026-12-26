@@ -134,6 +134,12 @@ impl Met {
             }
         }
     }
+    /// Somebody else gets this number.
+    pub fn forget(&mut self, id: usize) {
+        for all in self.by.values_mut() {
+            all.retain(|i| *i != id as u32);
+        }
+    }
     /// Forget the effects that are over.
     pub fn tidy(&mut self, effects: &[Effect]) {
         if !self.by.is_empty() {

@@ -6,10 +6,12 @@ use super::{
     land::{Land, depth, depth_at},
     rules::{self, Blow, Event, Refusal},
     solid::reaches,
+    stay::empty,
     *,
 };
 use crate::{draw::pos, stance};
 use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -227,6 +229,9 @@ pub struct Fighter {
     pub(crate) shown: Option<([Vec3; 17], f32)>,
     /// Somebody plays this one, so it goes on as a ghost.
     pub led: bool,
+    /// The number of this stay in the world. A place in the list goes to the next one some time
+    /// after somebody left, but this number never comes again. 0 for a place that nobody has.
+    pub life: u32,
     pub ghost: Option<Ghost>,
     pub skills: Skills,
     /// Work at a tree, a rock or a plant, for as long as the key is down.
@@ -322,6 +327,10 @@ pub struct Play {
     pub items: Vec<Loose>,
     pub arrows: Vec<Arrow>,
     pub graves: Vec<Grave>,
+    /// Places in `fighters` that nobody has, and the tick from which somebody can take each.
+    pub(crate) free: VecDeque<(usize, u32)>,
+    /// How many stays there were so far, see `Fighter::life`.
+    pub(crate) lives: u32,
     /// Damage and healing of the last tick, for whoever wants to know who did it.
     pub touches: Vec<Touch>,
     /// Hits that shields stopped in this tick.
@@ -949,7 +958,10 @@ impl Server {
         play.blows.clear();
         play.touches.clear();
         play.memory.sources.clear();
-        for f in &mut play.fighters {
+        for (f, a) in play.fighters.iter_mut().zip(&s.actors) {
+            if empty(a, f) {
+                continue;
+            }
             f.events.clear();
             f.hurt = false;
             f.breathe(&n);
@@ -987,10 +999,16 @@ impl Server {
             .fighters
             .iter()
             .zip(&s.actors)
-            .map(|(f, a)| (stance::Moment::of(a, f), f.outline(a, tick)))
+            .map(|(f, a)| {
+                let line = (!empty(a, f)).then(|| f.outline(a, tick));
+                (stance::Moment::of(a, f), line.flatten())
+            })
             .collect();
         let mut commands = vec![Command::idle(Beam, Vec2::ZERO); pads.len()];
         for (id, pad) in pads.iter_mut().enumerate() {
+            if empty(&s.actors[id], &play.fighters[id]) {
+                continue;
+            }
             if play.fighters[id].beast.is_some() {
                 if !Beast::asleep(&play.fighters[id]) {
                     commands[id] = drive(&mut s.actors[id], &mut play.fighters[id], pad);
@@ -1152,7 +1170,7 @@ impl Server {
                 }
             }
             let able = enabled && !f.bursting();
-            let here = able && play.reachable(p.at, p.lift).is_some();
+            let here = pad.pickup && able && play.reachable(p.at, p.lift).is_some();
             if able && play.fighters[id].depth < 1.1 && play.handle(id, pad, &mut s.actors, s.tick)
             {
                 pad.action = None;
@@ -1297,6 +1315,9 @@ impl Server {
         let s = &mut self.state;
         let fighters = &mut s.play.as_mut().unwrap().fighters;
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
+            if empty(a, f) {
+                continue;
+            }
             if let Some(b) = &mut f.beast {
                 if b.asleep {
                     continue;
@@ -1330,7 +1351,7 @@ impl Server {
         let mut shots = Vec::new();
         for (i, &pad) in pads.iter().enumerate() {
             let f = &mut play.fighters[i];
-            if Beast::asleep(f) {
+            if Beast::asleep(f) || empty(&state.actors[i], f) {
                 continue;
             }
             let p = &mut state.actors[i];

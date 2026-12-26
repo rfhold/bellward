@@ -263,6 +263,8 @@ pub struct World {
     pub known: Vec<Json>,
     /// As in a practice fight.
     pub sparring: Option<usize>,
+    /// Number and name of somebody who got the place of one who left.
+    pub renamed: Option<(usize, &'static str)>,
     roll: f64,
     quits: f64,
     rises: f64,
@@ -340,6 +342,7 @@ impl World {
             animals: vec![],
             known: vec![],
             sparring: None,
+            renamed: None,
             roll: 0.,
             quits: 0.,
             rises: 0.,
@@ -362,7 +365,9 @@ impl World {
         let others: Vec<_> = (self.bodies.iter().enumerate().skip(1))
             .filter(|(_, b)| b.at.far(me.at) < 14.)
             .map(|(id, b)| {
-                json!({"id": id, "name": format!("p{id}"), "at": b.at, "height": 0., "speed": b.speed,
+                let new = self.renamed.filter(|r| r.0 == id);
+                let name = new.map_or(format!("p{id}"), |r| r.1.to_string());
+                json!({"id": id, "name": name, "at": b.at, "height": 0., "speed": b.speed,
                     "facing": b.facing, "health": b.health, "down": b.health <= 0.,
                     "doing": doing(b), "weapons": {"main": "sword", "off": null},
                     "rolling": false, "chilled": false, "frozen": false,

@@ -4,7 +4,11 @@ use super::{
 };
 use crate::terrain::TERRAIN;
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 pub(crate) const POND: Vec2 = vec2(1., -6.);
 const RADII: Vec2 = vec2(4.65, 3.55);
@@ -65,8 +69,9 @@ pub(crate) struct Drop {
 const ASLEEP: u8 = 60;
 /// Metres from `rest` that do not count as moving.
 const STIR: f32 = 0.002;
-/// No blast or wave gets this far.
-const BLAST: f32 = 30.;
+/// Metres around one in which it looks for others to bump into. Two logs touch at 0.58 m, the rest
+/// is for what they move in a tick.
+const BESIDE: f32 = 1.5;
 
 impl Drop {
     pub(crate) fn resting(wood: bool, at: Vec3) -> Self {
@@ -82,15 +87,9 @@ impl Drop {
             rest: at,
         }
     }
-    /// Lies still, and nothing is near that could move it.
-    fn sleeps(&self, movers: &[(Vec2, f32)], blasts: &[Vec2]) -> bool {
-        let p = self.at.xz();
-        self.still >= ASLEEP
-            && self.at.distance_squared(self.rest) < STIR * STIR
-            && movers.iter().all(|(at, r)| at.distance_squared(p) > r * r)
-            && blasts
-                .iter()
-                .all(|at| at.distance_squared(p) > BLAST * BLAST)
+    /// It has not moved for a while.
+    fn sleeps(&self) -> bool {
+        self.still >= ASLEEP && self.at.distance_squared(self.rest) < STIR * STIR
     }
     /// After its step: has it moved?
     fn settle(&mut self) {
@@ -392,6 +391,17 @@ pub(super) fn wide_ray(
     Some(along)
 }
 
+/// The corners of the box in which an effect can throw a log or a stone.
+fn blast(fx: &Effect) -> Option<(Vec2, Vec2)> {
+    match fx.kind {
+        Hit(_) | Wave(_) => Some((fx.a - fx.radius(), fx.a + fx.radius())),
+        Ray(Push) => {
+            let by = 0.62 * fx.size();
+            Some((fx.a.min(fx.b) - by, fx.a.max(fx.b) + by))
+        }
+        _ => None,
+    }
+}
 pub(super) fn crossed(fx: Effect, previous_distance: f32, distance: f32) -> bool {
     let mut prev = fx;
     prev.age = (fx.age - DT).max(0.);
@@ -417,7 +427,7 @@ impl Land {
         self.crowd.get_or_insert_default().fill(here);
     }
     /// This one jumped since then.
-    pub(super) fn stray(&mut self, id: usize) {
+    pub(crate) fn stray(&mut self, id: usize) {
         if let Some(crowd) = &mut self.crowd {
             crowd.stray(id);
         }
@@ -758,36 +768,63 @@ impl Land {
                 self.hit(actors, id, Action::Cast(spell), dir, amount, n);
             }
         }
-        let movers: Vec<_> = (actors.iter().take_while(|a| !a.kind.rooted()))
-            .filter(|a| a.hp > 0.)
-            .map(|a| (a.at, a.radius() + 0.5))
-            .collect();
-        let blasts: Vec<_> = (effects.iter())
-            .filter(|fx| matches!(fx.kind, Hit(_) | Wave(_) | Ray(Push)))
-            .map(|fx| fx.a)
-            .collect();
+        self.roll(actors, effects);
+    }
+
+    /// One tick for the logs and stones on the ground. Nearly all of them sleep, and only what is
+    /// close to one can wake it.
+    fn roll(&mut self, actors: &[Actor], effects: &[Effect]) {
         let mut drops = std::mem::take(&mut self.drops);
-        let mut awake: Vec<usize> = vec![];
+        let (frames, shoves): (Vec<_>, Vec<_>) = (effects.iter())
+            .filter_map(|fx| Some((blast(fx)?, *fx)))
+            .unzip();
+        let mut blasts = Near::default();
+        blasts.fill((frames.iter().enumerate()).map(|(k, &(low, high))| (k, low, high)));
+        let mut heap = Near::default();
+        heap.fill((drops.iter().enumerate()).map(|(i, d)| (i, d.at.xz(), d.at.xz())));
+        // Each later one with those before it that are awake.
+        let mut beside = BTreeSet::new();
         for i in 0..drops.len() {
             let (earlier, rest) = drops.split_at_mut(i);
             let drop = &mut rest[0];
-            // Two that sleep need no look at each other.
-            if drop.sleeps(&movers, &blasts) {
-                for &j in &awake {
+            let p = drop.at.xz();
+            let mut near: Vec<usize> = vec![];
+            blasts.find(p, p, 0., &mut near);
+            near.retain(|k| p.cmpge(frames[*k].0).all() && p.cmple(frames[*k].1).all());
+            if drop.sleeps() && near.is_empty() && !self.trodden(actors, p) {
+                // Two that sleep need no look at each other.
+                for &(_, j) in beside.range((i, 0)..(i + 1, 0)) {
                     drop.collide(&mut earlier[j]);
                 }
                 continue;
             }
-            drop.step(actors, effects, Some(self));
-            for other in earlier {
-                drop.collide(other);
+            let near: Vec<Effect> = near.into_iter().map(|k| shoves[k]).collect();
+            drop.step(actors, &near, Some(self));
+            let now = drop.at.xz();
+            if now.distance(p) > BESIDE / 3. {
+                heap.stray(i);
             }
-            awake.push(i);
+            let mut close = vec![];
+            heap.find(now, now, BESIDE, &mut close);
+            for j in close {
+                match j.cmp(&i) {
+                    Ordering::Less => drop.collide(&mut earlier[j]),
+                    Ordering::Equal => {}
+                    Ordering::Greater => {
+                        beside.insert((j, i));
+                    }
+                }
+            }
         }
-        for i in awake {
-            drops[i].settle();
-        }
+        drops.iter_mut().for_each(Drop::settle);
         self.drops = drops;
+    }
+    /// Somebody stands so close that a log or a stone here may have to give way.
+    fn trodden(&self, actors: &[Actor], p: Vec2) -> bool {
+        (around(Some(self), actors.len(), p, p, 0.5).into_iter())
+            .map(|j| &actors[j])
+            .filter(|a| !a.kind.rooted() && a.hp > 0.)
+            .any(|a| a.at.distance(p) <= a.radius() + 0.5)
     }
 }
 
@@ -896,7 +933,7 @@ mod tests {
             for tick in 0..400 {
                 land.step(&mut actors, &effects, tick, &n);
             }
-            assert!(land.drops.iter().all(|d| d.sleeps(&[], &[])));
+            assert!(land.drops.iter().all(|d| d.sleeps()));
             let before = land.drops[0].at;
             push(&mut actors, &mut effects);
             for tick in 400..430 {
@@ -904,7 +941,7 @@ mod tests {
                 effects.iter_mut().for_each(|fx| fx.age += DT);
             }
             // The stone is too far away for both.
-            assert!(land.drops[1].sleeps(&[], &[]));
+            assert!(land.drops[1].sleeps());
             land.drops[0].at.distance(before)
         };
         assert_eq!(asleep(&|_, _| ()), 0.);
@@ -916,6 +953,73 @@ mod tests {
             effects.push(fx);
         };
         assert!(asleep(&burst) > 0.1);
+    }
+
+    /// Looking only at what is near gives the same as looking at everything.
+    #[test]
+    fn a_heap_of_logs_moves_as_if_each_looked_at_all() {
+        fn all(drops: &mut [Drop], actors: &[Actor], effects: &[Effect]) {
+            let mut awake: Vec<usize> = vec![];
+            for i in 0..drops.len() {
+                let (earlier, rest) = drops.split_at_mut(i);
+                let drop = &mut rest[0];
+                let p = drop.at.xz();
+                let thrown = (effects.iter().filter_map(blast))
+                    .any(|(low, high)| p.cmpge(low).all() && p.cmple(high).all());
+                let trodden = |a: &Actor| a.at.distance(p) <= a.radius() + 0.5;
+                if drop.sleeps() && !thrown && !actors.iter().any(trodden) {
+                    awake.iter().for_each(|&j| drop.collide(&mut earlier[j]));
+                    continue;
+                }
+                drop.step(actors, effects, None);
+                earlier.iter_mut().for_each(|j| drop.collide(j));
+                awake.push(i);
+            }
+            drops.iter_mut().for_each(Drop::settle);
+        }
+        let place = |k: usize| {
+            let share = vec2(crate::draw::rand(k), crate::draw::rand(k + 1));
+            vec2(12., 0.) + share * 14. - 7.
+        };
+        let mut land = Land::default();
+        for i in 0..160 {
+            land.lay(i % 3 > 0, place(i * 2), 0.);
+        }
+        let mut plain = land.drops.clone();
+        let (mut thrown, mut slept) = (0, 0);
+        for tick in 0..900_usize {
+            // Quiet for most of the time, so that they fall asleep again and again.
+            let busy = tick % 300 < 60;
+            let way = Vec2::from_angle(tick as f32 * 0.05);
+            let at = if busy {
+                way * 5. + vec2(12., 0.)
+            } else {
+                Vec2::splat(-90.)
+            };
+            let actors = [Actor::new(at, Vec2::X, Body::Person)];
+            let effects: Vec<_> = (0..if busy { 6 } else { 0 })
+                .map(|i| {
+                    let kind = [Hit(Orb), Hit(Inferno), Wave(Nova), Wave(Vortex), Ray(Push)][i % 5];
+                    let a = place(tick * 16 + i * 3);
+                    let far = if kind == Ray(Push) { a } else { Vec2::ZERO };
+                    let mut fx = Effect::new(kind, 0, a, far + vec2(4., 1.), 1.6);
+                    fx.age = if matches!(kind, Wave(_)) { 0.2 } else { 0. };
+                    (fx.power, fx.flight) = (1., 0.);
+                    fx
+                })
+                .collect();
+            land.roll(&actors, &effects);
+            all(&mut plain, &actors, &effects);
+            for (i, (a, b)) in land.drops.iter().zip(&plain).enumerate() {
+                assert_eq!((a.at, a.velocity), (b.at, b.velocity), "{i} in {tick}");
+            }
+            thrown += (land.drops.iter())
+                .filter(|d| d.velocity.length() > 1.)
+                .count();
+            slept += land.drops.iter().filter(|d| d.sleeps()).count();
+        }
+        assert!(thrown > 1000 && slept > 1000, "{thrown}, {slept}");
+        assert!(land.drops.iter().all(Drop::sleeps));
     }
 
     #[test]

@@ -435,7 +435,7 @@ impl Server {
             a.owner == b.owner && a.spell == b.spell
         };
         for ids in ids.chunk_by(same).collect::<Vec<_>>() {
-            self.join(ids, &wards, &mut grains, &mut flows);
+            self.connect(ids, &wards, &mut grains, &mut flows);
         }
         for f in &mut flows {
             self.land_flow(f, &past);
@@ -475,7 +475,7 @@ impl Server {
         self.state.flows = flows;
     }
     /// Join neighbouring grains into flows, newest first, each up to its first obstacle.
-    fn join(&self, ids: &[usize], wards: &Wards, grains: &mut [Grain], flows: &mut Vec<Flow>) {
+    fn connect(&self, ids: &[usize], wards: &Wards, grains: &mut [Grain], flows: &mut Vec<Flow>) {
         let tick = self.state.tick;
         let Grain { owner, spell, .. } = grains[ids[0]];
         let mut line: Vec<Point> = vec![];

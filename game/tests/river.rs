@@ -8,6 +8,7 @@ use bellward_effects::{
         moment::{Country, Moment},
         places,
         sheet::{Folder, NEWCOMER, Sheet, home, peek},
+        world::{PEOPLE, ROOM},
     },
     sim::{
         Body, Numbers, Pad, Server, WORLD, foot,
@@ -109,8 +110,6 @@ fn a_full_house_is_found_again_as_it_was_left() {
     names
         .split(' ')
         .for_each(|n| good(&format!("add yard {n}")));
-    let (went, said) = world("add yard Pike");
-    assert!(!went && said.lines().count() == 1, "{said}");
 
     let (mut w, mut s) = open(true);
     let people = |s: &Server| {
@@ -178,6 +177,43 @@ fn a_full_house_is_found_again_as_it_was_left() {
     println!("{size} bytes, copied in {took:.0} us, opened in {opened:.2} s");
     assert!(took < 2000.);
     play(&mut w, &mut s, 60, |_| {});
+}
+
+/// A world holds more people than the window draws. Whoever has no room there is named, and finds
+/// everything again in a world without a window.
+#[test]
+fn whoever_has_no_room_in_the_window_loses_nothing() {
+    if !apart("whoever_has_no_room_in_the_window_loses_nothing") {
+        return;
+    }
+    let names: Vec<_> = (0..=PEOPLE).map(|i| format!("P{i:03}")).collect();
+    names.iter().for_each(|n| good(&format!("add yard {n}")));
+    let last = names.last().unwrap();
+    let run = || World::open_to("yard", "test", 0, false, Some(ROOM)).unwrap();
+    let body = |s: &Server| moment(s)["people"][last].clone();
+    let path = home().unwrap().join(format!("yard/{last}.character.json"));
+
+    let (mut w, mut s) = run();
+    assert!(w.news.is_empty(), "{:?}", w.news);
+    s.stage().0[PEOPLE].hp = 41.;
+    play(&mut w, &mut s, 60, |_| {});
+    let before = body(&s);
+    assert!(before["health"].as_f64().unwrap() < 60., "{before}");
+    w.close(&s);
+    let sheet = std::fs::read(&path).unwrap();
+
+    let (mut w, mut s) = open(true);
+    let told = format!("{last} has no room: a world holds {PEOPLE}");
+    assert_eq!(w.news, [told]);
+    assert!(body(&s).is_null());
+    // Long enough for the world file to be written while it runs.
+    play(&mut w, &mut s, 700, |_| {});
+    w.close(&s);
+    assert!(std::fs::read(&path).unwrap() == sheet);
+
+    let (w, s) = run();
+    assert!(w.news.is_empty(), "{:?}", w.news);
+    same("body", &before, &body(&s));
 }
 
 #[test]

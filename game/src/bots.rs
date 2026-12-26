@@ -11,11 +11,11 @@ mod sight;
 pub mod spots;
 mod view;
 pub mod way;
-use crate::sim::{DT, Pad, Snapshot, items};
+use crate::sim::{DT, Pad, Snapshot, items, stay};
 pub use bonds::{Bond, Bonds, Friends, Parties};
 pub use orders::{Buttons, Change, Goods, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Mutex};
 #[cfg(feature = "minds")]
 pub(crate) use view::reach;
 pub use view::{
@@ -207,6 +207,103 @@ struct Bot {
     phase: u32,
     events: Vec<Event>,
 }
+/// What a bot sees, and what it wants of others if it has just thought.
+struct Thought {
+    view: View,
+    words: Vec<Word>,
+    bonds: Vec<Bond>,
+    reports: Vec<Report>,
+}
+impl Bot {
+    /// Look, and think if it is time. It changes nothing that another bot looks at in this tick.
+    /// `None`: this one lies there and waits.
+    fn think(
+        &mut self,
+        s: &Snapshot,
+        frames: &VecDeque<view::Frame>,
+        said: &[Said],
+        bonds: &Bonds,
+    ) -> Option<Thought> {
+        // A world that just began is seen as it began.
+        let late = ticks(self.temper.reaction);
+        let newest = frames.len() - 1;
+        let at = newest.saturating_sub(late as usize);
+        let then = &frames[at];
+        if at > 0 {
+            view::notice(&mut self.events, self.id, &frames[at - 1], then);
+        }
+        let new = said.iter().filter(|w| w.tick + late == s.tick);
+        for w in new.filter(|w| w.to.contains(&self.id)) {
+            self.events.push(w.event.clone());
+        }
+        let mut thought = Thought {
+            view: View::of(self.id, then, s, &*self.brain),
+            words: vec![],
+            bonds: vec![],
+            reports: vec![],
+        };
+        let view = &mut thought.view;
+        if view.me.health <= 0. && s.actors[self.id].hp <= 0. && !self.brain.haunts() {
+            self.orders = Orders::default();
+            self.events.clear();
+            return None;
+        }
+        let pause = ticks(self.temper.think).max(1);
+        if s.tick % pause != self.phase % pause {
+            return Some(thought);
+        }
+        view.events = std::mem::take(&mut self.events);
+        view.know(then, &*self.brain, bonds);
+        let mut report = |reason, message, line, orders: &Orders| {
+            thought.reports.push(Report {
+                reason,
+                bot: self.id,
+                time: s.tick as f32 * DT,
+                message,
+                line,
+                view: view.clone(),
+                orders: orders.clone(),
+            });
+        };
+        if let Err(fault) = (self.brain).think(view, &mut self.orders, &mut self.dice) {
+            report(Reason::Failed, fault.message, fault.line, &self.orders);
+            self.brain = Box::new(brains::Careful::default());
+            self.orders = Orders::default();
+        }
+        if let Some(message) = self.orders.ask.take() {
+            report(Reason::Asked, message, 0, &self.orders);
+        }
+        thought.words = std::mem::take(&mut self.orders.say);
+        thought.bonds = std::mem::take(&mut self.orders.bonds);
+        Some(thought)
+    }
+}
+/// Fewer bots than this think one after the other.
+const MANY: usize = 16;
+/// What each bot thinks, in their order. Whoever has nothing to do takes the next bot, so a few slow
+/// scripts do not hold up the others.
+fn side_by_side(
+    bots: &mut [Bot],
+    hands: usize,
+    think: impl Fn(&mut Bot) -> Option<Thought> + Sync,
+) -> Vec<Option<Thought>> {
+    if hands < 2 || bots.len() < MANY {
+        return bots.iter_mut().map(think).collect();
+    }
+    let mut out: Vec<_> = bots.iter().map(|_| None).collect();
+    let queue = Mutex::new(bots.iter_mut().zip(&mut out));
+    let work = || {
+        let next = || queue.lock().unwrap().next();
+        while let Some((bot, out)) = next() {
+            *out = think(bot);
+        }
+    };
+    std::thread::scope(|all| {
+        (1..hands).for_each(|_| drop(all.spawn(work)));
+        work();
+    });
+    out
+}
 /// A text in the air, for the window and for the history of whoever heard it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spoken {
@@ -251,12 +348,17 @@ const BONDS: usize = 50;
 /// Whether `id` would hear `by` near by: nothing stands between them. The dead talk and hear like
 /// the living. Animals do not count.
 pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
-    if s.actors[id].kind.beast().is_some() {
+    let nobody = |i: usize| {
+        let play = s.play.as_ref();
+        play.is_some_and(|p| stay::empty(&s.actors[i], &p.fighters[i]))
+    };
+    if id == by || s.actors[id].kind.beast().is_some() || nobody(id) || nobody(by) {
         return false;
     }
     let (me, other) = (s.self_of(id), s.self_of(by));
+    // Most are far away, and to look for the room takes longest.
     let eyes = || sight::Eyes::new(s.solid().is_some(), me.at, me.lift);
-    id != by && eyes().see(other.at, other.lift)
+    shown(me.at, other.at) && eyes().see(other.at, other.lift)
 }
 /// Whether `id` meets `by`: as `hears`, but the living do not meet a ghost.
 pub fn meets(s: &Snapshot, id: usize, by: usize) -> bool {
@@ -281,6 +383,8 @@ pub struct Bots {
     pub reports: Vec<Report>,
     /// Finds ways in the world. The field does without.
     ways: Option<Box<way::Ways>>,
+    /// So many bots may think at once. What they do is the same as one after the other.
+    pub hands: usize,
 }
 const REPORTS: usize = 64;
 
@@ -314,6 +418,15 @@ impl Bots {
         for (i, b) in self.bots.iter_mut().enumerate() {
             b.phase = i as u32;
         }
+    }
+    /// The number belongs to somebody else from now on.
+    pub fn forget(&mut self, id: usize) {
+        self.said.iter_mut().for_each(|w| w.to.retain(|i| *i != id));
+        self.spoken.retain(|w| w.by != id);
+        self.spoken
+            .iter_mut()
+            .for_each(|w| w.heard.retain(|i| *i != id));
+        self.invitations.retain(|(by, to)| *by != id && *to != id);
     }
     /// What a bot sees now, without its events.
     pub fn view(&self, id: usize, s: &Snapshot) -> Option<View> {
@@ -423,7 +536,8 @@ impl Bots {
     pub fn pads(&mut self, s: &Snapshot) -> Vec<Pad> {
         let slowest = self.bots.iter().map(|b| ticks(b.temper.reaction)).max();
         let slowest = slowest.unwrap_or(0) as usize;
-        self.frames.push_back(view::Frame::of(s));
+        let who: Vec<_> = self.bots.iter().map(|b| b.id).collect();
+        self.frames.push_back(view::Frame::of(s, &who));
         while self.frames.len() > slowest + 2 {
             self.frames.pop_front();
         }
@@ -441,76 +555,35 @@ impl Bots {
         }
         self.bonds.parties.lapse(s.tick);
         self.said.retain(|w| s.tick - w.tick <= slowest as u32);
+        let (frames, said, bonds) = (&self.frames, &self.said, &self.bonds);
+        let thoughts = side_by_side(&mut self.bots, self.hands, |b| {
+            (b.id < count).then(|| b.think(s, frames, said, bonds))?
+        });
         let (mut texts, mut wishes) = (vec![], vec![]);
-        for b in self.bots.iter_mut().filter(|b| b.id < count) {
-            // A world that just began is seen as it began.
-            let late = ticks(b.temper.reaction);
-            let newest = self.frames.len() - 1;
-            let at = newest.saturating_sub(late as usize);
-            let then = &self.frames[at];
-            if at > 0 {
-                view::notice(&mut b.events, b.id, &self.frames[at - 1], then);
+        for (b, thought) in self.bots.iter_mut().zip(thoughts) {
+            let Some(thought) = thought else { continue };
+            self.reports.extend(thought.reports);
+            let more = self.reports.len().saturating_sub(REPORTS);
+            self.reports.drain(..more);
+            for word in thought.words {
+                let word = match word {
+                    Word::Text(text) => {
+                        texts.push((b.id, text, To::Near));
+                        continue;
+                    }
+                    Word::Party { text, at } => {
+                        texts.push((b.id, text, To::Party(at)));
+                        continue;
+                    }
+                    word => word,
+                };
+                self.said.push(Said {
+                    tick: s.tick,
+                    event: Event::Said { by: b.id, word },
+                    to: (0..count).filter(|i| hears(s, *i, b.id)).collect(),
+                });
             }
-            let new = self.said.iter().filter(|w| w.tick + late == s.tick);
-            for w in new.filter(|w| w.to.contains(&b.id)) {
-                b.events.push(w.event.clone());
-            }
-            let mut view = View::of(b.id, then, s, &*b.brain);
-            if view.me.health <= 0. && s.actors[b.id].hp <= 0. && !b.brain.haunts() {
-                b.orders = Orders::default();
-                b.events.clear();
-                continue;
-            }
-            let pause = ticks(b.temper.think).max(1);
-            if s.tick % pause == b.phase % pause {
-                view.events = std::mem::take(&mut b.events);
-                view.know(then, &*b.brain, &self.bonds);
-                if let Err(fault) = b.brain.think(&view, &mut b.orders, &mut b.dice) {
-                    self.reports.push(Report {
-                        reason: Reason::Failed,
-                        bot: b.id,
-                        time: s.tick as f32 * DT,
-                        message: fault.message,
-                        line: fault.line,
-                        view: view.clone(),
-                        orders: b.orders.clone(),
-                    });
-                    b.brain = Box::new(brains::Careful::default());
-                    b.orders = Orders::default();
-                }
-                if let Some(message) = b.orders.ask.take() {
-                    self.reports.push(Report {
-                        reason: Reason::Asked,
-                        bot: b.id,
-                        time: s.tick as f32 * DT,
-                        message,
-                        line: 0,
-                        view: view.clone(),
-                        orders: b.orders.clone(),
-                    });
-                }
-                let more = self.reports.len().saturating_sub(REPORTS);
-                self.reports.drain(..more);
-                for word in b.orders.say.drain(..) {
-                    let word = match word {
-                        Word::Text(text) => {
-                            texts.push((b.id, text, To::Near));
-                            continue;
-                        }
-                        Word::Party { text, at } => {
-                            texts.push((b.id, text, To::Party(at)));
-                            continue;
-                        }
-                        word => word,
-                    };
-                    self.said.push(Said {
-                        tick: s.tick,
-                        event: Event::Said { by: b.id, word },
-                        to: (0..count).filter(|i| hears(s, *i, b.id)).collect(),
-                    });
-                }
-                wishes.extend(b.orders.bonds.drain(..).map(|w| (b.id, w)));
-            }
+            wishes.extend(thought.bonds.into_iter().map(|w| (b.id, w)));
             let guide = self.ways.as_mut().map(|ways| way::Guide {
                 ways,
                 actors: &s.actors,
@@ -518,7 +591,8 @@ impl Bots {
             });
             let (dice, events) = (&mut b.dice, &mut b.events);
             let gear = s.play.as_ref().map(|p| &p.fighters[b.id].gear);
-            pads[b.id] = (b.body).pad(&mut b.orders, &view, gear, &b.temper, dice, events, guide);
+            let view = &thought.view;
+            pads[b.id] = (b.body).pad(&mut b.orders, view, gear, &b.temper, dice, events, guide);
         }
         if let Some(ways) = self.ways.as_mut() {
             ways.work(&s.actors);

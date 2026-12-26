@@ -63,6 +63,16 @@ const BROKEN_TICKS: u32 = 20;
 /// Weaker contacts belong to a stream and share one mark.
 const STREAM_BLOW: f32 = 3.;
 
+impl Memory {
+    /// Somebody left the world.
+    pub(super) fn forget(&mut self, id: usize) {
+        self.fields.retain(|f| f.owner != id);
+        self.wards.retain(|w| w.owner != id);
+        self.growing.retain(|g| g.owner != id);
+        self.sources.retain(|s| s.0 != id);
+        self.broken.retain(|b| b.0.owner != id);
+    }
+}
 impl Kept {
     fn hit(&mut self, at: Vec3, damage: f32) {
         let stream = damage < STREAM_BLOW;

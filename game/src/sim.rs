@@ -28,6 +28,7 @@ pub mod solid;
 pub mod spots;
 pub mod start;
 pub mod stations;
+pub(crate) mod stay;
 pub mod work;
 pub use arrow::{Arrow, Rest};
 pub use balance::{Balance, Mishap, Numbers, Recipe};

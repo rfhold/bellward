@@ -38,7 +38,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 
 Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `seen`.
 
-A `name` stays for ever, an `id` can be another one after a restart of the game. So keep names, and compare them: `who.name == "THEIR NAME"`. A name may be empty.
+A `name` stays for ever. An `id` can belong to somebody else later, after a restart of the game or when its owner left the world. So keep names, and compare them: `who.name == "THEIR NAME"`. A name may be empty.
 
 ```lua
 local who = nearest("person")

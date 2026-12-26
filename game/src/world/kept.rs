@@ -3,7 +3,7 @@
 //! are in sight and how they sway. Without it everything goes into `Frame::solid` as ever.
 use crate::{
     draw::*,
-    sim::Snapshot,
+    sim::{Snapshot, stay},
     world::ground::{Sprig, World},
 };
 use bytemuck::{Pod, Zeroable};
@@ -209,7 +209,10 @@ impl Frame {
     pub(crate) fn keep_people(&mut self, state: &Snapshot) {
         self.kept.shown.clear();
         let people = state.play.iter().flat_map(|p| &p.fighters);
-        let mut places: Vec<_> = people.zip(&state.actors).map(|(_, a)| a.at).collect();
+        let mut places: Vec<_> = (people.zip(&state.actors))
+            .filter(|(f, a)| !stay::empty(a, f))
+            .map(|(_, a)| a.at)
+            .collect();
         // Plants have room for a few only: those nearest to the middle of the picture.
         let middle = self.cam.center;
         places.sort_by(|a, b| (a.distance_squared(middle)).total_cmp(&b.distance_squared(middle)));

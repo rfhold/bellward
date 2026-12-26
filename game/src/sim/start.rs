@@ -3,7 +3,7 @@ use super::{
     Actor, Balance, Body, Numbers, Part, Plant, Server, Sort, WORLD, beasts, foot, items,
     land::{Grove, depth},
     play::*,
-    rules,
+    rules, stay,
 };
 use crate::{
     build::{
@@ -312,8 +312,14 @@ impl Server {
     }
     /// The same world with these people, on foot level.
     pub fn river(people: &[Part]) -> Self {
+        Self::open_to(people, people.len())
+    }
+    /// The same with places for more people, who come and go while it runs. See `Server::join`.
+    pub fn open_to(people: &[Part], room: usize) -> Self {
         foot::prepare();
-        Self::settled(people.iter().map(Part::begin).collect())
+        let mut all: Vec<_> = people.iter().map(Part::begin).collect();
+        all.resize_with(room.max(people.len()), stay::vacant);
+        Self::settled(all)
     }
     fn settled(mut people: Vec<(Actor, Fighter)>) -> Self {
         people.extend(beasts::settle());
@@ -322,6 +328,14 @@ impl Server {
         s.effects.clear();
         let mut play = Play::default();
         (s.actors, play.fighters) = people.into_iter().unzip();
+        for (id, (a, f)) in s.actors.iter().zip(&mut play.fighters).enumerate() {
+            if stay::empty(a, f) {
+                play.free.push_back((id, 0));
+            } else {
+                play.lives += 1;
+                f.life = play.lives;
+            }
+        }
         let count = s.actors.len();
         s.actors
             .extend(GROWN.iter().map(|(at, kind)| untouched(*at, *kind)));

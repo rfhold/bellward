@@ -207,7 +207,9 @@ impl Server {
                 let a = body(kind, b.born, p.dir, p.lift, &n);
                 Some((a, fighter(Animal::new(kind, salt), b.born)))
             };
-            if let Some((a, f)) = next {
+            if let Some((a, mut f)) = next {
+                play.lives += 1;
+                f.life = play.lives;
                 (s.actors[id], play.fighters[id]) = (a, f);
             }
         }

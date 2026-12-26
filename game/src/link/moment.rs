@@ -9,9 +9,11 @@ use crate::{
         Plant as Spot, Server, Skill, Skills, Snapshot, Sort, Station, WORLD, beasts, foot,
         ghost::grave_place,
         items::{self, BELT, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
-        land::{BREAKUP, Damage, Drop, Land, around, depth_at},
+        land::{BREAKUP, Damage, Drop, depth_at},
+        play::Play,
         rules::START_RUNES,
         start::{self, GROWN, START},
+        stay::clear,
     },
 };
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles, vec3};
@@ -461,6 +463,38 @@ fn learned(who: &str, skills: &Skills, strange: &Strange) -> BTreeMap<String, f6
     out
 }
 impl Body {
+    /// Somebody as they are now, with all they carry or with what lies in their grave.
+    fn of(s: &Snapshot, play: &Play, id: usize, strange: &Strange) -> Self {
+        let (a, f) = (&s.actors[id], &play.fighters[id]);
+        let grave = play.grave_of(id);
+        let gear = grave.map_or(&f.gear, |g| &g.gear);
+        let (worn, pack) = unwear(&f.name, gear, strange);
+        Self {
+            at: grave.map_or(a.at, |g| g.at),
+            height: a.lift,
+            arrives: false,
+            facing: a.dir,
+            health: a.hp.max(0.),
+            stamina: f.stamina,
+            endurance: seconds(f.endurance),
+            worn,
+            pack,
+            belt: hung(gear),
+            tooled: true,
+            experience: learned(&f.name, &f.skills, strange),
+            ghost: f.ghost.as_ref().map(|g| Spirit {
+                kind: if g.bound { Haunt::Bound } else { Haunt::Free },
+                at: g.me.at,
+                height: g.me.lift,
+                facing: g.me.dir,
+            }),
+            pose: f.doll.as_ref().map(|d| Pose {
+                joints: d.joints.iter().map(|j| j.to_array()).collect(),
+                head: d.head.to_array(),
+                still: d.resting(),
+            }),
+        }
+    }
     pub fn skills(&self) -> Skills {
         skilled("", self, &mut Strange::default())
     }
@@ -568,39 +602,10 @@ impl Moment {
             .filter(|h| h.pieces > 0)
             .collect();
         for (id, f) in play.fighters.iter().enumerate() {
-            if f.name.is_empty() {
-                continue;
+            if !f.name.is_empty() {
+                let body = Body::of(s, play, id, strange);
+                m.people.insert(f.name.clone(), body);
             }
-            let a = &s.actors[id];
-            let grave = play.grave_of(id);
-            let gear = grave.map_or(&f.gear, |g| &g.gear);
-            let (worn, pack) = unwear(&f.name, gear, strange);
-            let body = Body {
-                at: grave.map_or(a.at, |g| g.at),
-                height: a.lift,
-                arrives: false,
-                facing: a.dir,
-                health: a.hp.max(0.),
-                stamina: f.stamina,
-                endurance: seconds(f.endurance),
-                worn,
-                pack,
-                belt: hung(gear),
-                tooled: true,
-                experience: learned(&f.name, &f.skills, strange),
-                ghost: f.ghost.as_ref().map(|g| Spirit {
-                    kind: if g.bound { Haunt::Bound } else { Haunt::Free },
-                    at: g.me.at,
-                    height: g.me.lift,
-                    facing: g.me.dir,
-                }),
-                pose: f.doll.as_ref().map(|d| Pose {
-                    joints: d.joints.iter().map(|j| j.to_array()).collect(),
-                    head: d.head.to_array(),
-                    still: d.resting(),
-                }),
-            };
-            m.people.insert(f.name.clone(), body);
         }
         m
     }
@@ -644,7 +649,8 @@ impl Moment {
         }
     }
     /// Put everybody where they were. `parts` who are not in it are new and begin at the start.
-    pub fn wake(self, parts: Vec<Part>) -> (Server, Ages, Strange, Vec<String>) {
+    /// The world has `room` places for people, or as many as there are parts.
+    pub fn wake(self, parts: Vec<Part>, room: usize) -> (Server, Ages, Strange, Vec<String>) {
         let this = self.moved();
         let mut strange = Strange {
             away: this.people,
@@ -653,7 +659,7 @@ impl Moment {
         let known: Vec<_> = (parts.iter())
             .map(|p| strange.away.remove(&p.name))
             .collect();
-        let mut server = Server::river(&parts);
+        let mut server = Server::open_to(&parts, room);
         let mut ages = Ages {
             empty: this.empty,
             ..Ages::default()
@@ -744,74 +750,16 @@ impl Moment {
         }
 
         // The living first, so that newcomers find room beside them.
-        for (id, body) in known.iter().enumerate() {
-            let f = &mut play.fighters[id];
-            let Some(body) = body else {
-                f.gear.belt = items::first_belt();
-                continue;
-            };
-            f.gear = wear(&parts[id].name, body, &mut strange);
-            // Without a hammer nobody can forge one. Whoever lived before there were belts gets
-            // one too, but only once.
-            if !body.tooled && !f.gear.any_tool() {
-                f.gear.belt = items::first_belt();
-            }
-            f.skills = skilled(&parts[id].name, body, &mut strange);
-            f.stamina = share(body.stamina, play.balance.stamina.all);
-            f.endurance = ticks(body.endurance).min(play.balance.potions.endurance);
-            if body.arrives {
-                continue;
-            }
-            let free = body.ghost.as_ref().filter(|g| g.kind == Haunt::Free);
-            let health = share(body.health, f.most_health(&play.balance));
-            let at = inside(body.at);
-            let dir = unit(body.facing);
-            let mut a = Actor::new(at, dir, Shape::Person);
-            (a.hp, a.lift) = (health, height(body.height));
-            if let Some(ghost) = free.filter(|_| health <= 0.) {
-                // Something may stand there that did not when its owner left.
-                let at = grave_place(at, Vec2::Y, actors, &play.graves, &play.land);
-                let mut g = Ghost::new(&a, f, inside(ghost.at), false);
-                (g.me.dir, g.me.lift) = (unit(ghost.facing), height(ghost.height));
-                g.age = THERE;
-                f.ghost = Some(g);
-                (a.at, a.lift, a.kind) = (at, 0., Shape::Gone);
-                play.graves.push(Grave {
-                    owner: id,
-                    at,
-                    dir: Vec2::Y,
-                    gear: std::mem::take(&mut f.gear),
-                    age: OLD,
-                });
-            } else {
-                // A body keeps its place, even against a rock.
-                let free = |p: Vec2| clear(p, &play.land, actors);
-                if body.pose.is_none() && !(WORLD.room(at, a.lift) && (a.lift > 1. || free(at))) {
-                    let beside = WORLD.beside(at, a.lift).filter(|p| free(*p));
-                    let beside = beside.map(|p| (p, WORLD.stand(p, a.lift)));
-                    (a.at, a.lift) = (beside.or_else(|| foot::nearest(at, free)))
-                        .unwrap_or((START, WORLD.stand(START, 0.)));
-                }
-                if health <= 0. {
-                    let from = body.ghost.as_ref().map_or(a.at, |g| inside(g.at));
-                    let mut g = Ghost::new(&a, f, from, true);
-                    if let Some(ghost) = &body.ghost {
-                        (g.me.dir, g.me.lift) = (unit(ghost.facing), height(ghost.height));
-                    }
-                    g.age = THERE;
-                    f.ghost = Some(g);
-                }
-            }
-            f.previous_at = a.at;
-            f.depth = depth_at(a.at, a.lift);
-            actors[id] = a;
-        }
-        let here = |i: &usize| known[*i].as_ref().is_some_and(|b| !b.arrives);
+        let here: Vec<bool> = (known.iter().zip(&parts).enumerate())
+            .map(|(id, (body, part))| {
+                restore(id, &part.name, body.as_ref(), actors, play, &mut strange)
+            })
+            .collect();
         let mut taken: Vec<Vec2> = (0..parts.len())
-            .filter(here)
+            .filter(|i| here[*i])
             .map(|i| actors[i].at)
             .collect();
-        for id in (0..parts.len()).filter(|i| !here(i)) {
+        for id in (0..parts.len()).filter(|i| !here[*i]) {
             let free = |p: Vec2| {
                 clear(p, &play.land, actors) && taken.iter().all(|t| t.distance(p) >= 1.2)
             };
@@ -822,15 +770,8 @@ impl Moment {
             (play.fighters[id].previous_at, play.fighters[id].depth) = (at, 0.);
         }
         for (id, body) in known.iter().enumerate() {
-            let Some(pose) = body.as_ref().and_then(|b| b.pose.as_ref()) else {
-                continue;
-            };
-            let joints = pose.joints.iter().map(|&j| Vec3::from_array(j));
-            if let Ok(joints) = <[Vec3; 17]>::try_from(joints.collect::<Vec<_>>())
-                && server.snapshot().actors[id].kind == Shape::Person
-            {
-                // One that is no pose falls again from standing.
-                server.lay(id, joints, Quat::from_array(pose.head), pose.still);
+            if let Some(body) = body {
+                lay(&mut server, id, body);
             }
         }
         let names = strange.names();
@@ -844,11 +785,116 @@ impl Moment {
         (server, ages, strange, news)
     }
 }
-/// Whether no tree or rock covers a place.
-fn clear(at: Vec2, land: &Land, actors: &[Actor]) -> bool {
-    (around(Some(land), actors.len(), at, at, 2.).into_iter())
-        .map(|i| &actors[i])
-        .all(|a| !a.kind.rooted() || a.hp <= 0. || a.at.distance(at) > a.radius() + 0.4)
+/// Somebody gets back what they own, and the place where they were. `false`: they have none in
+/// this land yet.
+fn restore(
+    id: usize,
+    who: &str,
+    body: Option<&Body>,
+    actors: &mut [Actor],
+    play: &mut Play,
+    strange: &mut Strange,
+) -> bool {
+    let f = &mut play.fighters[id];
+    let Some(body) = body else {
+        f.gear.belt = items::first_belt();
+        return false;
+    };
+    f.gear = wear(who, body, strange);
+    // Without a hammer nobody can forge one. Whoever lived before there were belts gets
+    // one too, but only once.
+    if !body.tooled && !f.gear.any_tool() {
+        f.gear.belt = items::first_belt();
+    }
+    f.skills = skilled(who, body, strange);
+    f.stamina = share(body.stamina, play.balance.stamina.all);
+    f.endurance = ticks(body.endurance).min(play.balance.potions.endurance);
+    if body.arrives {
+        return false;
+    }
+    let free = body.ghost.as_ref().filter(|g| g.kind == Haunt::Free);
+    let health = share(body.health, f.most_health(&play.balance));
+    let at = inside(body.at);
+    let dir = unit(body.facing);
+    let mut a = Actor::new(at, dir, Shape::Person);
+    (a.hp, a.lift) = (health, height(body.height));
+    if let Some(ghost) = free.filter(|_| health <= 0.) {
+        // Something may stand there that did not when its owner left.
+        let at = grave_place(at, Vec2::Y, actors, &play.graves, &play.land);
+        let mut g = Ghost::new(&a, f, inside(ghost.at), false);
+        (g.me.dir, g.me.lift) = (unit(ghost.facing), height(ghost.height));
+        g.age = THERE;
+        f.ghost = Some(g);
+        (a.at, a.lift, a.kind) = (at, 0., Shape::Gone);
+        play.graves.push(Grave {
+            owner: id,
+            at,
+            dir: Vec2::Y,
+            gear: std::mem::take(&mut f.gear),
+            age: OLD,
+        });
+    } else {
+        // A body keeps its place, even against a rock.
+        let free = |p: Vec2| clear(p, &play.land, actors);
+        if body.pose.is_none() && !(WORLD.room(at, a.lift) && (a.lift > 1. || free(at))) {
+            let beside = WORLD.beside(at, a.lift).filter(|p| free(*p));
+            let beside = beside.map(|p| (p, WORLD.stand(p, a.lift)));
+            (a.at, a.lift) = (beside.or_else(|| foot::nearest(at, free)))
+                .unwrap_or((START, WORLD.stand(START, 0.)));
+        }
+        if health <= 0. {
+            let from = body.ghost.as_ref().map_or(a.at, |g| inside(g.at));
+            let mut g = Ghost::new(&a, f, from, true);
+            if let Some(ghost) = &body.ghost {
+                (g.me.dir, g.me.lift) = (unit(ghost.facing), height(ghost.height));
+            }
+            g.age = THERE;
+            f.ghost = Some(g);
+        }
+    }
+    f.previous_at = a.at;
+    f.depth = depth_at(a.at, a.lift);
+    actors[id] = a;
+    true
+}
+/// A body lies again as it lay.
+fn lay(server: &mut Server, id: usize, body: &Body) {
+    let Some(pose) = &body.pose else { return };
+    let joints = pose.joints.iter().map(|&j| Vec3::from_array(j));
+    if let Ok(joints) = <[Vec3; 17]>::try_from(joints.collect::<Vec<_>>())
+        && server.snapshot().actors[id].kind == Shape::Person
+    {
+        // One that is no pose falls again from standing.
+        server.lay(id, joints, Quat::from_array(pose.head), pose.still);
+    }
+}
+/// Somebody comes into a world that runs, as they left it. `None`: it is full.
+pub(super) fn enter(server: &mut Server, part: &Part, strange: &mut Strange) -> Option<usize> {
+    let id = server.join(&Part {
+        at: inside(part.at),
+        ..part.clone()
+    })?;
+    let body = strange.away.remove(&part.name);
+    let (actors, play) = server.field();
+    restore(id, &part.name, body.as_ref(), actors, play, strange);
+    play.land.stray(id);
+    if let Some(body) = &body {
+        lay(server, id, body);
+    }
+    Some(id)
+}
+/// Somebody leaves it. All that is theirs waits in `strange` until they are back.
+pub(super) fn exit(server: &mut Server, id: usize, strange: &mut Strange) {
+    let s = server.snapshot();
+    let play = s.play.as_ref().expect("nobody plays here");
+    let name = play.fighters[id].name.clone();
+    let body = Body::of(s, play, id, strange);
+    // What this game does not know is in the body now.
+    strange.worn.remove(&name);
+    strange.packs.remove(&name);
+    strange.experience.remove(&name);
+    strange.away.insert(name, body);
+    server.leave(id);
 }
 /// A character as it first comes into a world.
 pub fn newcomer(s: &sheet::Sheet) -> Part {

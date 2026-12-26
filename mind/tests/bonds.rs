@@ -216,3 +216,31 @@ fn a_spell_is_safe_if_nobody_of_mine_is_in_the_way() {
     );
     fails(r#"safe("bold", me)"#, &["There is no spell", "bolt"]);
 }
+
+/// When somebody leaves the world, another one can get the number. A script that still holds the
+/// first one must not take the second for it.
+#[test]
+fn a_number_that_goes_to_somebody_else_is_another_person() {
+    let mut play = Play::new(
+        r#"local a = person("p1")
+           print(a, a.seen)
+           wait(1)
+           local b = person("Nia")
+           print(a.name, a.seen, b.name, b.seen, a == b, a.id == b.id, person("p1"))
+           print(all("person", 20)[2] == b)
+           print(follow(a))
+           face(a)
+           wait(99)"#,
+    );
+    play.run(0.5).fine();
+    play.world.renamed = Some((1, "Nia"));
+    play.world.bodies[1].at = p(3., 7.);
+    play.run(1.).fine();
+    let lines = play.lines();
+    assert_eq!(lines[1], "p1 false Nia true false true nil");
+    assert_eq!(lines[2], "true");
+    assert_eq!(lines[3], "false no target");
+    // It looks at the place where the first one was, not at the second one.
+    let last = play.log.last().unwrap();
+    assert!(last.contains("place"), "{last}");
+}

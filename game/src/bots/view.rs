@@ -15,6 +15,7 @@ use crate::sim::{
     land::{self, depth_at},
     size,
     solid::{level, reaches},
+    stay,
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use serde::{Deserialize, Serialize};
@@ -498,6 +499,8 @@ pub enum Event {
 pub(super) struct Frame {
     tick: u32,
     pub(super) people: Vec<Person>,
+    /// The number of each one's stay in the world. None for a place that nobody has.
+    stays: Vec<Option<u32>>,
     spells: Vec<Flying>,
     wards: Vec<Ward>,
     items: Vec<Lying>,
@@ -567,7 +570,8 @@ fn seen(s: &Snapshot, id: usize, ghost: Option<Haunt>) -> &crate::sim::Actor {
 }
 
 impl Frame {
-    pub(super) fn of(s: &Snapshot) -> Self {
+    /// `who` looks through it. Trees, rocks and plants are only those near them.
+    pub(super) fn of(s: &Snapshot, who: &[usize]) -> Self {
         let play = s.play.as_ref().expect("bots need the training grounds");
         let people: Vec<_> = (play.fighters.iter().zip(&s.actors).enumerate())
             .map(|(id, (f, p))| (id, f, p, haunt(f)))
@@ -595,8 +599,12 @@ impl Frame {
                 }),
             })
             .collect();
+        let stays = (s.actors.iter().zip(&play.fighters))
+            .map(|(p, f)| (!stay::empty(p, f)).then_some(f.life))
+            .collect();
         let mut frame = Self {
             tick: s.tick,
+            stays,
             walls: Walls(play.land.solid),
             ..Self::default()
         };
@@ -648,21 +656,23 @@ impl Frame {
                 height: l.lift,
             })
             .collect();
-        // In the world only those that somebody can see, however many there are.
-        let around = |p: &Person| {
-            let far = PICTURE.x + MARGIN;
-            land::around(Some(&play.land), s.actors.len(), p.at, p.at, far)
-        };
+        // In the world only those that one of them can see, however many there are.
+        let far = PICTURE.x + MARGIN;
+        let places: Vec<Vec2> = (who.iter())
+            .flat_map(|&id| {
+                let ghost = play.fighters[id].ghost.as_ref();
+                [Some(s.actors[id].at), ghost.map(|g| g.me.at)]
+            })
+            .flatten()
+            .collect();
+        let around = |p: &Vec2| land::around(Some(&play.land), s.actors.len(), *p, *p, far);
         let mut near: Vec<_> = match play.land.grove {
-            Some(_) => {
-                let people = people.iter().filter(|p| p.animal.is_none());
-                people.flat_map(around).collect()
-            }
+            Some(_) => places.iter().flat_map(around).collect(),
             None => (0..s.actors.len()).collect(),
         };
         near.sort_unstable();
         near.dedup();
-        frame.spots = spots::around(s, play, &near, PICTURE.x + MARGIN);
+        frame.spots = spots::around(s, play, &near, &places, far);
         frame.solids = (near.into_iter().map(|i| &s.actors[i]))
             .filter(|a| a.kind.rooted() && a.hp > 0.)
             .map(|a| Solid {
@@ -912,7 +922,7 @@ impl View {
             Some(v)
         });
         let (bodies, others): (Vec<_>, Vec<_>) = (then.people.iter())
-            .filter(|q| q.id != id && eyes.see(q.at, q.height))
+            .filter(|q| q.id != id && then.stays[q.id].is_some() && eyes.see(q.at, q.height))
             .filter(|q| !matches!(q.animal, Some((_, None, _))))
             .cloned()
             .partition(|q| q.animal.is_some());
@@ -978,6 +988,7 @@ impl View {
         ids.dedup();
         ids.retain(|i| *i != self.me.id && self.person(*i).is_none());
         self.known = (ids.iter().filter_map(|i| then.people.get(*i)))
+            .filter(|p| then.stays[p.id].is_some())
             .map(|p| Known {
                 id: p.id,
                 name: p.name.clone(),
@@ -1027,7 +1038,7 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
     let eyes = Eyes::new(new.walls.0.is_some(), me.at, me.height);
     let see = |p: &Person| eyes.see(p.at, p.height);
     // What befalls animals is not told. Whoever wants to know looks at them.
-    let other = |p: &Person| p.animal.is_none() && see(p);
+    let other = |p: &Person| p.animal.is_none() && new.stays[p.id].is_some() && see(p);
     for &(hurt, by, with, amount) in &new.touches {
         if hurt == id && amount > 0. {
             let same = events.iter_mut().find_map(|e| match e {
@@ -1063,7 +1074,7 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
         }
     }
     for (p, was) in new.people.iter().zip(&before.people) {
-        if p.id == id || !other(p) {
+        if p.id == id || before.stays[p.id] != new.stays[p.id] || !other(p) {
             continue;
         }
         if p.down && !was.down {

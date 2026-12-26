@@ -6,7 +6,7 @@ use bellward_effects::{
         race::{Race, Standing},
         rename::rename,
         sheet::{self, Folder, Ground, Sheet},
-        world::{PEOPLE, PORT},
+        world::{PORT, ROOM},
     },
     sim::{DT, HUMANS, Numbers, Skill, WORLD, foot, items::ITEMS, start::GROWN},
 };
@@ -112,7 +112,7 @@ fn act(args: &[String]) -> io::Result<()> {
 fn run(name: &str, port: u16) -> io::Result<()> {
     let over = Arc::new(AtomicBool::new(false));
     listen(over.clone())?;
-    let (mut world, mut server) = World::open(name, "world run", port, false)?;
+    let (mut world, mut server) = World::open_to(name, "world run", port, false, Some(ROOM))?;
     for line in &world.news {
         complain!("{line}");
     }
@@ -159,8 +159,8 @@ fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -
     {
         return Err(wrong(format!("{who} already lives in {name}")));
     }
-    if sheets.len() >= PEOPLE {
-        return Err(wrong(format!("{name} is full: it holds {PEOPLE}")));
+    if sheets.len() >= ROOM {
+        return Err(wrong(format!("{name} is full: it holds {ROOM}")));
     }
     if new {
         folder.save_ground(&ground)?;

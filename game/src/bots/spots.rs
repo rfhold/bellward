@@ -249,8 +249,14 @@ pub(super) struct Seen {
 /// Half the width of a plant.
 const PLANT: f32 = 0.4;
 
-/// The trees and rocks of these ids, and the plants that lie near anybody.
-pub(super) fn around(s: &Snapshot, play: &Play, ids: &[usize], near: f32) -> Vec<Seen> {
+/// The trees and rocks of these ids, and the plants near one of the places.
+pub(super) fn around(
+    s: &Snapshot,
+    play: &Play,
+    ids: &[usize],
+    places: &[Vec2],
+    near: f32,
+) -> Vec<Seen> {
     let rooted = |id: &usize| {
         let a: &Actor = &s.actors[*id];
         let sort = play.land.sort(*id, a.kind)?;
@@ -262,12 +268,7 @@ pub(super) fn around(s: &Snapshot, play: &Play, ids: &[usize], near: f32) -> Vec
         })
     };
     let mut all: Vec<_> = ids.iter().filter_map(rooted).collect();
-    let people: Vec<Vec2> = (play.fighters.iter().zip(&s.actors))
-        .filter(|(f, _)| f.beast.is_none())
-        .flat_map(|(f, a)| [Some(a.at), f.ghost.as_ref().map(|g| g.me.at)])
-        .flatten()
-        .collect();
-    let watched = |at: Vec2| (people.iter()).any(|p| (p - at).abs().max_element() < near);
+    let watched = |at: Vec2| (places.iter()).any(|p| (p - at).abs().max_element() < near);
     all.extend(
         (play.plants.iter())
             .filter(|p| watched(p.at))

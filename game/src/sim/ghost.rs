@@ -381,6 +381,7 @@ impl Fighter {
             previous_at: at,
             human: self.human,
             name: std::mem::take(&mut self.name),
+            life: self.life,
             led: self.led,
             endless: self.endless,
             events: std::mem::take(&mut self.events),

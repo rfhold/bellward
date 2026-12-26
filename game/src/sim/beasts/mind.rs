@@ -67,6 +67,13 @@ pub(crate) struct Mind {
     rolls: usize,
 }
 impl Mind {
+    /// Somebody left the world.
+    pub(crate) fn forget(&mut self, id: usize) {
+        if matches!(self.wish, Wish::Watch(j) | Wish::Fight(j) if j == id) {
+            (self.wish, self.left) = (Wish::Rest, 0);
+        }
+        self.used = self.used.filter(|u| u.0 != id);
+    }
     pub fn new(home: usize, salt: usize) -> Self {
         Self {
             home,

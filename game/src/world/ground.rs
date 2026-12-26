@@ -5,7 +5,7 @@
 use crate::{
     build::land::LAND,
     draw::*,
-    sim::{Body, Snapshot, items, land::depth},
+    sim::{Body, Snapshot, items, land::depth, stay},
     spells::beam::smooth,
     world::water::{Lot, Plot},
 };
@@ -384,7 +384,11 @@ impl Frame {
             let mut low = 1. - 0.6 * wind.length().min(1.);
             // Plants of the open world give way to whoever walks through them.
             if wide && s.wind > 0. {
-                for p in play.fighters.iter().zip(&state.actors).map(|(_, a)| a.at) {
+                let people = play.fighters.iter().zip(&state.actors);
+                for p in people
+                    .filter(|(f, a)| !stay::empty(a, f))
+                    .map(|(_, a)| a.at)
+                {
                     let off = s.at - p;
                     let push = 1. - off.length() / 0.62;
                     if push > 0. {
