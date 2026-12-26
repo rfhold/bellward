@@ -207,6 +207,51 @@ fn field() -> Vec2 {
 }
 
 #[test]
+#[cfg(feature = "minds")]
+fn desert_discovery_pack_and_harvest_survive_a_save() {
+    use bellward_effects::{link::moment::Moment, sim::Sort};
+
+    fixed::numbers();
+    let to = bellward_effects::sim::teleport::named("Desert").unwrap();
+    let mut ash = person(START, &[], 0);
+    ash.name = "Ash".into();
+    let mut s = Server::river(std::slice::from_ref(&ash));
+    let (actors, play) = s.stage();
+    for id in ["S08", "Z44", "Z45"] {
+        play.fighters[0]
+            .gear
+            .stow(Thing::new(items::index(id).unwrap()))
+            .unwrap();
+    }
+    assert_eq!(play.can_travel(0, &actors[0], to, false), Err(Why::Unknown));
+    actors[0].at = CIRCLES[to].at;
+    s.play_step([Pad::default()]);
+    let (actors, play) = s.stage();
+    assert!(play.fighters[0].knows(to));
+    actors[0].at = START;
+    for (sort, done, gone) in [(Sort::DatePalm, 0., Some(73)), (Sort::Cactus, 0.25, None)] {
+        let p = play.plants.iter_mut().find(|p| p.sort == sort).unwrap();
+        (p.done, p.gone) = (done, gone);
+    }
+    let save = Moment::of(s.snapshot(), &Default::default(), &Default::default());
+    let bytes = serde_json::to_vec(&save).unwrap();
+    let loaded: Moment = serde_json::from_slice(&bytes).unwrap();
+    let (mut s, _, _, _) = loaded.wake(vec![ash], 1);
+    let (actors, play) = s.stage();
+    assert_eq!(
+        play.can_travel(0, &actors[0], to, false),
+        Err(Why::Runes(1))
+    );
+    for id in ["S08", "Z44", "Z45"] {
+        assert_eq!(play.fighters[0].gear.count(items::index(id).unwrap()), 1);
+    }
+    for (sort, done, gone) in [(Sort::DatePalm, 0., Some(73)), (Sort::Cactus, 0.25, None)] {
+        let p = play.plants.iter().find(|p| p.sort == sort).unwrap();
+        assert_eq!((p.done, p.gone), (done, gone));
+    }
+}
+
+#[test]
 fn each_tablet_brings_its_owner_into_its_circle() {
     let from = [
         (START, 0.),

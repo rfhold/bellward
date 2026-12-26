@@ -7,6 +7,39 @@ use bellward_effects::sim::{
 
 const REAL: &str = include_str!("../assets/balance.txt");
 
+#[test]
+fn desert_gathering_and_tablet_requirements() {
+    let id = |name| items::named(name).unwrap();
+    for text in [REAL, include_str!("data/balance.txt")] {
+        let b = Balance::read(text).unwrap();
+        for (sort, item, level, tool, pieces) in [
+            (Sort::DatePalm, "Z44", 15, None, 3),
+            (Sort::Cactus, "Z45", 18, Some(2), 2),
+        ] {
+            let work = b.work(sort);
+            assert_eq!(
+                (work.skill, work.level, work.tool),
+                (Skill::Foraging, level, tool)
+            );
+            assert_eq!((work.seconds, work.pieces, work.back), (4., pieces, 480));
+            assert!(matches!(work.yields, Yield::Sure(i) if ITEMS[usize::from(i)].id == item));
+        }
+        let tablet = b.recipe(items::index("S08").unwrap()).unwrap();
+        assert_eq!(
+            (tablet.skill, tablet.level, tablet.count),
+            (Skill::Enchanting, 30, 1)
+        );
+        assert_eq!(
+            tablet.needs,
+            [
+                (id("Stone"), 1),
+                (id("Arcane rune"), 10),
+                (id("Wind rune"), 10)
+            ]
+        );
+    }
+}
+
 /// The real file with the first row that starts like this one replaced, and the number of its line.
 fn with(section: &str, row: &str, new: &str) -> (String, usize) {
     let mut lines: Vec<_> = REAL.lines().map(str::to_owned).collect();

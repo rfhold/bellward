@@ -185,6 +185,8 @@ Quickroot   | Foraging | 5  | -      | 3  | 2 | 6
 Moss        | Foraging | 10 | sickle | 3  | 1 | 8
 Berries     | Foraging | 12 | -      | 3  | 3 | 6
 Pearl       | Foraging | 15 | -      | 6  | 1 | 15
+Dates       | Foraging | 15 | -      | 4  | 3 | 8
+Cactus      | Foraging | 18 | sickle | 4  | 2 | 8
 
 [animals]
 Stag    | 40 | 8
@@ -284,7 +286,9 @@ Adamant | Adamant bar | Adamant ore, 3 Coal  | spills: Adamant ore
 
 [make Enchanting at Rune table]
 1 | 25 Arcane rune         | Stone
+3 | 25 Wind rune           | Stone
 6 | Castle teleport tablet | Stone, 10 Arcane rune
+30 | Desert teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 
 [make Alchemy at Cauldron]
 1 | Health potion | 2 Heartleaf | boils over: Heartleaf

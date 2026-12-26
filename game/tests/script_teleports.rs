@@ -24,7 +24,7 @@ impl Scene {
     fn new(at: Vec2, text: &str) -> Self {
         fixed::numbers();
         way::prepare();
-        let kit = vec!["S01", "S02", "S03", "S04", "S05"];
+        let kit = vec!["S01", "S02", "S03", "S04", "S05", "S08"];
         let part = |name: &str, at: Vec2| Part {
             name: name.into(),
             at,
@@ -84,7 +84,7 @@ impl Scene {
 fn a_script_travels_through_all_circles() {
     let text = r#"
 on("teleported", function(e) print("came", e.to, e.by) end)
-for _, name in { "Castle", "Bridge", "Lighthouse", "Mine", "Abbey" } do
+for _, name in { "Castle", "Bridge", "Lighthouse", "Mine", "Abbey", "Desert" } do
     local ok, why = teleport(name)
     print(ok, why)
 end
@@ -95,13 +95,13 @@ print(me.runes.arcane, me.runes.wind, me.runes.fire, #me.circles)"#;
     for c in CIRCLES.iter() {
         hope.extend([format!("came {} nil", c.name), "true nil".into()]);
     }
-    hope.push("15 15 20 5".into());
+    hope.push("14 14 20 6".into());
     let mut said = w.lines();
     // The event and the end of the verb come with the same look, in any order.
     said.sort();
     hope.sort();
     assert_eq!(said, hope);
-    assert!(w.at().distance(CIRCLES[4].at) < 0.1);
+    assert!(w.at().distance(CIRCLES[5].at) < 0.1);
     // With the party, whoever stands near comes along.
     let mut w = Scene::new(START, "print(teleport(\"bridge\", \"party\"))");
     w.band();

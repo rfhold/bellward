@@ -22,9 +22,11 @@ pub enum Sort {
     Mussels,
     Reeds,
     Bush,
+    DatePalm,
+    Cactus,
 }
 impl Sort {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::Tree,
         Self::Ancient,
         Self::Boulder,
@@ -42,6 +44,8 @@ impl Sort {
         Self::Mussels,
         Self::Reeds,
         Self::Bush,
+        Self::DatePalm,
+        Self::Cactus,
     ];
     /// As the label says it. Rocks have the same name in the balance.
     pub fn name(self) -> &'static str {
@@ -63,6 +67,8 @@ impl Sort {
             Self::Mussels => "Mussels",
             Self::Reeds => "Reeds",
             Self::Bush => "Bush",
+            Self::DatePalm => "Date palm",
+            Self::Cactus => "Cactus",
         }
     }
     /// Its name in `world.txt`, in saved worlds, for scripts and as a folder of models.
@@ -85,6 +91,8 @@ impl Sort {
             Self::Mussels => "mussels",
             Self::Reeds => "reeds",
             Self::Bush => "bush",
+            Self::DatePalm => "date-palm",
+            Self::Cactus => "cactus",
         }
     }
     pub fn named(slug: &str) -> Option<Self> {
@@ -116,6 +124,8 @@ impl Sort {
     pub fn foot(self) -> Option<f32> {
         match self {
             Self::Moss => Some(0.36),
+            Self::DatePalm => Some(0.36),
+            Self::Cactus => Some(0.19),
             Self::Ancient => Some(0.85),
             _ => None,
         }
@@ -137,6 +147,8 @@ impl Sort {
             Self::Moss => "Z08",
             Self::Berries => "Z09",
             Self::Mussels => "Z10",
+            Self::DatePalm => "Z44",
+            Self::Cactus => "Z45",
             _ => return None,
         })
     }
@@ -150,7 +162,7 @@ pub enum Spot {
     /// In `Play::plants`.
     Plant(usize),
 }
-/// A plant on foot level. Nobody bumps into it.
+/// A plant picked in place. Its footprint, if any, stays after picking.
 #[derive(Clone, Copy, Debug)]
 pub struct Plant {
     pub sort: Sort,

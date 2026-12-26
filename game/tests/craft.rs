@@ -143,7 +143,7 @@ type Case = (
     u8,
 );
 /// What is made where, with which place of the belt, from what, and from which level.
-const CASES: [Case; 9] = [
+const CASES: [Case; 10] = [
     (
         Station::Furnace,
         "Iron bar",
@@ -207,6 +207,14 @@ const CASES: [Case; 9] = [
         &[("Stone", 1), ("Arcane rune", 10)],
         Skill::Enchanting,
         6,
+    ),
+    (
+        Station::RuneTable,
+        "Desert teleport tablet",
+        Some(6),
+        &[("Stone", 1), ("Arcane rune", 10), ("Wind rune", 10)],
+        Skill::Enchanting,
+        30,
     ),
     (
         Station::Cauldron,
