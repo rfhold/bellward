@@ -106,6 +106,10 @@ const fn item(id: &'static str, name: &'static str, slot: Slot, kind: Kind, tier
     }
 }
 
+/// Position in `ITEMS` in this build. Saves use the text ID.
+pub type ItemIndex = u16;
+const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
+
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
 pub const ITEMS: [Item; 192] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
@@ -315,17 +319,17 @@ pub const ITEMS: [Item; 192] = [
 ];
 
 /// Catalog index of an item ID.
-pub fn index(id: &str) -> Option<u8> {
+pub fn index(id: &str) -> Option<ItemIndex> {
     ITEMS
         .binary_search_by(|item| item.id.cmp(id))
         .ok()
-        .map(|i| i as u8)
+        .map(|i| i as ItemIndex)
 }
 
 /// Catalog index of an item by the name it shows.
-pub fn named(name: &str) -> Option<u8> {
+pub fn named(name: &str) -> Option<ItemIndex> {
     let at = ITEMS.iter().position(|item| item.name == name);
-    at.map(|i| i as u8)
+    at.map(|i| i as ItemIndex)
 }
 
 /// Order of `Gear::worn`.
@@ -379,7 +383,7 @@ pub const HAMMER: usize = 3;
 pub const KNIFE: usize = 4;
 pub const NEEDLE: usize = 5;
 /// So many of an item, in words for the screen.
-pub fn several(item: u8, count: u16) -> String {
+pub fn several(item: ItemIndex, count: u16) -> String {
     let info = &ITEMS[usize::from(item)];
     let plural = matches!(info.kind, Kind::Arrow | Kind::Rune | Kind::Potion);
     match count {
@@ -389,7 +393,7 @@ pub fn several(item: u8, count: u16) -> String {
     }
 }
 /// The place on the belt for an item.
-pub fn belt_place(item: u8) -> Option<usize> {
+pub fn belt_place(item: ItemIndex) -> Option<usize> {
     let kind = ITEMS[usize::from(item)].kind;
     BELT.iter().position(|b| b.1 == kind)
 }
@@ -397,24 +401,24 @@ pub fn belt_place(item: u8) -> Option<usize> {
 pub const BOOKS: [(&str, usize); 4] = [("G01", 4), ("G02", 6), ("G03", 8), ("G04", 24)];
 
 /// Element of a rune item, in the order of `RUNES`.
-pub fn element(item: u8) -> Option<usize> {
+pub fn element(item: ItemIndex) -> Option<usize> {
     let id = ITEMS[usize::from(item)].id;
     RUNES.iter().position(|r| *r == id)
 }
 /// Pages an item has room for. 0 for anything but a book.
-pub fn book_limit(item: u8) -> usize {
+pub fn book_limit(item: ItemIndex) -> usize {
     let id = ITEMS[usize::from(item)].id;
     BOOKS.iter().find(|b| b.0 == id).map_or(0, |b| b.1)
 }
 /// Room for `page` in the book `id`. 0 if it is none, or not a page.
-pub(crate) fn book_limit_of(page: u8, id: &str) -> usize {
+pub(crate) fn book_limit_of(page: ItemIndex, id: &str) -> usize {
     match ITEMS[usize::from(page)].kind {
         Kind::Page => index(id).map_or(0, book_limit),
         _ => 0,
     }
 }
 /// Casts of a fresh page. 0 for anything else.
-pub fn fresh_uses(item: u8) -> u8 {
+pub fn fresh_uses(item: ItemIndex) -> u8 {
     let info = &ITEMS[usize::from(item)];
     if info.kind != Kind::Page {
         return 0;
@@ -425,7 +429,7 @@ pub fn fresh_uses(item: u8) -> u8 {
 /// A spell page and the uses left on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Page {
-    pub item: u8,
+    pub item: ItemIndex,
     pub uses: u8,
 }
 impl Page {
@@ -438,7 +442,7 @@ impl Page {
 /// One item or stack with all it contains. It takes one place in the pack.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Thing {
-    pub item: u8,
+    pub item: ItemIndex,
     pub count: u16,
     /// Uses left of a page.
     pub uses: u8,
@@ -450,7 +454,7 @@ pub struct Thing {
     pub rest: u32,
 }
 impl Thing {
-    pub fn new(item: u8) -> Self {
+    pub fn new(item: ItemIndex) -> Self {
         Self {
             item,
             count: 1,
@@ -466,7 +470,7 @@ impl Thing {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     /// Catalog index per worn slot. A two-handed item appears in both hands.
-    pub worn: [Option<u8>; 12],
+    pub worn: [Option<ItemIndex>; 12],
     /// One entry per place, at most `PACK_SLOTS`.
     pub pack: Vec<Thing>,
     /// Pages of the book in the off hand.
@@ -474,7 +478,7 @@ pub struct Gear {
     /// Ticks until each worn ring works again, by ring slot.
     pub rests: [u32; 2],
     /// Catalog index per place of the tool belt, in the order of `BELT`.
-    pub belt: [Option<u8>; 7],
+    pub belt: [Option<ItemIndex>; 7],
 }
 impl Gear {
     /// The tool at a place of the belt.
@@ -556,7 +560,7 @@ impl Gear {
             * 0.01
     }
     /// How many of an item the pack holds. Runes in a bag count too.
-    pub fn count(&self, item: u8) -> u16 {
+    pub fn count(&self, item: ItemIndex) -> u16 {
         if let Some(e) = element(item) {
             return self.runes()[e];
         }
@@ -598,7 +602,7 @@ impl Gear {
         self.pack.retain(|t| t.count > 0);
         true
     }
-    pub(crate) fn spend(&mut self, item: u8) -> bool {
+    pub(crate) fn spend(&mut self, item: ItemIndex) -> bool {
         if let Some(e) = element(item) {
             return self.spend_runes(e, 1);
         }
@@ -620,7 +624,7 @@ impl Gear {
         self.pack.remove(place)
     }
     /// The most worn page of this kind in the held book.
-    pub(crate) fn page(&self, item: u8) -> Option<usize> {
+    pub(crate) fn page(&self, item: ItemIndex) -> Option<usize> {
         let all = self.book.iter().enumerate().filter(|(_, p)| p.item == item);
         all.min_by_key(|(_, p)| p.uses).map(|(i, _)| i)
     }
@@ -702,7 +706,7 @@ impl Gear {
         Some(thing)
     }
     /// Put a fresh item on or in the pack. Returns whatever it displaced.
-    pub fn equip(&mut self, index: u8) -> Vec<u8> {
+    pub fn equip(&mut self, index: ItemIndex) -> Vec<ItemIndex> {
         let old = self.take(Thing::new(index)).unwrap_or_default();
         old.into_iter().map(|t| t.item).collect()
     }
@@ -756,7 +760,7 @@ impl Gear {
         Ok(out)
     }
     /// The relic that this wish would let go of, which nobody can.
-    pub fn clings(&self, pick: Pick) -> Option<u8> {
+    pub fn clings(&self, pick: Pick) -> Option<ItemIndex> {
         let place = match pick {
             Pick::DropPack(place) | Pick::DropStack(place) | Pick::DropSome { place, .. } => place,
             _ => return None,
@@ -900,7 +904,7 @@ impl Gear {
         }
     }
     /// How many of a kind there are on the body, in the pack and in the held book.
-    pub fn owned(&self, item: u8) -> u16 {
+    pub fn owned(&self, item: ItemIndex) -> u16 {
         if let Some(e) = element(item) {
             return self.runes()[e];
         }
@@ -916,14 +920,14 @@ impl Gear {
             })
     }
     /// The next step to let go of up to so many: from the pack first, what is worn last.
-    pub fn letting_go(&self, item: u8, count: u16) -> Option<Pick> {
+    pub fn letting_go(&self, item: ItemIndex, count: u16) -> Option<Pick> {
         if let Some(element) = element(item) {
             return (self.runes()[element] > 0).then_some(Pick::DropSomeRunes { element, count });
         }
         if ITEMS[usize::from(item)].kind == Kind::Relic {
             return None;
         }
-        let is = |i: &Option<u8>| *i == Some(item);
+        let is = |i: &Option<ItemIndex>| *i == Some(item);
         let packed = self.pack.iter().position(|t| t.item == item);
         (packed.map(|place| Pick::DropSome { place, count }))
             .or_else(|| {
@@ -958,9 +962,9 @@ pub enum Pick {
     /// Drop a page out of a book.
     DropPage { from: Shelf, page: usize },
     /// Drink one of a counted catalog item.
-    Drink(u8),
+    Drink(ItemIndex),
     /// Cast a teleport with this tablet, alone or with the party. See `sim::teleport`.
-    Travel { tablet: u8, party: bool },
+    Travel { tablet: ItemIndex, party: bool },
     /// Lead this body with the Possession tablet, by number, or come back. See `sim::possess`.
     Possess(Option<usize>),
     /// Fly about as a light with the Wisp lantern, or come back. `dark`: others do not see it.
@@ -1072,7 +1076,7 @@ pub(super) fn pile(id: &str, at: Vec2) -> Loose {
     }
 }
 /// The belt that everybody starts with: one bronze tool of each kind.
-pub fn first_belt() -> [Option<u8>; BELT.len()] {
+pub fn first_belt() -> [Option<ItemIndex>; BELT.len()] {
     BELT.map(|(name, _)| named(&format!("Bronze {name}")))
 }
 /// The blink ring and the filled Herbal, a few steps from the start.
@@ -1168,7 +1172,7 @@ mod tests {
         assert!(ITEMS.windows(2).all(|w| w[0].id < w[1].id));
         let all = layout();
         let lies = |i: &Item| i.id != THREEFOLD && i.kind != Kind::Relic;
-        let laid = (0u8..).zip(&ITEMS).filter(|(_, i)| lies(i));
+        let laid = (0u16..).zip(&ITEMS).filter(|(_, i)| lies(i));
         assert!(laid.map(|(n, _)| n).eq(all.iter().map(|l| l.item)));
         for (i, a) in all.iter().enumerate() {
             for b in &all[..i] {
@@ -1180,7 +1184,7 @@ mod tests {
     fn knives_fill_main_then_off_and_two_handed_items_clear_both() {
         let mut g = gear(&["B01"]);
         assert_eq!(hands(&g), [Some("B01"), None]);
-        assert_eq!(g.equip(index("B02").unwrap()), [0u8; 0]);
+        assert_eq!(g.equip(index("B02").unwrap()), [0u16; 0]);
         assert_eq!(hands(&g), [Some("B01"), Some("B02")]);
         assert_eq!(g.equip(index("B03").unwrap()), [index("B02").unwrap()]);
         let old = g.equip(index("C01").unwrap());
@@ -1202,7 +1206,7 @@ mod tests {
         let rings = |g: &Gear| RINGS.map(|s| g.item(s).map(|i| i.id));
         let mut g = gear(&["P01"]);
         assert_eq!(rings(&g), [Some("P01"), None]);
-        assert_eq!(g.equip(id("P08")), [0u8; 0]);
+        assert_eq!(g.equip(id("P08")), [0u16; 0]);
         assert_eq!(rings(&g), [Some("P01"), Some("P08")]);
         assert_eq!(
             [g.blinks(0), g.blinks(1), g.blinks(2)],

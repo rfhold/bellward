@@ -891,7 +891,7 @@ fn a_new_name_goes_into_all_that_is_remembered() {
         assert!(!world(&["player", "yard", bad]).0, "{bad}");
     }
     let (good, said) = world(&["player", "yard", "Edda"]);
-    assert!(good && said.contains("3 files"), "{said}");
+    assert!(good && said.contains("Characters changed: 2"), "{said}");
     assert!(!world(&["add", "yard", "Edda"]).0);
     let (ground, sheets) = load();
     // One is left: the field with the name.

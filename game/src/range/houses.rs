@@ -291,7 +291,8 @@ pub fn setup(
 /// Whether a building, if it were whole, hides the player from the camera. Only what goes when it is
 /// opened counts. Once open it must give a wider view before it closes.
 fn hides(b: &Built, storey: u8, g: &Range, open: bool) -> bool {
-    let (cam, me) = (&g.frame.cam, *g.server.snapshot().self_of(0));
+    let s = g.server.snapshot();
+    let (cam, me) = (&g.frame.cam, *s.self_of(s.you()));
     let reach = b.place.reach + b.place.tall.max(12.) * 1.5;
     if !b.place.is_building() || b.place.middle().distance_squared(me.at) > reach * reach {
         return false;
@@ -309,7 +310,8 @@ fn hides(b: &Built, storey: u8, g: &Range, open: bool) -> bool {
 }
 /// Points of the player that should be seen, a little wider for what is open already.
 fn views(g: &Range, open: bool) -> [Vec3; 5] {
-    let (cam, me) = (&g.frame.cam, *g.server.snapshot().self_of(0));
+    let s = g.server.snapshot();
+    let (cam, me) = (&g.frame.cam, *s.self_of(s.you()));
     let wide = if open { 0.55 } else { 0.2 };
     [(0., 0.5), (0., 1.), (0., 1.5), (-wide, 1.), (wide, 1.)]
         .map(|(side, height)| vec3(me.at.x, me.lift + height, me.at.y) + cam.right * side)
@@ -327,7 +329,7 @@ pub fn update(
     let g = &game.0;
     let state = g.server.snapshot();
     let cam = &g.frame.cam;
-    let me = *state.self_of(0);
+    let me = *state.self_of(state.you());
     let mut lamps: Vec<Vec4> = vec![];
     // A furnace shines only while it is hot.
     let cold: Vec<Vec2> = (BENCHES.iter().enumerate())
@@ -337,7 +339,7 @@ pub fn update(
         })
         .map(|(_, b)| b.to_world(vec3(0., 0., 1.5)).xz())
         .collect();
-    let mut any = false;
+    let mut any = g.frame.moon_shadows && !g.frame.figures.owners.is_empty();
     // Buildings that hide the player open just like the one the player is in.
     let level = g.frame.open.map_or(storey_at(me.lift), |o| o.1);
     let now = g.frame.time;

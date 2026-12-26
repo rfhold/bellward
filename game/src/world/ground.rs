@@ -31,7 +31,7 @@ pub(crate) struct World {
     pub(crate) shapes: crate::world::wild::Shapes,
     /// Shadows of loose items by catalog index and place.
     #[cfg(feature = "native")]
-    pub(crate) items: HashMap<(u8, [u32; 3]), Vec<Vertex>>,
+    pub(crate) items: HashMap<(crate::sim::items::ItemIndex, [u32; 3]), Vec<Vertex>>,
 }
 
 /// One plant, stone family or fallen leaf. Leaves (kind 146) carry how far they lean in ink.x.

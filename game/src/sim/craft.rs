@@ -8,6 +8,7 @@ use super::{
     stations::{BENCHES, Bench, REACH, Station},
     *,
 };
+use crate::sim::items::ItemIndex;
 use glam::{Vec2, Vec3Swizzles};
 
 /// What a pad wants of a station.
@@ -15,7 +16,7 @@ use glam::{Vec2, Vec3Swizzles};
 pub enum Make {
     /// So many pieces of a thing, at the station whose grid point is nearest to `at`.
     Begin {
-        item: u8,
+        item: ItemIndex,
         count: u16,
         at: Vec2,
     },
@@ -28,20 +29,20 @@ pub const MOST: u16 = 99;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lack {
     /// The skill is too low for this item.
-    Level(u8),
+    Level(ItemIndex),
     /// Neither hand nor belt has the tool of this place of the belt.
     Tool(usize),
     /// A piece needs so many of this item.
-    Item(u8, u16),
+    Item(ItemIndex, u16),
     /// The furnace is cold and the pack has no log.
     Fuel,
     /// No such station in reach.
     Away(Station),
     /// Nobody knows how to make this item.
-    Unknown(u8),
+    Unknown(ItemIndex),
 }
 
-fn name(item: u8) -> &'static str {
+fn name(item: ItemIndex) -> &'static str {
     ITEMS[usize::from(item)].name
 }
 /// A tool of the belt in a sentence.
@@ -70,7 +71,7 @@ impl Lack {
 }
 impl Mishap {
     /// What happened to the thing in work, and what is gone.
-    pub fn words(self, item: u8, lost: u8) -> String {
+    pub fn words(self, item: ItemIndex, lost: ItemIndex) -> String {
         let what = match self {
             Mishap::Spills => {
                 let metal = name(item).strip_suffix(" bar");
@@ -93,7 +94,7 @@ impl Mishap {
 pub struct Making {
     /// Place in `BENCHES`.
     pub bench: usize,
-    pub item: u8,
+    pub item: ItemIndex,
     /// Pieces asked for.
     pub count: u16,
     /// The pieces so far: made or lost.
@@ -139,8 +140,8 @@ pub struct Mess {
     pub kind: Mishap,
     pub bench: usize,
     /// What was to be made, and what was lost.
-    pub item: u8,
-    pub lost: u8,
+    pub item: ItemIndex,
+    pub lost: ItemIndex,
     pub age: u32,
 }
 /// Ticks until a mess is gone.
@@ -155,13 +156,13 @@ const LICKS: f32 = 0.5;
 /// Half the width and the depth of a furnace.
 const FURNACE: Vec2 = Vec2::new(1.3, 1.8);
 
-fn log() -> u8 {
+fn log() -> ItemIndex {
     items::named("Log").expect("no item is called Log")
 }
 
 impl Fighter {
     /// What of a recipe is missing in the pack.
-    pub fn missing(&self, r: &Recipe) -> Option<(u8, u16)> {
+    pub fn missing(&self, r: &Recipe) -> Option<(ItemIndex, u16)> {
         r.needs
             .iter()
             .copied()
@@ -213,7 +214,7 @@ impl Play {
         self.heat.get(bench).copied().unwrap_or(0)
     }
     /// Whether somebody could begin a piece there now.
-    pub fn can_make(&self, f: &Fighter, item: u8, bench: usize) -> Result<(), Lack> {
+    pub fn can_make(&self, f: &Fighter, item: ItemIndex, bench: usize) -> Result<(), Lack> {
         let n = &self.balance;
         let at = BENCHES[bench].station;
         let r = n.recipe(item).ok_or(Lack::Unknown(item))?;
@@ -331,7 +332,7 @@ impl Play {
         }
         true
     }
-    fn begin(&mut self, id: usize, item: u8, count: u16, at: Vec2, actors: &[Actor]) {
+    fn begin(&mut self, id: usize, item: ItemIndex, count: u16, at: Vec2, actors: &[Actor]) {
         let p = &actors[id];
         let f = &mut self.fighters[id];
         let Some(station) = self.balance.recipe(item).map(|r| r.station) else {

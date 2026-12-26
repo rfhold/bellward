@@ -17,7 +17,7 @@ use glam::Vec2;
 fn play(s: &Server) -> &Play {
     s.snapshot().play.as_ref().unwrap()
 }
-fn id(name: &str) -> u8 {
+fn id(name: &str) -> u16 {
     items::named(name).unwrap_or_else(|| panic!("no {name}"))
 }
 struct Scene {

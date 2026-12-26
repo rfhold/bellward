@@ -4,6 +4,7 @@
 //! Every corner points at `slots`: matrices that the renderer looks up per drawn copy.
 //! A human's slots are its joints. An item's slots are groups of nodes that move as one.
 //! `bring_in_models.py` writes the files this module reads.
+use crate::sim::items::ItemIndex;
 use crate::sim::items::{ITEMS, Kind};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Mat4, Quat, Vec3, Vec4};
@@ -296,7 +297,7 @@ pub(crate) struct Facet {
     pub rune: bool,
 }
 /// The triangles of an item, by place in `ITEMS`.
-pub(crate) fn item_facets(item: u8) -> Vec<Facet> {
+pub(crate) fn item_facets(item: ItemIndex) -> Vec<Facet> {
     facets(ITEM_FILES[usize::from(item)].1)
 }
 pub(crate) fn facets(data: &'static [u8]) -> Vec<Facet> {

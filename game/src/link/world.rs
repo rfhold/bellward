@@ -1,7 +1,7 @@
 //! A saved world while it runs: who lives in it, what their authors ask, and when it is kept.
 //! `before` and `after` stand around every tick and never wait for anything.
 use super::{
-    goods::Goods,
+    goods::{Ages, Goods},
     moment::{self, Country, Moment, Strange, newcomer},
     places,
     race::Standing,
@@ -38,10 +38,10 @@ use std::{
 };
 
 pub const PORT: u16 = 46250;
-/// The window can draw no more, with whoever plays there among them.
-pub const PEOPLE: usize = 15;
-/// Places for people in a world without a window.
+/// Places for people in a world, including the player.
 pub const ROOM: usize = 1000;
+/// Places left for other people when the player joins.
+pub const PEOPLE: usize = ROOM - 1;
 /// So many scripts may run at once.
 const HANDS: usize = 6;
 /// Ticks from one saving of a character to the next.
@@ -137,11 +137,12 @@ struct Written {
 }
 enum Paper {
     Sheet(Box<Sheet>),
-    Ground(Box<Ground>),
+    Ground(Box<(Ground, Snapshot, Ages, Strange)>),
+    Flush,
 }
 
 pub struct World {
-    folder: Arc<Folder>,
+    _folder: Arc<Folder>,
     ground: Ground,
     /// Seconds it had run before this start.
     since: f64,
@@ -153,8 +154,6 @@ pub struct World {
     saved: usize,
     gate: Option<Gate>,
     door: Door,
-    history: Arc<Memory>,
-    kept: Arc<Keepsakes>,
     ring: Ring,
     /// Texts are compiled beside the game.
     compile: mpsc::Sender<Box<dyn FnOnce() + Send>>,
@@ -162,7 +161,7 @@ pub struct World {
     compiled: mpsc::Sender<Written>,
     /// Files are written beside it too.
     paper: Option<mpsc::SyncSender<Paper>>,
-    scribe: Option<JoinHandle<()>>,
+    scribe: Option<JoinHandle<io::Result<()>>>,
     told: u32,
     /// Whom whoever plays talks with near by, and the tick of the last word.
     partner: Option<(usize, u32)>,
@@ -200,7 +199,7 @@ impl World {
     ) -> io::Result<(Self, Server)> {
         let folder = Arc::new(Folder::open(name, what, false)?);
         let (ground_file, mut sheets, mut news) = folder.load()?;
-        let most = room.map_or(PEOPLE, |room| room.saturating_sub(usize::from(player)));
+        let most = room.unwrap_or(ROOM).saturating_sub(usize::from(player));
         if sheets.len() > most {
             for s in sheets.drain(most..) {
                 news.push(format!("{} has no room: a world holds {most}", s.name));
@@ -323,12 +322,13 @@ impl World {
             .spawn(move || texts.into_iter().for_each(|job| job()))?;
         let (compiled, done) = mpsc::channel();
         let (paper, papers) = mpsc::sync_channel::<Paper>(WAITING);
-        let desk = (folder.clone(), history.clone(), kept.clone());
+        let ring = Ring::new()?;
+        let desk = folder.clone();
         let scribe = std::thread::Builder::new()
             .name("scribe".into())
-            .spawn(move || write(papers, &desk.0, &desk.1, &desk.2))?;
+            .spawn(move || write(papers, &desk, &history, &kept))?;
         let mut world = Self {
-            folder,
+            _folder: folder,
             ground: ground_file,
             since,
             tick: server.snapshot().tick,
@@ -338,9 +338,7 @@ impl World {
             saved: 0,
             gate: Some(gate),
             door,
-            history,
-            kept,
-            ring: Ring::new()?,
+            ring,
             compile,
             done: Mutex::new(done),
             compiled,
@@ -852,7 +850,7 @@ impl World {
             let send = |soul: Option<&mut Soul>| {
                 let next = match soul {
                     Some(soul) => Paper::Sheet(Box::new(soul.keep(self.now(), &self.bots.bonds))),
-                    None => Paper::Ground(Box::new(self.moment(server))),
+                    None => self.moment(server),
                 };
                 paper.try_send(next).is_ok()
             };
@@ -862,51 +860,63 @@ impl World {
         self.goods.tick(server);
     }
     /// The world file as it is now.
-    fn moment(&self, server: &Server) -> Ground {
-        Ground {
+    fn moment(&self, server: &Server) -> Paper {
+        let ground = Ground {
             clock: self.now(),
             parties: self.bots.bonds.parties.clone(),
             friends: (self.bots.bonds.friends.get(&self.ground.player).cloned())
                 .unwrap_or_default(),
-            moment: Some(Moment::of(
-                server.snapshot(),
-                &self.goods.ages,
-                &self.strange,
-            )),
             ..self.ground.clone()
-        }
+        };
+        Paper::Ground(Box::new((
+            ground,
+            server.snapshot().clone(),
+            self.goods.ages.clone(),
+            self.strange.clone(),
+        )))
     }
 
     /// Close the port and write everything down. Without this, the last moment that was kept
     /// stays, as after a crash.
-    pub fn close(mut self, server: &Server) {
-        let ground = self.moment(server);
-        self.shut(Some(ground));
-    }
-    fn shut(&mut self, ground: Option<Ground>) {
-        let Some(gate) = self.gate.take() else {
-            return;
-        };
-        gate.close();
-        self.paper = None;
-        if let Some(scribe) = self.scribe.take() {
-            let _ = scribe.join();
-        }
-        let now = self.now();
-        let mut wrong = ground.and_then(|g| self.folder.save_ground(&g).err());
-        for soul in &mut self.souls {
-            let mut sheet = soul.keep(now, &self.bots.bonds);
-            fill(&mut sheet, &self.history, &self.kept);
-            wrong = self.folder.save(&sheet).err().or(wrong);
-        }
-        if let Some(e) = wrong {
+    pub fn close(self, server: &Server) {
+        if let Err(e) = self.try_close(server) {
             super::complain!("The world could not be saved: {e}");
         }
+    }
+    pub fn try_close(mut self, server: &Server) -> io::Result<()> {
+        let ground = self.moment(server);
+        self.shut(Some(ground))
+    }
+    fn shut(&mut self, ground: Option<Paper>) -> io::Result<()> {
+        let Some(gate) = self.gate.take() else {
+            return Ok(());
+        };
+        gate.close();
+        let now = self.now();
+        let paper = self.paper.take().unwrap();
+        let _ = paper.send(Paper::Flush);
+        if let Some(ground) = ground {
+            let _ = paper.send(ground);
+        }
+        for soul in &mut self.souls {
+            let sheet = soul.keep(now, &self.bots.bonds);
+            if paper.send(Paper::Sheet(Box::new(sheet))).is_err() {
+                break;
+            }
+        }
+        drop(paper);
+        self.scribe
+            .take()
+            .unwrap()
+            .join()
+            .map_err(|_| io::Error::other("the scribe stopped"))?
     }
 }
 impl Drop for World {
     fn drop(&mut self) {
-        self.shut(None);
+        if let Err(e) = self.shut(None) {
+            super::complain!("The world could not be saved: {e}");
+        }
     }
 }
 fn no_version(n: u32) -> Refusal {
@@ -1098,30 +1108,37 @@ fn fill(sheet: &mut Sheet, history: &Memory, kept: &Keepsakes) {
     sheet.diary = history.export(&sheet.name);
     sheet.kept = kept.export(&sheet.name);
 }
-fn write(papers: mpsc::Receiver<Paper>, folder: &Folder, history: &Memory, kept: &Keepsakes) {
-    let mut last: HashMap<String, Vec<u8>> = HashMap::new();
-    let mut trouble = false;
+fn write(
+    papers: mpsc::Receiver<Paper>,
+    folder: &Folder,
+    history: &Memory,
+    kept: &Keepsakes,
+) -> io::Result<()> {
+    let mut result = Ok(());
     for paper in papers {
         let done = match paper {
-            Paper::Ground(ground) => folder.save_ground(&ground),
+            Paper::Flush => {
+                result = Ok(());
+                continue;
+            }
+            Paper::Ground(snapshot) => {
+                let (mut ground, snapshot, ages, strange) = *snapshot;
+                ground.moment = Some(Moment::of(&snapshot, &ages, &strange));
+                folder.save_ground(&ground)
+            }
             Paper::Sheet(mut sheet) => {
                 fill(&mut sheet, history, kept);
-                sheet::text(&sheet).and_then(|text| {
-                    if last.get(&sheet.name) != Some(&text) {
-                        folder.save_text(&sheet.name, &text)?;
-                        last.insert(sheet.name.clone(), text);
-                    }
-                    Ok(())
-                })
+                folder.save_owned(*sheet)
             }
         };
         if let Err(e) = &done
-            && !trouble
+            && result.is_ok()
         {
             super::complain!("The world cannot be saved now: {e}");
         }
-        trouble = done.is_err();
+        result = result.and(done);
     }
+    result
 }
 
 #[cfg(test)]

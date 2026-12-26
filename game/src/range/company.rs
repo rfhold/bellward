@@ -26,8 +26,9 @@ fn under(p: &Session, g: &Range) -> Option<usize> {
         Body::Gone => s.self_of(i).at,
         _ => s.actors[i].at,
     };
-    (0..s.play.as_ref()?.fighters.len())
-        .filter(|&i| i != s.you() && s.play.as_ref().unwrap().fighters[i].wisp.is_none())
+    let fighters = &s.play.as_ref()?.fighters;
+    (0..fighters.len())
+        .filter(|&i| i != s.you() && g.frame.figures.selected(i) && fighters[i].wisp.is_none())
         .filter(|i| s.actors[*i].kind.beast().is_none())
         .map(|i| (i, at(i).distance(cursor)))
         .filter(|(_, d)| *d < NEAR && p.hover.is_none())
@@ -102,9 +103,9 @@ pub fn circles(p: &Session, g: &Range) -> Vec<(usize, bool)> {
     {
         return vec![];
     }
-    let count = s.play.as_ref().map_or(0, |p| p.fighters.len());
-    (0..count)
-        .filter(|&i| i != s.you())
+    let Some(play) = &s.play else { return vec![] };
+    (0..play.fighters.len())
+        .filter(|&i| i != s.you() && g.frame.figures.selected(i) && play.fighters[i].wisp.is_none())
         .filter_map(|i| {
             let name = bonds::name(s, i);
             let party = all.parties.together(&me, &name);
@@ -119,7 +120,7 @@ pub fn waiting(p: &Session, g: &Range) -> Vec<usize> {
     let all: Vec<_> = known(p).parties.invited_by(&me).collect();
     let count = s.play.as_ref().map_or(0, |p| p.fighters.len());
     (0..count)
-        .filter(|&i| i != s.you())
+        .filter(|&i| i != s.you() && g.frame.figures.selected(i))
         // A ghost is not to be given away.
         .filter(|i| s.actors[*i].kind != Body::Gone)
         .filter(|i| !all.is_empty() && all.contains(&bonds::name(s, *i).as_str()))
@@ -136,7 +137,57 @@ const PEOPLE: [(&str, usize, Vec2); 7] = [
     ("Birk", 5, Vec2::new(-1.6, 1.3)),
     ("Cole", 2, Vec2::new(1.8, 1.4)),
 ];
+/// A full window in the village, with space between the characters.
+fn hundred() -> Server {
+    use bellward_effects::sim::{
+        WORLD, foot,
+        start::{GROWN, START},
+    };
+    let mut spots = vec![];
+    for z in -10..=10 {
+        for x in -14..=14 {
+            let at = START + Vec2::new(x as f32, z as f32) * 1.15;
+            if WORLD.room(at, 0.)
+                && foot::walkable(at)
+                && WORLD.stand(at, 0.).abs() < 0.05
+                && GROWN.iter().all(|(tree, _)| tree.distance_squared(at) > 1.)
+            {
+                spots.push(at);
+            }
+        }
+    }
+    spots.sort_by(|a, b| {
+        a.distance_squared(START)
+            .total_cmp(&b.distance_squared(START))
+    });
+    let people: Vec<_> = spots
+        .into_iter()
+        .take(101)
+        .enumerate()
+        .map(|(i, at)| Part {
+            name: format!("Visitor{i}"),
+            at,
+            dir: Vec2::from_angle(i as f32 * 2.4),
+            human: i % 6,
+            kit: vec![
+                "A01", "H01", "D01", "J01", "K01", "L01", "M01", "N01", "O01", "P01", "P02", "Q01",
+            ],
+            runes: 40,
+            skills: Default::default(),
+        })
+        .collect();
+    assert_eq!(people.len(), 101);
+    Server::river(&people)
+}
 pub fn scene(session: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
+    if name == "company/hundred" {
+        if t == 0 {
+            g.server = hundred();
+            session.bots = default();
+        }
+        g.server.play_step(vec![Pad::default(); 101]);
+        return true;
+    }
     let Some(place) = name.strip_prefix("company-") else {
         return false;
     };

@@ -2,6 +2,7 @@
 //! body with its gear, its ghost and its grave. One file holds it, so no thing is lost or doubled.
 //! Spells in flight are not kept. A body lies again as it lay, but one still falling loses its speed.
 use super::{goods::Ages, sheet};
+use crate::sim::items::ItemIndex;
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
@@ -320,7 +321,7 @@ fn leaves(pages: &[Page]) -> Vec<Leaf> {
         .collect()
 }
 /// Whether an item can be worn there.
-fn fits(slot: usize, item: u8) -> bool {
+fn fits(slot: usize, item: ItemIndex) -> bool {
     let kind = ITEMS[usize::from(item)].slot;
     match kind {
         Slot::Both | Slot::Main => slot == MAIN,
@@ -474,12 +475,11 @@ fn seen(f: &Fighter, strange: &Strange) -> Vec<String> {
 }
 impl Body {
     /// Somebody as they are now, with all they carry or with what lies in their grave.
-    fn of(s: &Snapshot, play: &Play, id: usize, strange: &Strange) -> Self {
+    fn of(s: &Snapshot, play: &Play, id: usize, strange: &Strange, grave: Option<&Grave>) -> Self {
         let f = &play.fighters[id];
         // A light is no body. What is kept is the one that comes back.
         let back = play.landing(id, &s.actors);
         let a = back.as_ref().unwrap_or(&s.actors[id]);
-        let grave = play.grave_of(id);
         let gear = grave.map_or(&f.gear, |g| &g.gear);
         let (worn, pack) = unwear(&f.name, gear, strange);
         Self {
@@ -615,9 +615,15 @@ impl Moment {
             })
             .filter(|h| h.pieces > 0)
             .collect();
+        let mut graves = vec![None; play.fighters.len()];
+        for grave in &play.graves {
+            if let Some(slot) = graves.get_mut(grave.owner) {
+                slot.get_or_insert(grave);
+            }
+        }
         for (id, f) in play.fighters.iter().enumerate() {
             if !f.name.is_empty() {
-                let body = Body::of(s, play, id, strange);
+                let body = Body::of(s, play, id, strange, graves[id]);
                 m.people.insert(f.name.clone(), body);
             }
         }
@@ -910,7 +916,7 @@ pub(super) fn exit(server: &mut Server, id: usize, strange: &mut Strange) {
     let s = server.snapshot();
     let play = s.play.as_ref().expect("nobody plays here");
     let name = play.fighters[id].name.clone();
-    let body = Body::of(s, play, id, strange);
+    let body = Body::of(s, play, id, strange, play.grave_of(id));
     // What this game does not know is in the body now.
     strange.worn.remove(&name);
     strange.packs.remove(&name);

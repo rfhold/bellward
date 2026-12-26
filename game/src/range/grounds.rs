@@ -9,6 +9,7 @@ use crate::{
         station::{self, Counter},
     },
 };
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::sim::{
     Action,
     Action::*,
@@ -166,7 +167,7 @@ fn large(text: &str) -> String {
     text[..1].to_uppercase() + &text[1..]
 }
 /// What the log says about a piece of work.
-fn found(item: Option<u8>, count: u8, skill: Skill, gain: u16) -> String {
+fn found(item: Option<ItemIndex>, count: u8, skill: Skill, gain: u16) -> String {
     let what = match item.map(|i| ITEMS[usize::from(i)].name) {
         None => "Nothing in it".into(),
         Some(name) if count > 1 => format!("{count} {name}"),
@@ -290,7 +291,7 @@ impl Overlay {
 #[derive(Clone, Copy, Debug)]
 pub struct Drag {
     pub from: Spot,
-    pub item: u8,
+    pub item: ItemIndex,
     start: Vec2,
     pub moved: bool,
 }
@@ -317,7 +318,7 @@ pub struct Session {
     /// The right-click list.
     pub menu: Option<Menu>,
     /// The open book or bag: its place in the pack and its item.
-    pub open: Option<(usize, u8)>,
+    pub open: Option<(usize, ItemIndex)>,
     /// The station whose panel is open, as a place in `BENCHES`, and what is picked on it.
     pub bench: Option<usize>,
     pub counter: Counter,
@@ -902,7 +903,7 @@ impl Session {
             .min_by_key(|i| i.abs_diff(place))
     }
     /// Item and page uses of what lies at a part of the panel.
-    pub fn held_by(gear: &Gear, spot: Spot) -> Option<(u8, u8)> {
+    pub fn held_by(gear: &Gear, spot: Spot) -> Option<(ItemIndex, u8)> {
         match spot {
             Spot::Packed(i) => gear.pack.get(i).map(|t| (t.item, t.uses)),
             Spot::Worn(slot) => gear.worn[slot].map(|item| (item, 0)),
@@ -1503,7 +1504,9 @@ impl Session {
         let shown = g.shown.as_ref().unwrap_or(new);
         g.frame.cam.follow(shown);
         g.frame.cam.update(LIVE, shown);
+        g.frame.figures.select(shown, 0, shown.you());
         g.frame.lamplit = true;
+        g.frame.moon_shadows = true;
         g.frame.company = crate::company::circles(self, g);
         (g.frame.goal, g.frame.sign) = (self.walk.goal(), self.walk.sign());
         let new = g.server.snapshot();

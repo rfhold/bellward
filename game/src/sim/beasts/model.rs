@@ -144,6 +144,8 @@ pub struct Model {
     pub height: f32,
     pub shoulder: f32,
     pub radius: f32,
+    /// The farthest that two points of the body can be apart, wings open, at least a metre.
+    pub span: f32,
     pub mass: f32,
     /// Metres from the middle to the hips and to the chest. A long body can be hit along all of it.
     pub reach: [f32; 2],
@@ -484,6 +486,7 @@ impl Model {
             height: fact("height"),
             shoulder: fact("shoulder"),
             radius: fact("radius"),
+            span: span(glb),
             mass: fact("mass"),
             reach,
             twins,
@@ -587,6 +590,15 @@ fn frames(glb: &Glb, clip: &Json, bones: &[usize], still: Vec3) -> Vec<Pose> {
         pose
     });
     frames.collect()
+}
+fn span(glb: &Glb) -> f32 {
+    let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+    for piece in glb.pieces() {
+        for p in glb.vectors(&piece["attributes"]["POSITION"]) {
+            (low, high) = (low.min(p), high.max(p));
+        }
+    }
+    low.distance(high).max(1.)
 }
 /// How far the skin of each joint lies from the bone to the next one.
 fn girths(glb: &Glb, joints: &[Joint]) -> Vec<f32> {

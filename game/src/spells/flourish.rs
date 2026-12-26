@@ -25,6 +25,9 @@ impl Frame {
     pub(crate) fn flourish(&mut self, state: &Snapshot) {
         let Some(play) = &state.play else { return };
         for (id, (p, body)) in state.actors.iter().zip(&play.fighters).enumerate() {
+            if !self.posed(id) {
+                continue;
+            }
             self.level(p.lift);
             let foot = pos(p.at, 0.05);
             if body.doll.is_none() && p.hp > 0. {
@@ -55,6 +58,11 @@ impl Frame {
         for &cue in &play.cues {
             // What follows a body stays at its feet.
             let follows = matches!(cue.kind, CueKind::Own(..) | CueKind::Rise(_));
+            if (follows || matches!(cue.kind, CueKind::Slash(_) | CueKind::Hit))
+                && !self.posed(cue.owner)
+            {
+                continue;
+            }
             let body = state.actors.get(cue.owner).filter(|_| follows);
             self.level(body.map_or(cue.lift, |a| a.lift));
             let age = self.ticks(cue.age);

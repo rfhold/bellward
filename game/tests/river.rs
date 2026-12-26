@@ -53,6 +53,33 @@ fn good(args: &str) {
 fn open(player: bool) -> (World, Server) {
     World::open("yard", "test", 0, player).unwrap()
 }
+
+#[test]
+fn close_keeps_unchanged_files_and_reports_a_failed_flush() {
+    if !apart("close_keeps_unchanged_files_and_reports_a_failed_flush") {
+        return;
+    }
+    good("add yard world");
+    let dir = home().unwrap().join("yard");
+    let stamps = || {
+        ["character", "diary", "script"].map(|part| {
+            let path = dir.join(format!("world.{part}.json"));
+            path.metadata().unwrap().modified().unwrap()
+        })
+    };
+    let (w, s) = open(false);
+    w.try_close(&s).unwrap();
+    let first = stamps();
+    let (w, s) = open(false);
+    w.try_close(&s).unwrap();
+    assert_eq!(stamps(), first);
+    let (mut w, mut s) = open(false);
+    play(&mut w, &mut s, 3, |_| {});
+    std::fs::create_dir(dir.join("world.json.new")).unwrap();
+    assert!(w.try_close(&s).is_err());
+    assert!(Folder::open("yard", "test", false).is_ok());
+}
+
 fn play(w: &mut World, s: &mut Server, ticks: u32, mut turn: impl FnMut(&mut [Pad])) {
     for _ in 0..ticks {
         let mut pads = w.before(s);
@@ -180,15 +207,18 @@ fn a_full_house_is_found_again_as_it_was_left() {
     play(&mut w, &mut s, 60, |_| {});
 }
 
-/// A world holds more people than the window draws. Whoever has no room there is named, and finds
-/// everything again in a world without a window.
+/// The player takes one place. Whoever has no room is named and finds everything again on return.
 #[test]
 fn whoever_has_no_room_in_the_window_loses_nothing() {
     if !apart("whoever_has_no_room_in_the_window_loses_nothing") {
         return;
     }
     let names: Vec<_> = (0..=PEOPLE).map(|i| format!("P{i:03}")).collect();
-    names.iter().for_each(|n| good(&format!("add yard {n}")));
+    let folder = Folder::open("yard", "test", true).unwrap();
+    for name in &names {
+        folder.save(&Sheet::new(name, 0, vec![])).unwrap();
+    }
+    drop(folder);
     let last = names.last().unwrap();
     let run = || World::open_to("yard", "test", 0, false, Some(ROOM)).unwrap();
     let body = |s: &Server| moment(s)["people"][last].clone();
@@ -205,6 +235,7 @@ fn whoever_has_no_room_in_the_window_loses_nothing() {
 
     let (mut w, mut s) = open(true);
     let told = format!("{last} has no room: a world holds {PEOPLE}");
+    assert_eq!(w.characters().count(), 999);
     assert_eq!(w.news, [told]);
     assert!(body(&s).is_null());
     // Long enough for the world file to be written while it runs.
@@ -326,7 +357,7 @@ fn a_file_of_the_third_form_comes_over_to_the_river_road() {
     }
     let ash = peek("yard").unwrap().into_iter().find(|s| s.name == "Ash");
     let ash: Sheet = ash.unwrap();
-    assert_eq!((ash.form, ash.country), (4, Country::RiverRoad));
+    assert_eq!((ash.form, ash.country), (5, Country::RiverRoad));
     assert_eq!(ash.notes.text, "Birk is kind. The pond is north.");
     assert_eq!(ash.friends.all(), ["Birk", "player"]);
     let script = ash.script.unwrap();
@@ -397,7 +428,7 @@ fn a_file_of_the_fourth_form_opens_without_loss_and_learns_circles() {
     let file = folder.join("world.json");
     let text = std::fs::read_to_string(&file).unwrap();
     let mut world: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(world["form"], 4);
+    assert_eq!(world["form"], 5);
     let known = world["moment"]["people"]["Ash"]["circles"]
         .as_array_mut()
         .unwrap();

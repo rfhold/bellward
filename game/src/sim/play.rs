@@ -12,6 +12,7 @@ use super::{
     webs::Web,
     *,
 };
+use crate::sim::items::ItemIndex;
 use crate::{draw::pos, stance};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::{collections::VecDeque, sync::Arc};
@@ -151,7 +152,7 @@ pub enum Deed {
 #[derive(Clone, Copy, Debug)]
 pub struct Notice {
     pub deed: Deed,
-    pub item: u8,
+    pub item: ItemIndex,
     pub age: u32,
 }
 
@@ -256,7 +257,7 @@ pub struct Fighter {
     /// Work at a station.
     pub making: Option<Making>,
     /// The tool of the belt that is in the hands for either. What they held is on the back meanwhile.
-    pub tool: Option<u8>,
+    pub tool: Option<ItemIndex>,
     /// The key is down and nothing has come of it yet.
     pub(crate) eager: bool,
     /// The spot that was named for it.
@@ -447,7 +448,7 @@ impl Play {
             .map(|(find, _)| find)
     }
     /// Catalog index and place of something within reach.
-    pub fn found(&self, find: Find) -> (u8, Vec3) {
+    pub fn found(&self, find: Find) -> (ItemIndex, Vec3) {
         match find {
             Find::Item(i) => {
                 let l = &self.items[i];
@@ -591,7 +592,7 @@ impl Fighter {
         let to = source - p.at;
         self.blocking() && to.dot(p.dir) >= BLOCK_ARC * to.length()
     }
-    fn tell(&mut self, deed: Deed, item: u8) {
+    fn tell(&mut self, deed: Deed, item: ItemIndex) {
         self.notice = Some(Notice { deed, item, age: 0 });
     }
     fn quaff(&mut self, p: &mut Actor, tick: u32, n: &Balance) {
@@ -600,7 +601,7 @@ impl Fighter {
         }
     }
     /// The potion the drink key uses at this health: the one that helps now.
-    pub fn next_potion(&self, hp: f32, n: &Balance) -> Option<u8> {
+    pub fn next_potion(&self, hp: f32, n: &Balance) -> Option<ItemIndex> {
         let [health, stamina, endurance] =
             items::POTIONS.map(|id| items::index(id).filter(|&i| self.gear.count(i) > 0));
         let hurt = hp < self.most_health(n);
@@ -610,7 +611,7 @@ impl Fighter {
             .or(stamina)
     }
     /// Drink one of a chosen potion. A health potion is kept at full health.
-    fn drink(&mut self, p: &mut Actor, item: u8, tick: u32, n: &Balance) {
+    fn drink(&mut self, p: &mut Actor, item: ItemIndex, tick: u32, n: &Balance) {
         let most = self.most_health(n);
         let [health, stamina, endurance] = items::POTIONS.map(|id| items::index(id).unwrap());
         let useful = [stamina, endurance].contains(&item) || item == health && p.hp < most;
@@ -956,7 +957,7 @@ impl Server {
             .equip(item);
     }
     /// Move the first character to a loose item, for capture scenes.
-    pub fn stand_on(&mut self, item: u8) {
+    pub fn stand_on(&mut self, item: ItemIndex) {
         let play = self.state.play.as_mut().unwrap();
         if let Some(l) = play.items.iter().find(|l| l.item == item) {
             (self.state.actors[0].at, self.state.actors[0].lift) = (l.at, l.lift);

@@ -37,6 +37,65 @@ const RELEASE: f32 = 20.;
 pub const HEAL_WASH: f32 = 0.85;
 const CONTACT: Vec3 = vec3(0.040, 0.420, 0.170);
 
+#[cfg(all(test, feature = "native"))]
+#[test]
+fn crowd_boundary_hides_the_cast_but_keeps_the_beam() {
+    use crate::sim::{Action, Command, Server};
+    let mut s = Server::grounds(35);
+    let (actors, play) = s.stage();
+    actors[0].at = Vec2::ZERO;
+    actors.truncate(1);
+    actors.resize(102, actors[0]);
+    play.fighters.resize(102, play.fighters[0].clone());
+    for a in &mut actors[1..] {
+        a.at = Vec2::X * 2.;
+    }
+    actors[1].at = Vec2::X;
+    let h = &mut play.fighters[1].gesture;
+    h.action = Some(Action::Cast(Orb));
+    h.age = 8;
+    h.due = 30;
+    let mut frame = Frame::default();
+    let draw = |frame: &mut Frame, state: &Snapshot| {
+        frame.cam.update(crate::LIVE, state);
+        frame.figures.select(state, 0, 0);
+        frame.paint(state);
+        frame.fx.clear();
+        frame.flourish(state);
+    };
+    draw(&mut frame, s.snapshot());
+    assert!(frame.figures.selected(1));
+    assert!(!frame.fx.is_empty());
+    s.stage().0[1].at = Vec2::X * 4.;
+    draw(&mut frame, s.snapshot());
+    assert!(!frame.figures.selected(1));
+    assert!(frame.fx.is_empty());
+
+    let mut demo = Server::new(13);
+    demo.step(
+        Command::idle(Link, Vec2::ZERO),
+        Some(Command {
+            pressed: true,
+            ..Command::idle(Link, Vec2::ZERO)
+        }),
+    );
+    let mut ray = *demo
+        .snapshot()
+        .effects
+        .iter()
+        .find(|v| v.kind == Ray(Link) && v.owner == 1)
+        .unwrap();
+    ray.age = 0.35;
+    ray.a = s.snapshot().actors[1].hand();
+    assert_eq!(frame.thread(ray).start, pos(ray.a, 1.33));
+    frame.heal_beam(ray, s.snapshot());
+    assert!(frame.fx.iter().any(|v| v.color[3] > 0.));
+    s.stage().0[1].at = -Vec2::X;
+    draw(&mut frame, s.snapshot());
+    assert_eq!(frame.thread(ray).start, frame.hands[1][ray.hand]);
+    assert!(!frame.fx.is_empty());
+}
+
 /// Geometry shared by every version of the held beam.
 #[derive(Clone, Copy)]
 struct Thread {
@@ -82,7 +141,7 @@ fn wave_fade(v: Effect) -> f32 {
     smooth(v.radius() * 1.6) * smooth(1. - wave_end(v))
 }
 
-fn fallen(v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
+fn fallen(frame: &Frame, v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
     let Some(play) = &state.play else {
         return vec![];
     };
@@ -92,7 +151,9 @@ fn fallen(v: Effect, state: &Snapshot) -> Vec<(usize, Vec3, f32)> {
         .iter()
         .enumerate()
         .zip(&play.fighters)
-        .filter(|((_, a), _)| a.kind.living() && a.hp <= 0. && a.at.distance(v.a) <= reach)
+        .filter(|((i, a), _)| {
+            frame.posed(*i) && a.kind.living() && a.hp <= 0. && a.at.distance(v.a) <= reach
+        })
         .map(|((i, a), f)| {
             let j = f.joints(a, state.tick);
             let middle = (j[0] + j[3]) * 0.5 + UP * (a.lift - v.lift);
@@ -335,7 +396,11 @@ impl Frame {
     }
 
     fn thread(&self, v: Effect) -> Thread {
-        let start = self.hands[v.owner][v.hand];
+        let start = if self.posed(v.owner) {
+            self.hands[v.owner][v.hand]
+        } else {
+            pos(v.a, 1.33)
+        };
         let end = stream_end(v);
         let axis = end - start;
         let run = axis.length().max(0.001);
@@ -832,7 +897,7 @@ impl Frame {
         let healed: Vec<Vec3> = if end > 0. {
             let near = |i: &usize| {
                 let a = &state.actors[*i];
-                a.heal > 0. && a.heal_soft && a.at.distance(v.a) <= reach
+                self.posed(*i) && a.heal > 0. && a.heal_soft && a.at.distance(v.a) <= reach
             };
             let ids = (0..state.actors.len()).filter(near);
             ids.filter_map(|i| Some((i, Body::of(state, i)?)))
@@ -920,7 +985,7 @@ impl Frame {
         if !revive || v.age > REVIVE_TIME + DT {
             return;
         }
-        for (id, at, since) in fallen(v, state) {
+        for (id, at, since) in fallen(self, v, state) {
             let grown = smooth(since / 0.35);
             if let Some(body) = Body::of(state, id).filter(|_| grown > 0.) {
                 let t = v.age / REVIVE_TIME;

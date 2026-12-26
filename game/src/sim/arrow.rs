@@ -3,6 +3,7 @@ use super::{
     Actor, Balance, Body, Cue, CueKind, DT, Kind::Ward, Play, Server, Spell::Shield, items, land,
     play::Action, skills::Skill, ward_hit,
 };
+use crate::sim::items::ItemIndex;
 use glam::{Vec2, Vec3, Vec3Swizzles, vec3};
 
 /// Ticks to nock before the string starts to move, then ticks to full draw.
@@ -25,7 +26,7 @@ pub enum Rest {
 #[derive(Clone, Copy, Debug)]
 pub struct Arrow {
     /// Catalog index of the arrow.
-    pub item: u8,
+    pub item: ItemIndex,
     pub owner: usize,
     /// Point of the head.
     pub at: Vec3,

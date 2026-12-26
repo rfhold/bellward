@@ -217,7 +217,7 @@ impl Game {
             play.fighters[id].stamina = 100.;
             (play.fighters[id].start_pose, play.fighters[id].recovery) = (None, 0);
             for item in things {
-                play.fighters[id].gear.equip(item as u8);
+                play.fighters[id].gear.equip(item as u16);
             }
             play.fighters[id].gear.equip(index("P08").unwrap());
             play.fighters[id].gear.pack.truncate(8);

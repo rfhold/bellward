@@ -1,4 +1,4 @@
-//! What is kept of a world on disk: one folder, one file for each character.
+//! What is kept of a world on disk.
 //!
 //! A file is written beside the old one and then renamed, and the old one stays as `.old`. What
 //! cannot be read is put aside under a name of its own and never deleted.
@@ -21,14 +21,16 @@ use std::{
     io::{self, Read, Seek, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
+    sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 /// The form of the files. A higher one is from a newer game and is left alone.
 /// 1: without a `Moment`. 2: the world file holds everything with a place. 3: friends and
 /// parties in place of ties and teams. 4: the River road in place of the small field, and heights.
-const FORM: u32 = 4;
-const WORLD: &str = "world";
+/// 5: scripts and memories in files of their own.
+const FORM: u32 = 5;
+mod files;
 /// Whoever plays at the window was called so before they had a name.
 pub const PLAYER: &str = "player";
 /// Their name in a new world. To the others it is one like any other.
@@ -93,6 +95,10 @@ pub struct Sheet {
     /// Fields this game does not know. They are written back as they were.
     #[serde(flatten)]
     pub more: Map<String, Value>,
+    #[serde(skip)]
+    pub script_more: Map<String, Value>,
+    #[serde(skip)]
+    pub diary_more: Map<String, Value>,
 }
 /// Somebody whom a character has seen.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -187,6 +193,7 @@ pub fn home() -> io::Result<PathBuf> {
 pub struct Folder {
     pub path: PathBuf,
     _lock: File,
+    ready: Mutex<bool>,
 }
 fn private() -> OpenOptions {
     let mut o = OpenOptions::new();
@@ -226,60 +233,43 @@ impl Folder {
         lock.set_len(0)?;
         lock.rewind()?;
         writeln!(lock, "process {} ({what})", std::process::id())?;
-        Ok(Self { path, _lock: lock })
-    }
-    fn file(&self, name: &str) -> PathBuf {
-        // `world` is also a good name for a character.
-        match name {
-            WORLD => self.path.join("world.json"),
-            name => self.path.join(format!("{name}.character.json")),
-        }
+        Ok(Self {
+            path,
+            _lock: lock,
+            ready: Mutex::new(false),
+        })
     }
     /// The world and its characters, and what to tell about files that could not be read.
     pub fn load(&self) -> io::Result<(Option<Ground>, Vec<Sheet>, Vec<String>)> {
-        let mut news = vec![];
-        let mut ground = read(&self.file(WORLD), &mut news, |_: &Ground| Ok(()))?;
-        let mut sheets = vec![];
-        for name in names(&self.path)? {
-            let good = |s: &Sheet| match s.name == name {
-                true => s.check(),
-                false => Err("it belongs to somebody else".into()),
-            };
-            sheets.extend(read(&self.file(&name), &mut news, good)?);
+        let mut ready = self.ready.lock().unwrap();
+        let loaded = files::load(&self.path)?;
+        *ready = true;
+        Ok(loaded)
+    }
+    fn prepare(&self) -> io::Result<()> {
+        let mut ready = self.ready.lock().unwrap();
+        if !*ready {
+            files::load(&self.path)?;
+            *ready = true;
         }
-        let old = sheets.iter().any(|s| s.more.contains_key("team"));
-        let parties = leave_teams(&mut sheets);
-        if old {
-            let name = self.path.file_name().unwrap_or_default();
-            let ground = ground.get_or_insert_with(|| Ground {
-                seed: seed(&name.to_string_lossy()),
-                ..Ground::default()
-            });
-            parties.into_iter().for_each(|p| ground.parties.gather(p));
-            // The parties first. After a crash in between, those who are in one stay there.
-            self.save_ground(ground)?;
-            sheets.iter().try_for_each(|s| self.save(s))?;
-        }
-        Ok((ground, sheets, news))
+        Ok(())
     }
     pub fn save_ground(&self, ground: &Ground) -> io::Result<()> {
-        let ground = Ground {
-            form: FORM,
-            ..ground.clone()
-        };
-        let text = serde_json::to_vec(&ground)?;
-        serde_json::from_slice::<Ground>(&text)?;
-        write(&self.file(WORLD), &text)
+        self.prepare()?;
+        files::save_ground(&self.path, ground)
     }
     pub fn save(&self, sheet: &Sheet) -> io::Result<()> {
-        self.save_text(&sheet.name, &text(sheet)?)
+        self.save_owned(sheet.clone())
     }
-    pub fn save_text(&self, name: &str, text: &[u8]) -> io::Result<()> {
-        write(&self.file(name), text)
+    pub(super) fn save_owned(&self, sheet: Sheet) -> io::Result<()> {
+        self.prepare()?;
+        files::save(&self.path, sheet)
     }
     /// Nothing is deleted: the file goes to `removed` with the body or grave, without the hash
     /// of its token.
     pub fn remove(&self, sheet: Sheet, ground: Option<Ground>) -> io::Result<PathBuf> {
+        self.prepare()?;
+        sheet.check().map_err(io::Error::other)?;
         let mut ground = ground;
         let people = (ground.as_mut()).and_then(|g| Some(&mut g.moment.as_mut()?.people));
         let body = people.and_then(|p| p.remove(&sheet.name));
@@ -288,7 +278,7 @@ impl Folder {
             .recursive(true)
             .mode(0o700)
             .create(&folder)?;
-        let to = folder.join(format!("{}-{}.json", sheet.name, clock()));
+        let to = files::unique(&folder, &format!("{}-{}", sheet.name, clock()), ".json")?;
         write(
             &to,
             &text(&Sheet {
@@ -302,19 +292,30 @@ impl Folder {
             ground.parties.leave(&sheet.name);
             self.save_ground(ground)?;
         }
-        let file = self.file(&sheet.name);
-        for path in [file.clone(), old(&file), self.token(&sheet.name)] {
-            match fs::remove_file(path) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-                _ => {}
+        let [main, script, diary] = files::parts(&self.path, &sheet.name);
+        for file in [&main, &script, &diary, &self.token(&sheet.name)] {
+            for path in [&old(file), file] {
+                match fs::remove_file(path) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                    _ => {}
+                }
+            }
+            // After this point a crash can only leave files without an owner.
+            if file == &main {
+                File::open(&self.path)?.sync_all()?;
             }
         }
+        File::open(&self.path)?.sync_all()?;
         Ok(to)
     }
     fn token(&self, name: &str) -> PathBuf {
         self.path.join(format!("{name}.token"))
     }
     pub fn save_token(&self, name: &str, token: &str) -> io::Result<PathBuf> {
+        if !good_name(name) {
+            return Err(io::Error::other("the name is not allowed"));
+        }
+        self.prepare()?;
         let path = self.token(name);
         write(&path, format!("{token}\n").as_bytes())?;
         // `write` keeps the last one, which nobody needs here.
@@ -323,7 +324,20 @@ impl Folder {
     }
 }
 pub fn text(sheet: &Sheet) -> io::Result<Vec<u8>> {
-    let text = serde_json::to_vec(sheet)?;
+    let mut archive = serde_json::to_value(sheet)?;
+    for (name, more) in [
+        ("script_fields", &sheet.script_more),
+        ("diary_fields", &sheet.diary_more),
+    ] {
+        if !more.is_empty() {
+            let mut key = name.to_owned();
+            while archive.get(&key).is_some() {
+                key.push('_');
+            }
+            archive[key] = Value::Object(more.clone());
+        }
+    }
+    let text = serde_json::to_vec(&archive)?;
     // What cannot be read again must not take the place of a good file.
     serde_json::from_slice::<Sheet>(&text)?;
     Ok(text)
@@ -347,9 +361,7 @@ pub fn peek_ground(name: &str) -> io::Result<Option<Ground>> {
     if !good_name(name) || !path.is_dir() {
         return Err(io::Error::other(format!("there is no world {name}")));
     }
-    let file = path.join("world.json");
-    let read = |path: PathBuf| serde_json::from_slice(&fs::read(path).ok()?).ok();
-    Ok(read(file.clone()).or_else(|| read(old(&file))))
+    files::ground(&path, &mut vec![])
 }
 /// The characters of a world that may be running. Nothing is put aside or repaired.
 pub fn peek(name: &str) -> io::Result<Vec<Sheet>> {
@@ -357,14 +369,7 @@ pub fn peek(name: &str) -> io::Result<Vec<Sheet>> {
     if !good_name(name) || !path.is_dir() {
         return Err(io::Error::other(format!("there is no world {name}")));
     }
-    let names = names(&path)?;
-    let read = |path: PathBuf| serde_json::from_slice(&fs::read(path).ok()?).ok();
-    let mut sheets: Vec<Sheet> = (names.iter())
-        .filter_map(|name| {
-            let file = path.join(format!("{name}.character.json"));
-            read(file.clone()).or_else(|| read(old(&file)))
-        })
-        .collect();
+    let mut sheets = files::sheets(&path, &mut vec![])?;
     leave_teams(&mut sheets);
     Ok(sheets)
 }
@@ -373,6 +378,9 @@ pub fn peek(name: &str) -> io::Result<Vec<Sheet>> {
 fn leave_teams(sheets: &mut [Sheet]) -> Vec<Vec<String>> {
     let mut teams: BTreeMap<u64, Vec<String>> = BTreeMap::new();
     for s in sheets {
+        if s.form >= 3 {
+            continue;
+        }
         let team = s.more.remove("team").and_then(|t| t.as_u64());
         if let Some(team) = team.filter(|t| *t > 0) {
             teams.entry(team).or_default().push(s.name.clone());
@@ -388,17 +396,19 @@ fn leave_teams(sheets: &mut [Sheet]) -> Vec<Vec<String>> {
 }
 /// Names of the characters, in the order of the alphabet.
 fn names(folder: &Path) -> io::Result<Vec<String>> {
-    let mut names: Vec<_> = fs::read_dir(folder)?
-        .filter_map(|e| {
-            let file = e.ok()?.file_name().into_string().ok()?;
-            let file = file.strip_suffix(".old").unwrap_or(&file);
-            let name = file.strip_suffix(".character.json")?;
-            good_name(name).then(|| name.to_string())
-        })
-        .collect();
-    names.sort();
-    names.dedup();
-    Ok(names)
+    let mut names = BTreeSet::new();
+    for e in fs::read_dir(folder)? {
+        let file = e?.file_name();
+        let Some(file) = file.to_str() else { continue };
+        let file = file.strip_suffix(".old").unwrap_or(file);
+        if let Some(name) = file
+            .strip_suffix(".character.json")
+            .filter(|n| good_name(n))
+        {
+            names.insert(name.to_owned());
+        }
+    }
+    Ok(names.into_iter().collect())
 }
 fn old(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
@@ -407,6 +417,11 @@ fn old(path: &Path) -> PathBuf {
 }
 /// There is a whole file at `path` or at its `.old` in every moment, whatever happens to this process.
 fn write(path: &Path, text: &[u8]) -> io::Result<()> {
+    match fs::read(path) {
+        Ok(previous) if previous == text => return Ok(()),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     let mut new = path.as_os_str().to_owned();
     new.push(".new");
     let new = PathBuf::from(new);
@@ -421,47 +436,4 @@ fn write(path: &Path, text: &[u8]) -> io::Result<()> {
     }
     fs::rename(&new, path)?;
     File::open(path.parent().unwrap_or(Path::new(".")))?.sync_all()
-}
-/// The file, or the one before it if this one is broken. Only a newer form is an error.
-fn read<T: DeserializeOwned>(
-    path: &Path,
-    news: &mut Vec<String>,
-    good: impl Fn(&T) -> Result<(), String>,
-) -> io::Result<Option<T>> {
-    for path in [path.to_path_buf(), old(path)] {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(e),
-        };
-        let value = serde_json::from_slice::<Value>(&bytes).map_err(|e| e.to_string());
-        let form = value.as_ref().ok().and_then(|v| v["form"].as_u64());
-        if form.is_some_and(|f| f > u64::from(FORM)) {
-            return Err(io::Error::other(format!("{name} is from a newer game")));
-        }
-        let whole =
-            value.and_then(|v| serde_json::from_value(upgrade(v)).map_err(|e| e.to_string()));
-        match whole.and_then(|t| good(&t).map(|()| t)) {
-            Ok(t) => return Ok(Some(t)),
-            Err(why) => {
-                let aside = format!("{name}.broken-{}", clock());
-                fs::rename(&path, path.with_file_name(&aside))?;
-                news.push(format!(
-                    "{name} could not be read ({why}). It is kept as {aside}"
-                ));
-            }
-        }
-    }
-    Ok(None)
-}
-/// Bring a file of an older form up to this one.
-fn upgrade(mut file: Value) -> Value {
-    // Form 1 knew no places: the land grows anew and everybody comes in as a newcomer.
-    // Form 2 had ties and teams, which `leave_teams` takes out. Up to form 3 no file names its
-    // land, which makes it the small field: `Moment::wake` brings everybody over.
-    if file["form"].as_u64().is_some_and(|f| f < u64::from(FORM)) {
-        file["form"] = FORM.into();
-    }
-    file
 }

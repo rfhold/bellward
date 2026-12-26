@@ -797,7 +797,7 @@ fn a_world_of_the_first_form_goes_on() {
     let file = world_file();
     assert_eq!(
         (&file["form"], &file["seed"]),
-        (&4.into(), &files["world.json"]["seed"])
+        (&5.into(), &files["world.json"]["seed"])
     );
     assert!(file["clock"].as_f64().unwrap() > 3.9);
     let sheet = bellward_effects::link::sheet::peek("yard")
@@ -893,7 +893,7 @@ fn goods_come_back_and_nobody_is_handed_anything() {
     let (mut w, mut s) = open(true);
     play(&mut w, &mut s, 1900 * 60, |_, _| {});
     let cape = id("Reed cape");
-    let has = |s: &Server, item: u8| {
+    let has = |s: &Server, item: u16| {
         let play = s.snapshot().play.as_ref().unwrap();
         play.items.iter().any(|l| l.item == item)
     };

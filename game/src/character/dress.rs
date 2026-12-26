@@ -1,5 +1,6 @@
 //! What a character shows: body regions, worn gear and whatever the hands or the back hold.
 //! The result is a list of meshes with matrices. Nothing here touches a vertex.
+use crate::sim::items::ItemIndex;
 use crate::{
     character::{crafting, picking, strokes},
     draw::*,
@@ -8,7 +9,7 @@ use crate::{
         skin, turn_between,
     },
     sim::{
-        Action, Actor, Beast, Fighter,
+        Action, Actor, Beast, Body, Fighter, Snapshot,
         arrow::NOCK,
         items::{self, Gear, ITEMS, Kind},
     },
@@ -25,27 +26,27 @@ pub enum Shape {
     },
     /// `human` is 0 for a mesh that all humans share.
     Item {
-        item: u8,
+        item: ItemIndex,
         human: u8,
     },
     /// Plate ends that a glove or boot hides.
     Under {
-        item: u8,
+        item: ItemIndex,
     },
     Beast(Beast),
 }
-/// Owner of the first character's ghost. As many characters can be drawn.
-pub const GHOST: u8 = 16;
+/// The high bit distinguishes a ghost from its body in the list of actors.
+pub const GHOST: usize = 1 << (usize::BITS - 1);
+/// The player and the nearest hundred others.
+pub const VISIBLE: usize = 101;
 /// Owner of a draw that belongs to nobody.
-pub const NOBODY: u8 = 2 * GHOST;
-/// Owner of the first actor as an animal. Each has one of its own.
-pub const BEASTS: u8 = NOBODY + 1;
+pub const NOBODY: u8 = (2 * VISIBLE) as u8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Draw {
     pub shape: Shape,
     /// First matrix in `Figures::mats`.
     pub first: u32,
-    /// Actor whose burns, frost and light it shares.
+    /// Index in `Figures::owners`, or `NOBODY`.
     pub owner: u8,
 }
 /// Everything to draw with a real model this frame.
@@ -54,11 +55,65 @@ pub struct Figures {
     pub draws: Vec<Draw>,
     /// The posed matrix of each slot, then its matrix at rest.
     pub mats: Vec<[Mat4; 2]>,
+    /// Actor indices in draw order. A ghost has its own entry.
+    pub owners: Vec<usize>,
+    selected: Vec<bool>,
 }
 impl Figures {
+    /// Reserve the local player's place even when the camera follows somebody else.
+    pub fn select(&mut self, state: &Snapshot, player: usize, view: usize) {
+        self.selected.clear();
+        let Some(play) = &state.play else { return };
+        if play.fighters.len() <= VISIBLE {
+            return;
+        }
+        let eye = state.self_of(view).at;
+        let mut near = Vec::with_capacity(play.fighters.len());
+        for (i, (f, a)) in play.fighters.iter().zip(&state.actors).enumerate() {
+            if i == player {
+                continue;
+            }
+            let mut distance = f
+                .ghost
+                .as_ref()
+                .map_or(f32::INFINITY, |g| g.me.at.distance_squared(eye));
+            if a.kind != Body::Gone
+                || f.beast.as_ref().is_some_and(|b| b.left > 0.)
+                || f.wisp.is_some_and(|w| !w.dark)
+            {
+                distance = distance.min(a.at.distance_squared(eye));
+            }
+            if distance.is_finite() {
+                near.push((if i == view { -1. } else { distance }, i));
+            }
+        }
+        if near.len() >= VISIBLE {
+            near.select_nth_unstable_by(VISIBLE - 1, |a, b| {
+                a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
+            });
+            near.truncate(VISIBLE - 1);
+        }
+        self.selected.resize(play.fighters.len(), false);
+        self.selected[player] = true;
+        for (_, i) in near {
+            self.selected[i] = true;
+        }
+    }
+    pub fn selected(&self, id: usize) -> bool {
+        self.selected.is_empty() || self.selected.get(id).copied().unwrap_or(false)
+    }
     pub(crate) fn clear(&mut self) {
         self.draws.clear();
         self.mats.clear();
+        self.owners.clear();
+    }
+    pub(crate) fn owner(&mut self, i: usize) -> Option<u8> {
+        if !self.selected(i & !GHOST) || self.owners.len() >= usize::from(NOBODY) {
+            return None;
+        }
+        let owner = self.owners.len() as u8;
+        self.owners.push(i);
+        Some(owner)
     }
     pub(crate) fn add(
         &mut self,
@@ -75,7 +130,14 @@ impl Figures {
             owner,
         }));
     }
-    pub(crate) fn item(&mut self, item: u8, human: u8, owner: u8, under: bool, mats: &[[Mat4; 2]]) {
+    pub(crate) fn item(
+        &mut self,
+        item: ItemIndex,
+        human: u8,
+        owner: u8,
+        under: bool,
+        mats: &[[Mat4; 2]],
+    ) {
         let model = &models().items[usize::from(item)];
         let human = if model.meshes.len() > 1 { human } else { 0 };
         let under = (under && !model.under.indices.is_empty()).then_some(Shape::Under { item });
@@ -343,7 +405,7 @@ impl Frame {
             self.face([hull[0], hull[k - 1], hull[k]], Vec3::splat(0.03), 14.);
         }
     }
-    fn wear(&mut self, owner: u8, human: usize, item: u8, mats: &[[Mat4; 2]], under: bool) {
+    fn wear(&mut self, owner: u8, human: usize, item: ItemIndex, mats: &[[Mat4; 2]], under: bool) {
         self.figures.item(item, human as u8, owner, under, mats);
     }
 
@@ -354,8 +416,11 @@ impl Frame {
         }
         // A ghost casts no shadow and has its weapons put away.
         let mob = f.beast.as_deref();
-        let solid = mob.is_some() || i < usize::from(GHOST);
-        let owner = i as u8 + if mob.is_some() { BEASTS } else { 0 };
+        let solid = i & GHOST == 0;
+        let shadow = solid && !self.moon_shadows;
+        let Some(owner) = self.figures.owner(i) else {
+            return;
+        };
         let all = models();
         let body = &all.humans[f.human];
         let down = f.doll.is_some() || f.roll > 0 || f.depth > 1.;
@@ -412,7 +477,7 @@ impl Frame {
         if let Some(b) = mob {
             // The joints of a person, and a jaw that goes with the head.
             let bones: Vec<_> = (0..17).chain([21]).map(|k| mats[k]).collect();
-            self.skin(i, b.kind, b.left, &bones);
+            self.skin(owner, b.kind, b.left, &bones);
         } else {
             self.figures.add(drawn, owner, &mats);
         }
@@ -444,7 +509,7 @@ impl Frame {
                     lower(&mut mats, &model.place(f.human, "", copy, bones));
                 }
                 self.wear(owner, f.human, item, &mats, under);
-                if solid && matches!(slot, items::HEAD | items::CAPE | items::AMMO) {
+                if shadow && matches!(slot, items::HEAD | items::CAPE | items::AMMO) {
                     for shape in &model.shapes {
                         self.shade(shape, &mats);
                     }
@@ -522,7 +587,7 @@ impl Frame {
                 }
             }
             self.wear(owner, f.human, item, &mats, false);
-            for shape in model.shapes.iter().filter(|_| solid) {
+            for shape in model.shapes.iter().filter(|_| shadow) {
                 self.shade(shape, &mats);
             }
         }

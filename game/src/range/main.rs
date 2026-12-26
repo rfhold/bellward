@@ -310,12 +310,14 @@ fn bench_frame(
         b.times.sort_by(f32::total_cmp);
         let at = |share: f32| b.times[(share * (b.times.len() - 1) as f32) as usize];
         println!(
-            "BENCH {} zoom {zoom} pace {pace}: median {:.2} ms, 99% {:.2} ms, worst {:.2} ms, {} vertices",
+            "BENCH {} zoom {zoom} pace {pace}: median {:.2} ms, 99% {:.2} ms, worst {:.2} ms, {} vertices, {} bodies, {} meshes",
             scene.unwrap_or(format!("{x},{z}")),
             at(0.5),
             at(0.99),
             at(1.),
-            g.frame.solid.len()
+            g.frame.solid.len(),
+            g.frame.figures.owners.len(),
+            g.frame.figures.draws.len()
         );
     }
     b.frame += 1;

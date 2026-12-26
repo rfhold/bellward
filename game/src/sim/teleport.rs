@@ -22,6 +22,7 @@ use super::{
     solid::{self, Solid},
     *,
 };
+use crate::sim::items::ItemIndex;
 use crate::terrain::TERRAIN;
 use glam::{Vec3, Vec3Swizzles};
 use std::sync::LazyLock;
@@ -63,7 +64,7 @@ const STONES: [(Vec2, f32, Vec2); 7] = [
 pub struct Circle {
     pub name: &'static str,
     /// Its tablet, by place in `items::ITEMS`.
-    pub tablet: u8,
+    pub tablet: ItemIndex,
     /// As in 0xRRGGBB.
     pub color: u32,
     /// Closed outlines without holes in a square of 1 round its middle, x to the right and y down.
@@ -129,7 +130,7 @@ impl Circle {
     }
 }
 /// The circle to which this item leads.
-pub fn of(tablet: u8) -> Option<usize> {
+pub fn of(tablet: ItemIndex) -> Option<usize> {
     CIRCLES.iter().position(|c| c.tablet == tablet)
 }
 /// The circle of this name. Capital and small letters are the same.

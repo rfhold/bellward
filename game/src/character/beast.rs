@@ -5,7 +5,7 @@ use crate::{
 };
 #[cfg(feature = "native")]
 use crate::{
-    dress::{BEASTS, Shape},
+    dress::Shape,
     models::{Corner, Mesh, outline},
     sim::{Beast, beasts::Glb},
 };
@@ -132,6 +132,9 @@ impl Frame {
     }
     #[cfg(feature = "native")]
     fn hide(&mut self, i: usize, kind: Beast, left: f32, limbs: &[crate::sim::beasts::Limb]) {
+        let Some(owner) = self.figures.owner(i) else {
+            return;
+        };
         let m = kind.model();
         // Wet, frost and glow know the heights of a person.
         let rest = Mat4::from_scale(Vec3::splat(LIKE_US / m.shoulder));
@@ -141,14 +144,13 @@ impl Frame {
                 [place * Mat4::from_translation(-j.rest), rest]
             })
             .collect();
-        self.skin(i, kind, left, &mats);
+        self.skin(owner, kind, left, &mats);
     }
     /// The mesh of a mob, and its shadow until it begins to go.
     #[cfg(feature = "native")]
-    pub(crate) fn skin(&mut self, i: usize, kind: Beast, left: f32, mats: &[[Mat4; 2]]) {
-        self.figures
-            .add([Shape::Beast(kind)], BEASTS + i as u8, mats);
-        if left == 1. {
+    pub(crate) fn skin(&mut self, owner: u8, kind: Beast, left: f32, mats: &[[Mat4; 2]]) {
+        self.figures.add([Shape::Beast(kind)], owner, mats);
+        if left == 1. && !self.moon_shadows {
             for shape in &kind.look().shapes {
                 self.shade(shape, mats);
             }

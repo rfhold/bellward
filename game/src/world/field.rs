@@ -47,6 +47,10 @@ impl Frame {
             }
             self.settle(first);
             for (i, f) in play.fighters.iter().enumerate() {
+                #[cfg(feature = "native")]
+                if !self.figures.selected(i) {
+                    continue;
+                }
                 let a = &state.actors[i];
                 if let Some(wisp) = f.wisp {
                     if (i == 0 || !wisp.dark) && !self.covered(a.at, a.lift) {
@@ -73,6 +77,7 @@ impl Frame {
                     continue;
                 }
                 let joints = f.joints(a, state.tick);
+                self.posed[i] = true;
                 let first = self.solid.len();
                 if f.trance.is_some() {
                     for k in 0..3 {

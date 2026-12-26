@@ -15,6 +15,7 @@ use crate::{
         page::Page,
     },
 };
+use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::{
     Range,
     sim::{
@@ -74,7 +75,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
                     continue;
                 }
                 let tool = ITEMS.iter().position(|i| i.kind == BELT[place].1);
-                let tool = tool.unwrap() as u8;
+                let tool = tool.unwrap() as ItemIndex;
                 // A bench has several tools, and only one fits in the hand.
                 let its = recipe.is_none_or(|r| r.skill == trade.skill);
                 if word("hand").is_some() && its {

@@ -33,8 +33,8 @@ fn every_row_of_the_file_makes_a_circle() {
         assert_eq!(inside(c.at), Some(i));
     }
     // Every tablet leads somewhere.
-    let tablets =
-        (0..ITEMS.len() as u8).filter(|i| ITEMS[usize::from(*i)].kind == items::Kind::Tablet);
+    let tablets = (0..ITEMS.len() as items::ItemIndex)
+        .filter(|i| ITEMS[usize::from(*i)].kind == items::Kind::Tablet);
     assert!(tablets.into_iter().all(|t| of(t).is_some()));
     assert_eq!((of(0), named("Nowhere")), (None, None));
 }

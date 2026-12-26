@@ -6,6 +6,7 @@ use super::{
     view::{Event, Haunt, Lying, PICTURE, Solid, View, pace},
     way::{self, Goal, Guide, Leg, Trip},
 };
+use crate::sim::items::ItemIndex;
 use crate::sim::{
     Action, BENCHES, Bench, DASH_TICKS, DT, Make, Pad,
     Spell::{self, *},
@@ -636,7 +637,13 @@ impl Body {
         pad.work = (self.waited == 1).then_some(at);
     }
     /// Begin at the station and wait. Whoever stops the work, the hands are free then.
-    fn craft(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, make: (u8, u16, Vec2)) {
+    fn craft(
+        &mut self,
+        pad: &mut Pad,
+        orders: &mut Orders,
+        view: &View,
+        make: (ItemIndex, u16, Vec2),
+    ) {
         self.waited += 1;
         let busy = view.me.making.is_some();
         self.begun |= busy;
@@ -1015,7 +1022,7 @@ impl Body {
                 true
             }
             Once::TakeOff(item) => {
-                let is = |i: &Option<u8>| *i == Some(item.0);
+                let is = |i: &Option<ItemIndex>| *i == Some(item.0);
                 let worn = |g: &Gear| g.worn.iter().position(is).map(Pick::Stow);
                 let hung = |g: &Gear| g.belt.iter().position(is).map(Pick::Unhang);
                 pad.pick = gear.and_then(|g| worn(g).or_else(|| hung(g)));

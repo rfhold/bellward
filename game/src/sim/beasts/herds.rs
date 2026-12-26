@@ -17,8 +17,6 @@ use crate::{
 use glam::{Vec2, vec2};
 use std::sync::{Arc, LazyLock};
 
-/// The window can draw no more people and animals together.
-pub const MOST_LIVING: usize = 64;
 /// Seconds a dead animal lies before what it gives lies beside it, and seconds until it is gone then.
 const LIES: f32 = 7.;
 const FADES: f32 = 1.6;

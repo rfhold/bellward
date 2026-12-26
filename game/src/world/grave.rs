@@ -14,6 +14,62 @@ const CHANGE: f32 = 42.;
 /// Height of the stone.
 const TALL: f32 = 0.9;
 
+#[test]
+fn crowd_floors_keep_graves_ghosts_and_tethers_at_their_heights() {
+    use crate::sim::{Server, ghost::Grave};
+    let mut s = Server::grounds(35);
+    let (actors, play) = s.stage();
+    actors[0].at = Vec2::ZERO;
+    actors[0].lift = 3.;
+    let f = &mut play.fighters[0];
+    let mut g = Ghost::new(&actors[0], f, Vec2::X, true);
+    g.me.lift = 1.;
+    g.age = 60;
+    f.ghost = Some(g);
+    play.graves.push(Grave {
+        owner: 1,
+        at: Vec2::ZERO,
+        dir: Vec2::X,
+        gear: Default::default(),
+        age: 60,
+    });
+    let state = s.snapshot();
+    let play = state.play.as_ref().unwrap();
+    let draw = |previous| {
+        let mut frame = Frame::default();
+        frame.cam.update(crate::LIVE, state);
+        frame.level(previous);
+        frame.graves(play);
+        frame.ghosts(state, play);
+        frame.level(0.);
+        frame
+    };
+    let ground = draw(0.);
+    let high = draw(6.);
+    assert!(!high.solid.is_empty());
+    assert_eq!(high.solid[0].position, ground.solid[0].position);
+    assert!(!high.figures.mats.is_empty());
+    assert_eq!(high.figures.mats, ground.figures.mats);
+    let mut local = Frame::default();
+    local.cam = high.cam;
+    let f = &play.fighters[0];
+    let g = f.ghost.as_ref().unwrap();
+    let joints = g.form.joints(&g.me, state.tick);
+    local.dress(GHOST, &joints, &g.form, &g.me);
+    let y = |frame: &Frame| frame.figures.mats[0][0].w_axis.y;
+    assert!((y(&high) - y(&local) - g.me.lift).abs() < 0.001);
+    let chest = |j: [Vec3; 17]| j[2].lerp(j[3], 0.2);
+    let body = chest(f.joints(&state.actors[0], state.tick)) + UP * 3.;
+    let ghost = chest(joints) + UP;
+    let way = (ghost - body).normalize() * 0.13;
+    let midpoint = |a: usize, b: usize| {
+        (Vec3::from(high.fx[a].position) + Vec3::from(high.fx[b].position)) * 0.5
+    };
+    let n = high.fx.len();
+    assert!(midpoint(0, 1).distance(body + UP * 0.12 + way) < 0.001);
+    assert!(midpoint(n - 2, n - 1).distance(ghost - way) < 0.001);
+}
+
 fn smooth(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -24,6 +80,7 @@ impl Frame {
         smooth(self.ticks(ghost.age) / CHANGE)
     }
     pub(crate) fn graves(&mut self, play: &Play) {
+        self.level(0.);
         for g in &play.graves {
             self.grave(g.at, smooth(self.ticks(g.age) / CHANGE));
         }
@@ -60,12 +117,17 @@ impl Frame {
     pub(crate) fn ghosts(&mut self, state: &Snapshot, play: &Play) {
         for (i, f) in play.fighters.iter().enumerate() {
             let Some(g) = &f.ghost else { continue };
+            if !self.figures.selected(i) || self.covered(g.me.at, g.me.lift) {
+                continue;
+            }
+            self.level(g.me.lift);
             let joints = g.form.joints(&g.me, state.tick);
-            self.dress(usize::from(GHOST) + i, &joints, &g.form, &g.me);
+            self.dress(GHOST | i, &joints, &g.form, &g.me);
             if g.bound {
                 let body = f.joints(&state.actors[i], state.tick);
                 let chest = |j: &[Vec3; 17]| j[2].lerp(j[3], 0.2);
-                let (a, b) = (chest(&body), chest(&joints));
+                let a = chest(&body) + UP * (state.actors[i].lift - g.me.lift);
+                let b = chest(&joints);
                 let way = (b - a).normalize_or_zero() * 0.13;
                 // From skin to skin, so that nothing of it is lost inside.
                 self.tether(i, a + UP * 0.12 + way, b - way, self.presence(g));

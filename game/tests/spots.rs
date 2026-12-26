@@ -39,9 +39,9 @@ const LET_GO: Pad = Pad {
 fn play(s: &Server) -> &Play {
     s.snapshot().play.as_ref().unwrap()
 }
-fn id(name: &str) -> u8 {
+fn id(name: &str) -> u16 {
     let at = items::ITEMS.iter().position(|i| i.name == name);
-    at.unwrap_or_else(|| panic!("no {name}")) as u8
+    at.unwrap_or_else(|| panic!("no {name}")) as u16
 }
 fn aimed(s: &Server, at: Vec2, pad: Pad) -> Pad {
     let _ = s;
@@ -553,7 +553,7 @@ fn a_full_pack_leaves_the_finds_on_the_ground() {
 }
 
 /// Breaks many rocks of a sort by hand, and counts what each piece held.
-fn pieces(sort: Sort, level: u8, count: usize) -> std::collections::BTreeMap<Option<u8>, usize> {
+fn pieces(sort: Sort, level: u8, count: usize) -> std::collections::BTreeMap<Option<u16>, usize> {
     let mut t = scene(sort, level, &["Adamant pickaxe"], &[]);
     let Spot::Rooted(rock) = t.spot else { panic!() };
     let whole: Actor = t.s.snapshot().actors[rock];

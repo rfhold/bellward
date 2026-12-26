@@ -1,5 +1,6 @@
 //! What lies on the ground of a saved world. The goods of the balance come back to their places,
 //! and what somebody dropped goes after a while, so that the ground never fills up.
+use crate::sim::items::ItemIndex;
 use crate::sim::{
     Server,
     balance::Good,
@@ -24,7 +25,7 @@ pub struct Ages {
     /// the world and stays until somebody takes it.
     pub(super) lying: HashMap<Key, u32>,
 }
-type Key = (u8, [u32; 3]);
+type Key = (ItemIndex, [u32; 3]);
 fn key(l: &Loose) -> Key {
     (l.item, [l.at.x, l.at.y, l.lift].map(f32::to_bits))
 }

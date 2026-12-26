@@ -226,7 +226,7 @@ fn a_file_of_the_second_form_goes_on_without_foes() {
     for name in ["Ash", "Tarn", "Wren", "Yew"] {
         let text = std::fs::read(folder.join(format!("{name}.character.json"))).unwrap();
         let file: Value = serde_json::from_slice(&text).unwrap();
-        assert_eq!(file["form"], 4);
+        assert_eq!(file["form"], 5);
         assert!(file["team"].is_null() && file["ties"].is_null(), "{name}");
     }
 }

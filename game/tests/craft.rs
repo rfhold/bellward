@@ -10,7 +10,7 @@ use bellward_effects::sim::{
 use glam::{Vec2, Vec3Swizzles, vec2};
 use std::collections::BTreeMap;
 
-fn id(name: &str) -> u8 {
+fn id(name: &str) -> u16 {
     items::named(name).unwrap_or_else(|| panic!("no {name}"))
 }
 fn play(s: &Server) -> &Play {
@@ -421,7 +421,7 @@ fn many(
     skill: Skill,
     level: u8,
     pieces: usize,
-) -> (usize, BTreeMap<u8, usize>) {
+) -> (usize, BTreeMap<u16, usize>) {
     let mut s = scene(station);
     let n = quick();
     s.s.rebalance(n.clone());
@@ -476,7 +476,7 @@ fn many(
 
 #[test]
 fn ten_thousand_pieces_go_wrong_as_often_as_the_file_says() {
-    let of = |lost: &BTreeMap<u8, usize>| lost.values().sum::<usize>() as f32;
+    let of = |lost: &BTreeMap<u16, usize>| lost.values().sum::<usize>() as f32;
     // At the level it needs one in ten.
     let (made, lost) = many(
         Station::Furnace,

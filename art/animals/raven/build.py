@@ -12,8 +12,8 @@ import finish
 from rig import Rig
 from shape import color, mix, oval, ring, tube
 
-INK, DEEP, COLD, VIOLET, BROWN = color(51, 48, 49), color(37, 35, 37), color(57, 64, 78), color(63, 54, 68), color(72, 62, 55)
-BILL, HORN, LEG, SCALE, CLAW, EYE, GLINT, MOUTH = color(58, 56, 60), color(78, 75, 78), color(62, 58, 60), color(82, 76, 76), color(40, 37, 38), color(24, 18, 16), color(150, 140, 130), color(96, 52, 52)
+INK, DEEP, COLD, VIOLET, BROWN = color(70, 70, 80), color(50, 49, 56), color(98, 113, 138), color(88, 79, 104), color(92, 82, 76)
+BILL, HORN, LEG, SCALE, CLAW, EYE, GLINT, MOUTH = color(92, 90, 94), color(122, 118, 118), color(88, 83, 84), color(108, 102, 100), color(54, 51, 52), color(24, 18, 16), color(170, 160, 148), color(112, 62, 62)
 
 AXIS, RUMP = 26, 22
 wing = bird.Wing((.038, .253, -.010), (.124, -.028), (.146, -.030), AXIS, (7, 5, 12), (-24, 36, 92))
