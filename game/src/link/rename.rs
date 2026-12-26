@@ -73,6 +73,11 @@ fn walk(value: &mut Value, old: &str, new: &str, field: &str, state: bool) -> Re
                         | "script"
                         | "against"
                         | "members"
+                        | "fallen"
+                        | "friends"
+                        | "party"
+                        | "invited_by"
+                        | "invited"
                         | "who"
                         | "name"
                 ) =>
