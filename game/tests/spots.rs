@@ -687,6 +687,30 @@ fn spells_give_the_stones_of_a_boulder_and_nothing_else() {
 }
 
 #[test]
+fn desert_plants_stay_solid_and_grow_back_after_picking() {
+    for sort in [Sort::DatePalm, Sort::Cactus] {
+        let mut t = scene(sort, level_for(sort), &[], &TOOLS);
+        let Spot::Plant(i) = t.spot else { panic!() };
+        let world = &*bellward_effects::sim::WORLD;
+        let lift = world.stand(t.at, 0.);
+        assert!(!world.room(t.at, lift));
+        let (_, seconds) = t.work(10.);
+        assert!((seconds - 4.).abs() < 0.45);
+        assert!(!t.ripe() && !world.room(t.at, lift));
+        let (_, state) = t.s.stage();
+        let back = state.balance.work(sort).back;
+        state.plants[i].gone = Some(back - 2);
+        t.step(LET_GO, 180);
+        assert!(!t.ripe());
+        t.s.stage().0[0].at = bellward_effects::sim::start::START;
+        t.step(LET_GO, 61);
+        assert!(t.ripe());
+        let p = play(&t.s).plants[i];
+        assert_eq!((p.done, p.gone), (0., None));
+    }
+}
+
+#[test]
 fn a_spot_is_back_after_its_minutes_when_nobody_is_near() {
     for sort in [Sort::Tree, Sort::Slate, Sort::Hemp] {
         let mut t = scene(sort, 50, &[], &TOOLS);

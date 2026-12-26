@@ -139,7 +139,7 @@ pub fn job(kind: Kind) -> &'static str {
     match kind {
         Kind::Axe => "Fells trees.",
         Kind::Pick => "Breaks rocks.",
-        Kind::Sickle => "Cuts hemp, reeds, flax, leaves and moss.",
+        Kind::Sickle => "Cuts hemp, reeds, flax, leaves, moss and cactus.",
         Kind::Hammer => "Shapes metal at an anvil.",
         Kind::Knife => "Carves bows and arrows at a workbench.",
         Kind::Needle => "Sews cloth and leather at a workbench.",

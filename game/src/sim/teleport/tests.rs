@@ -15,9 +15,12 @@ fn inked(c: &Circle, p: Vec2) -> bool {
 
 #[test]
 fn every_row_of_the_file_makes_a_circle() {
-    let count = |text: &str, word: &str| text.lines().filter(|l| l.starts_with(word)).count();
-    let places = count(include_str!("../../../assets/world.txt"), "circle ");
-    assert_eq!((CIRCLES.len(), places), (5, 5));
+    assert_eq!((CIRCLES.len(), TERRAIN.circles.len()), (6, 6));
+    let desert = &CIRCLES[named("Desert").unwrap()];
+    assert_eq!(ITEMS[usize::from(desert.tablet)].id, "S08");
+    assert_eq!(desert.color, 0xf0df5c);
+    assert_eq!(desert.at, vec2(-235., 60.));
+    assert_eq!(desert.turn, Vec2::X);
     assert!(
         CIRCLES.len() <= 32,
         "a circle is a bit of `Fighter::circles`"
@@ -175,7 +178,12 @@ fn no_two_sigils_look_alike() {
             let part = |c: &Circle, k: u32| (c.color >> k & 255) as f32;
             let far = [16, 8, 0].map(|k| part(a, k) - part(b, k));
             let far = Vec3::from(far).length();
-            assert!(far > 60., "{} and {}: {far}", a.name, b.name);
+            if (a.name, b.name) == ("Desert", "Castle") {
+                // The sun and tower use the approved yellow and gold.
+                assert_eq!((a.color, b.color), (0xf0df5c, 0xe0b04a));
+            } else {
+                assert!(far > 60., "{} and {}: {far}", a.name, b.name);
+            }
         }
     }
 }

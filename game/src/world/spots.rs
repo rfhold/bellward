@@ -37,6 +37,8 @@ fn model(sort: Sort) -> Option<&'static Model> {
         Sort::Heartleaf => file!("heartleaf"),
         Sort::Quickroot => file!("quickroot"),
         Sort::Berries => file!("berry-bush"),
+        Sort::DatePalm => file!("date-palm"),
+        Sort::Cactus => file!("cactus"),
         Sort::Moss => file!("mossy-stone"),
         Sort::Mussels => file!("mussels"),
         Sort::Tree | Sort::Boulder | Sort::Reeds | Sort::Bush => return None,
@@ -49,6 +51,14 @@ fn model(sort: Sort) -> Option<&'static Model> {
         }
         out
     }))
+}
+#[test]
+fn desert_plants_keep_their_stems_when_picked() {
+    for sort in [Sort::DatePalm, Sort::Cactus] {
+        let mesh = model(sort).unwrap();
+        assert!(!mesh["picked"].is_empty());
+        assert!(mesh["full"].len() > mesh["picked"].len());
+    }
 }
 /// Where the trunk of an ancient tree is cut.
 const CUT: f32 = 0.62;
@@ -152,7 +162,11 @@ impl Frame {
     }
     pub(crate) fn plants(&mut self, state: &Snapshot, play: &Play) {
         for (i, p) in play.plants.iter().enumerate() {
-            if self.shows(p.at, 1.6, 1.8) {
+            let (radius, height) = match p.sort {
+                Sort::DatePalm => (3., 5.4),
+                _ => (1.6, 1.8),
+            };
+            if self.shows(p.at, radius, height) {
                 self.crop(state, play, i);
             }
         }
@@ -183,7 +197,7 @@ impl Frame {
             let put = Put {
                 at: p.at,
                 turn,
-                size: if p.sort == Sort::Moss {
+                size: if p.sort.foot().is_some() {
                     1.
                 } else {
                     0.92 + 0.2 * rand(key * 7 + 1)

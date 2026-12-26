@@ -43,13 +43,13 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "L01" "L02" "L03" "L04" "L05" "L06" "L07" "M01" "M02" "M03" "M04" "M05"
     "N01" "N02" "N03" "O01" "O02" "O03" "O04"
     "P01" "P02" "P03" "P04" "P05" "P06" "P07" "P08" "Q01" "Q02" "Q03" "Q04" "Q05" "Q06" "Q07" "Q08"
-    "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08" "S01" "S02" "S03" "S04" "S05" "S90" "S91" "T01" "T02" "T03"
+    "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08" "S01" "S02" "S03" "S04" "S05" "S08" "S90" "S91" "T01" "T02" "T03"
     "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
     "W01" "W02" "W03" "W04" "W05"
     "X01" "X02" "X03" "X04" "X05" "X06"
     "Y01" "Y02" "Y03" "Y04" "Y05" "Y06" "Y07" "Y08" "Y09" "Y10" "Y11" "Y12" "Y13" "Y14" "Y15"
     "Z01" "Z02" "Z03" "Z04" "Z05" "Z06" "Z07" "Z08" "Z09" "Z10" "Z11" "Z12" "Z13"
-    "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21"
+    "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z44" "Z45"
 );
 const PLACEMENTS: &str = include_str!("../../assets/placements.json");
 
@@ -437,6 +437,24 @@ pub(crate) fn outline(corners: &[Corner]) -> Vec<Corner> {
 
 fn item(id: &str, data: &'static [u8], v: &Value) -> Item {
     let g = Glb::new(data);
+    // Loose items with no worn pose share one rigid slot across all their parts.
+    let loose;
+    let v = if v.is_null() && matches!(id, "S08" | "Z44" | "Z45") {
+        let covers: Vec<_> = g.json["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|node| node.get("mesh").is_some())
+            .map(|node| (&node["name"], Value::Null))
+            .collect();
+        loose = serde_json::json!({
+            "slots": [{"covers": covers, "own": Mat4::IDENTITY.to_cols_array()}],
+            "fits": []
+        });
+        &loose
+    } else {
+        v
+    };
     let fits = fits(v);
     let listed = v["slots"].as_array().unwrap();
     let mut width = listed.len();
@@ -638,6 +656,16 @@ fn load() -> Models {
 pub fn models() -> &'static Models {
     static MODELS: OnceLock<Models> = OnceLock::new();
     MODELS.get_or_init(load)
+}
+
+#[test]
+fn desert_items_have_rigid_meshes() {
+    for id in ["S08", "Z44", "Z45"] {
+        let i = ITEMS.iter().position(|item| item.id == id).unwrap();
+        let item = &models().items[i];
+        assert_eq!(item.slots.len(), 1);
+        assert!(!item.meshes[0].indices.is_empty());
+    }
 }
 
 fn basis(side: Vec3, up: Vec3) -> Quat {

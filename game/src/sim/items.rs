@@ -111,7 +111,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 192] = [
+pub const ITEMS: [Item; 195] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -250,6 +250,7 @@ pub const ITEMS: [Item; 192] = [
     ),
     item("S04", "Mine teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S05", "Abbey teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item("S08", "Desert teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item(POSSESSION, "Possession tablet", Slot::Pack, Kind::Relic, 1),
     item(LANTERN, "Wisp lantern", Slot::Pack, Kind::Relic, 1),
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
@@ -316,6 +317,8 @@ pub const ITEMS: [Item; 192] = [
     item("Z19", "Adamant arrowheads", Slot::Pack, Kind::Fletching, 5),
     item("Z20", "Linen", Slot::Pack, Kind::Material, 1),
     item("Z21", "Parchment", Slot::Pack, Kind::Material, 1),
+    item("Z44", "Dates", Slot::Pack, Kind::Material, 1),
+    item("Z45", "Cactus", Slot::Pack, Kind::Material, 1),
 ];
 
 /// Catalog index of an item ID.
@@ -1015,7 +1018,7 @@ pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID, first position and spacing of each group. It ends where the ID of another begins.
-const ROWS: [(&str, Vec2, f32); 34] = [
+const ROWS: [(&str, Vec2, f32); 35] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -1036,6 +1039,7 @@ const ROWS: [(&str, Vec2, f32); 34] = [
     ("Q", vec2(-1., 7.95), 0.62),
     ("R", vec2(3.7, 7.95), 0.62),
     ("S", vec2(-6.3, 8.7), 0.62),
+    ("S08", vec2(-6.92, 8.7), 0.62),
     ("U", vec2(-2.8, 8.7), 0.75),
     ("V", vec2(1.9, 8.7), 0.62),
     ("W", vec2(-6.3, 9.4), 0.62),
@@ -1248,7 +1252,7 @@ mod tests {
         Rough diamond, Jade, Ancient log, Hemp, Reeds, Leaves, Heartleaf, Flax, Quickroot, \
         Moss, Berries, Pearl, Stag hide, Antler, Fleece, Feather, Bronze arrowheads, \
         Iron arrowheads, Steel arrowheads, Mithril arrowheads, Adamant arrowheads, Linen, \
-        Parchment";
+        Parchment, Dates, Cactus";
 
     #[test]
     fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {

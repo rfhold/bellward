@@ -222,6 +222,8 @@ Quickroot      | Foraging | 5       | -       | 3   | 2 | 6  | quickroot plant
 Moss           | Foraging | 10      | sickle  | 3   | 1 | 8  | mossy stone
 Berries        | Foraging | 12      | -       | 3   | 3 | 6  | berry bush
 Pearl          | Foraging | 15      | -       | 6   | 1 | 15 | mussels in shallow water
+Dates          | Foraging | 15      | -       | 4   | 3 | 8  | date palm
+Cactus         | Foraging | 18      | sickle  | 4   | 2 | 8  | cactus
 
 # animal | health | minutes until another comes
 [animals]
@@ -419,6 +421,7 @@ Mithril+4 | Folded ring     | Mithril bar                          | spills: Mit
 14 | Lighthouse teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 18 | Mine teleport tablet   | Stone, 10 Arcane rune, 10 Wind rune
 22 | Abbey teleport tablet  | Stone, 10 Arcane rune, 10 Wind rune
+30 | Desert teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 16 | Lance page             | Parchment, Sapphire, 25 Ice rune
 20 | Vortex page            | Parchment, Amethyst, 25 Wind rune
 24 | Strike page            | Parchment, Sapphire, 25 Storm rune

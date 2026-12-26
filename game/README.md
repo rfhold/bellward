@@ -144,6 +144,7 @@ Seven rune stones stand in a ring round a flat stone with the sigil of the place
 | Lighthouse | Lamp, white | Between the path and the lighthouse |
 | Mine | Pickaxe, copper | Between the smelter and the slate rocks |
 | Abbey | Bell, violet | Where the abbey path meets the cart road |
+| Desert | Sun, yellow | At (-235, 60) |
 
 Stand in a circle once and you know it. From then on its tablet takes you there: click the tablet in your pack and choose **Teleport**. In a party the list also has **Take**, which brings the party along. You stand still for 3 seconds and hold the tablet, while a ring of light grows round you that everybody sees. A bar over your head shows how far the cast is and who would come along.
 
@@ -167,6 +168,8 @@ Hold **F** at a tree, a rock or a plant until it is empty. A label names it, the
 | Boulders, sandstone, slate, quartz, greenstone, basalt | Mining | Pickaxe |
 | Hemp, flax, reeds, bushes, mossy stones | Foraging | Sickle |
 | Heartleaf, quickroot, berry bushes, mussels | Foraging | Bare hands |
+| Date palms | Foraging 15 | Bare hands |
+| Cactus | Foraging 18 | Sickle |
 
 A tree or a plant always gives the same. A rock breaks into pieces, and luck decides what is in each; practice helps. What the kinds of rock hold is for everybody to find out: no label, tooltip or chapter tells it, and a test reads them all. Finds go in the pack, and what has no room lies on the ground. Everything grows back after some minutes. Better metal works faster, and harder spots need a higher level.
 
