@@ -369,24 +369,24 @@ fn letting_go_moving_and_a_blow_stop_the_work_and_lose_nothing() {
     }
 }
 
-/// Somebody stands between a worker and the spot, all the time: first the work, then a wanted blow.
-fn in_the_way(sort: Sort, tool: Action, item: &str) {
+/// Somebody stands between a worker and the spot at every tick. Gives the least health of the other,
+/// and how well they stood in the way.
+fn crowd(t: &mut Scene, pad: Pad, ticks: usize) -> (f32, f32) {
+    let (mut least, mut ahead) = (f32::MAX, 1_f32);
+    for _ in 0..ticks {
+        let me = t.s.snapshot().actors[0].at;
+        let way = (t.at - me).normalize();
+        t.s.stage().0[1].at = me + way * 0.7;
+        t.step(pad, 1);
+        let [me, other] = [0, 1].map(|i| t.s.snapshot().actors[i]);
+        least = least.min(other.hp);
+        ahead = ahead.min((other.at - me.at).normalize_or_zero().dot(way));
+    }
+    (least, ahead)
+}
+/// A worker at a side of the spot from which the ground does not push the other away.
+fn beset(sort: Sort) -> Scene {
     let mut t = scene(sort, 1, &[], &TOOLS);
-    // The least health of the other, and how well they stood in the way.
-    let crowd = |t: &mut Scene, pad: Pad, ticks: usize| {
-        let (mut least, mut ahead) = (f32::MAX, 1_f32);
-        for _ in 0..ticks {
-            let me = t.s.snapshot().actors[0].at;
-            let way = (t.at - me).normalize();
-            t.s.stage().0[1].at = me + way * 0.7;
-            t.step(pad, 1);
-            let [me, other] = [0, 1].map(|i| t.s.snapshot().actors[i]);
-            least = least.min(other.hp);
-            ahead = ahead.min((other.at - me.at).normalize_or_zero().dot(way));
-        }
-        (least, ahead)
-    };
-    // From some sides the ground pushes the other away.
     let far = t.at.distance(t.s.snapshot().actors[0].at);
     let free = (0..24).any(|i| {
         let at = t.at + Vec2::from_angle(i as f32 * std::f32::consts::TAU / 24.) * far;
@@ -395,6 +395,11 @@ fn in_the_way(sort: Sort, tool: Action, item: &str) {
         ahead > 0.95 && t.s.snapshot().actors[0].at.distance(at) < 0.05 && t.ripe()
     });
     assert!(free, "{sort:?}: no side to work from");
+    t
+}
+/// First the work, then a wanted blow.
+fn in_the_way(sort: Sort, tool: Action, item: &str) {
+    let mut t = beset(sort);
     let whole = t.s.snapshot().actors[1].hp;
     crowd(&mut t, PRESS, 1);
     assert!(t.me().toil.is_some(), "{sort:?}");
@@ -409,6 +414,37 @@ fn in_the_way(sort: Sort, tool: Action, item: &str) {
         ..LET_GO
     };
     assert!(crowd(&mut t, blow, 90).0 < whole, "{sort:?}");
+}
+/// Two work at one spot, and one empties it while the tool of the other is on its way.
+#[test]
+fn a_stroke_hurts_nobody_when_somebody_else_empties_the_spot() {
+    let mut hurt = vec![];
+    for (sort, tool) in [(Sort::Tree, Action::Axe), (Sort::Boulder, Action::Pick)] {
+        for age in [2, 10, 16, 17, 18] {
+            let mut t = beset(sort);
+            let whole = t.s.snapshot().actors[1].hp;
+            crowd(&mut t, PRESS, 1);
+            let there =
+                |t: &Scene| (t.me().gesture.action, t.me().gesture.age) == (Some(tool), age);
+            for _ in 0..120 {
+                if !there(&t) {
+                    crowd(&mut t, HOLD, 1);
+                }
+            }
+            assert!(there(&t) && t.me().toil.is_some(), "{sort:?} {age}");
+            let Spot::Rooted(i) = t.spot else {
+                unreachable!()
+            };
+            t.s.stage().0[i].hp = 0.;
+            let (left, ahead) = crowd(&mut t, HOLD, 40);
+            assert!(ahead > 0.95, "{sort:?} {age}: {ahead}");
+            assert!(t.me().toil.is_none(), "{sort:?} {age}");
+            if left < whole {
+                hurt.push((sort, age, whole - left));
+            }
+        }
+    }
+    assert!(hurt.is_empty(), "{hurt:?}");
 }
 #[test]
 fn felling_hurts_nobody_and_a_wanted_blow_does() {
