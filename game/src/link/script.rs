@@ -33,6 +33,13 @@ pub struct Talk {
     pub until: f32,
     /// They were a ghost when they last spoke. Whoever dies in the middle of a talk ends it.
     pub dead: bool,
+    /// Where they last spoke, if they were out of sight there, as in a house.
+    pub hidden: Option<glam::Vec2>,
+}
+impl Talk {
+    fn place(&self, view: &View) -> Option<glam::Vec2> {
+        view.person(self.who).map(|p| p.at).or(self.hidden)
+    }
 }
 /// Seconds a body stays after the last word.
 pub const STAYS: f32 = 20.;
@@ -102,8 +109,8 @@ impl Manners {
         let new = std::mem::replace(&mut self.version, version) != version;
         let alarm = self.hurt.is_some_and(|t| view.time - t < ALARM);
         let here = |t: &Talk| {
-            let them = view.person(t.who);
-            them.is_some_and(|p| (t.dead || !p.down) && p.at.distance(view.me.at) < AWAY)
+            let fell = view.person(t.who).is_some_and(|p| p.down && !t.dead);
+            !fell && (t.place(view)).is_some_and(|at| at.distance(view.me.at) < AWAY)
         };
         let goes_on = |t: &Talk| view.time < t.until && here(t);
         if new || alarm || view.me.ghost.is_some() || !lead.talk.as_ref().is_some_and(goes_on) {
@@ -124,14 +131,17 @@ impl Manners {
             return;
         }
         let to_them = match orders.walk {
-            Walk::To { at, .. } => (view.person(talk.who)).is_some_and(|p| p.at.distance(at) < 3.),
+            Walk::To { at, .. } => talk.place(view).is_some_and(|p| p.distance(at) < 3.),
             Walk::Around { who, .. } => who == talk.who,
             _ => false,
         };
         if !to_them {
             self.kept = Some((orders.walk, orders.run, orders.face));
             (orders.walk, orders.run) = (Walk::Stay, false);
-            orders.face = Target::Who(talk.who);
+            orders.face = match (view.person(talk.who), talk.hidden) {
+                (None, Some(at)) => Target::Place(at),
+                _ => Target::Who(talk.who),
+            };
         }
     }
 }

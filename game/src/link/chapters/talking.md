@@ -4,7 +4,7 @@
 
 | `to` | Who hears it |
 |---|---|
-| `"near"` | Everybody who can see you, whoever they are. Not through walls, not from another storey |
+| `"near"` | Everybody who can see you or whom you can see, whoever they are. So words go in and out of a house, but not from one storey to another |
 | `"party"` | All members of your party, at **any distance**, through walls and storeys, also when you or they are dead. Nobody else |
 
 Its answer lists who heard it in `heard_by`. A text has up to %letters% letters. More than a few within some seconds are not spoken, near and party together. Ghosts talk and hear like the living.

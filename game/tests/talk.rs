@@ -1,7 +1,7 @@
 //! Speech, giving things and the race in a saved world.
 #![cfg(feature = "minds")]
 use bellward_effects::{
-    bots::To,
+    bots::{To, meets},
     link::{
         World,
         race::Race,
@@ -385,6 +385,54 @@ fn a_ghost_talks_with_the_living() {
     let woken = told(&sheets, "Ash");
     let woken = woken.iter().find(|e| e.what.kind == Kind::SpokenTo);
     assert_eq!(woken.unwrap().what.text, "what was that for");
+}
+/// Whoever is in the lighthouse sees those outside, and they do not see who is in there.
+#[test]
+fn who_is_out_of_sight_in_a_house_is_heard_outside() {
+    if !apart("who_is_out_of_sight_in_a_house_is_heard_outside") {
+        return;
+    }
+    let roams = "on('said', function(e) print(e.by.name, e.text, me.talking) end)\nwhile true do\n  \
+        go_to(place(88, 58), { within = 6 })\n  go_to(place(86, 58), { within = 6 })\nend";
+    found(&[("Ash", roams, vec2(87., 58.))], &[]);
+    let (mut w, mut s) = open(true);
+    let ash = 1;
+    s.stage().0[0].at = vec2(94.6, 59.2);
+    run(&mut w, &mut s, 1.);
+    let far = |w: &mut World, s: &mut Server, seconds: f32| {
+        let from = s.snapshot().actors[ash].at;
+        let mut far = 0_f32;
+        for _ in 0..(seconds * 4.) as u32 {
+            run(w, s, 0.25);
+            far = far.max(s.snapshot().actors[ash].at.distance(from));
+        }
+        far
+    };
+    assert!(far(&mut w, &mut s, 4.) > 1.);
+    assert!(meets(s.snapshot(), 0, ash) && !meets(s.snapshot(), ash, 0));
+    let heard = w.bots.speak(s.snapshot(), 0, "in here", To::Near);
+    assert_eq!(heard, Ok(vec![ash]));
+    run(&mut w, &mut s, 1.5);
+    assert!(
+        far(&mut w, &mut s, 10.) < 0.1,
+        "Ash walked away from the talk"
+    );
+    let heard = w.bots.speak(s.snapshot(), ash, "who is there", To::Near);
+    assert_eq!(heard, Ok(vec![0]));
+    // The way goes on when nobody has spoken for a while.
+    assert!(far(&mut w, &mut s, 30.) > 1.);
+    let player = play(&s).fighters[0].name.clone();
+    w.close(&s);
+    let (_, sheets) = load();
+    let all = told(&sheets, "Ash");
+    let of = |kind| all.iter().find(|e| e.what.kind == kind).map(|e| &e.what);
+    assert_eq!(of(Kind::SpokenTo).unwrap().text, "in here");
+    assert_eq!(of(Kind::Failed).map(|e| &e.text), None);
+    let printed = &of(Kind::Printed).unwrap().text;
+    assert!(
+        printed.starts_with(&format!("{player} in here")),
+        "{printed}"
+    );
 }
 #[test]
 fn a_blow_ends_the_talk_at_once() {

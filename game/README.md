@@ -65,7 +65,7 @@ A small circle on the ground marks the members of your party in pale blue and yo
 
 A small sand-coloured ring marks where a tapped walk ends, and a red cross flashes at a place without a way. Only you see them.
 
-**Enter** opens a line at the bottom left. While it is open, every key writes and none plays. **Near** is heard by whoever can see you, **Party** by your party wherever they are, dead or alive, and by nobody else. The newest lines you heard stand above it, those of the party in pale blue. They fade after 12 seconds and show again while the line is open. A text holds 200 letters, and nobody says more than four in eight seconds. Put in the name of the character you mean; without one, whoever you talked with in the last minute answers, else the nearest who hears you. Whoever is spoken to stops, turns to you and stays until 20 seconds after the last word; a blow, a cast or a new script ends that.
+**Enter** opens a line at the bottom left. While it is open, every key writes and none plays. **Near** is heard by whoever can see you or whom you can see, so also in and out of a house, **Party** by your party wherever they are, dead or alive, and by nobody else. The newest lines you heard stand above it, those of the party in pale blue. They fade after 12 seconds and show again while the line is open. A text holds 200 letters, and nobody says more than four in eight seconds. Put in the name of the character you mean; without one, whoever you talked with in the last minute answers, else the nearest who hears you. Whoever is spoken to stops, turns to you and stays until 20 seconds after the last word; a blow, a cast or a new script ends that.
 
 What lies on the ground belongs to whoever takes it first, also what somebody has just given to a friend.
 
