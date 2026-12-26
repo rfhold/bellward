@@ -1616,8 +1616,11 @@ impl Server {
         if !a.tool() && a != Action::Butt {
             play.cues.push(cue);
         }
+        // A stroke at a tree or a rock is work, no blow: whoever stands in between is spared.
+        let works = a.tool() && play.fighters[id].toil.is_some();
         let mut targets: Vec<_> = land::around(Some(&play.land), s.actors.len(), p.at, p.at, 3.5)
             .into_iter()
+            .filter(|&j| !works || !s.actors[j].kind.living())
             .filter_map(|j| {
                 let b = &s.actors[j];
                 let diff = b.closest(p.at) - p.at;
