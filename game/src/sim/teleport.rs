@@ -396,8 +396,15 @@ impl Play {
         }
     }
 
-    /// Where these arrive, the caster first: in the ring, or beside it when it is full.
-    fn places(&self, actors: &[Actor], to: usize, who: &[usize]) -> Vec<(Vec2, f32)> {
+    /// Where these arrive, the caster first: in the ring, or beside it when it is full. `search` is
+    /// the one of this circle in this tick.
+    fn places(
+        &self,
+        actors: &[Actor],
+        to: usize,
+        who: &[usize],
+        search: &mut Search,
+    ) -> Vec<(Vec2, f32)> {
         let (middle, from) = (CIRCLES[to].at, actors[who[0]].at);
         let near: Vec<_> =
             land::around(Some(&self.land), actors.len(), middle, middle, BESIDE + 2.)
@@ -425,15 +432,25 @@ impl Play {
                 (0..n)
                     .map(move |i| at + Vec2::from_angle(i as f32 * 2.4) * pace * (i as f32).sqrt())
             };
-            let ring = spiral(wish, 0.1, 2500).filter(|p| p.distance(middle) <= NEAR);
-            let beside = spiral(middle, 0.2, (BESIDE / 0.2).powi(2) as usize)
-                .filter(|p| p.distance(middle) > CLEAR && foot::walkable(*p));
             let stand = |p: Vec2| (p, self.land.solid.map_or(0., |s| s.stand(p, 0.)));
-            let place = ring.chain(beside).map(stand).find(|&(p, lift)| {
+            let free = |&(p, lift): &(Vec2, f32)| {
                 taken.iter().all(|(q, _)| q.distance(p) >= APART)
                     && empty(p, lift)
                     && depth_at(p, lift) == 0.
                     && self.land.solid.is_none_or(|s| s.room(p, lift))
+            };
+            let ring = spiral(wish, 0.1, if search.full { 0 } else { 2500 });
+            let mut ring = ring.filter(|p| p.distance(middle) <= NEAR).map(stand);
+            let place = ring.find(free).or_else(|| {
+                search.full = true;
+                let count = (BESIDE / 0.2).powi(2) as usize;
+                let beside = spiral(middle, 0.2, count).enumerate().skip(search.next);
+                let found = beside
+                    .filter(|(_, p)| p.distance(middle) > CLEAR && foot::walkable(*p))
+                    .map(|(i, p)| (i, stand(p)))
+                    .find(|(_, place)| free(place));
+                search.next = found.map_or(count, |(i, _)| i + 1);
+                found.map(|(_, place)| place)
             });
             taken.push(place.unwrap_or(stand(wish)));
         }
@@ -442,6 +459,14 @@ impl Play {
 }
 /// How far from the middle somebody still arrives when the ring is full.
 const BESIDE: f32 = 14.;
+/// Where the search for a free place goes on in a circle. What was taken stays so for the tick.
+#[derive(Clone, Copy, Default)]
+struct Search {
+    /// Nobody else has room in the ring.
+    full: bool,
+    /// The first place beside it that nobody has looked at.
+    next: usize,
+}
 
 /// The beginning of a tick: carries out the casts that are done. Gives everybody who arrived.
 pub(super) fn arrive(
@@ -450,7 +475,7 @@ pub(super) fn arrive(
     pads: &mut [Pad],
 ) -> Vec<usize> {
     let play = s.play.as_mut().unwrap();
-    let mut arrived = vec![];
+    let (mut arrived, mut searches) = (vec![], vec![]);
     for id in 0..play.fighters.len() {
         let Some(t) = play.fighters[id].travel.filter(|t| t.age >= t.span) else {
             continue;
@@ -469,7 +494,9 @@ pub(super) fn arrive(
         for element in RUNES.into_iter().filter(|_| !f.endless) {
             f.gear.spend_runes(element, need);
         }
-        for (&j, (at, lift)) in who.iter().zip(play.places(&s.actors, t.to, &who)) {
+        searches.resize(CIRCLES.len(), Search::default());
+        let places = play.places(&s.actors, t.to, &who, &mut searches[t.to]);
+        for (&j, (at, lift)) in who.iter().zip(places) {
             let p = &mut s.actors[j];
             let mut cue = Cue::new(CueKind::Teleport(t.to as u8), j, at, p.at).on(lift);
             // The light at the old place goes with the caster.

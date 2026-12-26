@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     build::{TOWN, land::LAND},
-    sim::{items::ITEMS, start},
+    sim::{Part, ails::Bout, items::ITEMS, start},
     terrain::{to_rim, within},
 };
 
@@ -37,6 +37,83 @@ fn every_row_of_the_file_makes_a_circle() {
         (0..ITEMS.len() as u8).filter(|i| ITEMS[usize::from(*i)].kind == items::Kind::Tablet);
     assert!(tablets.into_iter().all(|t| of(t).is_some()));
     assert_eq!((of(0), named("Nowhere")), (None, None));
+}
+
+/// A party on the road, the first with a tablet to the Castle and everything for the way.
+fn party(count: usize) -> Server {
+    let part = |i: usize| Part {
+        name: String::new(),
+        at: start::START + Vec2::X * i as f32,
+        dir: Vec2::X,
+        human: 0,
+        kit: if i == 0 { vec!["S01"] } else { vec![] },
+        runes: 7,
+        skills: Default::default(),
+    };
+    let mut s = Server::river(&(0..count).map(part).collect::<Vec<_>>());
+    for f in &mut s.stage().1.fighters[..count] {
+        (f.party, f.circles) = (1, u32::MAX);
+    }
+    s
+}
+#[test]
+fn no_teeth_and_no_web_hold_whoever_is_gone() {
+    let mut s = party(2);
+    let pick = Pick::Travel {
+        tablet: CIRCLES[0].tablet,
+        party: true,
+    };
+    let cast = Pad {
+        pick: Some(pick),
+        ..Default::default()
+    };
+    s.play_step([cast, Pad::default()]);
+    let fighters = |s: &Server| s.snapshot().play.as_ref().unwrap().fighters.clone();
+    assert!(fighters(&s)[0].travel.is_some());
+    let bout = |left| Bout::new(left, 0, Action::Punch, 1.);
+    let mut ticks = 0;
+    while fighters(&s)[0].travel.is_some() {
+        let f = &mut s.stage().1.fighters[1];
+        f.ails.give(Ail::Hold, bout(300));
+        f.ails.give(Ail::Poison, bout(300));
+        s.play_step([Pad::default(); 2]);
+        ticks += 1;
+        assert!(ticks < 400);
+    }
+    let there = |s: &Server, i: usize| s.snapshot().actors[i].at.distance(CIRCLES[0].at);
+    assert!(there(&s, 1) < INSIDE);
+    let ails = fighters(&s)[1].ails;
+    // The poison is in the blood and comes along.
+    assert!(!ails.has(Ail::Hold) && ails.has(Ail::Poison));
+    let away = Pad {
+        movement: Vec2::X,
+        ..Default::default()
+    };
+    (0..60).for_each(|_| s.play_step([Pad::default(), away]));
+    assert!(there(&s, 1) > 2.);
+}
+/// Whoever comes later in a tick goes on where the search before it ended.
+#[test]
+fn a_crowd_finds_its_places_in_one_look() {
+    const MANY: usize = 200;
+    let s = party(MANY);
+    let s = s.snapshot();
+    for (to, c) in CIRCLES.iter().enumerate() {
+        let (mut play, mut actors) = (s.play.clone().unwrap(), s.actors.clone());
+        let mut search = Search::default();
+        for i in 0..MANY {
+            let before = search.next;
+            let place = play.places(&actors, to, &[i], &mut search)[0];
+            assert!(search.next >= before && (search.full || search.next == 0));
+            for a in &actors[..i] {
+                let off = place.0.distance(a.at);
+                assert!(off > a.radius() + APART / 2., "{} {i}: {off}", c.name);
+            }
+            (actors[i].at, actors[i].lift) = place;
+            play.land.stray(i);
+        }
+        assert!(search.full);
+    }
 }
 
 /// Chisel, light, map and tablet fill the outlines as they are.

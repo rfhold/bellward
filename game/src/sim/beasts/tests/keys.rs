@@ -649,43 +649,65 @@ fn the_roll_after_a_lunge_goes_on_with_its_key() {
     t.wait(round * 2);
     assert!(rolls(&t) && t.holds(), "one round, and the key is down");
 }
+/// Each of those that strike with the whole body, and somebody next to what is in the way.
 #[test]
 fn a_blow_all_round_goes_past_a_tree_and_a_shield() {
-    for shield in [false, true] {
-        let kind = Beast::Dragon;
-        let mut t = Led::new(kind, &["A01"]);
-        let from = t.me().at;
-        t.bring(Place::Air);
-        t.wait(30);
-        t.stand(from);
-        t.s.stage().0[0].lift = 6.;
-        // Whoever is behind stands on the same line.
-        let near = from + Vec2::Y * (kind.model().radius + 0.9);
-        if shield {
-            t.put(near);
-            let gear = &mut t.s.stage().1.fighters[1].gear;
-            gear.equip(items::index("H01").unwrap());
-            t.them = Pad {
-                aim: from,
-                ground: from,
-                action: Some(Action::Block),
-                ..Default::default()
-            };
-        } else {
-            let (i, mut tree) = t.trees[0];
-            tree.at = near;
-            t.s.stage().0[i] = tree;
+    let moves = |k: &'static Beast| k.row().moves.iter().map(move |m| (*k, m));
+    let mut names = vec![];
+    for (kind, m) in Beast::ALL.iter().flat_map(moves) {
+        let What::Blow(blow) = m.what else { continue };
+        if !blow.sweep {
+            continue;
         }
-        t.seat(2, near + Vec2::Y * 1.4, 0.);
-        t.tap(Button::Space);
-        let hit = t.until(300, |t| t.s.snapshot().actors[2].hp < 100.);
-        assert!(
-            hit,
-            "stopped by a {}",
-            if shield { "shield" } else { "tree" }
-        );
-        assert!(!shield || t.other().hp == 100., "the shield does nothing");
+        let name = format!("{} of a {}", m.name, kind.name());
+        for shield in [false, true] {
+            let mut t = Led::new(kind, &["A01"]);
+            let field = t.me().at;
+            t.bring(m.from);
+            if m.from == Place::Air {
+                t.wait(30);
+                t.stand(field);
+                t.s.stage().0[0].lift = 6.;
+            }
+            let (from, back) = (t.me().at, -t.me().dir);
+            let mut range = blow.reach;
+            if blow.way == Way::Round {
+                t.aim = from;
+            } else {
+                range += kind.model().tip(m.clip).unwrap();
+            }
+            // What is in the way stands a little nearer, on the other side.
+            let at = |side: f32, far: f32| from + Vec2::from_angle(side).rotate(back) * far;
+            let near = at(0.6, range - 0.2);
+            if shield {
+                t.put(near);
+                let gear = &mut t.s.stage().1.fighters[1].gear;
+                gear.equip(items::index("H01").unwrap());
+                t.them = Pad {
+                    aim: from,
+                    ground: from,
+                    action: Some(Action::Block),
+                    ..Default::default()
+                };
+            } else {
+                let (i, mut tree) = *t.trees.last().unwrap();
+                tree.at = near;
+                t.s.stage().0[i] = tree;
+            }
+            t.seat(2, at(-0.6, range - 0.05), 0.);
+            t.wait(20);
+            t.tap(m.button);
+            let hit = t.until(300, |t| t.s.snapshot().actors[2].hp < 100.);
+            let what = if shield { "shield" } else { "tree" };
+            assert!(hit, "a {what} stops the {name}");
+            assert!(
+                !shield || t.other().hp == 100.,
+                "no shield helps against the {name}"
+            );
+        }
+        names.push(name);
     }
+    assert_eq!(names.len(), 5, "{names:?}");
 }
 #[test]
 fn no_breath_begins_behind_a_ward() {
@@ -770,6 +792,112 @@ fn haste_costs_a_mob_what_it_costs_a_person() {
         // The key that is still down does not wake it again.
         (0..60).for_each(|i| round(&mut t, k + i));
         assert!(!t.play().fighters[0].sprinting, "{name}");
+    }
+}
+#[test]
+fn nobody_gets_tired_on_a_thread() {
+    let mut t = Led::new(Beast::Spider, &[]);
+    t.bring(Place::Thread);
+    t.s.stage().1.fighters[0].stamina = 100.;
+    (t.haste, t.go) = (true, t.me().dir);
+    t.wait(120);
+    assert_eq!(t.play().fighters[0].stamina, 100.);
+}
+/// Before a move goes on for another round, that is paid.
+#[test]
+fn no_round_of_a_move_is_free() {
+    let stamina = |t: &mut Led, much: f32| t.s.stage().1.fighters[0].stamina = much;
+    let left = |t: &Led| t.play().fighters[0].stamina;
+    for plenty in [false, true] {
+        let mut t = Led::new(Beast::Dragon, &[]);
+        let breath = t
+            .body()
+            .kind
+            .row()
+            .moves
+            .iter()
+            .position(|m| m.name == "breath");
+        let cost = Numbers::default().animal(Beast::Dragon).moves[breath.unwrap()].stamina;
+        t.key = Some(Button::Right);
+        let (mut rounds, mut paid, mut tired) = (0, vec![], false);
+        for _ in 0..1200 {
+            let has = match t.body().act {
+                _ if plenty => 100.,
+                None if rounds == 0 => cost * 1.01,
+                _ => 0.,
+            };
+            stamina(&mut t, has);
+            t.tick();
+            paid.extend(Some(has - left(&t)).filter(|p| *p > 1.));
+            rounds = t.body().act.map_or(rounds, |a| rounds.max(a.rounds + 1));
+            tired |= t.told(Refusal::Tired);
+        }
+        assert_eq!(paid.len(), rounds as usize, "{paid:?}");
+        assert!(paid.iter().all(|p| *p == paid[0]), "{paid:?}");
+        assert!(
+            if plenty { rounds > 3 } else { rounds == 1 },
+            "{rounds} rounds"
+        );
+        assert_ne!(tired, plenty);
+    }
+    let rolls = |t: &Led| t.body().act.is_some_and(|a| a.clip == Clip::Roll);
+    for has in [0., 100.] {
+        let mut t = Led::new(Beast::Crocodile, &[]);
+        let tip = t.body().kind.model().tip(Clip::Striking).unwrap();
+        let at = t.me().at + Vec2::X * (tip + 0.2);
+        t.put(at);
+        (t.aim, t.key) = (at, Some(Button::Left));
+        let (mut held, mut tired) = (0, false);
+        for _ in 0..240 {
+            stamina(&mut t, has);
+            t.tick();
+            held += usize::from(t.holds());
+            tired |= t.told(Refusal::Tired);
+            if rolls(&t) {
+                break;
+            }
+        }
+        assert!(held > 0, "no hold");
+        assert_eq!(rolls(&t), has > 0.);
+        assert_eq!(tired, has == 0.);
+        assert!(has == 0. || left(&t) < 95., "the first round is free");
+    }
+}
+/// Space tears at what holds a body. Once it is free, only another press does what Space does else.
+#[test]
+fn a_press_that_tears_at_a_hold_does_nothing_else() {
+    for &kind in Beast::ALL.iter().filter(|k| !k.upright()) {
+        let name = kind.name();
+        let mut t = Led::new(kind, &[]);
+        t.wait(20);
+        let bite = Bout::new(50, 1, Action::Natural(Natural::Bite), 0.);
+        t.s.stage().1.fighters[0].ails.give(Ail::Hold, bite);
+        let caught = |t: &Led| t.play().fighters[0].ails.has(Ail::Hold);
+        let moves = |t: &Led| t.body().act.is_some() || t.body().place != Place::Ground;
+        let mut pulls = 0;
+        while caught(&t) {
+            t.key = Some(Button::Space);
+            for _ in 0..6 {
+                t.tick();
+                assert!(!moves(&t), "a {name} does something else too");
+            }
+            pulls += 1;
+            if caught(&t) {
+                t.key = None;
+                t.wait(3);
+            }
+        }
+        assert!(pulls > 1, "one pull is enough for a {name}");
+        for _ in 0..60 {
+            t.tick();
+            assert!(!moves(&t), "a {name} goes on with the same press");
+        }
+        t.key = None;
+        t.wait(3);
+        t.key = Some(Button::Space);
+        t.wait(3);
+        let nowhere = t.told(Refusal::Nowhere(Place::Thread)) || kind == Beast::Spider;
+        assert!(moves(&t) || nowhere, "a {name} does nothing more");
     }
 }
 #[test]

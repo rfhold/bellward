@@ -195,7 +195,14 @@ impl Play {
                     f.cooldown = f.cooldown.min(4);
                 }
                 (f.toil, f.eager) = (None, false);
-            } else if !there || !pad.hold && !swings {
+            } else if !there {
+                // Somebody else has emptied it. As a blow the stroke would hurt whoever is behind.
+                if swings && h.age < CHOP_CONTACT {
+                    f.cancel();
+                    f.cooldown = f.cooldown.min(4);
+                }
+                f.toil = None;
+            } else if !pad.hold && !swings {
                 f.toil = None;
             } else if !pad.hold {
                 f.toil.as_mut().unwrap().ending = true;
@@ -219,7 +226,8 @@ impl Play {
                 Spot::Rooted(_) => 1.,
             };
             let f = &mut self.fighters[id];
-            f.eager = false;
+            // The tool of the last stroke is not their own.
+            (f.eager, f.tool) = (false, None);
             match f.means(sort, &n) {
                 Ok(tool) => {
                     f.tool = tool;

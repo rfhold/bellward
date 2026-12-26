@@ -244,3 +244,100 @@ fn a_number_that_goes_to_somebody_else_is_another_person() {
     let last = play.log.last().unwrap();
     assert!(last.contains("place"), "{last}");
 }
+/// No look tells of the second one while they are out of sight, but the game knows it.
+#[test]
+fn a_number_given_away_out_of_sight_is_nobody() {
+    let mut play = Play::new(
+        r#"local a = person("p1")
+           follow(a)
+           wait(1)
+           while true do
+             print(a.name, a.seen, person("p1"), follow(a), flee(a), circle(a, 4),
+               keep_distance(a, 4), call_out("attack", a))
+             face(a)
+             wait(1)
+           end"#,
+    );
+    play.run(0.5).fine();
+    play.world.renamed = Some((1, "Nia"));
+    play.world.bodies[1].at = p(40., 0.);
+    play.mind.forget(1);
+    let said = play.log.len();
+    play.run(2.).fine();
+    let nothing = "false false false false false no target";
+    let lines = play.lines();
+    assert_eq!(lines, vec![format!("p1 false nil {nothing}"); 2]);
+    // And once they are here they are somebody else.
+    play.world.bodies[1].at = p(5., 0.);
+    play.run(1.).fine();
+    assert_eq!(play.lines().last().unwrap(), &lines[0]);
+    let orders = play.log[said..].join(" ");
+    assert!(
+        !orders.contains("who") && orders.contains("place"),
+        "{orders}"
+    );
+}
+/// Friends are kept by name, also those who left the world.
+#[test]
+fn whoever_left_can_still_be_a_friend() {
+    let mut play = Play::new(
+        r#"local a = person("p1")
+           wait(1)
+           print(befriend(a), unfriend(a), invite(a), join(a))
+           wait(9)"#,
+    );
+    play.run(0.5).fine();
+    play.world.bodies[1].at = p(40., 0.);
+    play.mind.forget(1);
+    play.run(1.).fine();
+    assert_eq!(play.lines(), ["true true false false no invitation"]);
+}
+/// Whoever comes back into the world has another number than before.
+#[test]
+fn a_name_finds_whoever_came_back() {
+    let mut play = Play::new(
+        r#"local a = person("p1")
+           wait(1)
+           print(person("p1").id, person("p1") == a)
+           wait(9)"#,
+    );
+    play.run(0.5).fine();
+    play.world.bodies[1].at = p(40., 0.);
+    play.world.renamed = Some((2, "p1"));
+    play.mind.forget(2);
+    play.run(0.2).fine();
+    // And out of sight again, like the first one.
+    play.world.bodies[2].at = p(40., 0.);
+    play.run(1.).fine();
+    assert_eq!(play.lines(), ["2 false"]);
+}
+/// Only the last hundred are remembered, but a script may keep somebody for longer.
+#[test]
+fn whoever_a_script_keeps_comes_back_as_the_same_person() {
+    let mut play = Play::new(
+        r#"local a = person("p1")
+           while true do
+             wait(1)
+             print(a.seen, follow(a), person("p1") == a)
+           end"#,
+    );
+    play.run(0.5).fine();
+    let other = play.world.bodies[2].clone();
+    play.world.bodies[1].at = p(40., 0.);
+    play.world.bodies.extend(vec![other; 110]);
+    play.run(1.).fine();
+    play.world.bodies.truncate(3);
+    play.world.bodies[1].at = p(9., 0.);
+    play.run(1.).fine();
+    assert_eq!(play.lines(), ["false false false", "true true true"]);
+    // Unless another one has got the number in the meantime.
+    play.world.bodies[1].at = p(40., 0.);
+    let other = play.world.bodies[2].clone();
+    play.world.bodies.extend(vec![other; 110]);
+    play.run(0.5).fine();
+    play.world.bodies.truncate(3);
+    play.world.renamed = Some((1, "Nia"));
+    play.world.bodies[1].at = p(9., 0.);
+    play.run(1.).fine();
+    assert_eq!(play.lines().last().unwrap(), "false false false");
+}

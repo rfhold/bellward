@@ -77,6 +77,8 @@ const SHY: f32 = 0.31;
 /// The map and the searches of the player.
 struct Own {
     ways: Ways,
+    /// So many questions the finder has had. It has one at a time, so only the last is answered.
+    questions: u32,
     /// Places with the same number are reached from each other on foot or swimming.
     coasts: Vec<u16>,
     /// The coast with nearly all places.
@@ -93,6 +95,7 @@ impl Own {
         ways.renew(actors);
         let mut own = Self {
             ways,
+            questions: 0,
             coasts: coasts(&MAP),
             main: 0,
             edges: HashMap::new(),
@@ -389,7 +392,8 @@ struct Legs {
     at: usize,
     swims: bool,
     /// The finder looks for a way that is at most so long, from below the table on which I stand.
-    asked: Option<f32>,
+    /// The number of that question comes second.
+    asked: Option<(f32, u32)>,
     down: Vec<u32>,
     /// So many places are still walked one by one.
     careful: usize,
@@ -756,7 +760,8 @@ impl Legs {
         let [a, b] = [from, end.node].map(|i| MAP.nodes[i as usize].area);
         // Nobody swims where feet get there too.
         self.swims = a == 0 || a != b;
-        self.asked = Some(most);
+        own.questions += 1;
+        self.asked = Some((most, own.questions));
         own.ways.ask(Ask {
             who: 0,
             from,
@@ -769,7 +774,12 @@ impl Legs {
     }
     /// Lets the finder work. `Some(None)`: there is no way, or it is too long.
     fn news(&mut self, own: &mut Own, state: &Snapshot) -> Option<Option<()>> {
-        let most = self.asked?;
+        let (most, number) = self.asked?;
+        if number != own.questions {
+            // Another walk has asked since, so nobody looks for this way any more.
+            self.asked = None;
+            return None;
+        }
         own.ways.spend(&state.actors, SHARE);
         let news = own.ways.answer(0)?;
         self.asked = None;
@@ -794,7 +804,8 @@ impl Legs {
         Some(Some(()))
     }
     fn forget(&mut self, own: &mut Own) {
-        if self.asked.take().is_some() {
+        let asked = self.asked.take();
+        if asked.is_some_and(|(_, number)| number == own.questions) {
             own.ways.forget(0);
         }
         if !self.way.is_empty() {
@@ -984,11 +995,7 @@ impl Walk {
     }
     /// The key goes down.
     pub fn press(&mut self) {
-        let mut old = self.now.take().filter(|n| n.key == Key::Up);
-        if let Some(old) = &mut old {
-            // The finder has one question at a time, and the next one is not from this walk.
-            old.legs.asked = None;
-        }
+        let old = self.now.take().filter(|n| n.key == Key::Up);
         self.before = old.or(self.before.take());
         self.now = Some(Now {
             key: Key::New(0),

@@ -155,6 +155,12 @@ impl Mind {
             asks,
         }
     }
+    /// This number belongs to somebody else from now on, who may be out of sight.
+    pub fn forget(&mut self, id: usize) {
+        if let Some(machine) = &mut self.machine {
+            machine.forget(id);
+        }
+    }
     /// Everything that is worth keeping on disk.
     pub fn save(&mut self, now: f64) -> Saved {
         self.keep(now);

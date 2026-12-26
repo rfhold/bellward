@@ -674,39 +674,66 @@ fn whoever_leaves_comes_back_as_they_were() {
     }
 }
 
-/// Lasting orders name somebody by a number, and numbers are given away again.
+/// Orders name somebody by a number, and numbers are given away again. It does not matter whether a
+/// script says something once or again and again, nor whether it can see the stranger.
 #[test]
 fn a_stranger_is_not_taken_for_the_one_who_left() {
     if !apart("a_stranger_is_not_taken_for_the_one_who_left") {
         return;
     }
-    let text = "local friend while not friend do friend = nearest(\"person\") wait(0.1) end \
-        follow(friend, 2) while true do state.seen = friend.seen wait(1) end";
-    found(&[("Ash", text)]);
-    let (mut w, mut s) = World::open_to("yard", "test", 0, false, Some(2)).unwrap();
-    let guest = |name: &str, at: Vec2| Part {
-        name: name.into(),
-        at,
-        dir: Vec2::X,
-        human: 2,
-        kit: vec![],
-        runes: 0,
-        skills: Default::default(),
-    };
-    let me = |s: &Server| s.snapshot().actors[0].at;
-    let there = me(&s) + Vec2::X * 5.;
-    assert_eq!(w.join(&mut s, &guest("Bram", there)), Some(1));
-    play(&mut w, &mut s, 180, |_, _| {});
-    let gap = me(&s).distance(s.snapshot().actors[1].at);
-    assert!(gap < 2.6, "Ash does not follow: {gap}");
-    w.leave(&mut s, "Bram");
-    play(&mut w, &mut s, 130, |_, _| {});
-    let (began, far) = (me(&s), me(&s) + Vec2::X * 8.);
-    assert_eq!(w.join(&mut s, &guest("Cole", far)), Some(1));
-    play(&mut w, &mut s, 300, |_, _| {});
-    let gone = me(&s).distance(began);
-    assert!(gone < 0.5, "Ash went {gone} m after a stranger");
-    w.close(&s);
+    let looks = "local friend while not friend do friend = person(\"Bram\") wait(0.1) end ";
+    let again = |verb: &str| format!("{looks} while true do {verb} wait(1) end");
+    let scripts = [
+        (
+            "Ash",
+            format!("{looks} follow(friend, 2) {}", "while true do wait(1) end"),
+        ),
+        ("Birk", again("follow(friend, 2)")),
+        ("Cleo", again("follow(person(\"Bram\"), 2)")),
+        ("Dora", again("keep_distance(friend, 4)")),
+        ("Edda", again("circle(friend, 4)")),
+    ];
+    found(&scripts.each_ref().map(|(name, text)| (*name, &text[..])));
+    for far in [8., 30.] {
+        let (mut w, mut s) = World::open_to("yard", "test", 0, false, Some(6)).unwrap();
+        let guest = |name: &str, at: Vec2| Part {
+            name: name.into(),
+            at,
+            dir: Vec2::X,
+            human: 2,
+            kit: vec![],
+            runes: 0,
+            skills: Default::default(),
+        };
+        let all =
+            |s: &Server| -> Vec<_> { s.snapshot().actors[..6].iter().map(|a| a.at).collect() };
+        let began = all(&s);
+        let bram = guest("Bram", began[0] + Vec2::X * 6.);
+        assert_eq!(w.join(&mut s, &bram), Some(5));
+        play(&mut w, &mut s, 240, |_, _| {});
+        let at = all(&s);
+        for i in 0..5 {
+            let gap = at[i].distance(at[5]);
+            assert!(gap < 5.5, "{} does not follow: {gap}", scripts[i].0);
+        }
+        w.leave(&mut s, "Bram");
+        play(&mut w, &mut s, 240, |_, _| {});
+        let before = all(&s);
+        let cole = guest("Cole", before[0] + Vec2::X * far);
+        assert_eq!(w.join(&mut s, &cole), Some(5));
+        play(&mut w, &mut s, 300, |_, _| {});
+        let after = all(&s);
+        for i in 0..5 {
+            let gone = after[i].distance(before[i]);
+            assert!(
+                gone < 0.5,
+                "{} went {gone} m after a stranger",
+                scripts[i].0
+            );
+        }
+        w.leave(&mut s, "Cole");
+        w.close(&s);
+    }
 }
 /// Whoever only comes to play has no file, and still their name is taken.
 #[test]
@@ -956,6 +983,7 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
     let (mut worlds, mut moved, mut graves) = (0, 0, 0);
     let mut first = None;
     let mut last = Value::Null;
+    let mut lay = Vec::new();
     for i in 0..kills {
         if first.is_none() {
             let _ = std::fs::remove_dir_all(folder());
@@ -995,14 +1023,20 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
         assert!(news.is_empty() && sheets.len() == 3, "{news:?}");
         let ground: Ground = ground.unwrap();
         let m = ground.moment.unwrap();
-        assert_eq!(Some(count(&m)), first, "after kill {i}");
+        let clock = ground.clock;
+        assert_eq!(
+            Some(count(&m)),
+            first,
+            "after kill {i}, {clock:.0} s after the beginning. Before lay there (seconds): {lay:?}"
+        );
+        lay = (m.things.iter().map(|l| (l.thing.id.clone(), l.age))).collect();
         let free = |b: &bellward_effects::link::moment::Body| b.ghost.is_some() && b.health == 0.;
         graves += m.people.values().filter(|b| free(b)).count();
         let now = serde_json::to_value(&m).unwrap();
         moved += u32::from(now != last);
         last = now;
-        // Before the rows of the grounds fill again after 10 minutes.
-        if ground.clock > 400. {
+        // What somebody dropped is gone after 5 minutes, so the next run has to end before.
+        if clock > 290. - f64::from(RUN / 60) {
             first = None;
         }
     }
@@ -1012,12 +1046,13 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
         "hardly anything was kept: {moved}"
     );
 }
+/// Ticks of world time that a run lasts if nobody kills it.
+const RUN: u32 = 9000;
 /// As fast as it goes, until somebody kills it.
 fn hand_things_around() {
     let (mut w, mut s) = open(false);
     let mut n = std::env::var("LIFE_RUN").unwrap().parse::<u32>().unwrap() * 7919;
-    // Ten minutes at the most, counted from the file.
-    for tick in 0..9000u32 {
+    for tick in 0..RUN {
         n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         if tick.is_multiple_of(700) {
             kill(&mut s, (n >> 8) as usize % 3);

@@ -478,7 +478,8 @@ fn who_is_in_a_house_is_told_that_nobody_sees_in() {
     let me = |token: &str| home.good(token, "look", json!({ "part": "me" }))["me"].clone();
     let said = me(&ash)["indoors"].to_string();
     assert!(said.contains("nobody outside sees you"), "{said}");
-    assert!(me(&wren).get("indoors").is_none());
+    let said = me(&wren)["indoors"].to_string();
+    assert!(said.contains("You are outside"), "{said}");
     // A script has it as true or false.
     let text = "print('indoors', me.indoors)\nwhile true do wait(1) end";
     for (token, inside) in [(&ash, "indoors true"), (&wren, "indoors false")] {

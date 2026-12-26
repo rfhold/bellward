@@ -390,4 +390,21 @@ async fn saved_and_taken_in_again() {
     (old.attention.since, old.attention.quiet_minutes) = (1, 1440);
     b.kept.import("Wren", old);
     assert_eq!(b.kept.export("Wren").attention.quiet_minutes, 60);
+
+    // Chosen before one could wake for being taken along: nobody has turned that off.
+    let old = json!({ "wake_on": ["asked"], "quiet_minutes": 10, "since": 1 });
+    let old = Kept {
+        attention: serde_json::from_value(old).unwrap(),
+        ..Default::default()
+    };
+    b.kept.import("Wren", old);
+    let wakes = |yard: &Yard| yard.kept.export("Wren").attention.wake_on;
+    assert_eq!(wakes(&b), [Kind::Asked, Kind::Taken]);
+    // Turned off now, it stays off.
+    let choice = json!({ "wake_on": ["asked"] });
+    good(b.port(), &b.wren, "attention", choice).await;
+    let chosen = wakes(&b);
+    assert!(!chosen.contains(&Kind::Taken), "{chosen:?}");
+    b.kept.import("Wren", b.kept.export("Wren"));
+    assert_eq!(wakes(&b), chosen);
 }

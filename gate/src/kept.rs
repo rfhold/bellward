@@ -24,6 +24,14 @@ pub struct Attention {
     pub quiet_minutes: u32,
     /// When it was chosen, in milliseconds since 1970.
     pub since: u64,
+    /// All that there was to choose from then.
+    #[serde(default = "first")]
+    pub offered: Vec<Kind>,
+}
+/// What there was to choose from before that was kept.
+fn first() -> Vec<Kind> {
+    use Kind::*;
+    vec![Asked, Failed, Died, Risen, Hurt, SpokenTo, Won, Quiet]
 }
 
 impl Default for Attention {
@@ -32,6 +40,7 @@ impl Default for Attention {
             wake_on: Kind::WAKING.to_vec(),
             quiet_minutes: 10,
             since: 0,
+            offered: Kind::WAKING.to_vec(),
         }
     }
 }
@@ -86,8 +95,13 @@ impl Keepsakes {
         if kept.attention.since == 0 {
             kept.attention = Attention::default();
         }
-        let quiet = &mut kept.attention.quiet_minutes;
-        *quiet = (*quiet).clamp(*QUIET_MINUTES.start(), *QUIET_MINUTES.end());
+        let a = &mut kept.attention;
+        let (least, most) = QUIET_MINUTES.into_inner();
+        a.quiet_minutes = a.quiet_minutes.clamp(least, most);
+        // Nobody has turned off what was not there to choose. It wakes until they do.
+        let new = Kind::WAKING.into_iter().filter(|k| !a.offered.contains(k));
+        a.wake_on.extend(new);
+        a.offered = Kind::WAKING.to_vec();
         self.write(who, |one| {
             one.kept = kept;
             one.lessons_changed += 1;

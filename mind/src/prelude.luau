@@ -55,6 +55,8 @@ local GONE_FIELDS = {
 local DATA = {} -- a key no script has
 local me, view, seen_now = {}, nil, {}
 local people, change, slots = {}, {}, {}
+-- Whoever had to make room for others, for as long as the script holds them.
+local parted = setmetatable({}, { __mode = "v" })
 -- Names, as the game keeps them and with what this script has just changed.
 local friends, party, invited = {}, {}, {}
 
@@ -241,8 +243,8 @@ local function body(id, meta)
 	end
 	local p = people[id]
 	if not p then
-		p = setmetatable({ [DATA] = { id = id, last = kit.now } }, meta or body_meta)
-		people[id] = p
+		p = parted[id] or setmetatable({ [DATA] = { id = id, last = kit.now } }, meta or body_meta)
+		people[id], parted[id] = p, nil
 	end
 	return p
 end
@@ -363,8 +365,8 @@ function api.person(id)
 		local found = nil
 		for _, p in people do
 			local data = p[DATA]
-			-- Two of one name: rather the one in sight.
-			if data.name == id and (not found or seen_now[data.id]) then
+			-- Whoever comes back has another number: the one seen last.
+			if data.name == id and (not found or data.last > found[DATA].last) then
 				found = p
 			end
 		end
@@ -1071,25 +1073,31 @@ function api.teleport(name, who)
 	elseif me.ghost then
 		return no(GHOST)
 	end
-	local to = string.sub(tablet.name, 1, -#TABLET - 1)
+	local to, party = string.sub(tablet.name, 1, -#TABLET - 1), who == "party"
 	clear("walk")
-	change.walk, change.hands = "stay", { teleport = { to = to, party = who == "party" } }
+	change.walk, change.hands = "stay", { teleport = { to = to, party = party } }
 	local began, seen, ended = kit.now, false, nil
 	-- The game knows what it takes and what ends it.
 	return work("hands", 60, function()
 		local came, broke, refused = told.teleported, told.teleport_broke, told.refused
-		if came and came.to == to then
+		if kit.now - began < view.lag then
+			-- That is still about what was before this call.
+			came, broke, refused = nil, nil, nil
+		end
+		-- An older cast can go on for a moment.
+		local mine = me.teleporting
+		if mine and mine.to == to and mine.party == party then
+			seen, ended = true, nil
+		elseif came and came.to == to then
 			return true
 		elseif came then
 			return false, "you were taken along to the " .. came.to .. " circle"
 		elseif me.ghost then
 			return false, GHOST
-		elseif broke and broke.to == to then
-			return false, broke.why
 		elseif refused and refused.why and not seen then
 			return false, refused.why
-		elseif me.teleporting then
-			seen, ended = true, nil
+		elseif broke and broke.to == to then
+			return false, broke.why
 		elseif seen then
 			ended = ended or kit.now
 		end
@@ -1532,7 +1540,10 @@ local function called(who, verb)
 	elseif is_animal(who) then
 		return nil, "that is an animal"
 	elseif type(who) ~= "string" then
-		name = if who == me then me.name else someone(who, verb).name
+		if who ~= me then
+			someone(who, verb)
+		end
+		name = who.name
 	end
 	if name == nil or name == "" then
 		return nil, "no name"
@@ -1691,16 +1702,21 @@ local function make_room()
 		end
 	end
 	if count > KEEP and oldest then
-		people[oldest] = nil
+		people[oldest], parted[oldest] = nil, people[oldest]
 	end
 end
 -- When somebody leaves the world, another one can get the number. Whoever is kept under it stays
 -- as it was, and out of sight.
 local function someone_new(id, name)
-	local was = people[id] and people[id][DATA].name
+	local p = people[id] or parted[id]
+	local was = p and p[DATA].name
 	if was ~= nil and was ~= name then
-		people[id] = nil
+		kit.forget(id)
 	end
+end
+-- The game knows it at once, a look only when the next one comes into sight.
+function kit.forget(id)
+	people[id], parted[id] = nil, nil
 end
 -- A new look: the view and what happened, each event with its name in `kind`.
 function kit.look(new, events)

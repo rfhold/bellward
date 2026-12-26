@@ -6,8 +6,8 @@ use bellward_effects::{
     Frame,
     build::{STOREY, TOWN},
     sim::{
-        Action, Actor, BENCHES, Body, Cue, CueKind, Effect, Event, Fighter, Kind, Make, Pad, Part,
-        Refusal, Server, Skill, Snapshot, Spell, Spot, Station, WORLD, foot,
+        Action, Actor, BENCHES, Body, Cue, CueKind, DT, Effect, Event, Fighter, Kind, Make, Pad,
+        Part, Refusal, Server, Skill, Snapshot, Spell, Spot, Station, WORLD, foot,
         items::{self, Pick, Thing},
         land::depth_at,
         start::START,
@@ -789,6 +789,44 @@ fn ten_arrive_at_once_on_free_places() {
             }
         }
     }
+}
+
+/// Many who are in no party come to one circle in the same tick. The world does not stand still for
+/// it.
+#[test]
+fn a_crowd_arrives_within_a_tick() {
+    const MANY: usize = 500;
+    let (to, c) = (3, CIRCLES[3].at);
+    // All over the world, each with room.
+    let free = |p: &Vec2| {
+        foot::walkable(*p) && depth_at(*p, 0.) == 0. && WORLD.room(*p, 0.) && p.distance(c) > 20.
+    };
+    let grid = (0..14400).map(|i| vec2((i % 120) as f32 - 60., (i / 120) as f32 - 60.) * 1.3);
+    let people = grid.filter(free).take(MANY);
+    let people: Vec<_> = people.map(|p| person(p, &[tablet(to)], 7)).collect();
+    assert_eq!(people.len(), MANY);
+    // The quickest of three, for others use this machine too.
+    let mut quickest = f32::MAX;
+    for _ in 0..3 {
+        let mut w = Scene::new(&people);
+        w.wait(60);
+        let all: Vec<_> = (0..MANY).map(|i| (i, wish(to, false))).collect();
+        w.tick(&all);
+        w.wait(CAST - 1);
+        let begun = std::time::Instant::now();
+        w.wait(1);
+        let time = begun.elapsed().as_secs_f32() * 1e3;
+        quickest = quickest.min(time);
+        let came = (0..MANY).filter(|i| w.told(*i) == arrival(to));
+        let at: Vec<_> = came.map(|i| w.p(i).at).collect();
+        println!("{} came in {time} ms", at.len());
+        assert!(at.len() > MANY * 9 / 10, "{}", at.len());
+        for (i, p) in at.iter().enumerate() {
+            assert!(p.distance(c) < 14.5);
+            assert!(at[..i].iter().all(|q| q.distance(*p) > 0.8), "{i} at {p}");
+        }
+    }
+    assert!(quickest < DT * 1e3, "{quickest} ms");
 }
 
 /// Lying, frozen, rolling, working and with every spell in the hand: they all come along, and nothing

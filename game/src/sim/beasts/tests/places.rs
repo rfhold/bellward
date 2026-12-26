@@ -19,6 +19,12 @@ fn set(t: &mut Led, at: Vec2, lift: f32, place: Place) {
     let b = t.part();
     (b.place, b.base, b.act, b.next) = (place, floor, None, None);
 }
+/// Whether it stands still. There is a gap in a house in which nobody does.
+fn rests(t: &mut Led) -> bool {
+    let from = t.me().at;
+    t.tick();
+    t.me().at.distance(from) < 0.001
+}
 #[test]
 fn a_thread_goes_straight_up_under_a_floor() {
     let mut t = Led::outside(Beast::Spider);
@@ -30,9 +36,9 @@ fn a_thread_goes_straight_up_under_a_floor() {
         t.aim = at + t.me().dir * 9.;
         // Where it finds room to stand.
         t.wait(10);
-        let from = t.me().at;
+        let (still, from) = (rests(&mut t), t.me().at);
         t.tap(Button::Space);
-        if t.body().place != Place::Thread {
+        if !still || t.body().place != Place::Thread {
             continue;
         }
         t.wait(150);
@@ -45,7 +51,45 @@ fn a_thread_goes_straight_up_under_a_floor() {
         many += 1;
     }
     println!("{many} rooms, at most {worst} m to the side");
-    assert!(many > 30 && worst < 0.05, "{many} rooms, {worst} m");
+    assert!(many > 30 && worst < 0.001, "{many} rooms, {worst} m");
+}
+/// Frozen, it comes down along its thread, and not through the wall beside it.
+#[test]
+fn whoever_freezes_on_a_thread_falls_straight_down() {
+    let mut t = Led::outside(Beast::Spider);
+    let (mut worst, mut many) = (0f32, 0);
+    for at in rooms(0).into_iter().filter(|p| !sky(*p)).step_by(7) {
+        set(&mut t, at, 0., Place::Ground);
+        (t.aim, t.key) = (at + t.me().dir * 9., None);
+        t.s.stage().1.fighters[0].stamina = 100.;
+        t.wait(10);
+        let still = rests(&mut t);
+        t.tap(Button::Space);
+        t.wait(150);
+        if !still || t.body().place != Place::Thread {
+            continue;
+        }
+        let from = t.me();
+        t.s.stage().1.fighters[0].frozen = 1.2;
+        assert!(
+            t.until(60, |t| t.body().place == Place::Ground),
+            "it hangs on"
+        );
+        t.wait(10);
+        let p = t.me();
+        let floor = WORLD.stand(p.at, p.lift);
+        assert!(
+            from.lift - p.lift > 1. && p.lift - floor < 0.01,
+            "{} m up",
+            p.lift
+        );
+        worst = worst.max(p.at.distance(from.at));
+        many += 1;
+        t.s.stage().1.fighters[0].frozen = 0.;
+        t.wait(5);
+    }
+    println!("{many} rooms, at most {worst} m to the side");
+    assert!(many > 30 && worst < 0.001, "{many} rooms, {worst} m");
 }
 #[test]
 fn what_a_raven_drops_over_a_house_can_be_picked_up() {
@@ -111,6 +155,48 @@ fn wings_are_told_that_they_cannot_come_down_there() {
             assert_eq!(t.body().place, Place::Air);
             assert!(t.body().next.is_none(), "it comes down later by itself");
         }
+    }
+}
+/// Told to land just before the shore it flies on over the water. The one press is over with that, and
+/// a key that stays down lands behind the water.
+#[test]
+fn a_landing_that_the_water_prevents_is_given_up_or_tried_again() {
+    let dry = |p: Vec2| open(p) && sky(p);
+    let size = WORLD.high - WORLD.low;
+    let all = (0..80).flat_map(|z| (0..80).map(move |x| vec2(x as f32, z as f32) / 80.));
+    let mut all = all.flat_map(|k| (0..8).map(move |w| (k, Vec2::from_angle(w as f32 * 0.785))));
+    // Metres on the way to the water and through it, and the land behind it.
+    let crossing = |&(k, way): &(Vec2, Vec2)| {
+        let at = |m: i32| WORLD.low + size * k + way * m as f32 * 0.5;
+        let wet = |m: i32| !open(at(m)) && sky(at(m)) && TERRAIN.shore(at(m)) > 0.;
+        (0..30).all(|m| dry(at(m))) && (31..42).all(wet) && (70..140).all(|m| dry(at(m)))
+    };
+    let (k, way) = all.find(crossing).expect("no such place");
+    let from = WORLD.low + size * k;
+    for holds in [false, true] {
+        let mut t = Led::outside(Beast::Raven);
+        set(
+            &mut t,
+            from,
+            Beast::Raven.row().flies.unwrap().height,
+            Place::Air,
+        );
+        t.s.stage().0[0].dir = way;
+        (t.go, t.aim) = (way, from + way * 90.);
+        let shore = t.until(300, |t| !open(t.me().at + way));
+        assert!(shore, "no water at {} on the way {way}", t.me().at);
+        t.tap(Button::Space);
+        assert!(t.body().next.is_some(), "it does not try");
+        t.key = holds.then_some(Button::Space);
+        let mut told = 0;
+        for _ in 0..400 {
+            t.tick();
+            told += usize::from(t.told(Refusal::Nowhere(Place::Ground)));
+        }
+        assert_eq!(told, 1, "one answer to one press");
+        let down = t.body().place == Place::Ground;
+        assert_eq!(down, holds, "at {}", t.me().at);
+        assert!(t.body().next.is_none());
     }
 }
 /// Pairs of places on both sides of a wall that is this wide on either hand: the first is at least

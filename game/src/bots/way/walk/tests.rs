@@ -222,6 +222,38 @@ fn two_hundred_walks_all_over_the_world_arrive() {
     let (near, far) = (waited(45.), waited(f32::MAX));
     assert!(near <= TAP && far <= 60, "{near} and {far} ticks");
 }
+/// The finder has one question at a time. A walk that has lost its own to another one asks again.
+#[test]
+fn a_walk_whose_question_is_gone_asks_again() {
+    let s = peopled(&[START]);
+    let state = s.snapshot();
+    let mut walk = Walk::default();
+    walk.wait(state);
+    let Finder::Ready(own) = &mut walk.finder else {
+        panic!("no map");
+    };
+    let here = here(state.self_of(0)).unwrap();
+    // Ticks until it has its way.
+    let mut look = |legs: &mut Legs, end: &End, most: usize| {
+        let waits = |_: &usize| matches!(legs.toward(own, state, end, here), Go::Wait);
+        (0..most).take_while(waits).count()
+    };
+    // Two ways that take the finder more than a tick.
+    let ends = (0..MAP.nodes.len() as u32).step_by(9973).map(|node| {
+        let (at, height) = self::node(node);
+        End { node, at, height }
+    });
+    let slow = |end: &End| {
+        let mut legs = Legs::default();
+        look(&mut legs, end, 100) > 2 && !legs.way.is_empty()
+    };
+    let ends: Vec<_> = ends.filter(slow).take(2).collect();
+    let [mut first, mut second] = [Legs::default(), Legs::default()];
+    assert_eq!(look(&mut first, &ends[0], 1), 1);
+    assert!(look(&mut second, &ends[1], 100) < 60);
+    assert!(look(&mut first, &ends[0], 100) < 60);
+    assert_eq!(first.way.last().unwrap().0, ends[0].node);
+}
 #[test]
 fn nobody_leaves_a_coast_within_an_area() {
     // The areas are the work of the map, for the characters that do not swim.
