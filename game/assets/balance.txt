@@ -120,6 +120,9 @@ logs of a tree that no axe felled        | 3
 [potions]
 health of a Health potion                | 45
 seconds of a Stamina potion              | 15
+seconds of an Endurance potion           | 180
+# This part of what they cost else, a dash too.
+percent a sprint or roll takes meanwhile | 50
 
 # page | casts it lasts
 [pages]
@@ -352,8 +355,9 @@ Mithril+4 | Folded ring     | Mithril bar                          | spills: Mit
 38 | Dome page              | Parchment, Diamond, 25 Ward rune
 
 [make Alchemy at Cauldron]
-1 | Health potion  | 2 Heartleaf | boils over: Heartleaf
-6 | Stamina potion | 2 Quickroot | boils over: Quickroot
+1  | Health potion    | 2 Heartleaf         | boils over: Heartleaf
+6  | Stamina potion   | 2 Quickroot         | boils over: Quickroot
+14 | Endurance potion | 2 Quickroot, 2 Moss | boils over: Quickroot
 
 # What lies about in the houses of the world: item | how many | minutes until the next one comes back after somebody took one.
 # A line here is enough for any item. What stacks lies in one pile. src/sim/start.rs says in which house.

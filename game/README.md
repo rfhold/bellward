@@ -32,7 +32,7 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | X / C | Use the ring in the first / second ring slot |
 | Ctrl | Roll in the movement direction, or toward the cursor when standing |
 | F / G | Take the nearest item, log or stone. Hold it at a tree, a rock or a plant to work there / drop the main hand item |
-| Q | Drink a potion |
+| Q | Drink the potion that helps: Health if you are hurt, Stamina if less than half is left, else Endurance |
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab and the bars for the Skills tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
 | P | With the mouse on a character: invite them into your party, or accept their invitation. Hold for a second with the mouse on nobody to leave the party. |
@@ -100,10 +100,10 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Do the same with a pickaxe at a boulder. See [Gathering](#gathering). At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take loose logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
-* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
+* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Endurance potions halve what a sprint, a roll and a dash take for 3 minutes. Tablets have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 189 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
+The native playtest uses six humans in `assets/humans/` and 190 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
 
 ## The world
 
@@ -247,7 +247,7 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 | `src/character/` | Poses, worn and held gear, model loading, items on the ground |
 | `src/range/` | The native game: window, input, shaders, capture scenes and `ui/` |
 | `src/sim/beasts.rs`, `src/sim/beasts/` | Animals: speeds and senses of each kind, clips, brain and herds |
-| `assets/humans/`, `assets/items/` | Six humans and 189 items, listed in `assets/items/CATALOG.md` |
+| `assets/humans/`, `assets/items/` | Six humans and 190 items, listed in `assets/items/CATALOG.md` |
 | `assets/animals/` | One model for each kind of animal |
 | `tools/` | Scripts that bring in changed models |
 

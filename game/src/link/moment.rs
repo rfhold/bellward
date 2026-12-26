@@ -186,6 +186,9 @@ pub struct Body {
     pub facing: Vec2,
     pub health: f32,
     pub stamina: f32,
+    /// Seconds left of an Endurance potion.
+    #[serde(default, skip_serializing_if = "none")]
+    pub endurance: f32,
     /// What it carries, or what lies in its grave: worn by place, and the pack.
     pub worn: BTreeMap<String, Item>,
     pub pack: Vec<Item>,
@@ -579,6 +582,7 @@ impl Moment {
                 facing: a.dir,
                 health: a.hp.max(0.),
                 stamina: f.stamina,
+                endurance: seconds(f.endurance),
                 worn,
                 pack,
                 belt: hung(gear),
@@ -754,6 +758,7 @@ impl Moment {
             }
             f.skills = skilled(&parts[id].name, body, &mut strange);
             f.stamina = share(body.stamina, play.balance.stamina.all);
+            f.endurance = ticks(body.endurance).min(play.balance.potions.endurance);
             if body.arrives {
                 continue;
             }

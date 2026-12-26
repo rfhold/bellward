@@ -105,7 +105,7 @@ const fn item(id: &'static str, name: &'static str, slot: Slot, kind: Kind, tier
 }
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 189] = [
+pub const ITEMS: [Item; 190] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -246,6 +246,7 @@ pub const ITEMS: [Item; 189] = [
     item("S05", "Abbey teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
     item("T02", "Stamina potion", Slot::Pack, Kind::Potion, 1),
+    item("T03", "Endurance potion", Slot::Pack, Kind::Potion, 1),
     item("U01", "Hemp rope", Slot::Pack, Kind::Material, 1),
     item("U02", "Hide rope", Slot::Pack, Kind::Material, 1),
     item("U03", "Dragonhide", Slot::Pack, Kind::Material, 1),
@@ -343,6 +344,8 @@ pub const RINGS: [usize; 2] = [RING, RING2];
 pub const BLINK_RING: &str = "P08";
 /// It lies nowhere and nobody makes it: only `world give` hands it out.
 pub const THREEFOLD: &str = "Q08";
+/// For health, for stamina and for a long way.
+pub const POTIONS: [&str; 3] = ["T01", "T02", "T03"];
 
 /// Places in the pack.
 pub const PACK_SLOTS: usize = 28;

@@ -52,7 +52,8 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
     let at = |spot| find(all, spot);
     for (i, (icon, left)) in facts::chips(s, f).iter().enumerate() {
         let r = at(Spot::Chip(i));
-        o.icon(Icon::named(icon.0), r.middle(), 24., 1.);
+        let middle = Vec2::new(r.x + 12., r.y + 12.);
+        o.icon(Icon::named(icon.0), middle, 24., 1.);
         if let Some(left) = left {
             o.rim_text(r.x + 27., r.y + 17., &left.to_string(), SMALL, CREAM);
         }

@@ -203,8 +203,17 @@ impl Gear {
 }
 
 impl Fighter {
-    /// Spend stamina if there is enough.
+    /// Share of its stamina that a sprint, a roll or a dash takes now.
+    pub fn effort(&self, n: &Balance) -> f32 {
+        if self.endurance > 0 {
+            n.potions.effort
+        } else {
+            1.
+        }
+    }
+    /// Spend stamina on a roll or a dash if there is enough.
     pub fn exert(&mut self, cost: f32, n: &Balance) -> bool {
+        let cost = cost * self.effort(n);
         if self.stamina < cost {
             return false;
         }
@@ -217,7 +226,7 @@ impl Fighter {
         if self.tired {
             return false;
         }
-        self.stamina = (self.stamina - n.stamina.sprint * DT).max(0.);
+        self.stamina = (self.stamina - n.stamina.sprint * self.effort(n) * DT).max(0.);
         self.winded = n.stamina.wait;
         self.tired = self.stamina == 0.;
         !self.tired

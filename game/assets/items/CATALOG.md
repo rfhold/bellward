@@ -132,6 +132,7 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | S05 | Abbey teleport tablet | Binding |
 | T01 | Health potion | Consumable |
 | T02 | Stamina potion | Consumable |
+| T03 | Endurance potion | Consumable |
 | U01 | Hemp rope | Material |
 | U02 | Hide rope | Material |
 | U03 | Dragonhide | Material |

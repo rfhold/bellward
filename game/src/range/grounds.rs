@@ -517,6 +517,7 @@ impl Session {
     pub fn view(&self, g: &Range, size: Vec2) -> View<'_> {
         let s = state(g);
         let f = &s.play.as_ref().unwrap().fighters[0];
+        let chips = crate::ui::chips(s, f);
         View {
             size,
             screen: self.screen,
@@ -526,7 +527,7 @@ impl Session {
                 .opened(&f.gear)
                 .map(|i| (i, book_limit(f.gear.pack[i].item))),
             bench: station::board(self, g),
-            chips: crate::ui::chips(s, f).len(),
+            chips: (chips.len(), chips.iter().filter(|c| c.1.is_some()).count()),
             menu: self.menu.as_ref(),
             tip: self.tip > 0. && f.beast.is_none(),
             north: Lie::new(self.turning, &g.frame.cam).north(),

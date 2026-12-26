@@ -217,6 +217,10 @@ pub struct Potions {
     pub health: f32,
     /// Ticks of doubled stamina.
     pub haste: u32,
+    /// Ticks of an Endurance potion.
+    pub endurance: u32,
+    /// Share of its stamina that a sprint, a roll and a dash take meanwhile.
+    pub effort: f32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Metal {
@@ -768,6 +772,9 @@ impl<'a> Reader<'a> {
         let wear = self.wear();
         let health = self.full("potions", "health of a Health potion");
         let haste = self.ticks("potions", "seconds of a Stamina potion");
+        let endurance = self.ticks("potions", "seconds of an Endurance potion");
+        let effort = "percent a sprint or roll takes meanwhile";
+        let effort = self.percent("potions", effort, 100.);
         let pages = self.pages();
         let threefold = ITEMS[usize::from(items::index(items::THREEFOLD).unwrap())].name;
         let threefold = self.full("necklaces", threefold);
@@ -798,6 +805,8 @@ impl<'a> Reader<'a> {
             potions: Potions {
                 health: health?,
                 haste: haste?,
+                endurance: endurance?,
+                effort: effort? / 100.,
             },
             pages: pages?,
             threefold: threefold?,

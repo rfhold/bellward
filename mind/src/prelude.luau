@@ -106,7 +106,7 @@ local function has(list)
 end
 local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "down", "doing", "weapons",
 	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height" })
-local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
+local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "enduring", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
 	"belt", "working", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
@@ -1372,9 +1372,19 @@ function api.drink(item)
 	if me.ghost then
 		return no(GHOST)
 	elseif id == nil then
-		-- What helps: health if I am hurt, else stamina.
-		id = if carried("T01") > 0 and (hurt or carried("T02") == 0) then "T01" else "T02"
-	elseif id ~= "T01" and id ~= "T02" then
+		-- What helps: health if I am hurt, stamina if half of it is gone, else endurance.
+		if hurt and carried("T01") > 0 then
+			id = "T01"
+		elseif carried("T03") > 0 and me.enduring == 0 and (me.stamina >= 50 or carried("T02") == 0) then
+			id = "T03"
+		elseif carried("T02") > 0 then
+			id = "T02"
+		elseif carried("T03") > 0 then
+			return no("one is at work")
+		else
+			id = "T01"
+		end
+	elseif id ~= "T01" and id ~= "T02" and id ~= "T03" then
 		return no("that is no drink")
 	end
 	local had = carried(id)

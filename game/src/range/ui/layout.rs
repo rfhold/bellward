@@ -166,7 +166,8 @@ pub struct View<'a> {
     pub open: Option<(usize, usize)>,
     /// The station whose panel is open. It takes the place of the books.
     pub bench: Option<Board>,
-    pub chips: usize,
+    /// Signs of what is happening to the player, and how many of them, the last ones, show seconds.
+    pub chips: (usize, usize),
     pub menu: Option<&'a Menu>,
     pub tip: bool,
     /// The direction of north on the map.
@@ -447,9 +448,11 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
         all.push((Spot::Tab(to), r));
     }
     let c = console(v.size);
-    for i in 0..v.chips {
-        let r = Rect::new(c.x + STATUS + i as f32 * 25., c.y - 27., 24., 24.);
-        all.push((Spot::Chip(i), r));
+    let mut x = c.x + STATUS;
+    for i in 0..v.chips.0 {
+        let w = if i + v.chips.1 < v.chips.0 { 24. } else { 53. };
+        all.push((Spot::Chip(i), Rect::new(x, c.y - 27., w, 24.)));
+        x += w + 1.;
     }
     let bar = Rect::new(c.x + PAD, c.y + 6., c.w - 2. * PAD, 24.);
     all.push((Spot::Health, bar));
@@ -524,7 +527,7 @@ mod tests {
             leaves: 8,
             open: Some((0, 24)),
             bench: None,
-            chips: 4,
+            chips: (5, 2),
             menu: None,
             tip: true,
             north: Vec2::NEG_Y,

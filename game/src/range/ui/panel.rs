@@ -577,7 +577,10 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 );
             }
             note.say(stamina)
-                .act(format!("Ctrl: roll, costs {}", n.stamina.roll))
+                .act(format!(
+                    "Ctrl: roll, costs {}",
+                    n.stamina.roll * f.effort(&n)
+                ))
                 .act("Shift: sprint, or tap to dash")
         }
         Spot::Rune(e) => Note::new(ITEMS[usize::from(items::index(RUNES[e])?)].name)
@@ -641,7 +644,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
         Spot::Potion => match facts::potion(s, f) {
             Some(item) => {
                 let mut note = item_note(gear, item);
-                for id in ["T01", "T02"] {
+                for id in items::POTIONS {
                     let item = items::index(id).unwrap();
                     let name = ITEMS[usize::from(item)].name;
                     note = note.say(format!("{name}: {}", gear.count(item)));

@@ -18,7 +18,7 @@ macro_rules! art {
     };
 }
 /// Items in ID order, then the pages as they wear.
-static ITEM_ART: [(&str, &[u8]); 207] = art!["items":
+static ITEM_ART: [(&str, &[u8]); 208] = art!["items":
     "A01" "A02" "A03" "A04" "A05" "B01" "B02" "B03" "B04" "B05" "C01" "C02" "C03"
     "D01" "D02" "D03" "D04" "D05" "E01" "E02" "E03" "E04" "F01" "F02" "F03"
     "G01" "G02" "G03" "G04" "H01" "H02" "H03" "H04" "H05" "I01" "I02"
@@ -28,7 +28,7 @@ static ITEM_ART: [(&str, &[u8]); 207] = art!["items":
     "L01" "L02" "L03" "L04" "L05" "L06" "L07" "M01" "M02" "M03" "M04" "M05"
     "N01" "N02" "N03" "O01" "O02" "O03" "O04"
     "P01" "P02" "P03" "P04" "P05" "P06" "P07" "P08" "Q01" "Q02" "Q03" "Q04" "Q05" "Q06" "Q07" "Q08"
-    "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08" "S01" "S02" "S03" "S04" "S05" "T01" "T02"
+    "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08" "S01" "S02" "S03" "S04" "S05" "T01" "T02" "T03"
     "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
     "W01" "W02" "W03" "W04" "W05"
     "X01" "X02" "X03" "X04" "X05" "X06"
@@ -38,8 +38,8 @@ static ITEM_ART: [(&str, &[u8]); 207] = art!["items":
     "X01-worn1" "X01-worn2" "X01-worn3" "X02-worn1" "X02-worn2" "X02-worn3"
     "X03-worn1" "X03-worn2" "X03-worn3" "X04-worn1" "X04-worn2" "X04-worn3"
     "X05-worn1" "X05-worn2" "X05-worn3" "X06-worn1" "X06-worn2" "X06-worn3"];
-static GLYPHS: [(&str, &[u8]); 11] = art!["glyphs":
-    "burn" "frost" "push" "fallen" "wet" "boots" "bag" "help"
+static GLYPHS: [(&str, &[u8]); 12] = art!["glyphs":
+    "burn" "frost" "push" "fallen" "wet" "boots" "stride" "bag" "help"
     "map-tree" "map-rock" "map-lantern"];
 const COUNT: usize = ITEM_ART.len() + GLYPHS.len();
 const ROWS: usize = COUNT.div_ceil(COLUMNS);

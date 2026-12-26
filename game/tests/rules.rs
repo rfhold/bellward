@@ -718,6 +718,57 @@ fn stamina_potions_fill_it_and_double_the_return() {
     assert!((quick - 2. * STAMINA_RETURN).abs() < 1., "{quick}");
 }
 #[test]
+fn endurance_potions_halve_what_moving_takes() {
+    let sprint = Pad {
+        sprint: true,
+        movement: Vec2::Y,
+        ..Default::default()
+    };
+    let roll = Pad {
+        roll: true,
+        ..Default::default()
+    };
+    let sipped = || {
+        let mut s = yard(9.);
+        gear(&mut s).equip(index("T03").unwrap());
+        s.stage().1.fighters[0].stamina = 60.;
+        let sip = Pad {
+            quaff: true,
+            ..Default::default()
+        };
+        run(&mut s, sip, 1);
+        // It fills nothing, and what comes back comes as fast as ever.
+        assert!((me(&s).stamina - 60.).abs() < 1., "{}", me(&s).stamina);
+        assert_eq!((me(&s).endurance, me(&s).haste), (180 * 60, 0));
+        s.stage().1.fighters[0].stamina = STAMINA;
+        s
+    };
+    let lasts = |mut s: Server| {
+        let mut ticks = 0;
+        while !me(&s).tired {
+            s.stage().0[0].at = Vec2::ZERO;
+            run(&mut s, sprint, 1);
+            ticks += 1;
+            assert!(ticks < 2000);
+        }
+        ticks as f32 / 60.
+    };
+    let (plain, long) = (lasts(yard(9.)), lasts(sipped()));
+    assert!((long / plain - 2.).abs() < 0.01, "{plain} s and {long} s");
+
+    let mut s = sipped();
+    run(&mut s, roll, 1);
+    assert_eq!(me(&s).stamina, STAMINA - 15.);
+    let f = &mut s.stage().1.fighters[0];
+    f.stamina = DASH_COST / 2.;
+    assert!(f.exert(DASH_COST, numbers()) && f.stamina == 0.);
+    // The last tick of it, then all is as before.
+    (f.stamina, f.endurance, f.winded) = (STAMINA, 1, 9.);
+    run(&mut s, Pad::default(), ROLL_GAP);
+    run(&mut s, roll, 1);
+    assert_eq!(me(&s).stamina, STAMINA - 30.);
+}
+#[test]
 fn guards_break_stagger_and_need_a_second_wind() {
     for magic in [true, false] {
         let mut s = yard(1.4);

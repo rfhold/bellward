@@ -22,7 +22,7 @@ pub const SLOTS: [&str; 12] = [
 ];
 pub const RING_KEYS: [&str; 2] = ["X", "C"];
 
-/// What is happening to the player: glyph, words, and seconds left if it ends.
+/// What is happening to the player: glyph, words, and seconds left. Those with seconds come last.
 pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Option<u32>)> {
     let mut all = vec![];
     if s.actors[0].hp <= 0. {
@@ -47,6 +47,10 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
     if f.haste > 0 {
         let quick = "Quick: stamina returns twice as fast";
         all.push((("boots", quick), Some(f.haste.div_ceil(60))));
+    }
+    if f.endurance > 0 {
+        let steady = "Enduring: sprint, rolls and dashes take less stamina";
+        all.push((("stride", steady), Some(f.endurance.div_ceil(60))));
     }
     all
 }
@@ -152,6 +156,11 @@ pub fn about(gear: &Gear, index: u8) -> String {
         Kind::Ring if item.id == BLINK_RING => "Blink toward the cursor.".into(),
         Kind::Ring => "This ring has no power yet.".into(),
         Kind::Potion if item.id == "T01" => format!("Restores {} health.", n.potions.health),
+        Kind::Potion if item.id == "T03" => format!(
+            "Sprint, rolls and dashes take {:.0}% less stamina for {} s.",
+            100. - n.potions.effort * 100.,
+            n.potions.endurance / 60
+        ),
         Kind::Potion => format!(
             "Fills your stamina, which returns twice as fast for {} s.",
             n.potions.haste / 60

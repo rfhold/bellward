@@ -115,6 +115,9 @@ logs of a tree that no axe felled        | 3
 [potions]
 health of a Health potion                | 45
 seconds of a Stamina potion              | 15
+seconds of an Endurance potion           | 180
+# This part of what they cost else, a dash too.
+percent a sprint or roll takes meanwhile | 50
 
 # page | casts it lasts
 [pages]

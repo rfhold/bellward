@@ -37,7 +37,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         "ring-both" | "ring-swap" => &["P01", "P08"],
         "better" => &["A01", "B02", "T01"],
         "worse" => &["K05", "T01"],
-        "status" => &["T02", "A01"],
+        "status" => &["T02", "T03", "A01"],
         "took" => &["A03", "H02", "T01"],
         _ => &["A03", "H02", "T01", "T02", "T01", "P08", "K03", "D01"],
     };
@@ -188,7 +188,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
             if t < 70 {
                 pad.movement = Vec2::NEG_Y;
             }
-            pad.quaff = t == 40;
+            pad.quaff = t == 40 || t == 42;
         }
         "pack" => {
             point(p, g, Some(Screen::Pack), Some(Spot::Packed(5)));

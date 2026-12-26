@@ -10,6 +10,10 @@ SPEC = {
  'T02': dict(bottom=88, squash=.95, cork=12, collar=13.5,
    path=[(11.4,19),(12,25.5),(14.2,29),(26.8,39.6),(29.9,43.6),(33.1,52),(32.8,58.5),(30,66.8),(24.4,75.8),(16.6,82.4),(4,88)],
    col={'Glass': (130,146,136), 'Liquid': (102,151,57), 'Liquid surface': (107,159,91)}),
+ # No icon to follow: a tall cone that stands on its belt, so that its outline differs from the round ones.
+ 'T03': dict(bottom=100, high=.185, squash=.92, cork=11.2, collar=12.7, belt=(8, 88.4),
+   path=[(10.6,19),(10.9,30),(12.8,37),(19.6,50),(23.8,58.5),(27.3,66),(29.2,70.5),(31.7,76.5),(34.6,87),(34.4,95.5),(30,100)],
+   col={'Glass': (150,143,126), 'Liquid': (203,134,38), 'Liquid surface': (217,163,79)}),
 }
 N = 12
 
@@ -36,7 +40,7 @@ def solid(item, name, rings, mats, caps=(None, None), torus=False):
 
 def potion(tag):
     S = SPEC[tag]; P = S['path']; q = S['squash']
-    it = Item(tag, .16/S['bottom'], (0, S['bottom']))
+    it = Item(tag, S.get('high', .16)/S['bottom'], (0, S['bottom']))
     it.col = {**{k.replace('_', ' '): v for k, v in WOOD.items()}, **S['col']}
     ring = lambda r, z, sq=q: [(r*math.sin(t*math.tau/N), -r*math.cos(t*math.tau/N)*sq, z) for t in range(N)]
     B = offset(P, 2.8); B[0] = (B[0][0], 19); L = 4   # node 4 is the liquid line
@@ -49,7 +53,8 @@ def potion(tag):
         d = 3.7 if i < 2 else 4.2
         return [(s*x, y, z) for (x, z), y in ((I[i], -d), (C[i], -d), (O[i], -d+1.1), (O[i], d-1.1), (C[i], d), (I[i], d))]
     solid(it, 'Hoop', [section(i, 1) for i in range(len(P))] + [section(i, -1) for i in range(len(P)-1, -1, -1)], 'Brass', ('Brass', 'Brass'))
-    r = B[5][0]; solid(it, 'Belt', [ring(r+o, z) for o, z in ((-1.8, 51), (2.3, 51.6), (2.3, 55.8), (-1.8, 56.4))], 'Brass', torus=True)
+    row, z = S.get('belt', (5, 51)); r = B[row][0]
+    solid(it, 'Belt', [ring(r+o, z+h) for o, h in ((-1.8, 0), (2.3, .6), (2.3, 4.8), (-1.8, 5.4))], 'Brass', torus=True)
     c, k = S['collar'], S['cork']
     solid(it, 'Collar', [ring(c-1.8, 22.3, 1), ring(c, 20.6, 1), ring(c, 14.6, 1), ring(c-1.2, 13.2, 1)], ['Cork', 'Cork', 'Cork top'], ('Cork', 'Cork top'))
     solid(it, 'Stopper', [ring(k-.9, 15, 1), ring(k, 3.6, 1), ring(k-1.1, 2, 1)], ['Cork', 'Cork top'], ('Cork', 'Cork top'))

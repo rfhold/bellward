@@ -194,8 +194,13 @@ fn a_life_is_found_again_as_it_was_left() {
     play(&mut w, &mut s, 1, |_, pads| pads[0].drop = true);
     play(&mut w, &mut s, 200, |_, _| {});
     assert!(s.snapshot().play.as_ref().unwrap().items.len() > things);
+    s.stage().1.fighters[0].endurance = 90 * 60;
     let (mut w, mut s) = again(w, s, true);
     assert_eq!(ghost(&s, 0), None);
+    assert_eq!(
+        s.snapshot().play.as_ref().unwrap().fighters[0].endurance,
+        90 * 60
+    );
 
     let had = goods(&s, NEWCOMER);
     assert_eq!(had[2]["pickaxe"]["id"], "I07");

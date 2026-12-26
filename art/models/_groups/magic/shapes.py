@@ -4,7 +4,8 @@ rect = lambda a, b, c, d: [(a, b), (c, b), (c, d), (a, d)]
 
 NAMES = dict(R01='Arcane rune', R02='Fire rune', R03='Ice rune', R04='Life rune', R05='Wind rune',
              S01='Gate teleport tablet', S02='Bridge teleport tablet', S03='Tower teleport tablet',
-             S04='Peaks teleport tablet', S05='Shrine teleport tablet', T01='Health potion', T02='Stamina potion')
+             S04='Peaks teleport tablet', S05='Shrine teleport tablet', T01='Health potion', T02='Stamina potion',
+             T03='Endurance potion')
 
 # outline and front face edge, clockwise from the top
 STONE = {

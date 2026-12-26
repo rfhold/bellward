@@ -129,6 +129,8 @@ pub struct Me {
     pub health: f32,
     pub most_health: f32,
     pub stamina: f32,
+    /// Seconds left of an Endurance potion.
+    pub enduring: f32,
     pub runes: Runes,
     /// What a cast with one, two and three runes takes.
     pub costs: [u16; 3],
@@ -844,6 +846,7 @@ impl View {
             health: then.people[id].health,
             most_health: f.most_health(n),
             stamina: f.stamina,
+            enduring: f.endurance as f32 * DT,
             runes: Runes::new(if f.endless { [999; 7] } else { f.gear.runes() }),
             costs: [1, 2, 3].map(|power| n.rune_cost(power)),
             most_runes: Runes::new(std::array::from_fn(|e| {
@@ -873,7 +876,7 @@ impl View {
             talking: None,
             can_roll: f.roll_cd == 0
                 && !f.bursting()
-                && f.stamina >= n.stamina.roll
+                && f.stamina >= n.stamina.roll * f.effort(n)
                 && f.depth < 1.1,
             own_rest: f.self_cd as f32 * DT,
             broken: f.broken,

@@ -42,6 +42,23 @@ fn a_drink_is_one_potion_and_says_when_there_is_none() {
     assert_eq!(not, ["false that is no drink", "2 1"]);
 }
 #[test]
+fn a_drink_for_a_long_way_is_taken_once_at_a_time() {
+    let left = "print(me.counts.T02 or 0, me.counts.T03 or 0, me.enduring)";
+    let text = |verbs: &str| format!("{verbs} {left}");
+    let mut weary = world(&["T02", "T03"], &[]);
+    weary.stamina = 20.;
+    let both = lines(weary, &text("print(drink()) print(drink())"));
+    assert_eq!(both, ["true", "true", "0 0 180"]);
+    let fresh = || world(&["T02", "T03", "T03"], &[]);
+    let twice = lines(
+        fresh(),
+        &text("print(drink()) print(drink()) print(drink())"),
+    );
+    assert_eq!(twice, ["true", "true", "false one is at work", "0 1 180"]);
+    let chosen = lines(fresh(), &text("drink(\"T03\") print(drink(\"T03\"))"));
+    assert_eq!(chosen, ["true", "1 0 180"]);
+}
+#[test]
 fn putting_on_and_taking_off_is_checked() {
     let text = r#"print(put_on("C02"), #me.pack, me.worn[1])
         print(put_on("C02"))

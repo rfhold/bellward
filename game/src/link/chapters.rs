@@ -232,6 +232,8 @@ fn facts(n: &Balance) -> Facts {
     f.insert("pack", PACK_SLOTS.to_string());
     f.insert("potion", num(n.potions.health));
     f.insert("haste", seconds(n.potions.haste));
+    f.insert("endurance", seconds(n.potions.endurance));
+    f.insert("effort", num(n.potions.effort * 100.));
     f.insert("vanish", (super::goods::VANISH / 60).to_string());
     f.insert("decay", (super::goods::DECAY / 60).to_string());
 

@@ -32,6 +32,7 @@ fn brew(item: u8) -> u32 {
     match items::ITEMS[usize::from(item)].id {
         "T01" => 0xb8433a,
         "T02" => 0x7fa84a,
+        "T03" => 0xc98a32,
         _ => 0x7fd0a0,
     }
 }

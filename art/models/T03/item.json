@@ -1,0 +1,95 @@
+{
+ "id": "T03",
+ "name": "Endurance potion",
+ "triangles": 796,
+ "size_m": [
+  0.128,
+  0.1162,
+  0.1813
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Consumable",
+ "attach": null,
+ "attach_note": "Lies on the ground or stands in the pack. Nobody holds it, so no place in the hand was fitted.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "T03 Glass",
+    "T03 Collar"
+   ],
+   "triangle_pairs": 30,
+   "reason": "neck runs up inside the collar"
+  },
+  {
+   "parts": [
+    "T03 Hoop",
+    "T03 Belt"
+   ],
+   "triangle_pairs": 60,
+   "reason": "brass bands cross and join"
+  },
+  {
+   "parts": [
+    "T03 Hoop",
+    "T03 Collar"
+   ],
+   "triangle_pairs": 46,
+   "reason": "hoop ends seat inside the collar"
+  },
+  {
+   "parts": [
+    "T03 Hoop",
+    "T03 Glass"
+   ],
+   "triangle_pairs": 94,
+   "reason": "hoop is let into the bottle wall"
+  },
+  {
+   "parts": [
+    "T03 Liquid",
+    "T03 Belt"
+   ],
+   "triangle_pairs": 80,
+   "reason": "belt is let into the bottle wall"
+  },
+  {
+   "parts": [
+    "T03 Liquid",
+    "T03 Glass"
+   ],
+   "triangle_pairs": 46,
+   "reason": "glass section seats into the liquid section at the liquid line"
+  },
+  {
+   "parts": [
+    "T03 Liquid",
+    "T03 Hoop"
+   ],
+   "triangle_pairs": 126,
+   "reason": "hoop is let into the bottle wall"
+  },
+  {
+   "parts": [
+    "T03 Stopper",
+    "T03 Collar"
+   ],
+   "triangle_pairs": 42,
+   "reason": "stopper seats inside the collar"
+  }
+ ],
+ "fit": {
+  "result": "Not fitted to a hand. Seen beside T01 and T02 from the camera of the game."
+ },
+ "glass": "Opaque flat material, no transparency or refraction. Parts: Glass, Liquid, Stopper, Collar, Hoop, Belt.",
+ "deviations": [
+  "There is no concept picture. It was made from a description: an amber draught in a tall cone, so that its outline differs from the two round flasks.",
+  "Glass is opaque and matte, so there is no see-through liquid surface; a paler band shows the liquid line.",
+  "The belt sits low and is the foot that the flask stands on."
+ ]
+}

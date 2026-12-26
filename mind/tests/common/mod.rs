@@ -242,6 +242,8 @@ pub struct World {
     pub runes: Map<String, Json>,
     pub pages: Vec<String>,
     pub stamina: f64,
+    /// Seconds left of an Endurance potion.
+    pub enduring: f64,
     pub orders: Orders,
     /// `FOE` casts at me every so many seconds, 0 for never.
     pub fierce: f64,
@@ -323,6 +325,7 @@ impl World {
                 .collect(),
             pages: vec!["revive".into(), "dome".into()],
             stamina: 100.,
+            enduring: 0.,
             orders: Orders::default(),
             fierce: 0.,
             events: vec![],
@@ -422,7 +425,7 @@ impl World {
         let tools: Vec<_> = self.belt.keys().collect();
         json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
             "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "speed": me.speed, "facing": me.facing,
-                "health": me.health, "most_health": 100., "stamina": self.stamina,
+                "health": me.health, "most_health": 100., "stamina": self.stamina, "enduring": self.enduring,
                 "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
                 "making": making, "tools": tools, "talking": self.talking,
@@ -666,6 +669,9 @@ impl World {
                 Once::DrinkThis(id) => {
                     if let Some(i) = self.pack.iter().position(|i| i == id) {
                         self.pack.remove(i);
+                        if id == "T03" {
+                            self.enduring = 180.;
+                        }
                     }
                 }
                 Once::PutOn(id) if "ACH".contains(&id[..1]) => {

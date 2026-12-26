@@ -687,6 +687,46 @@ fn swaps_drops_and_potions() {
 }
 
 #[test]
+fn the_drink_key_takes_the_potion_that_helps() {
+    let s = duel(9., &[]);
+    let n = s.snapshot().balance();
+    let next = |pack: &[&str], hp: f32, stamina: f32, endurance: u32| {
+        let mut f = Fighter {
+            stamina,
+            endurance,
+            ..Default::default()
+        };
+        for id in pack {
+            f.gear.equip(items::index(id).unwrap());
+        }
+        let item = f.next_potion(hp, &n)?;
+        Some(items::ITEMS[usize::from(item)].id)
+    };
+    let all = ["T01", "T02", "T03"];
+    assert_eq!(next(&all, 60., 10., 0), Some("T01"));
+    assert_eq!(next(&all, 100., 49., 0), Some("T02"));
+    assert_eq!(next(&all, 100., 50., 0), Some("T03"));
+    // One at work is enough, unless somebody chooses it.
+    assert_eq!(next(&all, 100., 100., 9), Some("T02"));
+    assert_eq!(next(&["T03"], 100., 100., 9), None);
+    assert_eq!(next(&["T03"], 60., 10., 0), Some("T03"));
+    assert_eq!(next(&["T02"], 60., 100., 0), Some("T02"));
+    assert_eq!(next(&["T01"], 100., 10., 0), None);
+
+    let mut s = duel(9., &["T03", "T03"]);
+    let chosen = Pad {
+        pick: Some(items::Pick::Drink(items::index("T03").unwrap())),
+        ..Default::default()
+    };
+    run(&mut s, chosen, 1);
+    run(&mut s, Pad::default(), 600);
+    assert_eq!(fighter(&s).endurance, n.potions.endurance - 600);
+    // The time starts again and does not add up.
+    run(&mut s, chosen, 1);
+    assert_eq!(fighter(&s).endurance, n.potions.endurance);
+    assert!(fighter(&s).gear.pack.is_empty());
+}
+#[test]
 fn chosen_items_are_dropped_or_drunk() {
     use items::{CHEST, FEET, MAIN, Pick};
     let index = |id: &str| items::index(id).unwrap();

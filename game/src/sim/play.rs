@@ -179,6 +179,8 @@ pub struct Fighter {
     pub reaching: u32,
     /// Ticks left of doubled stamina return.
     pub haste: u32,
+    /// Ticks left of an Endurance potion.
+    pub endurance: u32,
     pub notice: Option<Notice>,
     /// 0 to `Balance::stamina`.
     pub stamina: f32,
@@ -527,28 +529,29 @@ impl Fighter {
             self.drink(p, item, tick, n);
         }
     }
-    /// The potion the drink key uses at this health.
+    /// The potion the drink key uses at this health: the one that helps now.
     pub fn next_potion(&self, hp: f32, n: &Balance) -> Option<u8> {
-        let most = self.most_health(n);
-        let [health, stamina] = ["T01", "T02"].map(|id| items::index(id).unwrap());
-        let item = if hp < most && self.gear.count(health) > 0 {
-            health
-        } else {
-            stamina
-        };
-        (self.gear.count(item) > 0).then_some(item)
+        let [health, stamina, endurance] =
+            items::POTIONS.map(|id| items::index(id).filter(|&i| self.gear.count(i) > 0));
+        let hurt = hp < self.most_health(n);
+        let fresh = self.stamina >= n.stamina.all / 2.;
+        (health.filter(|_| hurt))
+            .or(endurance.filter(|_| self.endurance == 0 && (fresh || stamina.is_none())))
+            .or(stamina)
     }
     /// Drink one of a chosen potion. A health potion is kept at full health.
     fn drink(&mut self, p: &mut Actor, item: u8, tick: u32, n: &Balance) {
         let most = self.most_health(n);
-        let [health, stamina] = ["T01", "T02"].map(|id| items::index(id).unwrap());
-        let useful = item == stamina || item == health && p.hp < most;
+        let [health, stamina, endurance] = items::POTIONS.map(|id| items::index(id).unwrap());
+        let useful = [stamina, endurance].contains(&item) || item == health && p.hp < most;
         if !useful || !self.gear.spend(item) {
             return;
         }
         if item == health {
             p.hp = (p.hp + n.potions.health).min(most);
             p.heal_glow(1, tick);
+        } else if item == endurance {
+            self.endurance = n.potions.endurance;
         } else {
             self.haste = n.potions.haste;
             self.stamina = n.stamina.all;
@@ -995,6 +998,7 @@ impl Server {
             let f = &mut play.fighters[id];
             f.tether = tether;
             f.haste = f.haste.saturating_sub(1);
+            f.endurance = f.endurance.saturating_sub(1);
             f.blink_cd = f.blink_cd.saturating_sub(1);
             f.roll_cd = f.roll_cd.saturating_sub(1);
             if let Some(n) = &mut f.notice {
