@@ -10,8 +10,8 @@ use bellward_effects::{
         sheet::{Folder, Sheet, home, peek},
     },
     sim::{
-        Body, Pad, Server, WORLD, foot,
-        start::{GOODS_LAID, START},
+        Body, Numbers, Pad, Server, WORLD, foot,
+        start::{START, goods},
     },
 };
 use glam::Vec2;
@@ -272,7 +272,10 @@ fn a_file_of_the_third_form_comes_over_to_the_river_road() {
                 assert_eq!((&is["health"], &is["ghost"]), (&100.0.into(), &Value::Null));
             }
             assert!(now["rooted"].as_array().unwrap().is_empty());
-            assert_eq!(now["things"].as_array().unwrap().len(), GOODS_LAID.len());
+            assert_eq!(
+                now["things"].as_array().unwrap().len(),
+                goods(&Numbers::default()).len()
+            );
             let play = s.snapshot().play.as_ref().unwrap();
             assert!(play.graves.is_empty());
             let all = &s.snapshot().actors[..3];

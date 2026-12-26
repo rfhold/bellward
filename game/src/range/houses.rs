@@ -4,7 +4,7 @@ use super::*;
 use bellward_effects::terrain::TERRAIN;
 use bellward_effects::{
     build::{Cut, Part, Place, RANKS, Recipe, TOWN, plan::Hole, shape, storey_at},
-    sim::Snapshot,
+    sim::{BENCHES, Snapshot, Station},
 };
 use bevy::{
     mesh::{Indices, MeshTag, VertexAttributeValues},
@@ -329,6 +329,14 @@ pub fn update(
     let cam = &g.frame.cam;
     let me = *state.self_of(0);
     let mut lamps: Vec<Vec4> = vec![];
+    // A furnace shines only while it is hot.
+    let cold: Vec<Vec2> = (BENCHES.iter().enumerate())
+        .filter(|(i, b)| {
+            let hot = state.play.as_ref().is_some_and(|p| p.heat(*i) > 0);
+            b.station == Station::Furnace && !hot
+        })
+        .map(|(_, b)| b.to_world(vec3(0., 0., 1.5)).xz())
+        .collect();
     let mut any = false;
     // Buildings that hide the player open just like the one the player is in.
     let level = g.frame.open.map_or(storey_at(me.lift), |o| o.1);
@@ -423,8 +431,8 @@ pub fn update(
             } else {
                 storey.is_none_or(|s| lamp.level <= s)
             };
-            if on {
-                let at = b.place.site.to_world(lamp.at.xz());
+            let at = b.place.site.to_world(lamp.at.xz());
+            if on && !cold.iter().any(|mouth| mouth.distance(at) < 0.5) {
                 let flicker = 1. + 0.05 * (g.frame.time * 7. + at.x * 9.).sin();
                 lamps.push(Vec4::new(
                     at.x,

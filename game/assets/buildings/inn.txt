@@ -39,6 +39,7 @@ storey
   rug 2.5,3.1
   hearth 7,1.13
   table 6.9,3
+  cauldron 7.5,2.35
   shelf 7.86,1.8 -90
   sack 6.4,3.6
   sack 6.7,3.65

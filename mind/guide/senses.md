@@ -1,6 +1,6 @@
 # Senses
 
-You see what a player at your character would see: about 9 m to each side and 8 m up and down, and into a house only from the same storey. Everything but `me` is seen a little late, by `view.lag` seconds.
+You see what is around your character: about 9 m to each side and 8 m up and down, and into a house only from the same storey. Everything but `me` is seen a little late, by `view.lag` seconds.
 
 ## me
 | Field | Is |
@@ -16,9 +16,12 @@ You see what a player at your character would see: about 9 m to each side and 8 
 | `pages` | list of `{ spell, uses }` in the held book |
 | `doing` | nil or `{ action, since, gathered, power }` |
 | `weapons` | `main` and `off`, each the action it does, or nil |
-| `pack` | list of item ids |
+| `pack` | list of item ids, one for each place in the pack |
+| `counts` | pieces in the pack by item id. `me.counts.Z14 or 0` is how many feathers you have |
 | `belt` | the tools at your belt: `axe pickaxe sickle hammer knife needle chisel`, each an item id or nil |
+| `tools` | list of the kinds of tools that are ready, in your hands or at your belt, such as `"hammer"` |
 | `working` | true while your work at a tree, a rock or a plant goes on |
+| `making` | nil, or your work at a station: `{ item, count, made, lost, share }`. `share` is how far the piece in work is, 0 to 1 |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
 | `ghost` | nil, `"bound"` or `"free"`. See Dying in verbs |
@@ -50,7 +53,7 @@ They look up when somebody comes near, and run from spells, arrows and whoever c
 ## Friends and party
 A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
-Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, and a small circle on the ground that a player sees around their own. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
+Neither changes any rule. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, and a small circle on the ground around those who are yours. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
 
 ## Helpers
 | Call | Gives |
@@ -92,7 +95,7 @@ end
 ```
 
 ## view
-`view.time`, `view.lag`, `view.others` (persons), `view.animals`, `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`), `view.spots`. Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
+`view.time`, `view.lag`, `view.others` (persons), `view.animals`, `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`), `view.spots`, `view.stations`. Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
 
 ```lua
 for _, item in view.items do
@@ -116,5 +119,21 @@ A spot is a tree, a rock or a plant that gives something. Topic gathering lists 
 local hemp = nearest("spot", 15, function(s) return s.kind == "hemp" and s.ripe end)
 if hemp and not hemp.can then
   print("needs", hemp.skill, hemp.level, "and", hemp.tool)
+end
+```
+
+## Stations
+A station is a furnace, an anvil, a workbench, a rune table or a cauldron. `view.stations` has every one of the land, the nearest first, also those out of sight. Topic crafting tells what each is for.
+
+| Field | Is |
+|---|---|
+| `kind` | `"furnace"`, `"anvil"`, `"workbench"`, `"rune-table"` or `"cauldron"` |
+| `at`, `distance`, `height` | where you stand to work there, metres from you, and the floor it is on |
+| `heat` | of a furnace in sight: for how many pieces it is still hot. nil if you do not see it |
+
+```lua
+local furnace = nearest("station", 100, function(s) return s.kind == "furnace" end)
+if furnace then
+  print("a furnace,", math.floor(furnace.distance), "m away, heat", furnace.heat)
 end
 ```

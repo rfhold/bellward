@@ -16,7 +16,7 @@ const WADE: f32 = 0.5;
 const FALL: f32 = 0.7;
 
 /// The floor a height belongs to: 0 for foot level.
-fn storey(lift: f32) -> usize {
+pub(super) fn storey(lift: f32) -> usize {
     ((lift - HIGH) / STOREY).ceil().clamp(0., 7.) as usize
 }
 

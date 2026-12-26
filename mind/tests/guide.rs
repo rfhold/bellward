@@ -65,7 +65,7 @@ fn every_block_does_what_the_guide_says() {
             }
         }
     }
-    assert_eq!(count, 32);
+    assert_eq!(count, 35);
 }
 fn example(heading: &str, world: World) -> Play {
     let found = blocks("examples").into_iter().find(|b| b.0 == heading);

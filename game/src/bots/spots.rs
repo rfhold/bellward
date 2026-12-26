@@ -1,7 +1,9 @@
 //! What bots see of work: the places to gather, their own skills, and the belt.
 //! Kinds, skills and tools go by their names, never by a place in a list.
 use super::{ItemId, view::shown};
-use crate::sim::{Actor, Balance, Fighter, Play, Refusal, Skill, Snapshot, Sort, items::BELT};
+use crate::sim::{
+    Actor, BENCHES, Balance, Fighter, Play, Refusal, Skill, Snapshot, Sort, Station, items::BELT,
+};
 use glam::Vec2;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error, ser::SerializeMap};
 use std::collections::BTreeMap;
@@ -25,6 +27,63 @@ pub struct Spot {
     pub can: bool,
 }
 
+/// A furnace, an anvil, a workbench, a rune table or a cauldron.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stand {
+    pub kind: Place,
+    /// Where one stands there.
+    #[serde(with = "super::point")]
+    pub at: Vec2,
+    pub distance: f32,
+    pub height: f32,
+    /// How many pieces a furnace is still hot for, if I see it.
+    #[serde(default)]
+    pub heat: Option<u16>,
+}
+/// Every station, the nearest first.
+pub(super) fn stations(play: &Play, me: Vec2, sees: impl Fn(Vec2, f32) -> bool) -> Vec<Stand> {
+    if play.land.solid.is_none() {
+        return vec![];
+    }
+    let mut all: Vec<_> = (BENCHES.iter().enumerate())
+        .filter_map(|(i, b)| {
+            let at = *b.stands.first()?;
+            let hot = b.station == Station::Furnace && shown(me, at) && sees(at, b.at.y);
+            Some(Stand {
+                kind: Place(b.station),
+                at,
+                distance: at.distance(me),
+                height: b.at.y,
+                heat: hot.then(|| play.heat(i)),
+            })
+        })
+        .collect();
+    all.sort_by(|a, b| a.distance.total_cmp(&b.distance));
+    all
+}
+/// How far my work at a station is.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Making {
+    pub item: ItemId,
+    pub count: u16,
+    pub made: u16,
+    pub lost: u16,
+    /// Of the piece in work, 0 to 1.
+    pub share: f32,
+}
+impl Making {
+    pub(super) fn of(m: &crate::sim::Making) -> Self {
+        let made = m.made() as u16;
+        Self {
+            item: ItemId(m.item),
+            count: m.count,
+            made,
+            lost: m.past.len() as u16 - made,
+            share: m.done(),
+        }
+    }
+}
+
 /// A name on the wire for something that the simulation numbers.
 macro_rules! named {
     ($name:ident, $inner:ty, $what:literal, $write:expr, $read:expr) => {
@@ -46,6 +105,13 @@ macro_rules! named {
 }
 named!(Kind, Sort, "spot", |s: Sort| s.slug(), Sort::named);
 named!(Craft, Skill, "skill", word, crafted);
+named!(
+    Place,
+    Station,
+    "station",
+    |s: Station| s.slug(),
+    |name: &str| { Station::ALL.into_iter().find(|s| s.slug() == name) }
+);
 named!(Tool, usize, "tool", |t: usize| BELT[t].0, |name: &str| {
     BELT.iter().position(|b| b.0 == name)
 });
@@ -156,12 +222,7 @@ impl<'a> Deserialize<'a> for Belt {
     }
 }
 
-/// A tool of the belt in a sentence.
-pub fn a_tool(place: usize) -> String {
-    let name = BELT[place].0;
-    let article = if name.starts_with('a') { "an" } else { "a" };
-    format!("{article} {name}")
-}
+pub use crate::sim::craft::a_tool;
 /// A refusal in plain words. None if the script finds out by itself what is missing.
 pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
     Some(match why {
@@ -170,6 +231,7 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
             format!("needs {} {}", work.skill.name(), work.level)
         }
         Refusal::Tool(sort) => format!("needs {}", a_tool(n.work(sort).tool?)),
+        Refusal::Lacks(why) => why.words(n),
         Refusal::PackFull => "the pack is full".into(),
         Refusal::BookFull => "the book is full".into(),
         _ => return None,

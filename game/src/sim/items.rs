@@ -78,7 +78,10 @@ impl Kind {
     }
     /// Shares one place of the pack, however many there are.
     pub fn counted(self) -> bool {
-        matches!(self, Self::Rune | Self::Potion | Self::Fletching)
+        matches!(
+            self,
+            Self::Rune | Self::Potion | Self::Fletching | Self::Arrow
+        )
     }
 }
 
@@ -352,6 +355,19 @@ pub const BELT: [(&str, Kind); 7] = [
     ("chisel", Kind::Chisel),
 ];
 pub const PICKAXE: usize = 1;
+pub const HAMMER: usize = 3;
+pub const KNIFE: usize = 4;
+pub const NEEDLE: usize = 5;
+/// So many of an item, in words for the screen.
+pub fn several(item: u8, count: u16) -> String {
+    let info = &ITEMS[usize::from(item)];
+    let plural = matches!(info.kind, Kind::Arrow | Kind::Rune | Kind::Potion);
+    match count {
+        1 => info.name.into(),
+        many if plural => format!("{many} {}s", info.name),
+        many => format!("{many} {}", info.name),
+    }
+}
 /// The place on the belt for an item.
 pub fn belt_place(item: u8) -> Option<usize> {
     let kind = ITEMS[usize::from(item)].kind;
@@ -444,6 +460,12 @@ impl Gear {
     /// The tool at a place of the belt.
     pub fn tool(&self, place: usize) -> Option<&'static Item> {
         self.belt[place].map(|i| &ITEMS[usize::from(i)])
+    }
+    /// A tool on the belt, in a hand or in the pack.
+    pub fn any_tool(&self) -> bool {
+        let hands = [MAIN, OFF].into_iter().filter_map(|slot| self.worn[slot]);
+        let mut all = hands.chain(self.pack.iter().map(|t| t.item));
+        self.belt.iter().any(Option::is_some) || all.any(|i| belt_place(i).is_some())
     }
     /// Something from the ground: a tool goes to its empty place on the belt first.
     pub fn pick_up(&mut self, thing: Thing) -> Result<Vec<Thing>, Thing> {
@@ -669,6 +691,10 @@ impl Gear {
         let index = thing.item;
         let slot = match thing.info().slot {
             Slot::Pack => return self.stow(thing).map(|()| vec![]),
+            // More of the arrows on the back go into the pack.
+            Slot::Ammo if self.worn[AMMO] == Some(index) => {
+                return self.stow(thing).map(|()| vec![]);
+            }
             Slot::Both => {
                 let old = [MAIN, OFF].into_iter().filter_map(|s| self.lift(s));
                 let old = old.collect();
@@ -698,7 +724,16 @@ impl Gear {
         if let Some(ring) = RINGS.iter().position(|&r| r == slot) {
             self.rests[ring] = thing.rest;
         }
-        Ok(old.into_iter().collect())
+        let mut out: Vec<_> = old.into_iter().collect();
+        if thing.count > 1 {
+            // One of a stack is worn.
+            let rest = Thing {
+                count: thing.count - 1,
+                ..Thing::new(index)
+            };
+            out.extend(self.stow(rest).err());
+        }
+        Ok(out)
     }
     /// Let go of one chosen item, worn or packed.
     pub(crate) fn drop_pick(&mut self, pick: Pick) -> Option<Thing> {
@@ -951,6 +986,10 @@ pub(super) fn pile(id: &str, at: Vec2) -> Loose {
         at,
         lift: 0.,
     }
+}
+/// The belt that everybody starts with: one bronze tool of each kind.
+pub fn first_belt() -> [Option<u8>; BELT.len()] {
+    BELT.map(|(name, _)| named(&format!("Bronze {name}")))
 }
 /// The blink ring and the filled Herbal, a few steps from the start.
 pub(super) fn first(start: Vec2) -> Vec<Loose> {

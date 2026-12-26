@@ -5,7 +5,7 @@ use super::{
     hud::{Key, number, rune_key},
     layout::*,
     page::*,
-    skills,
+    skills, station,
 };
 use crate::grounds::{BASES, CAST_INPUTS, FORMS, Session, label};
 use bellward_effects::{
@@ -37,6 +37,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
             Screen::Pack => {
                 pack(o, p, gear, b);
                 books(o, p, g, all);
+                station::paint(o, p, g, all);
             }
             Screen::Worn => worn(o, p, gear, b, all),
             Screen::Skills => skills::paint(o, p, g, b),
@@ -119,6 +120,9 @@ fn pack(o: &mut Page, p: &Session, gear: &Gear, b: Rect) {
 fn books(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
     let gear = &super::state(g).play.as_ref().unwrap().fighters[0].gear;
     for (case, b) in cases(&p.view(g, Vec2::new(o.w, o.h))) {
+        if case == Case::Station {
+            continue;
+        }
         o.panel(b);
         let mut end = b.x + b.w - 7.;
         if case != Case::Book(Shelf::Held) {
@@ -341,7 +345,8 @@ const HELP: [&[(&str, &str)]; 4] = [
     ],
     &[
         ("X  C", "Use a ring"),
-        ("F", "Take. Hold: work, or"),
+        ("F", "Take, open a station"),
+        ("", "Hold: gather, or"),
         ("", "as a ghost, rise"),
         ("G", "Drop held item"),
         ("Q", "Drink a potion"),
@@ -586,6 +591,25 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 .say("Right click or drag for more")
         }
         Spot::Shut => Note::new("Close"),
+        Spot::Piece(i) => {
+            let n = s.balance();
+            let item = station::piece(p, &n, i)?;
+            let r = n.recipe(item)?;
+            let from: Vec<_> = (r.needs.iter())
+                .map(
+                    |&(item, count)| match (count, ITEMS[usize::from(item)].name) {
+                        (1, name) => name.into(),
+                        (many, name) => format!("{many} {name}"),
+                    },
+                )
+                .collect();
+            let note = item_note(gear, item).say(format!("From {}", from.join(", ")));
+            if f.level(r.skill, &n) < r.level {
+                note.act(format!("Needs {} {}", r.skill.name(), r.level))
+            } else {
+                note
+            }
+        }
         Spot::Element(i) => {
             let base = p.slots[i];
             let mut note = spells(base);

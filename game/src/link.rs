@@ -8,14 +8,15 @@ macro_rules! complain {
     }};
 }
 use complain;
+mod goods;
 mod lore;
 pub mod moment;
 pub mod places;
+pub mod recipes;
 pub mod script;
 pub mod sheet;
 pub mod shelves;
 pub mod spar;
-mod stand_in;
 pub mod told;
 pub mod world;
 use std::{

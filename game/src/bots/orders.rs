@@ -5,12 +5,12 @@ use super::{
     way::{self, Goal, Guide, Leg, Trip},
 };
 use crate::sim::{
-    Action, DASH_TICKS, DT, Pad,
+    Action, BENCHES, Bench, DASH_TICKS, DT, Make, Pad,
     Spell::{self, *},
     items::Pick,
     solid::level,
 };
-use glam::Vec2;
+use glam::{Vec2, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
 /// What the hands or the eyes point to. With `Ahead` the way of walking decides.
@@ -99,6 +99,17 @@ pub enum Hands {
         #[serde(with = "super::point")]
         at: Vec2,
     },
+    /// Make so many pieces of a thing at the station where one stands at `at`.
+    Make {
+        item: ItemId,
+        #[serde(default = "piece")]
+        count: u16,
+        #[serde(with = "super::point")]
+        at: Vec2,
+    },
+}
+fn piece() -> u16 {
+    1
 }
 /// Things done one time.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -175,6 +186,7 @@ impl From<Buttons> for Pad {
             own: b.own.map(|e| e as usize),
             pick: None,
             work: None,
+            make: None,
         }
     }
 }
@@ -388,10 +400,14 @@ impl Body {
         let same = match (orders.hands, self.last) {
             (Hands::Cast { spell: a, .. }, Hands::Cast { spell: b, .. }) => a == b,
             (Hands::Work { at: a }, Hands::Work { at: b }) => a == b,
+            (Hands::Make { .. }, Hands::Make { .. }) => orders.hands == self.last,
             (a, b) => std::mem::discriminant(&a) == std::mem::discriminant(&b),
         };
         if !same {
             (self.waited, self.held, self.begun) = (0, 0, false);
+            if matches!(self.last, Hands::Make { .. }) {
+                pad.make = Some(Make::Stop);
+            }
         }
         self.last = orders.hands;
         let (action, off, power, hold, gather) = match orders.hands {
@@ -410,6 +426,10 @@ impl Body {
             Hands::Block { .. } => (Action::Block, true, 1, f32::INFINITY, 1.),
             Hands::Work { at } => {
                 self.toil(pad, orders, view, at);
+                return;
+            }
+            Hands::Make { item, count, at } => {
+                self.craft(pad, orders, view, (item.0, count, at));
                 return;
             }
         };
@@ -462,6 +482,23 @@ impl Body {
         }
         pad.hold = true;
         pad.work = (self.waited == 1).then_some(at);
+    }
+    /// Begin at the station and wait. Whoever stops the work, the hands are free then.
+    fn craft(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, make: (u8, u16, Vec2)) {
+        self.waited += 1;
+        let busy = view.me.making.is_some();
+        self.begun |= busy;
+        let (item, count, at) = make;
+        let over = self.begun && !busy || self.waited > PATIENCE && !self.begun;
+        if over || view.me.ghost.is_some() || !at.is_finite() {
+            orders.hands = Hands::Free;
+            self.last = Hands::Free;
+        } else if self.waited == 1 {
+            // Scripts name the place for the feet, the simulation the thing itself.
+            let near = |b: &&Bench| b.stands.first().is_some_and(|s| s.distance(at) < 0.5);
+            let at = BENCHES.iter().find(near).map_or(at, |b| b.at.xz());
+            pad.make = Some(Make::Begin { item, count, at });
+        }
     }
     /// Ticks until a quick action has taken effect.
     fn blow(action: Action) -> u32 {
@@ -789,7 +826,7 @@ impl Body {
             Hands::Cast { spell, at, .. } => (at, Some(Action::Cast(spell))),
             Hands::Strike { at, off } => (at, me.weapons.of(off)),
             Hands::Block { at } => (at, None),
-            Hands::Work { at } => (Target::Place(at), None),
+            Hands::Work { at } | Hands::Make { at, .. } => (Target::Place(at), None),
             Hands::Free => (orders.face, None),
         };
         Some(match target {

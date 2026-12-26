@@ -1,13 +1,13 @@
 //! A saved world while it runs: who lives in it, what their authors ask, and when it is kept.
 //! `before` and `after` stand around every tick and never wait for anything.
 use super::{
+    goods::Goods,
     moment::{Country, Moment, Strange, newcomer},
     places,
     script::{Script, Shared},
     sheet::{self, Folder, Ground, Sheet, clock},
     shelves,
     spar::{Job, Opponent, Ring},
-    stand_in::StandIn,
     told::Tale,
 };
 use crate::{
@@ -113,7 +113,7 @@ pub struct World {
     paper: Option<mpsc::SyncSender<Paper>>,
     scribe: Option<JoinHandle<()>>,
     told: u32,
-    stand_in: StandIn,
+    goods: Goods,
     strange: Strange,
     /// What to tell the user about the files.
     pub news: Vec<String>,
@@ -263,7 +263,7 @@ impl World {
             paper: Some(paper),
             scribe: Some(scribe),
             told: 0,
-            stand_in: StandIn::new(ages),
+            goods: Goods::new(ages),
             strange,
             news,
         };
@@ -533,6 +533,17 @@ impl World {
                 }
                 gate.record(who, h);
             }
+            for told in play.iter().flat_map(|p| &p.fighters[soul.id].events) {
+                let crate::sim::Event::Made { item, skill, .. } = told else {
+                    continue;
+                };
+                let item = &crate::sim::items::ITEMS[usize::from(*item)];
+                if soul.sheet.made.insert(item.id.into()) {
+                    let text = format!("You made something for the first time: {}", item.name);
+                    let detail = json!({ "item": item.id, "skill": spots::word(*skill) });
+                    gate.record(who, Happening::new(Kind::Learned, text).detail(detail));
+                }
+            }
             {
                 let mut lead = soul.lead.lock();
                 for f in lead.failures.drain(..) {
@@ -593,7 +604,7 @@ impl World {
                 let _ = paper.try_send(Paper::Ground(Box::new(self.moment(server))));
             }
         }
-        self.stand_in.tick(server);
+        self.goods.tick(server);
     }
     /// The world file as it is now.
     fn moment(&self, server: &Server) -> Ground {
@@ -603,7 +614,7 @@ impl World {
             friends: (self.bots.bonds.friends.get(PLAYER).cloned()).unwrap_or_default(),
             moment: Some(Moment::of(
                 server.snapshot(),
-                &self.stand_in.ages,
+                &self.goods.ages,
                 &self.strange,
             )),
             ..self.ground.clone()
@@ -675,6 +686,7 @@ impl Soul {
         let more = view.items.len().saturating_sub(ITEMS_SEEN);
         view.items.truncate(ITEMS_SEEN);
         let more_spots = few(&mut view.spots);
+        view.stations.retain(|s| s.distance < NEAR);
         let mut look = shelves::tidy(serde_json::to_value(view).unwrap_or_default());
         let Some(all) = look.as_object_mut() else {
             return look;
@@ -692,6 +704,10 @@ impl Soul {
             skills.retain(|_, g| g["level"] != 1 || g["share"] != 0.);
         }
         all.insert("more_spots".into(), json!(more_spots));
+        // The author sees the belt.
+        if let Some(me) = all["me"].as_object_mut() {
+            me.remove("tools");
+        }
         let (from, to) = (WORLD.low, WORLD.high);
         let near = places::near(me, NEAR).map(places::Spot::brief);
         all.insert("places".into(), near.collect());

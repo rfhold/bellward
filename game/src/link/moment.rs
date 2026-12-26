@@ -1,20 +1,20 @@
 //! Everything in a world that has a place, as one moment: the land, the things on it, and each
 //! body with its gear, its ghost and its grave. One file holds it, so no thing is lost or doubled.
 //! Spells in flight are not kept. A body lies again as it lay, but one still falling loses its speed.
-use super::{sheet, stand_in::Ages};
+use super::{goods::Ages, sheet};
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
-        Actor, Beast, Body as Shape, DT, Ghost, Grave, Numbers, Part, Plant as Spot, Server, Skill,
-        Skills, Snapshot, Sort, WORLD, beasts, foot,
+        Actor, BENCHES, Beast, Bench, Body as Shape, DT, Ghost, Grave, Numbers, Part,
+        Plant as Spot, Server, Skill, Skills, Snapshot, Sort, Station, WORLD, beasts, foot,
         ghost::grave_place,
         items::{self, BELT, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
         land::{BREAKUP, Damage, Drop, Land, around, depth_at},
         rules::START_RUNES,
-        start::{GOODS_LAID, GROWN, START},
+        start::{self, GROWN, START},
     },
 };
-use glam::{Quat, Vec2, Vec3, vec3};
+use glam::{Quat, Vec2, Vec3, Vec3Swizzles, vec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -53,6 +53,9 @@ pub struct Moment {
     /// Where the luck of the ore has got to.
     #[serde(default, skip_serializing_if = "zero")]
     pub dice: u64,
+    /// Furnaces that are still hot.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hearths: Vec<Hearth>,
     /// Seconds since a place of one of the goods was emptied, by item.
     #[serde(default)]
     pub empty: BTreeMap<String, u32>,
@@ -69,6 +72,13 @@ pub struct Lost {
     #[serde(with = "point")]
     pub at: Vec2,
     pub back: u32,
+}
+/// A hot furnace by its place, and for how many pieces the heat lasts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hearth {
+    #[serde(with = "point")]
+    pub at: Vec2,
+    pub pieces: u16,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -184,6 +194,9 @@ pub struct Body {
     /// By place, as `items::BELT` names them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub belt: BTreeMap<String, Item>,
+    /// It has had the belt of tools that everybody starts with.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub tooled: bool,
     /// By name of the skill. Levels follow from it and stand nowhere.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub experience: BTreeMap<String, f64>,
@@ -510,10 +523,11 @@ impl Moment {
                 at: herd.at,
                 back: back.round() as u32,
             });
+            // Dropped just now. With 0 it would belong to the world and lie there for ever.
             m.things.extend(given.into_iter().map(|l| Lying {
                 at: l.at,
                 height: l.lift,
-                age: 0,
+                age: 1,
                 thing: Item::of(&l.thing),
             }));
         }
@@ -536,6 +550,13 @@ impl Moment {
             })
             .collect();
         m.dice = play.dice;
+        m.hearths = (BENCHES.iter().enumerate())
+            .map(|(i, b)| Hearth {
+                at: b.at.xz(),
+                pieces: play.heat(i),
+            })
+            .filter(|h| h.pieces > 0)
+            .collect();
         for (id, f) in play.fighters.iter().enumerate() {
             if f.name.is_empty() {
                 continue;
@@ -554,6 +575,7 @@ impl Moment {
                 worn,
                 pack,
                 belt: hung(gear),
+                tooled: true,
                 experience: learned(&f.name, &f.skills, strange),
                 ghost: f.ghost.as_ref().map(|g| Spirit {
                     kind: if g.bound { Haunt::Bound } else { Haunt::Free },
@@ -581,7 +603,9 @@ impl Moment {
         };
         Self {
             country: Country::RiverRoad,
-            things: GOODS_LAID.iter().map(whole).collect(),
+            things: (start::goods(&Numbers::default()).iter())
+                .map(whole)
+                .collect(),
             ..Self::default()
         }
     }
@@ -665,6 +689,13 @@ impl Moment {
                 (plant.done, plant.gone) = (share(p.done, 1.), p.gone);
             }
         }
+        for h in &this.hearths {
+            // The heat of a furnace that somebody moved in its building file is gone.
+            let same = |b: &Bench| b.station == Station::Furnace && near(b.at.xz()) == near(h.at);
+            if let Some(bench) = BENCHES.iter().position(same) {
+                play.warm(bench, h.pieces);
+            }
+        }
         for lost in &this.herds {
             if let Some(kind) = Beast::named(&lost.kind) {
                 let (n, back) = (&play.balance, lost.back as f32);
@@ -692,7 +723,7 @@ impl Moment {
             let lost = pages.into_iter().map(|thing| Lying {
                 at,
                 height: lift,
-                age: 0,
+                age: l.age,
                 thing,
             });
             strange.things.extend(lost);
@@ -703,9 +734,17 @@ impl Moment {
 
         // The living first, so that newcomers find room beside them.
         for (id, body) in known.iter().enumerate() {
-            let Some(body) = body else { continue };
             let f = &mut play.fighters[id];
+            let Some(body) = body else {
+                f.gear.belt = items::first_belt();
+                continue;
+            };
             f.gear = wear(&parts[id].name, body, &mut strange);
+            // Without a hammer nobody can forge one. Whoever lived before there were belts gets
+            // one too, but only once.
+            if !body.tooled && !f.gear.any_tool() {
+                f.gear.belt = items::first_belt();
+            }
             f.skills = skilled(&parts[id].name, body, &mut strange);
             f.stamina = share(body.stamina, play.balance.stamina.all);
             if body.arrives {

@@ -16,6 +16,8 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 | `done` | `what`. Your cast or blow has taken effect and is over |
 | `refused` | `why`, a text like `needs Mining 10` or `the pack is full`, or nil. You tried something that is not possible |
 | `found` | `item` (an id, or nil if there was nothing in it), `count`, `skill`. Your work brought it |
+| `made` | `item`, `count`, `skill`, and `lies` = true if it is on the ground because the pack is full. Your work at a station brought it |
+| `lost` | `item` that you wanted to make, `lost`, the material of which one piece is gone, and `how`, a text |
 | `level` | `skill`, `level`. You have become better |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at` |
 | `invited` | `by`. Into their party, see `join` in verbs |

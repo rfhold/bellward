@@ -5,7 +5,7 @@
 //! plan and lets it fade, so nothing jumps and limbs keep their length.
 use crate::{
     character::{
-        picking,
+        crafting, picking,
         strokes::{Act, act, ease},
     },
     sim::{
@@ -129,7 +129,7 @@ impl Moment {
             step: h.step,
             age: h.age,
             bursting: f.bursting(),
-            picking: f.picks().is_some(),
+            picking: f.picks().is_some() || f.crafts().is_some(),
             walking: walking(a, f),
             dir: a.dir,
             pace: a.locomotion,
@@ -581,6 +581,9 @@ pub(crate) fn plan(actor: &Actor, body: &Fighter, tick: u32) -> Plan {
     }
     if let Some(t) = body.picks() {
         picking::bend(&mut p, t);
+    }
+    if let Some(m) = body.crafts() {
+        crafting::bend(&mut p, m, actor.at);
     }
     let dash = dashing(body) * (1. - swim);
     if dash > 0. {

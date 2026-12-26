@@ -2,6 +2,7 @@
 //! posts, rails, stair holes, chimneys and battlements. Nobody places those by hand.
 use super::{
     CELL, COURSE, COURSES, Recipe, STOREY,
+    crafts::Craft,
     land::Soil,
     material::*,
     plan::{
@@ -520,7 +521,10 @@ pub fn resolve(plan: &Plan) -> House {
                     inside: indoors && !prop.kind.shines(),
                 });
             }
-            if prop.kind == Kind::Hearth {
+            // A furnace needs one too, unless its smoke has a stack of its own.
+            let stack = |p: &Prop| p.kind == Kind::Craft(Craft::Stack);
+            let furnace = prop.kind == Kind::Craft(Craft::Furnace);
+            if prop.kind == Kind::Hearth || furnace && !storey.props.iter().any(stack) {
                 chimney(&mut out, plan, prop, s, &roof);
             }
         }

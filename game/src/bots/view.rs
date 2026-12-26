@@ -4,7 +4,7 @@ use super::{
     Bonds, Brain, Element, ItemId,
     orders::Word,
     sight::Eyes,
-    spots::{self, Belt, Craft, Practice, Spot},
+    spots::{self, Belt, Craft, Practice, Spot, Stand, Tool},
 };
 use crate::sim::{
     Action, BURST_RADIUS, Beast, Body, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL,
@@ -18,6 +18,7 @@ use crate::sim::{
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Half of the picture a player has at the usual zoom, in metres on the ground.
 pub const PICTURE: Vec2 = vec2(9.45, 7.95);
@@ -46,6 +47,8 @@ pub struct View {
     pub solids: Vec<Solid>,
     /// Where something can be gathered, the nearest first.
     pub spots: Vec<Spot>,
+    /// Every station of the land, the nearest first.
+    pub stations: Vec<Stand>,
     /// Since the last look, oldest first.
     pub events: Vec<Event>,
     /// Who did something without being in sight.
@@ -136,10 +139,17 @@ pub struct Me {
     pub doing: Option<Doing>,
     pub weapons: Weapons,
     pub pack: Vec<ItemId>,
+    /// Pieces in the pack, by item.
+    pub counts: BTreeMap<String, u16>,
     pub belt: Belt,
+    /// Kinds of tools in my hands or at my belt.
+    pub tools: Vec<Tool>,
     pub skills: Practice,
     /// I work at a spot.
     pub working: bool,
+    /// My work at a station.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub making: Option<spots::Making>,
     pub can_roll: bool,
     /// Seconds until an element can be cast on myself again.
     pub own_rest: f32,
@@ -431,6 +441,21 @@ pub enum Event {
         count: u8,
         skill: Craft,
     },
+    /// A piece that I made at a station. `lies`: it is on the ground, because the pack is full.
+    Made {
+        item: ItemId,
+        count: u16,
+        skill: Craft,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        lies: bool,
+    },
+    /// The making of `item` went wrong and one piece of `lost` is gone.
+    Lost {
+        item: ItemId,
+        lost: ItemId,
+        /// In plain words.
+        how: String,
+    },
     /// What the hands did has taken effect and is over.
     Done {
         what: Action,
@@ -657,6 +682,23 @@ impl Frame {
                         count: *count,
                         skill: Craft(*skill),
                     },
+                    Told::Made {
+                        item,
+                        count,
+                        skill,
+                        lies,
+                        ..
+                    } => Event::Made {
+                        item: ItemId(*item),
+                        count: *count,
+                        skill: Craft(*skill),
+                        lies: *lies,
+                    },
+                    Told::Lost { item, lost, how } => Event::Lost {
+                        item: ItemId(*item),
+                        lost: ItemId(*lost),
+                        how: how.words(*item, *lost),
+                    },
                     Told::Crumbled(_) | Told::Fewer(..) => continue,
                 };
                 frame.told.push((id, event));
@@ -801,9 +843,19 @@ impl View {
             doing: doing(f),
             weapons: weapons(f),
             pack: f.gear.pack.iter().map(|t| ItemId(t.item)).collect(),
+            counts: f.gear.pack.iter().fold(BTreeMap::new(), |mut all, t| {
+                let n: &mut u16 = all.entry(ItemId(t.item).into()).or_default();
+                *n = n.saturating_add(t.count);
+                all
+            }),
+            tools: (0..items::BELT.len())
+                .filter(|place| f.at_hand(*place).is_some())
+                .map(Tool)
+                .collect(),
             belt: Belt::of(f),
             skills: Practice::of(f, n),
             working: f.toil.is_some(),
+            making: f.making.as_ref().map(spots::Making::of),
             can_roll: f.roll_cd == 0
                 && !f.bursting()
                 && f.stamina >= n.stamina.roll
@@ -864,6 +916,7 @@ impl View {
                 .copied()
                 .collect(),
             spots: spots::seen(&then.spots, p.at, f, n),
+            stations: spots::stations(play, p.at, |at, height| eyes.see(at, height)),
             me,
             solids,
             walls: then.walls,

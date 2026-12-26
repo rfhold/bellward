@@ -47,6 +47,7 @@ pub struct Script {
 }
 impl Script {
     pub fn new(lead: Shared) -> Self {
+        bellward_mind::know(super::recipes::book);
         Self {
             lead,
             careful: Careful::default(),

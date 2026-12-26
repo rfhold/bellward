@@ -27,6 +27,7 @@ mod bouts;
 mod casts;
 mod company;
 mod course;
+mod crafts;
 mod deaths;
 mod figures;
 mod gather;
@@ -224,11 +225,11 @@ fn main() {
     .run();
 }
 /// `RANGE_BENCH="9,-1,0.4;44,6,0.8"` plays at these places and zooms without a window and prints how
-/// long the frames take. A fourth number runs east at that pace. `RANGE_SHOTS=path` saves a picture
-/// of live play now and then.
+/// long the frames take. A fourth number runs east at that pace. `station/anvil,0.8` begins with that
+/// scene in place of `x,z`. `RANGE_SHOTS=path` saves a picture of live play now and then.
 #[derive(Resource)]
 struct Bench {
-    places: Vec<[f32; 4]>,
+    places: Vec<([f32; 4], Option<String>)>,
     shots: Option<String>,
     frame: usize,
     last: std::time::Instant,
@@ -240,8 +241,12 @@ impl Bench {
     fn read() -> Option<Self> {
         let spec = std::env::var("RANGE_BENCH").ok()?;
         let places = spec.split(';').map(|place| {
+            let (scene, zoom) = place.split_once(',').expect("a place and a zoom");
+            if scene.contains('/') {
+                return ([0., 0., zoom.parse().unwrap(), 0.], Some(scene.into()));
+            }
             let mut n = place.split(',').map(|v| v.parse().unwrap());
-            std::array::from_fn(|_| n.next().unwrap_or(0.))
+            (std::array::from_fn(|_| n.next().unwrap_or(0.)), None)
         });
         Some(Self {
             places: places.collect(),
@@ -255,6 +260,7 @@ impl Bench {
 fn bench_frame(
     mut b: ResMut<Bench>,
     mut game: ResMut<Game>,
+    mut session: ResMut<grounds::Session>,
     mut commands: Commands,
     capture: Res<Capture>,
     mut exit: MessageWriter<AppExit>,
@@ -263,13 +269,19 @@ fn bench_frame(
     b.last = std::time::Instant::now();
     let length = Bench::WARM + Bench::COUNT;
     let (place, k) = (b.frame / length, b.frame % length);
-    let Some(&[x, z, zoom, pace]) = b.places.get(place) else {
+    let Some(([x, z, zoom, pace], scene)) = b.places.get(place).cloned() else {
         exit.write(AppExit::Success);
         return;
     };
     let g = &mut game.0;
     if k == 0 {
-        g.server.stage().0[0].at = Vec2::new(x, z);
+        if let Some(name) = &scene {
+            session.field = false;
+            session.reset(g);
+            session.study(g, name, 0);
+        } else {
+            g.server.stage().0[0].at = Vec2::new(x, z);
+        }
         g.frame.cam.zoom = zoom;
         g.playing = true;
         b.times.clear();
@@ -288,7 +300,8 @@ fn bench_frame(
         b.times.sort_by(f32::total_cmp);
         let at = |share: f32| b.times[(share * (b.times.len() - 1) as f32) as usize];
         println!(
-            "BENCH {x},{z} zoom {zoom} pace {pace}: median {:.2} ms, 99% {:.2} ms, worst {:.2} ms, {} vertices",
+            "BENCH {} zoom {zoom} pace {pace}: median {:.2} ms, 99% {:.2} ms, worst {:.2} ms, {} vertices",
+            scene.unwrap_or(format!("{x},{z}")),
             at(0.5),
             at(0.99),
             at(1.),
@@ -383,7 +396,7 @@ fn capture_frame(
             if frame < offset + *count as usize {
                 let t = (frame - offset) as u32;
                 if t == 0 {
-                    session.field = !["town/", "world/", "walk/", "work/", "herd/"]
+                    session.field = !["town/", "world/", "walk/", "work/", "herd/", "station/"]
                         .iter()
                         .any(|scene| name.starts_with(scene));
                     session.reset(g);

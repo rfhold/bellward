@@ -134,6 +134,7 @@ impl Machine {
         })?;
         let kit: Table = load("library").call((near, LINES_MOST))?;
         kit.raw_set("now", now)?;
+        kit.raw_set("book", crate::book::reader(&lua)?)?;
         load("prelude").call::<()>(&kit)?;
         kit.get::<Function>("close")?.call::<()>(())?;
         let math: Table = lua.globals().get("math")?;

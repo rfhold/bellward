@@ -1,6 +1,6 @@
 //! How a game begins: who stands where in the world, and where trees and boulders grow.
 use super::{
-    Actor, Body, Numbers, Part, Plant, Server, Sort, WORLD, beasts, foot, items,
+    Actor, Balance, Body, Numbers, Part, Plant, Server, Sort, WORLD, beasts, foot, items,
     land::{Grove, depth},
     play::*,
     rules,
@@ -32,17 +32,22 @@ const PEOPLE: [(Vec2, Vec2); 5] = [
     // The Ferryman, at the stone bridge.
     (vec2(29.5, 66.5), vec2(0.4, -0.9)),
 ];
-/// What lies in which building, by its label and the storey from the ground up.
-const GOODS: [(&str, usize, &[&str]); 56] = [
+/// Where a thing is at home when it lies about, by the label of the building and the storey from
+/// the ground up. What lies about at all is in the balance.
+const HOMES: [(&str, usize, &[&str]); 56] = [
     ("inn", 0, &["T01", "N01"]),
     ("inn", 1, &["T02", "M03"]),
     ("townhouse", 0, &["Q01"]),
     ("townhouse", 1, &["L06", "P04"]),
-    ("cottage", 0, &["K06", "G01"]),
+    ("cottage", 0, &["K06", "G01", "I21"]),
     ("market", 0, &["Q04", "M01", "R08"]),
     ("tower", 0, &["H02", "D03"]),
     ("tower", 1, &["J02"]),
-    ("smithy", 0, &["A01", "A02", "A03", "B01", "B02", "B03"]),
+    (
+        "smithy",
+        0,
+        &["I16", "A01", "A02", "A03", "B01", "B02", "B03"],
+    ),
     ("cabin", 0, &["M05", "N03"]),
     ("barn", 0, &["L07", "U02"]),
     ("stilts", 1, &["U01"]),
@@ -55,7 +60,7 @@ const GOODS: [(&str, usize, &[&str]); 56] = [
         &["V01", "V02", "V03", "V04", "V05", "V06", "V07", "V08"],
     ),
     ("minerow", 0, &["J01", "K01", "L01"]),
-    ("abbey", 0, &["S05", "X04", "Q05"]),
+    ("abbey", 0, &["S05", "X04", "Q05", "I26"]),
     ("sawmill", 0, &["I01", "U05"]),
     ("lodge", 0, &["C01", "D01", "D02", "K07"]),
     ("hut", 0, &["U04"]),
@@ -67,7 +72,7 @@ const GOODS: [(&str, usize, &[&str]); 56] = [
     ("windmill", 1, &["X05"]),
     ("farmhouse", 0, &["Q02"]),
     ("longbarn", 0, &["M02"]),
-    ("granary", 1, &["B04"]),
+    ("granary", 1, &["B04", "I11"]),
     ("guildhall", 0, &["G03", "W01"]),
     ("guildhall", 1, &["S01", "P05"]),
     ("warehouse", 0, &["U03", "O04"]),
@@ -99,6 +104,8 @@ const GOODS: [(&str, usize, &[&str]); 56] = [
     ("beacon", 5, &["E03", "E04", "F03", "W05", "W03"]),
     ("tower", 2, &["C03", "D05"]),
 ];
+/// The home of everything else.
+const STORE: &str = "warehouse";
 /// Metres between two places where a tree can stand, and how far the woods go on past the bounds.
 const PITCH: f32 = 2.75;
 const BEYOND: f32 = 32.;
@@ -146,7 +153,9 @@ fn shelves(place: &Place, storey: usize, count: usize, lying: &[items::Loose]) -
     while out.len() < count && !spots.is_empty() {
         // Near a wall, but not next to the last one.
         let worth = |(p, wall): &(Vec2, f32)| {
-            let near = out.iter().map(|q| q.distance(*p)).fold(4., f32::min);
+            let world = place.site.to_world(*p);
+            let others = lying.iter().map(|l| l.at.distance(world));
+            let near = (out.iter().map(|q| q.distance(*p)).chain(others)).fold(4., f32::min);
             near - wall * 1.5
         };
         let best = (0..spots.len())
@@ -157,25 +166,39 @@ fn shelves(place: &Place, storey: usize, count: usize, lying: &[items::Loose]) -
     }
     out.into_iter().map(|p| place.site.to_world(p)).collect()
 }
-/// What people make, once each, in the building it belongs to. Two wait at the start.
-/// Raw things and better tools do not lie around.
-pub static GOODS_LAID: LazyLock<Vec<items::Loose>> = LazyLock::new(goods);
-fn goods() -> Vec<items::Loose> {
-    let mut all = items::first(START);
-    for (label, storey, ids) in GOODS {
-        let place = TOWN.iter().find(|p| p.label == label);
-        let place = place.unwrap_or_else(|| panic!("no building {label}"));
-        // A storey without a free floor leaves its goods to the next one with room.
+/// The goods of the balance, each in the building it belongs to. What stacks lies in one pile.
+pub fn goods(n: &Balance) -> Vec<items::Loose> {
+    let floors = |place: &'static Place, first: usize| {
         let n = place.site.plan.storeys.len();
-        let spots = (storey..n)
-            .chain((0..storey.min(n)).rev())
-            .map(|s| (s, shelves(place, s, ids.len(), &all)))
-            .find(|(_, spots)| spots.len() == ids.len());
-        let (storey, spots) = spots.unwrap_or_else(|| panic!("no room in {label} for {ids:?}"));
-        all.extend(ids.iter().zip(spots).map(|(id, at)| items::Loose {
-            lift: WORLD.floor(at, storey as f32 * STOREY + 0.45),
-            ..items::pile(id, at)
-        }));
+        let order = (first..n).chain((0..first.min(n)).rev());
+        order.map(move |storey| (place, storey))
+    };
+    let mut all: Vec<items::Loose> = vec![];
+    for good in &n.goods {
+        let info = &items::ITEMS[usize::from(good.item)];
+        let home = HOMES.iter().find(|h| h.2.contains(&info.id));
+        let (label, storey) = home.map_or((STORE, 0), |h| (h.0, h.1));
+        let named = |label| TOWN.iter().filter(move |p| p.label == label);
+        let stacks = info.kind.counted();
+        let mut left = if stacks { 1 } else { usize::from(good.count) };
+        // A full floor leaves the rest to the next one, and a full house to others.
+        let rooms = (named(label).flat_map(|p| floors(p, storey)))
+            .chain(named(STORE).flat_map(|p| floors(p, 0)))
+            .chain((TOWN.iter().filter(|p| p.is_building())).flat_map(|p| floors(p, 0)));
+        for (place, storey) in rooms {
+            for at in shelves(place, storey, left, &all) {
+                let mut pile = items::pile(info.id, at);
+                pile.lift = WORLD.floor(at, storey as f32 * STOREY + 0.45);
+                if stacks {
+                    pile.thing.count = good.count;
+                }
+                all.push(pile);
+                left -= 1;
+            }
+            if left == 0 {
+                break;
+            }
+        }
     }
     all.sort_by_key(|l| l.item);
     all
@@ -284,6 +307,7 @@ impl Server {
             people.push((Actor::new(at, dir.normalize(), Body::Person), f));
         }
         people[0].1.gear.pack.push(rules::rune_bag());
+        people[0].1.gear.belt = items::first_belt();
         Self::settled(people)
     }
     /// The same world with these people, on foot level.
@@ -301,7 +325,7 @@ impl Server {
         let count = s.actors.len();
         s.actors
             .extend(GROWN.iter().map(|(at, kind)| untouched(*at, *kind)));
-        play.items = GOODS_LAID.clone();
+        play.items = goods(&play.balance);
         play.land.solid = Some(&WORLD);
         play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
         play.land.special = Arc::new(
@@ -342,16 +366,16 @@ mod tests {
             assert!(wild.iter().any(|a| species(a.at) == kind), "{kind:?}");
         }
         let lying = &s.state.play.as_ref().unwrap().items;
-        assert_eq!(lying.len(), 124);
-        assert!(lying.windows(2).all(|w| w[0].item < w[1].item));
+        // Hemp rope lies in two places, and three potions are one pile.
+        assert_eq!(lying.len(), 7);
+        let potions = lying.iter().filter(|l| l.info().id == "T01");
+        assert_eq!(potions.map(|l| l.count).collect::<Vec<_>>(), [3]);
         for l in lying {
             let floor = (l.lift / STOREY).round() as usize;
             println!("{} {floor} {:.2} {:.2}", l.info().id, l.at.x, l.at.y);
             assert!(foot::reached(l.at, floor), "{l:?}");
         }
         for (i, a) in lying.iter().enumerate() {
-            let id = a.info().id;
-            assert!(!("I03".."J").contains(&id) && id < "Y", "{id}");
             for b in &lying[..i] {
                 assert!(a.at.distance(b.at) >= items::ITEM_GAP, "{a:?} {b:?}");
             }
@@ -359,6 +383,32 @@ mod tests {
         for a in people {
             assert!(TOWN.iter().all(|p| !p.inside(a.at, 0)), "{}", a.at);
         }
+    }
+
+    #[test]
+    fn one_line_is_enough_for_any_item_of_the_game() {
+        let list = |all: &mut dyn Iterator<Item = u8>| {
+            let rows = all.map(|i| format!("{} | 1 | 5", items::ITEMS[usize::from(i)].name));
+            let rows: Vec<_> = rows.collect();
+            let text = include_str!("../../tests/data/balance.txt");
+            let (before, _) = text.split_once("[goods]").unwrap();
+            Balance::read(&format!("{before}[goods]\n{}\n", rows.join("\n"))).unwrap()
+        };
+        let count = items::ITEMS.len() as u8;
+        let began = std::time::Instant::now();
+        let all = goods(&list(&mut (0..count)));
+        println!(
+            "all goods in {:.1} ms",
+            began.elapsed().as_secs_f32() * 1000.
+        );
+        assert!(all.iter().map(|l| l.item).eq(0..count));
+        for (i, a) in all.iter().enumerate() {
+            let floor = (a.lift / STOREY).round() as usize;
+            assert!(foot::reached(a.at, floor), "{a:?}");
+            let apart = |b: &items::Loose| a.at.distance(b.at) >= items::ITEM_GAP;
+            assert!(all[..i].iter().all(apart), "{a:?}");
+        }
+        assert!(goods(&list(&mut std::iter::empty())).is_empty());
     }
 
     /// Prints how long a step takes in the village. Run it with `--ignored --nocapture`.

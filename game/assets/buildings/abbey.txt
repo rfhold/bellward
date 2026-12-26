@@ -29,6 +29,7 @@ storey
   pillar 7,3.7
   stub 9,3.7
   altar 11,2.5 90
+  rune-table 7.8,2.6 90
   slab 10.3,1.4 80
   rubble 8,0.6 20
   rubble 6.6,0.5 70

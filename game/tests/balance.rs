@@ -1,5 +1,9 @@
 //! The file that balances the game: what a wrong line says, and that the real one makes sense.
-use bellward_effects::sim::{Balance, Skill, Sort, balance::Yield, items::ITEMS};
+use bellward_effects::sim::{
+    Balance, Beast, Skill, Sort,
+    balance::Yield,
+    items::{self, ITEMS},
+};
 
 const REAL: &str = include_str!("../assets/balance.txt");
 
@@ -16,7 +20,7 @@ fn with(section: &str, row: &str, new: &str) -> (String, usize) {
     (lines.join("\n"), at + 1)
 }
 /// Section, start of the row, what stands there instead, and what has to be said about it.
-const WRONG: [(&str, &str, &str, &str); 61] = [
+const WRONG: [(&str, &str, &str, &str); 70] = [
     (
         "[levels]",
         "top level",
@@ -289,7 +293,25 @@ const WRONG: [(&str, &str, &str, &str); 61] = [
         "[stations]",
         "Anvil",
         "Bench | Smithing | hammer | 2",
-        "no station Anvil for Smithing",
+        "the game has no station Bench",
+    ),
+    (
+        "[stations]",
+        "Furnace",
+        "Anvil | Goldsmithing | - | 3",
+        "no station Furnace for Smithing",
+    ),
+    (
+        "[stations]",
+        "Furnace",
+        "Anvil | Smithing | - | 3",
+        "Smithing at Anvil stands twice",
+    ),
+    (
+        "[fuel]",
+        "pieces",
+        "pieces that 1 Log heats | 2.5",
+        "a whole number from 1",
     ),
     (
         "[anvil]",
@@ -308,6 +330,12 @@ const WRONG: [(&str, &str, &str, &str); 61] = [
         "Iron ",
         "Iron | Iron bar | Iron ore | spills",
         "write it as",
+    ),
+    (
+        "[make Smithing at Furnace]",
+        "Iron ",
+        "Iron | Iron bar | Iron ore | sings: Iron ore",
+        "nothing in the game sings",
     ),
     (
         "[make Smithing at Furnace]",
@@ -333,6 +361,36 @@ const WRONG: [(&str, &str, &str, &str); 61] = [
         "Iron | Bronze bar | Iron ore",
         "Bronze bar is made twice",
     ),
+    (
+        "[goods]",
+        "Hemp rope",
+        "Hemp roap | 2 | 20",
+        "the game has no item \"Hemp roap\"",
+    ),
+    (
+        "[goods]",
+        "Hemp rope",
+        "Hemp rope | 0 | 20",
+        "a whole number from 1",
+    ),
+    (
+        "[goods]",
+        "Hemp rope",
+        "Hemp rope | 21 | 20",
+        "21 Hemp rope are too many, 20 is the most",
+    ),
+    (
+        "[goods]",
+        "Hemp rope",
+        "Hemp rope | 2 | 0",
+        "it has to be more than 0",
+    ),
+    (
+        "[goods]",
+        "Hemp rope",
+        "Bronze axe | 2 | 20",
+        "Bronze axe lies about twice",
+    ),
 ];
 #[test]
 fn a_wrong_line_is_named_with_its_number() {
@@ -349,6 +407,7 @@ fn a_wrong_line_is_named_with_its_number() {
             "is there twice",
             "no rock holds",
             "no station",
+            "stands twice",
             "made twice",
             "come to more than 100",
         ];
@@ -429,4 +488,88 @@ fn the_file_of_the_game_makes_sense() {
         assert!(first.min().is_some_and(|l| l <= 10), "{}", skill.name());
     }
     assert!(b.recipes.iter().all(|r| usize::from(r.item) < ITEMS.len()));
+}
+/// The script tells the person who balances the game what its numbers come to, so it has to be right.
+#[test]
+fn the_script_and_the_game_work_out_the_same_for_every_recipe() {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/balance.py");
+    let run = std::process::Command::new("python3")
+        .args(["-I", script, "--list"])
+        .output()
+        .expect("python3 runs the script");
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let b = Balance::read(REAL).unwrap();
+    for line in said.lines() {
+        let c: Vec<_> = line.split(" | ").collect();
+        let number = |i: usize| c[i].parse::<f64>().expect(line);
+        let r = b.recipe(items::named(c[0]).expect(line)).expect(line);
+        assert_eq!(f64::from(r.level), number(1), "{line}");
+        assert!(
+            (f64::from(b.seconds(r)) - number(2)).abs() < 0.001,
+            "{line}"
+        );
+        let gain = b.gain(r);
+        assert!(
+            (gain - number(3)).abs() < 0.001 + gain * 1e-6,
+            "{line}, not {gain}"
+        );
+    }
+    assert_eq!(said.lines().count(), b.recipes.len());
+}
+/// Follows every recipe down to what is gathered, dropped by animals or lies about.
+#[test]
+fn everything_in_the_game_can_be_made_or_found() {
+    let b = Balance::read(REAL).unwrap();
+    let mut have = vec![false; ITEMS.len()];
+    for sort in Sort::ALL {
+        match &b.work(sort).yields {
+            Yield::Sure(item) => have[usize::from(*item)] = true,
+            Yield::Luck { miss, finds } => {
+                let all = finds.iter().map(|f| f.item).chain(*miss);
+                all.for_each(|item| have[usize::from(item)] = true);
+            }
+        }
+    }
+    for kind in Beast::ALL {
+        let drops = b.animal(*kind).drops.iter();
+        drops.for_each(|d| have[usize::from(d.item)] = true);
+    }
+    let names = |miss: &dyn Fn(usize) -> bool| -> Vec<&str> {
+        let all = (0..ITEMS.len()).filter(|i| miss(*i));
+        all.map(|i| ITEMS[i].name).collect()
+    };
+    let made = |i: usize| b.recipe(i as u8).is_some();
+    let nowhere = names(&|i| !have[i] && !made(i));
+    println!("no recipe makes, no work gives and no animal drops: {nowhere:?}");
+    for good in &b.goods {
+        have[usize::from(good.item)] = true;
+    }
+    for name in &nowhere {
+        let item = items::named(name).unwrap();
+        assert!(have[usize::from(item)], "{name} has to be among the goods");
+    }
+    // Everybody starts with these. All other tools need one of them.
+    for item in items::first_belt() {
+        have[usize::from(item.expect("a bronze tool"))] = true;
+    }
+    loop {
+        let before = have.clone();
+        for r in &b.recipes {
+            let tool = b.trade(r.station, r.skill).unwrap().tool;
+            let kind = tool.map(|place| items::BELT[place].1);
+            let tool = kind.is_none_or(|k| (0..ITEMS.len()).any(|i| have[i] && ITEMS[i].kind == k));
+            let needs = r.needs.iter().all(|(i, _)| have[usize::from(*i)]);
+            have[usize::from(r.item)] |= needs && tool;
+        }
+        if have == before {
+            break;
+        }
+    }
+    let lost = names(&|i| !have[i]);
+    assert!(lost.is_empty(), "cannot be reached: {lost:?}");
 }

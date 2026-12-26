@@ -1,6 +1,6 @@
 //! What the UI says about items. Every number comes from the simulation.
 use super::page::{BAD, GOOD, MUTED};
-use bellward_effects::sim::{Action, Fighter, Numbers, Snapshot, arrow, items::*};
+use bellward_effects::sim::{Action, Balance, Fighter, Numbers, Recipe, Snapshot, arrow, items::*};
 use std::cmp::Ordering;
 
 /// Seconds a line stays in the log.
@@ -138,9 +138,6 @@ pub fn about(gear: &Gear, index: u8) -> String {
     if let Some(stops) = armor(item) {
         return format!("Stops {stops:.1}% of weapon damage.");
     }
-    if let Some(use_of) = purpose(item.id) {
-        return use_of.into();
-    }
     match item.kind {
         kind if belt_place(index).is_some() => job(kind).into(),
         Kind::Shield => "Hold to stop weapons and arrows from the front and halve spells.".into(),
@@ -176,50 +173,28 @@ pub fn about(gear: &Gear, index: u8) -> String {
             format!("Lets you cast {spell} from the book in your hand.")
         }
         Kind::Cape | Kind::Necklace => "Worn for looks. It has no effect yet.".into(),
-        _ => "It has no use yet.".into(),
+        Kind::Tablet => "Nobody has made such a tablet work yet.".into(),
+        _ => purpose(&n, index).unwrap_or("Nobody knows what to make of it yet.".into()),
     }
 }
-/// What a raw thing is made into.
-fn purpose(id: &str) -> Option<&'static str> {
-    Some(match id {
-        "Y01" => "Smelted with tin ore into bronze bars.",
-        "Y02" => "Smelted with copper ore into bronze bars.",
-        "Y03" => "Smelted into iron bars, or with coal into steel bars.",
-        "Y04" => "Smelted into silver bars.",
-        "Y05" => "Smelted into gold bars.",
-        "Y06" => "Smelted with coal into mithril bars.",
-        "Y07" => "Smelted into platinum bars.",
-        "Y08" => "Smelted with coal into adamant bars.",
-        "Y09" => "Smelted with ore into steel, mithril and adamant bars.",
-        "Y10" => "Cut into an amethyst.",
-        "Y11" => "Cut into a sapphire.",
-        "Y12" => "Cut into an emerald.",
-        "Y13" => "Cut into a ruby.",
-        "Y14" => "Cut into a diamond.",
-        "Y15" => "Set into a jade staff.",
-        "Z01" => "Carved into ancient bows and jade staffs.",
-        "Z02" => "Twisted into hemp rope.",
-        "Z03" => "Woven into reed capes.",
-        "Z04" => "Made into leaf capes, leaf necklaces and herbals.",
-        "Z05" => "Brewed into health potions.",
-        "Z06" => "Woven into linen.",
-        "Z07" => "Brewed into stamina potions.",
-        "Z08" => "Lines moss gloves and moss boots.",
-        "Z09" => "Dyes hats and capes.",
-        "Z10" => "Set into pearl staffs and pearl rings.",
-        "Z11" => "Made into stag leather or parchment.",
-        "Z12" => "Carved into ivory wands and bone bows.",
-        "Z13" => "Lines boots and capes.",
-        "Z14" => "Made into arrows with logs and arrowheads.",
-        "Z15" => "Made into bronze arrows with logs and feathers.",
-        "Z16" => "Made into iron arrows with logs and feathers.",
-        "Z17" => "Made into steel arrows with logs and feathers.",
-        "Z18" => "Made into mithril arrows with logs and feathers.",
-        "Z19" => "Made into adamant arrows with logs and feathers.",
-        "Z20" => "Sewn into clothes, hats and capes.",
-        "Z21" => "Made into books and spell pages.",
-        _ => return None,
-    })
+/// What is made from a thing, from the recipes.
+fn purpose(n: &Balance, index: u8) -> Option<String> {
+    let needs = |r: &&Recipe| r.needs.iter().any(|(item, _)| *item == index);
+    let mut all: Vec<_> = n.recipes.iter().filter(needs).collect();
+    all.sort_by_key(|r| r.level);
+    let names: Vec<_> = (all.iter())
+        .map(|r| ITEMS[usize::from(r.item)].name)
+        .collect();
+    let text = match names[..] {
+        [] => return None,
+        [one] => one.into(),
+        [a, b] => format!("{a} and {b}"),
+        [a, b, c] => format!("{a}, {b} and {c}"),
+        [a, b, ..] => format!("{a}, {b} and {} other things", names.len() - 2),
+    };
+    let fuel = ITEMS[usize::from(index)].name == "Log";
+    let fuel = if fuel { "Heats a furnace. " } else { "" };
+    Some(format!("{fuel}Needed for {text}."))
 }
 /// Percent of weapon damage a piece of armor stops.
 fn armor(item: &Item) -> Option<f32> {
@@ -265,6 +240,7 @@ pub fn change(gear: &Gear, index: u8) -> Change {
             0 => "Goes in the pack".into(),
             n => format!("You have {n}"),
         },
+        (None, Slot::Ammo) => "More of these go in the pack".into(),
         (Some(s), Slot::Ring) => {
             let key = if s == RING { "X" } else { "C" };
             if names.is_empty() {
@@ -354,7 +330,8 @@ fn pickups_are_compared_with_what_they_replace() {
         ("K01", "Replaces Steel cuirass", Some(Less)),
         ("J01", "Head slot is empty", Some(Greater)),
         ("P08", "Goes on ring slot C", None),
-        ("D02", "Replaces Iron arrow", Some(Equal)),
+        ("D02", "More of these go in the pack", None),
+        ("D03", "Replaces Iron arrow", Some(Greater)),
         ("H05", "Replaces Oak buckler", None),
         ("T01", "Goes in the pack", None),
     ] {

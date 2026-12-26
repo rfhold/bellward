@@ -18,6 +18,7 @@ mod map;
 pub mod page;
 mod panel;
 mod skills;
+pub mod station;
 mod talk;
 mod work;
 pub use facts::{LOG_TIME, RING_KEYS, chips};

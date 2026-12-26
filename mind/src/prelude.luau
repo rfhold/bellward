@@ -23,7 +23,8 @@ local ELEMENTS = { arcane = true, fire = true, ice = true, life = true, storm = 
 local TOOLS = { axe = true, pickaxe = true, sickle = true, hammer = true, knife = true, needle = true, chisel = true }
 for _, name in
 	{ "hurt", "healed", "other_hurt", "other_down", "cast_at_me", "out_of_runes",
-		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen", "level", "found" }
+		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen", "level", "found",
+		"made", "lost" }
 do
 	kit.events[name] = true
 end
@@ -108,12 +109,12 @@ local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "d
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
-	"belt", "working" })
+	"belt", "working", "making", "counts", "tools" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
 local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "solids", "spots",
-	"friends", "party", "invited_by", "invited" })
+	"stations", "friends", "party", "invited_by", "invited" })
 
 local function unknown(what, key, fields)
 	if GONE_FIELDS[key] then
@@ -275,7 +276,7 @@ local view_meta = field("view", VIEW, function(self, key)
 		end
 	elseif key == "spells" or key == "wards" then
 		made = owned(placed(raw[key] or {}))
-	elseif key == "items" or key == "solids" or key == "spots" then
+	elseif key == "items" or key == "solids" or key == "spots" or key == "stations" then
 		made = placed(raw[key] or {})
 	elseif VIEW[key] then
 		made = table.clone(raw[key] or {})
@@ -383,7 +384,7 @@ local KINDS = {
 	end,
 }
 local THINGS = { animal = "animals", item = "items", solid = "solids", spell = "spells", ward = "wards",
-	spot = "spots" }
+	spot = "spots", station = "stations" }
 local function every_one(name, within, pick, verb)
 	if type(within) ~= "number" then
 		fail("The second value of " .. verb .. " is a distance in metres, got " .. kind(within) .. ".")
@@ -877,6 +878,111 @@ function api.gather(...)
 	return ok, reason
 end
 
+-- Making things at stations.
+local function known(thing, verb)
+	local name = if type(thing) == "table" and not rawget(thing, DATA) then thing.item or thing.id else thing
+	if type(name) ~= "string" then
+		fail(verb .. " needs the name or the id of a thing, such as \"Iron bar\" or \"V04\", got " .. kit.show(thing, 1) .. ".")
+	end
+	local found = kit.book(name)
+	if not found then
+		fail("There is no thing called `" .. kit.show(name) .. "`. bellward://items has all names and ids.")
+	end
+	return found
+end
+function api.recipe(thing)
+	return known(thing, "recipe").recipe
+end
+-- How many pieces the material in the pack is enough for, and what is missing for one.
+local function enough(recipe)
+	local most, lacks = 99, nil
+	for _, need in recipe.needs do
+		local has = if need.element then me.runes[need.element] else me.counts[need.item] or 0
+		local pieces = has // need.count
+		if pieces < 1 then
+			lacks = lacks or "needs " .. need.count .. " " .. need.name
+		end
+		most = math.min(most, pieces)
+	end
+	return most, lacks
+end
+function api.make(thing, count, given)
+	if type(count) == "table" and given == nil then
+		count, given = nil, count
+	end
+	local o = options("make", given, { run = "boolean", within = "number" })
+	local recipe = known(thing, "make").recipe
+	local done = { made = 0, lost = 0 }
+	local function not_now(why)
+		kit.pause()
+		return false, why, done
+	end
+	if count ~= nil and count ~= "all" and not (mark(count, 99) and count >= 1) then
+		fail("make needs how many, from 1 to 99 or \"all\", got " .. kit.show(count, 1) .. ".")
+	elseif me.ghost then
+		return not_now(GHOST)
+	elseif not recipe then
+		return not_now("nobody knows how to make that")
+	elseif me.skills[recipe.skill].level < recipe.level then
+		return not_now("needs " .. string.upper(string.sub(recipe.skill, 1, 1)) .. string.sub(recipe.skill, 2) .. " " .. recipe.level)
+	elseif recipe.tool and not table.find(me.tools, recipe.tool) then
+		return not_now("needs " .. (if recipe.tool == "axe" then "an " else "a ") .. recipe.tool)
+	end
+	local most, lacks = enough(recipe)
+	if lacks then
+		return not_now(lacks)
+	end
+	count = if count == "all" then most else math.floor(count or 1)
+	local station = api.nearest("station", huge, function(s)
+		return s.kind == recipe.station
+	end)
+	if not station then
+		return not_now(NO_WAY)
+	end
+	local at = copy(station.at)
+	if apart(me.at, at) > 0.9 or math.abs(me.height - station.height) > 1.5 then
+		local there, stuck = api.go_to(station, { near = 0.6, run = o.run, within = o.within or 60 })
+		if not there then
+			return false, stuck, done
+		end
+	end
+	clear("walk")
+	change.walk, change.hands = "stay", { make = { item = recipe.item, count = count, at = at } }
+	local began, seen, ended, hit, lies, reason = kit.now, false, nil, false, false, nil
+	local ok, why = work("hands", 20 + count * recipe.seconds * 2, function()
+		if told.made then
+			done.made += 1
+			lies = lies or told.made.lies == true
+		end
+		if told.lost then
+			done.lost += 1
+		end
+		reason = told.refused and told.refused.why or reason
+		hit = hit or told.hurt ~= nil
+		if me.making then
+			seen, ended = true, nil
+		elseif seen then
+			ended = ended or kit.now
+		end
+		if done.made + done.lost >= count then
+			return true
+		elseif me.ghost then
+			return false, GHOST
+		elseif not seen and reason then
+			return false, reason
+		elseif ended and kit.now - ended > view.lag + 0.2 then
+			return false, reason or if hit then "you were hit" else "interrupted"
+		elseif not seen and kit.now - began > 1.6 then
+			return false, if me.helpless then "helpless" else "did not start"
+		end
+		return nil
+	end, free)
+	if ok and lies then
+		why = "the pack is full"
+	end
+	return ok, why, done
+end
+
 -- Legs.
 local function tumble(name, way)
 	if me.ghost then
@@ -923,11 +1029,7 @@ local function id_of(item, verb)
 	return id
 end
 local function carried(id)
-	local n = 0
-	for _, i in me.pack do
-		n += if i == id then 1 else 0
-	end
-	return n
+	return me.counts[id] or 0
 end
 function api.pick_up(item)
 	if me.ghost then

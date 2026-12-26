@@ -9,6 +9,7 @@ use super::{
     play::Action,
     skills::Skill,
     spots::Sort,
+    stations::Station,
 };
 use std::{
     collections::BTreeMap,
@@ -62,7 +63,7 @@ pub struct Balance {
     pub levels: Levels,
     pub failing: Failing,
     /// Pieces that one log heats.
-    pub fuel: f32,
+    pub fuel: u16,
     pub fighting: Fighting,
     /// Experience for a point of damage or health.
     pub lessons: Lessons,
@@ -83,8 +84,10 @@ pub struct Balance {
     pub metals: [Metal; 5],
     works: [Work; Sort::ALL.len()],
     animals: [Animal; Beast::ALL.len()],
-    pub stations: Vec<Station>,
+    pub trades: Vec<Trade>,
     pub recipes: Vec<Recipe>,
+    /// What lies about in the world.
+    pub goods: Vec<Good>,
 }
 #[derive(Clone, Debug)]
 pub struct Levels {
@@ -263,9 +266,10 @@ pub struct Remains {
     pub pieces: u16,
     pub percent: f32,
 }
+/// One skill at one station.
 #[derive(Clone, Debug)]
-pub struct Station {
-    pub name: String,
+pub struct Trade {
+    pub station: Station,
     pub skill: Skill,
     pub tool: Option<usize>,
     /// For each piece of the main material.
@@ -274,15 +278,50 @@ pub struct Station {
 #[derive(Clone, Debug)]
 pub struct Recipe {
     pub skill: Skill,
-    pub station: String,
+    pub station: Station,
     pub level: u8,
     pub item: u8,
     pub count: u16,
     /// The main material first.
     pub needs: Vec<(u8, u16)>,
     /// What goes wrong, and the materials of which one is lost.
-    pub risk: Option<(String, Vec<u8>)>,
+    pub risk: Option<(Mishap, Vec<u8>)>,
     line: usize,
+}
+/// Something that lies about in the world, and comes back after it was taken.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Good {
+    pub item: u8,
+    /// Pieces in one pile if it stacks, or else so many places.
+    pub count: u16,
+    pub minutes: f32,
+}
+/// Places for one thing that does not stack.
+const PLACES: u16 = 20;
+/// What can happen to something fragile or liquid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Mishap {
+    Spills,
+    BoilsOver,
+    Shatters,
+    Snaps,
+}
+impl Mishap {
+    pub const ALL: [Mishap; 4] = [
+        Mishap::Spills,
+        Mishap::BoilsOver,
+        Mishap::Shatters,
+        Mishap::Snaps,
+    ];
+    /// As in the file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Mishap::Spills => "spills",
+            Mishap::BoilsOver => "boils over",
+            Mishap::Shatters => "shatters",
+            Mishap::Snaps => "snaps",
+        }
+    }
 }
 
 impl Balance {
@@ -710,7 +749,7 @@ impl<'a> Reader<'a> {
         let metals = self.metals();
         let failing = self.one("failing", "percent at the level a thing needs");
         let less = self.one("failing", "percent less for each level above it");
-        let fuel = self.full("fuel", "pieces that 1 Log heats");
+        let fuel = self.fuel();
         let fighting = self.fighting();
         let lessons = self.lessons();
         let casting = self.casting();
@@ -728,9 +767,10 @@ impl<'a> Reader<'a> {
         let pages = self.pages();
         let works = self.works();
         let animals = self.animals();
-        let stations = self.stations();
+        let trades = self.trades();
         let mut recipes = self.anvil();
         recipes.extend(self.recipes());
+        let goods = self.goods();
         Some(Balance {
             levels: levels?,
             failing: Failing {
@@ -757,8 +797,9 @@ impl<'a> Reader<'a> {
             metals: metals?,
             works: works?,
             animals: animals?,
-            stations,
+            trades,
             recipes,
+            goods,
         })
     }
     fn levels(&mut self) -> Option<Levels> {
@@ -1178,20 +1219,67 @@ impl<'a> Reader<'a> {
         }
         all(out)
     }
-    fn stations(&mut self) -> Vec<Station> {
-        let mut out = vec![];
+    fn fuel(&mut self) -> Option<u16> {
+        let (section, name) = ("fuel", "pieces that 1 Log heats");
+        let pieces = self.full(section, name)?;
+        if pieces.fract() != 0. || !(1. ..=1000.).contains(&pieces) {
+            let what = format!("{pieces} pieces, it has to be a whole number from 1 to 1000");
+            self.say(self.line(section, name), what);
+            return None;
+        }
+        Some(pieces as u16)
+    }
+    fn station(&mut self, line: usize, name: &str) -> Option<Station> {
+        let out = Station::named(name);
+        if out.is_none() {
+            self.say(line, format!("the game has no station {name}"));
+        }
+        out
+    }
+    fn trades(&mut self) -> Vec<Trade> {
+        let mut out: Vec<Trade> = vec![];
         for (line, c) in self.rows("stations", 4) {
+            let station = self.station(line, c[0]);
             let skill = self.skill(line, c[1]);
             let tool = self.tool(line, c[2]);
             let seconds = self.some(line, c[3]);
-            if let (Some(skill), Some(tool), Some(seconds)) = (skill, tool, seconds) {
-                out.push(Station {
-                    name: c[0].into(),
+            if let (Some(station), Some(skill), Some(tool), Some(seconds)) =
+                (station, skill, tool, seconds)
+            {
+                if out.iter().any(|t| (t.station, t.skill) == (station, skill)) {
+                    self.say(line, format!("{} at {} stands twice", skill.name(), c[0]));
+                }
+                out.push(Trade {
+                    station,
                     skill,
                     tool,
                     seconds,
                 });
             }
+        }
+        out
+    }
+    fn goods(&mut self) -> Vec<Good> {
+        let mut out: Vec<Good> = vec![];
+        for (line, c) in self.rows("goods", 3) {
+            let item = self.item(line, c[0]);
+            let count = self.whole(line, c[1], 1);
+            let minutes = self.some(line, c[2]);
+            let (Some(item), Some(count), Some(minutes)) = (item, count, minutes) else {
+                continue;
+            };
+            if count > PLACES && !ITEMS[usize::from(item)].kind.counted() {
+                let what = format!("{count} {} are too many, {PLACES} is the most", c[0]);
+                self.say(line, what);
+            }
+            if out.iter().any(|g| g.item == item) {
+                self.say(line, format!("{} lies about twice", c[0]));
+            }
+            out.push(Good {
+                item,
+                count,
+                minutes,
+            });
         }
         out
     }
@@ -1241,7 +1329,7 @@ impl<'a> Reader<'a> {
                     };
                     out.push(Recipe {
                         skill: Skill::Smithing,
-                        station: "Anvil".into(),
+                        station: Station::Anvil,
                         level: level as u8,
                         item,
                         count,
@@ -1266,6 +1354,7 @@ impl<'a> Reader<'a> {
             self.known.push(name);
             let first = rows.first().map_or(0, |r| r.0);
             let skill = self.skill(first, skill);
+            let station = self.station(first, at);
             for (line, c) in self.wide_enough(rows, 3) {
                 let level = self.level(line, c[0]);
                 let made = self.amount(line, c[1]);
@@ -1282,16 +1371,21 @@ impl<'a> Reader<'a> {
                         Some((word, lost)) => {
                             let lost = lost.split(" or ").map(|name| self.item(line, name));
                             let Some(lost) = lost.collect() else { continue };
-                            Some((word.to_owned(), lost))
+                            let Some(mishap) = Mishap::ALL.into_iter().find(|m| m.name() == word)
+                            else {
+                                self.say(line, format!("nothing in the game {word}"));
+                                continue;
+                            };
+                            Some((mishap, lost))
                         }
                     },
                 };
-                if let (Some(skill), Some(level), Some((item, count)), Some(needs)) =
-                    (skill, level, made, needs.into_iter().collect())
+                if let (Some(skill), Some(station), Some(level), Some((item, count)), Some(needs)) =
+                    (skill, station, level, made, needs.into_iter().collect())
                 {
                     out.push(Recipe {
                         skill,
-                        station: at.into(),
+                        station,
                         level,
                         item,
                         count,
@@ -1361,11 +1455,9 @@ impl Balance {
                     format!("{what} is made twice, also on line {}", y.line),
                 );
             }
-            if !(self.stations.iter()).any(|s| s.name == x.station && s.skill == x.skill) {
-                r.say(
-                    x.line,
-                    format!("no station {} for {}", x.station, x.skill.name()),
-                );
+            if self.trade(x.station, x.skill).is_none() {
+                let what = format!("no station {} for {}", x.station.name(), x.skill.name());
+                r.say(x.line, what);
             }
             for (item, _) in &x.needs {
                 if !gathered(*item) && !self.recipes.iter().any(|y| y.item == *item) {
@@ -1384,6 +1476,35 @@ impl Balance {
                 r.say(x.line, format!("{what} is made from itself"));
             }
         }
+    }
+    /// How a thing is made. Every thing has one way at most.
+    pub fn recipe(&self, item: u8) -> Option<&Recipe> {
+        self.recipes.iter().find(|r| r.item == item)
+    }
+    pub fn trade(&self, station: Station, skill: Skill) -> Option<&Trade> {
+        let mut all = self.trades.iter();
+        all.find(|t| t.station == station && t.skill == skill)
+    }
+    /// How long one piece takes with a bronze tool or without any.
+    pub fn seconds(&self, r: &Recipe) -> f32 {
+        let each = self.trade(r.station, r.skill).map_or(1., |t| t.seconds);
+        each * f32::from(r.needs[0].1)
+    }
+    /// Experience for one piece. A better tool makes it sooner, but not worth more.
+    pub fn gain(&self, r: &Recipe) -> f64 {
+        exact(self.seconds(r)) * self.levels.worth(r.level)
+    }
+    /// How likely it goes wrong, from 0 to 1. Nobody who plays is told.
+    pub(super) fn risk(&self, r: &Recipe, level: u8) -> f32 {
+        if r.risk.is_none() {
+            return 0.;
+        }
+        let over = f32::from(level.saturating_sub(r.level));
+        ((self.failing.at_need - self.failing.less * over) / 100.).clamp(0., 1.)
+    }
+    /// Whether it can go wrong at all for somebody of this level.
+    pub fn can_fail(&self, r: &Recipe, level: u8) -> bool {
+        self.risk(r, level) > 0.
     }
     fn needs_itself(&self, of: &Recipe) -> bool {
         let mut seen = vec![];

@@ -7,12 +7,12 @@ use bellward_effects::{
         sheet::{Folder, Ground, Sheet},
     },
     sim::{
-        Balance, Beast, Body, HUMANS, Numbers, Pad, Server, Skill, WORLD, foot, items,
-        land::depth_at, start::*,
+        BENCHES, Balance, Beast, Body, HUMANS, Make, Numbers, Pad, Server, Skill, Station, WORLD,
+        foot, items, land::depth_at, start::*,
     },
 };
 use bellward_mind::{Draft, Mind};
-use glam::Vec2;
+use glam::{Vec2, Vec3Swizzles};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -293,15 +293,67 @@ fn experience_outlives_a_new_curve_and_an_old_world_starts_at_none() {
     // As the game wrote it before there were skills and belts.
     let mut old = world_file();
     let ash = old["moment"]["people"]["Ash"].as_object_mut().unwrap();
-    assert!(ash.remove("experience").is_some() && ash.remove("belt").is_some());
+    for part in ["experience", "belt", "tooled"] {
+        assert!(ash.remove(part).is_some());
+    }
     std::fs::write(folder().join("world.json"), old.to_string()).unwrap();
     let (w, s) = open(false);
     assert!(w.news.is_empty(), "{:?}", w.news);
     let f = &s.snapshot().play.as_ref().unwrap().fighters[0];
-    assert!(f.gear.belt.iter().all(Option::is_none));
+    assert_eq!(f.gear.belt, items::first_belt());
     let none = |k: &Skill| f.skills.experience(*k) == 0. && f.level(*k, &real) == 1;
     assert!(Skill::ALL.iter().all(none));
     assert_eq!(f.most_health(&real), 100.);
+    w.close(&s);
+}
+
+#[test]
+fn a_furnace_stays_hot_through_a_restart() {
+    if !apart("a_furnace_stays_hot_through_a_restart") {
+        return;
+    }
+    found(&[]);
+    let (w, s) = open(true);
+    w.close(&s);
+    let old = world_file();
+    let (mut w, mut s) = open(true);
+    let bench = BENCHES.iter().position(|b| b.station == Station::Furnace);
+    let bench = bench.unwrap();
+    let (stand, b) = (BENCHES[bench].stands[0], &BENCHES[bench]);
+    let (actors, land) = s.stage();
+    (actors[0].at, actors[0].lift) = (stand, b.at.y);
+    let gear = &mut land.fighters[0].gear;
+    for name in ["Log", "Copper ore", "Copper ore", "Tin ore", "Tin ore"] {
+        gear.pack
+            .push(items::Thing::new(items::named(name).unwrap()));
+    }
+    let pieces = Numbers::default().fuel;
+    let heat = |s: &Server| s.snapshot().play.as_ref().unwrap().heat(bench);
+    let make = Make::Begin {
+        item: items::named("Bronze bar").unwrap(),
+        count: 2,
+        at: b.at.xz(),
+    };
+    play(&mut w, &mut s, 1, |_, pads| pads[0].make = Some(make));
+    let past = |s: &Server| {
+        let making = &s.snapshot().play.as_ref().unwrap().fighters[0].making;
+        making.as_ref().map(|m| (m.past.len(), m.works()))
+    };
+    while past(&s) != Some((1, true)) {
+        assert!(past(&s).is_some(), "it does not begin");
+        play(&mut w, &mut s, 1, |_, _| {});
+    }
+    play(&mut w, &mut s, 30, |_, _| {});
+    // The piece in work is not made, so its heat is still there.
+    assert_eq!(heat(&s), pieces - 1);
+    let (w, s) = again(w, s, true);
+    assert_eq!((heat(&s), past(&s)), (pieces - 1, None));
+    w.close(&s);
+    // A world from before there was any crafting has cold furnaces.
+    assert!(old["moment"]["hearths"].is_null());
+    std::fs::write(folder().join("world.json"), old.to_string()).unwrap();
+    let (w, s) = open(true);
+    assert!(w.news.is_empty() && heat(&s) == 0, "{:?}", w.news);
     w.close(&s);
 }
 
@@ -547,48 +599,116 @@ fn the_removed_take_body_and_grave_along() {
 }
 
 #[test]
-fn what_is_used_up_comes_back() {
-    if !apart("what_is_used_up_comes_back") {
+fn goods_come_back_and_nobody_is_handed_anything() {
+    if !apart("goods_come_back_and_nobody_is_handed_anything") {
         return;
     }
     found(&[]);
+    let id = |name: &str| items::named(name).unwrap();
+    let list = |rows: &str| {
+        let text = include_str!("../assets/balance.txt");
+        let (before, _) = text.split_once("[goods]").unwrap();
+        let text = format!("{before}[goods]\n{rows}\n");
+        Numbers::from(Balance::read(&text).unwrap()).play_by();
+    };
+    list("Hemp rope | 2 | 5\nBronze knife | 1 | 10");
     let (mut w, mut s) = open(true);
     // Somebody near would keep the tree away.
     let tree = grown(&s, Body::Post, START + Vec2::new(-40., 0.));
-    let rows = GOODS_LAID.clone();
+    let (rope, knife, stone) = (id("Hemp rope"), id("Bronze knife"), id("Stone"));
     {
         let (actors, play) = s.stage();
         actors[tree].hp = 0.;
-        play.items.retain(|l| l.item != 0);
-        let mut dropped = rows[1].clone();
+        assert_eq!(play.items.len(), 3);
+        let mut dropped = play.items[0].clone();
+        play.items.clear();
         (dropped.at, dropped.lift) = (Vec2::new(-15., 15.), 0.);
+        dropped.thing = items::Thing::new(stone);
         play.items.push(dropped);
         let bag = play.fighters[0].gear.pack.iter_mut();
         bag.for_each(|t| t.runes = t.runes.map(|n| n.min(20)));
     }
     let runes = |s: &Server| {
         let play = s.snapshot().play.as_ref().unwrap();
-        play.fighters[0].gear.runes()[1]
+        play.fighters[0].gear.runes()
     };
-    let count = |s: &Server, item: u8| {
+    let lies = |s: &Server| {
         let play = s.snapshot().play.as_ref().unwrap();
-        play.items.iter().filter(|l| l.item == item).count()
+        [rope, knife, stone].map(|item| play.items.iter().filter(|l| l.item == item).count())
     };
     let hp = |s: &Server| s.snapshot().actors[tree].hp;
-    play(&mut w, &mut s, 30 * 60, |_, _| {});
-    assert_eq!(runes(&s), 50);
-    play(&mut w, &mut s, 260 * 60, |_, _| {});
-    assert_eq!((runes(&s), hp(&s), count(&s, 0)), (100, 0., 0));
+    play(&mut w, &mut s, 290 * 60, |_, _| {});
+    assert_eq!((lies(&s), hp(&s)), ([0, 0, 1], 0.));
     // The ages go on through a restart.
     let (mut w, mut s) = again(w, s, true);
-    play(&mut w, &mut s, 15 * 60, |_, _| {});
-    play(&mut w, &mut s, 290 * 60, |_, _| {});
-    assert_eq!(count(&s, 0), 0);
-    play(&mut w, &mut s, 15 * 60, |_, _| {});
-    assert_eq!((count(&s, 0), count(&s, 1)), (1, 2));
+    play(&mut w, &mut s, 20 * 60, |_, _| {});
+    assert_eq!(lies(&s), [1, 0, 1], "one rope after the other");
+    play(&mut w, &mut s, 295 * 60, |_, _| {});
+    assert_eq!(lies(&s), [2, 1, 1]);
     assert!(hp(&s) > 0., "the tree does not grow");
-    play(&mut w, &mut s, 1200 * 60, |_, _| {});
-    assert_eq!((count(&s, 0), count(&s, 1)), (1, 1));
+    // Runes come from the rune table.
+    assert_eq!(runes(&s), [20; 7]);
+    play(&mut w, &mut s, 1210 * 60, |_, _| {});
+    assert_eq!(lies(&s), [2, 1, 0], "what was dropped is gone");
+
+    // Another list: what lies there stays, but only what is in it comes back.
+    list("Reed cape | 1 | 1");
+    w.close(&s);
+    let (mut w, mut s) = open(true);
+    play(&mut w, &mut s, 1900 * 60, |_, _| {});
+    let cape = id("Reed cape");
+    let has = |s: &Server, item: u8| {
+        let play = s.snapshot().play.as_ref().unwrap();
+        play.items.iter().any(|l| l.item == item)
+    };
+    assert_eq!((lies(&s), has(&s, cape)), ([2, 1, 0], true));
+    s.stage().1.items.clear();
+    play(&mut w, &mut s, 700 * 60, |_, _| {});
+    assert_eq!((lies(&s), has(&s, cape)), ([0; 3], true));
+    // A balance that is read again counts at once.
+    list("Bronze knife | 1 | 0.5");
+    s.rebalance(Numbers::default());
+    play(&mut w, &mut s, 32 * 60, |_, _| {});
+    assert_eq!(lies(&s), [0, 1, 0]);
+    w.close(&s);
+}
+
+#[test]
+fn everybody_gets_one_belt_of_bronze_tools() {
+    if !apart("everybody_gets_one_belt_of_bronze_tools") {
+        return;
+    }
+    found(&[("Ash", ""), ("Birk", "")]);
+    let belt = |s: &Server, id: usize| {
+        let play = s.snapshot().play.as_ref().unwrap();
+        play.fighters[id].gear.belt
+    };
+    let (none, full) = ([None; items::BELT.len()], items::first_belt());
+    let bronze = full.map(|i| items::ITEMS[usize::from(i.unwrap())].name);
+    assert!(bronze.iter().all(|name| name.starts_with("Bronze ")));
+    let (w, mut s) = open(true);
+    assert!((0..3).all(|id| belt(&s, id) == full));
+    // Whoever loses all of them has to find others.
+    s.stage().1.fighters[1].gear.belt = none;
+    w.close(&s);
+    let (w, mut s) = open(true);
+    assert_eq!(belt(&s, 1), none);
+    let sickle = items::Thing::new(items::named("Iron sickle").unwrap());
+    let ash = &mut s.stage().1.fighters[2].gear;
+    ash.belt = none;
+    ash.pack.push(sickle);
+    w.close(&s);
+    // As the game wrote it before there were stations.
+    let mut old = world_file();
+    for (_, body) in old["moment"]["people"].as_object_mut().unwrap() {
+        assert!(body.as_object_mut().unwrap().remove("tooled").is_some());
+    }
+    std::fs::write(folder().join("world.json"), old.to_string()).unwrap();
+    let (w, s) = open(true);
+    assert!(w.news.is_empty(), "{:?}", w.news);
+    assert_eq!(belt(&s, 1), full, "no tool at all");
+    assert_eq!(belt(&s, 2), none, "a sickle in the pack");
+    w.close(&s);
 }
 
 /// All things of a world but runes, which are spent and come back.

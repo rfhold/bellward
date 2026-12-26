@@ -81,6 +81,11 @@ pub enum Hands {
     Work {
         at: Point,
     },
+    Make {
+        item: String,
+        count: u16,
+        at: Point,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -165,6 +170,37 @@ pub struct Spot {
     pub gives: &'static str,
     pub ripe: bool,
 }
+/// What the game would say about its things. A bar takes two ores, and a piece one second.
+fn book(name: &str) -> Option<Json> {
+    let recipe = |item: &str, name: &str, needs: Json, level: u8| {
+        json!({"item": item, "name": name, "count": 1, "station": "furnace",
+            "skill": "smithing", "level": level, "needs": needs, "seconds": 1.0})
+    };
+    let need =
+        |item: &str, name: &str, count: u8| json!({"item": item, "name": name, "count": count});
+    Some(match name {
+        "Iron bar" | "V04" => json!({"id": "V04", "name": "Iron bar",
+            "recipe": recipe("V04", "Iron bar", json!([need("Y01", "Iron ore", 2)]), 1)}),
+        "Bronze bar" | "V06" => json!({"id": "V06", "name": "Bronze bar",
+            "recipe": recipe("V06", "Bronze bar", json!([need("Y01", "Iron ore", 1)]), 1)}),
+        "Gold bar" => json!({"id": "V02", "name": "Gold bar",
+            "recipe": recipe("V02", "Gold bar", json!([need("Y01", "Iron ore", 1)]), 25)}),
+        "Fire rune" => json!({"id": "R02", "name": "Fire rune", "element": "fire",
+            "recipe": recipe("R02", "Fire rune", json!([need("Y01", "Iron ore", 1)]), 1)}),
+        "Sun ring" => {
+            let mut runes = need("R02", "Fire rune", 25);
+            runes["element"] = "fire".into();
+            let mut r = recipe("P01", "Sun ring", json!([runes]), 1);
+            r["tool"] = "chisel".into();
+            json!({"id": "P01", "name": "Sun ring", "recipe": r})
+        }
+        "Iron ore" | "Y01" => json!({"id": "Y01", "name": "Iron ore"}),
+        _ => return None,
+    })
+}
+/// Where the only furnace is.
+pub const FURNACE: Point = Point { x: 0., y: -5. };
+
 #[derive(Clone)]
 pub struct World {
     pub tick: u64,
@@ -179,6 +215,10 @@ pub struct World {
     pub level: u8,
     pub most_runes: u8,
     pub working: bool,
+    /// Item, pieces asked for, made and lost.
+    pub making: Option<(String, u16, u16, u16)>,
+    /// This many of the next pieces go wrong.
+    pub unlucky: u16,
     pub runes: Map<String, Json>,
     pub pages: Vec<String>,
     pub stamina: f64,
@@ -223,6 +263,7 @@ impl World {
             body: None,
             doing: None,
         };
+        bellward_mind::know(book);
         let runes = ["arcane", "fire", "storm", "ward", "life", "wind", "ice"];
         Self {
             tick: 0,
@@ -252,6 +293,8 @@ impl World {
             level: 1,
             most_runes: 3,
             working: false,
+            making: None,
+            unlucky: 0,
             runes: runes
                 .map(|r| (r.to_string(), json!(60)))
                 .into_iter()
@@ -347,19 +390,30 @@ impl World {
                     "down": *health <= 0., "doing": if *health > 0. { "eating" } else { "down" }})
             })
             .collect();
+        let mut counts = std::collections::BTreeMap::<&str, u16>::new();
+        for id in &self.pack {
+            *counts.entry(id).or_default() += 1;
+        }
+        let making = self.making.as_ref().map(|(item, count, made, lost)| {
+            json!({"item": item, "count": count, "made": made, "lost": lost, "share": self.toil})
+        });
+        let tools: Vec<_> = self.belt.keys().collect();
         json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
             "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "speed": me.speed, "facing": me.facing,
                 "health": me.health, "most_health": 100., "stamina": self.stamina,
                 "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
+                "making": making, "tools": tools,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
-                "pack": self.pack, "can_roll": self.stamina >= 30. && self.roll == 0.,
+                "pack": self.pack, "counts": counts, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
                 "helpless": false, "ghost": me.ghost, "body": me.body},
             "others": others, "spells": spells,
             "wards": [{"spell": "wall", "owner": FOE, "at": p(8., 2.),
                 "facing": p(1., 0.), "size": 1.5}],
             "items": items, "solids": [{"at": p(4., -4.), "radius": 0.6}], "spots": spots, "events": [],
+            "stations": [{"kind": "furnace", "at": FURNACE, "distance": FURNACE.far(me.at),
+                "height": 0., "heat": 3}],
             "friends": self.friends, "party": self.party,
             "invited_by": self.invited_by, "invited": self.invited, "sparring": self.sparring})
     }
@@ -414,8 +468,53 @@ impl World {
         }
         self.rest();
     }
+    /// One second for each piece, until all are done or the ore is gone.
+    fn craft(&mut self, item: String, count: u16, at: Point) {
+        if self.bodies[ME].at.far(at) > 1.3 || at != FURNACE {
+            self.events
+                .push(json!({"kind": "refused", "why": "no furnace is in reach"}));
+            return self.rest();
+        }
+        let each = if item == "V04" { 2 } else { 1 };
+        if self.pack.iter().filter(|i| *i == "Y01").count() < each {
+            self.events
+                .push(json!({"kind": "refused", "why": format!("needs {each} Iron ore")}));
+            return self.rest();
+        }
+        let now = self.making.get_or_insert((item.clone(), count, 0, 0));
+        self.toil += DT;
+        if self.toil < 1. {
+            return;
+        }
+        self.toil = 0.;
+        let spoiled = self.unlucky > 0;
+        self.unlucky = self.unlucky.saturating_sub(1);
+        if spoiled {
+            now.3 += 1;
+        } else {
+            now.2 += 1;
+        }
+        let over = now.2 + now.3 >= count;
+        for _ in 0..if spoiled { 1 } else { each } {
+            let i = self.pack.iter().position(|i| i == "Y01").unwrap();
+            self.pack.remove(i);
+        }
+        if spoiled {
+            self.events
+                .push(json!({"kind": "lost", "item": item, "lost": "Y01",
+                "how": "The iron spilled, 1 Iron ore lost"}));
+        } else {
+            self.pack.push(item.clone());
+            self.events
+                .push(json!({"kind": "made", "item": item, "count": 1, "skill": "smithing"}));
+        }
+        if over {
+            self.rest();
+        }
+    }
     fn rest(&mut self) {
         (self.working, self.toil, self.orders.hands) = (false, 0., Hands::Free);
+        self.making = None;
     }
     pub fn hurt(&mut self, id: usize, by: usize, amount: f64) {
         let b = &mut self.bodies[id];
@@ -424,7 +523,7 @@ impl World {
         }
         b.health = (b.health - amount).max(0.);
         let dead = b.health == 0.;
-        if id == ME && self.working {
+        if id == ME && (self.working || self.making.is_some()) {
             self.rest();
         }
         let b = &mut self.bodies[id];
@@ -597,9 +696,11 @@ impl World {
             _ if self.bodies[ME].ghost.is_some() => return,
             Hands::Free => {
                 (self.working, self.toil) = (false, 0.);
+                self.making = None;
                 return;
             }
             Hands::Work { at } => return self.toil(at),
+            Hands::Make { item, count, at } => return self.craft(item, count, at),
             Hands::Cast {
                 spell,
                 power,

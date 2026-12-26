@@ -202,14 +202,19 @@ fn an_author_leads_a_character_through_a_restart() {
     assert_eq!(near[0]["name"], "the start");
     assert!(near.iter().any(|p| p["name"] == "the inn"), "{near:?}");
     let things = look["items"].as_array().unwrap();
-    assert!(!things.is_empty() && things.len() <= 12);
+    assert!(
+        things.is_empty(),
+        "nothing is handed out at the start: {things:?}"
+    );
     let spots = look["spots"].as_array().unwrap();
     assert!(spots.is_empty(), "nothing grows at the start: {spots:?}");
     assert_eq!(look["more_spots"], 0);
     let me = &look["me"];
-    assert_eq!((&me["skills"], &me["belt"]), (&json!({}), &json!({})));
+    assert_eq!(me["skills"], json!({}));
+    let belt = json!({ "axe": "I01", "pickaxe": "I02", "sickle": "I11", "hammer": "I16",
+        "knife": "B01", "needle": "I21", "chisel": "I26" });
+    assert_eq!(me["belt"], belt, "a full belt of bronze tools");
     assert_eq!(me["costs"].as_array().unwrap().len(), 3);
-    assert!(things.iter().all(|t| t["name"].as_str().unwrap().len() > 2));
 
     let bad = json!({ "text": "while true do\n  wait(1\nend", "based_on": 0, "why": "first try" });
     let bad = home.call(&ash, "write_script", bad);
@@ -307,6 +312,45 @@ fn an_author_leads_a_character_through_a_restart() {
             .len()
             > 100
     );
+    // How things are made, by name with a space, by material, and as a part of the handbook.
+    let made = home.read(&ash, "bellward://recipes/Iron%20bar");
+    let needs = &made["recipe"]["needs"][0];
+    assert_eq!(
+        (&needs["name"], &needs["count"]),
+        (&json!("Iron ore"), &json!(1))
+    );
+    assert_eq!(made["recipe"]["station"], "furnace");
+    let ore = home.read(&ash, "bellward://recipes/Iron%20ore");
+    assert!(ore["recipe"].is_null() && ore["used_for"].to_string().contains("Iron bar"));
+    assert!(
+        home.read(&ash, "bellward://recipes")
+            .as_array()
+            .unwrap()
+            .len()
+            > 100
+    );
+    let part = json!({ "uri": "skill://crafting/SKILL.md" });
+    let part = home.ask(&ash, "resources/read", part);
+    let part = part["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(part.contains("## Stations"), "{part}");
+    let text = format!("{part}{made}{ore}").to_lowercase();
+    assert!(!text.contains('%'));
+    for word in text.split(|c: char| !c.is_alphabetic()) {
+        let bad = ["percent", "chance", "chances", "player", "user", "window"];
+        assert!(!bad.contains(&word), "{word}");
+    }
+    let look = home.good(&ash, "look", json!({}));
+    let stations = look["stations"].as_array().unwrap();
+    assert!(
+        stations
+            .iter()
+            .all(|s| s["kind"].is_string() && s["distance"].is_number())
+    );
+    assert!(look["me"]["counts"].is_object() && look["me"]["tools"].is_null());
+    assert_eq!(look["me"]["belt"]["hammer"], "I16", "{look}");
     let met = home.read(&ash, "bellward://people/Wren");
     assert_eq!(met["name"], "Wren");
 

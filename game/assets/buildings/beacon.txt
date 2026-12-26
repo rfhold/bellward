@@ -121,10 +121,7 @@ storey
   crate 5.4,5.2 40
   tomes 5.4,5.2 30 0.7
   sack 5,5.5
-  table 3.4,3.6
-  chair 3.4,3.2
-  tomes 3.2,3.6 0 0.82
-  candle 3.75,3.6 0 0.82
+  rune-table 3.4,3.6 90
   rug-violet 3.4,3.6 90
   globe 2.2,5.2
   chest 1.5,2.3 90

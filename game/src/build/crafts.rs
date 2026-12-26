@@ -2,8 +2,12 @@
 //!
 //! As in `props.rs`, a thing stands on y 0 with its back toward -z.
 use super::{material::*, props::*, shape::*, yard::rubble};
+#[cfg(feature = "native")]
+use crate::models::{Facet, facets};
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+#[cfg(feature = "native")]
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Craft {
@@ -60,9 +64,11 @@ pub enum Craft {
     Turret,
     Sign,
     Basket,
+    Workbench,
+    RuneTable,
 }
 use Craft::*;
-const NAMES: [(&str, Craft); 51] = [
+const NAMES: [(&str, Craft); 53] = [
     ("crystal", Crystal),
     ("ledge", Ledge),
     ("finial", Finial),
@@ -114,6 +120,8 @@ const NAMES: [(&str, Craft); 51] = [
     ("turret", Turret),
     ("sign", Sign),
     ("basket", Basket),
+    ("workbench", Workbench),
+    ("rune-table", RuneTable),
 ];
 const BRASS: u32 = 0x9c7c45;
 const ROPE: u32 = 0x9a8560;
@@ -184,8 +192,28 @@ impl Craft {
             Fishrack => middle(1.1, 0.3),
             Boat => middle(1.95, 0.75),
             Basket => middle(0.28, 0.28),
+            Workbench => middle(0.92, 0.4),
+            RuneTable => middle(0.52, 0.52),
             _ => None,
         }
+    }
+    /// What was made in Blender, with the front toward +z. The rules go by `solid` and do without.
+    #[cfg(feature = "native")]
+    pub(crate) fn model(self) -> &'static [Facet] {
+        static ALL: [OnceLock<Vec<Facet>>; 2] = [const { OnceLock::new() }; 2];
+        let bytes: &[u8];
+        let place = match self {
+            Workbench => {
+                bytes = include_bytes!("../../assets/world/workbench.glb");
+                0
+            }
+            RuneTable => {
+                bytes = include_bytes!("../../assets/world/rune-table.glb");
+                1
+            }
+            _ => return &[],
+        };
+        ALL[place].get_or_init(|| facets(bytes))
     }
     pub fn build(self, m: &mut Mason) {
         match self {
@@ -220,7 +248,8 @@ impl Craft {
                     drum(m, Vec3::Y * y, (low, high, tall), tone(IRON), 9);
                 }
                 drum(m, Vec3::Y * 0.72, (0.49, 0.49, 0.07), tone(IRON) * 1.3, 9);
-                glow(m, Vec3::Y * 0.76, (0.4, 0.38, 0.045), 0x7fd0a0, 0.5);
+                // It lies still. What boils in it is drawn by `world/stations.rs`.
+                drum(m, Vec3::Y * 0.74, (0.4, 0.38, 0.045), tone(0x4a5f58), 9);
             }
             Flasks => {
                 for (x, z, r, tall, color) in [
@@ -487,6 +516,17 @@ impl Craft {
                 }
             }
             Furnace => furnace(m),
+            #[cfg(not(feature = "native"))]
+            Workbench | RuneTable => {}
+            #[cfg(feature = "native")]
+            Workbench | RuneTable => {
+                for f in self.model() {
+                    let [a, b, c] = f.corners;
+                    let out = (b - a).cross(c - a);
+                    // The file has light, not tones.
+                    m.face(&f.corners, a - out, f.color.powf(1. / 2.2), 0.);
+                }
+            }
             Stack => {
                 // A tall chimney that gets narrower, with stone at its foot.
                 let mut y = 0.;
@@ -1092,18 +1132,17 @@ fn furnace(m: &mut Mason) {
         m.rough(vec3(-half, y, 0.), vec3(half, y + 0.49, deep), color, 0.012);
     }
     slab(m, (-1.35, 0., 0.), (2.7, 0.14, 2.), STONE, 0.04);
-    // The mouth and the hole where the metal runs out.
+    // The mouth and the hole where the metal runs out, both cold. `world/stations.rs` draws the
+    // fire and the metal.
     for x in [-0.62, 0.42] {
         slab(m, (x, 0.14, 1.6), (0.2, 0.95, 0.18), STONE, 0.05);
     }
     slab(m, (-0.7, 1.08, 1.56), (1.4, 0.2, 0.24), STONE, 0.05);
     let mouth = rectangle(vec2(-0.42, 0.2), vec2(0.42, 1.08));
     let ring = |z: f32| -> Vec<Vec3> { mouth.iter().map(|p| p.extend(z)).collect() };
-    m.solid(&ring(1.6), &ring(1.73), tone(0xff9a3c), 0.8);
-    let run = rectangle(vec2(-0.09, 1.7), vec2(0.09, 2.5));
-    let ring = |y: f32| -> Vec<Vec3> { run.iter().map(|p| vec3(p.x, y, p.y)).collect() };
+    m.solid(&ring(1.5), &ring(1.62), tone(0x17120f), 0.);
     slab(m, (-0.2, 0., 1.9), (0.4, 0.16, 0.64), IRON, 0.02);
-    m.solid(&ring(0.1), &ring(0.2), tone(0xff8a30), 0.7);
+    slab(m, (-0.09, 0.1, 1.7), (0.18, 0.065, 0.8), 0x2a2624, 0.02);
     slab(m, (-0.32, 0.02, 2.5), (0.64, 0.14, 0.44), IRON, 0.03);
 }
 /// One storey of a thick tree, with struts that hold a floor above.

@@ -74,9 +74,9 @@ fn a_wrong_file_changes_nothing_and_names_its_line() {
     assert_eq!(fuel(&g), before);
     with("7");
     assert_eq!(from(&mut g, &path), "New balance");
-    assert_eq!(fuel(&g), (7., 7.));
+    assert_eq!(fuel(&g), (7, 7));
     std::fs::remove_file(&path).unwrap();
     assert!(from(&mut g, &path).contains("The balance stays"));
-    assert_eq!(fuel(&g), (7., 7.));
+    assert_eq!(fuel(&g), (7, 7));
     fixed.play_by();
 }

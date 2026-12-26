@@ -28,7 +28,8 @@ storey
   barrel 7.6,0.4
   barrel 7.1,0.35
   candle 7.3,1.8 0 1.11
-  crate 7.5,3.5 14
+  crate 7.6,3.55 14
+  workbench 6.5,3.7 180
   drape-green 3,0.15 0 2.75
   bed-green 0.45,0.75
   bed-red 1.2,0.75

@@ -20,6 +20,7 @@ const HOLD: Pad = Pad {
     pickup: false,
     hold: true,
     work: None,
+    make: None,
     drop: false,
     quaff: false,
     own: None,

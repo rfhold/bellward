@@ -101,6 +101,10 @@ fn opens(skill: Skill, n: &Balance) -> BTreeMap<u8, Vec<&'static str>> {
             *first = level.min(*first);
         }
     }
+    for r in n.recipes.iter().filter(|r| r.skill == skill) {
+        let name = ITEMS[usize::from(r.item)].name;
+        all.entry(r.level).or_default().push(name);
+    }
     for (item, level) in ores {
         let name = ITEMS[usize::from(item)].name;
         all.entry(level).or_default().push(name);
@@ -140,9 +144,7 @@ pub fn note(f: &Fighter, skill: Skill, n: &Balance) -> Note {
         let s = if left == 1 { "" } else { "s" };
         note = note.act(line(next)).say(format!("{left} level{s} to go"));
     }
-    if skill >= Skill::Smithing {
-        note = note.say("Nothing teaches it yet");
-    } else if level < n.levels.top {
+    if level < n.levels.top {
         let left = n.levels.start(level + 1) - f.skills.experience(skill);
         note = note.say(format!(
             "{:.0} experience to level {}",

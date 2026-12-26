@@ -4,11 +4,13 @@ use crate::ui::{
     layout::{self, Case, Menu, Plan, Screen, Spot, View},
     page::Page,
     state,
+    station::{self, Counter},
 };
 use bellward_effects::sim::{
     Action,
     Action::*,
-    Beast, DT, Deed, Event, Gear, MAX_STACK, Numbers, Pad, Refusal, Server, Skill, Snapshot, Spell,
+    BENCHES, Beast, DT, Deed, Event, Gear, MAX_STACK, Make, Numbers, Pad, Refusal, Server, Skill,
+    Snapshot, Spell,
     Spell::*,
     items::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
@@ -111,6 +113,10 @@ pub fn reason(why: Refusal) -> String {
             let work = n.work(sort);
             format!("{} needs {} {}", sort.name(), work.skill.name(), work.level)
         }
+        Refusal::Lacks(why) => {
+            let text = why.words(&Numbers::default());
+            text[..1].to_uppercase() + &text[1..]
+        }
     }
 }
 /// What the log says about a piece of work.
@@ -188,6 +194,9 @@ pub struct Session {
     pub menu: Option<Menu>,
     /// The open book or bag: its place in the pack and its item.
     pub open: Option<(usize, u8)>,
+    /// The station whose panel is open, as a place in `BENCHES`, and what is picked on it.
+    pub bench: Option<usize>,
+    pub counter: Counter,
     /// A capture shows where the mouse is.
     pub pointer: bool,
     /// What the mouse holds on the panel.
@@ -255,6 +264,8 @@ impl Default for Session {
             hover: None,
             menu: None,
             open: None,
+            bench: None,
+            counter: default(),
             pointer: false,
             drag: None,
             denied: None,
@@ -369,6 +380,7 @@ impl Session {
         self.drill_start = 0;
         self.menu = None;
         self.open = None;
+        self.bench = None;
         self.drag = None;
         self.denied = None;
         self.noted = None;
@@ -458,6 +470,14 @@ impl Session {
                     skill,
                     gain,
                 } => found(item, count, skill, gain),
+                Event::Made {
+                    item, count, lies, ..
+                } => {
+                    let name = items::several(item, count);
+                    let place = if lies { ". It lies on the ground" } else { "" };
+                    format!("{name} made{place}")
+                }
+                Event::Lost { item, lost, how } => how.words(item, lost),
             };
             self.tell(&text);
         }
@@ -491,6 +511,7 @@ impl Session {
             open: self
                 .opened(&f.gear)
                 .map(|i| (i, book_limit(f.gear.pack[i].item))),
+            bench: station::board(self, g),
             chips: crate::ui::chips(s, f).len(),
             menu: self.menu.as_ref(),
             tip: self.tip > 0. && f.beast.is_none(),
@@ -522,6 +543,21 @@ impl Session {
         self.drag = None;
         self.screen = (self.screen != Some(screen)).then_some(screen);
         self.hud = true;
+        if self.screen.is_none() {
+            self.leave();
+        }
+    }
+    /// What the player wants of the station, from the next tick on.
+    pub fn order(&mut self, make: Make) {
+        self.pad.make = Some(make);
+    }
+    /// The panel closes when the player has gone.
+    fn at_station(&mut self, g: &Range) {
+        let Some(bench) = self.bench else { return };
+        let p = &g.server.snapshot().actors[0];
+        if p.hp <= 0. || !BENCHES[bench].within_reach(p.at, p.lift) {
+            self.leave();
+        }
     }
     /// Put an element on the chosen key. One that has a key trades places.
     fn assign(&mut self, base: usize) {
@@ -804,6 +840,10 @@ impl Session {
         let steps = match plan {
             Plan::Do(steps) => steps,
             Plan::Open(place) => {
+                if self.bench.is_some() {
+                    self.leave();
+                    self.screen = Some(Screen::Pack);
+                }
                 self.open = if self.opened(gear) == Some(place) {
                     None
                 } else {
@@ -891,6 +931,9 @@ impl Session {
                 }
                 _ => {}
             }
+        }
+        if !right && self.choose(g, spot) {
+            return;
         }
         match spot {
             Spot::Packed(_) | Spot::Worn(_) | Spot::Belt(_) | Spot::Leaf(..) | Spot::Rune(_) => {
@@ -1007,7 +1050,9 @@ impl Session {
         self.pad.quaff = false;
         self.pad.own = None;
         self.pad.pick = None;
+        self.pad.make = None;
         self.listen(g);
+        self.at_station(g);
         g.frame.cam.update(LIVE, g.server.snapshot());
     }
     pub fn draw(&mut self, g: &mut Range, dt: f32, aspect: f32) {
@@ -1070,6 +1115,7 @@ impl Session {
             || crate::deaths::scene(self, g, name, t)
             || crate::company::scene(self, g, name, t)
             || crate::gather::scene(self, g, name, t)
+            || crate::crafts::scene(self, g, name, t)
             || crate::beasts::scene(self, g, name, t)
         {
             return;
@@ -1330,6 +1376,21 @@ impl Session {
     }
 }
 
+/// F at a station opens its panel, or closes it. What lies on the ground is nearer.
+fn station_key(p: &mut Session, g: &Range) {
+    if p.bench.is_some() && p.screen == Some(Screen::Pack) {
+        return p.leave();
+    }
+    let s = g.server.snapshot();
+    let (me, play) = (&s.actors[0], s.play.as_ref().unwrap());
+    if me.hp > 0.
+        && play.reachable(me.at, me.lift).is_none()
+        && let Some(bench) = play.bench(me)
+    {
+        p.visit(g, bench);
+    }
+}
+
 pub fn input(
     mut game: ResMut<Game>,
     mut session: ResMut<Session>,
@@ -1402,6 +1463,7 @@ pub fn input(
             p.resume(g);
         } else if pressed(Escape) && (p.menu.take().is_some() || p.drag.take().is_some()) {
         } else if pressed(Escape) && p.screen.is_some() {
+            p.leave();
             p.screen = None;
         } else {
             p.pause(g);
@@ -1523,6 +1585,9 @@ pub fn input(
     p.pad.hold = keys.pressed(KeyF);
     p.pad.drop |= pressed(KeyG);
     p.pad.quaff |= pressed(KeyQ);
+    if pressed(KeyF) && !animal {
+        station_key(p, g);
+    }
     if pressed(KeyF) || pressed(KeyG) {
         // The held action belonged to the old hands.
         p.active = None;
@@ -1613,6 +1678,9 @@ mod tests {
     }
     fn me(app: &App) -> &Fighter {
         &game(app).server.snapshot().play.as_ref().unwrap().fighters[0]
+    }
+    fn session_mut(app: &mut App) -> Mut<'_, Session> {
+        app.world_mut().resource_mut::<Session>()
     }
     fn session(app: &App) -> &Session {
         app.world().resource::<Session>()
@@ -3270,6 +3338,83 @@ mod tests {
         assert!(circles(&app).is_empty() && logged(&app, "You left the party"));
     }
 
+    /// In the River road, before the first station of a kind.
+    fn crafter(station: bellward_effects::sim::Station) -> App {
+        let mut app = ready(&[], 0);
+        let bench = BENCHES.iter().find(|b| b.station == station).unwrap();
+        let g = game_mut(&mut app);
+        g.server = Server::world();
+        g.server.endless(0, false);
+        let (actors, _) = g.server.stage();
+        let (at, middle) = (bench.stands[0], Vec2::new(bench.work.x, bench.work.z));
+        (actors[0].at, actors[0].lift) = (at, bench.at.y);
+        actors[0].dir = (middle - at).normalize();
+        tick(&mut app, &[], &[]);
+        app
+    }
+    #[test]
+    fn f_opens_a_station_and_the_button_makes_what_is_picked() {
+        use KeyCode::*;
+        let mut app = crafter(bellward_effects::sim::Station::Furnace);
+        for id in ["Log", "Iron ore", "Iron ore", "Iron ore"] {
+            let item = items::named(id).unwrap();
+            gear(&mut app).stow(items::Thing::new(item)).unwrap();
+        }
+        let n = game(&app).server.snapshot().balance();
+        let skills = &mut game_mut(&mut app).server.stage().1.fighters[0].skills;
+        skills.set(Skill::Smithing, n.levels.start(30));
+        tick(&mut app, &[KeyF], &[]);
+        assert!(session(&app).bench.is_some());
+        assert_eq!(session(&app).screen, Some(Screen::Pack));
+        // The best that can be made is picked, and one of it.
+        let iron = items::named("Iron bar").unwrap();
+        assert_eq!(session(&app).counter.item, Some(iron));
+        click(&mut app, Spot::Many(1), MouseButton::Left);
+        click(&mut app, Spot::Make, MouseButton::Left);
+        let making = |app: &App| me(app).making.as_ref().map(|m| m.count);
+        assert_eq!(making(&app), Some(3), "as many as there is ore for");
+        for _ in 0..60 * 12 {
+            tick(&mut app, &[], &[]);
+        }
+        assert_eq!(me(&app).gear.count(iron), 3);
+        assert_eq!(making(&app), None);
+        assert!(logged(&app, "Iron bar made"));
+        click(&mut app, Spot::Make, MouseButton::Left);
+        assert!(logged(&app, "Needs 1 Iron ore"));
+        tick(&mut app, &[Escape], &[]);
+        assert_eq!((session(&app).bench, session(&app).screen), (None, None));
+    }
+    #[test]
+    fn closing_the_panel_or_walking_off_stops_the_work() {
+        use KeyCode::*;
+        let mut app = crafter(bellward_effects::sim::Station::Anvil);
+        for id in ["I16", "V06", "V06"] {
+            let item = items::index(id).unwrap();
+            gear(&mut app).pick_up(items::Thing::new(item)).unwrap();
+        }
+        let begin = |app: &mut App| {
+            tick(app, &[KeyF], &[]);
+            tick(app, &[], &[]);
+            click(app, Spot::Make, MouseButton::Left);
+            assert!(me(app).making.is_some());
+        };
+        for stop in [KeyF, Escape, KeyI] {
+            begin(&mut app);
+            tick(&mut app, &[stop], &[]);
+            tick(&mut app, &[], &[]);
+            assert!(me(&app).making.is_none() && session(&app).bench.is_none());
+            session_mut(&mut app).screen = None;
+            tick(&mut app, &[], &[]);
+        }
+        begin(&mut app);
+        for _ in 0..90 {
+            tick(&mut app, &[KeyD, KeyW], &[]);
+        }
+        assert!(me(&app).making.is_none());
+        assert_eq!(session(&app).bench, None, "the panel closes behind them");
+        let bronze = items::index("V06").unwrap();
+        assert_eq!(me(&app).gear.count(bronze), 2, "nothing is lost");
+    }
     #[test]
     fn settings_are_saved_and_old_files_still_load() {
         for (turning, roofless) in [(false, true), (true, false)] {

@@ -66,7 +66,7 @@ impl Fighter {
     }
     /// Whether what the hands usually hold is on the back for work.
     pub fn slung(&self) -> bool {
-        self.tool.is_some() || self.picks().is_some_and(|t| t.bare)
+        self.tool.is_some() || self.picks().is_some_and(|t| t.bare) || self.bare()
     }
     /// The hand that performs an action, preferring the requested one.
     pub(crate) fn hand_for(&self, action: Action, off: bool) -> Option<usize> {
@@ -392,7 +392,7 @@ impl Play {
         }
     }
     /// The next throw of the dice, 0 to 1.
-    fn roll(&mut self) -> f32 {
+    pub(super) fn roll(&mut self) -> f32 {
         self.dice = self.dice.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.dice;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);

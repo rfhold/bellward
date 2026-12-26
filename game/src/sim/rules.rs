@@ -11,6 +11,7 @@
 //! - `Fighter::can_cast`: Ok, or the `Refusal` that says why not
 //! - `Fighter::events`: what happened in the last tick, for the log
 use super::{
+    balance::Mishap,
     items::{self, Gear, PAGES, RUNES},
     play::{Action, Hand},
     *,
@@ -64,6 +65,8 @@ pub enum Refusal {
     Tool(Sort),
     /// The skill is too low for this.
     Level(Sort),
+    /// At a station.
+    Lacks(Lack),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -84,6 +87,20 @@ pub enum Event {
         count: u8,
         skill: Skill,
         gain: u16,
+    },
+    /// A piece came off a station. `lies`: the pack had no room, so it is on the ground.
+    Made {
+        item: u8,
+        count: u16,
+        skill: Skill,
+        gain: u16,
+        lies: bool,
+    },
+    /// The making of `item` went wrong and took one of `lost`.
+    Lost {
+        item: u8,
+        lost: u8,
+        how: Mishap,
     },
 }
 /// Something a raised shield stopped.

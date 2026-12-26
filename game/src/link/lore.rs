@@ -20,7 +20,12 @@ fn teaches(skill: Skill) -> &'static str {
         Skill::Mining => "breaking rocks with a pickaxe",
         Skill::Forestry => "felling trees with an axe",
         Skill::Foraging => "picking plants, with a sickle or bare hands",
-        _ => "nothing yet",
+        Skill::Smithing => "making bars, tools, weapons and armor, see topic crafting",
+        Skill::Fletching => "making bows, arrows, staffs and wands",
+        Skill::Tailoring => "making leather, cloth, clothes and books",
+        Skill::Goldsmithing => "cutting stones and making jewelry",
+        Skill::Enchanting => "carving runes, tablets and pages",
+        Skill::Alchemy => "brewing potions",
     }
 }
 fn item(i: u8) -> String {

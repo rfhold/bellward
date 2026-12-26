@@ -348,3 +348,26 @@ Mithril+4 | Folded ring     | Mithril bar                          | spills: Mit
 [make Alchemy at Cauldron]
 1 | Health potion  | 2 Heartleaf | boils over: Heartleaf
 6 | Stamina potion | 2 Quickroot | boils over: Quickroot
+
+# What lies about in the houses of the world: item | how many | minutes until the next one comes back after somebody took one.
+# A line here is enough for any item. What stacks lies in one pile. src/sim/start.rs says in which house.
+# In a saved world everything that lies there now stays until it is taken, and then only comes back if it is in this list.
+[goods]
+Bronze axe      | 1 | 30
+Bronze pickaxe  | 1 | 30
+Bronze sickle   | 1 | 30
+Bronze hammer   | 1 | 30
+Bronze knife    | 1 | 30
+Bronze needle   | 1 | 30
+Bronze chisel   | 1 | 30
+Hemp rope       | 2 | 20
+Health potion   | 3 | 30
+Stamina potion  | 2 | 30
+Linen wrap      | 1 | 60
+Linen trousers  | 1 | 60
+Reed cape       | 1 | 60
+Leather gloves  | 1 | 60
+Leather coif    | 1 | 60
+Trail boots     | 1 | 60
+# Nobody can make this one, and no animal leaves it.
+Dragonhide      | 1 | 120

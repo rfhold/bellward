@@ -41,6 +41,11 @@ pub enum Spot {
     /// The rest of a book or bag panel, and the button that closes it.
     Case(Case),
     Shut,
+    /// A tab of a station, a thing one can make there, how many, and the button that begins.
+    Sort(usize),
+    Piece(usize),
+    Many(usize),
+    Make,
     /// One of the five element keys.
     Key(usize),
     /// One of the seven elements.
@@ -72,6 +77,59 @@ pub enum Spot {
 pub enum Case {
     Book(Shelf),
     Bag,
+    Station,
+}
+/// How much there is on the panel of a station.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Board {
+    pub tabs: usize,
+    pub things: usize,
+    pub needs: usize,
+    /// The line on what can go wrong.
+    pub risk: bool,
+}
+/// Heights on the panel of a station, from the top down.
+pub struct Parts {
+    pub tabs: f32,
+    pub things: f32,
+    pub needs: f32,
+    pub risk: f32,
+    pub tool: f32,
+    pub buttons: f32,
+    pub end: f32,
+}
+impl Parts {
+    pub fn new(b: Rect, v: &Board) -> Self {
+        let tabs = b.y + TITLE;
+        let things = tabs + if v.tabs > 1 { 29. } else { 0. } + 3.;
+        let (columns, pitch) = v.pitch();
+        let needs = things + v.things.div_ceil(columns) as f32 * pitch + 3.;
+        let risk = needs + (20. + 16.5 * v.needs as f32).max(68.);
+        let tool = risk + if v.risk { 23. } else { 0. };
+        Self {
+            tabs,
+            things,
+            needs,
+            risk,
+            tool,
+            buttons: tool + 22.,
+            end: tool + 22. + 24. + 7.,
+        }
+    }
+}
+impl Board {
+    /// Things in a row and the way from one to the next. Many of them are drawn smaller, so that
+    /// the panel ends below the map.
+    fn pitch(&self) -> (usize, f32) {
+        if self.things > (4 - usize::from(self.risk)) * COLUMNS {
+            (9, 28.8)
+        } else {
+            (COLUMNS, 37.)
+        }
+    }
+    fn height(&self) -> f32 {
+        Parts::new(Rect::new(0., 0., SIDE, 0.), self).end
+    }
 }
 /// What a line of the list or a dragged thing does.
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +162,8 @@ pub struct View<'a> {
     pub leaves: usize,
     /// The open book or bag of the pack: its place, and its pages or 0 for a bag.
     pub open: Option<(usize, usize)>,
+    /// The station whose panel is open. It takes the place of the books.
+    pub bench: Option<Board>,
     pub chips: usize,
     pub menu: Option<&'a Menu>,
     pub tip: bool,
@@ -191,6 +251,10 @@ pub fn cases(v: &View) -> Vec<(Case, Rect)> {
         all.push((case, Rect::new(v.size.x - SIDE, low, SIDE, h)));
         low += 1.;
     };
+    if let Some(board) = &v.bench {
+        add(Case::Station, board.height());
+        return all;
+    }
     let rows = |pages: usize| TITLE + pages.div_ceil(LEAVES) as f32 * 37. + 7.;
     if v.leaves > 0 {
         add(Case::Book(Shelf::Held), rows(v.leaves));
@@ -307,6 +371,9 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
                 all.extend((0..v.pack.min(PACK_PLACES)).map(|i| (Spot::Packed(i), place(b, i))));
                 for (case, r) in cases(v) {
                     match case {
+                        Case::Station => {
+                            all.extend(v.bench.iter().flat_map(|board| station(r, board)))
+                        }
                         Case::Bag => all.extend(
                             (BAG_ORDER.iter().enumerate())
                                 .map(|(i, &e)| (Spot::Rune(e), rune(r, i))),
@@ -319,7 +386,7 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
                             all.extend((0..pages).map(|i| (Spot::Leaf(shelf, i), leaf(r, i))));
                         }
                     }
-                    if case != Case::Book(Shelf::Held) {
+                    if !matches!(case, Case::Book(Shelf::Held) | Case::Station) {
                         all.push((Spot::Shut, shut(r)));
                     }
                     all.push((Spot::Case(case), r));
@@ -386,6 +453,28 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
     }
     all
 }
+/// What can be pressed on the panel of a station.
+fn station(b: Rect, v: &Board) -> Vec<(Spot, Rect)> {
+    let parts = Parts::new(b, v);
+    let mut all = vec![];
+    if v.tabs > 1 {
+        let w = (b.w - 2.) / v.tabs as f32;
+        let tab = |i| Rect::new(b.x + 1. + i as f32 * w, parts.tabs, w, 27.);
+        all.extend((0..v.tabs).map(|i| (Spot::Sort(i), tab(i))));
+    }
+    let (columns, pitch) = v.pitch();
+    all.extend((0..v.things).map(|i| {
+        let at = Vec2::new((i % columns) as f32, (i / columns) as f32) * pitch;
+        let side = pitch - 1.;
+        let r = Rect::new(b.x + 4. + at.x, parts.things + at.y, side, side);
+        (Spot::Piece(i), r)
+    }));
+    let many = |i| Rect::new(b.x + 7. + i as f32 * 35., parts.buttons, 34., 24.);
+    all.extend((0..3).map(|i| (Spot::Many(i), many(i))));
+    let go = Rect::new(b.x + b.w - 7. - 118., parts.buttons, 118., 24.);
+    all.push((Spot::Make, go));
+    all
+}
 /// The map and what is on it.
 fn charts(v: &View) -> [(Spot, Rect); 4] {
     let (m, r) = map(v.size);
@@ -418,6 +507,7 @@ mod tests {
             pack: PACK_PLACES,
             leaves: 8,
             open: Some((0, 24)),
+            bench: None,
             chips: 4,
             menu: None,
             tip: true,
@@ -427,7 +517,6 @@ mod tests {
     }
     #[test]
     fn spots_fit_the_page_and_never_overlap() {
-        let frame = |s: &Spot| matches!(s, Spot::Panel | Spot::Console | Spot::Map | Spot::Case(_));
         for ratio in [4. / 3., 1.6, 16. / 9., 21. / 9.] {
             for screen in [
                 None,
@@ -437,30 +526,10 @@ mod tests {
                 Some(Screen::Elements),
                 Some(Screen::Help),
             ] {
-                let v = view(ratio, screen);
-                let all = spots(&v);
-                for (i, (spot, r)) in all.iter().enumerate() {
-                    let end = Vec2::new(r.x + r.w, r.y + r.h);
-                    assert!(r.x >= 0. && r.y >= 0., "{spot:?}");
-                    assert!(
-                        end.x <= v.size.x + 0.01 && end.y <= v.size.y + 0.01,
-                        "{spot:?}"
-                    );
-                    if frame(spot) {
-                        continue;
-                    }
-                    assert_eq!(hit(&v, r.middle()), Some(*spot));
-                    for (other, q) in all[..i].iter().filter(|(s, _)| !frame(s)) {
-                        let apart = r.x >= q.x + q.w - 0.01
-                            || q.x >= r.x + r.w - 0.01
-                            || r.y >= q.y + q.h - 0.01
-                            || q.y >= r.y + r.h - 0.01;
-                        let zoom = [Spot::ZoomIn, Spot::ZoomOut];
-                        assert!(
-                            apart || zoom.contains(spot) && zoom.contains(other),
-                            "{spot:?} {other:?}"
-                        );
-                    }
+                for bench in [None, Some(BOARD)] {
+                    let mut v = view(ratio, screen);
+                    v.bench = bench;
+                    fits(&v);
                 }
             }
         }
@@ -468,12 +537,53 @@ mod tests {
         worn.sort();
         assert!(worn.into_iter().eq(0..Gear::default().worn.len()));
     }
+    /// More than any station has today.
+    const BOARD: Board = Board {
+        tabs: 5,
+        things: 27,
+        needs: 3,
+        risk: true,
+    };
+    fn fits(v: &View) {
+        let frame = |s: &Spot| matches!(s, Spot::Panel | Spot::Console | Spot::Map | Spot::Case(_));
+        let all = spots(v);
+        for (i, (spot, r)) in all.iter().enumerate() {
+            let end = Vec2::new(r.x + r.w, r.y + r.h);
+            assert!(r.x >= 0. && r.y >= 0., "{spot:?}");
+            assert!(
+                end.x <= v.size.x + 0.01 && end.y <= v.size.y + 0.01,
+                "{spot:?}"
+            );
+            if frame(spot) {
+                continue;
+            }
+            assert_eq!(hit(v, r.middle()), Some(*spot));
+            for (other, q) in all[..i].iter().filter(|(s, _)| !frame(s)) {
+                let apart = r.x >= q.x + q.w - 0.01
+                    || q.x >= r.x + r.w - 0.01
+                    || r.y >= q.y + q.h - 0.01
+                    || q.y >= r.y + r.h - 0.01;
+                let zoom = [Spot::ZoomIn, Spot::ZoomOut];
+                assert!(
+                    apart || zoom.contains(spot) && zoom.contains(other),
+                    "{spot:?} {other:?}"
+                );
+            }
+        }
+    }
     #[test]
     fn open_books_leave_the_character_and_the_map_alone() {
         for ratio in [4. / 3., 1.6, 16. / 9., 21. / 9.] {
-            for open in [None, Some((3, 0)), Some((3, 6)), Some((3, 24))] {
+            let books = [None, Some((3, 0)), Some((3, 6)), Some((3, 24))].map(|open| (open, None));
+            let many = Board {
+                things: 28,
+                risk: false,
+                ..BOARD
+            };
+            let benches = [BOARD, many].map(|board| (None, Some(board)));
+            for (open, bench) in books.into_iter().chain(benches) {
                 let mut v = view(ratio, Some(Screen::Pack));
-                v.open = open;
+                (v.open, v.bench) = (open, bench);
                 let all = cases(&v);
                 assert_eq!(all.len(), 1 + usize::from(open.is_some()));
                 let minus = zoom_button(v.size, false);

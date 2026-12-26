@@ -1,6 +1,6 @@
 //! What an author can read about the world: the handbook, the catalogs and the form of a look.
 //! All numbers come from the tables of the simulation.
-use super::{places, sheet::Met};
+use super::{places, recipes, sheet::Met};
 use crate::{
     bots::{Bonds, Element, reach},
     sim::{
@@ -123,6 +123,7 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
             "items" => (0..ITEMS.len()).map(item).collect(),
             "places" => places::all().iter().map(places::Spot::tell).collect(),
             "people" => met.iter().map(|(n, m)| person(n, m, eyes)).collect(),
+            "recipes" => recipes::all(),
             _ => return None,
         });
     };
@@ -131,6 +132,7 @@ pub fn look_up(shelf: &str, name: Option<&str>, eyes: &Eyes) -> Option<Value> {
         "items" => (0..ITEMS.len()).find(|i| ITEMS[*i].id == name).map(item),
         "places" => places::find(name).map(places::Spot::tell),
         "people" => met.get(name).map(|m| person(name, m, eyes)),
+        "recipes" => recipes::tell(name),
         _ => None,
     }
 }
@@ -170,6 +172,16 @@ pub fn shelves() -> Vec<Shelf> {
             "All items by their id, as in me.pack and view.items",
             true,
             object(json!({ "id": text, "name": text, "worn": text, "kind": text, "tier": int })),
+        ),
+        shelf(
+            "recipes",
+            "Everything that can be made. /NAME of a thing or a material, by name or id, tells how it is made and what is made from it",
+            true,
+            object(json!({
+                "name": text, "id": text, "station": text, "skill": text, "level": int,
+                "recipe": { "type": ["object", "null"], "description": "Of one thing: station, skill, level, needs, tool, seconds and what can go wrong" },
+                "used_for": list(text.clone()),
+            })),
         ),
         shelf(
             "places",
@@ -225,6 +237,8 @@ pub fn look() -> Value {
             },
             "belt": { "type": "object", "additionalProperties": text, "description": "Tools at the belt, by kind of tool" },
             "working": yes,
+            "making": or_null(object(json!({ "item": text, "count": int, "made": int, "lost": int, "share": num }))),
+            "counts": { "type": "object", "additionalProperties": int, "description": "Pieces in the pack, by item id" },
             "pages": list(object(json!({ "spell": text, "uses": int }))),
             "doing": doing, "weapons": weapons, "pack": list(text.clone()),
             "can_roll": yes, "own_rest": num, "broken": yes, "rolling": yes,
@@ -267,6 +281,14 @@ pub fn look() -> Value {
             })),
             "description": "Trees, rocks and plants to gather from, the nearest first and at most 3 of a kind",
         },
+        "stations": {
+            "type": "array",
+            "items": object(json!({
+                "kind": text, "at": place, "distance": num, "height": num,
+                "heat": { "type": ["integer", "null"], "description": "Of a furnace in sight: pieces it is still hot for" },
+            })),
+            "description": "Where things are made, the nearest first, within 44 m. Topic crafting has all",
+        },
         "more_spots": { "type": "integer", "description": "Spots in sight that are not in spots" },
         "same_place_for": { "type": "integer", "description": "Seconds that your body has kept within 10 m of one spot, pacing and circling included" },
         "land": object(json!({ "from": place, "to": place })),
@@ -303,13 +325,13 @@ pub fn handbook() -> Handbook {
             "What a script can see: me, persons, friends, party, animals, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, gather, speak, friends and party. Load it to look up a verb, its options or why it returned false."
+            "What a script can do: walk, cast, strike, block, roll, pick up, gather, make things, speak, friends and party. Load it to look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."
         }
         "examples" => {
-            "Whole scripts that work: look for people, go with a party, stand by a friend, defend yourself, choose whom you fight or help, dodge, raise the fallen, pick things up, gather with tools."
+            "Whole scripts that work: look for people, go with a party, stand by a friend, defend yourself, choose whom you fight or help, dodge, raise the fallen, pick things up, gather with tools, make things."
         }
         "mistakes" => {
             "Common errors in scripts and what helps. Load it when a script failed or does not do what you want."
@@ -326,6 +348,11 @@ pub fn handbook() -> Handbook {
         name: "gathering".into(),
         about: "Skills and what teaches them, what a level brings, tools and metals, and what every tree, rock and plant gives at which level. Load it to plan what to gather or practise.".into(),
         text: super::lore::gathering(&Numbers::default()),
+    });
+    all.push(Topic {
+        name: "crafting".into(),
+        about: "Making things at furnaces, anvils, workbenches, rune tables and cauldrons: which skill and tool, where they stand, what can go wrong, and what a beginner can make. Load it before you make something.".into(),
+        text: recipes::crafting(&Numbers::default()),
     });
     Handbook(all)
 }

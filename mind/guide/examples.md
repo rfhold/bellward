@@ -239,3 +239,43 @@ while true do
   end
 end
 ```
+
+## Gather and make
+Fetches a log for the fire and enough ore, makes bars of it, and begins again. Sandstone holds copper and tin. Gray boulders give mostly stone, which soon fills the pack.
+
+```lua
+local BAR = recipe("Bronze bar")
+local LOG = "U05" -- one heats a furnace for several bars
+local ROCKS = place(9, 37) -- sandstone stands here, and trees near it
+local function missing()
+  if (me.counts[LOG] or 0) < 1 then
+    return "tree"
+  end
+  for _, need in BAR.needs do
+    if (me.counts[need.item] or 0) < need.count * 3 then
+      return "sandstone"
+    end
+  end
+  return nil
+end
+while true do
+  local kind = missing()
+  if kind then
+    local ok = gather(nearest("spot", 40, function(s)
+      return s.can and s.ripe and s.kind == kind
+    end))
+    if not ok then
+      -- Nothing ripe in sight. Look around there.
+      local step = place(math.random(-12, 12), math.random(-12, 12))
+      go_to(ROCKS + step, { near = 2, within = 60 })
+      wait(1)
+    end
+  else
+    local ok, why, done = make(BAR.item, "all", { within = 200 })
+    print(done.made, "made,", done.lost, "lost,", why)
+    if not ok then
+      wait(5)
+    end
+  end
+end
+```

@@ -183,10 +183,17 @@ Chicken | Feather   | 5 | 100
 
 [stations]
 Furnace | Smithing | -      | 3
+Furnace | Goldsmithing | -  | 4
 Anvil   | Smithing | hammer | 2
+Workbench  | Fletching    | knife  | 3
+Workbench  | Tailoring    | needle | 3
+Workbench  | Goldsmithing | chisel | 4
+Rune table | Enchanting   | chisel | 4
+Cauldron   | Alchemy      | -      | 2
 
 [anvil]
 Knife | 0 | 1 | | 1 | *, *, *, *, *
+Sword | 0 | 2 | Stag leather | 1 | Bronze short sword, -, -, -, -
 
 [make Smithing at Furnace]
 Bronze  | Bronze bar  | Copper ore           | spills: Copper ore
@@ -194,3 +201,32 @@ Iron    | Iron bar    | Iron ore             | spills: Iron ore
 Steel   | Steel bar   | Iron ore, Coal       | spills: Iron ore
 Mithril | Mithril bar | Iron ore, 2 Coal     | spills: Iron ore
 Adamant | Adamant bar | Adamant ore, 3 Coal  | spills: Adamant ore
+
+[make Goldsmithing at Furnace]
+5 | Twin seeds | Bronze bar, Hemp | spills: Bronze bar or Hemp
+
+[make Goldsmithing at Workbench]
+10 | Ruby | Pearl | shatters: Pearl
+
+[make Fletching at Workbench]
+1  | Yew bow  | 2 Log, Hemp
+22 | Bone bow | 2 Antler, Hemp | snaps: Antler
+
+[make Tailoring at Workbench]
+1 | Leaf cape    | 2 Feather
+1 | Stag leather | Stag hide
+
+[make Enchanting at Rune table]
+1 | 25 Arcane rune         | Stone
+6 | Castle teleport tablet | Stone, 10 Arcane rune
+
+[make Alchemy at Cauldron]
+1 | Health potion | 2 Heartleaf | boils over: Heartleaf
+
+[goods]
+Bronze axe     | 1 | 10
+Hemp rope      | 2 | 5
+Health potion  | 3 | 10
+Linen wrap     | 1 | 20
+Steel cuirass  | 1 | 20
+Dragonhide     | 1 | 60

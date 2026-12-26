@@ -80,6 +80,22 @@ local ok, why = gather()
 print("gathered:", ok, why)
 ```
 
+## Making things
+`make(thing, count, { run = false, within = 60 })` walks to the nearest station for it and works there until all pieces are done. `thing` is a name or an id, `count` is 1 if you leave it out, and `"all"` makes as many as your material is enough for.
+
+It returns `true`, a remark or nil, and `{ made, lost }`: how many pieces came out well and how many went wrong. The remark is `the pack is full` if something lies on the ground beside you. If it cannot begin or go on, it returns `false`, the reason and the same table. Reasons: `needs Smithing 10`, `needs a hammer`, `needs 2 Iron bar`, `the furnace is cold and there is no Log to heat it`, `nobody knows how to make that`, `no way there`, `took too long` (the walk), `you were hit`, `interrupted`, `helpless`, `did not start`. A blow, a step or a spell of yours stops the work, and the piece you were at costs nothing.
+
+`recipe(thing)` tells how a thing is made, or nil if nobody can make it: `{ item, name, count, station, skill, level, needs, seconds, tool, risk }`. `needs` is a list of `{ item, name, count }`. `tool` is nil if it takes none, and `risk` is a text if it can go wrong.
+
+```lua
+local r = recipe("Iron bar")
+for _, need in r.needs do
+  print(need.name, need.count, "and I have", me.counts[need.item] or 0)
+end
+local ok, why, done = make("Iron bar", "all")
+print(ok, why, done.made, "made", done.lost, "lost")
+```
+
 ## Words
 `say(text)` is heard by everybody who can see you, and may have 200 letters. More than 4 texts in 8 s are not spoken. `call_out("attack", who)`, `call_out("coming", who)` and `call_out("help")` are short calls, heard by the same people.
 

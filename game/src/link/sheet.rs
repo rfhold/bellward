@@ -13,7 +13,7 @@ use glam::Vec2;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, Read, Seek, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
@@ -77,6 +77,9 @@ pub struct Sheet {
     pub diary: Option<Diary>,
     #[serde(default)]
     pub met: BTreeMap<String, Met>,
+    /// Ids of what it has made at least once.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub made: BTreeSet<String>,
     /// Only of somebody who was removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Body>,

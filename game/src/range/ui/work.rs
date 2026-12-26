@@ -1,10 +1,10 @@
-//! What stands at a tree, a rock or a plant within reach, and how far the work there is.
+//! What stands at a tree, a rock, a plant or a station within reach, and how far the work there is.
 use super::page::*;
 use crate::grounds::Session;
 use bellward_effects::{
     Range,
     bots::spots::a_tool,
-    sim::{Fighter, Refusal, Sort, Spot},
+    sim::{BENCHES, Fighter, Making, Refusal, Sort, Spot, Station, items::ITEMS},
 };
 use bevy::math::{Vec2, Vec3};
 
@@ -23,6 +23,9 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     // Who fights does not want to read about trees.
     if p.queued.is_some() || f.gesture.action.is_some_and(|a| !a.tool()) {
         return;
+    }
+    if let Some(bench) = play.bench(&s.actors[0]) {
+        return station(o, p, g, bench);
     }
     let Some(spot) = play.spot(0, &s.actors) else {
         return;
@@ -73,6 +76,88 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
         o.text(r.x + 7., r.y + 35. + 15. * i as f32, line, SMALL, *tone);
     }
 }
+/// The name of a station, what one makes there and whether a furnace is hot.
+fn station(o: &mut Page, p: &Session, g: &Range, bench: usize) {
+    if p.bench.is_some() {
+        return;
+    }
+    let s = super::state(g);
+    let (play, n) = (s.play.as_ref().unwrap(), s.balance());
+    let b = &BENCHES[bench];
+    let all = n.trades.iter().filter(|t| t.station == b.station);
+    let skills: Vec<_> = all.map(|t| t.skill.name()).collect();
+    let mut lines = vec![skills.join(", ")];
+    if b.station == Station::Furnace {
+        lines.push(if play.heat(bench) > 0 { "Hot" } else { "Cold" }.into());
+    }
+    let name = b.station.name();
+    let widest = lines.iter().map(|l| Page::width(l, SMALL));
+    let w = widest.fold(Page::width(name, SMALL) + 24., f32::max) + 16.;
+    let h = 25. + 15. * lines.len() as f32;
+    let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), b.work);
+    let x = at.x + 0.9 * o.w / g.frame.cam.width;
+    let r = Rect {
+        w,
+        h,
+        ..o.crisp(Rect::new(x.min(o.w - w - 4.), at.y - h * 0.4, w, h))
+    };
+    o.sheet(r);
+    let end = o.key(r.x + 6., r.y + 14.5, "F");
+    o.text(end + 6., r.y + 19., name, SMALL, CREAM);
+    for (i, line) in lines.iter().enumerate() {
+        o.text(r.x + 7., r.y + 35. + 15. * i as f32, line, SMALL, MUTED);
+    }
+}
+/// A bar with a name over the work.
+fn bar(o: &mut Page, at: Vec2, name: &str, done: f32) -> Rect {
+    let r = o.crisp(Rect::new(at.x - 66., at.y, 132., 9.));
+    o.rimmed(r.middle().x, r.y - 7., name, SMALL, CREAM);
+    o.fill(r.grow(1.), 0., INK, 0.92);
+    let part = Rect {
+        w: r.w * done.clamp(0., 1.),
+        ..r
+    };
+    o.fill(part, 0., 0x8a9a6c, 1.);
+    r
+}
+/// The piece in work at a station, and a dot for each: green made, red lost, dark still to come.
+pub fn making(o: &mut Page, g: &Range, m: &Making) {
+    let b = &BENCHES[m.bench];
+    let mut name = ITEMS[usize::from(m.item)].name.to_string();
+    if m.count > 1 {
+        name += &format!(", {} of {}", m.past.len() + 1, m.count);
+    }
+    let size = Vec2::new(o.w, o.h);
+    let top = |x: f32, height: f32, z: f32| {
+        project(&g.frame.uniforms, size, Vec3::new(x, b.at.y + height, z))
+    };
+    let mut at = top(b.work.x, 2.15, b.work.z);
+    let head = top(m.stand.x, 1.95, m.stand.y);
+    if (head.x - at.x).abs() < 82. {
+        // Whoever stands behind the work keeps a free face.
+        at.y = at.y.min(head.y - if m.count > 1 { 32. } else { 16. });
+    }
+    let r = bar(o, at, &name, m.done());
+    if m.count < 2 {
+        return;
+    }
+    let count = usize::from(m.count);
+    let pitch = (r.w / (count - 1) as f32).min(15.);
+    let size = (pitch * 0.38).min(4.);
+    let first = r.middle().x - pitch * (count - 1) as f32 * 0.5;
+    let at = |i: usize| Vec2::new(first + pitch * i as f32, r.y + 20.);
+    for i in 0..count {
+        o.disc(at(i), size + 1.6, INK, 1.);
+    }
+    for i in 0..count {
+        let tone = match m.past.get(i) {
+            Some(true) => GOOD,
+            Some(false) => BAD,
+            None => GHOST,
+        };
+        o.disc(at(i), size, tone, 1.);
+    }
+}
 /// A bar over the spot that somebody works.
 pub fn progress(o: &mut Page, g: &Range, f: &Fighter) {
     let s = super::state(g);
@@ -86,15 +171,7 @@ pub fn progress(o: &mut Page, g: &Range, f: &Fighter) {
         Spot::Rooted(id) => (1. - s.actors[id].hp * 0.01, s.actors[id].lift),
         Spot::Plant(i) => (play.plants[i].done, 0.),
     };
-    let size = Vec2::new(o.w, o.h);
     let place = Vec3::new(at.x, lift + high(sort), at.y);
-    let at = project(&g.frame.uniforms, size, place);
-    let r = o.crisp(Rect::new(at.x - 66., at.y, 132., 9.));
-    o.rimmed(r.middle().x, r.y - 7., sort.name(), SMALL, CREAM);
-    o.fill(r.grow(1.), 0., INK, 0.92);
-    let part = Rect {
-        w: r.w * done.clamp(0., 1.),
-        ..r
-    };
-    o.fill(part, 0., 0x8a9a6c, 1.);
+    let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), place);
+    bar(o, at, sort.name(), done);
 }

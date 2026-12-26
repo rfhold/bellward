@@ -290,6 +290,8 @@ pub(crate) struct Facet {
     pub part: String,
     /// The wind moves it.
     pub leaf: bool,
+    /// Shines while somebody works there.
+    pub glow: bool,
 }
 pub(crate) fn facets(data: &'static [u8]) -> Vec<Facet> {
     let g = Glb::new(data);
@@ -306,15 +308,13 @@ pub(crate) fn facets(data: &'static [u8]) -> Vec<Facet> {
             let [r, g_, b, _] = floats::<4>(paint);
             let at: Vec<[f32; 3]> = g.read(&prim["attributes"]["POSITION"]);
             let ids: Vec<u16> = g.read(&prim["indices"]);
-            all.extend(ids.chunks_exact(3).map(|t| {
-                Facet {
-                    corners: [t[0], t[1], t[2]].map(|i| Vec3::from(at[usize::from(i)])),
-                    color: Vec3::new(r, g_, b),
-                    part: part.into(),
-                    leaf: material["name"]
-                        .as_str()
-                        .is_some_and(|n| n.starts_with("leaf")),
-                }
+            let name = material["name"].as_str().unwrap_or_default();
+            all.extend(ids.chunks_exact(3).map(|t| Facet {
+                corners: [t[0], t[1], t[2]].map(|i| Vec3::from(at[usize::from(i)])),
+                color: Vec3::new(r, g_, b),
+                part: part.into(),
+                leaf: name.starts_with("leaf"),
+                glow: name.starts_with("glow"),
             }));
         }
     }

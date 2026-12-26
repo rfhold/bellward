@@ -8,27 +8,27 @@ storey
   none 7,1 7,3
   gate 2,3
   pass 5,1.5
-  window 3.5,3 0,1.5
+  window 0,1.5
   window 0.5,3
   dark 3.5,0
   roof slate
-  furnace 1.8,0.14
-  stack 1.8,-0.62
+  furnace 4.2,2.86 180
+  stack 4.2,3.62
   ingots 3.4,0.5
   ingots 3.4,1 10
-  anvil 3.2,1.9 20
-  barrel 3.9,1.6
+  anvil 2.5,1.5 20
+  barrel 3.3,2.75
   coal 0.5,0.55 90
-  table 4.4,2.4 90
-  candle 4.4,2.3 0 0.82
+  table 2,0.4
+  candle 2.1,0.4 0 0.82
   shelf 4.86,0.8 -90
   lantern 2.8,3.35
   coal 6,0.6
   ore 6.1,1.5 40
   sack 5.4,2.6
   sack 5.7,2.65 40
-  orecart 4,3.9 15
-  track 4,3.9 15
+  orecart 6.2,3.9 15
+  track 6.2,3.9 15
   firewood 0.6,3.14
   barrel 5.2,3.35
   bush -0.35,2.6

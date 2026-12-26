@@ -353,6 +353,9 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
     }
+    if let Some(m) = &f.making {
+        return super::work::making(o, g, m);
+    }
     if f.toil.is_some() {
         return super::work::progress(o, g, f);
     }

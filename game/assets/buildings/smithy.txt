@@ -16,10 +16,10 @@ storey
   chest 2.5,0.4
   candle 1.7,1.3 0 1.11
   bed-gold 0.45,2.2 180
-  hearth 4.5,0.2
-  anvil 4.6,1.4 20
-  barrel 3.5,0.5
-  barrel 3.5,0.95
+  furnace 5.2,2.86 180
+  anvil 3.95,1.15 20
+  barrel 3.3,0.32
+  barrel 3.72,0.28
   crate 5.6,0.6 10
-  table 5.4,2.3 90
+  workbench 3.4,2.4 90
   lantern 3.4,3.4

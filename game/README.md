@@ -95,7 +95,7 @@ The game saves your five slots and the map setting to `target/grounds-bases.json
 * Do the same with a pickaxe at a boulder. See [Gathering](#gathering). At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take loose logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
-* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets and materials have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. The hammer, needle and chisel have no work yet. Runes, potions, feathers and arrowheads of one sort share a place in the pack.
+* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Tablets have no use yet. The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
 The native playtest uses six humans in `assets/humans/` and 188 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
@@ -115,7 +115,7 @@ The native playtest uses six humans in `assets/humans/` and 188 item models in `
 | Harbor | south-east, across the stone bridge | Guildhall, warehouse, town houses, boathouse, docks |
 | Lighthouse | on the eastern headland | A wizard lives in it, from the hall up to the lamp |
 
-`assets/world.txt` describes the land: river, sea, cliffs, bridges, docks, boats, woods, fields and the orchard. `src/terrain.rs` reads it once for the rules, the drawing and the map, so they cannot disagree. Buildings, roads and yards are in `assets/buildings/town.txt`. `src/sim/start.rs` says who stands where, which items lie in which building, and where trees and boulders grow. `tests/layout.rs` checks that buildings keep clear of each other, the water, the cliffs, the fields and the roads.
+`assets/world.txt` describes the land: river, sea, cliffs, bridges, docks, boats, woods, fields and the orchard. `src/terrain.rs` reads it once for the rules, the drawing and the map, so they cannot disagree. Buildings, roads and yards are in `assets/buildings/town.txt`. `src/sim/start.rs` says who stands where, in which building each kind of item lies, and where trees and boulders grow. `tests/layout.rs` checks that buildings keep clear of each other, the water, the cliffs, the fields and the roads.
 
 The old field with its rows of items is still there for the rule tests and the capture scenes of spells (`Server::grounds`).
 
@@ -133,6 +133,27 @@ Hold **F** at a tree, a rock or a plant until it is empty. A label names it, the
 A tree or a plant always gives the same. A rock breaks into pieces, and luck decides what is in each; practice helps. Finds go in the pack, and what has no room lies on the ground. Everything grows back after some minutes. Better metal works faster, and harder spots need a higher level.
 
 `assets/world.txt` places the special spots with lines such as `spots slate -119.8,21.6 -121.3,24.7`. Common trees and boulders grow by themselves. `src/sim/spots.rs` knows the kinds and how they come back, `src/sim/work.rs` has the work, and `src/world/spots.rs` draws the models in `assets/world/`.
+
+## Making things
+
+Press **F** at a station. Its panel opens over the pack: pick a thing, then 1, 5 or All, then the button. The work goes on by itself, piece by piece, with a dot for each. Moving, a spell, a blow or closing the panel stops it and loses nothing.
+
+| Station | Makes | Tool | Where |
+| --- | --- | --- | --- |
+| Furnace | Bars, jewelry | Fire | Smithy, smelter |
+| Anvil | Tools, arrowheads, weapons and armor of metal | Hammer | Smithy, smelter |
+| Workbench | Bows, staffs and arrows; leather, clothes and books; stones | Knife, needle, chisel | Smithy, lodge |
+| Rune table | Runes, tablets, pages | Chisel | Abbey, lighthouse |
+| Cauldron | Potions | None | Inn, lighthouse |
+
+* The tool works from your hand or your belt. Better metal works faster.
+* One log heats a furnace for five pieces, and so does a Fire spell. The heat belongs to the furnace and stays until somebody uses it.
+* Material goes when a piece is done. A full pack puts the piece on the ground.
+* Metal can spill, a brew can boil over, a stone can shatter and a bow can snap. The panel says so and names what you would lose. Then you make nothing, learn nothing and lose one piece of material. Practice helps. The game never shows how likely it is; `[failing]` in the balance decides.
+
+A station is a line in a building file, such as `furnace 5.2,2.86 180`. Move the line and the place to stand, the reach and the light move along. `src/sim/stations.rs` finds them, `src/sim/craft.rs` has the work, `src/range/ui/station.rs` the panel, `src/world/stations.rs` what glows, runs and spills, and `src/character/crafting.rs` the movements. A test names every station that nobody can reach. The recipes are in the balance.
+
+Nobody gets runes or goods for free. A new character starts with a hundred runes of each element and a belt of bronze tools. `[goods]` in the balance lists the few things that lie in the buildings, how many, and the minutes until the next one lies there. One line is enough for any item; `HOMES` in `src/sim/start.rs` gives it a house, and everything else goes to the warehouse. What somebody drops is gone after 30 minutes.
 
 ## Animals
 
@@ -168,17 +189,17 @@ The first starts in the world, the second on the small field. Move and sprint as
 
 ## Skills
 
-You learn by doing, and nobody chooses a class. Damage teaches Strength, Archery or Arcana, and healing others teaches Devotion. What your shield and armor stop teaches Defense. All of it teaches Health a third as much. Gathering teaches Mining, Forestry and Foraging. The six making skills wait for crafting. Fists and practice fights teach nothing.
+You learn by doing, and nobody chooses a class. Damage teaches Strength, Archery or Arcana, and healing others teaches Devotion. What your shield and armor stop teaches Defense. All of it teaches Health a third as much. Gathering teaches Mining, Forestry and Foraging, and making things teaches the six making skills. Fists and practice fights teach nothing.
 
 Two runes in one cast need level 10 of Arcana or Devotion, and three need level 30. Below that the cast goes out with fewer runes and costs only those. The training grounds have no such limit. `src/sim/skills.rs` has the rules. A world saves the experience, not the level, so a new curve changes levels but takes no experience away.
 
 ## Balance
 
-`assets/balance.txt` holds damage, costs, times, levels, gathering, animals and recipes. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
+`assets/balance.txt` holds damage, costs, times, levels, gathering, animals, recipes and goods. This page repeats some of its numbers, but the file decides. The game reads it at the start and again on **F5**. A wrong line changes nothing, and the message names it. `BELLWARD_BALANCE` names another file.
 
-`python3 -I tools/balance.py` checks the file without the game and writes tables of recipes and learning times to `target/balance`. `--against OLD.txt` lists what changed. `src/sim/balance.rs` reads the file for the game. The tests of the rules use the fixed numbers in `tests/data/balance.txt`, so a new balance breaks none of them.
+`python3 -I tools/balance.py` checks the file without the game and writes tables of recipes and learning times to `target/balance`. `--against OLD.txt` lists what changed, and `--list` prints level, seconds and experience of every recipe. `src/sim/balance.rs` reads the file for the game. The tests of the rules use the fixed numbers in `tests/data/balance.txt`, so a new balance breaks none of them.
 
-Authors get the new numbers of the rules at once. The handbook chapter on gathering changes only when the world starts again.
+Authors get the new numbers of the rules at once. The handbook chapters on gathering and crafting change only when the world starts again.
 
 ## Buildings
 
@@ -233,9 +254,11 @@ Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the for
 RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
 ```
 
-`RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
+`RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. A scene can stand in place of `x,z`, such as `station/anvil/make:Iron sword/count:9,0.8`. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
 
 The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe from the belt. `src/range/gather.rs` lists its other words, such as `gone`, `level:20` and `tab:skills`.
+
+`station/anvil/make:Iron sword/count:2/at:0.3` works at the first anvil, `lost:1` shows a piece that went wrong a second ago, and `open` shows the panel. `src/range/crafts.rs` lists the rest. Give such a scene two frames: a building opens one frame after a jump into it.
 
 The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 
@@ -285,7 +308,7 @@ A saved world is the River road. One from before form 4 of the files was a small
 
 A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`, with one file for each character. Changes are written at once for scripts and notes, and every 10 s for the rest. The file before stays as `.old`. A file that cannot be read is put aside with `.broken` in its name.
 
-`src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, `src/link/shelves.rs` holds what an author can look up, and `src/link/places.rs` the places with a name. The handbook for scripts is in `../mind/guide`, and `src/link/lore.rs` adds the chapter on skills and gathering from the balance. `src/link/moment.rs` keeps the trees, rocks and plants that somebody touched, the things and everybody's body as one moment in `world.json`, and `src/link/stand_in.rs` brings back runes and items until crafting does.
+`src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, `src/link/shelves.rs` holds what an author can look up, and `src/link/places.rs` the places with a name. The handbook for scripts is in `../mind/guide`, and `src/link/lore.rs` and `src/link/recipes.rs` add the chapters on gathering and crafting from the balance. `src/link/moment.rs` keeps the trees, rocks and plants that somebody touched, the things and everybody's body as one moment in `world.json`, and `src/link/goods.rs` brings back the goods of the balance and clears away what was dropped.
 
 Whoever a player or a script leads becomes a ghost at health 0. It stays within 3 m of its body, where anybody can revive it. Hold F for 2 s to give up: a grave appears on the nearest open ground that one can walk to, and the ghost begins at the start place. Ghosts pass walls, trees, people and water, but no cliffs. Hold F for 2 s at your own grave to rise with 40 health and all your things. A character with a script does both by itself after a minute unless the script decides otherwise. `src/sim/ghost.rs` has the rules and `src/world/grave.rs` the picture.
 

@@ -1,7 +1,7 @@
 //! What a character shows: body regions, worn gear and whatever the hands or the back hold.
 //! The result is a list of meshes with matrices. Nothing here touches a vertex.
 use crate::{
-    character::{picking, strokes},
+    character::{crafting, picking, strokes},
     draw::*,
     models::{
         BONES, Carriage, Corner, Human, Item as Model, Models, Region, Stance, Wear, models, point,
@@ -217,6 +217,17 @@ pub fn hold(kind: Kind, side: usize, f: &Fighter) -> Option<Hold> {
         (Kind::Sickle, None) if !limp => {
             (f.picks()).map(|t| ("strike", strokes::ease(0., 12., t.age as f32)))
         }
+        (_, None) if !limp && f.crafts().is_some_and(|m| m.wields(kind, side)) => {
+            let m = f.crafts()?;
+            let ready = if m.past.is_empty() { m.age } else { 12 };
+            // Only a knife has a stroke of its own for the left hand.
+            let to = match (left, kind) {
+                (false, _) => "strike",
+                (true, Kind::Knife) => "left strike",
+                (true, _) => "left carry",
+            };
+            Some((to, strokes::ease(0., 12., ready as f32)))
+        }
         _ => None,
     };
     Some(Hold {
@@ -250,6 +261,11 @@ pub fn held(
     stance: &Stance,
 ) -> Vec<[Mat4; 2]> {
     let model = &all.items[item];
+    // A tool that is carried and worked with in the same way.
+    let worked = |state: &str| {
+        how.to
+            .is_some_and(|t| t.0 == state && state.ends_with("carry"))
+    };
     let at = |state: &str| {
         // A block turns the plain carry.
         let named = if state == "block" { "" } else { state };
@@ -264,7 +280,7 @@ pub fn held(
                 m[0] = turn * m[0];
             }
         }
-        if let Some(tip) = how.tip.filter(|_| state.ends_with("strike"))
+        if let Some(tip) = (how.tip).filter(|_| state.ends_with("strike") || worked(state))
             && let Some(grip) = pose.grip.as_ref()
         {
             let hand = pose.copies[0][0].bone;
@@ -277,6 +293,9 @@ pub fn held(
         mats
     };
     let mut mats = at(how.from);
+    if worked(how.from) {
+        return mats;
+    }
     let Some((to, t)) = how.to.filter(|(_, t)| *t > 0.) else {
         return mats;
     };
@@ -329,7 +348,8 @@ impl Frame {
     }
 
     pub(crate) fn dress(&mut self, i: usize, joints: &[Vec3; 17], f: &Fighter, a: &Actor) {
-        if self.cam.center.distance(a.at) > self.cam.width + 3. {
+        // The middle of the picture lies on the ground, far from whoever stands high in a tower.
+        if !self.shows(a.at, 4., 2.5) {
             return;
         }
         // A ghost casts no shadow and has its weapons put away.
@@ -437,7 +457,10 @@ impl Frame {
             if own && g.two_handed() && (kind == Kind::Bow) != (side == 0) {
                 continue;
             }
-            let how = if solid && !(own && f.slung()) {
+            // The hand that helps at a station puts away what it holds.
+            let aside = |m: &crate::sim::Making| !m.wields(kind, side);
+            let away = f.slung() || f.crafts().is_some_and(aside);
+            let how = if solid && !(own && away) {
                 hold(kind, side, f)
             } else {
                 back_state(kind, side == 0, g).map(|from| Hold {
@@ -456,6 +479,10 @@ impl Frame {
             }
             if let Some(t) = f.picks().filter(|_| side == 1) {
                 let t = picking::blade(t);
+                how.tip = Some(out * t.x + UP * t.y + forward * t.z);
+            }
+            if let Some(m) = f.crafts().filter(|m| m.wields(kind, side)) {
+                let t = crafting::tip(m);
                 how.tip = Some(out * t.x + UP * t.y + forward * t.z);
             }
             let stance = Stance {

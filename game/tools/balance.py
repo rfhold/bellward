@@ -1,8 +1,9 @@
 """Checks assets/balance.txt without the game, and works out what its numbers come to.
 
-python3 -I balance.py [FILE] [--against OLD.txt] [--dry]
+python3 -I balance.py [FILE] [--against OLD.txt] [--dry | --list]
 
-Writes recipes.md and report.md into target/balance, or nothing with --dry.
+Writes recipes.md and report.md into target/balance, or nothing with --dry. --list only prints every
+recipe with level, seconds and experience, which a test of the game compares with its own.
 """
 import math, re, sys
 from pathlib import Path
@@ -35,7 +36,7 @@ class Balance:
             if m := re.fullmatch(r'\[(.+)\]', s): part = self.sections.setdefault(m[1], []); continue
             if part is None: raise Wrong(f'line {i}: a row before the first [section]')
             part.append((i, [c.strip() for c in s.split('|')]))
-        columns = dict(levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=4, drops=4, stations=4, anvil=6, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2)
+        columns = dict(levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=4, drops=4, stations=4, anvil=6, goods=3, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2)
         plain = ('fighting', 'lessons', 'casting', 'holding', 'stamina', 'spells', 'healing', 'weapons', 'tiers', 'armor', 'wear', 'burning', 'potions', 'pages')
         for name, rows in self.sections.items():
             low = columns.get(name) or (3 if name.startswith('make ') else 0)
@@ -69,6 +70,14 @@ class Balance:
             self.raw[n] = Row(skill='Mining', level=level, tool='pickaxe', at=', '.join(k for k, r in self.rocks.items() if n in r.finds or n == r.miss), rock=True, line=i)
         self.drops = {c[1]: Row(animal=c[0], gives=number(c[2], i) * number(c[3], i) / 100, line=i) for i, c in self.sections['drops']}
         self.stations = {(c[0], c[1]): Row(tool=c[2], seconds=number(c[3], i)) for i, c in self.sections['stations']}
+        self.goods = {}
+        for i, c in self.sections.get('goods', []):
+            count, minutes = number(c[1], i), number(c[2], i)
+            if c[0] not in GAME: raise Wrong(f'line {i}: the game has no item "{c[0]}"')
+            if count != int(count) or count < 1: raise Wrong(f'line {i}: "{c[1]}" should be a whole number from 1 on')
+            if minutes <= 0: raise Wrong(f'line {i}: {c[2]} is too little, it has to be more than 0')
+            if c[0] in self.goods: raise Wrong(f'line {i}: {c[0]} lies about twice')
+            self.goods[c[0]] = Row(count=int(count), back=minutes, line=i)
         self.made, self.pieces = {}, []
         self.anvil()
         for name, rows in self.sections.items():
@@ -121,7 +130,7 @@ class Balance:
         bad += [f'line {r.line}: no rock holds {n}, see [finds]' for n, r in self.raw.items() if r.get('rock') and not r.at]
         # An older file may not know every item of the game yet.
         for n in () if old else GAME:
-            if n not in self.made and n not in self.raw and n not in self.drops and n != 'Dragonhide': bad.append(f'{n} is in the game, but nothing gives it')
+            if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n != 'Dragonhide': bad.append(f'{n} is in the game, but nothing gives it')
         def loop(n, seen):
             if n in seen: raise Wrong('made from itself: ' + ' from '.join([*seen[seen.index(n):], n]))
             for m in self.made[n].needs if n in self.made else (): loop(m, (*seen, n))
@@ -211,6 +220,7 @@ def recipes(b):
     for n, r in sorted(((n, r) for n, r in b.raw.items() if r.get('rock')), key=lambda x: x[1].level):
         o.append(f"| {r.level} | {n}{'' if n in GAME else ' (new)'} | " + ' | '.join(f'{num(k.finds[n][0])} to {num(k.finds[n][1])}%' if n in k.finds else 'the rest' if n == k.miss else '' for k in b.rocks.values()) + ' |')
     o += ['', '| Rock | Level | Pieces | Bronze pickaxe | Back after | A miss gives | Looks |', '|---|---:|---:|---:|---:|---|---|'] + [f"| {n} | {r.level} | {r.pieces} | {num(r.seconds)} s | {num(r.back)} min | {r.miss or 'nothing'} | {r.look} |" for n, r in b.rocks.items()]
+    o += ['', '## Lies about', '', '| Thing | How many | Back after |', '|---|---:|---:|'] + [f'| {n} | {r.count} | {num(r.back)} min |' for n, r in b.goods.items()]
     o += ['', '## Drops', '', '| Animal | Drops | On average |', '|---|---|---:|'] + [f"| {r.animal} | {n}{'' if n in GAME else ' (new)'} | {num(r.gives)} |" for n, r in b.drops.items()]
     return '\n'.join(o) + '\n'
 
@@ -275,10 +285,13 @@ def moved(a, b):
     return o
 
 if __name__ == '__main__':
-    args = [a for a in sys.argv[1:] if a != '--dry']; old = args.pop(args.index('--against') + 1) if '--against' in args else None
+    listed = '--list' in sys.argv; args = [a for a in sys.argv[1:] if a not in ('--dry', '--list')]; old = args.pop(args.index('--against') + 1) if '--against' in args else None
     args = [a for a in args if a != '--against']
     try: b = Balance(args[0] if args else GAME_DIR / 'assets' / 'balance.txt'); o = Balance(old, True) if old else None
     except Wrong as e: sys.exit(f'Nothing written. The balance is not right:\n{e}')
+    if listed:
+        for r in b.made.values(): print(f'{r.name} | {r.level} | {b.seconds(r.name):.4f} | {b.gain(r.name):.4f}')
+        sys.exit()
     if o: m = moved(o, b); print(f'{len(m)} changes'); print('\n'.join(m))
     if '--dry' not in sys.argv:
         OUT.mkdir(parents=True, exist_ok=True)

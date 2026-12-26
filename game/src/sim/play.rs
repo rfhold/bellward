@@ -229,7 +229,9 @@ pub struct Fighter {
     pub skills: Skills,
     /// Work at a tree, a rock or a plant, for as long as the key is down.
     pub toil: Option<Toil>,
-    /// The tool of the belt that is in the hands for it. What they held is on the back meanwhile.
+    /// Work at a station.
+    pub making: Option<Making>,
+    /// The tool of the belt that is in the hands for either. What they held is on the back meanwhile.
     pub tool: Option<u8>,
     /// The key is down and nothing has come of it yet.
     pub(crate) eager: bool,
@@ -326,6 +328,9 @@ pub struct Play {
     pub plants: Vec<Plant>,
     /// Where the luck of the ore has got to. It only moves with a broken piece.
     pub(crate) dice: u64,
+    /// Pieces that each furnace is still hot for, by place in `BENCHES`. See `Play::heat`.
+    pub(crate) heat: Vec<u16>,
+    pub messes: Vec<Mess>,
     /// Drawing only.
     pub(crate) memory: memory::Memory,
     /// The numbers all of this goes by.
@@ -452,6 +457,8 @@ pub struct Pad {
     pub pick: Option<items::Pick>,
     /// Begin to work at the spot there and at no other, for those who name it. `hold` goes on.
     pub work: Option<Vec2>,
+    /// Begin or stop to make something at a station.
+    pub make: Option<Make>,
 }
 
 impl Snapshot {
@@ -1146,7 +1153,11 @@ impl Server {
             {
                 pad.action = None;
             }
-            play.toil(id, pad, &mut s.actors, able, here);
+            // The key means the station before anything that grows or stands beside it.
+            let here = here || pad.pickup && play.bench(&p).is_some();
+            if !play.craft(id, pad, &mut s.actors, able) {
+                play.toil(id, pad, &mut s.actors, able, here);
+            }
             let aim = (pad.aim - p.at).normalize_or(p.dir);
             let f = &mut play.fighters[id];
             if f.bursting() {
@@ -1682,6 +1693,7 @@ impl Server {
         let play = s.play.as_mut().unwrap();
         let n = play.balance.clone();
         play.land.step(&mut s.actors, &s.effects, s.tick, &n);
+        play.stations(&s.effects, &s.fire_history, s.tick);
         let solid = play.land.solid;
         // From a dock or a bridge it strikes the water below.
         let wet = |at: Vec2, lift: f32| {

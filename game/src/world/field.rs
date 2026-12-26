@@ -70,7 +70,7 @@ impl Frame {
                 self.lance_grip(state, i, &joints);
                 self.character_impact(state, i, &joints);
                 // Most characters are out of sight, and their shadows with them.
-                if a.at.distance(focus) < limit + 3. {
+                if self.shows(a.at, 4., 2.5) {
                     self.settle(first);
                 }
             }
@@ -78,6 +78,7 @@ impl Frame {
             {
                 self.graves(play);
                 self.ghosts(state, play);
+                self.stations(state, play);
             }
             self.level(0.);
             return;
