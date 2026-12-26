@@ -839,6 +839,9 @@ fn answers(
     }
 }
 
+const INDOORS: &str =
+    "You are inside a house. You see out, but nobody outside sees you, your party neither";
+
 /// Keep the nearest spots, but of every kind only some. Gives how many went.
 fn few(spots: &mut Vec<spots::Spot>) -> usize {
     let all = spots.len();
@@ -875,7 +878,10 @@ impl Soul {
         all.insert("same_place_for".into(), json!(self.spot.seconds(s.tick)));
         let lift = f64::from(s.self_of(self.id).lift);
         all["me"]["height"] = shelves::tidy(json!(lift));
-        all["me"]["indoors"] = json!(indoors(me, lift as f32));
+        if indoors(me, lift as f32) {
+            // In words: nobody took notice of a mere `true`.
+            all["me"]["indoors"] = INDOORS.into();
+        }
         if let Some(skills) = all["me"]["skills"].as_object_mut() {
             // Every author pays for fifteen lines of nothing.
             skills.retain(|_, g| g["level"] != 1 || g["share"] != 0.);

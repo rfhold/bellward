@@ -465,6 +465,21 @@ fn an_author_leads_a_character_through_a_restart() {
     world.end("-INT");
 }
 
+/// Four of them blamed a wall: whoever stood in the farmhouse saw the others, and nobody saw them.
+#[test]
+fn who_is_in_a_house_is_told_that_nobody_sees_in() {
+    let home = Home::new();
+    let ash = home.add("Ash", &["--at", "-34.4,87.1"]);
+    let wren = home.add("Wren", &["--at", "-38,87.7"]);
+    let _world = home.run();
+    until("the world began", 5., || {
+        home.call(&ash, "look", json!({}))["ok"] == true
+    });
+    let me = |token: &str| home.good(token, "look", json!({ "part": "me" }))["me"].clone();
+    let said = me(&ash)["indoors"].to_string();
+    assert!(said.contains("nobody outside sees you"), "{said}");
+    assert!(me(&wren).get("indoors").is_none());
+}
 #[test]
 fn a_kill_in_the_middle_of_saving_loses_no_world() {
     let home = Home::new();
