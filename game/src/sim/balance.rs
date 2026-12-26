@@ -139,6 +139,8 @@ pub struct Casting {
 #[derive(Clone, Copy, Debug)]
 pub struct Holding {
     pub rest: u32,
+    /// From the start of a Strike until the hands are free again.
+    pub strike: u32,
     pub push: u32,
     pub gust: u32,
     pub inferno: u32,
@@ -904,6 +906,7 @@ impl<'a> Reader<'a> {
     fn holding(&mut self) -> Option<Holding> {
         let s = "holding";
         let rest = self.ticks(s, "seconds of rest between two shots");
+        let strike = self.ticks(s, "seconds from a Strike to the next cast");
         let push = self.ticks(s, "seconds until a Push is full");
         let gust = self.ticks(s, "seconds until a Gust bursts");
         let inferno = self.ticks(s, "seconds until an Inferno is full");
@@ -913,6 +916,7 @@ impl<'a> Reader<'a> {
         let ward = self.full(s, "seconds a tapped Wall or Dome stands");
         Some(Holding {
             rest: rest?,
+            strike: strike?,
             push: push?,
             gust: gust?,
             inferno: inferno?,

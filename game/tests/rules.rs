@@ -1054,3 +1054,38 @@ fn a_staff_worn_from_a_full_pack_loses_neither_hand_item() {
         .collect();
     assert_eq!((found, lies.len()), (vec!["A01", "H01"], 1));
 }
+
+#[test]
+fn a_strike_leaves_the_hands_empty_for_a_while() {
+    numbers();
+    let slow = include_str!("data/balance.txt")
+        .replace("to the next cast   | 0.28", "to the next cast   | 0.8");
+    let slow = Numbers::from(Balance::read(&slow).unwrap());
+    assert_eq!(slow.holding.strike, 48);
+    for then in [Cast(Strike), Cast(Spark), Cast(Shield), Sword] {
+        let mut s = yard(6.);
+        s.rebalance(slow.clone());
+        gear(&mut s).equip(index("A03").unwrap());
+        gear(&mut s).equip(index("G02").unwrap());
+        gear(&mut s).book = vec![Page::new("X02")];
+        s.stage().0[1].hp = 10_000.;
+        let mut began = vec![];
+        for t in 0..90 {
+            // Pressed again and again, as a Strike goes off once for each press.
+            let what = if began.is_empty() { Cast(Strike) } else { then };
+            let pad = at(what, 1);
+            let pad = if then == Cast(Strike) && t % 2 == 1 {
+                off(pad)
+            } else {
+                pad
+            };
+            s.play_step([pad, Pad::default()]);
+            if me(&s).gesture.age == 1 {
+                began.push((t, me(&s).gesture.action));
+            }
+        }
+        assert_eq!(began[1].1, Some(then), "{began:?}");
+        let pause = began[1].0 - began[0].0;
+        assert!((48..=50).contains(&pause), "{then:?} {began:?}");
+    }
+}

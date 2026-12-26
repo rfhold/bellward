@@ -1469,6 +1469,7 @@ impl Server {
                     Action::Cast(Push) => 0,
                     Action::Cast(Orb | Spark | Lance) => hand.due + n.holding.rest,
                     Action::Cast(Gust) => hand.due + 13,
+                    Action::Cast(Strike) => n.holding.strike,
                     _ => kind.map_or_else(|| action.interval(), Beast::strike_pause),
                 };
             }

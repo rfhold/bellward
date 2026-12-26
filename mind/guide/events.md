@@ -7,7 +7,7 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 |---|---|
 | `hurt` | `by`, `with` (action), `amount` |
 | `healed` | `by`, `amount` |
-| `other_hurt` | `who`, `by`: somebody else in sight, whoever it is. `by` can be you |
+| `other_hurt` | `who`, `by`: somebody else in sight, whoever it is. It comes for your own blows too: leave them out with `e.by ~= me`, or you take yourself for an attacker |
 | `other_down` | `who`: somebody else in sight fell |
 | `cast_at_me` | `by`, `spell`. They have just begun |
 | `out_of_runes` | `element` |

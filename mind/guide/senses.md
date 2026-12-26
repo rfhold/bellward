@@ -28,6 +28,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `ghost` | nil, `"bound"` or `"free"`. See Dying in verbs |
 | `body` | the place of your body or grave while you are a ghost |
 | `name` | your name |
+| `party`, `friends` | lists of names, the same as in `view` |
 | `id` | a number |
 
 ## Persons
@@ -66,6 +67,7 @@ Neither changes any rule. Spells hurt and heal friends, party members and everyb
 | `distance(a, b)` | metres. Without `b` from you |
 | `direction(a, b)` | a place of length 1 from a to b |
 | `place(x, y)` | a place |
+| `safe(spell, who)` | false and a name if the spell would hit a friend or somebody of your party on its way to `who` or beside them, else true. Spells around you need no `who` |
 | `can_cast(spell, runes)` | true, or false and the reason. True and a text if it would go out with fewer runes |
 | `reach(spell)` | metres |
 | `sparring()` | your opponent in a practice fight while you see them. Nil in the world |

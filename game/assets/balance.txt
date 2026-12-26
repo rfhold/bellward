@@ -46,6 +46,7 @@ health when cast on yourself             | 8   | 13   | 20
 
 [holding]
 seconds of rest between two shots        | 0.15
+seconds from a Strike to the next cast   | 0.8
 seconds until a Push is full             | 0.9
 seconds until a Gust bursts              | 0.6
 seconds until an Inferno is full         | 0.85

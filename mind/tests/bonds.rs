@@ -155,3 +155,64 @@ fn old_words_name_the_new_ones() {
     play.run(1.).fine();
     assert_eq!(play.lines(), ["7", "hurt"]);
 }
+
+#[test]
+fn what_i_do_myself_is_told_apart_without_a_failure() {
+    let mut world = World::new();
+    (world.friends, world.party) = (vec!["p1".into()], vec!["p1".into()]);
+    let text = "print(#me.party, me.party[1], me.friends[1], #view.party) \
+        on('other_hurt', function(e) \
+          if e.by.animal or e.by.party or e.by.friend then print('not', e.by == me) else print('by', e.by.name) end end)";
+    let mut play = says(world, text, &["1 p1 p1 1"]);
+    play.world.hurt(FOE, ME, 5.);
+    play.run(1.).fine();
+    play.world.hurt(FOE, FRIEND, 5.);
+    play.run(1.).fine();
+    assert_eq!(play.lines()[1..], ["not true", "by p2"]);
+}
+#[test]
+fn a_spell_is_safe_if_nobody_of_mine_is_in_the_way() {
+    // I stand at 0, 0, p1 at 9, 0 and p2 at -5, 0.
+    let text = r#"print(safe("bolt", person("p2")))
+        print(safe("bolt", place(12, 0)))
+        print(safe("bolt", place(9, 6)), safe("bolt", place(9, 1)))
+        print(safe("strike", place(6, 0)), safe("strike", place(7, 0)), safe("strike", place(-9, 0)))
+        print(safe("strike", place(12, 0)))
+        print(safe("inferno", place(9, 2.5)))
+        print(safe("beam", person("p1")), safe("dome"), safe("heal", place(12, 0)))
+        print(safe("nova"), safe("bolt"))"#;
+    let lines = [
+        "true",
+        "false p1",
+        "true false p1",
+        "true false true",
+        "true",
+        "false p1",
+        "true true true",
+        "true false no target",
+    ];
+    for in_party in [true, false] {
+        let mut world = World::new();
+        let mine = vec!["p1".to_string()];
+        (world.friends, world.party) = if in_party {
+            (vec![], mine)
+        } else {
+            (mine, vec![])
+        };
+        says(world, text, &lines);
+    }
+    let mut world = World::new();
+    world.friends = vec!["p1".into()];
+    world.bodies[1].at = p(3., 0.);
+    says(
+        world,
+        r#"print(safe("nova"), safe("burst"))"#,
+        &["false false p1"],
+    );
+    says(
+        World::new(),
+        r#"print(safe("bolt", place(12, 0)))"#,
+        &["true"],
+    );
+    fails(r#"safe("bold", me)"#, &["There is no spell", "bolt"]);
+}

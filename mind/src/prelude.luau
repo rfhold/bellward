@@ -109,7 +109,7 @@ local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "d
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
-	"belt", "working", "making", "worn", "counts", "tools" })
+	"belt", "working", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
@@ -212,6 +212,13 @@ local mine_meta = field("me", MINE, function(_, key, data)
 		return true
 	elseif key == "down" then
 		return data.health <= 0
+	elseif key == "party" or key == "friends" then
+		return table.clone(view and view[key] or {})
+	elseif key == "friend" then
+		-- `by` and `who` of an event can be me. Whoever leaves out friends and party means me too.
+		return true
+	elseif key == "animal" then
+		return false
 	end
 	return nil
 end)
@@ -734,6 +741,33 @@ function api.can_cast(name, runes)
 end
 function api.reach(name)
 	return known_spell(name, "reach").reach
+end
+-- Would it hit one of mine? A rule of thumb, since everybody goes on walking.
+function api.safe(name, thing)
+	local s = known_spell(name, "safe")
+	if s.element == "life" or s.element == "ward" then
+		return true
+	end
+	local from, to = me.at, if s.round then me.at else where(thing, "safe")
+	if not to then
+		return false, "no target"
+	end
+	local x, y = to.x - from.x, to.y - from.y
+	local long = x * x + y * y
+	local splash = if s.round then s.reach + 0.4 elseif name == "strike" then 2.4 elseif name == "inferno" then 2.6 else 1.3
+	for _, p in sight.others do
+		if (p.party or p.friend) and p ~= thing and not p.down and not p.ghost then
+			local at = p.at
+			local t = if long > 0 and name ~= "strike"
+				then math.clamp(((at.x - from.x) * x + (at.y - from.y) * y) / long, 0, 1)
+				else 1
+			local beside = apart(at, { x = from.x + x * t, y = from.y + y * t })
+			if apart(at, to) <= splash or beside < 0.9 then
+				return false, p.name
+			end
+		end
+	end
+	return true
 end
 function api.cast(name, ...)
 	local thing, given = ...

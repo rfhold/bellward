@@ -35,7 +35,7 @@ A roll protects only in its first part, a quarter of a second. A dash is short a
 
 - `danger(seconds)` is a spell in the air that will reach you. Roll to the **side** when `danger(0.3)` finds one.
 - Against rings (`nova burst frost gust`) get out of their reach. Against `inferno` go to the side while it is gathered: `who.doing.action` is `"inferno"`.
-- **`strike` cannot be dodged by looking.** It lands before `cast_at_me` tells you, so a roll then is mostly too late. What helps, the best first: a `dome`; a `guard` held toward the caster; running with a new direction several times a second, as it falls where you would be if you went on straight; being out of its reach or behind a wall. Stay out of water.
+- **`strike` cannot be dodged by looking.** It lands before `cast_at_me` tells you, so a roll then is mostly too late. What helps, the best first: a `dome`; a `guard` held toward the caster; running with a new direction several times a second, as it falls where you would be if you went on straight; being out of its reach or behind a wall. Stay out of water. Its caster can neither cast, hit nor guard for %strike% s: answer then.
 
 ```lua
 -- Rolls through shots, and meets storm with a dome, a guard or a zigzag.
@@ -67,7 +67,7 @@ end
 ```
 
 ## A whole fight
-Goes in and uses what cannot be dodged: `nova` and `burst` close, `strike` from the Strike page further off. It fights `sparring()` and whoever hits it, but nobody of the party.
+Uses what cannot be dodged: `nova` and `burst` close, `strike` from the Strike page further off. It fights `sparring()` and whoever hits it, but nobody of the party.
 
 ```lua
 state.fight = state.fight or {}
@@ -91,15 +91,15 @@ while true do
     wait(0.3)
   else
     local far = distance(who)
-    if far < 3.6 and can_cast("nova") then
+    if far < 3.6 and can_cast("nova") and safe("nova") then
       cast("nova")
-    elseif far < 3.6 and can_cast("burst") then
+    elseif far < 3.6 and can_cast("burst") and safe("burst") then
       cast("burst")
-    elseif far < 9 and can_cast("strike") then
+    elseif far < 9 and can_cast("strike") and safe("strike", who) then
       cast("strike", who)
     elseif far < 1.8 and me.weapons.main ~= "punch" then
       strike(who)
-    elseif far > 5 and can_cast("bolt") then
+    elseif far > 5 and can_cast("bolt") and safe("bolt", who) then
       follow(who, 3)
       cast("bolt", who)
     else
@@ -110,16 +110,16 @@ while true do
 end
 ```
 
-It costs many arcane and storm runes. Without them it goes on with the blade.
+Without arcane and storm runes it goes on with the blade.
 
 ## More than one
 - Keep all of them on one side: walk so that the first stands between you and the second. Their shots then hit each other.
 - `all("person", 12)` gives them, nearest first. Take the weakest first: one less is worth more than two half beaten.
-- Rings hurt everybody near, your companions too. `nova` pays with two around you.
-- Beside others: before a ray or a ball, see that no companion stands between. The shield goes in front, the healer stays behind.
+- `nova` pays with two around you.
+- **Do not hit your own.** Ask `safe(spell, who)` before each cast that harms, as above. The shield goes in front, the healer stays behind.
 
 ## Running away
-`flee(who)` runs until your stamina is out; everybody runs equally fast. Break it up: `cast("push", who)` or `cast("ice", who, { hold = 1 })` first, then run, round a house or over a bridge. In water only spells reach you, but all swim slowly. Heal when you are out of reach of their spells.
+`flee(who)` runs until your stamina is out; everybody runs equally fast. Break it up: `cast("push", who)` or `cast("ice", who, { hold = 1 })` first, then run, round a house or over a bridge. In water only spells reach you, but all swim slowly. Heal out of reach of their spells.
 
 ## Animals
 | `kind` | Health | Its butt takes |
@@ -158,4 +158,4 @@ while true do
 end
 ```
 
-Try a fight with `spar` before you live by it, see `bellward:sparring`.
+Try a fight with `spar` first, see `bellward:sparring`.

@@ -159,6 +159,7 @@ fn facts(n: &Balance) -> Facts {
     f.insert("stream", seconds(n.holding.stream));
     f.insert("upkeep", seconds(n.holding.upkeep));
     f.insert("ward", num(n.holding.ward));
+    f.insert("strike", seconds(n.holding.strike));
     f.insert("spells", spells(n));
     f.insert(
         "pages",
