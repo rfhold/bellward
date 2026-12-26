@@ -956,6 +956,7 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
     let (mut worlds, mut moved, mut graves) = (0, 0, 0);
     let mut first = None;
     let mut last = Value::Null;
+    let mut lay = Vec::new();
     for i in 0..kills {
         if first.is_none() {
             let _ = std::fs::remove_dir_all(folder());
@@ -995,14 +996,20 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
         assert!(news.is_empty() && sheets.len() == 3, "{news:?}");
         let ground: Ground = ground.unwrap();
         let m = ground.moment.unwrap();
-        assert_eq!(Some(count(&m)), first, "after kill {i}");
+        let clock = ground.clock;
+        assert_eq!(
+            Some(count(&m)),
+            first,
+            "after kill {i}, {clock:.0} s after the beginning. Before lay there (seconds): {lay:?}"
+        );
+        lay = (m.things.iter().map(|l| (l.thing.id.clone(), l.age))).collect();
         let free = |b: &bellward_effects::link::moment::Body| b.ghost.is_some() && b.health == 0.;
         graves += m.people.values().filter(|b| free(b)).count();
         let now = serde_json::to_value(&m).unwrap();
         moved += u32::from(now != last);
         last = now;
-        // Before the rows of the grounds fill again after 10 minutes.
-        if ground.clock > 400. {
+        // What somebody dropped is gone after 5 minutes, so the next run has to end before.
+        if clock > 290. - f64::from(RUN / 60) {
             first = None;
         }
     }
@@ -1012,12 +1019,13 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
         "hardly anything was kept: {moved}"
     );
 }
+/// Ticks of world time that a run lasts if nobody kills it.
+const RUN: u32 = 9000;
 /// As fast as it goes, until somebody kills it.
 fn hand_things_around() {
     let (mut w, mut s) = open(false);
     let mut n = std::env::var("LIFE_RUN").unwrap().parse::<u32>().unwrap() * 7919;
-    // Ten minutes at the most, counted from the file.
-    for tick in 0..9000u32 {
+    for tick in 0..RUN {
         n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         if tick.is_multiple_of(700) {
             kill(&mut s, (n >> 8) as usize % 3);
