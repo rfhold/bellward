@@ -574,19 +574,32 @@ impl World {
             let mut all = answers(w, &people, player, self.partner, s);
             self.partner = partner(w, &all, player, self.partner, s);
             if !w.signal {
+                let mut askers = vec![];
                 self.waiting.retain(|&(who, whom, tick)| {
                     let answered = whom == w.by && w.heard.contains(&who);
                     let late = s.tick - tick >= WAITS;
-                    if answered && !late && !all.contains(&who) {
-                        all.push(who);
+                    if answered && !late && !askers.contains(&who) {
+                        askers.push(who);
                     }
                     !answered && !late
                 });
+                let mut asked = vec![];
                 if w.text.contains('?') {
-                    let asked = (w.heard.iter()).filter(|&&i| {
+                    asked.extend(w.heard.iter().copied().filter(|&i| {
                         (names.get(i)).is_some_and(|n| !n.is_empty() && named(&w.text, n))
-                    });
-                    self.waiting.extend(asked.map(|&i| (w.by, i, s.tick)));
+                    }));
+                    if asked.is_empty() && w.party {
+                        // A question back goes to whoever asked, else two would wake all for ever.
+                        let back = if askers.is_empty() { &w.heard } else { &askers };
+                        asked.clone_from(back);
+                    }
+                }
+                self.waiting
+                    .extend(asked.iter().map(|&i| (w.by, i, s.tick)));
+                for i in askers.into_iter().chain(asked) {
+                    if !all.contains(&i) {
+                        all.push(i);
+                    }
                 }
             }
             woken.push(all);
@@ -822,7 +835,7 @@ fn partner(
     now
 }
 /// Whose authors a text wakes, of these: whoever is named, or the only one who hears it. One to
-/// the party has to name somebody. The player always gets an answer: from whoever they talk with,
+/// the party has to name somebody or ask, see `World::after`. The player always gets an answer: from whoever they talk with,
 /// else from the nearest one.
 fn answers(
     w: &Spoken,

@@ -247,6 +247,51 @@ fn an_answer_wakes_whoever_asked() {
     );
 }
 
+/// Without a name in it. A question back wakes only whoever asked, so that no two wake all for ever.
+#[test]
+fn a_question_to_the_party_wakes_all_of_it() {
+    if !apart("a_question_to_the_party_wakes_all_of_it") {
+        return;
+    }
+    let start = vec2(37.4, -5.6);
+    found(
+        &[
+            ("Ash", IDLE, start),
+            ("Birk", IDLE, start + Vec2::X * 2.),
+            ("Cole", IDLE, vec2(-123., 8.)),
+            ("Tarn", IDLE, start + Vec2::Y * 2.),
+        ],
+        &["Ash", "Birk", "Cole"],
+    );
+    let (mut w, mut s) = open(false);
+    run(&mut w, &mut s, 1.);
+    let mut say = |by: &str, text: &str| {
+        let by = (play(&s).fighters.iter().position(|f| f.name == by)).unwrap();
+        w.bots
+            .speak(s.snapshot(), by, text, To::Party(None))
+            .unwrap();
+        run(&mut w, &mut s, 2.2);
+    };
+    say("Ash", "the road is clear");
+    say("Ash", "shall we go?");
+    say("Cole", "sure, right now?");
+    say("Birk", "fine by me");
+    say("Ash", "yes, now");
+    say("Birk", "has anybody seen Tarn?");
+    w.close(&s);
+    let (_, sheets) = load();
+    let woken = |who: &str| -> Vec<String> {
+        (told(&sheets, who).iter())
+            .filter(|e| e.what.kind == Kind::SpokenTo)
+            .map(|e| e.what.text.clone())
+            .collect()
+    };
+    let seen = "has anybody seen Tarn?";
+    assert_eq!(woken("Ash"), ["sure, right now?", "fine by me", seen]);
+    assert_eq!(woken("Birk"), ["shall we go?"]);
+    assert_eq!(woken("Cole"), ["shall we go?", "yes, now", seen]);
+    assert!(woken("Tarn").is_empty());
+}
 #[test]
 fn whoever_is_spoken_to_stays_for_the_talk() {
     if !apart("whoever_is_spoken_to_stays_for_the_talk") {
