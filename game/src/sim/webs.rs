@@ -9,7 +9,7 @@ use super::{
 use glam::Vec2;
 
 /// Metres a second, and the most metres that it flies.
-const PACE: f32 = 14.;
+pub(super) const PACE: f32 = 14.;
 pub(super) const RANGE: f32 = 7.5;
 /// Metres around its middle, in the air and once it lies open on the ground.
 const BALL: f32 = 0.3;

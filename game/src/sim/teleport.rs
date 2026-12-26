@@ -223,12 +223,14 @@ impl Fighter {
     pub fn knows(&self, circle: usize) -> bool {
         self.circles >> circle & 1 != 0
     }
-    /// A ghost cannot travel, and is told so.
+    /// A ghost or a wisp cannot travel, and is told so.
     pub(super) fn stays(&mut self, pad: &Pad) {
         if let Some(Pick::Travel { tablet, .. }) = pad.pick
             && let Some(to) = of(tablet)
         {
-            let why = Refusal::Teleport(to, Why::Dead);
+            let wisp = self.wisp.is_some();
+            let why = if wisp { Why::Helpless } else { Why::Dead };
+            let why = Refusal::Teleport(to, why);
             self.events.push(Event::Refused(why));
         }
     }
@@ -350,7 +352,7 @@ impl Play {
         travel.is_some()
     }
     /// Ends a cast before its time.
-    fn halt(&mut self, id: usize, p: &Actor, why: Why) {
+    pub(super) fn halt(&mut self, id: usize, p: &Actor, why: Why) {
         let Some(t) = self.fighters[id].travel.take() else {
             return;
         };

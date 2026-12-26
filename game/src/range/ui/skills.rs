@@ -46,7 +46,7 @@ pub fn bars(o: &mut Page, at: Vec2, a: f32) {
 }
 pub fn paint(o: &mut Page, p: &Session, g: &Range, b: Rect) {
     let s = super::state(g);
-    let (n, f) = (s.balance(), &s.play.as_ref().unwrap().fighters[0]);
+    let (n, f) = (s.balance(), &s.controlled());
     let total = format!("Total {}", f.skills.total(&n));
     o.right(b.x + b.w - 7., b.y + 15.5, &total, SMALL, MUTED);
     let (heads, all) = skills(b);
@@ -89,7 +89,7 @@ pub fn teams(o: &mut Page, p: &Session, g: &Range) {
         None => format!("To {} points", standing.top),
     };
     o.right(b.x + b.w - 7., b.y + 15.5, &end, SMALL, MUTED);
-    let me = &super::state(g).play.as_ref().unwrap().fighters[0].name;
+    let me = &super::state(g).controlled().name;
     for (i, t) in standing.teams.iter().take(TEAMS).enumerate() {
         let r = Rect::new(
             b.x + 4.,

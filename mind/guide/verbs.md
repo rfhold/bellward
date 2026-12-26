@@ -23,6 +23,11 @@ local ok, why = go_to(place(3, 2), { run = true, within = 5 })
 print("there:", ok, why)
 ```
 
+## Animal moves
+If `me.animal` is true, `press("left", who)` taps a move key for one tick. Use `"left"`, `"right"`, `"space"`, `"1"`, `"2"` or `"3"`. Other keys cause a script error. Aim at a person, animal or place, or omit the target to aim ahead.
+
+The last tap replaces other controls for that tick. `true` means the script sent the key. The move still needs the right conditions, stamina and time to rest. For example, a dragon needs to fly before `press("3")` makes it dive. For a person, `press` returns `false, "not an animal"` and leaves all controls alone.
+
 ## Hands
 | Verb | Does |
 |---|---|

@@ -77,7 +77,10 @@ impl Figures {
                 .ghost
                 .as_ref()
                 .map_or(f32::INFINITY, |g| g.me.at.distance_squared(eye));
-            if a.kind != Body::Gone || f.beast.as_ref().is_some_and(|b| b.left > 0.) {
+            if a.kind != Body::Gone
+                || f.beast.as_ref().is_some_and(|b| b.left > 0.)
+                || f.wisp.is_some_and(|w| !w.dark)
+            {
                 distance = distance.min(a.at.distance_squared(eye));
             }
             if distance.is_finite() {

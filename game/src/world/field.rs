@@ -41,7 +41,7 @@ impl Frame {
             let first = self.solid.len();
             #[cfg(feature = "native")]
             {
-                self.loose_items(play, &state.actors[0]);
+                self.loose_items(play, &state.actors[state.you()]);
                 self.arrows(play);
                 self.circles(state, play);
             }
@@ -52,6 +52,20 @@ impl Frame {
                     continue;
                 }
                 let a = &state.actors[i];
+                if let Some(wisp) = f.wisp {
+                    if (i == 0 || !wisp.dark) && !self.covered(a.at, a.lift) {
+                        self.level(a.lift);
+                        if self.shows(a.at, 1., 1.5) {
+                            let wave = (self.time * 3.4 + i as f32).sin();
+                            let p = pos(a.at, 1.05 + 0.07 * wave);
+                            let warm = rgb(0xffce7d);
+                            self.mote(p, 0.066, rgb(0xfff5cf), 0.95);
+                            self.halo(p, 0.26 + 0.028 * wave, warm.extend(0.32));
+                            self.glow(a.at, a.at, warm * 0.18, 0.86);
+                        }
+                    }
+                    continue;
+                }
                 // A dead animal is still seen while it goes.
                 let going = f.beast.as_ref().is_some_and(|b| b.left > 0.);
                 if a.kind == Body::Gone && !going || self.covered(a.at, a.lift) {
@@ -65,6 +79,15 @@ impl Frame {
                 let joints = f.joints(a, state.tick);
                 self.posed[i] = true;
                 let first = self.solid.len();
+                if f.trance.is_some() {
+                    for k in 0..3 {
+                        let t = self.time * 1.6 + k as f32 * TAU / 3.;
+                        let p = pos(a.at + circle(t) * 0.22, 1.95 + 0.055 * t.sin());
+                        let c = rgb(0xffda8a);
+                        self.mote(p, 0.025, c, 0.82);
+                        self.halo(p, 0.09, c.extend(0.2));
+                    }
+                }
                 if f.clips().is_some() {
                     self.beast(i, f, a);
                 } else {

@@ -109,7 +109,7 @@ pub(crate) struct Rigged {
     pub bonds: Vec<Bond>,
     /// The part that each joint goes with.
     pub part: Vec<usize>,
-    /// A heavy body takes more of a blast, but not as much more as it weighs.
+    /// Limit the impulse on light bodies. The bones already account for mass.
     pub force: f32,
     /// Heights of hips and chest below which it lies.
     pub flat: [f32; 2],
@@ -182,7 +182,7 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
         pieces,
         bonds,
         part,
-        force: weight.powf(0.75).min(weight * 1.7),
+        force: weight.powf(0.75).min(weight * 1.7).min(1.),
         flat: [m.shoulder
             * match m.build {
                 Build::ManyLegs | Build::Long => 0.7,

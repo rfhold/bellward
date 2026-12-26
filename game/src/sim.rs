@@ -21,6 +21,8 @@ pub(crate) mod memory;
 mod motion;
 mod near;
 mod necklace;
+pub mod possess;
+pub mod wisp;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
 pub mod rules;
@@ -53,6 +55,7 @@ pub(crate) use solid::level;
 pub use solid::{Solid, WORLD};
 pub use spots::{Plant, Sort, Spot};
 pub use stations::{BENCHES, Bench, Station};
+pub use wisp::Wisp;
 pub use work::Toil;
 pub const DT: f32 = 1. / 60.;
 pub const DURATION: u32 = 210;
@@ -201,6 +204,22 @@ impl Body {
             _ => None,
         }
     }
+    pub fn radius(self) -> f32 {
+        match self {
+            Self::Rock => 0.91,
+            Self::Post => 0.34,
+            Self::Person | Self::Gone => 0.38,
+            Self::Beast(b) => b.model().radius,
+        }
+    }
+    /// The place on the middle line of a body there that lies closest. People and trees are round.
+    pub(crate) fn closest(self, at: Vec2, dir: Vec2, from: Vec2) -> Vec2 {
+        let Self::Beast(b) = self else {
+            return at;
+        };
+        let [back, front] = b.model().reach;
+        at + dir * (from - at).dot(dir).clamp(back, front)
+    }
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Actor {
@@ -278,20 +297,10 @@ impl Actor {
         self.heal_power = power.clamp(1, MAX_STACK);
     }
     pub fn radius(self) -> f32 {
-        match self.kind {
-            Body::Rock => 0.91,
-            Body::Post => 0.34,
-            Body::Person | Body::Gone => 0.38,
-            Body::Beast(b) => b.model().radius,
-        }
+        self.kind.radius()
     }
-    /// The place on the middle line of the body that lies closest. People and trees are round.
     pub(crate) fn closest(&self, from: Vec2) -> Vec2 {
-        let Body::Beast(b) = self.kind else {
-            return self.at;
-        };
-        let [back, front] = b.model().reach;
-        self.at + self.dir * (from - self.at).dot(self.dir).clamp(back, front)
+        self.kind.closest(self.at, self.dir, from)
     }
     /// Metres from there to the body as spells count them: to the middle of a person, and into a
     /// mob no deeper than that.

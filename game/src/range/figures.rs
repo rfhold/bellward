@@ -429,7 +429,7 @@ pub fn update(
     }
     *last = Some(now);
     let figures = &g.frame.figures;
-    let (owners, me) = appearance(&g.frame, s, &stock.plain, 0);
+    let (owners, me) = appearance(&g.frame, s, &stock.plain, s.you());
     let capacity = buffers.get(&stock.data).unwrap().buffer_size();
     let buffer = upload_frame(&g.frame, &owners, capacity);
     let _ = buffers.insert(stock.data.id(), buffer);

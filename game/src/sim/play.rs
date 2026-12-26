@@ -1,7 +1,7 @@
 use super::{
     ails::{Ail, Ails},
     arrow::{self, Arrow},
-    beasts::{self, Animal, Button, Limb, Shout, drive},
+    beasts::{self, Animal, Button, Herd, Limb, Shout, drive},
     doll::Doll,
     items::{self, Gear, Loose, MAIN, OFF, Thing},
     land::{Land, depth, depth_at},
@@ -15,7 +15,7 @@ use super::{
 use crate::sim::items::ItemIndex;
 use crate::{draw::pos, stance};
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Arc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -275,6 +275,15 @@ pub struct Fighter {
     pub circles: u32,
     /// Its party by number, 0 for none. Only the world says this.
     pub party: u32,
+    /// The mark of the world, for the few things that ask for it. Only the world says this too.
+    pub admin: bool,
+    /// Whom it leads while the own body stands in a trance, and who leads this one. See `possess`.
+    pub trance: Option<usize>,
+    pub ridden: Option<usize>,
+    /// The last tick belongs to the leader even when a blow ended the trance.
+    pub(crate) was_ridden: bool,
+    /// It flies about as a light.
+    pub wisp: Option<Wisp>,
     /// The body of an animal instead of a person's.
     pub beast: Option<Box<Animal>>,
     /// Poison, and what holds it.
@@ -290,6 +299,8 @@ pub(crate) struct Later {
 }
 /// How fast somebody sinks into water, in metres a second.
 const SINK: f32 = 5.;
+/// Depth of water from which on hands can only cast.
+pub(crate) const CHEST: f32 = 1.04;
 /// Longest press of the sprint key that counts as a dash: 0.18 seconds.
 pub const DASH_TAP: u32 = 11;
 /// How early a roll or dash can be pressed: 0.2 seconds.
@@ -378,6 +389,8 @@ pub struct Play {
     pub webs: Vec<Web>,
     /// Cries of mobs that can still be heard.
     pub cries: Vec<Shout>,
+    /// Where the wild mobs live.
+    pub herds: Arc<Vec<Herd>>,
     /// Drawing only.
     pub(crate) memory: memory::Memory,
     /// The numbers all of this goes by.
@@ -639,7 +652,7 @@ impl Fighter {
     /// Velocity of a roll or a dash.
     pub(super) fn burst(&self) -> Option<Vec2> {
         let speed = if let Some(b) = self.clips() {
-            return b.aloft().then_some(self.roll_dir * self.enter);
+            return b.thrown().then_some(self.roll_dir * self.enter);
         } else if self.roll != 0 {
             motion::roll_speed(self.roll, self.enter, self.leave)
         } else if self.dash != 0 {
@@ -887,6 +900,8 @@ impl Play {
         if let Some(pick) = pad.pick {
             if let items::Pick::Drink(item) = pick {
                 f.drink(&mut actors[id], item, tick + 1, &n);
+            } else if let Some(item) = f.gear.clings(pick) {
+                f.events.push(Event::Refused(Refusal::Clings(item)));
             } else if let Some(old) = f.gear.drop_pick(pick) {
                 f.tell(Deed::Dropped, old.item);
                 self.lay(old, ahead, p.lift, actors);
@@ -1031,11 +1046,7 @@ impl Server {
             self.triggers.resize(pads.len(), Trigger::default());
         }
         for id in pads.len()..self.triggers.len().min(play.fighters.len()) {
-            let p = s.actors[id];
-            pads.push(Pad {
-                aim: p.at + p.dir * 10.,
-                ..Default::default()
-            });
+            pads.push(Pad::still(&s.actors[id]));
         }
         play.land.note(&s.actors);
         let n = play.balance.clone();
@@ -1048,6 +1059,7 @@ impl Server {
             }
             f.events.clear();
             f.hurt = false;
+            f.was_ridden = f.ridden.is_some();
             f.breathe(&n);
             f.gear.rest();
         }
@@ -1068,18 +1080,19 @@ impl Server {
             c.age += 1;
             c.age < HEARD
         });
+        possess::lead(s, &mut pads);
+        if pads.len() > self.triggers.len() {
+            self.triggers.resize(pads.len(), Trigger::default());
+        }
+        let play = s.play.as_mut().unwrap();
         // What somebody wanted when it died runs out. After that the pad is the ghost's alone.
         let wishes = pads.clone();
         for ((pad, p), f) in pads.iter_mut().zip(&s.actors).zip(&mut play.fighters) {
-            if f.ghost
-                .as_ref()
-                .is_some_and(|g| !g.bound || g.age > ghost::LAST)
-            {
+            let ghost = f.ghost.as_ref();
+            let haunts = ghost.is_some_and(|g| !g.bound || g.age > ghost::LAST);
+            if haunts || f.wisp.is_some() {
                 f.stays(pad);
-                *pad = Pad {
-                    aim: p.at + p.dir * 10.,
-                    ..Default::default()
-                };
+                *pad = Pad::still(p);
             }
         }
         let arrived = teleport::arrive(s, &mut self.physics, &mut pads);
@@ -1201,7 +1214,11 @@ impl Server {
                     Err(why) => f.events.push(Event::Refused(why)),
                 }
             }
-            let enabled = p.hp > 0. && f.doll.is_none() && f.frozen == 0. && f.stagger == 0;
+            let enabled = p.hp > 0.
+                && f.doll.is_none()
+                && f.frozen == 0.
+                && f.stagger == 0
+                && f.trance.is_none();
             if !enabled {
                 (f.dash, f.soon, f.later) = (0, [0; 2], None);
             }
@@ -1321,7 +1338,7 @@ impl Server {
                     s.actors[id].velocity = Vec2::ZERO;
                 }
             }
-            if f.depth > 1.04 {
+            if f.depth > CHEST {
                 if !matches!(f.gesture.action, Some(Action::Cast(_))) {
                     f.gesture = Hand::default();
                 }
@@ -1431,6 +1448,7 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         play.circles(&s.actors, &before);
+        play.trances(&s.actors, &before);
         let solid = play.land.solid;
         let all = play.fighters.iter_mut().zip(&mut s.actors);
         for ((f, a), (was, old)) in all.zip(poses) {
@@ -1453,6 +1471,7 @@ impl Server {
         }
         self.state.play.as_mut().unwrap().teach();
         self.ghosts(&wishes);
+        self.wisps(&wishes);
         self.tend();
         let s = &mut self.state;
         s.follow();
@@ -1739,7 +1758,7 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         let mut p = s.actors[id];
-        if p.depth() > 1.04 {
+        if p.depth() > CHEST {
             return;
         }
         p.dir = play.fighters[id].aim;

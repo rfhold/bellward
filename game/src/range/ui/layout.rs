@@ -148,6 +148,7 @@ pub enum Plan {
     Do(Vec<Pick>),
     /// Open or close the book or bag at this place of the pack.
     Open(usize),
+    WispLight,
 }
 /// The right-click list of one item.
 #[derive(Clone, Debug)]

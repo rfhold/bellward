@@ -21,13 +21,14 @@ fn bots(p: &mut Session) -> &mut Bots {
 /// Whoever is under the mouse, a dead one where the body lies.
 fn under(p: &Session, g: &Range) -> Option<usize> {
     let s = g.server.snapshot();
-    let cursor = g.frame.cam.mouse(g.cursor, 0.9);
+    let cursor = g.frame.cam.mouse(g.cursor, s.self_of(s.you()).lift + 0.9);
     let at = |i: usize| match s.actors[i].kind {
         Body::Gone => s.self_of(i).at,
         _ => s.actors[i].at,
     };
-    (1..s.play.as_ref()?.fighters.len())
-        .filter(|&i| g.frame.figures.selected(i))
+    let fighters = &s.play.as_ref()?.fighters;
+    (0..fighters.len())
+        .filter(|&i| i != s.you() && g.frame.figures.selected(i) && fighters[i].wisp.is_none())
         .filter(|i| s.actors[*i].kind.beast().is_none())
         .map(|i| (i, at(i).distance(cursor)))
         .filter(|(_, d)| *d < NEAR && p.hover.is_none())
@@ -42,7 +43,7 @@ pub struct Keys {
 pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
     let s = g.server.snapshot();
     let who = under(p, g);
-    let me = bonds::name(s, 0);
+    let me = bonds::name(s, s.you());
     let shown = |p: &Session, i: usize| {
         let f = &s.play.as_ref().unwrap().fighters[i];
         crate::ui::hud::called(p, f).to_string()
@@ -57,7 +58,7 @@ pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
             ),
             false => (Bond::Befriend(name), format!("{says} is your friend now")),
         };
-        if bots(p).bond(s, 0, wish).is_ok() {
+        if bots(p).bond(s, s.you(), wish).is_ok() {
             p.tell(&text);
         }
     }
@@ -72,7 +73,7 @@ pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
             } else {
                 Bond::Invite(name)
             };
-            let text = match bots(p).bond(s, 0, wish) {
+            let text = match bots(p).bond(s, s.you(), wish) {
                 Ok(()) if asked => format!("You are in a party with {says}"),
                 Ok(()) => format!("You invite {says} into your party"),
                 Err("already in your party") => format!("{says} is already in your party"),
@@ -85,7 +86,7 @@ pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
     p.leaving = p.leaving.filter(|_| held && who.is_none()).map(|t| t + dt);
     if p.leaving.is_some_and(|t| t >= LEAVE) {
         p.leaving = None;
-        let left = bots(p).bond(s, 0, Bond::Leave).is_ok();
+        let left = bots(p).bond(s, s.you(), Bond::Leave).is_ok();
         p.tell(if left {
             "You left the party"
         } else {
@@ -96,15 +97,15 @@ pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
 /// Everybody with a circle, and whether it is the one of the party.
 pub fn circles(p: &Session, g: &Range) -> Vec<(usize, bool)> {
     let s = g.server.snapshot();
-    let (all, me) = (known(p), bonds::name(s, 0));
+    let (all, me) = (known(p), bonds::name(s, s.you()));
     if all.friends.get(&me).is_none_or(|f| f.all().is_empty())
         && all.parties.with(&me).next().is_none()
     {
         return vec![];
     }
-    let count = s.play.as_ref().map_or(0, |p| p.fighters.len());
-    (1..count)
-        .filter(|&i| g.frame.figures.selected(i))
+    let Some(play) = &s.play else { return vec![] };
+    (0..play.fighters.len())
+        .filter(|&i| i != s.you() && g.frame.figures.selected(i) && play.fighters[i].wisp.is_none())
         .filter_map(|i| {
             let name = bonds::name(s, i);
             let party = all.parties.together(&me, &name);
@@ -115,11 +116,11 @@ pub fn circles(p: &Session, g: &Range) -> Vec<(usize, bool)> {
 /// Those in sight who wait for an answer of the player.
 pub fn waiting(p: &Session, g: &Range) -> Vec<usize> {
     let s = g.server.snapshot();
-    let me = bonds::name(s, 0);
+    let me = bonds::name(s, s.you());
     let all: Vec<_> = known(p).parties.invited_by(&me).collect();
     let count = s.play.as_ref().map_or(0, |p| p.fighters.len());
-    (1..count)
-        .filter(|&i| g.frame.figures.selected(i))
+    (0..count)
+        .filter(|&i| i != s.you() && g.frame.figures.selected(i))
         // A ghost is not to be given away.
         .filter(|i| s.actors[*i].kind != Body::Gone)
         .filter(|i| !all.is_empty() && all.contains(&bonds::name(s, *i).as_str()))

@@ -116,6 +116,7 @@ local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
+ANIMAL.move, ANIMAL.progress = true, true
 local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "solids", "spots",
 	"stations", "friends", "party", "invited_by", "invited" })
 
@@ -568,6 +569,21 @@ local function someone(who, verb)
 end
 local function copy(p)
 	return { x = p.x, y = p.y }
+end
+local BUTTONS = has({ "left", "right", "space", "1", "2", "3" })
+function api.press(key, thing)
+	if not BUTTONS[key] then
+		fail('press needs "left", "right", "space", "1", "2" or "3".')
+	end
+	if not me.animal then
+		return false, "not an animal"
+	end
+	local at = if thing == nil then me.at + me.facing else where(thing, "press")
+	if not at then
+		return false, "no target"
+	end
+	change.raw = { press = key, aim = copy(at) }
+	return true
 end
 local function target(thing, verb)
 	local id = if thing ~= me and type(thing) == "table" and rawget(thing, DATA) then thing.id else nil

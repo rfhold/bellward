@@ -295,6 +295,7 @@ fn bout(job: &Job, seed: u32, swapped: bool, stop: &dyn Fn() -> bool) -> Option<
         kit: job.kit.clone(),
         runes: START_RUNES,
         skills: job.skills,
+        mob: None,
     };
     let opponent = match &job.opponent {
         Opponent::Yardstick(name) => Entrant {

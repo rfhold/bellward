@@ -17,18 +17,30 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
     if old == new {
         return Ok(0);
     }
-    all(&mut ground.moment, &old, new)?;
-    all(&mut ground.race, &old, new)?;
-    all(&mut ground.parties, &old, new)?;
-    all(&mut ground.friends, &old, new)?;
+    // Only the key is a name. A body may carry a thing with the very same catalog ID.
+    if let Some(moment) = &mut ground.moment
+        && let Some(body) = moment.people.remove(&old)
+    {
+        moment.people.insert(new.into(), body);
+    }
+    if let Some(race) = &mut ground.race {
+        for team in &mut race.teams {
+            all(&mut team.members, &old, new, "members")?;
+        }
+    }
+    all(&mut ground.parties, &old, new, "members")?;
+    all(&mut ground.friends, &old, new, "members")?;
+    if ground.admins.remove(&old) {
+        ground.admins.insert(new.into());
+    }
     let mut characters = 0;
     for sheet in sheets {
-        let mut script = std::mem::take(&mut sheet.script_more);
-        let mut diary = std::mem::take(&mut sheet.diary_more);
-        let changed =
-            all(sheet, &old, new)? | all(&mut script, &old, new)? | all(&mut diary, &old, new)?;
-        sheet.script_more = script;
-        sheet.diary_more = diary;
+        let changed = all(&mut sheet.friends, &old, new, "members")?
+            | all(&mut sheet.met, &old, new, "met")?
+            | all(&mut sheet.notes, &old, new, "notes")?
+            | all(&mut sheet.script, &old, new, "script")?
+            | all(&mut sheet.diary, &old, new, "diary")?
+            | all(&mut sheet.kept, &old, new, "kept")?;
         characters += usize::from(changed);
     }
     Ok(characters)
@@ -37,10 +49,11 @@ fn all<T: Serialize + DeserializeOwned>(
     file: &mut T,
     old: &str,
     new: &str,
+    field: &str,
 ) -> Result<bool, String> {
     let before = serde_json::to_value(&*file).map_err(|e| e.to_string())?;
     let mut value = before.clone();
-    walk(&mut value, old, new, "", false)?;
+    walk(&mut value, old, new, field, false)?;
     let changed = value != before;
     if changed {
         *file = serde_json::from_value(value).map_err(|e| e.to_string())?;
@@ -49,15 +62,31 @@ fn all<T: Serialize + DeserializeOwned>(
 }
 fn walk(value: &mut Value, old: &str, new: &str, field: &str, state: bool) -> Result<(), String> {
     match value {
-        Value::String(text) => *text = put(text, old, new),
+        Value::String(text)
+            if state
+                || matches!(
+                    field,
+                    "text"
+                        | "by"
+                        | "about"
+                        | "note"
+                        | "script"
+                        | "against"
+                        | "members"
+                        | "who"
+                        | "name"
+                ) =>
+        {
+            *text = put(text, old, new)
+        }
         Value::Array(all) => {
             for v in all {
-                walk(v, old, new, "", state)?;
+                walk(v, old, new, field, state)?;
             }
         }
         Value::Object(all) => {
             // A player can have the same name as a field, for instance `script`.
-            let names = matches!(field, "people" | "met" | "lessons");
+            let names = matches!(field, "met" | "lessons");
             for (key, mut v) in std::mem::take(all) {
                 walk(&mut v, old, new, &key, state || key == "state")?;
                 let key = if names || state {

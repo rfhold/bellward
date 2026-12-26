@@ -25,6 +25,8 @@ struct Fight {
 pub struct Tale {
     fight: Option<Fight>,
     down: Vec<bool>,
+    /// Since when somebody else leads this body.
+    lost: Option<u32>,
 }
 /// The word a script uses for it.
 pub fn word(what: Action) -> String {
@@ -42,6 +44,14 @@ fn opening(text: String) -> String {
 }
 fn whole(n: f32) -> i64 {
     n.round() as i64
+}
+fn span(seconds: f32) -> String {
+    let (n, unit) = if seconds < 90. {
+        (whole(seconds).max(1), "second")
+    } else {
+        (whole(seconds / 60.), "minute")
+    };
+    format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
 }
 impl Fight {
     fn account(&self, s: &Snapshot, id: usize, name: &dyn Fn(usize) -> String) -> Value {
@@ -99,9 +109,21 @@ impl Tale {
             return news;
         };
         let people = play.fighters.len();
-        let now: Vec<_> = s.actors[..people].iter().map(|p| p.hp <= 0.).collect();
+        let all = s.actors.iter().zip(&play.fighters);
+        let now: Vec<_> = all.map(|(p, f)| p.hp <= 0. && f.wisp.is_none()).collect();
         if self.down.len() != people {
             self.down = now.clone();
+        }
+        // Whoever is led knows nothing of it, only that the time is gone.
+        if play.fighters[id].unaware() {
+            self.lost.get_or_insert(s.tick);
+            (self.fight, self.down) = (None, now);
+            return news;
+        }
+        if let Some(since) = self.lost.take() {
+            let long = span((s.tick - since) as f32 * DT);
+            let text = format!("You remember nothing of the last {long}");
+            news.push(Happening::new(Kind::Taken, text));
         }
         for told in &play.fighters[id].events {
             match *told {
@@ -248,6 +270,36 @@ mod tests {
         assert_eq!((taken.kind, taken.wakes), (Kind::Taken, true));
         assert_eq!(taken.by.as_deref(), Some("Ash"));
         assert_eq!(taken.detail, Some(json!({ "circle": "Bridge" })));
+    }
+    /// Neither what it learned meanwhile nor who hurt it.
+    #[test]
+    fn whoever_was_led_knows_only_that_the_time_is_gone() {
+        let mut s = Server::world();
+        let (mut tale, name) = (Tale::default(), |_: usize| "Ash".to_string());
+        assert!(tale.tick(s.snapshot(), 0, &name).is_empty());
+        let f = &mut s.stage().1.fighters[0];
+        (f.ridden, f.events) = (Some(1), vec![Event::Level(Skill::Mining, 10)]);
+        s.stage().1.touches.push(crate::sim::Touch {
+            id: 0,
+            by: 2,
+            with: Action::Sword,
+            amount: 5.,
+        });
+        for _ in 0..60 * 60 * 3 {
+            assert!(tale.tick(s.snapshot(), 0, &name).is_empty());
+            s.stage();
+        }
+        let (_, play) = s.stage();
+        play.touches.clear();
+        (play.fighters[0].ridden, play.fighters[0].events) = (None, vec![]);
+        let news = tale.tick(s.snapshot(), 0, &name);
+        assert_eq!(news.len(), 1, "{news:?}");
+        assert_eq!(news[0].text, "You remember nothing of the last 3 minutes");
+        assert!(tale.tick(s.snapshot(), 0, &name).is_empty());
+        assert_eq!(
+            [0., 1., 60., 100.].map(span),
+            ["1 second", "1 second", "60 seconds", "2 minutes"]
+        );
     }
     #[test]
     fn a_new_level_is_noted_and_wakes_nobody() {

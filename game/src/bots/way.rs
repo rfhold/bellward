@@ -10,6 +10,7 @@ mod search;
 mod trip;
 mod walk;
 
+pub use cursor::pointed;
 pub(crate) use search::Ways;
 pub(super) use trip::{Goal, Guide, Leg, Trip};
 pub use walk::Walk;

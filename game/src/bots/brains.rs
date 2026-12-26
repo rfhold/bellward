@@ -12,9 +12,10 @@ use crate::sim::{
 use glam::Vec2;
 
 /// Every brain a match can name.
-pub const NAMES: [&str; 7] = [
+pub const NAMES: [&str; 8] = [
     "fighter",
     "quiet_fighter",
+    "swordsman",
     "healer",
     "guard",
     "grazer",
@@ -28,6 +29,7 @@ pub fn named(name: &str) -> Option<Box<dyn Brain>> {
             quiet: true,
             ..Fighter::default()
         }),
+        "swordsman" => Box::new(Swordsman::default()),
         "healer" => Box::new(Healer::default()),
         "guard" => Box::new(Guard::default()),
         "grazer" => Box::new(Grazer::default()),
@@ -48,10 +50,10 @@ impl Sides {
         let (mine, others) = (mine.to_vec(), others.to_vec());
         Self { mine, others }
     }
-    /// Those I fight who stand.
+    /// Those I fight who stand, people and mobs.
     fn foes<'a>(&self, view: &'a View) -> impl Iterator<Item = &'a Person> {
         let foe = |p: &&Person| self.others.contains(&p.id) && !p.down;
-        view.others.iter().filter(foe)
+        view.others.iter().chain(&view.bodies).filter(foe)
     }
     /// Those with me, also who is down.
     fn allies<'a>(&self, view: &'a View) -> impl Iterator<Item = &'a Person> {
@@ -391,6 +393,100 @@ impl Brain for Fighter {
         if !w.dodge(view, orders) {
             w.attack(view, foe, orders, dice);
         }
+        Ok(())
+    }
+}
+
+/// Goes up to a foe, strikes a few times and steps back. A blow that it sees coming meets its shield.
+#[derive(Default)]
+pub struct Swordsman {
+    wits: Wits,
+    /// Blows that it still strikes before it steps back, and until when it stays away.
+    blows: u32,
+    away: f32,
+    /// The shield stays up until then.
+    covers: f32,
+    /// The last blow that it saw coming: whose, since when, and whether it minds it.
+    seen: Option<(usize, f32, bool)>,
+}
+/// Metres to the skin of a foe from which it strikes.
+const ARM: f32 = 1.45;
+impl Brain for Swordsman {
+    fn sides(&mut self, mine: &[usize], others: &[usize]) {
+        self.wits.sides = Sides::new(mine, others);
+    }
+    fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
+        let (w, me) = (&mut self.wits, &view.me);
+        w.listen(view);
+        if me.helpless {
+            return Ok(());
+        }
+        let foe = w.choose(view);
+        w.patch_up(view, orders, LOW, REST);
+        let Some(foe) = foe else {
+            w.search(view, orders);
+            return Ok(());
+        };
+        orders.face = Target::Who(foe.id);
+        // Its body counts from the middle for whoever walks around it.
+        let (gap, middle) = (foe.gap(me.at), foe.at.distance(me.at));
+        let hurt = me.health < LOW;
+        if hurt || view.time < self.away {
+            let far = middle - gap + if hurt { 4. } else { 2.2 };
+            orders.circle(foe.id, far, far + 1.5, w.weave(view, dice) * 0.7);
+            orders.run = hurt && gap < 3. && me.stamina > 40.;
+        } else {
+            orders.keep(foe.id, 0., middle - gap + ARM * 0.75);
+            orders.run = gap > 4. && me.stamina > 50.;
+        }
+        if w.dodge(view, orders) {
+            return Ok(());
+        }
+        let strikes = |p: &&Person| {
+            let blow = p.doing.is_some_and(|d| {
+                d.gathered < 1. && d.spell().is_none() && d.action != Action::Block
+            });
+            blow && p.gap(me.at) < 4. && p.faces(me.at, 0.3)
+        };
+        let coming = w.sides.foes(view).find(strikes);
+        // Nobody is quick enough for every blow.
+        let minds = coming.is_some_and(|p| {
+            let began = view.time - p.doing.map_or(0., |d| d.since);
+            let same = self
+                .seen
+                .filter(|s| s.0 == p.id && (s.1 - began).abs() < 0.2);
+            let minds = same.map_or_else(|| dice.roll() < 0.6, |s| s.2);
+            self.seen = Some((p.id, began, minds));
+            minds
+        });
+        if let Some(p) = coming.filter(|_| minds) {
+            let covers = me.weapons.off == Some(Action::Block) && !me.broken && me.stamina > 25.;
+            if covers {
+                orders.block(Target::Who(p.id));
+                self.covers = view.time + 0.45;
+            } else if me.can_roll && me.stamina > 45. {
+                let side = p.facing.perp();
+                orders.let_go();
+                orders.roll(free_way(view, side, -side));
+            }
+            return Ok(());
+        }
+        if matches!(orders.hands, Hands::Block { .. }) && view.time > self.covers {
+            orders.let_go();
+        }
+        if orders.hands != Hands::Free || view.time < w.breath || gap > ARM {
+            return Ok(());
+        }
+        orders.strike(Target::Who(foe.id), false);
+        w.breath = view.time + 0.1 + 0.2 * dice.roll();
+        self.blows = match self.blows {
+            0 => 2 + (dice.roll() * 3.) as u32,
+            1 => {
+                self.away = view.time + 0.5 + 0.8 * dice.roll();
+                0
+            }
+            n => n - 1,
+        };
         Ok(())
     }
 }

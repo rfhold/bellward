@@ -603,8 +603,13 @@ fn every_item_can_be_reached_and_taken_on_any_seed() {
     for seed in [0, 7, 35, 36, 99, 1234] {
         let s = Server::sandbox(seed);
         let play = s.state.play.as_ref().unwrap();
-        // Only the Threefold pendant lies nowhere.
-        assert_eq!(play.items.len(), items::ITEMS.len() - 1);
+        let placed = items::ITEMS.len() - 1 - items::RELICS.len();
+        assert_eq!(play.items.len(), placed);
+        assert!(
+            play.items.iter().all(|l| {
+                l.info().id != items::THREEFOLD && l.info().kind != items::Kind::Relic
+            })
+        );
         assert!(fighter(&s).gear == Gear::default());
         for l in &play.items {
             assert!(

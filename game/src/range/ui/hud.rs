@@ -17,7 +17,7 @@ use bevy::math::{Vec2, Vec3};
 
 pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let s = super::state(g);
-    let f = &s.play.as_ref().unwrap().fighters[0];
+    let f = s.controlled();
     if !p.damage_only {
         graves(o, p, g);
         others(o, p, g);
@@ -109,8 +109,8 @@ pub struct Key {
     pub blocked: bool,
 }
 fn health(o: &mut Page, s: &Snapshot, m: &Motion, bar: Rect) {
-    let hp = s.actors[0].hp.max(0.);
-    let most = s.play.as_ref().map_or(100., |p| p.most_health(0));
+    let hp = s.own_health();
+    let most = s.play.as_ref().map_or(100., |p| p.most_health(s.you()));
     o.meter(bar, m.trail / most, 0xcdb99c);
     let part = |t: f32| Rect {
         w: bar.w * (t / most).min(1.),
@@ -325,7 +325,7 @@ pub fn number(o: &mut Page, r: Rect, n: u16) {
 /// The queued runes on the side of the player that faces away from the aim.
 fn runes_by_the_player(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let Some(slot) = p.queued else { return };
-    let me = super::state(g).self_of(0);
+    let me = super::state(g).self_of(super::state(g).you());
     let size = Vec2::new(o.w, o.h);
     let body = project(
         &g.frame.uniforms,
@@ -360,7 +360,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if let Some(ghost) = f.ghost.as_ref().filter(|_| !p.paused) {
         return farewell(o, p, g, ghost);
     }
-    if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
+    if s.actors[s.you()].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
     }
     if let Some(m) = &f.making {
@@ -372,7 +372,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if let Some(t) = &f.travel {
         return super::work::travel(o, g, t);
     }
-    let Some(find) = play.reachable(s.actors[0].at, s.actors[0].lift) else {
+    let Some(find) = play.reachable(s.actors[s.you()].at, s.actors[s.you()].lift) else {
         return super::work::label(o, p, g, f);
     };
     let (index, place) = play.found(find);
@@ -434,7 +434,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
 /// What a ghost can do by holding the key, with how long it has been held.
 fn farewell(o: &mut Page, p: &Session, g: &Range, ghost: &Ghost) {
     let s = super::state(g);
-    let grave = s.play.as_ref().unwrap().grave_of(0);
+    let grave = s.play.as_ref().unwrap().grave_of(s.you());
     let grave = grave.filter(|grave| grave.at.distance(ghost.me.at) <= GRAVE_REACH);
     let (place, title, lines) = match grave {
         _ if ghost.bound => (
@@ -455,7 +455,7 @@ fn farewell(o: &mut Page, p: &Session, g: &Range, ghost: &Ghost) {
     let on = |at: Vec2, lift| project(&g.frame.uniforms, size, Vec3::new(at.x, lift, at.y));
     let at = on(place, ghost.me.lift);
     // On the side where the body does not lie.
-    let body = on(s.actors[0].at, s.actors[0].lift);
+    let body = on(s.actors[s.you()].at, s.actors[s.you()].lift);
     let apart = 0.9 * o.w / g.frame.cam.width;
     let x = if ghost.bound && body.x > at.x + 4. {
         (at.x - apart - w).max(4.)
@@ -480,10 +480,10 @@ fn farewell(o: &mut Page, p: &Session, g: &Range, ghost: &Ghost) {
 fn graves(o: &mut Page, p: &Session, g: &Range) {
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
-    let me = s.self_of(0).at;
+    let me = s.self_of(s.you()).at;
     for grave in play.graves.iter().filter(|g| g.at.distance(me) < 2.6) {
         let text = match &play.fighters[grave.owner] {
-            _ if grave.owner == 0 => "Your grave".into(),
+            _ if grave.owner == s.you() => "Your grave".into(),
             f => format!("Grave of {}", called(p, f)),
         };
         let top = Vec3::new(grave.at.x, 1.05, grave.at.y - 0.6);
@@ -619,8 +619,18 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
         let help = p.keys.name(Act::Help);
         parts.extend(help.map(|key| (Some(key), "Help")));
         plate(o, o.h * 0.3, &parts);
-    } else if s.actors[0].hp <= 0. {
-        let ghost = &s.play.as_ref().unwrap().fighters[0].ghost;
+    } else if s.you() != 0 {
+        let who = format!("You lead {}", crate::grounds::title(s, s.you()));
+        plate(
+            o,
+            0.,
+            &[(None, &who), (p.keys.name(Act::Possess), "Return")],
+        );
+    } else if let Some(w) = s.controlled().wisp {
+        let light = if w.dark { "Wisp, light hidden" } else { "Wisp" };
+        plate(o, 0., &[(None, light), (p.keys.name(Act::Wisp), "Land")]);
+    } else if s.actors[s.you()].hp <= 0. {
+        let ghost = &s.controlled().ghost;
         let line = match ghost {
             Some(g) if g.bound => "You fell. Somebody can still revive you",
             Some(_) => "You are a ghost. Your grave is on the map",
@@ -648,7 +658,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
     }
     if view.tip {
         plate(o, 0., &tips(&p.keys));
-    } else if p.drill != 0 {
+    } else if p.drill != 0 && s.you() == 0 && s.controlled().wisp.is_none() {
         let drill = format!("Drill: {}", DRILLS[p.drill]);
         plate(o, 0., &[(p.keys.name(Act::Drill), &drill)]);
     }
@@ -664,17 +674,18 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
         Body::Gone => s.self_of(j),
         _ => &s.actors[j],
     };
-    let lift = s.self_of(0).lift;
+    let lift = s.self_of(s.you()).lift;
     let cursor = g.frame.cam.mouse(g.cursor, lift + 0.9);
-    let near = (1..play.fighters.len())
+    let near = (0..play.fighters.len())
+        .filter(|&j| j != s.you() && play.fighters[j].wisp.is_none())
         .filter(|&i| g.frame.figures.selected(i))
         .filter(|j| (seen(*j).lift - lift).abs() < 1.5)
         .map(|j| (j, seen(j).at.distance(cursor)))
         .filter(|(_, d)| *d < 0.75 && p.hover.is_none())
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(j, _)| j);
-    for (j, f) in play.fighters.iter().enumerate().skip(1) {
-        if !g.frame.figures.selected(j) {
+    for (j, f) in play.fighters.iter().enumerate() {
+        if j == s.you() || f.wisp.is_some() || !g.frame.figures.selected(j) {
             continue;
         }
         let a = &s.actors[j];

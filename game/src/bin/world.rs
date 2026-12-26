@@ -8,7 +8,11 @@ use bellward_effects::{
         sheet::{self, Folder, Ground, Sheet},
         world::{PORT, ROOM},
     },
-    sim::{DT, HUMANS, Numbers, Skill, WORLD, foot, items::ITEMS, start::GROWN},
+    sim::{
+        DT, HUMANS, Numbers, Skill, WORLD, foot,
+        items::{ITEMS, Kind, RELICS},
+        start::GROWN,
+    },
 };
 use glam::Vec2;
 use std::{
@@ -35,6 +39,7 @@ world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
 world race NAME [TEAM CHARACTER...]
 world give NAME CHARACTER ITEM
+world admin NAME [CHARACTER [off]]
 world player NAME [NEW_NAME]
 world list NAME
 world remove NAME CHARACTER";
@@ -101,6 +106,9 @@ fn act(args: &[String]) -> io::Result<()> {
         ["race", name] => standing(name),
         ["race", name, team, ref who @ ..] => race(name, team, who),
         ["give", name, who, ref item @ ..] if !item.is_empty() => hand(name, who, &item.join(" ")),
+        ["admin", name] => admins(name),
+        ["admin", name, who] => admin(name, who, true),
+        ["admin", name, who, "off"] => admin(name, who, false),
         ["player", name] => player(name),
         ["player", name, new] => call(name, new),
         ["list", name] => list(name),
@@ -279,6 +287,12 @@ fn hand(name: &str, who: &str, item: &str) -> io::Result<()> {
     let item = give::item(item).ok_or(wrong(format!(
         "There is no item {item}. assets/items/CATALOG.md lists all of them"
     )))?;
+    if ITEMS[usize::from(item)].kind == Kind::Relic {
+        let what = ITEMS[usize::from(item)].name;
+        return Err(wrong(format!(
+            "The {what} comes with the mark of the world: world admin {name} {who}"
+        )));
+    }
     let folder = Folder::open(name, "world give", false)?;
     let (mut ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
@@ -303,6 +317,46 @@ fn hand(name: &str, who: &str, item: &str) -> io::Result<()> {
         "has it in the pack"
     };
     tell!("{what} for {who} in {name}: {who} {place}");
+    Ok(())
+}
+/// Who has the mark of the world.
+fn admins(name: &str) -> io::Result<()> {
+    let ground = sheet::peek_ground(name)?.unwrap_or_default();
+    if ground.admins.is_empty() {
+        tell!("Nobody has the mark of {name}");
+    }
+    for who in &ground.admins {
+        tell!("{who} has the mark of {name}");
+    }
+    Ok(())
+}
+/// Gives somebody the mark of the world or takes it away. The things that ask for it come and go
+/// with it when the world opens.
+fn admin(name: &str, who: &str, on: bool) -> io::Result<()> {
+    let folder = Folder::open(name, "world admin", false)?;
+    let (ground, sheets, news) = folder.load()?;
+    news.iter().for_each(|line| complain!("{line}"));
+    let mut ground = ground.unwrap_or_else(|| Ground {
+        seed: sheet::seed(name),
+        ..Ground::default()
+    });
+    if on && !ground.names(&sheets).any(|n| n == who) {
+        return Err(wrong(format!("Nobody called {who} lives in {name}")));
+    }
+    let changed = if on {
+        ground.admins.insert(who.into())
+    } else {
+        ground.admins.remove(who)
+    };
+    folder.save_ground(&ground)?;
+    let things = RELICS.iter().filter_map(|id| give::item(id));
+    let things: Vec<_> = things.map(|i| ITEMS[usize::from(i)].name).collect();
+    let things = things.join(" and a ");
+    match (on, changed) {
+        (true, _) => tell!("{who} has the mark of {name}, and a {things} from the next start on"),
+        (false, true) => tell!("{who} has lost the mark of {name}, and with it a {things}"),
+        (false, false) => tell!("{who} never had the mark of {name}"),
+    }
     Ok(())
 }
 /// The name of whoever plays at the window.
@@ -349,6 +403,10 @@ fn remove(name: &str, who: &str) -> io::Result<()> {
     let sheet = (sheets.into_iter().find(|s| s.name == who))
         .or_else(guest)
         .ok_or(wrong(format!("Nobody called {who} lives in {name}")))?;
+    let ground = ground.map(|mut g| {
+        g.admins.remove(who);
+        g
+    });
     let path = folder.remove(sheet, ground)?;
     tell!(
         "{who} left {name}. What it was is kept in {}",

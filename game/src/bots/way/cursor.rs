@@ -201,7 +201,7 @@ pub(super) fn under(
     feet: &dyn Fn(Vec2, f32) -> bool,
     bodies: bool,
 ) -> Spot {
-    let (cam, me) = (&frame.cam, state.self_of(0));
+    let (cam, me) = (&frame.cam, state.self_of(state.you()));
     let foot = cam.mouse(cursor, 0.);
     let lean = cam.mouse(cursor, 1.) - foot;
     let on = |h: f32| foot + lean * h;
@@ -217,7 +217,12 @@ pub(super) fn under(
             let near = aside(a.at) < 3. && a.hp > 0. && a.kind != Body::Gone;
             near && !frame.covered(a.at, a.lift)
         };
-        let all = state.actors.iter().enumerate().skip(1).filter(there);
+        let all = state
+            .actors
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != state.you())
+            .filter(there);
         around.extend(all.map(|(i, a)| (a, crown(frame, a, i))));
     }
     let somebody = |h: f32| {
@@ -326,6 +331,29 @@ pub(super) fn under(
         }
     }
     Spot::ground(foot, 0.)
+}
+/// First living body under the pointer, including one above the ground.
+pub fn pointed(frame: &Frame, cursor: Vec2, state: &Snapshot) -> Option<usize> {
+    let me = state.you();
+    let aim = |h| frame.cam.mouse(cursor, h);
+    let (foot, lean) = (aim(0.), aim(1.) - aim(0.));
+    let hit = |(i, a): (usize, &Actor)| {
+        if i == me || !a.kind.living() || a.hp <= 0. || frame.covered(a.at, a.lift) {
+            return None;
+        }
+        let tall = a.kind.beast().map_or(1.85, |b| b.model().shoulder * 1.5);
+        let h = (a.at - foot).dot(lean) / lean.length_squared().max(1e-6);
+        let h = h.clamp(a.lift, a.lift + tall);
+        let at = foot + lean * h;
+        let d = at.distance(a.closest(at));
+        (d < a.radius().max(0.36) + 0.12).then_some((i, h, d))
+    };
+    state.actors[..state.play.as_ref()?.fighters.len()]
+        .iter()
+        .enumerate()
+        .filter_map(hit)
+        .max_by(|a, b| a.1.total_cmp(&b.1).then(b.2.total_cmp(&a.2)))
+        .map(|(i, ..)| i)
 }
 fn body(a: &Actor) -> Spot {
     Spot {

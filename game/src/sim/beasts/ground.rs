@@ -1,11 +1,14 @@
-//! Where animals go by themselves: dry ground under the open sky.
+//! Where mobs go by themselves.
+use super::Beast;
 use crate::{
     build::{
         STOREY, TOWN,
         land::{LAND, Shape, to_segment},
     },
     sim::{
-        WORLD, foot, land,
+        WORLD, foot,
+        land::{self, Land, POND},
+        motion::EDGE,
         start::{GROWN, START},
     },
     terrain::TERRAIN,
@@ -13,6 +16,16 @@ use crate::{
 use glam::{IVec2, Vec2, ivec2};
 use std::sync::LazyLock;
 
+/// The ground on which a kind goes of its own will.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Haunt {
+    /// Dry ground under the open sky.
+    Meadow,
+    /// The same, bridges, and water in which it can stand.
+    Prowl,
+    /// Rivers and their banks.
+    Bank,
+}
 /// Metres from one looked at place to the next.
 const PACE: f32 = 0.5;
 /// Metres to the water, to a room, to the middle of a trunk, and around the start without animals.
@@ -20,6 +33,11 @@ const BANK: f32 = 0.6;
 const WALL: f32 = 0.4;
 const TRUNK: f32 = 0.6;
 const CLEAR: f32 = 12.;
+/// Depth of the water through which hunters go, and metres from the water that belong to its bank.
+const SHOAL: f32 = 0.3;
+const BANKS: f32 = 6.;
+/// The pond of the small field, with a step around it.
+const POOL: f32 = 5.;
 
 fn size() -> IVec2 {
     ((WORLD.high - WORLD.low) / PACE).ceil().as_ivec2()
@@ -46,13 +64,23 @@ fn housed(p: Vec2) -> bool {
         near && (t.inside(p, 0) || around(p, WALL).any(|q| t.inside(q, 0)))
     })
 }
-static OPEN: LazyLock<Vec<bool>> = LazyLock::new(|| {
+/// A bit for each haunt, by cell.
+static OPEN: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let n = size();
     let cells = (0..n.y).flat_map(|z| (0..n.x).map(move |x| ivec2(x, z)));
     let mut open: Vec<_> = cells
         .map(|c| {
             let p = WORLD.low + (c.as_vec2() + 0.5) * PACE;
-            foot::walkable(p) && !wet(p) && TERRAIN.deck(p).is_none() && !housed(p)
+            let (foot, deck) = (foot::walkable(p), TERRAIN.deck(p).is_some());
+            let water = land::depth(p);
+            let edge = p.cmplt(WORLD.low + 2.).any() || p.cmpgt(WORLD.high - 2.).any();
+            let bank = !edge && TERRAIN.shore(p) > -BANKS && !deck && (foot || water > 0.);
+            if !foot && !bank || housed(p) {
+                return 0;
+            }
+            Haunt::Meadow.bit(foot && !deck && !wet(p))
+                | Haunt::Prowl.bit(foot && (deck || water < SHOAL))
+                | Haunt::Bank.bit(bank)
         })
         .collect();
     for (at, _) in GROWN.iter() {
@@ -63,16 +91,55 @@ static OPEN: LazyLock<Vec<bool>> = LazyLock::new(|| {
                 if p.distance(*at) < TRUNK
                     && let Some(i) = index(c)
                 {
-                    open[i] = false;
+                    open[i] = 0;
                 }
             }
         }
     }
     open
 });
-/// Whether an animal goes here of its own will.
+impl Haunt {
+    fn bit(self, there: bool) -> u8 {
+        u8::from(there) << self as u8
+    }
+}
+/// Dry ground under the open sky.
 pub fn open(p: Vec2) -> bool {
-    index(cell(p)).is_some_and(|i| OPEN[i])
+    Ground::MEADOW.free(p)
+}
+/// The ground of a kind, in the world or on the small field.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Ground {
+    haunt: Haunt,
+    world: bool,
+}
+impl Ground {
+    const MEADOW: Self = Self {
+        haunt: Haunt::Meadow,
+        world: true,
+    };
+    pub fn of(kind: Beast, land: &Land) -> Self {
+        Self {
+            haunt: kind.row().haunt,
+            world: land.solid.is_some(),
+        }
+    }
+    /// Whether it goes here of its own will.
+    pub fn free(self, p: Vec2) -> bool {
+        if self.world {
+            return index(cell(p)).is_some_and(|i| OPEN[i] & self.haunt.bit(true) != 0);
+        }
+        p.abs().max_element() < EDGE - 0.5
+            && match self.haunt {
+                Haunt::Meadow => around(p, BANK).all(|q| land::depth(q) == 0.),
+                Haunt::Prowl => land::depth(p) < SHOAL,
+                Haunt::Bank => p.distance(POND) < POOL + BANKS,
+            }
+    }
+    /// Whether whoever stands here is out of its reach, behind the walls of a house.
+    pub fn shelters(self, p: Vec2) -> bool {
+        self.world && !sky(p)
+    }
 }
 /// Metres of a roof over the storey under it, and past its walls.
 const ROOF: f32 = 3.5;
@@ -127,8 +194,14 @@ static PATHS: LazyLock<Vec<([Vec2; 2], f32)>> = LazyLock::new(|| {
     }
     out
 });
-/// Whether an animal can live here: no road, no field and not close to the start. A yard is fine.
-pub fn pasture(p: Vec2) -> bool {
+/// Whether a kind with this haunt can live here: no road, no field and not close to the start. A
+/// yard is fine.
+pub fn pasture(haunt: Haunt, p: Vec2) -> bool {
+    if haunt == Haunt::Bank {
+        // Half in the water, half out of it.
+        let there = Ground { haunt, world: true }.free(p) && TERRAIN.shore(p).abs() < 2.;
+        return there && START.distance(p) > CLEAR;
+    }
     open(p)
         && TERRAIN.shore(p) < -1.
         && TERRAIN.field(p).is_none()

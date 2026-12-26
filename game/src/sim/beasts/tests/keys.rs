@@ -18,6 +18,7 @@ pub(super) struct Led {
     pub them: Pad,
     /// All that was rooted in the field.
     pub trees: Vec<(usize, Actor)>,
+    possessed: bool,
 }
 /// Every metre of the small field.
 fn field() -> impl Iterator<Item = Vec2> {
@@ -68,6 +69,17 @@ impl Led {
         out.seat(2, out.me().at + vec2(8., -8.), 0.);
         out
     }
+    fn possessed(kind: Beast, kit: &[&'static str]) -> Self {
+        let mut t = Self::new(kind, kit);
+        t.seat(2, vec2(-18., -18.), 0.);
+        assert!(t.s.stage().1.mark(2, true));
+        let mut pads = [Pad::default(); 3];
+        pads[2].pick = Some(items::Pick::Possess(Some(0)));
+        t.s.play_step(pads);
+        assert_eq!(t.s.snapshot().leads(2), 0);
+        t.possessed = true;
+        t
+    }
     /// Among houses, rivers and the wild herds.
     pub fn outside(kind: Beast) -> Self {
         let near = [Vec2::ZERO, Vec2::X * 2.].map(|by| part("One", START + by, &[]));
@@ -85,6 +97,7 @@ impl Led {
             haste: false,
             them: Pad::default(),
             trees: vec![],
+            possessed: false,
         }
     }
     /// Puts the mob there, so that it looks along X.
@@ -134,7 +147,12 @@ impl Led {
             press: self.key,
             ..Default::default()
         };
-        self.s.play_step([pad, self.them]);
+        if self.possessed {
+            assert_eq!(self.s.snapshot().leads(2), 0);
+            self.s.play_step([Pad::default(), self.them, pad]);
+        } else {
+            self.s.play_step([pad, self.them]);
+        }
     }
     pub fn wait(&mut self, ticks: usize) {
         (0..ticks).for_each(|_| self.tick());
@@ -220,7 +238,7 @@ fn try_it(kind: Beast, number: usize) {
     let name = format!("{} of a {}", m.name, kind.name());
     let casts = matches!(m.what, What::Brace | What::Go(Place::Under));
     let kit: &[&'static str] = if casts { &["G04"] } else { &[] };
-    let mut t = Led::new(kind, kit);
+    let mut t = Led::possessed(kind, kit);
     t.bring(m.from);
     let from = t.me().at;
     match m.what {
@@ -293,7 +311,7 @@ fn try_it(kind: Beast, number: usize) {
         }
         What::Brace => {
             let pushed = |firm: bool| {
-                let mut t = Led::new(kind, kit);
+                let mut t = Led::possessed(kind, kit);
                 let from = t.me().at;
                 t.put(from + Vec2::X * 3.);
                 t.key = firm.then_some(m.button);
@@ -347,6 +365,7 @@ fn try_it(kind: Beast, number: usize) {
             );
         }
         What::Web => {
+            let (_, holds, _) = might.leaves.expect("a web holds");
             let at = from + Vec2::X * 5.;
             t.put(at);
             t.aim = at;
@@ -363,7 +382,7 @@ fn try_it(kind: Beast, number: usize) {
             let gone = t.other().at.distance(at);
             assert!(gone < 0.1, "{name}: {gone} m");
             assert!(
-                t.until(150, |t| t.other().at.distance(at) > 1.),
+                t.until(holds as usize, |t| t.other().at.distance(at) > 1.),
                 "{name} never ends"
             );
         }
@@ -437,7 +456,7 @@ fn try_it(kind: Beast, number: usize) {
         }
         What::Arm(Action::Block) => {
             let hurt = |guard: bool| {
-                let mut t = Led::new(kind, &["A01"]);
+                let mut t = Led::possessed(kind, &["A01"]);
                 arm(&mut t.s, &["A01", "H01"]);
                 let from = t.me().at;
                 t.put(from + Vec2::X * 1.3);
@@ -913,5 +932,27 @@ fn a_tree_stops_a_web() {
         }
         t.tap(Button::Right);
         assert_eq!(t.until(150, Led::holds), !tree);
+    }
+}
+/// A push or a step back saves nobody from teeth that are about to close.
+#[test]
+fn a_snap_goes_after_whoever_gives_way() {
+    for kind in [Beast::Wolf, Beast::Spider, Beast::Crocodile] {
+        let hits = |far: f32| {
+            let mut t = Led::new(kind, &[]);
+            t.put(t.me().at + Vec2::X * far);
+            t.aim = t.other().at;
+            t.key = Some(Button::Left);
+            t.until(70, |t| t.other().hp < 100.)
+        };
+        let far = (10..40).map(|k| k as f32 * 0.1).filter(|d| hits(*d)).last();
+        let far = far.expect("it never hits");
+        let skin = Led::new(kind, &[]).other().radius() * 0.62;
+        let still = kind.model().tip(Clip::Striking).unwrap() + 0.35 + skin;
+        println!(
+            "a {} gets {far:.1} m far, {still:.1} without a step",
+            kind.name()
+        );
+        assert!((0.25..0.9).contains(&(far - still)), "{}", kind.name());
     }
 }

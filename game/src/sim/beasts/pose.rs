@@ -202,6 +202,10 @@ fn leads(m: &Model, clip: Clip) -> Option<Place> {
     }
 }
 impl Animal {
+    /// Whether its bones stand up again once it has fallen.
+    pub(crate) fn rises(&self) -> bool {
+        self.kind.row().gathers > 0. && self.bones == Bones::Whole
+    }
     /// `salt` tells animals of a herd apart.
     pub fn new(kind: Beast, salt: usize) -> Self {
         let own = |k: usize| crate::draw::rand(salt * 7 + k);
@@ -250,6 +254,10 @@ impl Animal {
     }
     fn playing(&self, clip: Clip) -> Option<f32> {
         self.act.filter(|a| a.clip == clip).map(|a| a.time)
+    }
+    /// Height of the floor under a body that is not on it.
+    pub(super) fn base(&self) -> f32 {
+        self.base
     }
     /// Neither getting up nor in the middle of a leap or a blow.
     pub fn free(&self) -> bool {

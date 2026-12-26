@@ -126,6 +126,9 @@ pub struct Ground {
     /// Those of the player, who has no file.
     #[serde(default)]
     pub friends: Friends,
+    /// Who has the mark of this world, by name. See `sim::possess`.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub admins: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub race: Option<Race>,
     #[serde(flatten)]
@@ -153,6 +156,7 @@ impl Default for Ground {
             moment: None,
             parties: Parties::default(),
             friends: Friends::default(),
+            admins: BTreeSet::new(),
             race: None,
             more: Map::default(),
         }

@@ -539,27 +539,30 @@ fn the_script_refuses_what_the_game_refuses_about_animals() {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/balance.py");
     let path = std::env::temp_dir().join(format!("bellward-balance-{}.txt", std::process::id()));
     let wrong = [
-        ("Wolf      | 60 ", "Wulf      | 60 "),
-        ("Wolf      | 60 ", "Wolf      | 0 "),
-        ("Wolf      | bite  ", "Wolf      | bark  "),
-        ("Wolf      | bite  ", "Wulf      | bite  "),
-        ("Wolf      | howl  ", "Wolf      | bite  "),
+        ("[animals]", "Wolf ", "Wulf | 60 | 12"),
+        ("[animals]", "Wolf ", "Wolf | 0 | 12"),
+        ("[moves]", "Wolf      | bite ", "Wolf | bark | 11 | 0 | 0"),
+        ("[moves]", "Wolf      | bite ", "Wulf | bite | 11 | 0 | 0"),
+        ("[moves]", "Wolf      | howl ", "Wolf | bite | 11 | 0 | 0"),
+        ("[moves]", "Wolf      | howl ", ""),
         (
-            "Wolf      | pounce     | 17 | 30",
-            "Wolf      | pounce     | 17 | much",
+            "[moves]",
+            "Wolf      | pounce ",
+            "Wolf | pounce | 17 | much | 2",
         ),
         (
-            "Wolf      | pounce     | 17 | 30",
-            "Wolf      | pounce     | -1 | 30",
+            "[moves]",
+            "Wolf      | pounce ",
+            "Wolf | pounce | -1 | 30 | 2",
         ),
-        ("Wolf      | howl       | 0  | 15 | 15", ""),
-        ("Spider | bite | poison", "Spider | bite | hunger"),
         (
-            "Spider | web  | hold   | 2.5",
-            "Spider | net  | hold   | 2.5",
+            "[leaves]",
+            "Spider | bite ",
+            "Spider | bite | hunger | 6 | 2.5",
         ),
-        ("Spider | web  | hold   | 2.5", "Spider | web  | hold   | 0"),
-        ("Sheep   | Fleece ", "Goat    | Fleece "),
+        ("[leaves]", "Spider | web ", "Spider | net | hold | 2.5 | 0"),
+        ("[leaves]", "Spider | web ", "Spider | web | hold | 0 | 0"),
+        ("[drops]", "Sheep   | Fleece ", "Goat | Fleece | 1 | 100"),
     ];
     let run = |text: &str| {
         std::fs::write(&path, text).unwrap();
@@ -568,9 +571,8 @@ fn the_script_refuses_what_the_game_refuses_about_animals() {
         run.output().expect("python3 runs the script")
     };
     assert!(run(REAL).status.success());
-    for (right, new) in wrong {
-        assert_eq!(REAL.matches(right).count(), 1, "{right}");
-        let text = REAL.replace(right, new);
+    for (section, row, new) in wrong {
+        let (text, _) = with(section, row, new);
         assert!(Balance::read(&text).is_err(), "the game takes {new:?}");
         assert!(!run(&text).status.success(), "the script takes {new:?}");
     }
@@ -606,6 +608,14 @@ fn everything_in_the_game_can_be_made_or_found() {
     }
     // Only `world give` brings the pendant.
     have[usize::from(items::named("Threefold pendant").unwrap())] = true;
+    for id in items::RELICS {
+        let item = usize::from(items::index(id).unwrap());
+        assert!(
+            !have[item] && !made(item),
+            "{id} needs the mark of the world"
+        );
+        have[item] = true;
+    }
     for name in nowhere {
         let item = items::named(name).unwrap();
         assert!(have[usize::from(item)], "{name} has to be among the goods");

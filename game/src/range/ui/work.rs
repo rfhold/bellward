@@ -33,10 +33,10 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if p.queued.is_some() || f.gesture.action.is_some_and(|a| !a.tool()) {
         return;
     }
-    if let Some(bench) = play.bench(&s.actors[0]) {
+    if let Some(bench) = play.bench(&s.actors[s.you()]) {
         return station(o, p, g, bench);
     }
-    let Some(spot) = play.spot(0, &s.actors) else {
+    let Some(spot) = play.spot(s.you(), &s.actors) else {
         return;
     };
     let Some((sort, at)) = play.spot_at(spot, &s.actors) else {
@@ -191,10 +191,10 @@ pub fn progress(o: &mut Page, g: &Range, f: &Fighter) {
 /// The cast of a teleport over the head of the player: where to, and who would come along now.
 pub fn travel(o: &mut Page, g: &Range, t: &Travel) {
     let s = super::state(g);
-    let (me, circle) = (&s.actors[0], &CIRCLES[t.to]);
+    let (me, circle) = (&s.actors[s.you()], &CIRCLES[t.to]);
     let mut name = format!("To the {} circle", circle.name);
     if t.party {
-        let all = s.play.as_ref().unwrap().company(0, &s.actors);
+        let all = s.play.as_ref().unwrap().company(s.you(), &s.actors);
         let names: Vec<_> = all.iter().map(|&j| bonds::name(s, j)).collect();
         name += &match &names[..] {
             [] => ", nobody is near you".into(),

@@ -38,7 +38,10 @@ pub fn slot_name(keys: &Table, slot: usize) -> String {
 /// What is happening to the player: glyph, words, and seconds left. Those with seconds come last.
 pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Option<u32>)> {
     let mut all = vec![];
-    if s.actors[0].hp <= 0. {
+    if f.wisp.is_some() {
+        return all;
+    }
+    if s.actors[s.you()].hp <= 0. {
         return vec![(("fallen", "Fallen"), None)];
     }
     if f.frozen > 0. {
@@ -49,7 +52,7 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
     if f.stagger > 0 {
         all.push((("push", "Staggered: your guard broke"), None));
     }
-    if s.actors[0].heat > 0. {
+    if s.actors[s.you()].heat > 0. {
         all.push((("burn", "Burning"), None));
     }
     if f.depth > 1.04 {
@@ -69,9 +72,11 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
 }
 /// Why no spell can start now.
 pub fn no_cast(s: &Snapshot, f: &Fighter) -> Option<&'static str> {
-    if f.ghost.is_some() {
+    if f.wisp.is_some() {
+        Some("Not as a wisp")
+    } else if f.ghost.is_some() {
         Some("Not as a ghost")
-    } else if s.actors[0].hp <= 0. {
+    } else if s.actors[s.you()].hp <= 0. {
         Some("You fell")
     } else if f.frozen > 0. {
         Some("Not while frozen")
@@ -86,7 +91,8 @@ pub fn no_cast(s: &Snapshot, f: &Fighter) -> Option<&'static str> {
 /// The potion Q would drink, or the one it would offer at full health.
 pub fn potion(s: &Snapshot, f: &Fighter) -> Option<ItemIndex> {
     let any = || (f.gear.pack.iter().map(|t| t.item)).find(|&i| is_potion(i));
-    f.next_potion(s.actors[0].hp, &s.balance()).or_else(any)
+    f.next_potion(s.actors[s.you()].hp, &s.balance())
+        .or_else(any)
 }
 pub fn is_potion(item: ItemIndex) -> bool {
     ITEMS[usize::from(item)].kind == Kind::Potion
@@ -194,6 +200,12 @@ pub fn about(gear: &Gear, index: ItemIndex) -> String {
             book_limit(index)
         ),
         Kind::Bag => "Keeps all your runes in one place.".into(),
+        Kind::Relic if item.id == POSSESSION => {
+            "Lead any creature with your own keys and all of its moves, while your body stands \
+             in a trance."
+                .into()
+        }
+        Kind::Relic => "Fly about as a small light, through walls and over the sea.".into(),
         Kind::Rune => {
             let [one, two, three] = [1, 2, 3].map(|power| n.rune_cost(power));
             format!("Spells of its element cost {one}, {two} or {three}.")

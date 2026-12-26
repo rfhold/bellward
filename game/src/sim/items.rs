@@ -55,6 +55,8 @@ pub enum Kind {
     Bag,
     Page,
     Tablet,
+    /// Answers only to whoever has the mark of the world, and nobody lets go of it.
+    Relic,
     Potion,
     Material,
     Bar,
@@ -109,7 +111,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 190] = [
+pub const ITEMS: [Item; 192] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -248,6 +250,8 @@ pub const ITEMS: [Item; 190] = [
     ),
     item("S04", "Mine teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S05", "Abbey teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item(POSSESSION, "Possession tablet", Slot::Pack, Kind::Relic, 1),
+    item(LANTERN, "Wisp lantern", Slot::Pack, Kind::Relic, 1),
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
     item("T02", "Stamina potion", Slot::Pack, Kind::Potion, 1),
     item("T03", "Endurance potion", Slot::Pack, Kind::Potion, 1),
@@ -348,6 +352,10 @@ pub const RINGS: [usize; 2] = [RING, RING2];
 pub const BLINK_RING: &str = "P08";
 /// It lies nowhere and nobody makes it: only `world give` hands it out.
 pub const THREEFOLD: &str = "Q08";
+/// Things for whoever has the mark of the world.
+pub const POSSESSION: &str = "S90";
+pub const LANTERN: &str = "S91";
+pub const RELICS: [&str; 2] = [POSSESSION, LANTERN];
 /// For health, for stamina and for a long way.
 pub const POTIONS: [&str; 3] = ["T01", "T02", "T03"];
 
@@ -751,8 +759,20 @@ impl Gear {
         }
         Ok(out)
     }
+    /// The relic that this wish would let go of, which nobody can.
+    pub fn clings(&self, pick: Pick) -> Option<ItemIndex> {
+        let place = match pick {
+            Pick::DropPack(place) | Pick::DropStack(place) | Pick::DropSome { place, .. } => place,
+            _ => return None,
+        };
+        let thing = self.pack.get(place)?;
+        (thing.info().kind == Kind::Relic).then_some(thing.item)
+    }
     /// Let go of one chosen item, worn or packed.
     pub(crate) fn drop_pick(&mut self, pick: Pick) -> Option<Thing> {
+        if self.clings(pick).is_some() {
+            return None;
+        }
         match pick {
             Pick::DropWorn(slot) if slot < self.worn.len() => self.lift(slot),
             Pick::DropPack(place) if place < self.pack.len() => Some(self.split(place, 1)),
@@ -904,6 +924,9 @@ impl Gear {
         if let Some(element) = element(item) {
             return (self.runes()[element] > 0).then_some(Pick::DropSomeRunes { element, count });
         }
+        if ITEMS[usize::from(item)].kind == Kind::Relic {
+            return None;
+        }
         let is = |i: &Option<ItemIndex>| *i == Some(item);
         let packed = self.pack.iter().position(|t| t.item == item);
         (packed.map(|place| Pick::DropSome { place, count }))
@@ -942,6 +965,10 @@ pub enum Pick {
     Drink(ItemIndex),
     /// Cast a teleport with this tablet, alone or with the party. See `sim::teleport`.
     Travel { tablet: ItemIndex, party: bool },
+    /// Lead this body with the Possession tablet, by number, or come back. See `sim::possess`.
+    Possess(Option<usize>),
+    /// Fly about as a light with the Wisp lantern, or come back. `dark`: others do not see it.
+    Wisp { dark: bool },
     /// Put a worn item in the pack.
     Stow(usize),
     /// Put on an item from a place in the pack.
@@ -1059,7 +1086,7 @@ pub(super) fn first(start: Vec2) -> Vec<Loose> {
     book.thing.pages = FIRST_PAGES.map(Page::new).to_vec();
     vec![ring, book]
 }
-/// Every item but the Threefold pendant once, grouped by kind south of the start.
+/// Every item but the Threefold pendant and the relics once, grouped by kind south of the start.
 /// For the field of the rule tests.
 pub fn layout() -> Vec<Loose> {
     let first = first(Vec2::ZERO);
@@ -1070,7 +1097,8 @@ pub fn layout() -> Vec<Loose> {
             let n = n - ITEMS.partition_point(|i| i.id < id);
             pile(item.id, start + Vec2::X * (gap * n as f32))
         })
-        .filter(|l| l.info().id != THREEFOLD && first.iter().all(|f| f.item != l.item))
+        .filter(|l| l.info().id != THREEFOLD && l.info().kind != Kind::Relic)
+        .filter(|l| first.iter().all(|f| f.item != l.item))
         .collect();
     all.extend(first);
     all.sort_by_key(|l| l.item);
@@ -1143,7 +1171,8 @@ mod tests {
     fn catalog_is_sorted_and_the_layout_places_each_item_once() {
         assert!(ITEMS.windows(2).all(|w| w[0].id < w[1].id));
         let all = layout();
-        let laid = (0u16..).zip(&ITEMS).filter(|(_, i)| i.id != THREEFOLD);
+        let lies = |i: &Item| i.id != THREEFOLD && i.kind != Kind::Relic;
+        let laid = (0u16..).zip(&ITEMS).filter(|(_, i)| lies(i));
         assert!(laid.map(|(n, _)| n).eq(all.iter().map(|l| l.item)));
         for (i, a) in all.iter().enumerate() {
             for b in &all[..i] {

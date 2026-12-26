@@ -159,7 +159,7 @@ fn sheet<'a>(c: &Counter, n: &'a Balance, play: &Play, f: &Fighter, bench: usize
 pub fn board(p: &Session, g: &Range) -> Option<Board> {
     let s = super::state(g);
     let play = s.play.as_ref()?;
-    let (f, n) = (&play.fighters[0], s.balance());
+    let (f, n) = (&play.fighters[s.you()], s.balance());
     let bench = p.bench?;
     let sorts = sorts(&n, BENCHES[bench].station);
     let tab = sorts.get(p.counter.tab.min(sorts.len().max(1) - 1))?;
@@ -178,7 +178,7 @@ impl Session {
     pub fn visit(&mut self, g: &Range, bench: usize) {
         let s = super::state(g);
         let play = s.play.as_ref().unwrap();
-        let (f, n) = (&play.fighters[0], s.balance());
+        let (f, n) = (&play.fighters[s.you()], s.balance());
         let station = BENCHES[bench].station;
         let sorts = sorts(&n, station);
         if sorts.is_empty() {
@@ -222,7 +222,7 @@ impl Session {
         };
         let s = super::state(g);
         let play = s.play.as_ref().unwrap();
-        let (f, n) = (&play.fighters[0], s.balance());
+        let (f, n) = (&play.fighters[s.you()], s.balance());
         match spot {
             Spot::Sort(i) => {
                 let all = sorts(&n, BENCHES[bench].station);
@@ -297,7 +297,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
     };
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
-    let (f, n) = (&play.fighters[0], s.balance());
+    let (f, n) = (&play.fighters[s.you()], s.balance());
     let station = BENCHES[bench].station;
     let sorts = sorts(&n, station);
     let tab = p.counter.tab.min(sorts.len() - 1);

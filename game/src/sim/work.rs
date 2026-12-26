@@ -3,7 +3,7 @@
 use super::{
     items::{BELT, ITEMS, Item, Kind, Thing},
     land,
-    play::{CHOP_CONTACT, Pad},
+    play::{CHEST, CHOP_CONTACT, Pad},
     solid::reaches,
     *,
 };
@@ -108,7 +108,7 @@ impl Play {
     /// The nearest ripe spot within reach of somebody. The one they turn to counts as nearer.
     pub fn spot(&self, id: usize, actors: &[Actor]) -> Option<Spot> {
         let (p, f) = (actors.get(id)?, self.fighters.get(id)?);
-        if f.depth > 1.04 {
+        if f.depth > CHEST {
             return None;
         }
         let aim = f.aim.normalize_or(p.dir);
@@ -181,7 +181,7 @@ impl Play {
             (f.eager, f.wish) = (true, pad.work);
         }
         f.eager &= pad.hold || asked;
-        let able = able && f.depth <= 1.04 && pad.action.is_none();
+        let able = able && f.depth <= CHEST && pad.action.is_none();
         let still = pad.movement == Vec2::ZERO;
         if let Some(t) = f.toil {
             let stopped = !able || !still || p.hp < t.health - 0.001;

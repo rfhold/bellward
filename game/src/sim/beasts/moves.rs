@@ -34,6 +34,8 @@ const GRIP: u32 = 190;
 pub(super) const JAWS: f32 = 0.12;
 /// Metres around the bill in which a thing is taken.
 const SNATCH: f32 = 0.6;
+/// Share of the time before a bite in which it only draws back.
+const SNAPS: f32 = 0.55;
 /// What a person weighs, and the weight from which a push moves a body less.
 const PERSON: f32 = 75.;
 const STEADY: f32 = 200.;
@@ -120,6 +122,8 @@ pub struct Blow {
     pub sweep: bool,
     /// The most metres that the body jumps with it.
     pub far: f32,
+    /// The most metres that the body goes forward with it, after a foe who gives way.
+    pub step: f32,
     /// The teeth keep hold of whom they meet. See `What::Roll`.
     pub grips: bool,
 }
@@ -132,6 +136,7 @@ pub(super) const BLOW: Blow = Blow {
     push: 1.5,
     sweep: false,
     far: 0.,
+    step: 0.,
     grips: false,
 };
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,6 +157,17 @@ pub(super) const fn head(name: &'static str, with: Natural, reach: f32, push: f3
         ..BLOW
     };
     blow(Button::Left, name, Clip::Striking, how)
+}
+/// The same for one that snaps at who gives way.
+pub(super) const fn snap(with: Natural, push: f32, step: f32) -> Move {
+    let how = Blow {
+        with,
+        push,
+        step,
+        reach: 0.35,
+        ..BLOW
+    };
+    blow(Button::Left, "bite", Clip::Striking, how)
 }
 pub(super) const LEAP: Move = Move::new(Button::Space, "leap", Clip::Leaping, What::Leap);
 
@@ -224,6 +240,32 @@ impl Animal {
     pub fn striking(&self) -> Option<f32> {
         let blow = matches!(self.current()?.what, What::Blow(_));
         self.act.filter(|_| blow).map(|a| a.time)
+    }
+    /// The seconds of a blow in which the whole body goes forward with it.
+    pub(super) fn snaps(&self) -> Option<[f32; 2]> {
+        let steps = matches!(self.current()?.what, What::Blow(blow) if blow.step > 0.);
+        let hit = *self.model().hits(self.act?.clip).first()?;
+        steps.then_some([hit * SNAPS, hit])
+    }
+    /// Something else than its feet moves it along the ground.
+    pub(crate) fn thrown(&self) -> bool {
+        let time = self.act.map_or(0., |a| a.time);
+        self.aloft()
+            || self
+                .snaps()
+                .is_some_and(|[from, to]| (from..to).contains(&time))
+    }
+    /// What it strikes with, for how many seconds already, and how much of the way to the hit is over.
+    pub(crate) fn stroke(&self) -> Option<(Action, f32, f32)> {
+        let (act, m) = (self.act?, self.current()?);
+        let with = match m.what {
+            What::Blow(blow) => Action::Natural(blow.with),
+            What::Web => Action::Natural(Natural::Web),
+            What::Breath(spell) | What::Cast(spell) => Action::Cast(spell),
+            _ => return None,
+        };
+        let hit = self.model().hits(m.clip).first().copied().unwrap_or(0.);
+        Some((with, act.time, (act.time / hit.max(DT)).min(1.)))
     }
     /// While a move can still be aimed: 1 if the front turns there, -1 if the rear does.
     pub(crate) fn aims(&self) -> Option<f32> {

@@ -127,6 +127,7 @@ pub fn setup(
 
 /// Short movements. Each value is seconds since something happened.
 pub struct Motion {
+    body: usize,
     queued: Option<usize>,
     stack: u8,
     rune: f32,
@@ -147,6 +148,7 @@ pub struct Motion {
 impl Default for Motion {
     fn default() -> Self {
         Self {
+            body: 0,
             queued: None,
             stack: 1,
             rune: 9.,
@@ -164,14 +166,20 @@ impl Default for Motion {
 impl Motion {
     fn step(&mut self, dt: f32, p: &Session, g: &Range) {
         let s = state(g);
-        let f = &s.play.as_ref().unwrap().fighters[0];
+        let f = s.controlled();
         for t in [&mut self.rune, &mut self.hit] {
             *t += dt;
         }
         if (self.queued, self.stack) != (p.queued, p.stack) {
             (self.queued, self.stack, self.rune) = (p.queued, p.stack, 0.);
         }
-        let hp = s.actors[0].hp;
+        let hp = s.own_health();
+        if self.body != s.you() {
+            self.body = s.you();
+            (self.hp, self.trail, self.hit) = (hp, hp, 9.);
+            self.cooling = [false; 3];
+            self.ready = [9.; 3];
+        }
         if hp < self.hp - 0.5 {
             self.hit = 0.;
         }

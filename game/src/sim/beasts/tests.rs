@@ -13,7 +13,9 @@ use crate::{
 use glam::{Vec2, Vec3, vec2};
 
 mod keys;
+mod minds;
 mod places;
+mod watch;
 
 const AT: Vec2 = Vec2::new(-1., 1.2);
 
@@ -150,7 +152,9 @@ fn the_threefold_pendant_counts_against_animals_too() {
             let plain = first(kind, act, gap, &[]);
             let worn = first(kind, act, gap, &[items::THREEFOLD]);
             let want = (3. * plain).min(whole(kind));
-            assert!((worn - want).abs() < 0.001, "{act:?} {plain} {worn}");
+            // A large body has so much health that the last digits of a blow are lost.
+            let near = 0.001 + whole(kind) * f32::EPSILON * 4.;
+            assert!((worn - want).abs() < near, "{act:?} {plain} {worn}");
         }
     }
 }
@@ -211,6 +215,24 @@ fn animals_freeze_burn_fall_and_heal() {
         }
         assert_eq!(hp(&s), whole(kind), "{}", kind.name());
     }
+}
+
+#[test]
+fn a_heavy_body_does_not_amplify_a_shove() {
+    let mut worst = 0f32;
+    for kind in [Beast::Donkey, Beast::Crocodile, Beast::Dragon] {
+        let mut s = pair(Some(kind), 4., &[]);
+        let at = s.snapshot().actors[1].at;
+        s.shove(1, Vec3::new(3., 2., 0.) * kind.model().mass);
+        let mut far: f32 = 0.;
+        for _ in 0..(1. / DT) as usize {
+            step(&mut s, Pad::default());
+            far = far.max(at.distance(s.snapshot().actors[1].at));
+        }
+        println!("{}: {far:.2} m", kind.name());
+        worst = worst.max(far);
+    }
+    assert!(worst < 4., "a body flew {worst:.2} m");
 }
 
 /// The corners of each hoof or claw, against its joint.

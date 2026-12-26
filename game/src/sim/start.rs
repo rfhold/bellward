@@ -346,6 +346,7 @@ impl Server {
             .extend(GROWN.iter().map(|(at, kind)| untouched(*at, *kind)));
         play.items = goods(&play.balance);
         play.land.solid = Some(&WORLD);
+        play.herds = beasts::HERDS.clone();
         play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
         play.land.special = Arc::new(
             (TERRAIN.spots.iter().filter(|(sort, _)| !sort.plant()))
@@ -396,6 +397,7 @@ mod tests {
         }
         for (i, a) in lying.iter().enumerate() {
             assert_ne!(a.info().id, items::THREEFOLD);
+            assert_ne!(a.info().kind, items::Kind::Relic);
             for b in &lying[..i] {
                 assert!(a.at.distance(b.at) >= items::ITEM_GAP, "{a:?} {b:?}");
             }

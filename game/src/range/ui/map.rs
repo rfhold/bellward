@@ -529,7 +529,7 @@ fn triangles(outline: &[Vec2]) -> Vec<usize> {
 /// Every mark in view, as a share of the map radius from the middle, in drawing order.
 fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)> {
     let play = s.play.as_ref().unwrap();
-    let (me, lift) = (s.self_of(0).at, s.self_of(0).lift);
+    let (me, lift) = (s.self_of(s.you()).at, s.self_of(s.you()).lift);
     let near = |at: Vec2| lie.on(at - me) / reach;
     // Symbols at the rim are cut by it, so take those just outside as well.
     let slack = SYMBOL * 0.5 / layout::MAP;
@@ -547,7 +547,7 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
     let circles = CIRCLES.iter().enumerate();
     let seen = circles.filter(|(_, c)| c.at.distance(me) < reach * (1. + 2. * slack) + RING);
     for (i, c) in seen {
-        if play.fighters[0].knows(i) {
+        if play.fighters[s.you()].knows(i) {
             all.push((Mark::Sigil(i), near(c.at)));
         } else {
             // It lies flat, below all that stands.
@@ -561,10 +561,11 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
     all.extend(close.map(|l| (Mark::Item, near(l.at))));
     all.extend(play.graves.iter().filter_map(|g| {
         let at = near(g.at);
-        let own = g.owner == 0;
+        let own = g.owner == s.you();
         (own || at.length() < 1.).then_some((Mark::Grave(g.owner), at.clamp_length_max(1.)))
     }));
-    let bodies = (1..play.fighters.len())
+    let bodies = (0..play.fighters.len())
+        .filter(|&j| j != s.you())
         .filter(|&j| s.actors[j].kind != Body::Gone && play.fighters[j].beast.is_none());
     all.extend(bodies.map(|j| {
         let at = near(s.actors[j].at);
@@ -578,7 +579,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let size = Vec2::new(o.w, o.h);
     let (c, r) = layout::map(size);
     let s = super::state(g);
-    let me = s.self_of(0);
+    let me = s.self_of(s.you());
     let lie = Lie::new(p.turning, &g.frame.cam);
     // The zoom glides between steps.
     let reach = m.reach;
@@ -616,7 +617,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
         match mark {
             Mark::Item => o.disc(q, DOT, ITEM, 1.),
             Mark::Grave(owner) => {
-                let tone = if owner == 0 { GRAVE } else { FALLEN };
+                let tone = if owner == s.you() { GRAVE } else { FALLEN };
                 if at.length() > 0.96 {
                     let dir = at.normalize();
                     o.triangle(c + dir * (r - 8.5), dir, TRIANGLE * 1.5, tone);
