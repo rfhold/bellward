@@ -628,6 +628,9 @@ end
 -- Walking that ends.
 local told = {} -- events of this look by name
 local NO_WAY, LATE = "no way there", "took too long"
+local function no_way()
+	return if told.no_way.deep then NO_WAY .. ": deep water" else NO_WAY
+end
 -- How high a person or a thing is. A mere place has no height.
 local function height_of(thing)
 	local high = type(thing) == "table" and (rawget(thing, DATA) or thing).height
@@ -654,7 +657,7 @@ function api.go_to(thing, given)
 			to, high = copy(now), up
 			change.walk = { to = { at = copy(to), near = close, height = high } }
 		elseif told.no_way and kit.now > began then
-			return false, NO_WAY
+			return false, no_way()
 		end
 		-- The body stops at `close`; what it is told arrives a moment later.
 		local level = not up or math.abs(me.height - up) < 1.5
@@ -1180,7 +1183,7 @@ function api.pick_up(item)
 		-- Runes may be spent on the way.
 		had = has
 		if told.no_way and kit.now > began then
-			return false, NO_WAY
+			return false, no_way()
 		elseif far and far < 1 and refused(FULL) then
 			return false, FULL
 		end

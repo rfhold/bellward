@@ -1,7 +1,7 @@
 //! Finding a way on foot. On the field `step` is all of it. In the world `map` knows where feet can
 //! go, `search` finds ways on it, and `trip` walks them.
 use super::view::{BODY, Solid};
-use crate::sim::land::{POND, depth};
+use crate::sim::land::{POND, depth, depth_at};
 use glam::Vec2;
 
 mod map;
@@ -94,6 +94,10 @@ pub fn clear(from: Vec2, to: Vec2, solids: &[Solid], room: f32) -> bool {
         let along = rel.dot(dir);
         along <= 0. || along > axis.length() || rel.perp_dot(dir).abs() > s.radius + room
     })
+}
+/// Whether a place at this height lies in water where nobody can stand.
+pub(super) fn deep(at: Vec2, height: f32) -> bool {
+    depth_at(at, height) >= map::DEEP
 }
 /// The nearest place on dry ground inside the world, on the line to the middle.
 pub fn dry(at: Vec2) -> Vec2 {

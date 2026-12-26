@@ -282,7 +282,9 @@ impl Wits {
         let call = self.help.map(|h| h.0);
         let middle = view.middle();
         let goal = call.or(self.trace).unwrap_or(view.dry(middle));
-        if goal.distance(view.me.at) < 1.5 || view.events.contains(&Event::NoWay) {
+        if goal.distance(view.me.at) < 1.5
+            || view.events.iter().any(|e| matches!(e, Event::NoWay { .. }))
+        {
             // Nobody here. Look round the field, one place each second or so.
             let round = Vec2::from_angle(view.time * 0.9 + view.me.id as f32) * 9.;
             self.trace = Some(view.dry(middle + round));

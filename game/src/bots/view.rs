@@ -493,7 +493,11 @@ pub enum Event {
         by: Option<String>,
     },
     /// My walk has ended, because nothing leads there.
-    NoWay,
+    NoWay {
+        /// The place lies in deep water.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deep: bool,
+    },
     /// My walk goes on, but somebody has stood in the way for a while.
     Blocked {
         by: usize,

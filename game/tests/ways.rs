@@ -45,7 +45,7 @@ impl Trek {
         let (mine, mut told) = (news.clone(), false);
         let brain = Act(move |view: &View, orders: &mut Orders| {
             let mut news = mine.lock().unwrap();
-            news.no_way |= view.events.contains(&Event::NoWay);
+            news.no_way |= view.events.iter().any(|e| matches!(e, Event::NoWay { .. }));
             if !told {
                 tell(orders);
                 told = true;
@@ -343,6 +343,29 @@ fn a_script_learns_that_there_is_no_way() {
     let lead = lead.lock();
     let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
     assert_eq!(lines, ["false no way there", "true", "true"]);
+}
+/// The river is 15 m wide there, and the footbridge near by leads across.
+#[cfg(feature = "minds")]
+#[test]
+fn a_script_learns_that_a_place_lies_in_the_river() {
+    use bellward_effects::link::script::{Script, Shared};
+    use bellward_mind::{Draft, Mind};
+    let text = "print(go_to({ x = 64, y = 64, height = 0 }, { near = 2, within = 25 }))
+        print(go_to(place(76, 55), { within = 60 }))
+        wait(99)";
+    let mut mind = Mind::new(1);
+    mind.change(Draft::new(text).unwrap(), "", 0.);
+    let lead = Shared::new(mind, 0.);
+    let mut w = Trek::new(glam::vec2(52.4, 66.), 0., |_| {});
+    w.bots = Bots::default();
+    let brain = Box::new(Script::new(lead.clone()));
+    w.bots.add(0, Temper::default(), 1, brain);
+    for _ in 0..1200 {
+        w.tick();
+    }
+    let lead = lead.lock();
+    let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
+    assert_eq!(lines, ["false no way there: deep water", "true"]);
 }
 /// Somebody stands in each of the two doors of a house, and then one of them leaves.
 #[cfg(feature = "minds")]

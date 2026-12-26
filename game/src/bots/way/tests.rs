@@ -126,7 +126,7 @@ fn walker(to: Vec2, near: f32) -> (Box<dyn Brain>, Arc<AtomicBool>) {
     let (no_way, mut told) = (Arc::new(AtomicBool::new(false)), false);
     let news = no_way.clone();
     let brain = Act(move |view: &View, orders: &mut Orders| {
-        if view.events.contains(&Event::NoWay) {
+        if view.events.iter().any(|e| matches!(e, Event::NoWay { .. })) {
             news.store(true, Relaxed);
         }
         if !told {
