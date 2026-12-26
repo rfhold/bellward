@@ -219,3 +219,30 @@ fn twelve_walk_at_once_and_twice_the_same() {
     }
     assert_eq!(ends, run());
 }
+
+#[test]
+fn two_scripts_cross_the_desert_in_opposite_directions() {
+    let desert = vec2(-315.75, 84.);
+    let mut s = peopled(&[desert, START]);
+    let mut bots = Bots::default();
+    let goals = [START, desert];
+    let mut failed = vec![];
+    for (id, goal) in goals.into_iter().enumerate() {
+        let (brain, no_way) = walker(goal, 1.);
+        bots.add(id, Temper::default(), 1, brain);
+        failed.push(no_way);
+    }
+    let arrived = (0..120 * 60).any(|_| {
+        s.play_step(bots.pads(s.snapshot()));
+        let actors = &s.snapshot().actors;
+        actors
+            .iter()
+            .zip(goals)
+            .all(|(a, goal)| a.at.distance(goal) < 1.3)
+    });
+    let [a, b] = [0, 1].map(|i| s.snapshot().actors[i].at);
+    assert!(
+        arrived && !failed.iter().any(|f| f.load(Relaxed)),
+        "{a} and {b}"
+    );
+}

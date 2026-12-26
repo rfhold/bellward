@@ -33,7 +33,10 @@ type Took = Vec<(f64, bool)>;
 fn tap(s: &mut Server, walk: &mut Walk, spot: Spot, sprint: bool, took: &mut Took) -> Run {
     walk.press();
     let (mut ticks, mut waited, mut ring) = (0, None, None);
-    while ticks < 6000 {
+    // Keep the allowance for short detours. On long crossings allow 1.5 m/s for sand and water.
+    let distance = s.snapshot().actors[0].at.distance(spot.at);
+    let limit = 6000.max((distance * 60. / 1.5).ceil() as u32);
+    while ticks < limit {
         let asks = |walk: &Walk| walk.now.as_ref().is_some_and(|n| n.legs.asked.is_some());
         let (begun, asked) = (Instant::now(), asks(walk));
         let way = walk.go(s.snapshot(), false, sprint, |_, _| spot);
@@ -53,6 +56,7 @@ fn tap(s: &mut Server, walk: &mut Walk, spot: Spot, sprint: bool, took: &mut Too
         ticks += 1;
     }
     let me = s.snapshot().actors[0];
+    assert!(ticks < limit, "still walking to {} from {}", spot.at, me.at);
     Run {
         waited: waited.unwrap_or(ticks),
         ring,
@@ -206,6 +210,14 @@ fn two_hundred_walks_all_over_the_world_arrive() {
         let mut nodes = (0..).zip(&MAP.nodes);
         (home, nodes.find(|(_, n)| n.area == a).unwrap().0)
     }));
+    // Keep the long climb and swim when more land changes the random pairs.
+    for (from, to, height) in [
+        (Vec2::new(-434.25, 8.25), Vec2::new(71., 34.), 3.1),
+        (Vec2::new(-315.75, 84.), Vec2::new(118.75, 158.), 0.),
+    ] {
+        let start = MAP.here(from, WORLD.stand(from, 0.)).unwrap();
+        all.push((start, MAP.here(to, height).unwrap()));
+    }
     let (runs, _) = walked(&all);
     let faults = runs
         .iter()
@@ -214,7 +226,7 @@ fn two_hundred_walks_all_over_the_world_arrive() {
     let faults: Vec<_> = faults.collect();
     assert!(faults.is_empty(), "{}: {}", faults.len(), faults.join("\n"));
     assert!(runs.iter().any(|r| r.no_way));
-    // The window shows at most about 45 m. All across the world is 250 m.
+    // The window shows at most about 45 m.
     let waited = |far: f32| {
         let near = runs.iter().zip(&all).filter(|(_, p)| line(p) < far);
         near.map(|(r, _)| r.waited).max().unwrap()
