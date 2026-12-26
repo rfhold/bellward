@@ -134,7 +134,15 @@ fn survey(p: Vec2) -> [f32; 5] {
     } else {
         0.
     };
-    [wood, till, grit, moss, salt]
+    // Sand and forest, like trails and moss, share a channel on the ground mesh.
+    let soil = TERRAIN.soil(p);
+    [
+        wood * (1. - soil.sand) - soil.sand,
+        till,
+        grit,
+        moss - soil.trail,
+        salt,
+    ]
 }
 /// The part of a triangle with its value between `low` and `high`.
 fn band(shape: &[(Vec2, f32)], low: f32, high: f32) -> Vec<(Vec2, f32)> {
@@ -283,7 +291,7 @@ impl Frame {
         if high < -0.95 || low > 1.2 {
             let kind = if low > 0. { 148. } else { 149. };
             let quad = corners.map(|d| {
-                let y = -(TERRAIN.shore(cell + d) * 0.8).clamp(0., 2.);
+                let y = TERRAIN.soil(cell + d).height - TERRAIN.depth(cell + d);
                 self.soil(pos(cell + d, y), kind, 0.)
             });
             for i in [0, 1, 2, 0, 2, 3] {
@@ -357,11 +365,31 @@ impl Frame {
     /// the yards.
     fn wildlife(&mut self, cell: Vec2, out: &mut Vec<Sprig>) {
         let look = &PALETTE;
-        let key = ((cell.x as i32 + 200) * 311 + cell.y as i32 + 200) as usize * 13;
+        let key = ((cell.x as i32 + 200) * 311 + cell.y as i32 + 200).unsigned_abs() as usize * 13;
         let at = |k: usize| cell + vec2(rand(key + k), rand(key + k + 700));
         let lot = Lot::new(cell + 0.5);
         let [_, salt, wood, till, grit, moss] = self.lay(cell + 0.5);
         let shore = TERRAIN.shore(cell + 0.5);
+        if wood < -0.1 && shore < -2.2 {
+            let p = at(111);
+            if rand(key) < 0.06 && moss > -0.25 && lot.open(p) > 0.5 {
+                let size = 0.036 + 0.15 * rand(key + 41).powi(3);
+                let foot = pos(p, TERRAIN.soil(p).height);
+                let c = rgb(0x9a643f).lerp(rgb(0xe8ba81), rand(key + 43));
+                out.push(self.sprig(p, size, 0., |f| {
+                    f.cobble(foot, size, size * 0.76, key, c);
+                    let q = p + circle(rand(key + 56) * TAU) * (size + 0.16);
+                    f.cobble(
+                        pos(q, TERRAIN.soil(q).height),
+                        size * 0.6,
+                        size * 0.35,
+                        key + 7,
+                        c * 0.72,
+                    );
+                }));
+            }
+            return;
+        }
         let grey = |k: usize| rgb(look.stone).lerp(rgb(0x5d6672), 0.8 * rand(k));
         let bridge = |p: Vec2, room: f32| {
             TERRAIN.decks.iter().any(|d| {

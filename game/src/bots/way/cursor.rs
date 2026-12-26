@@ -299,7 +299,7 @@ pub(super) fn under(
         }
         let cliff = cliffs.iter().find(|c| to_rim(&c.rim, p) > 0.);
         let cliff = cliff.map(|c| c.height).filter(|&s| s >= low);
-        if low > 0.1 && cliff.is_none() && solid.bare(p) {
+        if low > 0.1 && cliff.is_none() && solid.bare(p) && TERRAIN.soil(p).height < low {
             continue;
         }
         let gone = |p: Vec2, h: f32| near.iter().any(|n| n.gone(p, h));

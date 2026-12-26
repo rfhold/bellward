@@ -227,6 +227,17 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
         albedo=mix(albedo,silt,0.86*mud);
         let sandy=smoothstep(0.35,0.62,lay.y*smoothstep(-5.4,-2.2,lay.x+2.6*(brush(q*0.55+5.)-0.5))+0.30*chip);
         albedo=mix(albedo,beach(q,lay.x),sandy);
+        let path=smoothstep(0.07,0.89,-skin.y+0.35*chip);
+        if lay.z<0. {
+            let dune=smoothstep(0.,0.9,-lay.z+0.16*chip);
+            let drift=brush(q*0.18+9.);
+            let sand=mix(vec3f(0.59,0.31,0.13),vec3f(0.99,0.74,0.38),0.26+0.32*drift+0.35*rise);
+            let ripple=sin(16.*p.z-6.8*p.x+3.8*brush(q*0.65)+4.1*drift);
+            let wind=1.+0.045*ripple*smoothstep(0.34,0.78,rise)+0.12*chip;
+            let dry=1.-smoothstep(-2.6,-0.28,lay.x+0.65*chip);
+            albedo=mix(albedo,sand*wind,dune*dry);
+        }
+        albedo=mix(albedo,mix(CLAY,vec3f(0.58,0.34,0.20),0.48)*(0.89+rise*0.21+0.13*chip),path);
     }
     // Ground at a wall is damp and sees less of the sky.
     let near=1.-smoothstep(0.15,1.5,by.w);
@@ -237,9 +248,11 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
     // The cut bank is pale sand by the water, so no dark band sits under the shoreline.
     albedo=mix(albedo,mix(SOIL*0.8,SHELF*0.42,damp),dirt);
     let bright=clamp(dot(normal,SUN)/SUN.y,0.,1.5);
-    let open=select(0.,0.74-0.34*lay.z,skin.z>0.);
-    let light=KEY*bright*mix(0.42,1.,max(lit(p.xz),0.85*open))*shade;
-    return albedo*mix(1.,bank,lip)*(light+FILL*(1.+0.30*open))+pool(ember)*(0.026+albedo*2.4)*mix(1.,0.88,damp);
+    let open=select(0.,0.74-0.34*max(lay.z,0.),skin.z>0.);
+    let desert=smoothstep(0.,0.85,-lay.z);
+    let sun=mix(KEY,vec3f(0.47,0.395,0.53),desert);
+    let light=sun*bright*mix(0.42,1.,max(lit(p.xz),0.85*open))*shade;
+    return albedo*mix(1.,bank,lip)*(light+FILL*(1.+0.30*open-0.29*desert))+pool(ember)*(0.026+albedo*2.4)*mix(1.,0.88,damp);
 }
 
 fn floor_of(p:vec3f, shade:f32, ember:vec3f) -> vec3f {
@@ -334,7 +347,8 @@ fn vista(p:vec3f, base:vec3f, kind:i32, mat:f32, normal:vec3f) -> vec3f {
         if p.y<-0.004 {col=floor_of(p-vec3f(0.,0.03,0.),0.20,ember);}
         else {col=earth(p,vec3f(0.,1.,0.),0.20,0.,ember,px);}
     } else if kind==0 {
-        col=earth(p,vec3f(0.,1.,0.),shade,0.,ember,px);
+        let slope=select(-normal,normal,normal.y>0.);
+        col=earth(p,select(vec3f(0.,1.,0.),slope,lay.z<0.),shade,0.,ember,px);
     } else if kind==145 {
         col=earth(p,normal,shade,mat,ember,px)*mix(1.,0.84+0.26*max(normal.y,0.),mat);
     } else if kind==146 {
@@ -1778,7 +1792,7 @@ fn fragment(v: Surface) -> @location(0) vec4f {
         lay=c;
         skin=vec3f(y,offset,1.);
         // The top of a cliff opens before the player, like its walls.
-        if p.y>1. && parted(p,1.9) {discard;}
+        if p.y>1. && lay.z>=0. && parted(p,1.9) {discard;}
         if k==148 {k=140;} else if k==149 {k=0;} else if k==150 {k=14;} else {k=145;}
     }
     if k==105 || k==106 || k==107 { return rime(k,p,vec2f(x*2.-1.,y),c,offset,time); }

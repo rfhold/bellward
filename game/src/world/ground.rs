@@ -461,14 +461,17 @@ impl Frame {
         let mut out = vec![];
         let lot = self.world.wide.then(|| Lot::new(cell + 0.5));
         let wild = |p: Vec2| lot.as_ref().map_or_else(|| wild(p), |lot| lot.open(p));
-        let [_, salt, wood, _, grit, _] = if lot.is_some() {
+        let [_, salt, wood, _, grit, moss] = if lot.is_some() {
             self.lay(cell + 0.5)
         } else {
             [0.; 6]
         };
+        if wood < -0.1 || moss < -0.25 {
+            return out;
+        }
         // Less turf under trees, on stones and by the sea.
         let turf = (1. - 0.75 * wood) * (1. - grit.max(0.)) * (1. - 0.8 * salt);
-        let key = ((cell.x as i32 + 100) * 237 + cell.y as i32 + 100) as usize * 7;
+        let key = ((cell.x as i32 + 100) * 237 + cell.y as i32 + 100).unsigned_abs() as usize * 7;
         let at = |k: usize| cell + vec2(rand(key + k), rand(key + k + 900));
         let dry = |p: Vec2| outside_tarn(p) > 1.11;
         // Deliberate clumps, tall in the middle and low at the rim, with bare turf between.

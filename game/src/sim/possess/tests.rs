@@ -217,6 +217,14 @@ fn a_led_mob_is_awake_wherever_it_is() {
     println!("{:.0} m off", far(&mob));
     assert!(far(&mob) > 80. && Beast::asleep(w.f(mob)));
     w.lead(0, mob);
+    assert_eq!(w.f(mob).ridden, Some(0));
+    if w.f(mob).beast.as_ref().unwrap().buried() {
+        w.pads[0].press = Some(Button::Space);
+        w.tick();
+        w.pads[0].press = None;
+        w.wait(100);
+        assert!(!w.f(mob).beast.as_ref().unwrap().buried());
+    }
     let (at, mut most) = (w.p(mob).at, 0f32);
     for k in 0..8 {
         w.pads[0].movement = Vec2::from_angle(k as f32 * TAU / 8.);

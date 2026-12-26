@@ -8,7 +8,7 @@ use crate::{
     build::{
         CELL, COURSE, Place, Recipe, STOREY, TOWN, land::Patch, material::FLOORS, props::Kind, roof,
     },
-    terrain::{Deck, Span, TERRAIN, within},
+    terrain::{Deck, Landmark, Site, Span, TERRAIN, within},
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use std::{collections::HashMap, sync::LazyLock};
@@ -568,7 +568,57 @@ impl Solid {
             });
         }
     }
+    fn landmark(&mut self, m: Landmark) {
+        let mut block = |x: [f32; 2], z: [f32; 2], low: f32, high: f32| {
+            let points = rectangle(vec2(x[0], z[0]), vec2(x[1], z[1])).map(|v| m.place(v));
+            self.columns
+                .extend(Column::new(&points, (low * m.size, high * m.size), false));
+        };
+        match m.site {
+            Site::Tomb => {
+                for side in [-1., 1.] {
+                    let span = |a: f32, b: f32| if side < 0. { [-b, -a] } else { [a, b] };
+                    block(span(1.79, 3.46), [-2.96, 0.84], -1., 5.1);
+                    block(span(3.44, 6.15), [-2.86, 0.36], -1., 4.);
+                }
+                block([-3.48, 3.48], [-2.96, 0.84], 4.07, 5.99);
+                block([-1.8, 1.8], [-2.96, -2.52], -1., 4.08);
+                for i in 0..4 {
+                    let top = 2.8 - i as f32 * 0.64;
+                    block([-1.79, 1.79], [top - 0.64, top], -1., 0.1 * (i + 1) as f32);
+                    let top = 0.24 - i as f32 * 0.7;
+                    block([-1.79, 1.79], [top - 0.7, top], -1., 0.4 - 0.085 * i as f32);
+                }
+            }
+            Site::Caravan => {
+                block([-2.08, 2.08], [-1.52, 1.52], -1., 2.69);
+                for x in [-2.5, 2.5] {
+                    for z in [-1.52, 2.05] {
+                        self.columns.push(Column::disc(
+                            m.place(vec2(x, z)),
+                            0.1 * m.size,
+                            (0., 1.3 * m.size),
+                        ));
+                    }
+                }
+            }
+            Site::Urn => self
+                .columns
+                .push(Column::disc(m.at, 0.46 * m.size, (0., 0.97 * m.size))),
+            Site::SunRock => {
+                let ring = std::array::from_fn::<_, 10, _>(|i| {
+                    let unit = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 10.);
+                    m.place(unit * vec2(2.4, 1.62))
+                });
+                self.columns
+                    .extend(Column::new(&ring, (-1., 2.61 * m.size), false));
+            }
+        }
+    }
     fn terrain(&mut self) {
+        for &site in &TERRAIN.landmarks {
+            self.landmark(site);
+        }
         for cliff in &TERRAIN.cliffs {
             for (i, &a) in cliff.rim.iter().enumerate() {
                 let b = cliff.rim[(i + 1) % cliff.rim.len()];
@@ -707,7 +757,7 @@ impl Solid {
     }
     fn surface(&self, p: Vec2, y: f32, sideways: f32) -> f32 {
         let Some(cell) = self.cell(p) else { return 0. };
-        let mut best = 0f32;
+        let mut best = TERRAIN.soil(p).height;
         for s in cell.slopes.iter().map(|i| &self.slopes[*i as usize]) {
             let more = if s.deck.is_none() { sideways } else { 0. };
             best = best.max(s.height(p).filter(|h| *h <= y + more).unwrap_or(0.));
@@ -741,7 +791,7 @@ impl Solid {
         }
         all
     }
-    /// Whether nothing but flat ground is within a step of this place.
+    /// Whether only the ground is within a step of this place.
     pub(crate) fn bare(&self, p: Vec2) -> bool {
         (self.cell(p)).is_some_and(|c| c.columns.is_empty() && c.slopes.is_empty())
     }
@@ -1047,7 +1097,12 @@ impl Solid {
         let slow = if climb > 0.5 && climb < 1.2 {
             CLIMBING
         } else {
-            1.
+            let soil = TERRAIN.soil(p.at);
+            if p.kind == super::Body::Beast(super::Beast::Camel) || p.lift > soil.height + 0.12 {
+                1.
+            } else {
+                1. - 0.25 * soil.sand * (1. - soil.trail)
+            }
         };
         p.locomotion *= slow;
         let way = self.guided(p.at, p.lift, p.velocity + p.locomotion);

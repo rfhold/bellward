@@ -17,7 +17,7 @@ use bellward_effects::{
         plan::{Cells, border},
     },
     sim::{Body, Snapshot, land, teleport::CIRCLES},
-    terrain::{Crop, Span, TERRAIN},
+    terrain::{Crop, Site, Span, TERRAIN},
 };
 use bevy::math::{Vec2, Vec3};
 
@@ -169,7 +169,17 @@ impl Chart {
         let outline: Vec<_> = (0..72)
             .map(|i| land::contour(i as f32 * std::f32::consts::TAU / 72., 1.))
             .collect();
-        let mut features = open_water();
+        let mut features = vec![];
+        if !TERRAIN.desert().is_empty() {
+            let sand = TERRAIN
+                .desert()
+                .iter()
+                .step_by(4)
+                .copied()
+                .collect::<Vec<_>>();
+            features.push(plot(&sand, 0x8b6949, 0x836246));
+        }
+        features.extend(open_water());
         features.push(water(&outline));
         for c in &TERRAIN.cliffs {
             features.push(plot(&c.rim, ROCK, CLIFF));
@@ -185,6 +195,19 @@ impl Chart {
                 _ => 0x4c6241,
             };
             features.push(plot(&rim, tone, tone));
+        }
+        for (half, path) in &TERRAIN.trails {
+            features.extend(road(path, *half, 0xb29064));
+        }
+        for &m in &TERRAIN.landmarks {
+            let (x, z, color) = match m.site {
+                Site::Tomb => (6., 2.4, 0xdec090),
+                Site::Caravan => (2., 1.5, 0xaf6141),
+                Site::SunRock => (2.3, 1.56, 0xa67854),
+                Site::Urn => continue,
+            };
+            let corners = [(-x, -z), (x, -z), (x, z), (-x, z)].map(|p| m.place(Vec2::from(p)));
+            features.push(plot(&corners, color, 0x4c3634));
         }
         let ways = TOWN.iter().flat_map(|p| &p.patches).filter(|p| !p.foot);
         for p in ways {

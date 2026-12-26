@@ -240,7 +240,8 @@ fn growth() -> Vec<(Vec2, Body)> {
     let mut out: Vec<_> = t.orchard.iter().map(|p| (*p, Body::Post)).collect();
     let spots = t.spots.iter();
     out.extend(spots.filter_map(|&(sort, p)| Some((p, sort.body()?))));
-    let (low, high) = (t.low - BEYOND, t.high + BEYOND);
+    // The seed grid of the original woods stays put as other districts open.
+    let (low, high) = (t.grove[0] - BEYOND, t.grove[1] + BEYOND);
     let n = ((high - low) / PITCH).as_ivec2();
     for j in 0..n.y {
         for i in 0..n.x {
@@ -251,7 +252,7 @@ fn growth() -> Vec<(Vec2, Body)> {
             let Some(wood) = t.wood(p) else { continue };
             // Woods come in groups with glades between them, and close the edge of the world.
             let groups = 1. + 0.55 * crate::build::land::wave(p * 0.09, 11);
-            let edge = (p - t.low).min(t.high - p).min_element();
+            let edge = (p - t.grove[0]).min(t.grove[1] - p).min_element();
             let share = (wood.share * groups).max(
                 0.9 * (1. - edge / 9.).clamp(0., 1.) * (1. + (edge + 12.) / 12.).clamp(0.45, 1.),
             );
@@ -267,7 +268,12 @@ fn growth() -> Vec<(Vec2, Body)> {
                 let d = p - *q;
                 d.length() < room || d.x.abs() < side && (0. ..south).contains(&d.y)
             });
-            if r(2) > share || taken || !free(p) || out.iter().any(|(q, _)| q.distance(p) < 1.75) {
+            if r(2) > share
+                || taken
+                || !free(p)
+                || t.trail(p) < 1.2
+                || out.iter().any(|(q, _)| q.distance(p) < 1.75)
+            {
                 continue;
             }
             let stony = t.cliffs.iter().any(|c| to_rim(&c.rim, p) > -9.);

@@ -249,6 +249,23 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
         "Fruit trees in rows, west of the farm",
     ));
     all.push(spot("the pond", POND, "Deep water west of the village"));
+    if !TERRAIN.landmarks.is_empty() {
+        all.push(spot(
+            "the caravan camp",
+            Vec2::new(-212., 80.),
+            "Tents along the road across the Desert",
+        ));
+        all.push(spot(
+            "the oasis",
+            Vec2::new(-264., 113.),
+            "A spring under date palms in the Desert",
+        ));
+        all.push(spot(
+            "the tomb",
+            Vec2::new(-276., 102.),
+            "Stone steps leading under a gate in the Desert",
+        ));
+    }
     for c in CIRCLES.iter() {
         // The list is made once and stays.
         let name = format!("the {} circle", c.name).leak();

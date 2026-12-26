@@ -1,10 +1,12 @@
 //! What the land is: river, sea, cliffs, bridges, docks, woods and fields, from `assets/world.txt`.
 //! The rules, the drawing and the map all ask here, so they agree.
+mod relief;
 use crate::{
     build::land::wave,
     sim::{Beast, Sort},
 };
 use glam::{Vec2, vec2};
+pub use relief::Soil;
 use std::sync::{LazyLock, OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,9 +105,45 @@ pub enum Skin {
     Dry,
     Mossy,
 }
+#[derive(Clone, Copy, Debug)]
+pub enum Site {
+    Tomb,
+    Caravan,
+    Urn,
+    SunRock,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Landmark {
+    pub site: Site,
+    pub at: Vec2,
+    pub turn: f32,
+    pub size: f32,
+}
+impl Landmark {
+    pub fn radius(self) -> f32 {
+        self.size
+            * match self.site {
+                Site::Tomb => 7.2,
+                Site::Caravan => 3.4,
+                Site::Urn => 0.7,
+                Site::SunRock => 2.8,
+            }
+    }
+    pub fn place(self, local: Vec2) -> Vec2 {
+        self.at + Vec2::from_angle(-self.turn).rotate(local * self.size)
+    }
+}
 pub struct Terrain {
     pub low: Vec2,
     pub high: Vec2,
+    pub grove: [Vec2; 2],
+    pub landmarks: Vec<Landmark>,
+    pub trails: Vec<(f32, Vec<Vec2>)>,
+    pub pools: Vec<Vec<Vec2>>,
+    coasts: Vec<Vec<Vec2>>,
+    desert: Vec<Vec2>,
+    relief: relief::Relief,
+    posts: OnceLock<Vec<(Vec2, f32)>>,
     /// Middle line of the river with its half width.
     pub river: Vec<(Vec2, f32)>,
     pub sea: Vec<Vec2>,
@@ -208,6 +246,14 @@ impl Terrain {
         let mut out = Self {
             low: Vec2::ZERO,
             high: Vec2::ZERO,
+            grove: [Vec2::ZERO; 2],
+            landmarks: vec![],
+            trails: vec![],
+            pools: vec![],
+            coasts: vec![],
+            desert: vec![],
+            relief: relief::Relief::default(),
+            posts: OnceLock::new(),
             river: vec![],
             sea: vec![],
             cliffs: vec![],
@@ -233,6 +279,7 @@ impl Terrain {
             out.read(row).ok_or(format!("bad row: {row}"))?;
         }
         out.bake();
+        out.relief = relief::Relief::bake(&out);
         Ok(out)
     }
     fn read(&mut self, row: &str) -> Option<()> {
@@ -246,7 +293,28 @@ impl Terrain {
             words.get(from..)?.iter().map(|t| place(t)).collect()
         };
         match words[0] {
-            "bounds" => [self.low, self.high] = places(1)?.try_into().ok()?,
+            "bounds" => {
+                [self.low, self.high] = places(1)?.try_into().ok()?;
+                if self.grove[0] == self.grove[1] {
+                    self.grove = [self.low, self.high];
+                }
+            }
+            "sea-rim" => self.coasts.push(places(1)?),
+            "pool" => self.pools.push(stray(curve(&places(1)?, true), 0.62)),
+            "desert" => self.desert = curve(&places(1)?, true),
+            "trail" => self.trails.push((number(1)?, curve(&places(2)?, false))),
+            "landmark" => self.landmarks.push(Landmark {
+                site: match *words.get(1)? {
+                    "tomb" => Site::Tomb,
+                    "caravan" => Site::Caravan,
+                    "urn" => Site::Urn,
+                    "sun-rock" => Site::SunRock,
+                    _ => return None,
+                },
+                at: place(words.get(2)?)?,
+                turn: number(3)?.to_radians(),
+                size: number(4)?,
+            }),
             "river" => {
                 let (from, to) = (number(1)?, number(2)?);
                 let line = stray(curve(&places(3)?, false), 1.2);
@@ -384,12 +452,33 @@ impl Terrain {
                 r + (s - r) * t - d
             });
         }
-        if let (Some(low), Some(high)) = (
-            self.sea.iter().copied().reduce(Vec2::min),
-            self.sea.iter().copied().reduce(Vec2::max),
-        ) {
-            stamp(low, high, &|p| to_rim(&self.sea, p));
+        for rim in std::iter::once(&self.sea)
+            .chain(&self.coasts)
+            .chain(&self.pools)
+        {
+            if rim.is_empty() {
+                continue;
+            }
+            let map = relief::outline(rim, from, self.size, 1. / FINE, FAR);
+            for (old, v) in self.shore.iter_mut().zip(map) {
+                *old = old.max(v);
+            }
         }
+    }
+    pub fn soil(&self, p: Vec2) -> Soil {
+        self.relief.at(p)
+    }
+    pub fn desert(&self) -> &[Vec2] {
+        &self.desert
+    }
+    pub fn trail(&self, p: Vec2) -> f32 {
+        self.trails
+            .iter()
+            .flat_map(|(width, path)| {
+                path.windows(2)
+                    .map(move |w| to_segment(p, w[0], w[1]).0 - width)
+            })
+            .fold(f32::MAX, f32::min)
     }
     /// Metres from the shore of the river or the sea, more than zero in the water, up to 12.
     pub fn shore(&self, p: Vec2) -> f32 {
@@ -413,6 +502,13 @@ impl Terrain {
     }
     /// How much of the water at or near this place is sea: 0 in the river, 1 in the sea.
     pub fn salt(&self, p: Vec2) -> f32 {
+        if !self.coasts.is_empty() && (p.x < -140. || p.y > 124.) {
+            return if self.pools.iter().any(|r| to_rim(r, p) > -14.) {
+                0.
+            } else {
+                1.
+            };
+        }
         let river = self.river.windows(2).map(|w| {
             let (d, t) = to_segment(p, w[0].0, w[1].0);
             w[0].1 + (w[1].1 - w[0].1) * t - d
@@ -452,7 +548,11 @@ impl Terrain {
     }
     /// Metres to the nearest of `posts` or to a fence.
     pub fn clutter(&self, p: Vec2) -> f32 {
-        let posts = self.posts().into_iter().map(|(at, r)| at.distance(p) - r);
+        let posts = self
+            .posts
+            .get_or_init(|| self.posts())
+            .iter()
+            .map(|(at, r)| at.distance(p) - r);
         let rails = self.fences.iter().flat_map(|f| f.windows(2));
         let rails = rails.map(|w| to_segment(p, w[0], w[1]).0);
         posts.chain(rails).fold(f32::MAX, f32::min)
@@ -485,6 +585,9 @@ impl Terrain {
     }
     /// The wood that says how many trees stand here, and which.
     pub fn wood(&self, p: Vec2) -> Option<&Wood> {
+        if self.soil(p).sand > 0.1 {
+            return None;
+        }
         self.woods.iter().rev().find(|w| within(&w.rim, p))
     }
 }
@@ -492,7 +595,11 @@ impl Terrain {
 /// anybody asked for the land.
 pub static OTHER: OnceLock<String> = OnceLock::new();
 pub static TERRAIN: LazyLock<Terrain> = LazyLock::new(|| {
-    let own = include_str!("../assets/world.txt");
+    let own = concat!(
+        include_str!("../assets/world.txt"),
+        "\n",
+        include_str!("../assets/land/desert.txt")
+    );
     Terrain::parse(OTHER.get().map_or(own, String::as_str)).expect("assets/world.txt")
 });
 

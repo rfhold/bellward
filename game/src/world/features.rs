@@ -23,6 +23,8 @@ pub(crate) enum What {
     Scarecrow(usize),
     #[cfg(feature = "native")]
     Circle(usize),
+    #[cfg(feature = "native")]
+    Landmark(usize),
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
@@ -68,6 +70,10 @@ pub(crate) static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
     #[cfg(feature = "native")]
     for (i, c) in crate::sim::teleport::CIRCLES.iter().enumerate() {
         add(What::Circle(i), c.at, 4., 1.3);
+    }
+    #[cfg(feature = "native")]
+    for (i, m) in TERRAIN.landmarks.iter().enumerate() {
+        add(What::Landmark(i), m.at, m.radius() + 2., 6. * m.size);
     }
     out
 });
@@ -118,9 +124,42 @@ impl Frame {
             What::Scarecrow(i) => self.scarecrow(TERRAIN.scarecrows[i], i),
             #[cfg(feature = "native")]
             What::Circle(i) => self.rune_stones(i),
+            #[cfg(feature = "native")]
+            What::Landmark(i) => self.landmark(TERRAIN.landmarks[i]),
         }
         self.settle(first);
         Patch::new(self.solid.split_off(first), plants)
+    }
+
+    #[cfg(feature = "native")]
+    fn landmark(&mut self, m: crate::terrain::Landmark) {
+        use crate::{models::facets, terrain::Site};
+        macro_rules! mesh {
+            ($file:literal) => {{
+                static PARTS: LazyLock<Vec<crate::models::Facet>> = LazyLock::new(|| {
+                    facets(include_bytes!(concat!(
+                        "../../assets/world/",
+                        $file,
+                        ".glb"
+                    )))
+                });
+                &*PARTS
+            }};
+        }
+        let mesh = match m.site {
+            Site::Caravan => mesh!("caravan"),
+            Site::Tomb => mesh!("tomb"),
+            Site::SunRock => mesh!("sun-rock"),
+            Site::Urn => mesh!("desert-urn"),
+        };
+        let turn = glam::Quat::from_rotation_y(m.turn);
+        for face in mesh {
+            let p = face.corners.map(|v| pos(m.at, 0.) + turn * v * m.size);
+            self.face(p, face.color, 1.);
+            if self.faces_light(p) {
+                self.shadow(p.map(|v| v.with_y(v.y.max(0.))));
+            }
+        }
     }
 
     /// A box round the line from `a` to `b`: `wide` across it, `high` along `up`.

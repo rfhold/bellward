@@ -536,7 +536,17 @@ fn animals_sleep_until_somebody_can_see_them() {
     assert!(far.len() > 8 && far.len() < all.len(), "{}", far.len());
     for &(id, at) in &all {
         let gap = at.distance(START);
-        assert!(gap < 75. || asleep(&s, id), "{gap}");
+        let beast = s.snapshot().play.as_ref().unwrap().fighters[id]
+            .beast
+            .as_ref()
+            .unwrap();
+        assert!(
+            gap < 75. || asleep(&s, id),
+            "{gap} m to {} #{id} at {at}: {:?} {:?}",
+            beast.kind.name(),
+            beast.place,
+            beast.act
+        );
         assert!(gap > 60. || !asleep(&s, id), "{gap}");
     }
     wait(&mut s, 1200);
@@ -660,8 +670,9 @@ fn animals_run_only_where_they_can() {
     let mut s = Server::river(&people);
     let first = people.len();
     let (mut fled, mut stuck) = (0u32, 0u32);
-    let mut still = vec![0u32; 64];
-    let (mut shoved, mut astray) = (vec![false; 64], 0u32);
+    let count = s.snapshot().play.as_ref().unwrap().fighters.len();
+    let mut still = vec![0u32; count];
+    let (mut shoved, mut astray) = (vec![false; count], 0u32);
     let mut way = vec![Vec2::X; first];
     let mut dice = 1usize;
     for t in 0..36_000u32 {

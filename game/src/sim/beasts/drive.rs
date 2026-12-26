@@ -49,7 +49,12 @@ pub(super) fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Act
         Place::Ground => true,
         Place::Air => depth == 0. && !roofed(p.at, land),
         Place::Under => depth > DEEP,
-        Place::Sand => depth == 0. && !roofed(p.at, land) && (land.solid.is_none() || open(p.at)),
+        Place::Sand => {
+            depth == 0.
+                && !roofed(p.at, land)
+                && (land.solid.is_none()
+                    || open(p.at) && crate::terrain::TERRAIN.soil(p.at).sand > 0.5)
+        }
         Place::Thread => depth == 0. && bough(p.at, 0., land, actors),
     }
 }
