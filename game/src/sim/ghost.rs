@@ -384,6 +384,7 @@ impl Fighter {
             name: std::mem::take(&mut self.name),
             life: self.life,
             led: self.led,
+            was_ridden: self.was_ridden,
             endless: self.endless,
             events: std::mem::take(&mut self.events),
             skills: self.skills,

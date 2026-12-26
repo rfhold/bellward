@@ -115,7 +115,7 @@ impl Tale {
             self.down = now.clone();
         }
         // Whoever is led knows nothing of it, only that the time is gone.
-        if play.fighters[id].ridden.is_some() {
+        if play.fighters[id].unaware() {
             self.lost.get_or_insert(s.tick);
             (self.fight, self.down) = (None, now);
             return news;

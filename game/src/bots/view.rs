@@ -698,7 +698,7 @@ impl Frame {
                 .fighters
                 .iter()
                 .enumerate()
-                .filter_map(|(i, f)| f.ridden.map(|_| i))
+                .filter_map(|(i, f)| f.unaware().then_some(i))
                 .collect(),
             walls: Walls(play.land.solid),
             ..Self::default()

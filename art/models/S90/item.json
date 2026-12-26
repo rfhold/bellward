@@ -10,7 +10,7 @@
  "origin": "bottom centre; front toward -Y, up +Z (Blender)",
  "slot": "Binding",
  "attach": null,
- "attach_note": "No bone offset: the game lays it between both palms (dress.rs) while its owner stands in a trance.",
+  "attach_note": "The tablet stays in the pack. Lights over the owner's head show the trance.",
  "defects": {
   "nonmanifold": 0,
   "selfhits": 0,
@@ -18,8 +18,8 @@
   "degenerate": 0
  },
  "fit": {
-  "body": "the six humans in the pose of the game",
-  "result": "Held flat before the chest in both hands, see offer in game/src/character/stance.rs."
+   "body": "none",
+   "result": "No worn pose."
  },
  "deviations": [
   "There is no concept picture. It was made from a description: a stone like those of the circles, with an open eye in dark red."

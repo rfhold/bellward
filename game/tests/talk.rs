@@ -115,13 +115,15 @@ fn the_owner_remembers_no_words_spoken_or_heard_while_led() {
     assert!(near(&mut w, cole, "far away").is_empty());
     assert_eq!(near(&mut w, ash, "Birk, listen"), [birk]);
     assert!(w.bots.spoken.back().unwrap().includes(0));
-    assert_eq!(near(&mut w, birk, "Ash, what happened?"), [0]);
+    assert_eq!(near(&mut w, birk, "Ash, what happened?"), [ash]);
+    assert_eq!(w.bots.spoken.back().unwrap().heard, [0]);
     assert_eq!(
         w.bots
             .speak(s.snapshot(), birk, "to the party", To::Party(None))
             .unwrap(),
-        [0]
+        [ash]
     );
+    assert_eq!(w.bots.spoken.back().unwrap().heard, [0]);
     run(&mut w, &mut s, 1.);
     press(&mut w, &mut s);
     assert_eq!(s.snapshot().leads(0), 0);
@@ -150,6 +152,57 @@ fn the_owner_remembers_no_words_spoken_or_heard_while_led() {
             .iter()
             .any(|e| e.what.text == "Birk, listen")
     );
+}
+
+#[test]
+fn even_the_blow_that_ends_a_trance_is_forgotten() {
+    if !apart("even_the_blow_that_ends_a_trance_is_forgotten") {
+        return;
+    }
+    let at = vec2(37.4, -5.6);
+    found(&[("Ash", IDLE, at), ("Birk", IDLE, at + Vec2::X * 2.)], &[]);
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let ash = 1 + w.characters().position(|c| c == "Ash").unwrap();
+    let birk = 1 + w.characters().position(|c| c == "Birk").unwrap();
+    assert!(s.stage().1.mark(0, true));
+    let mut pads = w.before(&s);
+    pads[0].pick = Some(items::Pick::Possess(Some(ash)));
+    s.play_step(pads);
+    w.after(&mut s);
+    assert_eq!(s.snapshot().leads(0), ash);
+    let pads = w.before(&s);
+    s.stage().0[ash].hp = 0.;
+    s.play_step(pads);
+    assert_eq!(s.snapshot().leads(0), 0);
+    let play = s.stage().1;
+    play.fighters[ash]
+        .events
+        .push(bellward_effects::sim::Event::Level(Skill::Mining, 17));
+    play.touches.push(bellward_effects::sim::Touch {
+        id: ash,
+        by: birk,
+        with: Action::Sword,
+        amount: 50.,
+    });
+    w.after(&mut s);
+    assert!(w.bots.view(ash, s.snapshot()).is_none());
+    run(&mut w, &mut s, 2.);
+    w.close(&s);
+    let diary = told(&load().1, "Ash");
+    assert_eq!(
+        diary
+            .iter()
+            .filter(|e| e.what.text.contains("remember nothing"))
+            .count(),
+        1
+    );
+    for e in diary {
+        assert!(
+            !matches!(e.what.kind, Kind::Died | Kind::Hurt | Kind::Learned),
+            "{e:?}"
+        );
+    }
 }
 
 #[test]
@@ -933,4 +986,52 @@ fn a_new_name_goes_into_all_that_is_remembered() {
     assert_eq!(ash.friends.all(), ["Edda"]);
     let failed = |e: &Arc<Entry>| e.what.kind == Kind::Failed;
     assert!(!told(std::slice::from_ref(ash), "Ash").iter().any(failed));
+}
+
+#[test]
+fn names_that_are_item_ids_do_not_change_the_world_or_the_pack() {
+    if !apart("names_that_are_item_ids_do_not_change_the_world_or_the_pack") {
+        return;
+    }
+    found(&[("Ash", IDLE, vec2(37.4, -5.6))], &[]);
+    assert!(world(&["player", "yard", "S90"]).0);
+    assert!(world(&["admin", "yard", "S90"]).0);
+    let (w, mut s) = open(true);
+    let sword = items::index("A01").unwrap();
+    s.stage().1.fighters[0]
+        .gear
+        .stow(items::Thing::new(sword))
+        .unwrap();
+    let gear = play(&s).fighters[0].gear.clone();
+    w.close(&s);
+    let mut expected = json!(load().0.moment);
+    for (old, new) in [("S90", "A01"), ("A01", "S90")] {
+        let body = expected["people"]
+            .as_object_mut()
+            .unwrap()
+            .remove(old)
+            .unwrap();
+        expected["people"][new] = body;
+        assert!(world(&["player", "yard", new]).0);
+        let (ground, sheets) = load();
+        assert_eq!(sheets[0].kit[0], "A03");
+        assert!(ground.admins.contains(new) && !ground.admins.contains(old));
+        assert!(
+            json!(ground.moment) == expected,
+            "an item changed on rename"
+        );
+        let (w, s) = open(true);
+        assert_eq!(play(&s).fighters[0].gear, gear);
+        w.close(&s);
+        expected = json!(load().0.moment);
+    }
+    assert!(world(&["admin", "yard", "S90", "off"]).0);
+    assert!(world(&["player", "yard", "A03"]).0);
+    assert!(world(&["player", "yard", "S90"]).0);
+    assert_eq!(load().1[0].kit[0], "A03");
+    let (w, s) = open(true);
+    let pack = &play(&s).fighters[0].gear;
+    assert_eq!(pack.count(sword), gear.count(sword));
+    assert_eq!(pack.count(items::index("S90").unwrap()), 0);
+    w.close(&s);
 }

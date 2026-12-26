@@ -93,7 +93,7 @@ pub(super) fn lead(s: &mut Snapshot, pads: &mut Vec<Pad>) {
                 let whom = whom.ok_or(Why::Nobody);
                 match whom.and_then(|j| play.can_possess(id, j, &s.actors).map(|_| j)) {
                     Ok(whom) => {
-                        play.enter(id, whom, &s.actors);
+                        play.enter(id, whom, &mut s.actors);
                         pads[id] = Pad::still(&s.actors[whom]);
                     }
                     Err(why) => {
@@ -141,6 +141,18 @@ impl Pad {
     }
 }
 
+impl Fighter {
+    pub(crate) fn unaware(&self) -> bool {
+        self.ridden.is_some() || self.was_ridden
+    }
+    pub(super) fn let_go(&mut self) {
+        self.cancel();
+        self.shift = 0;
+        self.soon = [0; 2];
+        self.later = None;
+        self.stale = None;
+    }
+}
 impl Play {
     /// Gives somebody the mark of the world with the things that ask for it, or takes all of it
     /// away. False: the pack has no room for them.
@@ -188,15 +200,20 @@ impl Play {
         let why = reasons.into_iter().find(|r| r.0);
         why.map_or(Ok(()), |r| Err(r.1))
     }
-    fn enter(&mut self, id: usize, whom: usize, actors: &[Actor]) {
+    fn enter(&mut self, id: usize, whom: usize, actors: &mut [Actor]) {
         self.halt(id, &actors[id], teleport::Why::Acted);
         self.rest(id, None);
         let f = &mut self.fighters[id];
-        f.cancel();
+        f.let_go();
+        f.roll = 0;
+        f.dash = 0;
+        actors[id].locomotion = Vec2::ZERO;
         f.trance = Some(whom);
         f.events.push(Event::Possessed(whom));
         let f = &mut self.fighters[whom];
+        f.let_go();
         f.ridden = Some(id);
+        f.was_ridden = true;
         if let Some(b) = &mut f.beast {
             b.rouse();
         }
@@ -210,7 +227,7 @@ impl Play {
         let f = &mut self.fighters[led];
         if f.ridden == Some(id) {
             f.ridden = None;
-            f.cancel();
+            f.let_go();
         }
     }
     /// It leaves the world. Whoever leads it is told so in the next tick.
