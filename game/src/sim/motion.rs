@@ -153,7 +153,10 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
         }
         if let Some(&cmd) = orders.get(id) {
             let (cap, grip) = match mob(play, id) {
-                Some(b) => (b.pace(cmd.sprint, p.depth()), HEAVY),
+                Some(b) => {
+                    let grip = if b.kind.upright() { 1. } else { HEAVY };
+                    (b.pace(cmd.sprint, p.depth()), grip)
+                }
                 None => (pace(cmd), 1.),
             };
             pinned[id] = cap == 0.;

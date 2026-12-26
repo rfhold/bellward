@@ -124,11 +124,11 @@ impl Snapshot {
                 // Limbs lie between two poses that fit together, whatever the body does.
                 let (p, q) = (f.joints(a, old.tick), g.joints(&self.actors[i], self.tick));
                 let nod = |f: &Fighter, a: &Actor, tick| {
-                    let person = f.beast.is_none();
+                    let person = f.clips().is_none();
                     person.then(|| stance::plan_nod(a, f, tick)).unwrap_or(0.)
                 };
                 let f = &mut shown.fighters[i];
-                if let Some(beast) = &mut f.beast
+                if let Some(beast) = f.clips_mut()
                     && was.fighters[i]
                         .beast
                         .as_ref()

@@ -160,7 +160,7 @@ const SURGE: f32 = 1.2;
 impl Fighter {
     /// The pose this tick, before it is bent into limbs. None while something else holds the body.
     pub(crate) fn outline(&self, a: &Actor, tick: u32) -> Option<Plan> {
-        (self.doll.is_none() && self.frozen == 0. && self.beast.is_none())
+        (self.doll.is_none() && self.frozen == 0. && self.clips().is_none())
             .then(|| settled(a, self, tick))
     }
     /// Turn the feet after the aim, and carry the old pose into a new action.

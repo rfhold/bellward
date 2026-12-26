@@ -95,6 +95,17 @@ const GRAVITY: f32 = 18.;
 const AHEAD: f32 = 0.9;
 const OVER: f32 = 1.5;
 
+/// What becomes of the bones of one that stands again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum Bones {
+    #[default]
+    Whole,
+    /// They have done it already.
+    Gathered,
+    /// The wind took them away from each other.
+    Scattered,
+}
+
 #[derive(Clone, Debug)]
 pub struct Animal {
     pub kind: Beast,
@@ -156,6 +167,7 @@ pub struct Animal {
     pub(crate) mind: Option<Mind>,
     /// See `Beast::asleep`.
     pub(crate) asleep: bool,
+    pub(crate) bones: Bones,
 }
 fn towards(now: f32, goal: f32, step: f32) -> f32 {
     now + (goal - now).clamp(-step, step)
@@ -220,6 +232,7 @@ impl Animal {
             born: Vec2::ZERO,
             mind: None,
             asleep: false,
+            bones: Bones::Whole,
         }
     }
     pub fn model(&self) -> &'static Model {

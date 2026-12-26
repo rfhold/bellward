@@ -88,6 +88,12 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
         ((up + 0.5 * GRAVITY * t * t) / t / speed).clamp(-0.35, 0.42)
     };
     let dir = vec3(flat.x, rise, flat.y).normalize();
+    let drawn = mix(n.weapons.bow, draw);
+    let own = (f.beast.as_ref()).and_then(|b| b.kind.wields(super::play::Action::Bow, n));
+    let damage = match own {
+        Some(most) => most * drawn / n.weapons.bow[1] * f.harm(n),
+        None => drawn * strength(bow.tier, ammo.tier, n) * gain,
+    };
     if play.arrows.len() >= MOST {
         play.arrows.remove(0);
     }
@@ -97,7 +103,7 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
         at: vec3(start.x, p.lift + height, start.y),
         velocity: dir * speed,
         dir,
-        damage: mix(n.weapons.bow, draw) * strength(bow.tier, ammo.tier, n) * gain,
+        damage,
         age: 0,
         rest: None,
         spent: false,

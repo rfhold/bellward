@@ -225,6 +225,7 @@ Wolf      | 60   | 12
 Raven     | 9    | 6
 Spider    | 55   | 10
 Crocodile | 130  | 15
+Skeleton  | 50   | 10
 Dragon    | 2600 | 90
 
 # animal | move | damage | stamina | seconds from one to the next
@@ -255,6 +256,9 @@ Crocodile | roll       | 14 | 12 | 0
 Crocodile | sweep      | 20 | 25 | 1.5
 Crocodile | lunge      | 22 | 35 | 3
 Crocodile | dive       | 0  | 15 | 1
+Skeleton  | sword      | 12 | 0  | 0
+Skeleton  | bow        | 13 | 0  | 0
+Skeleton  | block      | 0  | 0  | 0
 Dragon    | bite       | 45 | 0  | 0
 Dragon    | breath     | 80 | 20 | 6
 Dragon    | take off   | 0  | 20 | 3

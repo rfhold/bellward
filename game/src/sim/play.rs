@@ -597,6 +597,13 @@ impl Fighter {
     pub fn evading(&self) -> bool {
         (3..=19).contains(&self.roll)
     }
+    /// The body of a mob that moves by clips. One that is built like a person moves like a person.
+    pub(crate) fn clips(&self) -> Option<&Animal> {
+        self.beast.as_deref().filter(|b| !b.kind.upright())
+    }
+    pub(super) fn clips_mut(&mut self) -> Option<&mut Animal> {
+        self.beast.as_deref_mut().filter(|b| !b.kind.upright())
+    }
     /// No push moves it.
     pub(crate) fn firm(&self) -> bool {
         self.beast.as_ref().is_some_and(|b| b.firm())
@@ -607,7 +614,7 @@ impl Fighter {
     }
     /// Velocity of a roll or a dash.
     pub(super) fn burst(&self) -> Option<Vec2> {
-        let speed = if let Some(b) = &self.beast {
+        let speed = if let Some(b) = self.clips() {
             return b.aloft().then_some(self.roll_dir * self.enter);
         } else if self.roll != 0 {
             motion::roll_speed(self.roll, self.enter, self.leave)
@@ -625,7 +632,7 @@ impl Fighter {
         if let Some(doll) = &self.doll {
             return doll.joints;
         }
-        if let Some(b) = &self.beast {
+        if let Some(b) = self.clips() {
             return b.model().usual(&b.limbs(p, self.depth));
         }
         if self.frozen > 0.
@@ -641,7 +648,7 @@ impl Fighter {
     }
     /// Every joint of an animal, with heights from the floor as in `joints`.
     pub(crate) fn limbs(&self, p: &Actor) -> Vec<Limb> {
-        let Some(b) = &self.beast else { return vec![] };
+        let Some(b) = self.clips() else { return vec![] };
         match (&b.shown, &self.doll) {
             (Some(limbs), _) => limbs.clone(),
             (_, Some(doll)) => doll.limbs.clone(),
@@ -650,7 +657,7 @@ impl Fighter {
     }
     /// How high the body reaches over its floor.
     pub fn crown(&self, p: &Actor, tick: u32) -> f32 {
-        match &self.beast {
+        match self.clips() {
             Some(b) => b.model().top(&self.limbs(p)).y.max(0.05) + 0.12,
             None => self.joints(p, tick)[4].y.max(0.05) + 0.29,
         }
@@ -773,6 +780,14 @@ impl Play {
         {
             f.impulse += pos(dir * force, up);
             p.velocity = Vec2::ZERO;
+            // Wind takes dead bones away from each other.
+            let bones = f.beast.as_mut().filter(|b| b.kind.row().gathers > 0.);
+            if let Some(b) = bones
+                && matches!(spell, Push | Gust | Nova)
+                && p.hp <= damage * might
+            {
+                b.bones = beasts::Bones::Scattered;
+            }
         }
     }
 }
@@ -1058,7 +1073,7 @@ impl Server {
             if empty(&s.actors[id], &play.fighters[id]) {
                 continue;
             }
-            if play.fighters[id].beast.is_some() {
+            if play.fighters[id].clips().is_some() {
                 if !Beast::asleep(&play.fighters[id]) {
                     let mut p = s.actors[id];
                     let f = &mut play.fighters[id];
@@ -1066,6 +1081,12 @@ impl Server {
                     s.actors[id] = p;
                 }
                 continue;
+            }
+            if play.fighters[id].beast.is_some() {
+                if Beast::asleep(&play.fighters[id]) {
+                    continue;
+                }
+                beasts::wield(&s.actors[id], &play.fighters[id], pad);
             }
             let tether = play.follow(&s.actors, id, pad.action);
             if let Some(t) = tether {
@@ -1094,7 +1115,7 @@ impl Server {
             if f.dash != 0 {
                 f.dash = (f.dash + 1) % (DASH_TICKS + 1);
             }
-            let tapped = !pad.sprint && (1..=DASH_TAP).contains(&f.shift);
+            let tapped = !pad.sprint && (1..=DASH_TAP).contains(&f.shift) && f.beast.is_none();
             f.shift = if pad.sprint { f.shift + 1 } else { 0 };
             for (soon, pressed) in f.soon.iter_mut().zip([pad.roll, tapped]) {
                 *soon = if pressed { EARLY + 1 } else { *soon }.saturating_sub(1);
@@ -1385,14 +1406,15 @@ impl Server {
             if empty(a, f) {
                 continue;
             }
-            if let Some(b) = &mut f.beast {
-                if b.asleep {
-                    continue;
-                }
-                let limp = f.frozen > 0. || f.ails.has(Ail::Hold);
-                b.settle(a, was.dir.angle_to(a.dir), f.depth, limp);
-                if f.doll.is_none() {
-                    b.carry(a, solid, f.depth);
+            if Beast::asleep(f) {
+                continue;
+            }
+            let limp = f.frozen > 0. || f.ails.has(Ail::Hold);
+            let (depth, stands) = (f.depth, f.doll.is_none());
+            if let Some(b) = f.clips_mut() {
+                b.settle(a, was.dir.angle_to(a.dir), depth, limp);
+                if stands {
+                    b.carry(a, solid, depth);
                 }
                 continue;
             }
@@ -1426,7 +1448,7 @@ impl Server {
             let planted = f.gesture.action == Some(Action::Cast(Shield))
                 && f.gesture.release == 0
                 && pad.action == f.gesture.action;
-            if let Some(b) = &f.beast {
+            if let Some(b) = f.clips() {
                 // An animal goes where it faces, and turns there in its own time.
                 let aims = b.aims();
                 let goal = aims.map_or(pad.movement, |side| (pad.aim - p.at) * side);
@@ -1696,11 +1718,17 @@ impl Server {
             .held(if hand.off { OFF } else { MAIN })
             .map_or(1, |item| item.tier);
         let n = play.balance.clone();
-        let mut damage = n.strike(a).unwrap_or(0.);
-        if a != Action::Punch {
-            damage *= n.tier_damage(tier);
-        }
-        damage *= n.sharper(play.fighters[id].skills.level(Skill::Strength, &n));
+        let f = &play.fighters[id];
+        let own = f.beast.as_ref().and_then(|b| b.kind.wields(a, &n));
+        let mut damage = own.unwrap_or_else(|| {
+            let metal = if a == Action::Punch {
+                1.
+            } else {
+                n.tier_damage(tier)
+            };
+            let level = f.skills.level(Skill::Strength, &n);
+            n.strike(a).unwrap_or(0.) * metal * n.sharper(level)
+        });
         damage *= play.harm(id);
         let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range).on(p.lift);
         cue.hand = hand.lead();
@@ -1848,8 +1876,8 @@ impl Server {
             if f.frozen > 0. {
                 if f.ice_pose.is_none() && f.doll.is_none() {
                     f.ice_pose = Some(f.joints(p, s.tick).map(|q| q - pos(p.at, 0.)));
-                    if let Some(b) = &mut f.beast {
-                        b.freeze(p, f.depth);
+                    if let Some(b) = f.clips_mut() {
+                        b.freeze(p, depth);
                     }
                     (f.roll, f.dash) = (0, 0);
                 }
@@ -1863,7 +1891,7 @@ impl Server {
                 && let Some(pose) = f.ice_pose.take()
                 && f.doll.is_none()
             {
-                if let Some(b) = &mut f.beast {
+                if let Some(b) = f.clips_mut() {
                     b.thaw(p);
                 } else {
                     f.start_pose = Some(pose.map(|q| q + pos(p.at, 0.)));
@@ -1941,7 +1969,7 @@ impl Server {
             if delta > 0.0001 {
                 let height = f.crown(p, s.tick);
                 if delta >= 1.
-                    && let Some(b) = &mut f.beast
+                    && let Some(b) = f.clips_mut()
                 {
                     b.hurts();
                 }
@@ -1990,13 +2018,16 @@ impl Server {
                 let p = &s.actors[id];
                 let way = (p.locomotion + p.velocity).clamp_length_max(8.);
                 let way = pos(way, 0. - p.fall);
-                f.doll = Some(match &mut f.beast {
+                f.doll = Some(match f.clips_mut() {
                     Some(b) => {
                         b.topple();
                         physics.topple(id, b.kind, limbs, p.lift, way)
                     }
                     None => physics.fall(id, initial, p.lift, way),
                 });
+                if let Some(b) = &mut f.beast {
+                    b.doing = beasts::Doing::Down;
+                }
                 (f.down_ticks, f.fell) = (0, (p.at, p.lift));
                 (f.roll, f.dash) = (0, 0);
                 f.start_pose = None;
@@ -2064,11 +2095,13 @@ impl Server {
                         }
                         (p.at, p.lift) = (at, lift);
                     }
-                    if let Some(b) = &mut f.beast {
+                    if let Some(b) = f.clips_mut() {
                         p.dir = b.rise(limbs, p.dir);
                     } else {
+                        let bones = f.beast.as_ref().is_some_and(|b| b.dead > 0.);
+                        let rising = if bones { GATHERS } else { RISE_TICKS };
                         f.start_pose = Some(from);
-                        (f.recovery, f.rising) = (RISE_TICKS, RISE_TICKS);
+                        (f.recovery, f.rising) = (rising, rising);
                     }
                     self.physics.as_mut().unwrap().remove(id);
                     f.doll = None;
@@ -2085,6 +2118,8 @@ impl Server {
 
 /// Ticks for which a cry can be heard. Minds listen only now and then.
 const HEARD: u32 = 30;
+/// Ticks in which dead bones find each other.
+const GATHERS: u32 = 80;
 /// Ticks after which someone gets up however the body lies.
 const LIE_TICKS: u32 = 150;
 /// Metres that lightning goes through water.

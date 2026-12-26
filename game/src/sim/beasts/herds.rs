@@ -3,13 +3,13 @@ use super::{
     Beast,
     ground::{open, pasture},
     mind::{Mind, Scene, think, watched},
-    pose::Animal,
+    pose::{Animal, Bones},
 };
 use crate::{
     draw::rand,
     sim::{
         Actor, Balance, Body, DT, Numbers, Server, Snapshot, WORLD,
-        items::{self, Thing},
+        items::{self, Gear, Thing},
         play::{Fighter, Pad},
     },
     terrain::TERRAIN,
@@ -30,6 +30,9 @@ const ASTRAY: u32 = 1800;
 const LED: f32 = 6.;
 /// Metres between two animals at the beginning.
 const APART: f32 = 1.3;
+/// Share of its health with which a skeleton stands again, and share of those with a bow.
+const AGAIN: f32 = 0.5;
+const BOWS: f32 = 0.4;
 
 /// One line of the world file, with the places where its animals can stand.
 #[derive(Debug)]
@@ -87,11 +90,27 @@ fn wild(kind: Beast, home: usize, salt: usize, at: Vec2, n: &Balance) -> (Actor,
 pub(super) fn fighter(mut beast: Animal, at: Vec2) -> Fighter {
     beast.born = at;
     Fighter {
+        gear: arms(beast.kind, at),
         previous_at: at,
         stamina: Numbers::default().stamina.all,
         beast: Some(Box::new(beast)),
         ..Default::default()
     }
+}
+/// What a mob with hands has in them: a sword and a shield, or a bow.
+fn arms(kind: Beast, at: Vec2) -> Gear {
+    let mut gear = Gear::default();
+    let all: &[&str] = if !kind.upright() {
+        &[]
+    } else if rand(at.x.to_bits() as usize) < BOWS {
+        &["C01", "D01"]
+    } else {
+        &["A01", "H01"]
+    };
+    for id in all {
+        gear.equip(items::index(id).unwrap());
+    }
+    gear
 }
 /// All animals of the world.
 pub(crate) fn settle() -> Vec<(Actor, Fighter)> {
@@ -169,6 +188,12 @@ impl Server {
             }
             b.dead += DT;
             let (kind, led) = (b.kind, b.mind.is_none());
+            let gathers = kind.row().gathers;
+            if gathers > 0. && b.dead >= gathers && b.bones == Bones::Whole {
+                b.bones = Bones::Gathered;
+                s.actors[id].hp = n.animal(kind).health * AGAIN;
+                continue;
+            }
             if p.kind != Body::Gone && b.dead >= LIES {
                 // From now on nothing touches it.
                 s.actors[id].kind = Body::Gone;

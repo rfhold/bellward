@@ -14,7 +14,7 @@ mod model;
 mod moves;
 mod pose;
 mod rig;
-pub(crate) use drive::drive;
+pub(crate) use drive::{drive, wield};
 pub use glb::{Glb, Json};
 pub(crate) use ground::glide;
 pub use herds::{HERDS, Herd, MOST_LIVING};
@@ -25,9 +25,11 @@ pub use model::{Build, Clip, MOST_JOINTS, Model};
 pub(crate) use model::{Limb, middle};
 pub(crate) use moves::yields;
 pub use moves::{Blow, Button, Cry, Move, Shout, Way, What};
+pub(crate) use pose::Bones;
 pub use pose::{Animal, Doing, Place};
 pub(crate) use rig::rigged;
 
+use super::play::Action;
 use super::{Spell, play::Natural::*};
 use moves::{BLOW, LEAP, blow, head};
 
@@ -53,6 +55,8 @@ pub struct Row {
     pub flies: Option<Flight>,
     /// Metres a second in deep water, at ease and in haste, for those with a clip for it.
     pub swims: [f32; 2],
+    /// Seconds after which dead bones stand again, once. 0 for whoever stays dead.
+    pub gathers: f32,
     /// All that it can do.
     pub moves: &'static [Move],
 }
@@ -79,6 +83,7 @@ const PLAIN: Row = Row {
     flies: None,
     swims: [0.; 2],
     moves: &[],
+    gathers: 0.,
 };
 /// For blows that go all round.
 const ROUND: f32 = -1.1;
@@ -243,6 +248,19 @@ kinds! {
                 ..BLOW
             }),
             Move::new(Button::One, "dive", Clip::Dive, What::Go(Place::Under)),
+        ],
+        ..PLAIN
+    }
+    Skeleton "skeleton" {
+        paces: [1.1, 2.4, 3.9],
+        turn: 7.,
+        sight: 18.,
+        hearing: 10.,
+        gathers: 3.,
+        moves: &[
+            Move::new(Button::Left, "sword", Clip::Striking, What::Arm(Action::Sword)),
+            Move::new(Button::Left, "bow", Clip::Striking, What::Arm(Action::Bow)),
+            Move::new(Button::Right, "block", Clip::Striking, What::Arm(Action::Block)),
         ],
         ..PLAIN
     }

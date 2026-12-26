@@ -141,11 +141,16 @@ impl Frame {
                 [place * Mat4::from_translation(-j.rest), rest]
             })
             .collect();
+        self.skin(i, kind, left, &mats);
+    }
+    /// The mesh of a mob, and its shadow until it begins to go.
+    #[cfg(feature = "native")]
+    pub(crate) fn skin(&mut self, i: usize, kind: Beast, left: f32, mats: &[[Mat4; 2]]) {
         self.figures
-            .add([Shape::Beast(kind)], BEASTS + i as u8, &mats);
+            .add([Shape::Beast(kind)], BEASTS + i as u8, mats);
         if left == 1. {
             for shape in &kind.look().shapes {
-                self.shade(shape, &mats);
+                self.shade(shape, mats);
             }
         }
     }

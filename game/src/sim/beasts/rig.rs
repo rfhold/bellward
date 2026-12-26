@@ -123,6 +123,7 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
         Build::ManyLegs => MANY_LEGS,
         Build::Long => LONG,
         Build::Dragon => DRAGON,
+        Build::Upright => unreachable!("it falls like a person"),
     };
     let at = |name: &str| match name {
         "Mouth" => limbs[m.mouth.0].point(m.mouth.1),

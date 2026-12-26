@@ -244,6 +244,10 @@ impl Physics {
         for (id, f) in fighters.iter_mut().enumerate() {
             if f.doll.is_some() && f.impulse != Vec3::ZERO {
                 let share = self.of[id].unwrap();
+                let bones = f.beast.as_ref().map(|b| b.bones);
+                if bones == Some(super::beasts::Bones::Scattered) {
+                    self.shares[share].scatter(id);
+                }
                 (self.shares[share].kicks).push((id, std::mem::take(&mut f.impulse)));
                 f.down_ticks = 0;
             }
@@ -588,6 +592,23 @@ impl Share {
         }
     }
 
+    /// Nothing holds the parts of this one together any more, and each flies off on its own.
+    fn scatter(&mut self, id: usize) {
+        let rig = self.rigs[id].as_ref().unwrap();
+        let (bonds, bodies) = (&mut self.world.impulse_joints, &mut self.world.bodies);
+        let middle = bodies[rig.handles[0]].translation();
+        for (k, h) in rig.handles.iter().enumerate() {
+            let all: Vec<_> = bonds.attached_joints(*h).map(|bond| bond.2).collect();
+            for bond in all {
+                bonds.remove(bond, true);
+            }
+            let b = &mut bodies[*h];
+            let away = (b.translation() - middle).with_y(0.).normalize_or(Vec3::X);
+            let own = [1.1, 1.9, 1.5][k % 3];
+            b.set_linvel(b.linvel() + away * own + Vec3::Y * (own + 0.8), true);
+            b.set_angvel(b.angvel() + away.cross(Vec3::Y) * own * 3., true);
+        }
+    }
     fn kick(&mut self, id: usize, d: &Doll, lift: f32, mut impulse: Vec3) {
         let deep = land::depth_at(d.joints[0].xz(), lift);
         let rig = self.rigs[id].as_mut().unwrap();

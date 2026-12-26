@@ -398,6 +398,44 @@ fn try_it(kind: Beast, number: usize) {
             );
             assert!(hot > 12, "{name} meets nobody");
         }
+        What::Arm(Action::Block) => {
+            let hurt = |guard: bool| {
+                let mut t = Led::new(kind, &["A01"]);
+                arm(&mut t.s, &["A01", "H01"]);
+                let from = t.me().at;
+                t.put(from + Vec2::X * 1.3);
+                t.key = guard.then_some(m.button);
+                t.wait(20);
+                t.them = Pad {
+                    aim: from,
+                    ground: from,
+                    action: Some(Action::Sword),
+                    ..Default::default()
+                };
+                t.wait(40);
+                whole(kind) - t.me().hp
+            };
+            let (open, shut) = (hurt(false), hurt(true));
+            println!("{name}: a blow takes {open}, and {shut} behind the shield");
+            assert!(open > 5. && shut == 0., "{name}: {open} and {shut}");
+        }
+        What::Arm(weapon) => {
+            let far = weapon == Action::Bow;
+            let ids = if far { ["C01", "D01"] } else { ["A01", "H01"] };
+            arm(&mut t.s, &ids);
+            let at = from + Vec2::X * if far { 6. } else { 1.3 };
+            t.put(at);
+            (t.aim, t.key) = (at, Some(m.button));
+            if far {
+                // The arrow flies when the key comes up.
+                t.wait(100);
+                assert_eq!(t.other().hp, 100., "{name} comes too early");
+                t.key = None;
+            }
+            assert!(t.until(120, |t| t.other().hp < 100.), "{name} misses");
+            let took = 100. - t.other().hp;
+            assert!((took - might.damage).abs() < 0.01, "{name} takes {took}");
+        }
         What::Cast(_) => {
             let at = from + Vec2::X * (kind.model().reach[1] + 4.);
             t.put(at);
@@ -425,6 +463,60 @@ fn somebody_leads_each_kind_and_does_all_that_it_can_do() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+/// Puts these into its hands.
+pub(super) fn arm(s: &mut Server, ids: &[&str]) {
+    let gear = &mut s.stage().1.fighters[0].gear;
+    *gear = items::Gear::default();
+    for id in ids {
+        gear.equip(items::index(id).unwrap());
+    }
+}
+#[test]
+fn bones_gather_once_unless_a_push_scatters_them() {
+    let kind = Beast::Skeleton;
+    for push in [false, true] {
+        let mut t = Led::new(kind, &["G04"]);
+        let from = t.me().at;
+        t.put(from + Vec2::X * 3.);
+        t.wait(10);
+        t.s.stage().0[0].hp = 0.;
+        t.wait(60);
+        assert!(t.play().fighters[0].doll.is_some());
+        if push {
+            t.them = Pad {
+                aim: from,
+                ground: from,
+                power: 1,
+                action: Some(Action::Cast(Spell::Push)),
+                ..Default::default()
+            };
+            t.wait(40);
+            t.them.action = None;
+        }
+        let stands = t.until(240, |t| t.me().hp > 0.);
+        assert_eq!(stands, !push);
+        let f = &t.play().fighters[0];
+        if push {
+            // A shin and its foot are not held together any more.
+            let j = f.joints(&t.me(), t.s.snapshot().tick);
+            let apart = [(5, 6), (11, 12), (8, 9), (14, 15), (3, 4)];
+            let most = apart
+                .map(|(a, b)| j[a].distance(j[b]))
+                .into_iter()
+                .fold(0., f32::max);
+            assert!(most > 0.7, "{most}");
+            continue;
+        }
+        assert_eq!(t.me().hp, whole(kind) * 0.5);
+        let up = |t: &Led| {
+            let f = &t.play().fighters[0];
+            f.doll.is_none() && f.recovery == 0
+        };
+        assert!(t.until(150, up));
+        t.s.stage().0[0].hp = 0.;
+        assert!(!t.until(300, |t| t.me().hp > 0.), "it stands a second time");
+    }
 }
 #[test]
 fn a_mob_is_told_where_it_cannot_go() {

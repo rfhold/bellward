@@ -343,8 +343,8 @@ impl Frame {
             self.face([hull[0], hull[k - 1], hull[k]], Vec3::splat(0.03), 14.);
         }
     }
-    fn wear(&mut self, i: usize, human: usize, item: u8, mats: &[[Mat4; 2]], under: bool) {
-        self.figures.item(item, human as u8, i as u8, under, mats);
+    fn wear(&mut self, owner: u8, human: usize, item: u8, mats: &[[Mat4; 2]], under: bool) {
+        self.figures.item(item, human as u8, owner, under, mats);
     }
 
     pub(crate) fn dress(&mut self, i: usize, joints: &[Vec3; 17], f: &Fighter, a: &Actor) {
@@ -353,7 +353,9 @@ impl Frame {
             return;
         }
         // A ghost casts no shadow and has its weapons put away.
-        let solid = i < usize::from(GHOST);
+        let mob = f.beast.as_deref();
+        let solid = mob.is_some() || i < usize::from(GHOST);
+        let owner = i as u8 + if mob.is_some() { BEASTS } else { 0 };
         let all = models();
         let body = &all.humans[f.human];
         let down = f.doll.is_some() || f.roll > 0 || f.depth > 1.;
@@ -407,7 +409,13 @@ impl Frame {
             };
             !body.regions[&(region, wear)].indices.is_empty()
         });
-        self.figures.add(drawn, i as u8, &mats);
+        if let Some(b) = mob {
+            // The joints of a person, and a jaw that goes with the head.
+            let bones: Vec<_> = (0..17).chain([21]).map(|k| mats[k]).collect();
+            self.skin(i, b.kind, b.left, &bones);
+        } else {
+            self.figures.add(drawn, owner, &mats);
+        }
 
         for slot in items::AMMO..g.worn.len() {
             let (Some(item), Some(state)) = (g.worn[slot], worn_state(slot, g)) else {
@@ -435,7 +443,7 @@ impl Frame {
                 if slot == items::CAPE && state == "armor" {
                     lower(&mut mats, &model.place(f.human, "", copy, bones));
                 }
-                self.wear(i, f.human, item, &mats, under);
+                self.wear(owner, f.human, item, &mats, under);
                 if solid && matches!(slot, items::HEAD | items::CAPE | items::AMMO) {
                     for shape in &model.shapes {
                         self.shade(shape, &mats);
@@ -510,10 +518,10 @@ impl Frame {
                         tip: None,
                     };
                     let mats = held(all, usize::from(ammo), f.human, how, &bones, &stance);
-                    self.wear(i, f.human, ammo, &mats, false);
+                    self.wear(owner, f.human, ammo, &mats, false);
                 }
             }
-            self.wear(i, f.human, item, &mats, false);
+            self.wear(owner, f.human, item, &mats, false);
             for shape in model.shapes.iter().filter(|_| solid) {
                 self.shade(shape, &mats);
             }
@@ -538,7 +546,7 @@ impl Frame {
             );
             let mut mats: Vec<_> = model.slots.iter().map(|s| [set * s.own, s.own]).collect();
             mats.resize(model.width, [Mat4::ZERO; 2]);
-            self.wear(i, f.human, n.item, &mats, false);
+            self.wear(owner, f.human, n.item, &mats, false);
         }
     }
 }

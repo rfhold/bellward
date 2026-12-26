@@ -234,3 +234,38 @@ pub(crate) fn drive(
         sprint: f.sprinting,
     }
 }
+/// Reads a pad for a mob that is built like a person, and keeps what its table names and its hands
+/// hold. The rules for people do the rest.
+pub(crate) fn wield(p: &Actor, f: &Fighter, pad: &mut Pad) {
+    let Some(b) = &f.beast else { return };
+    let row = b.kind.row();
+    let arm = |key: Button| {
+        let mut all = row.moves.iter().filter(|m| m.button == key);
+        all.find_map(|m| match m.what {
+            What::Arm(action) => f.hand_for(action, false).map(|_| action),
+            _ => None,
+        })
+    };
+    // It turns in its own time.
+    let to = pad.aim - p.at;
+    let was = f.aim.normalize_or(p.dir);
+    let most = row.turn * DT;
+    let turn = was.angle_to(to.normalize_or(was)).clamp(-most, most);
+    // Until it stands it does nothing else.
+    let key = pad.button();
+    let stands = f.recovery == 0;
+    *pad = Pad {
+        aim: p.at + Vec2::from_angle(turn).rotate(was) * to.length().max(0.1),
+        ground: pad.ground,
+        movement: if stands {
+            pad.movement.clamp_length_max(1.)
+        } else {
+            Vec2::ZERO
+        },
+        sprint: pad.sprint,
+        action: key.filter(|_| stands).and_then(arm),
+        // That only tears at what holds it.
+        roll: key == Some(Button::Space) && f.ails.has(Ail::Hold),
+        ..Default::default()
+    };
+}

@@ -2,7 +2,7 @@
 //! press the same keys. Damage, stamina and rest of each stand in `assets/balance.txt`.
 use super::{
     Beast,
-    model::Clip,
+    model::{Build, Clip},
     pose::{Animal, Place},
 };
 use crate::sim::{
@@ -96,6 +96,8 @@ pub enum What {
     Breath(Spell),
     /// This spell at each beat of the clip.
     Cast(Spell),
+    /// What it holds does this, as in the hands of a person. Only for those built like one.
+    Arm(Action),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cry {
@@ -189,13 +191,30 @@ impl Beast {
     /// Metres from the middle of the body that its main blow reaches.
     pub(crate) fn arm(self) -> f32 {
         let m = self.model();
+        if self.upright() {
+            return Action::Sword.reach();
+        }
         m.tip(Clip::Striking).unwrap_or(m.reach[1]) + self.blow().reach
+    }
+    /// Built like a person, and moved by the rules for people.
+    pub(crate) fn upright(self) -> bool {
+        self.model().build == Build::Upright
     }
     /// What a spell of its own takes by the table: at once, or in a second for a stream.
     pub(crate) fn own(self, spell: Spell, n: &Balance) -> Option<f32> {
-        let mine = |m: &Move| matches!(m.what, What::Breath(s) | What::Cast(s) if s == spell);
+        self.takes(
+            n,
+            |w| matches!(w, What::Breath(s) | What::Cast(s) if s == spell),
+        )
+    }
+    /// What a weapon in its hands takes by the table. For a bow that is a full draw.
+    pub(crate) fn wields(self, weapon: Action, n: &Balance) -> Option<f32> {
+        self.takes(n, |w| matches!(w, What::Arm(a) if a == weapon))
+    }
+    fn takes(self, n: &Balance, mine: impl Fn(What) -> bool) -> Option<f32> {
         let mut all = self.row().moves.iter().zip(&n.animal(self).moves);
-        all.find(|(m, _)| mine(m)).map(|(_, might)| might.damage)
+        all.find(|(m, _)| mine(m.what))
+            .map(|(_, might)| might.damage)
     }
     /// Its main blow to the front.
     pub(super) fn blow(self) -> Blow {

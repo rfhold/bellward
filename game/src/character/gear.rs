@@ -16,6 +16,10 @@ impl Frame {
         {
             self.hands[i][0] = palms[0].lerp(palms[1], 0.5);
         }
+        // The bones of a mob cast their own shadow.
+        if f.beast.is_some() {
+            return;
+        }
         for (u, v, r) in [
             (0, 3, 0.236),
             (3, 4, 0.146),

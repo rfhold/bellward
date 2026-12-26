@@ -44,6 +44,8 @@ pub enum Build {
     Long,
     /// Four legs, wings, a long neck and a long tail.
     Dragon,
+    /// Like a person. It has no clips and moves by the rules for people.
+    Upright,
 }
 /// Where a joint is and how it is turned.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -309,6 +311,7 @@ impl Model {
         let named = |name: &str| joints.iter().any(|j| j.name == name);
         let build = match (named("Wing.L"), named("Upper.L")) {
             _ if named("Coxa1.L") => Build::ManyLegs,
+            _ if named("UpperArm.L") => Build::Upright,
             (true, true) => Build::Dragon,
             (true, false) => Build::Bird,
             _ if named("Tail4") => Build::Long,
@@ -372,6 +375,26 @@ impl Model {
                 all[1].1 = joints[find("Chest")].offset * 0.5;
                 all
             }
+            Build::Upright => [
+                "Hips",
+                "Spine",
+                "Chest",
+                "Neck",
+                "Head",
+                "Thigh.R",
+                "Shin.R",
+                "Foot.R",
+                "UpperArm.R",
+                "Forearm.R",
+                "Hand.R",
+                "Thigh.L",
+                "Shin.L",
+                "Foot.L",
+                "UpperArm.L",
+                "Forearm.L",
+                "Hand.L",
+            ]
+            .map(at),
             // The first and the last pair of legs stand for arms and legs.
             Build::ManyLegs => [
                 "Abdomen", "Hips", "Hips", "Head", "Head", "Coxa4.R", "Knee4.R", "Foot4.R",
@@ -402,6 +425,13 @@ impl Model {
             clips.iter().find(|a| a["name"].text() == name)
         };
         let gait = |c: Clip| {
+            if build == Build::Upright {
+                // It takes the steps of a person.
+                return Gait {
+                    stride: 1.,
+                    speed: 1.,
+                };
+            }
             let facts = &clip(c).unwrap_or_else(|| panic!("no clip {c:?}"))["extras"];
             Gait {
                 stride: facts["stride"].number().unwrap(),
@@ -475,7 +505,7 @@ impl Model {
             tracks: CLIPS.iter().map(|c| read(*c)).collect(),
             joints,
         };
-        if model.hits(Clip::Striking).is_empty() {
+        if model.has(Clip::Striking) && model.hits(Clip::Striking).is_empty() {
             model.guess();
         }
         for &c in CLIPS.iter().filter(|c| model.has(**c)).collect::<Vec<_>>() {

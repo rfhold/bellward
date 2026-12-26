@@ -84,7 +84,7 @@ impl Frame {
             let (right, up) = (self.cam.right, self.cam.up);
             self.ice_card(168., at, right, up, [-reach, reach], reach, scale, c, mark);
         }
-        let at = if fighter.beast.is_some() {
+        let at = if fighter.clips().is_some() {
             state.actors[id].at
         } else {
             flat(joints[7]).lerp(flat(joints[13]), 0.5)

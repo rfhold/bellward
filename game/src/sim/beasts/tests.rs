@@ -243,7 +243,8 @@ fn soles(kind: Beast) -> Vec<(usize, Vec<Vec3>)> {
 /// How far a hoof on the ground moves over it, at an even speed.
 #[test]
 fn feet_do_not_slide() {
-    for &kind in Beast::ALL {
+    // Whoever is built like a person takes the steps of a person.
+    for &kind in Beast::ALL.iter().filter(|k| !k.upright()) {
         let row = kind.row();
         let m = kind.model();
         let soles = soles(kind);
@@ -369,7 +370,7 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
         };
         step(&mut s, pickup);
         (0..40).for_each(|_| step(&mut s, Pad::default()));
-        assert!(body(&s).0.eating);
+        assert_eq!(body(&s).0.eating, !kind.upright());
         assert_eq!(s.snapshot().play.as_ref().unwrap().items.len(), lying);
         // No spell, no weapon, no guard, no ring, no potion.
         let effects = s.snapshot().effects.len();
@@ -397,6 +398,9 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
         assert_eq!(s.snapshot().effects.len(), effects);
         assert!(gear.pack.is_empty() && b.striking().is_none());
         // Its blow lands and throws nobody's gear about.
+        if kind.upright() {
+            keys::arm(&mut s, &["A01", "H01"]);
+        }
         let (at, dir) = (me(&s).at, me(&s).dir);
         s.stage().0[1].at = at + dir * (kind.arm() + 0.1);
         (0..60).for_each(|_| step(&mut s, Pad::default()));
