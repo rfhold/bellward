@@ -118,6 +118,8 @@ fn haunt(f: &crate::sim::Fighter) -> Option<Haunt> {
 #[serde(default)]
 pub struct Me {
     pub id: usize,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub animal: bool,
     pub name: String,
     #[serde(with = "super::point")]
     pub at: Vec2,
@@ -991,6 +993,7 @@ impl View {
         let n = &play.balance;
         let me = Me {
             id,
+            animal: f.beast.is_some(),
             name: f.name.clone(),
             at: p.at,
             height: p.lift,
