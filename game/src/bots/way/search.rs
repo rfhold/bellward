@@ -129,6 +129,8 @@ impl Land<'_> {
 
 struct Run {
     ask: Ask,
+    /// Favour progress on long crossings where many detours cost nearly the same.
+    long: bool,
     /// The way out of the water.
     swim: Vec<u32>,
     seen: usize,
@@ -269,8 +271,10 @@ impl Ways {
         self.mark[start as usize] = self.round;
         self.price[start as usize] = 0;
         self.open.push(Reverse((0, u32::MAX, start)));
+        let long = matches!(ask.want, Want::Place(goal) if self.map.at(start).distance(self.map.at(goal)) > 100.);
         self.now = Some(Run {
             ask,
+            long,
             swim,
             seen: 0,
             best: (f32::MIN, start),
@@ -388,6 +392,12 @@ impl Ways {
             if more.saturating_add(left) > run.ask.most {
                 continue;
             }
+            // Weight only the queue order, keeping the price limit in the original units.
+            let left = match (run.long, land.swims) {
+                (true, true) => left + left / 2,
+                (true, false) => left + left / 8,
+                _ => left,
+            };
             (self.mark[i], self.price[i], self.last[i]) = (self.round, more, way as u8);
             self.open
                 .push(Reverse((more + left, u32::MAX - more, next)));
