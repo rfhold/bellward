@@ -297,6 +297,7 @@ impl From<Buttons> for Pad {
             pick: None,
             work: None,
             make: None,
+            check_recipe: None,
             press: b.press,
         }
     }
@@ -319,6 +320,8 @@ pub struct Orders {
     pub raw: Option<Buttons>,
     /// A condition the script named. It ends up with the reports.
     pub ask: Option<String>,
+    #[serde(skip)]
+    pub check_recipe: Option<ItemId>,
     /// Goes up with every word of a script to the hands, or they would not notice the same word
     /// said twice.
     #[serde(skip)]
@@ -337,6 +340,8 @@ pub struct Change {
     pub say: Vec<Word>,
     pub raw: Option<Buttons>,
     pub ask: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_recipe: Option<ItemId>,
     /// New friends, invitations and the like.
     pub bonds: Vec<super::Bond>,
 }
@@ -357,6 +362,7 @@ impl Orders {
         self.bonds.truncate(super::BONDS);
         self.raw = new.raw.or(self.raw);
         self.ask = new.ask.or(self.ask.take());
+        self.check_recipe = new.check_recipe.or(self.check_recipe);
     }
     /// Somebody left, and their number is given away again. Nobody goes after the next one, looks
     /// at them or aims at them because of that.

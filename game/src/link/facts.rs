@@ -1,8 +1,7 @@
 //! An optional, local record of one run. The writer sees bodies and their actions only.
 use super::places;
 use crate::sim::{
-    Action, Actor, Deed, Event, Fighter, Gear, Lack, Numbers, Pad, Refusal, Server, Skill,
-    Snapshot,
+    Actor, Deed, Event, Fighter, Gear, Lack, Numbers, Pad, Refusal, Server, Skill, Snapshot,
     items::{self, BELT, ITEMS, ItemIndex, OFF, RUNES},
     stay,
     trace::{Change, Via},
@@ -149,6 +148,19 @@ impl Body {
         }
         Ok(())
     }
+    fn lack(&self, log: &mut Log, why: Lack) -> io::Result<()> {
+        let (item, count) = match why {
+            Lack::Item(i, count) => (name(i), count),
+            Lack::Fuel => ("Log", 1),
+            Lack::Tool(i) => (BELT[i].0, 1),
+            _ => return Ok(()),
+        };
+        log.record(
+            "lack",
+            Some(&self.who),
+            json!({"item": item, "count": count}),
+        )
+    }
     fn step(&mut self, log: &mut Log, f: &Fighter, p: &Actor, moving: bool) -> io::Result<()> {
         self.reconcile(log, hp(f, p), p.at)?;
         if self.mob {
@@ -174,13 +186,8 @@ impl Body {
                 ),
                 Event::Lost { lost, .. } => ("lost", json!({"item": name(lost), "count": 1})),
                 Event::Refused(Refusal::Lacks(why)) => {
-                    let (item, count) = match why {
-                        Lack::Item(i, count) => (name(i), count),
-                        Lack::Fuel => ("Log", 1),
-                        Lack::Tool(i) => (BELT[i].0, 1),
-                        _ => continue,
-                    };
-                    ("lack", json!({"item": item, "count": count}))
+                    self.lack(log, why)?;
+                    continue;
                 }
                 _ => continue,
             };
@@ -212,12 +219,7 @@ impl Body {
     fn source(&self, via: Via) -> Value {
         use Skill::{Archery, Devotion, Strength};
         let (cause, how, weapon, skill) = match via {
-            Via::Blow(action, weapon) => (
-                json!(action),
-                "melee",
-                weapon,
-                (action != Action::Punch).then_some(Strength),
-            ),
+            Via::Blow(action, weapon) => (json!(action), "melee", weapon, Some(Strength)),
             Via::Arrow(bow, _) => (json!("bow"), "arrow", Some(bow), Some(Archery)),
             Via::Magic(spell) => (json!(spell), "spell", None, Some(Skill::of(spell))),
             Via::Water(spell) => (json!(spell), "water", None, Some(Skill::of(spell))),
@@ -237,10 +239,12 @@ impl Body {
     fn health(&mut self, log: &mut Log, after: f32, at: Vec2, mut source: Value) -> io::Result<()> {
         let old = self.health;
         let what = if old > after { "hurt" } else { "heal" };
-        source["amount"] = (old - after).abs().into();
+        source["amount"] = (f64::from(old) - f64::from(after)).abs().into();
+        source["hp"] = after.into();
         log.record(what, Some(&self.who), source.clone())?;
         if after <= 0. && old > 0. {
             source.as_object_mut().unwrap().remove("amount");
+            source.as_object_mut().unwrap().remove("hp");
             source["x"] = at.x.into();
             source["z"] = at.y.into();
             log.record("death", Some(&self.who), source)?;
@@ -325,9 +329,20 @@ impl Facts {
     /// Run the normal simulation and write this tick before the next can clear its events.
     pub fn step(&mut self, server: &mut Server, pads: &[Pad]) -> io::Result<()> {
         self.present(server.snapshot())?;
+        self.log.tick += 1;
+        // A script can turn back before it ever asks a station to make anything.
+        let play = server.snapshot().play.as_ref().unwrap();
+        for ((pad, slot), f) in pads.iter().zip(&self.bodies).zip(&play.fighters) {
+            if let (Some(item), Some(body)) = (pad.check_recipe, slot)
+                && !body.mob
+                && body.health > 0.
+                && let Err(why) = play.requirements(f, item, None)
+            {
+                body.lack(&mut self.log, why)?;
+            }
+        }
         server.play_step(pads);
         let s = server.snapshot();
-        self.log.tick += 1;
         let play = s.play.as_ref().unwrap();
         for &change in play.trace.changes() {
             match change {

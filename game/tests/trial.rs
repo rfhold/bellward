@@ -177,11 +177,12 @@ fn trial(dir: &Path, count: usize) {
     let title = format!(
         "# Offline rehearsal with {count} scripts, {SECONDS} seconds\n\nFixed Luau scripts ran in a temporary saved world. Makers began with eight hemp apiece. No paid sessions took part.\n\n"
     );
-    fs::write(
-        dir.join("report.md"),
-        title + &String::from_utf8(report.stdout).unwrap(),
-    )
-    .unwrap();
+    let report = String::from_utf8(report.stdout).unwrap();
+    fs::write(dir.join("report.md"), title + &report).unwrap();
+    assert!(
+        report.contains("Hemp (needs 2): "),
+        "missing recipe shortage"
+    );
     let data = fs::read_to_string(log).unwrap();
     let events: Vec<Value> = data
         .lines()
@@ -198,6 +199,7 @@ fn trial(dir: &Path, count: usize) {
         ("levelers", "level"),
         ("makers", "made"),
         ("makers", "dropped"),
+        ("makers", "lack"),
         ("free", "took"),
     ] {
         let n = events

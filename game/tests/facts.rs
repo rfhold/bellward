@@ -2,9 +2,14 @@
 #![cfg(feature = "minds")]
 
 use bellward_effects::{
-    link::facts::Facts,
+    bots::{Bots, Temper},
+    link::{
+        facts::Facts,
+        script::{Script, Shared},
+    },
     sim::{Action, Beast, Button, Pad, Part, Server, Spell, items::Pick, start::START},
 };
+use bellward_mind::{Draft, Mind};
 use glam::{Vec2, vec2};
 use serde_json::Value;
 use std::{
@@ -105,10 +110,17 @@ fn the_fatal_blow_names_the_attacker_weapon_skill_and_level() {
             Action::Sword,
             &["A01"][..],
             1.2,
-            "Bronze short sword",
+            Some("Bronze short sword"),
             "Strength",
         ),
-        (Action::Bow, &["C01", "D01"][..], 5., "Yew bow", "Archery"),
+        (
+            Action::Bow,
+            &["C01", "D01"][..],
+            5.,
+            Some("Yew bow"),
+            "Archery",
+        ),
+        (Action::Punch, &[][..], 0.91, None, "Strength"),
     ] {
         let mut s = duel(gap, kit);
         s.stage().0[1].hp = 2.;
@@ -127,7 +139,9 @@ fn the_fatal_blow_names_the_attacker_weapon_skill_and_level() {
         log.finish(&mut s).unwrap();
         let rows = trial.check(0);
         let stock = rows.iter().find(|r| r["event"] == "stock").unwrap();
-        assert_eq!(stock["items"][weapon], 1);
+        if let Some(weapon) = weapon {
+            assert_eq!(stock["items"][weapon], 1);
+        }
         assert_eq!(stock["items"]["Arcane rune"], 100);
         let hits: Vec<_> = rows
             .iter()
@@ -135,16 +149,64 @@ fn the_fatal_blow_names_the_attacker_weapon_skill_and_level() {
             .collect();
         assert_eq!(hits.len(), 2, "{hits:?}");
         assert_eq!(hits[0]["amount"], 2.);
+        assert_eq!(hits[0]["hp"], 0.);
         assert_eq!(hits[1]["event"], "death");
         assert!(hits[1].get("amount").is_none());
         for hit in hits {
             assert_eq!(hit["by"], "Birch");
             assert_eq!(hit["who"], "Elm");
-            assert_eq!(hit["weapon"], weapon, "{hit}");
+            assert_eq!(hit["weapon"].as_str(), weapon, "{hit}");
             assert_eq!(hit["skill"], skill);
             assert_eq!(hit["level"], rows[1]["levels"][skill]);
         }
     }
+}
+
+#[test]
+fn a_script_that_never_sets_out_still_lacks_a_tool_and_materials() {
+    let text = r#"
+for _, name in {"Hemp rope", "Health potion", "Health potion", "Gold bar"} do
+    local ok, why = make(name)
+    print(ok, why)
+end
+wait(999)
+"#;
+    let mut s = Server::river(&[part("Birch", START, &[])]);
+    s.stage().1.fighters[0].gear = Default::default();
+    let at = s.snapshot().actors[0].at;
+    let mut mind = Mind::new(1);
+    mind.change(Draft::new(text).unwrap(), "", 0.);
+    let lead = Shared::new(mind, 0.);
+    let mut bots = Bots::default();
+    bots.add(0, Temper::default(), 1, Box::new(Script::new(lead.clone())));
+    let trial = Trial::new();
+    let mut log = trial.start(&mut s);
+    for _ in 0..180 {
+        let pads = bots.pads(s.snapshot());
+        assert!(pads[0].make.is_none());
+        log.step(&mut s, &pads).unwrap();
+    }
+    log.finish(&mut s).unwrap();
+    assert_eq!(s.snapshot().actors[0].at, at);
+    let lead = lead.lock();
+    assert!(lead.failures.is_empty(), "{:?}", lead.failures);
+    let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
+    assert_eq!(
+        lines,
+        [
+            "false needs a needle",
+            "false needs 2 Heartleaf",
+            "false needs 2 Heartleaf",
+            "false needs Smithing 25"
+        ]
+    );
+    let rows = trial.check(0);
+    let lacks: Vec<_> = rows
+        .iter()
+        .filter(|r| r["event"] == "lack")
+        .map(|r| (r["item"].as_str().unwrap(), r["count"].as_u64().unwrap()))
+        .collect();
+    assert_eq!(lacks, [("needle", 1), ("Heartleaf", 2), ("Heartleaf", 2)]);
 }
 
 #[test]

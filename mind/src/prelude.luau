@@ -1021,10 +1021,12 @@ function api.make(thing, count, given)
 	elseif me.skills[recipe.skill].level < recipe.level then
 		return not_now("needs " .. string.upper(string.sub(recipe.skill, 1, 1)) .. string.sub(recipe.skill, 2) .. " " .. recipe.level)
 	elseif recipe.tool and not table.find(me.tools, recipe.tool) then
+		change.check_recipe = recipe.item
 		return not_now("needs " .. (if recipe.tool == "axe" then "an " else "a ") .. recipe.tool)
 	end
 	local most, lacks = enough(recipe)
 	if lacks then
+		change.check_recipe = recipe.item
 		return not_now(lacks)
 	end
 	count = if count == "all" then most else math.floor(count or 1)

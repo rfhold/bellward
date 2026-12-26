@@ -215,11 +215,23 @@ impl Play {
     }
     /// Whether somebody could begin a piece there now.
     pub fn can_make(&self, f: &Fighter, item: ItemIndex, bench: usize) -> Result<(), Lack> {
-        let n = &self.balance;
         let at = BENCHES[bench].station;
+        self.requirements(f, item, Some(at))?;
+        if at == Station::Furnace && self.left(bench) == 0 && f.gear.count(log()) == 0 {
+            return Err(Lack::Fuel);
+        }
+        Ok(())
+    }
+    pub(crate) fn requirements(
+        &self,
+        f: &Fighter,
+        item: ItemIndex,
+        at: Option<Station>,
+    ) -> Result<(), Lack> {
+        let n = &self.balance;
         let r = n.recipe(item).ok_or(Lack::Unknown(item))?;
         let trade = n.trade(r.station, r.skill).ok_or(Lack::Unknown(item))?;
-        if r.station != at {
+        if at.is_some_and(|station| station != r.station) {
             return Err(Lack::Away(r.station));
         }
         if f.level(r.skill, n) < r.level {
@@ -230,9 +242,6 @@ impl Play {
         }
         if let Some((item, count)) = f.missing(r) {
             return Err(Lack::Item(item, count));
-        }
-        if at == Station::Furnace && self.left(bench) == 0 && f.gear.count(log()) == 0 {
-            return Err(Lack::Fuel);
         }
         Ok(())
     }

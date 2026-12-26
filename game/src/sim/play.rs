@@ -533,6 +533,8 @@ pub struct Pad {
     pub work: Option<Vec2>,
     /// Begin or stop to make something at a station.
     pub make: Option<Make>,
+    /// A recipe checked before setting out. Only the optional recorder reads this.
+    pub check_recipe: Option<ItemIndex>,
     /// The key that is down, for whoever leads a mob. See `beasts::Move`.
     pub press: Option<Button>,
 }

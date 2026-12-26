@@ -131,13 +131,15 @@ Press Ctrl+C in the world terminal. Wait for the world to save.
 python3 -I gate/minds/tools/trial.py report "$trial/roster.json" "$trial/facts.jsonl"
 ```
 
-The report checks sequence numbers, ticks and the final record. Check the
-unexplained health loss count even if the command succeeds. Each skill's
+The report checks sequence numbers, ticks, health changes and the final
+record. Each death must match the fatal hit, down to its source and tick.
+Check the unexplained health loss count even if the command succeeds. Each skill's
 first interval starts at the first join. Later intervals start at the last
 gain for that skill. Time away does not count. A fighter wins on a fatal
 hit against another fighter. The report makes no assumptions about teams.
-Stock changes compare the first and last snapshots. Lack counts describe
-recipe attempts. The report lists each explorer's first ten stalls and
+Stock changes compare the first and last snapshots. Lack counts include
+recipes that fail for lack of a tool or material before the trip to a
+station. The report lists each explorer's first ten stalls and
 counts all stalls. A character with no activity has only join, leave or
 stock records. The facts cannot tell you why a character chose an action.
 

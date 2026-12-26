@@ -686,6 +686,7 @@ impl Bots {
             let gear = s.play.as_ref().map(|p| &p.fighters[b.id].gear);
             let view = &thought.view;
             pads[b.id] = (b.body).pad(&mut b.orders, view, gear, &b.temper, dice, events, guide);
+            pads[b.id].check_recipe = b.orders.check_recipe.take().map(|i| i.0);
         }
         if let Some(ways) = self.ways.as_mut() {
             ways.work(&s.actors);
