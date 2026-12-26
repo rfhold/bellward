@@ -6,6 +6,7 @@ use super::{
 use crate::sim::{
     Action, Kind, Part, Server,
     Spell::{self, *},
+    items,
 };
 use glam::{Vec2, vec2};
 use std::sync::{Arc, Mutex};
@@ -503,6 +504,125 @@ fn item_verbs_and_own_casts() {
     run(&mut server, &mut bots, 60, |_| {});
     assert!(server.snapshot().actors[0].hp >= 38.);
 }
+/// Somebody who walks to a shield five metres off, and is told something else on the way.
+fn on_the_way(
+    kit: &[&'static str],
+    then: impl Fn(&mut Orders) + Send + Sync + 'static,
+) -> (Server, Bots) {
+    let mut server = Server::crowd(1, &[part(AT, kit), part(AT + Vec2::X * 9., &[])]);
+    let shield = items::index("H01").unwrap();
+    let play = server.stage().1;
+    play.items.truncate(1);
+    play.items[0].thing = items::Thing::new(shield);
+    play.items[0].at = AT + Vec2::Y * 5.;
+    let (mut bots, mut step) = (Bots::default(), 0);
+    let brain = Act(move |view: &View, o: &mut Orders| {
+        if step == 0 {
+            o.once.push(Once::PickUp(ItemId(shield)));
+            step = 1;
+        } else if step == 1 && view.me.at.distance(AT) > 1. {
+            then(o);
+            step = 2;
+        }
+    });
+    bots.add(0, Temper::default(), 1, Box::new(brain));
+    (server, bots)
+}
+fn owned(s: &Server, id: &str) -> u16 {
+    fighter(s, 0).gear.owned(items::index(id).unwrap())
+}
+#[test]
+fn the_hands_are_free_on_the_way_to_a_thing() {
+    // A drink goes before the rest of the way, and the shield is still fetched.
+    let potion = ItemId(items::index("T01").unwrap());
+    let (mut s, mut bots) = on_the_way(&["T01", "T01"], move |o| {
+        o.once.push(Once::DrinkThis(potion));
+    });
+    s.stage().0[0].hp = 30.;
+    let mut drunk = None;
+    run(&mut s, &mut bots, 240, |s| {
+        if owned(s, "T01") == 1 && drunk.is_none() {
+            drunk = Some(owned(s, "H01"));
+        }
+    });
+    assert_eq!(drunk, Some(0), "before the shield was reached");
+    assert_eq!((owned(&s, "T01"), owned(&s, "H01")), (1, 1));
+    // So does a spell.
+    let (mut s, mut bots) = on_the_way(&[], |o| o.cast(Spark, 1, Target::Who(1)));
+    let mut cast = None;
+    run(&mut s, &mut bots, 240, |s| {
+        if fighter(s, 0).gear.runes()[Spark.element()] < 50 && cast.is_none() {
+            cast = Some(owned(s, "H01"));
+        }
+    });
+    assert_eq!((cast, owned(&s, "H01")), (Some(0), 1));
+}
+#[test]
+fn a_roll_ends_the_way_to_a_thing_at_once() {
+    let (mut s, mut bots) = on_the_way(&[], |o| o.roll(Vec2::X));
+    let mut rolled = None;
+    run(&mut s, &mut bots, 240, |s| {
+        if fighter(s, 0).roll > 0 && rolled.is_none() {
+            rolled = Some(place(s));
+        }
+    });
+    let from = rolled.expect("a roll");
+    assert!((from.y - AT.y) < 2.5, "{from}");
+    assert!(place(&s).x > AT.x + 1.5 && owned(&s, "H01") == 0);
+}
+#[test]
+fn things_go_from_body_and_pack_and_back() {
+    let id = |id: &str| ItemId(items::index(id).unwrap());
+    // One potion of three.
+    let kit = ["T01", "T01", "T01"];
+    let (mut s, mut bots) = pair(
+        9.,
+        &kit,
+        orders(|o| o.once.push(Once::DrinkThis(id("T01")))),
+    );
+    s.stage().0[0].hp = 10.;
+    run(&mut s, &mut bots, 120, |_| {});
+    assert_eq!(owned(&s, "T01"), 2);
+    // Gear and a tool into the pack.
+    let off = orders(|o| {
+        o.once
+            .extend([Once::TakeOff(id("A03")), Once::TakeOff(id("I02"))]);
+    });
+    let (mut s, mut bots) = pair(9., &["A03"], off);
+    let axe = id("I02").0;
+    let hook = items::BELT
+        .iter()
+        .position(|b| b.1 == items::ITEMS[usize::from(axe)].kind);
+    s.stage().1.fighters[0].gear.belt[hook.unwrap()] = Some(axe);
+    run(&mut s, &mut bots, 60, |_| {});
+    let gear = &fighter(&s, 0).gear;
+    assert!(
+        gear.belt.iter().chain(&gear.worn).all(Option::is_none),
+        "{gear:?}"
+    );
+    assert_eq!((owned(&s, "A03"), owned(&s, "I02")), (1, 1));
+    // A page into the book in the hand, as long as there is room.
+    let page = orders(|o| o.once.extend([Once::PutPage(id("X04")); 9]));
+    let (mut s, mut bots) = pair(9., &["G02"], page);
+    let room = fighter(&s, 0).gear.held_limit();
+    s.stage().1.fighters[0].gear.book.clear();
+    for _ in 0..room + 1 {
+        let gear = &mut s.stage().1.fighters[0].gear;
+        gear.pack.push(items::Thing::new(id("X04").0));
+    }
+    let mut full = 0;
+    run(&mut s, &mut bots, 60, |s| {
+        let events = &fighter(s, 0).events;
+        let why = crate::sim::Event::Refused(crate::sim::Refusal::BookFull);
+        full += events.iter().filter(|e| **e == why).count();
+    });
+    let gear = &fighter(&s, 0).gear;
+    assert_eq!((gear.book.len(), full > 0), (room, true));
+    assert_eq!(
+        gear.pack.iter().filter(|t| t.item == id("X04").0).count(),
+        1
+    );
+}
 #[test]
 fn everybody_near_hears_a_short_call() {
     let mut server = Server::crowd(1, &[1., 2., 3.].map(|n| part(AT + Vec2::X * 2. * n, &[])));
@@ -674,6 +794,11 @@ fn every_word_of_the_data_survives_json() {
         let item = ItemId::try_from("A03".to_string()).unwrap();
         o.once
             .extend([Once::PickUp(item), Once::PutOn(item), Once::Drink]);
+        o.once.extend([
+            Once::DrinkThis(item),
+            Once::PutPage(item),
+            Once::TakeOff(item),
+        ]);
         o.say
             .extend([Word::Attack(1), Word::Help(Vec2::ONE), Word::Coming(2)]);
         o.say(Word::Text("hello".into()));

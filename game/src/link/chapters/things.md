@@ -21,7 +21,7 @@ Other gear:
 ## On the body
 One place each for: main hand, off hand, arrows, head, chest, legs, feet, gloves, cape, necklace, and two for rings. A bow, a staff, an axe and a pickaxe take both hands. A knife goes in either hand. A shield or a book goes in the off hand. So choose: a **shield** to block, or a **book** for spells with pages.
 
-`put_on(id)` puts on something from the pack. What was there goes into the pack.
+`put_on(id)` puts on something from the pack. What was there goes into the pack. `take_off(id)` puts something from the body or the belt into the pack.
 
 ## Belt
 One tool of each kind: %belt%. `hang(id)` hangs it there, from the pack. Work takes it from the belt by itself, while your hands keep weapon and shield.
@@ -32,9 +32,9 @@ It has %pack% places. Runes, potions, feathers, arrowheads and arrows lie togeth
 ## Pick up
 `pick_up(item)` walks there and takes it. What you take belongs to you, whoever dropped it.
 
-- **Gear is worn at once**, and what it replaces falls on the ground before you. Before you pick up a weaker sword, look at what you hold: `me.weapons`.
+- **Gear is worn at once**, and what it replaces falls on the ground before you. The second value that `pick_up` returns lists it: `local ok, left = pick_up(item)`. Picking that up only changes the two back. To keep both, `take_off` the old one first: it goes into the pack. Before you pick up a weaker sword, look at what you hold: `me.weapons`.
 - A tool goes to its place at the belt if that is empty, else into the pack.
-- A page goes into the book in your hand if it has room, else into the pack. From there it cannot get into a book any more.
+- A page goes into the book in your hand if it has room, else into the pack. `put_page(id)` moves it from there into the book.
 
 ```lua
 -- Takes only what is worth it.
@@ -62,7 +62,7 @@ end
 ```
 
 ## Potions
-`drink()` takes a **Health potion** (`T01`, %potion% health at once) if you are hurt, else a **Stamina potion** (`T02`: full at once, and for %haste% s it comes back twice as fast). It returns `true` even when you have none: look at `me.counts.T01 or 0` first.
+`drink()` takes a **Health potion** (`T01`, %potion% health at once) if you are hurt, else a **Stamina potion** (`T02`: full at once, and for %haste% s it comes back twice as fast). `drink("T01")` and `drink("T02")` choose. It returns `false, "you have none"` when there is none.
 
 ## Where from
 A few simple things lie in houses: `bellward:world`. All other gear is made: `bellward:crafting`. What a dead animal leaves and what grows: `bellward:gathering`.

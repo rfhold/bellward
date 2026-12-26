@@ -7,7 +7,7 @@ use super::{
 use crate::sim::{
     Action, BENCHES, Bench, DASH_TICKS, DT, Make, Pad,
     Spell::{self, *},
-    items::{Gear, Pick, RUNES},
+    items::{Gear, Pick, RUNES, Shelf},
     solid::level,
 };
 use glam::{Vec2, Vec3Swizzles};
@@ -136,7 +136,10 @@ pub enum Once {
     Dash(#[serde(with = "super::point")] Vec2),
     /// Walk to the nearest item of this kind and take it.
     PickUp(ItemId),
+    /// The potion that the drink key would use.
     Drink,
+    /// One of these potions and no more.
+    DrinkThis(ItemId),
     /// Lay up to so many on the ground in front.
     Drop {
         what: Goods,
@@ -146,6 +149,10 @@ pub enum Once {
     PutOn(ItemId),
     /// Hang a tool from the pack on the belt.
     Hang(ItemId),
+    /// Put a page from the pack into the held book.
+    PutPage(ItemId),
+    /// Put something from the body or the belt into the pack.
+    TakeOff(ItemId),
     /// Cast an element on myself.
     Own {
         element: Element,
@@ -156,6 +163,21 @@ pub enum Once {
     GiveUp,
     /// Do not give up by itself.
     StayBound,
+}
+impl Once {
+    /// The hands do this alone, also on the way to something.
+    fn by_hand(self) -> bool {
+        matches!(
+            self,
+            Self::Drink
+                | Self::DrinkThis(_)
+                | Self::PutOn(_)
+                | Self::Hang(_)
+                | Self::PutPage(_)
+                | Self::TakeOff(_)
+                | Self::Own { .. }
+        )
+    }
 }
 /// Everybody who can see the speaker hears it, or else the party.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -369,7 +391,7 @@ pub(super) struct Body {
     last: Hands,
     /// Ticks spent on the first entry of `once`.
     busy: u32,
-    /// How many of a thing there were when the letting go began.
+    /// How many of a thing there were when the letting go or drinking began.
     had: u16,
     stuck: u32,
     trip: Trip,
@@ -417,6 +439,15 @@ impl Body {
         let me = &view.me;
         let mut pad = Pad::default();
         self.hands(&mut pad, orders, view, events);
+        // The way to a thing waits for what the hands do meanwhile, and ends with a new job for the legs.
+        if let [Once::PickUp(_), next, ..] = orders.once[..] {
+            if next.by_hand() {
+                orders.once.swap(0, 1);
+            } else {
+                orders.once.remove(0);
+            }
+            self.busy = 0;
+        }
         // Whoever bends for a thing leaves the walk for so long.
         let bends = matches!(orders.once.first(), Some(Once::PickUp(_)));
         if guide.is_none() || !bends {
@@ -794,7 +825,6 @@ impl Body {
                 };
                 let near = lying.min_by(|a, b| off(a).total_cmp(&off(b)));
                 let at = near.map_or(me.at, |l| l.at);
-                pad.action = None;
                 let mut there = me.at.distance(at) < 0.5;
                 let mut lost = false;
                 match (guide, near) {
@@ -819,7 +849,7 @@ impl Body {
                     _ => pad.movement = way::step(me.at, at, &view.solids, &mut self.side),
                 }
                 if there {
-                    pad.movement = Vec2::ZERO;
+                    (pad.movement, pad.action) = (Vec2::ZERO, None);
                     pad.pickup = near.is_some();
                 }
                 if lost {
@@ -849,6 +879,34 @@ impl Body {
                     events.push(Event::Dropped { item, count: gone });
                 }
                 over
+            }
+            Once::DrinkThis(item) => {
+                let has = gear.map_or(0, |g| g.count(item.0));
+                if self.busy == 1 {
+                    self.had = has;
+                }
+                let over = has == 0 || has < self.had || self.busy > 30;
+                pad.pick = (!over).then_some(Pick::Drink(item.0));
+                over
+            }
+            // Nobody does this while thrown over or in a roll.
+            Once::PutOn(_) | Once::Hang(_) | Once::PutPage(_) | Once::TakeOff(_)
+                if (me.rolling || me.helpless) && self.busy < 120 =>
+            {
+                false
+            }
+            Once::PutPage(item) => {
+                let place = me.pack.iter().position(|i| *i == item);
+                let into = Shelf::Held;
+                pad.pick = place.map(|place| Pick::Shelve { place, into });
+                true
+            }
+            Once::TakeOff(item) => {
+                let is = |i: &Option<u8>| *i == Some(item.0);
+                let worn = |g: &Gear| g.worn.iter().position(is).map(Pick::Stow);
+                let hung = |g: &Gear| g.belt.iter().position(is).map(Pick::Unhang);
+                pad.pick = gear.and_then(|g| worn(g).or_else(|| hung(g)));
+                true
             }
             Once::PutOn(item) => {
                 pad.pick = me.pack.iter().position(|i| *i == item).map(Pick::Wear);

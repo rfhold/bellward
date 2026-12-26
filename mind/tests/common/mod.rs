@@ -104,8 +104,11 @@ pub enum Once {
         count: u16,
     },
     Drink,
+    DrinkThis(String),
     PutOn(String),
     Hang(String),
+    PutPage(String),
+    TakeOff(String),
     Own {
         element: String,
         power: u8,
@@ -222,6 +225,7 @@ pub struct World {
     pub balls: Vec<Ball>,
     pub items: Vec<(String, Point)>,
     pub pack: Vec<String>,
+    pub worn: Vec<String>,
     /// Tool and item.
     pub belt: Map<String, Json>,
     pub spots: Vec<Spot>,
@@ -285,6 +289,7 @@ impl World {
             balls: vec![],
             items: vec![("A03".into(), p(2., 3.)), ("B01".into(), p(-3., 4.))],
             pack: vec!["C02".into(), "I02".into()],
+            worn: vec![],
             belt: Map::new(),
             spots: vec![
                 Spot {
@@ -419,7 +424,7 @@ impl World {
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
                 "making": making, "tools": tools,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
-                "pack": self.pack, "counts": counts, "can_roll": self.stamina >= 30. && self.roll == 0.,
+                "pack": self.pack, "worn": self.worn, "counts": counts, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
                 "helpless": false, "ghost": me.ghost, "body": me.body},
             "others": others, "spells": spells,
@@ -615,7 +620,14 @@ impl World {
                         let at = self.items[i].1;
                         if me.far(at) < 0.5 {
                             self.items.remove(i);
-                            self.pack.push(id.clone());
+                            // Of each sort of gear one is worn, and the old one falls.
+                            let same = |w: &&mut String| w[..1] == id[..1];
+                            if let Some(worn) = self.worn.iter_mut().find(same) {
+                                let old = std::mem::replace(worn, id.clone());
+                                self.items.push((old, me));
+                            } else {
+                                self.pack.push(id.clone());
+                            }
                         } else {
                             self.me().at.go(me.to(at), 5. * DT);
                             self.orders.once.push(once);
@@ -648,7 +660,30 @@ impl World {
                     self.events
                         .push(json!({"kind": "dropped", "item": item, "count": gone}));
                 }
-                Once::PutOn(id) => self.pack.retain(|i| i != id),
+                Once::DrinkThis(id) => {
+                    if let Some(i) = self.pack.iter().position(|i| i == id) {
+                        self.pack.remove(i);
+                    }
+                }
+                Once::PutOn(id) if "ACH".contains(&id[..1]) => {
+                    self.pack.retain(|i| i != id);
+                    self.worn.push(id.clone());
+                }
+                Once::TakeOff(_) if self.pack.len() >= 28 => self
+                    .events
+                    .push(json!({"kind": "refused", "why": "the pack is full"})),
+                Once::TakeOff(id) => {
+                    self.worn.retain(|i| i != id);
+                    self.belt.retain(|_, i| i != id);
+                    self.pack.push(id.clone());
+                }
+                Once::PutPage(_) if self.pages.len() >= 3 => self
+                    .events
+                    .push(json!({"kind": "refused", "why": "the book is full"})),
+                Once::PutPage(id) => {
+                    self.pack.retain(|i| i != id);
+                    self.pages.push("lance".into());
+                }
                 Once::Hang(id) if id == "I02" => {
                     self.pack.retain(|i| i != id);
                     self.belt.insert("pickaxe".into(), json!(id));

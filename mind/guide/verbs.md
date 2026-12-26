@@ -63,7 +63,17 @@ Reasons why a cast fails: `no target`, `out of runes`, `no page`, `guard is brok
 `roll_away(who)`, `roll_toward(who)`, `roll(direction)`, `dash(direction)` wait until the roll is over. `false, "cannot roll now"` if there is not enough stamina.
 
 ## Things
-`pick_up(item)` walks there and takes it; without an item it takes the nearest. Gear is worn at once, and what it replaces falls on the ground. `put_on(id)` puts on something from the pack. `drink()` drinks a health potion if you are hurt, else a stamina potion, and returns `true` even if you have none. More in `bellward:things`.
+`pick_up(item)` walks there and takes it; without an item it takes the nearest. Gear is worn at once, and what it replaces falls on the ground. It returns `true` and, if something was replaced, the list of its ids: they lie at your feet. It fails with `not in view` (gone, or somebody else has it), `the pack is full`, `no way there`, `did not get it`. More in `bellward:things`.
+
+These need no walk and break off none: you can use them in an event while you walk.
+
+| Verb | Does | Fails with |
+|---|---|---|
+| `put_on(id)` | puts on something from the pack | `not in the pack`, `it cannot be worn, or not while you swim` |
+| `take_off(id)` | from the body or the belt into the pack | `you do not wear that`, `the pack is full` |
+| `put_page(id)` | a page from the pack into the book in your hand | `not in the pack`, `that is no page`, `no book with room in your hand` |
+| `drink()` | a health potion if you are hurt, else a stamina potion | `you have none`, `you are not hurt` |
+| `drink(id)` | exactly this potion: `T01` health, `T02` stamina | the same, and `that is no drink` |
 
 `hang(id)` hangs a tool from the pack on your belt, where it is ready for work while your hands keep their weapon. The belt has one place for each kind of tool; the old one goes in the pack. It fails with `not in the pack` or `not a tool`.
 

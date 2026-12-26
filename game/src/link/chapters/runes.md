@@ -27,7 +27,7 @@ Spells with a page need it **in the book in your off hand**: `me.pages` lists th
 |---|---|
 %pages%
 
-A book holds %books%. The Travel book (`G04`) cannot be held, so it helps no spell. A page that you pick up goes into the held book if there is room, otherwise into the pack, where it is of no use: put on the book first, then pick up the page.
+A book holds %books%. The Travel book (`G04`) cannot be held, so it helps no spell. A page that you pick up goes into the held book if there is room, otherwise into the pack, where it is of no use until `put_page(id)` moves it into the held book.
 
 ## Aim and hold
 ```lua

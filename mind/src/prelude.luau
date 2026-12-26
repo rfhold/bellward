@@ -496,6 +496,24 @@ local function no(why)
 	kit.pause()
 	return false, why
 end
+-- For what the hands do beside a walk: no part of the body is taken for it. Nil if nothing came of it.
+local function soon(check)
+	local first, began = kit.now, kit.now
+	repeat
+		kit.pause()
+		local ok, why = check()
+		if ok ~= nil then
+			return ok, why
+		elseif me.ghost then
+			return false, GHOST
+		end
+		-- It has to wait for its turn.
+		if me.rolling or me.helpless or slots.legs and not slots.legs.done then
+			began = kit.now
+		end
+	until kit.now - began > 0.6 or kit.now - first > 3
+	return nil
+end
 
 local function options(verb, given, known)
 	if given == nil then
@@ -1031,6 +1049,45 @@ end
 local function carried(id)
 	return me.counts[id] or 0
 end
+local FULL = "the pack is full"
+local function refused(why)
+	return told.refused ~= nil and told.refused.why == why
+end
+-- How many of a thing are on the body and the belt.
+local function on_me(id)
+	local n = 0
+	for _, list in { me.worn or {}, me.belt } do
+		for _, other in list do
+			n += if other == id then 1 else 0
+		end
+	end
+	return n
+end
+-- All of a thing that is mine. A bag and a book do not show ids, so any rune and any page counts.
+local function mine(id)
+	local n, sort = carried(id) + on_me(id), string.sub(id, 1, 1)
+	if sort == "X" then
+		n += #me.pages
+	elseif sort == "R" then
+		for _, runes in me.runes do
+			n += runes
+		end
+	end
+	return n
+end
+-- What was worn and is not any more.
+local function replaced(before)
+	local left, now = {}, table.clone(me.worn or {})
+	for _, id in before do
+		local at = table.find(now, id)
+		if at then
+			table.remove(now, at)
+		else
+			table.insert(left, id)
+		end
+	end
+	return left
+end
 function api.pick_up(item)
 	if me.ghost then
 		return no(GHOST)
@@ -1042,27 +1099,63 @@ function api.pick_up(item)
 		end
 	end
 	local id = id_of(item, "pick_up")
+	-- Metres to the nearest one in sight, and how many there are.
 	local function lying()
-		local n = 0
+		local best, n = nil, 0
 		for _, i in sight.items do
-			n += if i.id == id then 1 else 0
+			if i.id == id then
+				local far = apart(me.at, i.at)
+				best = if best then math.min(best, far) else far
+				n += 1
+			end
 		end
-		return n
+		return best, n
 	end
-	local before, had = lying(), carried(id)
-	if before == 0 then
+	local first, before = lying()
+	if not first then
 		return no("not in view")
 	end
+	local worn, had, began = table.clone(me.worn or {}), mine(id), kit.now
+	-- Since when it is out of sight, and since when it is at my feet.
+	local lost, close = nil, nil
 	once({ pick_up = id })
-	local began = kit.now
-	return work("legs", 11, function()
-		if carried(id) > had or lying() < before then
+	local ok, why = work("legs", 11, function()
+		local has, far = mine(id), lying()
+		if has > had then
 			return true
-		elseif told.no_way and kit.now > began then
+		end
+		-- Runes may be spent on the way.
+		had = has
+		if told.no_way and kit.now > began then
 			return false, NO_WAY
+		elseif far and far < 1 and refused(FULL) then
+			return false, FULL
+		end
+		lost = if far then nil else lost or kit.now
+		close = if far and far < 0.7 then close or kit.now else nil
+		if lost and kit.now - lost > 0.3 then
+			return false, "not in view"
+		elseif close and kit.now - close > 1 then
+			-- One like it was worn, and the two changed places.
+			if on_me(id) > 0 then
+				return true
+			end
+			return false, "did not get it"
 		end
 		return nil
 	end)
+	if not ok then
+		return false, why
+	end
+	local left, got = replaced(worn), kit.now
+	-- The eyes are late. Whoever reached for it again now would take what lies beside it.
+	while select(2, lying()) >= before and kit.now - got < 0.5 do
+		kit.pause()
+	end
+	if #left > 0 then
+		return true, left
+	end
+	return true
 end
 -- An item or its id, or runes by the name of their element.
 local function goods(what, verb)
@@ -1155,8 +1248,65 @@ function api.put_on(item)
 		return no("not in the pack")
 	end
 	once({ put_on = id })
-	kit.pause()
-	return true
+	local ok, why = soon(function()
+		return if table.find(me.worn or {}, id) then true else nil
+	end)
+	if ok == nil then
+		return false, "it cannot be worn, or not while you swim"
+	elseif ok then
+		return true
+	end
+	return false, why
+end
+function api.take_off(item)
+	local id = id_of(item, "take_off")
+	local had = on_me(id)
+	if me.ghost then
+		return no(GHOST)
+	elseif had == 0 then
+		return no("you do not wear that")
+	end
+	once({ take_off = id })
+	local ok, why = soon(function()
+		if on_me(id) < had then
+			return true
+		elseif refused(FULL) then
+			return false, FULL
+		end
+		return nil
+	end)
+	if ok == nil then
+		return false, "did not work"
+	elseif ok then
+		return true
+	end
+	return false, why
+end
+function api.put_page(item)
+	local id = id_of(item, "put_page")
+	local had = carried(id)
+	if me.ghost then
+		return no(GHOST)
+	elseif string.sub(id, 1, 1) ~= "X" then
+		return no("that is no page")
+	elseif had == 0 then
+		return no("not in the pack")
+	end
+	once({ put_page = id })
+	local ok, why = soon(function()
+		if carried(id) < had then
+			return true
+		elseif refused("the book is full") then
+			return false, "no book with room in your hand"
+		end
+		return nil
+	end)
+	if ok == nil then
+		return false, "did not work"
+	elseif ok then
+		return true
+	end
+	return false, why
 end
 function api.hang(item)
 	local id = id_of(item, "hang")
@@ -1165,27 +1315,49 @@ function api.hang(item)
 	elseif carried(id) == 0 then
 		return no("not in the pack")
 	end
-	local began = kit.now
 	once({ hang = id })
-	return work("legs", 3, function()
+	local ok, why = soon(function()
 		for _, hung in me.belt do
 			if hung == id then
 				return true
 			end
 		end
-		if kit.now - began > 0.5 then
-			return false, "not a tool"
-		end
 		return nil
 	end)
+	if ok == nil then
+		return false, "not a tool"
+	elseif ok then
+		return true
+	end
+	return false, why
 end
-function api.drink()
+function api.drink(item)
+	local id = if item == nil then nil else id_of(item, "drink")
+	local hurt = me.health < me.most_health
 	if me.ghost then
 		return no(GHOST)
+	elseif id == nil then
+		-- What helps: health if I am hurt, else stamina.
+		id = if carried("T01") > 0 and (hurt or carried("T02") == 0) then "T01" else "T02"
+	elseif id ~= "T01" and id ~= "T02" then
+		return no("that is no drink")
 	end
-	once("drink")
-	kit.pause()
-	return true
+	local had = carried(id)
+	if had == 0 then
+		return no(NOTHING)
+	elseif id == "T01" and not hurt then
+		return no("you are not hurt")
+	end
+	once({ drink_this = id })
+	local ok, why = soon(function()
+		return if carried(id) < had then true else nil
+	end)
+	if ok == nil then
+		return false, "did not work"
+	elseif ok then
+		return true
+	end
+	return false, why
 end
 
 -- Death. The game does the walking, the tether and the time; these only pass the wish on.

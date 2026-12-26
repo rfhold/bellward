@@ -168,6 +168,58 @@ fn whom_a_text_wakes() {
     assert_eq!(mine, 4);
 }
 
+/// The verbs for the own things against the real rules, not the world made for tests.
+#[test]
+fn a_script_knows_whether_it_drank_changed_and_took() {
+    if !apart("a_script_knows_whether_it_drank_changed_and_took") {
+        return;
+    }
+    let at = vec2(37.4, -5.6);
+    let ash = "wait(1)\n\
+        print(drink(\"T01\"), me.counts.T01) print(drink(\"T02\"))\n\
+        print(take_off(\"A03\"), me.counts.A03) print(take_off(\"A03\"))\n\
+        print(put_on(\"A03\"), me.counts.A03) print(put_on(\"H01\"))\n\
+        print(put_page(\"X05\"), #me.pages)\n\
+        local ok, left = pick_up(\"A05\") print(ok, left and table.concat(left, \" \"))\n\
+        print(pick_up(\"A05\"))\n\
+        while true do wait(1) end";
+    found(&[("Ash", ash, at)], &[]);
+    let (mut w, mut s) = open(false);
+    let item = |id: &str| items::index(id).unwrap();
+    {
+        let (actors, play) = s.stage();
+        actors[0].hp = 30.;
+        let gear = &mut play.fighters[0].gear;
+        for id in ["T01", "X05"] {
+            gear.pack.push(items::Thing::new(item(id)));
+        }
+        gear.pack.last_mut().unwrap().uses = 3;
+        play.items.truncate(1);
+        play.items[0].thing = items::Thing::new(item("A05"));
+        (play.items[0].at, play.items[0].lift) = (at + Vec2::Y * 3., actors[0].lift);
+    }
+    let pages = play(&s).fighters[0].gear.book.len();
+    run(&mut w, &mut s, 14.);
+    w.close(&s);
+    let (_, sheets) = load();
+    let printed: Vec<_> = (told(&sheets, "Ash").iter())
+        .filter(|e| e.what.kind == Kind::Printed)
+        .flat_map(|e| e.what.text.lines().map(String::from).collect::<Vec<_>>())
+        .collect();
+    let hope = [
+        "true nil".to_string(),
+        "false you have none".into(),
+        "true 1".into(),
+        "false you do not wear that".into(),
+        "true nil".into(),
+        "false not in the pack".into(),
+        format!("true {}", pages + 1),
+        "true A03".into(),
+        "false not in view".into(),
+    ];
+    assert_eq!(printed, hope);
+}
+
 #[test]
 fn what_is_given_belongs_to_whoever_takes_it() {
     if !apart("what_is_given_belongs_to_whoever_takes_it") {
