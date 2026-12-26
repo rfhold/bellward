@@ -196,6 +196,7 @@ pub(crate) fn think(
         ground: p.at,
         ..Default::default()
     };
+    let tired = f.tired;
     let Some(b) = f.beast.as_deref_mut() else {
         return pad;
     };
@@ -234,6 +235,8 @@ pub(crate) fn think(
             mind.weigh(p, b, scene, hurt);
         }
         mind.press(p, b, &scene.actors, &mut pad);
+        // It lets go of the key, or it would not run again once it has its breath back.
+        pad.sprint &= !tired;
     }
     b.mind = Some(mind);
     pad

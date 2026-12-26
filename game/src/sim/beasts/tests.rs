@@ -13,6 +13,7 @@ use crate::{
 use glam::{Vec2, Vec3, vec2};
 
 mod keys;
+mod places;
 
 const AT: Vec2 = Vec2::new(-1., 1.2);
 
@@ -678,11 +679,15 @@ fn animals_run_only_where_they_can() {
             assert!(inside, "{who} left the world at {}", a.at);
             let house = TOWN.iter().any(|t| t.is_building() && t.inside(a.at, 0));
             let wrong = house || f.depth > 0. || TERRAIN.shore(a.at) >= 0.;
-            // Somebody who runs into it may push it in. Then it has to come out by itself.
-            let touched = s.snapshot().actors[..first].iter().any(|q| {
-                let gap = q.at.distance(a.closest(q.at));
-                gap < q.radius() + a.radius() + 0.1
-            });
+            // Whoever runs into it may push it in, also one of its herd. Then it has to come out by
+            // itself.
+            let others = s.snapshot().actors.iter().enumerate();
+            let touched = others
+                .filter(|(j, q)| *j != i && !q.kind.rooted())
+                .any(|(_, q)| {
+                    let gap = q.at.distance(a.closest(q.at));
+                    gap < q.radius() + a.radius() + 0.1
+                });
             shoved[i] = !open(a.at) && (shoved[i] || touched);
             assert!(!wrong || shoved[i], "{who} {i} went to {} in {t}", a.at);
             astray += u32::from(wrong);

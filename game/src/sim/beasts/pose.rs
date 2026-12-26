@@ -69,6 +69,16 @@ pub struct Act {
     /// How much higher than in the clip it begins.
     scale: f32,
 }
+/// The key that is down, and what became of it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Press {
+    pub key: Option<Button>,
+    /// It has done something already, and something else than a blow.
+    pub served: bool,
+    pub spent: bool,
+    /// Whoever holds it knows why nothing comes of it.
+    pub told: bool,
+}
 /// Seconds in which one way of moving passes into another.
 const BLEND: f32 = 0.16;
 const BOW: f32 = 0.45;
@@ -123,12 +133,12 @@ pub struct Animal {
     /// Ticks until the next leap or blow, and until each move of the table can be done again.
     pub rest: u32,
     pub(super) rests: [u32; MOST_MOVES],
-    /// The key that was down in the last tick, and where it aims.
-    pub(super) down: Option<Button>,
+    pub(super) down: Press,
+    /// Where it aims.
     pub(super) mark: Vec2,
     pub place: Place,
     /// The floor under a body that is not on it.
-    base: f32,
+    pub(super) base: f32,
     /// A move that begins once it has come down far enough.
     pub(super) next: Option<usize>,
     /// It is on the way up out of the water.
@@ -207,7 +217,7 @@ impl Animal {
             act: None,
             rest: 0,
             rests: [0; MOST_MOVES],
-            down: None,
+            down: Press::default(),
             mark: Vec2::ZERO,
             place: Place::Ground,
             base: 0.,
@@ -263,6 +273,13 @@ impl Animal {
         let climbs = |a: Act| self.model().rise(a.clip) != 0.;
         self.place != Place::Ground || self.act.is_some_and(climbs)
     }
+    /// How much higher the body is than its feet would be there.
+    pub(crate) fn off(&self, lift: f32) -> f32 {
+        match self.place {
+            Place::Thread => lift - self.base,
+            _ => lift.min(0.),
+        }
+    }
     /// It flies, or is about to. No wall and no fence is in its way.
     pub(crate) fn soars(&self) -> bool {
         self.place == Place::Air || self.playing(Clip::TakeOff).is_some()
@@ -316,10 +333,11 @@ impl Animal {
             self.beat = 0.;
         }
     }
-    /// Go over to another move in the middle of this one.
+    /// Go over to another move in the middle of this one. The same key keeps it going.
     pub(super) fn pass(&mut self, p: &Actor, depth: f32, number: usize) {
-        let old = self.limbs(p, depth);
+        let (old, key) = (self.limbs(p, depth), self.act.and_then(|a| a.key));
         self.start(number, p.lift);
+        self.act.as_mut().unwrap().key = key;
         self.from = Some((old, 0.15, 0.));
     }
     pub fn hurts(&mut self) {
@@ -453,6 +471,11 @@ impl Animal {
             }
         }
     }
+    /// Whether it can come down where it flies now: on no roof, and only where it can stand.
+    pub(super) fn lands(p: &Actor, solid: Option<&Solid>) -> bool {
+        let way = [p.at, p.at + p.locomotion * AHEAD];
+        solid.is_none() || way.into_iter().all(sky) && open(p.at)
+    }
     fn fly(&mut self, p: &mut Actor, solid: Option<&Solid>, floor: f32) {
         let m = self.model();
         let row = self.kind.row();
@@ -462,9 +485,7 @@ impl Animal {
         };
         let over = |at: Vec2| if solid.is_some() { clear(at) } else { 0. };
         let roof = over(p.at).max(over(p.at + p.locomotion * AHEAD));
-        // It comes down only where it can stand.
-        let below = roof == 0. && (solid.is_none() || open(p.at));
-        let next = self.next.filter(|_| below);
+        let next = self.next.filter(|_| Self::lands(p, solid));
         let goal = match next {
             Some(i) => floor + m.rise(row.moves[i].clip),
             None if roof > 0. => flight.height.max(roof + OVER),

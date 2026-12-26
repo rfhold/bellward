@@ -3,8 +3,8 @@ use super::{
     Beast,
     ground::{open, sky},
     model::Clip,
-    moves::{Button, Way, What},
-    pose::Place,
+    moves::{Button, JAWS, Way, What},
+    pose::{Animal, Place, Press},
 };
 use crate::sim::{
     Actor, Balance, Body, Command, DT, Spell,
@@ -21,8 +21,6 @@ const SWIMS: f32 = 0.7;
 const DEEP: f32 = 1.7;
 /// Metres to a tree that holds a thread.
 const BOUGH: f32 = 3.;
-/// Seconds after a bite in which the teeth close.
-const JAWS: f32 = 0.12;
 
 impl Beast {
     /// Ticks from one blow to the next.
@@ -72,8 +70,13 @@ pub(crate) fn drive(
     let swimmer = m.has(Clip::Swimming);
     let deep = f.depth > m.shoulder * SWIMS && !swimmer;
     let (press, eat) = (pad.button(), pad.pickup);
-    let fresh = press != b.down;
-    b.down = press;
+    let fresh = press != b.down.key;
+    if fresh {
+        b.down = Press {
+            key: press,
+            ..Default::default()
+        };
+    }
     b.mark = pad.aim;
     b.rests.iter_mut().for_each(|r| *r = r.saturating_sub(1));
     *pad = Pad {
@@ -113,18 +116,25 @@ pub(crate) fn drive(
             What::Blow(blow) => blow.far > 0.,
             _ => false,
         };
-        // A key that stays down strikes again and again, and does everything else once.
-        let wanted = fresh || matches!(what, What::Blow(_));
-        let there = match what {
-            What::Go(to) => leads(to, p, f.depth, land, actors),
-            _ => true,
+        // A key that stays down waits until its move can begin. Then it strikes again and again,
+        // and does everything else once.
+        let blow = matches!(what, What::Blow(_));
+        let wanted = !b.down.served || blow && !b.down.spent;
+        // Where the place does not let it go.
+        let barred = match what {
+            // From the air everything ends on the ground.
+            _ if b.place == Place::Air => (!Animal::lands(p, land.solid)).then_some(Place::Ground),
+            What::Go(to) => (!leads(to, p, f.depth, land, actors)).then_some(to),
+            _ => None,
         };
-        if let (true, false, What::Go(to)) = (fresh, there, what) {
-            f.events.push(Event::Refused(Refusal::Nowhere(to)));
-        }
-        if wanted && there && !(held && jumps) {
+        let mut told = None;
+        if let Some(to) = barred {
+            told = Some(Refusal::Nowhere(to));
+        } else if wanted && !(held && jumps) {
             let might = n.animal(b.kind).moves[number];
             if might.stamina == 0. || f.exert(might.stamina, n) {
+                b.down.served = true;
+                b.down.spent |= !blow;
                 b.rests[number] = might.rest;
                 b.back |= b.place == Place::Under;
                 if b.place == Place::Air {
@@ -140,16 +150,22 @@ pub(crate) fn drive(
                     What::Leap => p.locomotion.dot(p.dir).max(row.paces[1]),
                     _ => 0.,
                 };
-            } else if fresh {
-                f.events.push(Event::Refused(Refusal::Tired));
+            } else {
+                told = Some(Refusal::Tired);
             }
+        }
+        if let Some(why) = told.filter(|_| wanted && !b.down.told) {
+            b.down.told = true;
+            f.events.push(Event::Refused(why));
         }
     }
     // The key that took it under brings it up again.
     let under = |i: usize| matches!(row.moves[i].what, What::Go(Place::Under));
-    if b.place == Place::Under && fresh && b.free() {
+    if b.place == Place::Under && !b.down.served && b.free() {
         let mut dives = (0..row.moves.len()).filter(|i| under(*i));
-        b.back |= dives.any(|i| Some(row.moves[i].button) == press);
+        if dives.any(|i| Some(row.moves[i].button) == press) {
+            (b.back, b.down.served, b.down.spent) = (true, true, true);
+        }
     }
     if let Some(act) = &mut b.act {
         act.held &= press.is_some() && act.key == press;
@@ -160,14 +176,13 @@ pub(crate) fn drive(
             act.held &= cost == 0. || f.exert(cost, n);
         }
     }
-    if let Some(act) = b.act.filter(|a| b.grip.is_some() && a.clip != Clip::Roll)
+    if let Some(act) = b
+        .act
+        .filter(|a| b.grip.is_some() && a.held && a.clip != Clip::Roll)
         && (m.hits(act.clip).first()).is_none_or(|hit| act.time > hit + JAWS)
+        && let Some(roll) = row.moves.iter().position(|m| matches!(m.what, What::Roll))
     {
-        let roll = row.moves.iter().position(|m| matches!(m.what, What::Roll));
-        match roll.filter(|_| act.held) {
-            Some(number) => b.pass(p, f.depth, number),
-            None => b.grip = None,
-        }
+        b.pass(p, f.depth, roll);
     }
     if let (Some(act), Some(now)) = (b.act, b.current()) {
         let [up, down] = m.air(act.clip);
@@ -224,7 +239,13 @@ pub(crate) fn drive(
     if !b.free() && !b.leaping() {
         share = 0.;
     }
-    f.sprinting = pad.sprint && !deep && share > 0. && b.place != Place::Air;
+    // Haste takes the same as from people. Wings know none.
+    f.spent &= pad.sprint;
+    let hastes = pad.sprint && !deep && share > 0. && b.place != Place::Air;
+    f.sprinting = hastes && !f.spent && !f.tired;
+    if f.sprinting && !f.run(n) {
+        (f.sprinting, f.spent) = (false, true);
+    }
     f.beast = Some(b);
     Command {
         movement: p.dir * share,

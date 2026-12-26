@@ -533,6 +533,49 @@ fn the_script_and_the_game_work_out_the_same_for_every_recipe() {
     }
     assert_eq!(said.lines().count(), b.recipes.len());
 }
+/// It is there to find a wrong line without the game, so it has to find the same ones.
+#[test]
+fn the_script_refuses_what_the_game_refuses_about_animals() {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/balance.py");
+    let path = std::env::temp_dir().join(format!("bellward-balance-{}.txt", std::process::id()));
+    let wrong = [
+        ("Wolf      | 60 ", "Wulf      | 60 "),
+        ("Wolf      | 60 ", "Wolf      | 0 "),
+        ("Wolf      | bite  ", "Wolf      | bark  "),
+        ("Wolf      | bite  ", "Wulf      | bite  "),
+        ("Wolf      | howl  ", "Wolf      | bite  "),
+        (
+            "Wolf      | pounce     | 17 | 30",
+            "Wolf      | pounce     | 17 | much",
+        ),
+        (
+            "Wolf      | pounce     | 17 | 30",
+            "Wolf      | pounce     | -1 | 30",
+        ),
+        ("Wolf      | howl       | 0  | 15 | 15", ""),
+        ("Spider | bite | poison", "Spider | bite | hunger"),
+        (
+            "Spider | web  | hold   | 2.5",
+            "Spider | net  | hold   | 2.5",
+        ),
+        ("Spider | web  | hold   | 2.5", "Spider | web  | hold   | 0"),
+        ("Sheep   | Fleece ", "Goat    | Fleece "),
+    ];
+    let run = |text: &str| {
+        std::fs::write(&path, text).unwrap();
+        let mut python = std::process::Command::new("python3");
+        let run = python.args(["-I", script, path.to_str().unwrap(), "--dry"]);
+        run.output().expect("python3 runs the script")
+    };
+    assert!(run(REAL).status.success());
+    for (right, new) in wrong {
+        assert_eq!(REAL.matches(right).count(), 1, "{right}");
+        let text = REAL.replace(right, new);
+        assert!(Balance::read(&text).is_err(), "the game takes {new:?}");
+        assert!(!run(&text).status.success(), "the script takes {new:?}");
+    }
+    std::fs::remove_file(&path).unwrap();
+}
 /// Follows every recipe down to what is gathered, dropped by animals or lies about.
 #[test]
 fn everything_in_the_game_can_be_made_or_found() {

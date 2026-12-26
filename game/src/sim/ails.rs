@@ -30,13 +30,25 @@ const PAUSE: u32 = 30;
 /// One of them on one body.
 #[derive(Clone, Copy, Debug)]
 pub struct Bout {
-    /// Ticks until it is over.
+    /// Ticks until it is over, and until it takes health again.
     pub left: u32,
+    next: u32,
     /// Who gave it, and with what.
     pub by: usize,
     pub with: Action,
     /// Health that it takes in a second.
     pub takes: f32,
+}
+impl Bout {
+    pub fn new(left: u32, by: usize, with: Action, takes: f32) -> Self {
+        Self {
+            left,
+            next: PAUSE,
+            by,
+            with,
+            takes,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Ails([Option<Bout>; 2]);
@@ -47,13 +59,18 @@ impl Ails {
     pub fn has(&self, ail: Ail) -> bool {
         self.get(ail).is_some()
     }
-    /// Of two the longer and the stronger one counts.
+    /// Of two the longer and the stronger one counts. The next bite of the poison comes no later.
     pub(crate) fn give(&mut self, ail: Ail, new: Bout) {
         let now = &mut self.0[ail as usize];
-        let (left, takes) = now.map_or((0, 0.), |b| (b.left, b.takes));
+        let old = now.unwrap_or(Bout {
+            left: 0,
+            takes: 0.,
+            ..new
+        });
         *now = Some(Bout {
-            left: new.left.max(left),
-            takes: new.takes.max(takes),
+            left: new.left.max(old.left),
+            takes: new.takes.max(old.takes),
+            next: old.next,
             ..new
         });
     }
@@ -99,7 +116,8 @@ impl Server {
             for slot in &mut f.ails.0 {
                 let Some(b) = slot else { continue };
                 b.left -= 1;
-                if b.takes > 0. && b.left.is_multiple_of(PAUSE) {
+                b.next = b.next.checked_sub(1).filter(|n| *n > 0).unwrap_or(PAUSE);
+                if b.takes > 0. && b.next == PAUSE {
                     let amount = p.hp.min(b.takes * bite);
                     p.hp -= amount;
                     play.touches.push(Touch {

@@ -189,11 +189,12 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
                 p.at = glide(p.at, p.at + (p.velocity + p.locomotion) * DT, p.lift);
             }
             Some(solid) => {
-                // What is in the way at the surface is so under water too.
-                let under = p.lift.min(0.);
-                p.lift -= under;
+                // What is in the way at the surface is so under water too, and what is in the way
+                // of the feet is so on a thread.
+                let off = mob(play, id).map_or(p.lift.min(0.), |b| b.off(p.lift));
+                p.lift -= off;
                 stuck[id] = solid.walk(p).is_some();
-                p.lift += under;
+                p.lift += off;
             }
             None => p.at = go(p, p.at + (p.velocity + p.locomotion) * DT),
         }

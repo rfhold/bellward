@@ -220,7 +220,7 @@ cargo run --release --locked -j 3 --bin range -- --as stag
 cargo run --release --locked -j 3 --bin range -- --as chicken --bots 1v1
 ```
 
-The first starts in the world, the second on the small field. Move and sprint as usual. The moves of the kind lie on **left click**, **right click**, **Space**, **1**, **2** and **3**, and **F** lets it eat. Point at the health bar to read them. Some moves go on for as long as you hold the key. An animal carries nothing and casts nothing, so the item bars stay away.
+The first starts in the world, the second on the small field. Move and sprint as usual. The moves of the kind lie on **left click**, **right click**, **Space**, **1**, **2** and **3**, and **F** lets it eat. Point at the health bar to read them. Some moves go on for as long as you hold the key. Its moves take the place of spells and items, so those bars stay away.
 
 `src/sim/beasts/mind.rs` is the brain, `herds.rs` handles places, drops and the return, `ground.rs` knows where an animal may walk, `pose.rs` and `model.rs` play the clips, and `rig.rs` lists the parts of a falling body. `src/character/beast.rs` draws them. `cargo test --release --lib tick_cost -- --ignored --nocapture` prints what they add to a tick.
 

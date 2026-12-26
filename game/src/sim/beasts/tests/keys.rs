@@ -1,21 +1,23 @@
 //! Somebody leads each kind of mob and does all that it can do, with nothing but the keys.
 use super::*;
 use crate::sim::{
-    ails::Ail,
+    ails::{Ail, Bout},
     land,
+    play::Natural,
     rules::{Event, Refusal},
 };
 
 /// A mob that is led, and a person who stands where they are put.
-struct Led {
-    s: Server,
-    key: Option<Button>,
-    aim: Vec2,
-    go: Vec2,
+pub(super) struct Led {
+    pub s: Server,
+    pub key: Option<Button>,
+    pub aim: Vec2,
+    pub go: Vec2,
+    pub haste: bool,
     /// The keys of the person.
-    them: Pad,
+    pub them: Pad,
     /// All that was rooted in the field.
-    trees: Vec<(usize, Actor)>,
+    pub trees: Vec<(usize, Actor)>,
 }
 /// Every metre of the small field.
 fn field() -> impl Iterator<Item = Vec2> {
@@ -39,10 +41,14 @@ fn pond() -> Vec2 {
     field().max_by(|a, b| deep(a).total_cmp(&deep(b))).unwrap()
 }
 impl Led {
-    fn new(kind: Beast, kit: &[&'static str]) -> Self {
-        let people = [part("One", AT, &[]), part("Two", AT + Vec2::X * 6., kit)];
+    pub fn new(kind: Beast, kit: &[&'static str]) -> Self {
+        let people = [
+            part("One", AT, &[]),
+            part("Two", AT + Vec2::X * 6., kit),
+            part("Three", AT + Vec2::X * 9., &[]),
+        ];
         let mut s = Server::crowd(5, &people);
-        (0..2).for_each(|i| s.endless(i, true));
+        (0..3).for_each(|i| s.endless(i, true));
         let (actors, play) = s.stage();
         play.items.clear();
         let mut trees = vec![];
@@ -55,72 +61,97 @@ impl Led {
             (a.kind, a.hp) = (Body::Gone, 0.);
         }
         s.become_beast(kind);
-        let mut out = Self {
+        let mut out = Self::of(s);
+        out.trees = trees;
+        out.stand(dry(9.));
+        out.put(out.me().at - Vec2::ONE * 8.);
+        out.seat(2, out.me().at + vec2(8., -8.), 0.);
+        out
+    }
+    /// Among houses, rivers and the wild herds.
+    pub fn outside(kind: Beast) -> Self {
+        let near = [Vec2::ZERO, Vec2::X * 2.].map(|by| part("One", START + by, &[]));
+        let mut s = Server::river(&near);
+        (0..2).for_each(|i| s.endless(i, true));
+        s.become_beast(kind);
+        Self::of(s)
+    }
+    fn of(s: Server) -> Self {
+        Self {
             s,
             key: None,
             aim: Vec2::ZERO,
             go: Vec2::ZERO,
+            haste: false,
             them: Pad::default(),
-            trees,
-        };
-        out.stand(dry(9.));
-        out.put(out.me().at - Vec2::ONE * 8.);
-        out
+            trees: vec![],
+        }
     }
     /// Puts the mob there, so that it looks along X.
-    fn stand(&mut self, at: Vec2) {
-        let (actors, play) = self.s.stage();
-        (actors[0].at, actors[0].dir, actors[0].lift) = (at, Vec2::X, 0.);
-        play.fighters[0].previous_at = at;
+    pub fn stand(&mut self, at: Vec2) {
+        self.seat(0, at, 0.);
+        self.s.stage().0[0].dir = Vec2::X;
         self.aim = at + Vec2::X * 20.;
     }
     /// Puts the person there.
-    fn put(&mut self, at: Vec2) {
-        let (actors, play) = self.s.stage();
-        actors[1].at = at;
-        play.fighters[1].previous_at = at;
+    pub fn put(&mut self, at: Vec2) {
+        self.seat(1, at, self.other().lift);
     }
-    fn me(&self) -> Actor {
+    pub fn seat(&mut self, id: usize, at: Vec2, lift: f32) {
+        let (actors, play) = self.s.stage();
+        (actors[id].at, actors[id].lift) = (at, lift);
+        play.fighters[id].previous_at = at;
+    }
+    pub fn me(&self) -> Actor {
         self.s.snapshot().actors[0]
     }
-    fn other(&self) -> Actor {
+    pub fn other(&self) -> Actor {
         self.s.snapshot().actors[1]
     }
-    fn play(&self) -> &crate::sim::play::Play {
+    pub fn play(&self) -> &crate::sim::play::Play {
         self.s.snapshot().play.as_ref().unwrap()
     }
-    fn body(&self) -> &Animal {
+    /// The part that only a mob has.
+    pub fn part(&mut self) -> &mut Animal {
+        self.s.stage().1.fighters[0].beast.as_mut().unwrap()
+    }
+    pub fn told(&self, why: Refusal) -> bool {
+        let mut all = self.play().fighters[0].events.iter();
+        all.any(|e| *e == Event::Refused(why))
+    }
+    pub fn body(&self) -> &Animal {
         self.play().fighters[0].beast.as_ref().unwrap()
     }
-    fn holds(&self) -> bool {
+    pub fn holds(&self) -> bool {
         self.play().fighters[1].ails.has(Ail::Hold)
     }
-    fn tick(&mut self) {
+    pub fn tick(&mut self) {
         let pad = Pad {
             aim: self.aim,
             ground: self.aim,
             movement: self.go,
+            sprint: self.haste,
             press: self.key,
             ..Default::default()
         };
         self.s.play_step([pad, self.them]);
     }
-    fn wait(&mut self, ticks: usize) {
+    pub fn wait(&mut self, ticks: usize) {
         (0..ticks).for_each(|_| self.tick());
     }
     /// Goes on until this is so. False if it takes longer than that.
-    fn until(&mut self, most: usize, done: impl Fn(&Self) -> bool) -> bool {
+    pub fn until(&mut self, most: usize, done: impl Fn(&Self) -> bool) -> bool {
         (0..most).any(|_| {
             self.tick();
             done(self)
         })
     }
-    fn tap(&mut self, key: Button) {
+    pub fn tap(&mut self, key: Button) {
         self.key = Some(key);
         self.tick();
         self.key = None;
     }
-    fn is_at(&self, place: Place) -> bool {
+    pub fn is_at(&self, place: Place) -> bool {
         let b = self.body();
         let goal = match place {
             Place::Ground => 0.,
@@ -130,11 +161,10 @@ impl Led {
         };
         b.place == place && b.act.is_none() && (self.me().lift - goal).abs() < 0.06
     }
-    /// Brings it there with its own keys.
-    fn bring(&mut self, place: Place) {
+    /// Puts it where it can go there from, and says with which key.
+    fn before(&mut self, place: Place) -> Button {
         match place {
-            Place::Ground => return,
-            Place::Air => {}
+            Place::Ground | Place::Air => {}
             Place::Under => self.stand(pond()),
             Place::Thread => {
                 let free = |t: &&(usize, Actor)| {
@@ -148,11 +178,18 @@ impl Led {
                 self.stand(tree.at + Vec2::Y * 2.);
             }
         }
-        let kind = self.body().kind;
-        let mut all = kind.row().moves.iter();
+        let mut all = self.body().kind.row().moves.iter();
         let way = all.find(|m| matches!(m.what, What::Go(to) if to == place));
         self.wait(30);
-        self.tap(way.unwrap().button);
+        way.unwrap().button
+    }
+    /// Brings it there with its own keys.
+    pub fn bring(&mut self, place: Place) {
+        if place == Place::Ground {
+            return;
+        }
+        let (kind, key) = (self.body().kind, self.before(place));
+        self.tap(key);
         let there = self.until(700, |t| t.is_at(place));
         let (b, p) = (self.body(), self.me());
         assert!(
@@ -514,6 +551,7 @@ fn bones_gather_once_unless_a_push_scatters_them() {
             f.doll.is_none() && f.recovery == 0
         };
         assert!(t.until(150, up));
+        assert_ne!(t.body().doing, Doing::Down);
         t.s.stage().0[0].hp = 0.;
         assert!(!t.until(300, |t| t.me().hp > 0.), "it stands a second time");
     }
@@ -528,12 +566,224 @@ fn a_mob_is_told_where_it_cannot_go() {
         let mut all = kind.row().moves.iter();
         let way = all.find(|m| matches!(m.what, What::Go(to) if to == place));
         t.tap(way.unwrap().button);
-        let told = t.play().fighters[0]
-            .events
-            .iter()
-            .any(|e| matches!(e, Event::Refused(Refusal::Nowhere(to)) if *to == place));
-        assert!(told, "a {}", kind.name());
+        assert!(t.told(Refusal::Nowhere(place)), "a {}", kind.name());
         t.wait(30);
         assert!(t.is_at(Place::Ground), "a {}", kind.name());
+    }
+}
+
+/// Even the shortest press lasts for more than a tick.
+#[test]
+fn a_key_that_stays_down_goes_there_and_not_back_again() {
+    for (kind, place) in [
+        (Beast::Spider, Place::Thread),
+        (Beast::Raven, Place::Air),
+        (Beast::Dragon, Place::Air),
+        (Beast::Crocodile, Place::Under),
+    ] {
+        let name = kind.name();
+        let mut t = Led::new(kind, &[]);
+        let key = t.before(place);
+        t.key = Some(key);
+        assert!(
+            t.until(700, |t| t.is_at(place)),
+            "a {name} never gets there"
+        );
+        t.wait(200);
+        assert!(t.is_at(place), "a {name} goes back by itself");
+        t.key = None;
+        t.tick();
+        t.key = Some(key);
+        assert!(t.until(700, |t| t.is_at(Place::Ground)), "a {name} stays");
+        t.wait(200);
+        assert!(t.is_at(Place::Ground), "a {name} goes there again");
+    }
+}
+#[test]
+fn a_key_pressed_during_the_last_move_works_after_it() {
+    let mut t = Led::new(Beast::Donkey, &[]);
+    t.aim = t.me().at - Vec2::X * 3.;
+    t.tap(Button::Left);
+    let name = |t: &Led| t.body().current().map(|m| m.name);
+    assert_eq!(name(&t), Some("kick"));
+    t.wait(10);
+    t.key = Some(Button::Right);
+    t.tick();
+    assert_eq!(name(&t), Some("kick"));
+    assert!(t.until(140, |t| name(t) == Some("stand firm")));
+    // It is told once why nothing comes of a key, not in every tick.
+    let mut t = Led::new(Beast::Spider, &[]);
+    t.key = Some(Button::Space);
+    let mut told = 0;
+    for _ in 0..90 {
+        t.tick();
+        told += usize::from(t.told(Refusal::Nowhere(Place::Thread)));
+    }
+    assert_eq!(told, 1);
+}
+#[test]
+fn teeth_that_close_on_a_short_press_open_again() {
+    let mut t = Led::new(Beast::Crocodile, &[]);
+    let at = t.me().at + Vec2::X * (t.body().kind.model().tip(Clip::Striking).unwrap() + 0.2);
+    t.put(at);
+    t.aim = at;
+    t.tap(Button::Left);
+    assert!(t.until(120, Led::holds), "no hold");
+    assert!(t.until(20, |t| !t.holds()), "nobody holds, and still held");
+}
+#[test]
+fn the_roll_after_a_lunge_goes_on_with_its_key() {
+    let kind = Beast::Crocodile;
+    let mut t = Led::new(kind, &[]);
+    let lunge = kind.row().moves.iter().find(|m| m.name == "lunge").unwrap();
+    let What::Blow(blow) = lunge.what else {
+        panic!("the lunge is a blow");
+    };
+    let at = t.me().at + mark(kind, lunge.clip, blow);
+    t.put(at);
+    (t.aim, t.key) = (at, Some(lunge.button));
+    let rolls = |t: &Led| t.body().act.is_some_and(|a| a.clip == Clip::Roll);
+    assert!(t.until(200, rolls), "no roll");
+    let round = (kind.model().length(Clip::Roll) / DT) as usize;
+    t.wait(round * 2);
+    assert!(rolls(&t) && t.holds(), "one round, and the key is down");
+}
+#[test]
+fn a_blow_all_round_goes_past_a_tree_and_a_shield() {
+    for shield in [false, true] {
+        let kind = Beast::Dragon;
+        let mut t = Led::new(kind, &["A01"]);
+        let from = t.me().at;
+        t.bring(Place::Air);
+        t.wait(30);
+        t.stand(from);
+        t.s.stage().0[0].lift = 6.;
+        // Whoever is behind stands on the same line.
+        let near = from + Vec2::Y * (kind.model().radius + 0.9);
+        if shield {
+            t.put(near);
+            let gear = &mut t.s.stage().1.fighters[1].gear;
+            gear.equip(items::index("H01").unwrap());
+            t.them = Pad {
+                aim: from,
+                ground: from,
+                action: Some(Action::Block),
+                ..Default::default()
+            };
+        } else {
+            let (i, mut tree) = t.trees[0];
+            tree.at = near;
+            t.s.stage().0[i] = tree;
+        }
+        t.seat(2, near + Vec2::Y * 1.4, 0.);
+        t.tap(Button::Space);
+        let hit = t.until(300, |t| t.s.snapshot().actors[2].hp < 100.);
+        assert!(
+            hit,
+            "stopped by a {}",
+            if shield { "shield" } else { "tree" }
+        );
+        assert!(!shield || t.other().hp == 100., "the shield does nothing");
+    }
+}
+#[test]
+fn no_breath_begins_behind_a_ward() {
+    let mut t = Led::new(Beast::Dragon, &["G04"]);
+    let from = t.me().at;
+    // The rim of the dome is nearer than the mouth.
+    let at = from + Vec2::X * 6.4;
+    t.put(at);
+    t.aim = at;
+    t.them = Pad {
+        aim: from,
+        ground: from,
+        power: 1,
+        action: Some(Action::Cast(Spell::Dome)),
+        ..Default::default()
+    };
+    let ward = |t: &Led| {
+        let mut all = t.s.snapshot().effects.iter();
+        all.any(|e| e.owner == 1 && matches!(e.kind, crate::sim::Kind::Ward(Spell::Dome)))
+    };
+    assert!(t.until(200, ward), "no dome");
+    t.key = Some(Button::Right);
+    let burns = |t: &Led| t.body().current().is_some_and(|m| m.name == "breath");
+    assert!(t.until(30, burns));
+    let begins = Beast::Dragon.model().hold(Clip::Breath).unwrap()[0];
+    t.wait((begins / DT) as usize + 2);
+    let mut behind = 0;
+    while ward(&t) && behind < 200 {
+        assert_eq!(
+            t.other().hp,
+            100.,
+            "burned after {behind} ticks in the dome"
+        );
+        t.tick();
+        behind += 1;
+    }
+    println!("the dome stood for {behind} ticks");
+    assert!(behind > 20, "{behind}");
+}
+#[test]
+fn bites_in_a_row_do_not_put_off_the_poison() {
+    let mut t = Led::new(Beast::Spider, &[]);
+    let bout = Bout::new(360, 0, Action::Natural(Natural::Bite), 2.5);
+    for k in 0..240 {
+        if k % 20 == 0 {
+            t.s.stage().1.fighters[1].ails.give(Ail::Poison, bout);
+        }
+        t.tick();
+    }
+    let took = 100. - t.other().hp;
+    assert!((took - 10.).abs() < 1.3, "{took} in four seconds");
+}
+#[test]
+fn haste_costs_a_mob_what_it_costs_a_person() {
+    for &kind in Beast::ALL {
+        let name = kind.name();
+        let mut t = Led::new(kind, &[]);
+        t.haste = true;
+        let stamina = |t: &Led, id: usize| t.play().fighters[id].stamina;
+        let round = |t: &mut Led, k: usize| {
+            t.go = Vec2::from_angle(k as f32 * 0.03);
+            t.them = Pad {
+                movement: Vec2::from_angle(k as f32 * 0.05),
+                sprint: true,
+                ..Default::default()
+            };
+            t.tick();
+        };
+        (0..60).for_each(|k| round(&mut t, k));
+        let (mine, other) = (stamina(&t, 0), stamina(&t, 1));
+        assert!(
+            mine < 97. && (mine - other).abs() < 2.,
+            "{name}: {mine} and {other}"
+        );
+        let mut k = 60;
+        while t.play().fighters[0].sprinting && k < 6000 {
+            round(&mut t, k);
+            k += 1;
+        }
+        println!("a {name} runs for {:.1} s", k as f32 * DT);
+        assert!(k < 6000, "a {name} runs for ever");
+        // The key that is still down does not wake it again.
+        (0..60).for_each(|i| round(&mut t, k + i));
+        assert!(!t.play().fighters[0].sprinting, "{name}");
+    }
+}
+#[test]
+fn a_tree_stops_a_web() {
+    for tree in [false, true] {
+        let mut t = Led::new(Beast::Spider, &[]);
+        let from = t.me().at;
+        t.put(from + Vec2::X * 5.);
+        t.aim = t.other().at;
+        if tree {
+            let (i, mut tree) = t.trees[0];
+            tree.at = from + Vec2::X * 3.;
+            t.s.stage().0[i] = tree;
+        }
+        t.tap(Button::Right);
+        assert_eq!(t.until(150, Led::holds), !tree);
     }
 }
