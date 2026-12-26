@@ -61,8 +61,10 @@ bellward-minds remove Ash
 
 - `add` needs the game to be running, and one short prompt to a model for the
   watch. It then starts the character's first round, once. Again for the same
-  name it repairs what is missing. If the world is closed, the next `check` does
-  the rest. `--model` and `--url` are optional.
+  name it repairs what is missing and renews OpenCode's connection. Do that after
+  each update of the game, or OpenCode drops events in a form it does not know.
+  If the world is closed, the next `check` does the rest. `--model` and `--url`
+  are optional.
 - `check` counts the cost of the local day. At the limit it pauses all; the next
   day it starts again only what it paused. It also compacts long idle sessions.
   Both numbers are kept. Without `timer on` nothing watches the limit.

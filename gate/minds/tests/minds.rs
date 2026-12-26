@@ -289,7 +289,10 @@ fn add_makes_all_once() {
     let log = yard.api.0.borrow().log.len();
     let again = yard.on(DAY).add("Ash", Wish::default()).unwrap();
     assert!(again.contains("already"), "{again}");
-    assert_eq!(yard.api.0.borrow().log.len(), log);
+    // Only the connection is new, or OpenCode would drop events in a new form.
+    let new = yard.api.0.borrow().log[log..].to_vec();
+    let connect = "POST /api/experimental/mcp/bellward/connect?location";
+    assert!(new.len() == 1 && new[0].starts_with(connect), "{new:?}");
     assert_eq!(yard.counts(), (2, 1));
     let model = Some("openai/other".into());
     let other = yard.on(DAY).add(

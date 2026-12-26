@@ -120,6 +120,7 @@ impl Minds<'_> {
             self.api.call("POST", "/api/session", Some(&body))?;
             did.push(format!("session {agent} {id}"));
         }
+        self.reconnect(name);
         did.extend(self.ensure_watch(name, &mut state, looks)?);
         let now = self.count(&mut state).remove(name).unwrap_or_default();
         if let Some(wrong) = self.unclean(name, &now).first() {

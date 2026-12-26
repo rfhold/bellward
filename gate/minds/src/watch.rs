@@ -132,6 +132,16 @@ impl Minds<'_> {
         let _ = self.api.call("DELETE", &path, None);
     }
 
+    /// OpenCode keeps the form of the events as long as its connection lives,
+    /// also over a restart of the game, and drops every event with a field that
+    /// it does not know. A new connection asks for the form again. Whether it
+    /// came about is seen by whoever needs the game.
+    pub(crate) fn reconnect(&self, name: &str) {
+        let place = self.place(name);
+        let path = format!("/api/experimental/mcp/bellward/connect{place}");
+        let _ = self.api.call("POST", &path, None);
+    }
+
     /// No model is asked while the game is closed.
     pub(crate) fn reachable(&self, name: &str, state: &State, looks: usize) -> Done<()> {
         let place = self.place(name);
@@ -152,9 +162,7 @@ impl Minds<'_> {
             }
             // OpenCode does not try again by itself when the world was closed.
             if look == 0 && last["status"] == "failed" {
-                let path = format!("/api/experimental/mcp/bellward/connect{place}");
-                // Whether it helped is seen at the next look.
-                let _ = self.api.call("POST", &path, None);
+                self.reconnect(name);
             }
         }
         let url = &state.minds[name].url;
