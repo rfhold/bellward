@@ -5,7 +5,7 @@ use crate::{
     sim::{Beast, Sort},
 };
 use glam::{Vec2, vec2};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Span {
@@ -481,8 +481,12 @@ impl Terrain {
         self.woods.iter().rev().find(|w| within(&w.rim, p))
     }
 }
+/// The text of another land in place of the game's, for measurements. It counts only before
+/// anybody asked for the land.
+pub static OTHER: OnceLock<String> = OnceLock::new();
 pub static TERRAIN: LazyLock<Terrain> = LazyLock::new(|| {
-    Terrain::parse(include_str!("../assets/world.txt")).expect("assets/world.txt")
+    let own = include_str!("../assets/world.txt");
+    Terrain::parse(OTHER.get().map_or(own, String::as_str)).expect("assets/world.txt")
 });
 
 #[cfg(test)]

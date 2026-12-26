@@ -2,7 +2,7 @@
 use super::{
     Beast,
     ground::{open, pasture},
-    mind::{Mind, Scene, attacker, think, watched},
+    mind::{Mind, Scene, think, watched},
     pose::Animal,
 };
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
 use glam::{Vec2, vec2};
 use std::sync::LazyLock;
 
-/// People and animals together stay below this. An effect remembers in 64 bits whom it has hit.
+/// The window can draw no more people and animals together.
 pub const MOST_LIVING: usize = 64;
 /// Seconds a dead animal lies before what it gives lies beside it, and seconds until it is gone then.
 const LIES: f32 = 7.;
@@ -92,13 +92,8 @@ pub(super) fn fighter(mut beast: Animal, at: Vec2) -> Fighter {
         ..Default::default()
     }
 }
-/// All animals of the world, for a world with so many people.
-pub(crate) fn settle(people: usize) -> Vec<(Actor, Fighter)> {
-    let count: usize = HERDS.iter().map(|h| h.count).sum();
-    assert!(
-        people + count < MOST_LIVING,
-        "{people} people and {count} animals are too many"
-    );
+/// All animals of the world.
+pub(crate) fn settle() -> Vec<(Actor, Fighter)> {
     let n = Numbers::default();
     let mut out: Vec<(Actor, Fighter)> = vec![];
     for (home, herd) in HERDS.iter().enumerate() {
@@ -118,7 +113,14 @@ pub(crate) fn think_all(s: &mut Snapshot, pads: &mut Vec<Pad>) {
         return;
     };
     let scene = Scene::of(s, &HERDS);
-    let hurt: Vec<_> = (0..=last).map(|id| attacker(play, id)).collect();
+    let mut hurt = vec![None; last + 1];
+    for t in play
+        .touches
+        .iter()
+        .filter(|t| t.id <= last && t.amount > 0.)
+    {
+        hurt[t.id] = Some(t.by);
+    }
     for id in pads.len()..=last {
         let p = &s.actors[id];
         pads.push(Pad {

@@ -1,6 +1,6 @@
 use super::{
     arrow::{self, Arrow},
-    beasts::{self, Animal, Limb, MOST_LIVING, drive},
+    beasts::{self, Animal, Limb, drive},
     doll::Doll,
     items::{self, Gear, Loose, MAIN, OFF, Thing},
     land::{Land, depth, depth_at},
@@ -861,7 +861,10 @@ impl Server {
     /// Direct access to the characters, for capture scenes. Time moves on by one tick.
     pub fn stage(&mut self) -> (&mut Vec<Actor>, &mut Play) {
         self.state.tick += 1;
-        (&mut self.state.actors, self.state.play.as_mut().unwrap())
+        let play = self.state.play.as_mut().unwrap();
+        // Whoever asks for this moves somebody.
+        play.land.crowd = None;
+        (&mut self.state.actors, play)
     }
     /// Knock one character over, for capture scenes.
     pub fn shove(&mut self, id: usize, impulse: Vec3) {
@@ -941,6 +944,7 @@ impl Server {
                 ..Default::default()
             });
         }
+        play.land.note(&s.actors);
         let n = play.balance.clone();
         play.blows.clear();
         play.touches.clear();
@@ -988,7 +992,9 @@ impl Server {
         let mut commands = vec![Command::idle(Beam, Vec2::ZERO); pads.len()];
         for (id, pad) in pads.iter_mut().enumerate() {
             if play.fighters[id].beast.is_some() {
-                commands[id] = drive(&mut s.actors[id], &mut play.fighters[id], pad);
+                if !Beast::asleep(&play.fighters[id]) {
+                    commands[id] = drive(&mut s.actors[id], &mut play.fighters[id], pad);
+                }
                 continue;
             }
             let tether = play.follow(&s.actors, id, pad.action);
@@ -1111,6 +1117,7 @@ impl Server {
                         })
                     {
                         (s.actors[id].at, s.actors[id].lift) = (to, lift);
+                        play.land.stray(id);
                         f.previous_at = to;
                         play.cues
                             .push(Cue::new(CueKind::Blink, id, p.at, to).on(lift));
@@ -1291,6 +1298,9 @@ impl Server {
         let fighters = &mut s.play.as_mut().unwrap().fighters;
         for ((f, a), (was, old)) in fighters.iter_mut().zip(&s.actors).zip(poses) {
             if let Some(b) = &mut f.beast {
+                if b.asleep {
+                    continue;
+                }
                 if f.gesture.action == Some(Action::Butt) && f.gesture.age == 1 {
                     b.begin(beasts::Clip::Striking);
                 }
@@ -1304,7 +1314,8 @@ impl Server {
         self.tend();
         let s = &mut self.state;
         s.follow();
-        let land = &s.play.as_ref().unwrap().land;
+        let land = &mut s.play.as_mut().unwrap().land;
+        land.note(&s.actors);
         if land.solid.is_some() && s.tick.is_multiple_of(60) {
             self.grow_back();
         }
@@ -1319,6 +1330,9 @@ impl Server {
         let mut shots = Vec::new();
         for (i, &pad) in pads.iter().enumerate() {
             let f = &mut play.fighters[i];
+            if Beast::asleep(f) {
+                continue;
+            }
             let p = &mut state.actors[i];
             let planted = f.gesture.action == Some(Action::Cast(Shield))
                 && f.gesture.release == 0
@@ -1569,7 +1583,10 @@ impl Server {
         for (id, aim, draw) in shots {
             let p = self.state.actors[id];
             // Low animals are aimed at, not over.
-            let near = self.state.actors.iter().take(MOST_LIVING).filter(|a| {
+            let actors = &self.state.actors;
+            let land = self.state.play.as_ref().map(|p| &p.land);
+            let near = land::around(land, actors.len(), aim, aim, 0.9).into_iter();
+            let near = near.map(|j| &actors[j]).filter(|a| {
                 matches!(a.kind, Body::Beast(_)) && a.hp > 0. && a.closest(aim).distance(aim) < 0.9
             });
             let high = near.map(Actor::waist).fold(1., f32::min);
@@ -1714,10 +1731,11 @@ impl Server {
             _ => None,
         });
         let harm = source.map_or(1., |(_, _, by)| play.harm(by));
+        let wards = Wards::of(&s.effects);
         let mut shocked = vec![];
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
-            if p.kind == Body::Gone {
+            if p.kind == Body::Gone || Beast::asleep(f) {
                 continue;
             }
             // Save the last collision sample before ragdoll physics moves the body.
@@ -1769,10 +1787,7 @@ impl Server {
             }
             if f.wet > 0.
                 && prev.distance_squared(p.at) > 0.000001
-                && s.effects.iter().any(|w| {
-                    if !matches!(w.kind, Ward(_)) {
-                        return false;
-                    }
+                && wards.along(prev, p.at, 0.).any(|w| {
                     let d = (p.at - prev).normalize_or_zero();
                     [(prev, d), (p.at, -d)].into_iter().any(|(a, dir)| {
                         ward_hit(a, dir, p.lift, *w).is_some_and(|(t, _)| t <= prev.distance(p.at))
@@ -1905,8 +1920,7 @@ impl Server {
             }
         }
         if let Some(physics) = &mut self.physics {
-            physics.step(&s.actors, &mut play.fighters);
-            physics.surround(&play.land, &s.actors, &play.fighters);
+            physics.step(&play.land, &s.actors, &mut play.fighters);
         }
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];

@@ -18,6 +18,7 @@ pub mod land;
 mod lull;
 pub(crate) mod memory;
 mod motion;
+mod near;
 mod necklace;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
@@ -38,6 +39,7 @@ pub(crate) use flow::{End, Flow, Frost, Grain};
 pub use ghost::{Ghost, Grave};
 pub use items::{Gear, Item, Loose};
 pub(crate) use lull::{Lull, Stage};
+use near::{Met, Near, Wards};
 pub use play::{Action, Cue, CueKind, Deed, Fighter, Hand, Notice, Pad, Play, Tether, Touch};
 pub use rules::{Event, Refusal};
 pub use skills::{Skill, Skills};
@@ -378,7 +380,8 @@ pub struct Effect {
     pub power: f32,
     pub charge: f32,
     pub direct: Option<usize>,
-    affected: u64,
+    /// Under which the server knows whom it already met, 0 before the first.
+    mark: u32,
     range: f32,
     /// Of the contact, above `lift`.
     pub height: f32,
@@ -423,7 +426,7 @@ impl Effect {
             power: 1.,
             charge: 0.,
             direct: None,
-            affected: 0,
+            mark: 0,
             range: f32::INFINITY,
             height: 0.,
             lift: 0.,
@@ -703,6 +706,7 @@ struct Trigger {
 pub struct Server {
     state: Snapshot,
     physics: Option<Box<doll::Physics>>,
+    met: Met,
     /// One for each character that acts. Grows with the pads.
     triggers: Vec<Trigger>,
     scene: usize,
@@ -965,6 +969,7 @@ impl Server {
             },
             triggers: vec![Trigger::default(); 2],
             physics: None,
+            met: Met::default(),
             last_reaction: 0,
             plasma: flow::PLASMA_FLIGHT,
         }
@@ -1236,7 +1241,7 @@ impl Server {
             v.advance_front();
             v.age < v.life
         });
-        motion::integrate(&mut state.actors, &orders, state.play.as_ref());
+        motion::integrate(&mut state.actors, &orders, state.play.as_mut());
         let full = state.balance().holding.inferno;
         for p in &mut state.actors {
             p.pose = (p.pose - DT * 1.85).max(0.);
@@ -1521,7 +1526,11 @@ impl Server {
                 let mut bolt = Effect::new(Hit(s), i, at, d, 2.25)
                     .stacked(stack)
                     .on(p.lift);
-                bolt.direct = self.state.actors.iter().position(|q| {
+                let actors = &self.state.actors;
+                let land = self.state.play.as_ref().map(|p| &p.land);
+                let near = land::around(land, actors.len(), at, at, size(stack));
+                bolt.direct = near.into_iter().find(|&j| {
+                    let q = &actors[j];
                     q.hp > 0.
                         && q.at.distance(at) <= q.radius() * size(stack)
                         && solid::reaches(solid, at, p.lift, q.at, q.lift)
@@ -1739,11 +1748,11 @@ impl Server {
                         } else {
                             4.6
                         } * size(stack);
-                        if let Some((_, next)) = self
-                            .state
-                            .actors
-                            .iter()
-                            .enumerate()
+                        let actors = &self.state.actors;
+                        let land = self.state.play.as_ref().map(|p| &p.land);
+                        let near = land::around(land, count, b, b, max).into_iter();
+                        if let Some((_, next)) = near
+                            .map(|k| (k, &actors[k]))
                             .filter(|(k, v)| {
                                 !seen.contains(k)
                                     && v.hp > 0.
@@ -1770,6 +1779,10 @@ impl Server {
     fn intercept_fronts(&mut self) {
         // A moving front meets the ward that exists on its arrival tick.
         let fx = &mut self.state.effects;
+        let wards = Wards::of(fx);
+        if wards.is_empty() {
+            return;
+        }
         for i in 0..fx.len() {
             let v = fx[i];
             if !matches!(v.kind, Ray(Ice | Push | Link)) || v.struck.is_some() {
@@ -1780,9 +1793,8 @@ impl Server {
             if axis.length() <= v.flight {
                 continue;
             }
-            let hit = fx
-                .iter()
-                .filter(|w| matches!(w.kind, Ward(_)) && w.owner != v.owner)
+            let hit = (wards.along(v.a, v.b, 0.))
+                .filter(|w| w.owner != v.owner)
                 .filter_map(|w| {
                     ward_hit(v.a, dir, v.lift, *w).map(|(d, n)| (d, n, w.owner, w.born))
                 })
@@ -1811,6 +1823,7 @@ impl Server {
         });
         let mut blows = vec![];
         let n = self.state.balance();
+        let wards = Wards::of(&self.state.effects);
         for mut v in shots {
             let Shot(s) = v.kind else { continue };
             let sting = self.state.sting(v.owner, s);
@@ -1855,9 +1868,8 @@ impl Server {
                     hit_actor = Some((j, *p));
                 }
             }
-            for w in &self.state.effects {
-                if matches!(w.kind, Ward(_))
-                    && w.owner != v.owner
+            for w in wards.along(v.a, v.a + v.b * step, 0.) {
+                if w.owner != v.owner
                     && let Some((t, n)) = ward_hit(v.a, v.b, v.lift, *w)
                     && t <= step
                 {
@@ -1979,6 +1991,10 @@ impl Server {
         let state = &mut self.state;
         state.cover.retain(|cut| state.tick - cut.wave.born < 47);
         let n = state.balance();
+        let wards = Wards::of(&state.effects);
+        if wards.is_empty() {
+            return;
+        }
         for &wave in &state.effects {
             if !matches!(wave.kind, Wave(Nova)) || wave.age >= NOVA_TRAVEL + DT {
                 continue;
@@ -1987,7 +2003,7 @@ impl Server {
                 nova_radius(state.tick.saturating_sub(wave.born + 1) as f32 * DT) * wave.size();
             let far = (nova_radius((state.tick - wave.born) as f32 * DT) * wave.size())
                 .max(wave.radius());
-            for &ward in &state.effects {
+            for &ward in wards.along(wave.a, wave.a, far) {
                 let Ward(kind) = ward.kind else { continue };
                 if ward.owner == wave.owner || !level(ward.lift, wave.lift) {
                     continue;
@@ -2071,6 +2087,14 @@ impl Server {
         let mut extra = vec![];
         let solid = self.state.solid();
         let n = self.state.balance();
+        self.met.tidy(&self.state.effects);
+        let wards = Wards::of(&self.state.effects);
+        // Who burns whom with a flame of its own.
+        let flames = (self.state.effects.iter())
+            .filter(|w| matches!(w.kind, Ray(Fire) | Tail(Fire)))
+            .filter_map(|w| Some((w.owner, w.direct?)));
+        let mut burning: Vec<_> = flames.collect();
+        burning.sort_unstable();
         for idx in 0..self.state.effects.len() {
             let v = self.state.effects[idx];
             let (spell, r, pos) = match v.kind {
@@ -2209,11 +2233,7 @@ impl Server {
                 // The splash of one flame adds nothing to a body another flame already burns.
                 if spell == Fire
                     && v.direct != Some(j)
-                    && self.state.effects.iter().any(|w| {
-                        w.owner == v.owner
-                            && w.direct == Some(j)
-                            && matches!(w.kind, Ray(Fire) | Tail(Fire))
-                    })
+                    && burning.binary_search(&(v.owner, j)).is_ok()
                 {
                     continue;
                 }
@@ -2234,7 +2254,7 @@ impl Server {
                         | Link
                         | Mend
                         | Revive
-                ) && let Some(w) = self.state.effects.iter().find(|w| match w.kind {
+                ) && let Some(w) = wards.along(pos, p.at, 2.).find(|w| match w.kind {
                     Ward(Shield) if spell == Strike => w.owner == j,
                     Ward(Dome) if spell == Strike => {
                         p.at.distance(w.a) <= w.radius() && level(p.lift, w.lift)
@@ -2346,12 +2366,9 @@ impl Server {
                             }
                         }
                         Push | Gust | Nova => {
-                            // Characters come first in the list. Trees and boulders just take it again.
-                            let bit = 1_u64.checked_shl(j as u32).unwrap_or(0);
-                            if v.affected & bit != 0 {
+                            if !self.met.first(&mut self.state.effects[idx].mark, j) {
                                 continue;
                             }
-                            self.state.effects[idx].affected |= bit;
                             let impulse = if spell == Push {
                                 (v.b - v.a).normalize_or_zero()
                             } else {
@@ -2454,12 +2471,9 @@ impl Server {
                         p.heat_power = v.stack;
                     }
                     Ice | Flash | Lance => {
-                        // Characters come first in the list. Trees and boulders just take it again.
-                        let bit = 1_u64.checked_shl(j as u32).unwrap_or(0);
-                        if v.affected & bit != 0 {
+                        if !self.met.first(&mut self.state.effects[idx].mark, j) {
                             continue;
                         }
-                        self.state.effects[idx].affected |= bit;
                         if spell == Lance || spell == Flash && !p.kind.living() {
                             if p.chill == 0. || p.grip == 0 {
                                 p.grip_start = self.state.tick;

@@ -117,24 +117,32 @@ pub(super) fn skirt(way: Vec2, n: Vec2) -> Vec2 {
 
 /// How far from the middle a character may walk in the small field for rule tests.
 pub(super) const EDGE: f32 = 21.;
-pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&Play>) {
+pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&mut Play>) {
+    let play = all.as_deref();
     let limit = Vec2::splat(if play.is_some() { EDGE } else { 7. });
-    let land = play.map(|p| &p.land);
-    let solid = land.and_then(|l| l.solid);
+    let solid = play.and_then(|p| p.land.solid);
     // A step that nobody can use to get through a wall.
     let go = |p: &Actor, to: Vec2| match solid {
         Some(solid) => solid.slide(p.at, to, p.lift).0,
         None => to.clamp(-limit, limit),
     };
-    let lies = |id: usize| {
+    let lies = |play: Option<&Play>, id: usize| {
         let f = play.and_then(|v| v.fighters.get(id));
         f.is_some_and(|f| f.doll.is_some())
+    };
+    let asleep = |play: Option<&Play>, id: usize| {
+        let f = play.and_then(|v| v.fighters.get(id));
+        f.is_some_and(Beast::asleep)
     };
     let mut pinned = vec![false; orders.len()];
     let mut from = vec![Vec2::ZERO; actors.len()];
     let mut stuck = vec![false; actors.len()];
     for (id, p) in actors.iter_mut().enumerate() {
         if !p.kind.living() {
+            continue;
+        }
+        if asleep(play, id) {
+            (p.locomotion, p.speed) = (Vec2::ZERO, 0.);
             continue;
         }
         if let Some(&cmd) = orders.get(id) {
@@ -164,23 +172,28 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
         from[id] = p.at;
         match solid {
             // Whoever has fallen moves with the limbs.
-            Some(_) if lies(id) => {}
+            Some(_) if lies(play, id) => {}
             Some(solid) => stuck[id] = solid.walk(p).is_some(),
             None => p.at = go(p, p.at + (p.velocity + p.locomotion) * DT),
         }
         p.velocity *= 0.9;
     }
+    let play = all.map(|play| {
+        play.land.note(actors);
+        &*play
+    });
+    let land = play.map(|p| &p.land);
     // Separate moving bodies without letting a sprint displace a planted guard.
     for i in 0..actors.len() {
         if play.is_some() && actors[i].kind.rooted() {
             // Characters come first. What follows stands still.
             break;
         }
-        if actors[i].kind == Body::Gone {
+        if actors[i].kind == Body::Gone || asleep(play, i) {
             continue;
         }
         let near = land::around(land, actors.len(), actors[i].at, actors[i].at, 1.4);
-        for j in near.into_iter().filter(|j| *j > i) {
+        for j in (near.into_iter()).filter(|j| *j > i || asleep(play, *j)) {
             let (a, b) = (actors[i], actors[j]);
             if !level(a.lift, b.lift) {
                 continue;
@@ -225,7 +238,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
         }
     }
     for (id, p) in actors.iter_mut().enumerate() {
-        if !p.kind.living() {
+        if !p.kind.living() || asleep(play, id) {
             continue;
         }
         if stuck[id] {
@@ -233,7 +246,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], play: Option<&
             p.speed = p.speed.min(p.at.distance(from[id]) / (DT * WALK));
         }
         if let Some(solid) = solid
-            && !lies(id)
+            && !lies(play, id)
         {
             solid.settle(p);
         }

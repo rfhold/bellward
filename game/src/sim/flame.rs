@@ -91,7 +91,8 @@ impl Parcel {
         &mut self,
         actors: &[Actor],
         effects: &mut [Effect],
-        flows: &[Flow],
+        wards: &Wards,
+        others: &Others,
         tick: u32,
         land: Option<&land::Land>,
     ) -> Option<(usize, Vec2, Vec2)> {
@@ -134,9 +135,8 @@ impl Parcel {
                 run = t;
             }
         }
-        for &w in effects.iter() {
-            if matches!(w.kind, Ward(_))
-                && w.owner != v.owner
+        for &w in wards.along(from, from + self.dir * run, 0.) {
+            if w.owner != v.owner
                 && let Some((t, n)) = ward_hit(from, self.dir, v.lift, w)
                 && t <= run
             {
@@ -154,18 +154,15 @@ impl Parcel {
             (self.target, self.surface, normal) = (None, None, None);
         }
         let end = from + self.dir * run;
-        for g in effects {
-            if !matches!(g.kind, Ray(Ice | Push) | Tail(Ice))
-                || land.is_some() && g.owner == v.owner
-                || !level(g.lift, v.lift)
-            {
+        let mut close = vec![];
+        others.near.find(from, end, 1.5, &mut close);
+        for (k, line) in close.into_iter().map(|k| others.all[k]) {
+            let g = &mut effects[k];
+            if land.is_some() && g.owner == v.owner || !level(g.lift, v.lift) {
                 continue;
             }
             let counter = land.is_some() && matches!(g.kind, Ray(Ice) | Tail(Ice));
             let at = if counter {
-                let line = flows
-                    .iter()
-                    .find(|f| f.spell == Ice && f.source == g.owner && f.points[0].at == g.a);
                 match line {
                     Some(f) if f.bend() >= 0.12 => f.meet(from, end, 0.56),
                     _ => meeting(v.a, end, g.a, g.b, 0.56),
@@ -233,6 +230,35 @@ impl Parcel {
         doused
     }
 }
+/// Ice and gathered wind that a flame can meet: its place in the effects, and the bent line of ice.
+struct Others<'a> {
+    all: Vec<(usize, Option<&'a Flow>)>,
+    near: Near,
+}
+impl<'a> Others<'a> {
+    fn of(effects: &[Effect], flows: &'a [Flow]) -> Self {
+        let streams = effects.iter().enumerate();
+        let all: Vec<_> = streams
+            .filter(|(_, g)| matches!(g.kind, Ray(Ice | Push) | Tail(Ice)))
+            .map(|(k, g)| {
+                let line = flows.iter().filter(|_| g.kind != Ray(Push));
+                let mut line =
+                    line.filter(|f| f.spell == Ice && f.source == g.owner && f.points[0].at == g.a);
+                (k, line.next())
+            })
+            .collect();
+        let frame = |(i, (k, line)): (usize, &(usize, Option<&Flow>))| {
+            let g = &effects[*k];
+            let (low, high) = line.map_or((g.a, g.b), Flow::frame);
+            (i, low.min(g.a).min(g.b), high.max(g.a).max(g.b))
+        };
+        let mut near = Near::default();
+        if !all.is_empty() {
+            near.fill(all.iter().enumerate().map(frame));
+        }
+        Self { all, near }
+    }
+}
 impl Server {
     pub(super) fn advance_fire(&mut self) {
         let s = &mut self.state;
@@ -241,7 +267,17 @@ impl Server {
         let mut doused = vec![];
         s.fire_history
             .retain(|f| f.stopped.is_none_or(|t| tick - t < 42));
+        let wards = Wards::of(&s.effects);
+        let others = Others::of(&s.effects, &s.flows);
+        // The flames of each caster side by side.
+        let flying = s.fire_history.iter().enumerate();
+        let flying = flying.filter(|(_, f)| f.stopped.is_none());
+        let mut flying: Vec<_> = flying.map(|(k, f)| (f.ray.owner, k)).collect();
+        flying.sort_unstable();
+        let mut rest = &flying[..];
         for (i, tr) in self.triggers.iter_mut().enumerate() {
+            let (mine, more) = rest.split_at(rest.iter().take_while(|f| f.0 == i).count());
+            rest = more;
             let held = tr.active == Some(Fire);
             let mut first = None;
             let mut steam = None;
@@ -250,16 +286,14 @@ impl Server {
             let mut barrier = None;
             // In the training grounds every flame burns what it touches, one per body and tick.
             let mut burned: Vec<(Contact, Effect)> = vec![];
-            for f in s
-                .fire_history
-                .iter_mut()
-                .filter(|f| f.ray.owner == i && f.stopped.is_none())
-            {
+            for &(_, k) in mine {
+                let f = &mut s.fire_history[k];
                 f.active &= held;
                 let met = f.advance(
                     &s.actors,
                     &mut s.effects,
-                    &s.flows,
+                    &wards,
+                    &others,
                     tick,
                     s.play.as_ref().map(|p| &p.land),
                 );

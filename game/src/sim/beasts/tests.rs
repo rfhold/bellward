@@ -3,7 +3,7 @@ use super::{ground::open, herds::*, mind::watched, *};
 use crate::{
     build::TOWN,
     sim::{
-        Actor, BOOK, Body, DT, Numbers, Part, Server, Snapshot, Spell, WORLD,
+        Actor, BOOK, Body, DT, Numbers, Part, Server, Snapshot, Spell, WORLD, foot,
         items::{self, Thing},
         play::{Action, Fighter, Pad},
         start::START,
@@ -418,12 +418,104 @@ fn herds_stand_on_free_ground() {
         assert!(f.name.is_empty() && !f.led && f.gear.pack.is_empty());
     }
 }
+/// An effect knows whom it has hit already, however many there are.
 #[test]
-#[should_panic(expected = "are too many")]
-fn no_more_than_an_effect_can_count() {
-    let count: usize = HERDS.iter().map(|h| h.count).sum();
-    assert_eq!(settle(MOST_LIVING - 1 - count).len(), count);
-    settle(MOST_LIVING - count);
+fn whoever_comes_after_the_64th_is_hit_like_the_first() {
+    let taken = |spell: Spell, id: usize| {
+        let place = |i: usize| match i {
+            0 => START,
+            i if i == id => START + Vec2::X * 1.4,
+            i => {
+                let round = Vec2::from_angle(i as f32 * 2.4) * (1.2 * (i as f32).sqrt());
+                foot::nearest(vec2(44., 6.) + round, open).unwrap().0
+            }
+        };
+        let people: Vec<Part> = (0..90)
+            .map(|i| part(&format!("P{i}"), place(i), &["G04"]))
+            .collect();
+        let mut s = Server::river(&people);
+        s.endless(0, true);
+        let first = s.snapshot().actors[id];
+        // Health lost, cold and metres thrown.
+        let mut most = [0_f32; 3];
+        for t in 0..150 {
+            let at = s.snapshot().actors[id].at;
+            let mut pads = vec![Pad::default(); people.len()];
+            pads[0] = Pad {
+                aim: at,
+                ground: at,
+                power: 1,
+                action: (t < 100).then_some(Action::Cast(spell)),
+                ..Default::default()
+            };
+            s.play_step(pads);
+            let a = s.snapshot().actors[id];
+            let now = [first.hp - a.hp, a.chill, a.at.distance(first.at)];
+            (most.iter_mut().zip(now)).for_each(|(most, now)| *most = most.max(now));
+        }
+        most
+    };
+    let mut felt = 0;
+    for spell in BOOK {
+        let (first, late) = (taken(spell, 1), taken(spell, 80));
+        println!("{spell:?}: {first:.2?} and {late:.2?}");
+        assert_eq!(first, late, "{spell:?}");
+        felt += usize::from(first.iter().any(|x| *x > 0.));
+    }
+    assert!(felt > 12, "{felt}");
+}
+
+#[test]
+fn animals_sleep_until_somebody_can_see_them() {
+    let mut s = world();
+    let wait = |s: &mut Server, n: u32| (0..n).for_each(|_| s.play_step([Pad::default()]));
+    let asleep = |s: &Server, id: usize| {
+        let play = s.snapshot().play.as_ref().unwrap();
+        Beast::asleep(&play.fighters[id])
+    };
+    wait(&mut s, 130);
+    let all: Vec<(usize, Vec2)> = animals(s.snapshot()).map(|(i, a, _)| (i, a.at)).collect();
+    let far: Vec<_> = (all.iter().copied())
+        .filter(|(_, at)| at.distance(START) > 75.)
+        .collect();
+    assert!(far.len() > 8 && far.len() < all.len(), "{}", far.len());
+    for &(id, at) in &all {
+        let gap = at.distance(START);
+        assert!(gap < 75. || asleep(&s, id), "{gap}");
+        assert!(gap > 60. || !asleep(&s, id), "{gap}");
+    }
+    wait(&mut s, 1200);
+    for &(id, at) in &far {
+        assert_eq!(s.snapshot().actors[id].at, at);
+    }
+
+    // Somebody comes, and it goes on with its life before it can be seen.
+    let (id, at) = far[0];
+    let place = foot::nearest(at + vec2(40., 0.), open).unwrap().0;
+    s.stage().0[0].at = place;
+    wait(&mut s, 7);
+    assert!(!asleep(&s, id));
+    let mut moved = false;
+    for _ in 0..3600 {
+        wait(&mut s, 1);
+        moved |= s.snapshot().actors[id].at.distance(at) > 0.5;
+    }
+    assert!(moved);
+
+    // Whatever touches one wakes it at once.
+    let far = |s: &Server| {
+        let mut all = animals(s.snapshot());
+        let found = all.find(|(i, a, _)| asleep(s, *i) && a.at.distance(place) > 75.);
+        found.unwrap().0
+    };
+    let id = far(&s);
+    s.stage().0[id].velocity = vec2(3., 0.);
+    wait(&mut s, 1);
+    assert!(!asleep(&s, id));
+    let id = far(&s);
+    s.stage().0[id].heat = 2.;
+    wait(&mut s, 1);
+    assert!(!asleep(&s, id));
 }
 
 #[test]

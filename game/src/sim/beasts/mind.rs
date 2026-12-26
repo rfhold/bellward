@@ -11,7 +11,7 @@ use crate::{
     sim::{
         Actor, Arrow, Body, DT, Effect, Kind, Snapshot, Spell, foot, level,
         motion::{SPRINT, WALK},
-        play::{Action, Fighter, Pad, Play},
+        play::{Action, Fighter, Pad},
     },
 };
 use glam::{Vec2, Vec3Swizzles};
@@ -20,6 +20,9 @@ use glam::{Vec2, Vec3Swizzles};
 const PAUSE: u32 = 6;
 const DOZE: u32 = 60;
 const ALONE: f32 = 60.;
+/// With nobody this close a calm animal falls asleep. It wakes when somebody comes within `ALONE`,
+/// and the widest view ends at 32 m.
+const UNSEEN: f32 = 70.;
 /// Metres to a spell or an arrow that frighten, and to a neighbour whose fright is catching.
 const FRIGHT: f32 = 6.5;
 const CATCHING: f32 = 11.;
@@ -92,6 +95,7 @@ pub(crate) struct Scene {
     actors: Vec<Actor>,
     /// Persons who are there: number, place, height and speed.
     people: Vec<(usize, Vec2, f32, f32)>,
+    eyes: Vec<Vec2>,
     /// Places where something flies or bursts.
     noise: Vec<(Vec2, f32)>,
     /// Animals that run from something: herd, place, what they fear and how often it was passed on.
@@ -135,6 +139,7 @@ impl Scene {
             herds,
             actors: s.actors[..play.fighters.len()].to_vec(),
             people,
+            eyes: eyes(&s.actors, &play.fighters).collect(),
             noise: bursts.chain(arrows).collect(),
             frights,
             middles: (middles.iter().zip(herds))
@@ -169,17 +174,34 @@ pub(crate) fn think(
     let Some(mut mind) = b.mind.take() else {
         return pad;
     };
+    let beat = tick + id as u32;
+    let calm = hurt.is_none()
+        && p.hp > 0.
+        && (p.heat, p.chill, p.fall) == (0., 0., 0.)
+        && p.velocity.length_squared() < 1e-4
+        && f.doll.is_none()
+        && (f.frozen, f.depth) == (0., 0.)
+        && b.act.is_none()
+        && !matches!(mind.wish, Wish::Flee(..) | Wish::Fight(_));
+    let alone = |by: f32| (scene.eyes.iter()).all(|e| e.distance_squared(p.at) > by * by);
+    b.asleep = calm
+        && if b.asleep {
+            !beat.is_multiple_of(PAUSE) || alone(ALONE)
+        } else {
+            beat.is_multiple_of(DOZE) && alone(UNSEEN)
+        };
+    if b.asleep {
+        b.mind = Some(mind);
+        return pad;
+    }
     if p.hp > 0. && f.doll.is_none() && f.frozen == 0. {
         let near = |q: &(usize, Vec2, f32, f32)| q.1.distance_squared(p.at) < ALONE * ALONE;
-        let pause = if scene.people.iter().any(near) {
-            PAUSE
-        } else {
-            DOZE
-        };
+        let due = beat.is_multiple_of(DOZE)
+            || beat.is_multiple_of(PAUSE) && scene.people.iter().any(near);
         mind.left = mind.left.saturating_sub(1);
         mind.scare = mind.scare.saturating_add(1);
         mind.barred.1 = mind.barred.1.saturating_sub(1);
-        if hurt.is_some() || (tick + id as u32).is_multiple_of(pause) {
+        if hurt.is_some() || due {
             mind.weigh(p, b, scene, hurt);
         }
         mind.press(p, b, &scene.actors, &mut pad);
@@ -454,21 +476,21 @@ impl Beast {
     pub(crate) fn wild(f: &Fighter) -> bool {
         f.beast.as_ref().is_some_and(|b| b.mind.is_some())
     }
+    /// Nobody is close enough to see this one, so it does not move until somebody comes.
+    pub(crate) fn asleep(f: &Fighter) -> bool {
+        f.beast.as_ref().is_some_and(|b| b.asleep)
+    }
 }
-/// Who hurt this animal in the last tick.
-pub(crate) fn attacker(play: &Play, id: usize) -> Option<usize> {
-    let by = play
-        .touches
-        .iter()
-        .rev()
-        .find(|t| t.id == id && t.amount > 0.);
-    by.map(|t| t.by)
+/// The places from which somebody looks at the world: bodies and ghosts of all who are not wild.
+fn eyes(actors: &[Actor], fighters: &[Fighter]) -> impl Iterator<Item = Vec2> {
+    let led = (actors.iter().zip(fighters)).filter(|(_, f)| !Beast::wild(f));
+    led.flat_map(|(p, f)| {
+        let there = p.kind != Body::Gone || f.beast.is_some();
+        let ghost = f.ghost.as_ref().map(|g| g.me.at);
+        there.then_some(p.at).into_iter().chain(ghost)
+    })
 }
 /// Whether somebody could see this place.
 pub(crate) fn watched(actors: &[Actor], fighters: &[Fighter], at: Vec2, reach: f32) -> bool {
-    let mut all = actors.iter().zip(fighters);
-    all.any(|(p, f)| {
-        let there = p.kind == Body::Person || f.beast.is_some() && !Beast::wild(f);
-        there && p.at.distance(at) < reach
-    })
+    eyes(actors, fighters).any(|e| e.distance(at) < reach)
 }

@@ -6,7 +6,7 @@ use super::{
 };
 use glam::{IVec2, Quat, Vec2, Vec3, Vec3Swizzles, vec3};
 use rapier3d::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const PART: [usize; 17] = [0, 0, 1, 1, 2, 0, 3, 4, 1, 5, 6, 0, 7, 8, 1, 9, 10];
 const MASS: [f32; 11] = [13., 22., 6., 7.5, 5., 2.5, 2., 7.5, 5., 2.5, 2.];
@@ -74,14 +74,31 @@ const TILE: f32 = 2.;
 const TOUCH: f32 = 0.6;
 const PIECES: usize = 10;
 
+/// While no more than this lie, one physics world holds them all. Whoever falls after them goes
+/// into the share of the place, squares with this side, and the shares are worked out side by side.
+/// Bodies of two shares go through each other, but only where many lie at once.
+const FEW: usize = 24;
+const SHARES: usize = 8;
+const SQUARE: f32 = 12.;
+
 pub(super) struct Physics {
+    shares: Vec<Share>,
+    /// The share of each fallen body.
+    of: Vec<Option<usize>>,
+    /// Corners of the world. None for the small field, which has one share.
+    ends: Option<(Vec2, Vec2)>,
+}
+struct Share {
     world: PhysicsWorld,
     rigs: Vec<Option<Rig>>,
-    terrain: Vec<(usize, RigidBodyHandle)>,
-    /// In order, or two equal worlds would take different courses.
+    /// Pushes of this tick.
+    kicks: Vec<(usize, Vec3)>,
+    /// Trees and rocks by number, and pieces of the world. In order, or two equal worlds would take
+    /// different courses.
+    terrain: BTreeMap<usize, RigidBodyHandle>,
     near: BTreeMap<Near, RigidBodyHandle>,
     /// Where each fallen body was when its surroundings were looked up.
-    seen: Vec<Option<Vec3>>,
+    seen: BTreeMap<usize, Vec3>,
     /// Whether some of that is still to come.
     more: bool,
 }
@@ -165,6 +182,95 @@ fn person(p: &[Vec3; 17], speeds: &[Vec3; 11]) -> (Vec<Piece>, Vec<Bond>) {
 }
 
 impl Physics {
+    pub fn of(land: &Land, actors: &[Actor]) -> Self {
+        let ends = land.solid.map(|solid| (solid.low, solid.high));
+        Self {
+            shares: vec![ends.map_or_else(|| Share::field(actors), Share::world)],
+            of: vec![],
+            ends,
+        }
+    }
+    /// A tree or rock that stands here, also again.
+    pub fn stand(&mut self, id: usize, actor: &Actor) {
+        self.shares.iter_mut().for_each(|s| s.stand(id, actor));
+    }
+    /// Where somebody who falls here goes.
+    fn share(&mut self, id: usize, at: Vec2) -> &mut Share {
+        let lie = self.of.iter().flatten().count();
+        let mut share = 0;
+        if let Some(ends) = self.ends.filter(|_| lie >= FEW) {
+            // No two squares that touch have the same.
+            let square = (at / SQUARE).floor().as_ivec2();
+            share = (square.x + 3 * square.y).rem_euclid(SHARES as i32) as usize;
+            while self.shares.len() <= share {
+                self.shares.push(Share::world(ends));
+            }
+        }
+        if self.of.len() <= id {
+            self.of.resize(id + 1, None);
+        }
+        self.of[id] = Some(share);
+        &mut self.shares[share]
+    }
+    /// `low` is a pose above the floor at `lift`. The physics knows only heights in the world.
+    pub fn fall(&mut self, id: usize, low: [Vec3; 17], lift: f32, velocity: Vec3) -> Doll {
+        self.share(id, low[0].xz()).fall(id, low, lift, velocity)
+    }
+    /// Put somebody back who lay there before. `still`: it had come to rest.
+    pub fn lay(&mut self, id: usize, low: [Vec3; 17], lift: f32, head: Quat, still: bool) -> Doll {
+        let speeds = [Vec3::ZERO; 11];
+        self.share(id, low[0].xz())
+            .person(id, low, lift, head, speeds, still)
+    }
+    /// The same for an animal, from every joint of it.
+    pub fn topple(
+        &mut self,
+        id: usize,
+        kind: Beast,
+        limbs: Vec<Limb>,
+        lift: f32,
+        velocity: Vec3,
+    ) -> Doll {
+        self.share(id, limbs[0].at.xz())
+            .topple(id, kind, limbs, lift, velocity)
+    }
+    pub fn remove(&mut self, id: usize) {
+        if let Some(share) = self.of.get_mut(id).and_then(Option::take) {
+            self.shares[share].remove(id);
+        }
+    }
+    /// One tick for all who lie, and the floors, walls, trees and ground around them.
+    pub fn step(&mut self, land: &Land, actors: &[Actor], fighters: &mut [Fighter]) {
+        for (id, f) in fighters.iter_mut().enumerate() {
+            if f.doll.is_some() && f.impulse != Vec3::ZERO {
+                let share = self.of[id].unwrap();
+                (self.shares[share].kicks).push((id, std::mem::take(&mut f.impulse)));
+                f.down_ticks = 0;
+            }
+        }
+        let all: &[Fighter] = fighters;
+        let mut busy: Vec<_> = (self.shares.iter_mut().enumerate())
+            .filter(|(k, s)| *k == 0 || s.busy())
+            .map(|(_, s)| s)
+            .collect();
+        let dolls: Vec<(usize, Doll)> = if let [one] = &mut busy[..] {
+            one.step(land, actors, all)
+        } else {
+            std::thread::scope(|scope| {
+                let work = |s| scope.spawn(move || Share::step(s, land, actors, all));
+                let hands: Vec<_> = busy.into_iter().map(work).collect();
+                (hands.into_iter())
+                    .flat_map(|hand| hand.join().unwrap())
+                    .collect()
+            })
+        };
+        for (id, doll) in dolls {
+            fighters[id].doll = Some(doll);
+        }
+    }
+}
+
+impl Share {
     fn empty() -> Self {
         let mut world = PhysicsWorld::new();
         world.integration_parameters.dt = DT;
@@ -172,20 +278,17 @@ impl Physics {
         world.integration_parameters.normalized_allowed_linear_error = 0.001;
         Self {
             world,
-            terrain: vec![],
-            rigs: Default::default(),
+            terrain: BTreeMap::new(),
+            rigs: vec![],
+            kicks: vec![],
             near: BTreeMap::new(),
-            seen: vec![],
+            seen: BTreeMap::new(),
             more: false,
         }
     }
-    pub fn of(land: &Land, actors: &[Actor]) -> Self {
-        let Some(solid) = land.solid else {
-            return Self::new(actors);
-        };
-        // The rest comes with each fall.
+    /// Only the ends of the world. The rest comes with each fall.
+    fn world((low, high): (Vec2, Vec2)) -> Self {
         let mut physics = Self::empty();
-        let (low, high) = (solid.low, solid.high);
         for (at, out) in [
             (low, Vec3::X),
             (low, Vec3::Z),
@@ -199,34 +302,38 @@ impl Physics {
         }
         physics
     }
+    /// Somebody lies here, or something is left from the last one who did.
+    fn busy(&self) -> bool {
+        !self.near.is_empty() || self.rigs.iter().any(Option::is_some)
+    }
     /// Keeps the floors, walls, trees and ground around every fallen body.
-    pub fn surround(&mut self, land: &Land, actors: &[Actor], fighters: &[Fighter]) {
+    fn surround(&mut self, land: &Land, actors: &[Actor], dolls: &[(usize, Doll)]) {
         let Some(solid) = land.solid else { return };
-        let mut moved = false;
-        self.seen.resize(fighters.len(), None);
-        for (i, f) in fighters.iter().enumerate() {
-            let hips = f
-                .doll
-                .as_ref()
-                .map(|d| d.joints[0] + Vec3::Y * actors[i].lift);
-            let same = match (hips, self.seen[i]) {
-                (Some(a), Some(b)) => a.distance(b) < MOVED,
-                (None, None) => true,
-                _ => false,
-            };
-            if !same {
-                (self.seen[i], moved) = (hips, true);
+        let count = self.seen.len();
+        (self.seen).retain(|i, _| self.rigs.get(*i).is_some_and(Option::is_some));
+        let mut moved = self.seen.len() < count;
+        for (i, doll) in dolls {
+            let hips = doll.joints[0] + Vec3::Y * actors[*i].lift;
+            if (self.seen.get(i)).is_none_or(|b| hips.distance(*b) >= MOVED) {
+                self.seen.insert(*i, hips);
+                moved = true;
             }
         }
         if !moved && !self.more {
             return;
         }
-        let mut wanted: Vec<(Near, f32)> = vec![];
-        let mut trees = vec![];
-        for hips in self.seen.iter().flatten() {
+        // Each piece with the way to the closest body.
+        let mut wanted: BTreeMap<Near, f32> = BTreeMap::new();
+        let mut want = |key: Near, away: f32| {
+            let least = wanted.entry(key).or_insert(away);
+            *least = least.min(away);
+        };
+        let mut trees = BTreeSet::new();
+        for hips in self.seen.values() {
             let at = hips.xz();
-            let columns = solid.near(at, NEAR, hips.y).into_iter();
-            wanted.extend(columns.map(|i| (Near::Column(i), solid.away(i, at))));
+            for i in solid.near(at, NEAR, hips.y) {
+                want(Near::Column(i), solid.away(i, at));
+            }
             let (a, b) = [at - NEAR, at + NEAR]
                 .map(|p| (p / TILE).floor().as_ivec2())
                 .into();
@@ -234,7 +341,7 @@ impl Physics {
                 for tile in (a.x..=b.x).map(|x| IVec2::new(x, z)) {
                     let low = tile.as_vec2() * TILE;
                     let away = at.distance(at.clamp(low, low + TILE));
-                    wanted.push((Near::Ground(tile.into()), away));
+                    want(Near::Ground(tile.into()), away);
                 }
             }
             let ids = land::around(Some(land), actors.len(), at, at, NEAR);
@@ -245,26 +352,26 @@ impl Physics {
         }
         let world = &mut self.world;
         self.near.retain(|key, handle| {
-            let keep = wanted.iter().any(|w| w.0 == *key);
+            let keep = wanted.contains_key(key);
             if !keep {
                 world.remove_body(*handle);
             }
             keep
         });
+        let mut wanted: Vec<(Near, f32)> = wanted.into_iter().collect();
         wanted.retain(|w| !self.near.contains_key(&w.0));
         wanted.sort_by(|a, b| a.1.total_cmp(&b.1));
         let count = wanted.partition_point(|w| w.1 < TOUCH) + PIECES;
         self.more = wanted.len() > count;
         for (key, _) in wanted.into_iter().take(count) {
-            self.near.entry(key).or_insert_with(|| {
-                let shape = match key {
-                    Near::Column(i) => column(solid, i),
-                    Near::Ground(tile) => ground(solid, tile.into()),
-                };
-                world.insert(RigidBodyBuilder::fixed(), shape).0
-            });
+            let shape = match key {
+                Near::Column(i) => column(solid, i),
+                Near::Ground(tile) => ground(solid, tile.into()),
+            };
+            let handle = world.insert(RigidBodyBuilder::fixed(), shape).0;
+            self.near.insert(key, handle);
         }
-        self.terrain.retain(|(j, handle)| {
+        self.terrain.retain(|j, handle| {
             let keep = trees.contains(j);
             if !keep {
                 world.remove_body(*handle);
@@ -272,13 +379,11 @@ impl Physics {
             keep
         });
         for j in trees {
-            if self.terrain.iter().all(|t| t.0 != j) {
-                let handle = tree(world, &actors[j]);
-                self.terrain.push((j, handle));
-            }
+            (self.terrain.entry(j)).or_insert_with(|| tree(world, &actors[j]));
         }
     }
-    pub fn new(actors: &[Actor]) -> Self {
+    /// The small field.
+    fn field(actors: &[Actor]) -> Self {
         let mut physics = Self::empty();
         let world = &mut physics.world;
         // Most of the ground is flat. Refine only the pond and its banks.
@@ -318,16 +423,14 @@ impl Physics {
         physics
     }
 
-    /// A tree or rock that stands here, also again.
-    pub fn stand(&mut self, id: usize, actor: &Actor) {
-        if actor.kind.rooted() && actor.hp > 0. && self.terrain.iter().all(|t| t.0 != id) {
-            let handle = tree(&mut self.world, actor);
-            self.terrain.push((id, handle));
+    fn stand(&mut self, id: usize, actor: &Actor) {
+        if actor.kind.rooted() && actor.hp > 0. {
+            let world = &mut self.world;
+            (self.terrain.entry(id)).or_insert_with(|| tree(world, actor));
         }
     }
 
-    /// `low` is a pose above the floor at `lift`. The physics knows only heights in the world.
-    pub fn fall(&mut self, id: usize, low: [Vec3; 17], lift: f32, velocity: Vec3) -> Doll {
+    fn fall(&mut self, id: usize, low: [Vec3; 17], lift: f32, velocity: Vec3) -> Doll {
         let (up, side, forward) = facing(&low);
         // Over backwards if thrown that way, else forwards, and a little to one side.
         let back = velocity.dot(forward) < -0.4;
@@ -349,11 +452,6 @@ impl Physics {
         let head =
             Quat::from_mat3(&glam::Mat3::from_cols(up.cross(forward), up, forward)).normalize();
         self.person(id, low, lift, head, speeds, false)
-    }
-
-    /// Put somebody back who lay there before. `still`: it had come to rest.
-    pub fn lay(&mut self, id: usize, low: [Vec3; 17], lift: f32, head: Quat, still: bool) -> Doll {
-        self.person(id, low, lift, head, [Vec3::ZERO; 11], still)
     }
 
     fn person(
@@ -390,8 +488,7 @@ impl Physics {
         }
     }
 
-    /// The same for an animal, from every joint of it.
-    pub fn topple(
+    fn topple(
         &mut self,
         id: usize,
         kind: Beast,
@@ -483,7 +580,7 @@ impl Physics {
         handles
     }
 
-    pub fn remove(&mut self, id: usize) {
+    fn remove(&mut self, id: usize) {
         if let Some(rig) = self.rigs.get_mut(id).and_then(Option::take) {
             for h in rig.handles {
                 self.world.remove_body(h);
@@ -515,22 +612,19 @@ impl Physics {
         }
     }
 
-    pub fn step(&mut self, actors: &[Actor], fighters: &mut [Fighter]) {
-        self.terrain.retain(|&(i, h)| {
-            if actors[i].hp > 0. {
-                return true;
+    fn step(&mut self, land: &Land, actors: &[Actor], fighters: &[Fighter]) -> Vec<(usize, Doll)> {
+        self.terrain.retain(|&i, h| {
+            let stands = actors[i].hp > 0.;
+            if !stands {
+                self.world.remove_body(*h);
             }
-            self.world.remove_body(h);
-            false
+            stands
         });
-        for (i, f) in fighters.iter_mut().enumerate() {
-            let Some(doll) = &f.doll else { continue };
-            let lift = actors.get(i).map_or(0., |a| a.lift);
-            if f.impulse != Vec3::ZERO {
-                self.kick(i, doll, lift, std::mem::take(&mut f.impulse));
-                f.down_ticks = 0;
-            }
-            let rig = self.rigs[i].as_ref().unwrap();
+        let lift = |i: usize| actors.get(i).map_or(0., |a| a.lift);
+        for (i, impulse) in std::mem::take(&mut self.kicks) {
+            self.kick(i, fighters[i].doll.as_ref().unwrap(), lift(i), impulse);
+        }
+        for rig in self.rigs.iter().flatten() {
             for &h in &rig.handles {
                 let b = &mut self.world.bodies[h];
                 let p = b.translation();
@@ -554,10 +648,11 @@ impl Physics {
                 self.world.bodies[h].sleep();
             }
         }
-        for (i, f) in fighters.iter_mut().enumerate() {
-            let Some(doll) = &mut f.doll else { continue };
-            let lift = actors.get(i).map_or(0., |a| a.lift);
-            let rig = self.rigs[i].as_ref().unwrap();
+        let mut dolls = vec![];
+        for (i, rig) in self.rigs.iter().enumerate() {
+            let Some(rig) = rig else { continue };
+            let mut doll = fighters[i].doll.clone().unwrap();
+            let lift = lift(i);
             let bodies: Vec<_> = (rig.handles.iter())
                 .map(|h| &self.world.bodies[*h])
                 .collect();
@@ -581,7 +676,10 @@ impl Physics {
                     doll.joints = kind.model().usual(&doll.limbs);
                 }
             }
+            dolls.push((i, doll));
         }
+        self.surround(land, actors, &dolls);
+        dolls
     }
 }
 
@@ -649,15 +747,15 @@ mod tests {
             ..Default::default()
         };
         let pose = stance::pose(&a, &f, 0);
-        let mut world = Physics::new(&[]);
+        let mut world = Physics::of(&Land::default(), &[]);
         f.doll = Some(world.fall(0, pose, 0., Vec3::ZERO));
         (world, [f], pose)
     }
 
     fn fallen() -> (Physics, [Fighter; 1]) {
         let (mut w, mut f, pose) = scene(Vec2::ZERO);
-        assert_eq!(w.world.impulse_joints.len(), 10);
-        let mass: f32 = w
+        assert_eq!(w.shares[0].world.impulse_joints.len(), 10);
+        let mass: f32 = w.shares[0]
             .world
             .rigid_bodies()
             .filter(|(_, b)| b.is_dynamic())
@@ -666,7 +764,7 @@ mod tests {
         assert!((mass - 75.).abs() < 0.01, "{mass}");
         f[0].impulse = Vec3::X * 100.;
         for _ in 0..480 {
-            w.step(&[], &mut f)
+            w.step(&Land::default(), &[], &mut f)
         }
         let d = f[0].doll.as_ref().unwrap();
         assert!(d.resting(), "{:?}", d.joints);
@@ -680,7 +778,7 @@ mod tests {
             assert!(error.abs() < 0.01, "joint {i}: {error}");
             assert!(points[i].y >= -0.015, "joint {i} below ground");
         }
-        w.step(&[], &mut f);
+        w.step(&Land::default(), &[], &mut f);
         assert_eq!(points, f[0].doll.as_ref().unwrap().joints);
         (w, f)
     }
@@ -696,11 +794,11 @@ mod tests {
             a.dir = Vec2::from_angle(k as f32 * 0.9);
             let mut f = [Fighter::default()];
             let pose = stance::pose(&a, &f[0], k * 7);
-            let mut w = Physics::new(&[]);
+            let mut w = Physics::of(&Land::default(), &[]);
             let push = Vec2::from_angle(k as f32 * 2.1) * (k % 4) as f32;
             f[0].doll = Some(w.fall(0, pose, 0., vec3(push.x, 0., push.y)));
             for _ in 0..240 {
-                w.step(&[], &mut f)
+                w.step(&Land::default(), &[], &mut f)
             }
             let p = f[0].doll.as_ref().unwrap().joints;
             let long = p[4].distance((p[7] + p[13]) * 0.5);
@@ -717,14 +815,14 @@ mod tests {
     fn settles_and_preserves_bones() {
         let (mut w, _) = fallen();
         w.remove(0);
-        assert_eq!(w.world.impulse_joints.len(), 0);
-        assert_eq!(w.world.bodies.len(), 5);
+        assert_eq!(w.shares[0].world.impulse_joints.len(), 0);
+        assert_eq!(w.shares[0].world.bodies.len(), 5);
     }
     #[test]
     fn floats_in_deep_water() {
         let (mut w, mut f, _) = scene(land::POND);
         for _ in 0..240 {
-            w.step(&[], &mut f)
+            w.step(&Land::default(), &[], &mut f)
         }
         let pelvis = f[0].doll.as_ref().unwrap().joints[0];
         assert!((-0.5..0.).contains(&pelvis.y), "{pelvis:?}");
@@ -736,7 +834,7 @@ mod tests {
             let origin = f[0].doll.as_ref().unwrap().joints[0];
             f[0].impulse = vec3(strength, strength, 0.);
             for _ in 0..15 {
-                w.step(&[], &mut f)
+                w.step(&Land::default(), &[], &mut f)
             }
             let hips = f[0].doll.as_ref().unwrap().joints[0];
             if strength < 100. {

@@ -139,6 +139,12 @@ impl Flow {
         }
         self.points[self.points.len() - 1].at
     }
+    /// The corners of a box round it, wide enough that two which can meet overlap.
+    pub(super) fn frame(&self) -> (Vec2, Vec2) {
+        let all = self.points.iter().map(|p| p.at);
+        let low = all.clone().fold(Vec2::MAX, Vec2::min);
+        (low - 0.5, all.fold(low, Vec2::max) + 0.5)
+    }
     fn heading(&self) -> Vec2 {
         let p = &self.points;
         let end = p[p.len() - 1].at;
@@ -221,6 +227,7 @@ pub(super) fn flame_pad(flight: f32) -> f32 {
 /// The first body, ward or wall on a short straight stretch.
 fn obstacle(
     s: &Snapshot,
+    wards: &Wards,
     spell: Spell,
     owner: usize,
     stack: u8,
@@ -277,7 +284,7 @@ fn obstacle(
             found = Some((t, Contact::Actor(j), None));
         }
     }
-    for &w in &s.effects {
+    for &w in wards.along(from, from + dir * len, 0.) {
         if let Ward(kind) = w.kind
             && w.owner != owner
             && let Some((t, n)) = ward_hit(from, dir, lift, w)
@@ -306,28 +313,40 @@ fn between(new: &Grain, old: &Grain, u: f32) -> Point {
 }
 
 /// Plasma hangs together, so a sudden turn of the hand rounds off as it flies.
-fn cohere(grains: &mut [Grain]) {
-    let turn = |a: &Grain, b: Option<&Grain>| {
-        b.filter(|b| {
-            b.owner == a.owner
-                && b.spell == Beam
-                && b.stack == a.stack
-                && b.born.abs_diff(a.born) == 1
-        })
-        .map(|b| a.dir.angle_to(b.dir))
-        .filter(|t| t.abs() < TEAR)
-        .unwrap_or(0.)
+fn cohere(grains: &mut [Grain], ids: &[usize]) {
+    let turn = |a: &Grain, b: Option<&usize>| {
+        b.map(|&b| &grains[b])
+            .filter(|b| {
+                b.owner == a.owner
+                    && b.spell == Beam
+                    && b.stack == a.stack
+                    && b.born.abs_diff(a.born) == 1
+            })
+            .map(|b| a.dir.angle_to(b.dir))
+            .filter(|t| t.abs() < TEAR)
+            .unwrap_or(0.)
     };
-    let before = grains.to_vec();
-    for g in grains.iter_mut().filter(|g| g.spell == Beam) {
-        let next = |born: u32| {
-            before
-                .iter()
-                .find(|b| b.owner == g.owner && b.spell == Beam && b.born == born)
-        };
-        let pull = turn(g, next(g.born + 1)) + turn(g, next(g.born - 1));
+    let mut pulls = vec![];
+    for (k, &i) in ids.iter().enumerate() {
+        let g = &grains[i];
+        if g.spell == Beam {
+            let newer = k.checked_sub(1).and_then(|k| ids.get(k));
+            pulls.push((i, turn(g, newer) + turn(g, ids.get(k + 1))));
+        }
+    }
+    for (i, pull) in pulls {
+        let g = &mut grains[i];
         g.dir = Vec2::from_angle(0.5 * COHESION * pull).rotate(g.dir);
     }
+}
+/// The grains of one caster and spell side by side, the newest first.
+fn streams(grains: &[Grain]) -> Vec<usize> {
+    let mut ids: Vec<usize> = (0..grains.len()).collect();
+    ids.sort_by_key(|&i| {
+        let g = &grains[i];
+        (g.owner, g.spell != Beam, std::cmp::Reverse(g.born))
+    });
+    ids
 }
 
 impl Server {
@@ -368,7 +387,9 @@ impl Server {
             g.end.is_none_or(|(t, ..)| tick - t < stay)
         });
         let mut grains = std::mem::take(&mut self.state.grains);
-        cohere(&mut grains);
+        let wards = Wards::of(&self.state.effects);
+        let ids = streams(&grains);
+        cohere(&mut grains, &ids);
         for g in &mut grains {
             let was = g.reach(g.age);
             g.age += g.pace(tick);
@@ -379,6 +400,7 @@ impl Server {
             let from = g.from + g.dir * was;
             let hit = obstacle(
                 &self.state,
+                &wards,
                 g.spell,
                 g.owner,
                 g.stack,
@@ -408,10 +430,12 @@ impl Server {
         }
         let past = std::mem::take(&mut self.state.flows);
         let mut flows = Vec::new();
-        for owner in 0..self.triggers.len() {
-            for spell in [Beam, Ice] {
-                self.join(owner, spell, &mut grains, &mut flows);
-            }
+        let same = |a: &usize, b: &usize| {
+            let (a, b) = (&grains[*a], &grains[*b]);
+            a.owner == b.owner && a.spell == b.spell
+        };
+        for ids in ids.chunk_by(same).collect::<Vec<_>>() {
+            self.join(ids, &wards, &mut grains, &mut flows);
         }
         for f in &mut flows {
             self.land_flow(f, &past);
@@ -419,7 +443,7 @@ impl Server {
         self.clash_flows(&mut flows, &mut grains);
         // A guard sends the beam back in a straight line from the contact.
         for i in 0..flows.len() {
-            if let Some(f) = self.turn_flow(&flows[i], &past) {
+            if let Some(f) = self.turn_flow(&flows[i], &past, &wards) {
                 flows.push(f);
             }
         }
@@ -451,12 +475,9 @@ impl Server {
         self.state.flows = flows;
     }
     /// Join neighbouring grains into flows, newest first, each up to its first obstacle.
-    fn join(&self, owner: usize, spell: Spell, grains: &mut [Grain], flows: &mut Vec<Flow>) {
+    fn join(&self, ids: &[usize], wards: &Wards, grains: &mut [Grain], flows: &mut Vec<Flow>) {
         let tick = self.state.tick;
-        let mut ids: Vec<usize> = (0..grains.len())
-            .filter(|&i| grains[i].owner == owner && grains[i].spell == spell)
-            .collect();
-        ids.sort_by_key(|&i| std::cmp::Reverse(grains[i].born));
+        let Grain { owner, spell, .. } = grains[ids[0]];
         let mut line: Vec<Point> = vec![];
         let mut held = false;
         let mut newest = 0;
@@ -494,7 +515,7 @@ impl Server {
             }
             line.clear();
         };
-        for &i in &ids {
+        for &i in ids {
             let mut g = grains[i];
             let live = g.end.is_none();
             let linked = last.is_some_and(|p| {
@@ -527,7 +548,9 @@ impl Server {
                     });
                     let run = g.reach(1.);
                     let s = &self.state;
-                    let block = obstacle(s, spell, owner, g.stack, g.from, g.lift, g.dir, run, 0.);
+                    let (from, lift) = (g.from, g.lift);
+                    let block =
+                        obstacle(s, wards, spell, owner, g.stack, from, lift, g.dir, run, 0.);
                     let stop = block.map_or(run, |b| b.0);
                     line.push(Point {
                         at: g.from + g.dir * stop,
@@ -555,9 +578,9 @@ impl Server {
                 let span = p.at.distance(q.at);
                 let dir = (p.at - q.at).normalize_or(g.dir);
                 let s = &self.state;
-                if let Some((t, c, w)) =
-                    obstacle(s, spell, owner, g.stack, q.at, g.lift, dir, span, q.run)
-                {
+                if let Some((t, c, w)) = obstacle(
+                    s, wards, spell, owner, g.stack, q.at, g.lift, dir, span, q.run,
+                ) {
                     let u = t / span.max(0.0001);
                     line.push(Point {
                         at: q.at + dir * t,
@@ -657,7 +680,7 @@ impl Server {
         }
         f.ray.way = f.heading();
     }
-    fn turn_flow(&self, f: &Flow, past: &[Flow]) -> Option<Flow> {
+    fn turn_flow(&self, f: &Flow, past: &[Flow], wards: &Wards) -> Option<Flow> {
         let w = f.ward?;
         if f.turned || f.spell != Beam || !matches!(w.kind, Ward(Shield)) {
             return None;
@@ -670,6 +693,7 @@ impl Server {
         let lift = f.ray.lift;
         let hit = obstacle(
             &self.state,
+            wards,
             Beam,
             w.owner,
             stack,
@@ -712,11 +736,20 @@ impl Server {
     /// Beams that cross stop each other. A healing beam stops one too.
     fn clash_flows(&mut self, flows: &mut [Flow], grains: &mut [Grain]) {
         let tick = self.state.tick;
+        // Most of them are nowhere near each other.
+        let frames: Vec<_> = flows.iter().map(Flow::frame).collect();
+        let effects = self.state.effects.iter().enumerate();
+        let links = effects.filter(|(_, v)| v.kind == Ray(Link));
+        let links: Vec<usize> = links.map(|(j, _)| j).collect();
         for i in 0..flows.len() {
             if flows[i].spell != Beam || flows[i].ray.quenched {
                 continue;
             }
+            let (low, high) = frames[i];
             let other = (0..flows.len()).find_map(|j| {
+                if frames[j].0.cmpgt(high).any() || frames[j].1.cmplt(low).any() {
+                    return None;
+                }
                 let o = &flows[j];
                 let apart = o.spell == Beam
                     && o.source != flows[i].source
@@ -724,11 +757,10 @@ impl Server {
                     && level(o.ray.lift, flows[i].ray.lift);
                 apart.then(|| flows[i].clash(o)).flatten().map(|at| (j, at))
             });
-            let heal = self.state.effects.iter().enumerate().find_map(|(j, v)| {
-                let apart = v.kind == Ray(Link)
-                    && v.source != flows[i].source
-                    && !v.quenched
-                    && level(v.lift, flows[i].ray.lift);
+            let heal = links.iter().find_map(|&j| {
+                let v = &self.state.effects[j];
+                let apart =
+                    v.source != flows[i].source && !v.quenched && level(v.lift, flows[i].ray.lift);
                 apart
                     .then(|| flows[i].meet(v.a, v.b, 0.14))
                     .flatten()

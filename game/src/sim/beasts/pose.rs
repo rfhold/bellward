@@ -94,6 +94,8 @@ pub struct Animal {
     pub(crate) born: Vec2,
     /// The brain of a wild one. Without it somebody presses the keys.
     pub(crate) mind: Option<Mind>,
+    /// See `Beast::asleep`.
+    pub(crate) asleep: bool,
 }
 fn towards(now: f32, goal: f32, step: f32) -> f32 {
     now + (goal - now).clamp(-step, step)
@@ -131,6 +133,7 @@ impl Animal {
             dead: 0.,
             born: Vec2::ZERO,
             mind: None,
+            asleep: false,
         }
     }
     pub fn model(&self) -> &'static Model {

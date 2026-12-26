@@ -316,7 +316,7 @@ impl Server {
         Self::settled(people.iter().map(Part::begin).collect())
     }
     fn settled(mut people: Vec<(Actor, Fighter)>) -> Self {
-        people.extend(beasts::settle(people.len()));
+        people.extend(beasts::settle());
         let mut server = Self::new(super::LIVE);
         let s = &mut server.state;
         s.effects.clear();

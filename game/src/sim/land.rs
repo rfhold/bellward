@@ -1,6 +1,6 @@
 use super::{
-    Actor, Balance, Body, DT, Effect, Kind::*, Solid, Sort, Spell::*, play::Action, rules,
-    solid::reaches, ward_hit,
+    Actor, Balance, Body, DT, Effect, Kind::*, Near, Solid, Sort, Spell::*, Wards, play::Action,
+    rules, solid::reaches, ward_hit,
 };
 use crate::terrain::TERRAIN;
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
@@ -260,60 +260,41 @@ pub struct Land {
     /// Walls, floors and the bounds of the world. The small field for rule tests has none.
     pub(crate) solid: Option<&'static Solid>,
     pub(crate) grove: Option<Arc<Grove>>,
+    /// Where the living are. None while nobody noted it: then everybody counts as near.
+    pub(crate) crowd: Option<Near>,
     /// Trees and rocks of the world that are no common tree and no boulder, by actor.
     pub(crate) special: Arc<BTreeMap<usize, Sort>>,
 }
 
-/// Trees and boulders by place. They never move, so only the people are looked at one by one.
+/// Trees and boulders by place. They never move.
 #[derive(Debug)]
 pub(crate) struct Grove {
-    people: usize,
-    low: Vec2,
-    wide: usize,
-    cells: Vec<Vec<u32>>,
+    /// How many places in the list of actors come before them.
+    living: usize,
+    trees: Near,
 }
-/// Width of its cells in metres.
-const PLOT: f32 = 4.;
 impl Grove {
     pub(crate) fn new(actors: &[Actor]) -> Self {
-        let people = actors.iter().take_while(|a| !a.kind.rooted()).count();
-        let wild = &actors[people..];
-        let low = wild.iter().map(|a| a.at).fold(Vec2::MAX, Vec2::min);
-        let high = wild.iter().map(|a| a.at).fold(low, Vec2::max);
-        let size = ((high - low) / PLOT).max(Vec2::ZERO).as_uvec2() + 1;
-        let mut cells = vec![vec![]; (size.x * size.y) as usize];
-        for (i, a) in wild.iter().enumerate() {
-            let at = ((a.at - low) / PLOT).as_uvec2();
-            cells[(at.y * size.x + at.x) as usize].push((people + i) as u32);
-        }
-        Self {
-            people,
-            low,
-            wide: size.x as usize,
-            cells,
-        }
+        let living = actors.iter().take_while(|a| !a.kind.rooted()).count();
+        let mut trees = Near::default();
+        let wide = |(i, a): (usize, &Actor)| (i, a.at - a.radius(), a.at + a.radius());
+        trees.fill(actors.iter().enumerate().skip(living).map(wide));
+        Self { living, trees }
     }
 }
-/// The actors that can touch a line or something `by` wide round it, in their order. Without a
-/// grove these are all.
+/// The actors that can touch a line or something `by` wide round it, in their order, and some that
+/// are further away. Without a grove these are all.
 pub(crate) fn around(land: Option<&Land>, count: usize, a: Vec2, b: Vec2, by: f32) -> Vec<usize> {
-    let Some(grove) = land.and_then(|l| l.grove.as_deref()) else {
+    let Some((land, grove)) = land.and_then(|l| Some((l, l.grove.as_deref()?))) else {
         return (0..count).collect();
     };
-    let mut out: Vec<usize> = (0..grove.people.min(count)).collect();
-    let deep = grove.cells.len() / grove.wide;
-    let from = ((a.min(b) - by - grove.low) / PLOT).floor().max(Vec2::ZERO);
-    let to = ((a.max(b) + by - grove.low) / PLOT).floor();
-    if to.min_element() < 0. {
-        return out;
+    let mut out = vec![];
+    match &land.crowd {
+        Some(crowd) => crowd.find(a, b, by, &mut out),
+        None => out.extend(0..grove.living),
     }
-    for z in from.y as usize..=(to.y as usize).min(deep - 1) {
-        for x in from.x as usize..=(to.x as usize).min(grove.wide - 1) {
-            let ids = grove.cells[z * grove.wide + x].iter();
-            out.extend(ids.map(|i| *i as usize).filter(|i| *i < count));
-        }
-    }
-    out[grove.people.min(count)..].sort_unstable();
+    grove.trees.find(a, b, by, &mut out);
+    out.retain(|i| *i < count);
     out
 }
 
@@ -419,6 +400,28 @@ pub(super) fn crossed(fx: Effect, previous_distance: f32, distance: f32) -> bool
 }
 
 impl Land {
+    /// Note where the living are now. The boxes leave room for what one moves in a tick.
+    pub(super) fn note(&mut self, actors: &[Actor]) {
+        const STEP: f32 = 0.5;
+        let Some(grove) = &self.grove else { return };
+        let living = actors.iter().take(grove.living).enumerate();
+        let wide = |(i, a): (usize, &Actor)| {
+            let long = a.kind.beast().map_or(0., |b| {
+                let [back, front] = b.model().reach;
+                front.max(-back)
+            });
+            let half = a.radius() + long + STEP;
+            (i, a.at - half, a.at + half)
+        };
+        let here = living.filter(|(_, a)| a.kind != Body::Gone).map(wide);
+        self.crowd.get_or_insert_default().fill(here);
+    }
+    /// This one jumped since then.
+    pub(super) fn stray(&mut self, id: usize) {
+        if let Some(crowd) = &mut self.crowd {
+            crowd.stray(id);
+        }
+    }
     pub(super) fn falling(&self, id: usize) -> bool {
         self.damage
             .get(id)
@@ -614,12 +617,32 @@ impl Land {
                 _ => false,
             })
             .collect();
+        // Which effect can act on which of them, in the order of both.
+        let mut pairs: Vec<(usize, usize)> = vec![];
+        for (k, fx) in acting.iter().enumerate() {
+            pairs.extend(fx.direct.map(|id| (id, k)));
+            if matches!(fx.kind, Wave(_) | Hit(_)) {
+                let mut near = vec![];
+                match &self.grove {
+                    Some(grove) => grove.trees.find(fx.a, fx.a, fx.radius(), &mut near),
+                    None => near.extend(0..actors.len()),
+                }
+                pairs.extend(near.into_iter().map(|id| (id, k)));
+            }
+        }
+        pairs.sort_unstable();
+        pairs.dedup();
+        let wards = Wards::of(effects);
+        let mut next = 0;
         for id in 0..actors.len() {
             let a = actors[id];
             if !a.kind.rooted() {
                 continue;
             }
-            let calm = acting.is_empty() && a.hp > 0. && a.heat == 0. && a.chill == 0.;
+            next += pairs[next..].iter().take_while(|p| p.0 < id).count();
+            let mine = pairs[next..].iter().take_while(|p| p.0 == id).count();
+            let mine = next..next + mine;
+            let calm = mine.is_empty() && a.hp > 0. && a.heat == 0. && a.chill == 0.;
             if calm && self.damage[id].heat == 0. {
                 continue;
             }
@@ -660,7 +683,8 @@ impl Land {
                 }
                 continue;
             }
-            for &fx in &acting {
+            for &(_, k) in &pairs[mine] {
+                let fx = acting[k];
                 let delta = a.at - fx.a;
                 if matches!(fx.kind, Wave(_) | Hit(_)) && delta.length_squared() > 400. {
                     continue;
@@ -710,10 +734,9 @@ impl Land {
                         _ => fx.might(n),
                     };
                 if matches!(fx.kind, Wave(_) | Hit(_))
-                    && effects.iter().any(|&w| {
-                        matches!(w.kind, Ward(_))
-                            && w.owner != fx.owner
-                            && ward_hit(fx.a, dir, fx.lift, w)
+                    && wards.along(fx.a, a.at, 0.).any(|w| {
+                        w.owner != fx.owner
+                            && ward_hit(fx.a, dir, fx.lift, *w)
                                 .is_some_and(|(d, _)| d <= delta.length())
                     })
                 {
