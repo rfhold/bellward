@@ -242,7 +242,7 @@ pub fn look() -> Value {
         "id": int, "name": text,
         "at": place, "speed": place, "facing": place,
         "height": { "type": "number", "description": "Metres of the feet above the ground outdoors. An upper floor is about 3 higher than the one below" },
-        "indoors": { "type": "string", "description": "Only there while you are in a house: who sees whom" },
+        "indoors": { "type": "string", "description": "Whether you are in a house or outside, and who sees whom" },
         "health": num, "most_health": num, "stamina": num,
         "enduring": { "type": "number", "description": "Seconds left of an Endurance potion, 0 without one" },
         "runes": { "type": "object", "additionalProperties": int },
