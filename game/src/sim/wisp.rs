@@ -66,7 +66,7 @@ impl Server {
         play.rest(id, None);
         let p = s.actors[id];
         let f = &mut play.fighters[id];
-        f.cancel();
+        f.let_go();
         (f.ails, f.wet, f.roll, f.dash) = (Default::default(), 0., 0, 0);
         f.wisp = Some(Wisp {
             health: p.hp,

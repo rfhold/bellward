@@ -235,7 +235,7 @@ impl Bot {
         let at = newest.saturating_sub(late as usize);
         let then = &frames[at];
         // The last pictures of a trance can reach it after it wakes.
-        if leader(s, self.id).is_some() || then.ridden.contains(&self.id) {
+        if unaware(s, self.id) || then.ridden.contains(&self.id) {
             self.orders = Orders::default();
             self.events.clear();
             return None;
@@ -375,6 +375,12 @@ pub fn indoors(at: glam::Vec2, lift: f32) -> bool {
 pub(crate) fn leader(s: &Snapshot, id: usize) -> Option<usize> {
     s.play.as_ref()?.fighters.get(id)?.ridden
 }
+pub(crate) fn unaware(s: &Snapshot, id: usize) -> bool {
+    s.play
+        .as_ref()
+        .and_then(|p| p.fighters.get(id))
+        .is_some_and(|f| f.unaware())
+}
 /// An animal that nobody leads. Its senses do not count.
 fn dumb(s: &Snapshot, id: usize) -> bool {
     s.actors[id].kind.beast().is_some() && leader(s, id).is_none()
@@ -485,15 +491,13 @@ impl Bots {
         let late = ticks(b.temper.reaction) as usize;
         let newest = self.frames.len().checked_sub(1)?;
         let then = &self.frames[newest.saturating_sub(late)];
-        (id < then.people.len() && leader(s, id).is_none() && !then.ridden.contains(&id)).then(
-            || {
-                let mut view = View::of(id, then, s, &*b.brain);
-                view.know(then, &*b.brain, &self.bonds);
-                view
-            },
-        )
+        (id < then.people.len() && !unaware(s, id) && !then.ridden.contains(&id)).then(|| {
+            let mut view = View::of(id, then, s, &*b.brain);
+            view.know(then, &*b.brain, &self.bonds);
+            view
+        })
     }
-    /// Say something, and who hears it, or why it was not spoken.
+    /// The speaker learns which people heard it, never who leads them.
     pub fn speak(
         &mut self,
         s: &Snapshot,
@@ -549,6 +553,11 @@ impl Bots {
         };
         // Whoever leads a body hears with its ears and speaks with its mouth.
         let mind = |i: usize| leader(s, i).unwrap_or(i);
+        let seen = heard
+            .iter()
+            .copied()
+            .filter(|&i| s.actors[i].kind.beast().is_none() && (to != To::Near || !light(s, i)))
+            .collect();
         let mut heard: Vec<_> = heard.into_iter().map(mind).collect();
         heard.retain(|i| *i != mind(by));
         heard.sort_unstable();
@@ -566,9 +575,9 @@ impl Bots {
             signal: false,
             leader: leader(s, by),
             place,
-            heard: heard.clone(),
+            heard,
         });
-        Ok(heard)
+        Ok(seen)
     }
     /// Tell the rules who is in one party with whom, if that has changed or somebody came. They know
     /// each party by a number and nothing else about it.

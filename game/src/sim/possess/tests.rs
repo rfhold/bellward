@@ -269,6 +269,9 @@ fn whatever_befalls_one_of_the_two_ends_it() {
     (w.pads[2].aim, w.pads[2].ground, w.pads[2].action) = (at, at, strike);
     let hurt = w.until(120, |w| w.hears(0, Event::Woke(End::Hurt)));
     assert!(hurt && apart(&w), "a blow against the own body");
+    assert!(w.f(1).unaware());
+    w.tick();
+    assert!(!w.f(1).unaware());
 
     let mut w = led();
     w.body(0).1.frozen = 1.;
@@ -279,6 +282,37 @@ fn whatever_befalls_one_of_the_two_ends_it() {
     w.body(1).0.hp = 0.;
     w.tick();
     assert!(w.hears(0, Event::Woke(End::Died)) && apart(&w), "death");
+    assert!(w.f(1).unaware());
+}
+#[test]
+fn a_trance_stops_a_dash_or_roll_and_clears_a_waiting_blow() {
+    let all = [part(vec2(-9., 12.), &["A01"]), part(vec2(8., 12.), &[])];
+    for roll in [false, true] {
+        let mut w = Scene::field(&all);
+        w.pads[0].movement = Vec2::X;
+        w.pads[0].sprint = !roll;
+        w.pads[0].roll = roll;
+        w.tick();
+        if roll {
+            assert!(w.f(0).roll > 0);
+            w.pads[0].roll = false;
+            w.pads[0].action = Some(Action::Sword);
+            w.tick();
+            assert!(w.f(0).later.is_some());
+        } else {
+            assert_eq!(w.f(0).shift, 1);
+        }
+        let at = w.p(0).at;
+        w.lead(0, 1);
+        w.pads[0] = Pad::still(&w.p(1));
+        for _ in 0..80 {
+            assert_eq!(w.f(0).trance, Some(1));
+            assert_eq!((w.f(0).dash, w.f(0).roll, w.f(0).shift), (0, 0, 0));
+            assert!(w.f(0).later.is_none() && w.f(0).gesture.action.is_none());
+            assert_eq!(w.p(0).at, at);
+            w.tick();
+        }
+    }
 }
 #[test]
 fn whoever_leaves_the_world_ends_it() {

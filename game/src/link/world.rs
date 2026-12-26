@@ -489,7 +489,7 @@ impl World {
         let Some(soul) = self.souls.iter_mut().find(|o| o.sheet.name == who) else {
             return;
         };
-        let led = crate::bots::leader(s, soul.id).is_some();
+        let led = crate::bots::unaware(s, soul.id);
         match ask {
             Ask::Look(reply) if led => {
                 reply.refuse(Refusal::No(DAZED.into()));
@@ -726,9 +726,9 @@ impl World {
         for (i, soul) in self.souls.iter_mut().enumerate() {
             let who = &soul.sheet.name;
             // While somebody else leads this body, its owner learns nothing of what it does.
-            let led = crate::bots::leader(s, soul.id).is_some();
+            let led = crate::bots::unaware(s, soul.id);
             for (w, woken) in words.iter().zip(&woken) {
-                if w.by == soul.id && w.leader.is_some() {
+                if led || w.by == soul.id && w.leader.is_some() {
                     continue;
                 }
                 let entry = |kind| {
@@ -827,11 +827,11 @@ impl World {
                 gate.record(who, Happening::new(Kind::Printed, text));
             }
             let me = s.self_of(soul.id);
-            if (s.tick + i as u32).is_multiple_of(30) {
+            if !led && (s.tick + i as u32).is_multiple_of(30) {
                 soul.spot.keep(me.at, s.tick);
                 let near =
                     (0..names.len()).filter(|&j| meets(s, soul.id, j) && !names[j].is_empty());
-                for j in near.filter(|_| !led) {
+                for j in near {
                     let met = soul.sheet.met.entry(names[j].clone()).or_default();
                     if met.first == 0 {
                         met.first = ms;

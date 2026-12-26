@@ -280,6 +280,8 @@ pub struct Fighter {
     /// Whom it leads while the own body stands in a trance, and who leads this one. See `possess`.
     pub trance: Option<usize>,
     pub ridden: Option<usize>,
+    /// The last tick belongs to the leader even when a blow ended the trance.
+    pub(crate) was_ridden: bool,
     /// It flies about as a light.
     pub wisp: Option<Wisp>,
     /// The body of an animal instead of a person's.
@@ -1057,6 +1059,7 @@ impl Server {
             }
             f.events.clear();
             f.hurt = false;
+            f.was_ridden = f.ridden.is_some();
             f.breathe(&n);
             f.gear.rest();
         }
@@ -1211,7 +1214,11 @@ impl Server {
                     Err(why) => f.events.push(Event::Refused(why)),
                 }
             }
-            let enabled = p.hp > 0. && f.doll.is_none() && f.frozen == 0. && f.stagger == 0;
+            let enabled = p.hp > 0.
+                && f.doll.is_none()
+                && f.frozen == 0.
+                && f.stagger == 0
+                && f.trance.is_none();
             if !enabled {
                 (f.dash, f.soon, f.later) = (0, [0; 2], None);
             }

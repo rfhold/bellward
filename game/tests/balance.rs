@@ -608,6 +608,14 @@ fn everything_in_the_game_can_be_made_or_found() {
     }
     // Only `world give` brings the pendant.
     have[usize::from(items::named("Threefold pendant").unwrap())] = true;
+    for id in items::RELICS {
+        let item = usize::from(items::index(id).unwrap());
+        assert!(
+            !have[item] && !made(item),
+            "{id} needs the mark of the world"
+        );
+        have[item] = true;
+    }
     for name in nowhere {
         let item = items::named(name).unwrap();
         assert!(have[usize::from(item)], "{name} has to be among the goods");
