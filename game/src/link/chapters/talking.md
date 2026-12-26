@@ -17,7 +17,9 @@ A text always reaches the script of whoever hears it, as the event `said`. It **
 - it has their name in it, as a whole word, or
 - it was said near, and they are the only one who heard it.
 
-What you tell the party without a name **wakes nobody**, not even in a party of two. The scripts of all hear it, and their authors find it in their history when they wake for something else. So: news without a name. **Whenever you want an answer, put the name in.**
+What you tell the party without a name **wakes nobody**, not even in a party of two. The scripts of all hear it, and their authors find it in their history when they wake for something else. So: news without a name. **Whenever you want an answer, put the name in.** It comes after some minutes, so go on with your work.
+
+Do not name anybody only to confirm, to thank or to repeat what is settled: it wakes them for nothing, and they have only so many rounds an hour. To share out skills, one makes a list for all, and whoever has no objection just begins.
 
 ## Far teammates
 `at` can be a place, a person or a thing, and can be left out. It arrives as `e.place`, and they can walk to it. `e.party` is true for a text to the party.

@@ -32,6 +32,7 @@ pub fn quick() -> Settings {
         limits: Limits {
             settle: ms(20),
             settle_urgent: ms(5),
+            settle_party: ms(20),
             gap: ms(30),
             per_hour: 100_000,
             kept_for_urgent: 0,

@@ -15,16 +15,19 @@ struct Waiting {
     newest: u64,
     urgent_since: Option<u64>,
     other_since: Option<u64>,
+    party_since: Option<u64>,
     /// When the last waking entry came, also when it is no longer waiting.
     last: u64,
 }
 
 impl Waiting {
-    fn add(&mut self, id: u64, at: u64, urgent: bool) {
+    fn add(&mut self, id: u64, at: u64, what: &Happening) {
         self.newest = self.newest.max(id);
         self.last = self.last.max(at);
-        let since = if urgent {
+        let since = if what.kind.urgent() {
             &mut self.urgent_since
+        } else if what.party == Some(true) {
+            &mut self.party_since
         } else {
             &mut self.other_since
         };
@@ -55,14 +58,14 @@ impl Pacer {
     }
 
     pub fn record(&self, who: &str, history: &dyn History, what: Happening) -> u64 {
-        let (wakes, urgent, at) = (what.wakes, what.kind.urgent(), now_ms());
+        let at = now_ms();
         let mut all = self.all();
         let waiting = all
             .entry(who.into())
             .or_insert_with(|| left_over(who, history));
-        let id = history.append(who, at, what);
-        if wakes {
-            waiting.add(id, at, urgent);
+        let id = history.append(who, at, what.clone());
+        if what.wakes {
+            waiting.add(id, at, &what);
         }
         id
     }
@@ -104,7 +107,7 @@ fn left_over(who: &str, history: &dyn History) -> Waiting {
     let mut waiting = Waiting::default();
     for e in history.after(who, history.pace(who).upto, usize::MAX) {
         if e.what.wakes {
-            waiting.add(e.id, e.at, e.what.kind.urgent());
+            waiting.add(e.id, e.at, &e.what);
         }
     }
     waiting
@@ -120,15 +123,19 @@ fn due(waiting: &Waiting, mark: &PaceMark, l: &Limits) -> u64 {
     let urgent = waiting
         .urgent_since
         .map(|t| (t + ms(l.settle_urgent)).max(slot(l.per_hour)));
-    let other = waiting
-        .other_since
-        .map(|t| (t + ms(l.settle)).max(slot(l.per_hour.saturating_sub(l.kept_for_urgent))));
-    urgent.into_iter().chain(other).min().unwrap_or(0).max(gap)
+    let slot = slot(l.per_hour.saturating_sub(l.kept_for_urgent));
+    let other = waiting.other_since.map(|t| (t + ms(l.settle)).max(slot));
+    let party = waiting
+        .party_since
+        .map(|t| (t + ms(l.settle_party)).max(slot));
+    let all = [urgent, other, party];
+    all.into_iter().flatten().min().unwrap_or(0).max(gap)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::Kind;
 
     const HOUR: u64 = 3_600_000;
 
@@ -137,7 +144,7 @@ mod tests {
             newest: 1,
             urgent_since: urgent,
             other_since: other,
-            last: 0,
+            ..Waiting::default()
         }
     }
 
@@ -152,6 +159,20 @@ mod tests {
             times: vec![1000],
         };
         assert_eq!(due(&waiting(Some(2000), None), &mark, &l), 61_000);
+    }
+
+    #[test]
+    fn texts_to_the_party_gather_until_something_else_wakes() {
+        let l = Limits::default();
+        let none = PaceMark::default();
+        let mut w = Waiting::default();
+        let text = |party| Happening::new(Kind::SpokenTo, "Wren, ore?").to_party(party);
+        w.add(1, 1000, &text(true));
+        w.add(2, 50_000, &text(true));
+        assert_eq!((w.newest, due(&w, &none, &l)), (2, 121_000));
+        // Whoever stands near gets an answer as soon as before, and it takes the others along.
+        w.add(3, 60_000, &text(false));
+        assert_eq!((w.newest, due(&w, &none, &l)), (3, 65_000));
     }
 
     #[test]

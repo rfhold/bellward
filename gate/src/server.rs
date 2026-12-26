@@ -36,6 +36,8 @@ pub struct Limits {
     pub settle: Duration,
     /// The same for `asked` and `failed`.
     pub settle_urgent: Duration,
+    /// The same for texts to the party. Its members often write at the same time.
+    pub settle_party: Duration,
     /// Least time between two events.
     pub gap: Duration,
     /// Most events within `hour`.
@@ -53,6 +55,7 @@ impl Default for Limits {
         Self {
             settle: Duration::from_secs(5),
             settle_urgent: Duration::from_secs(1),
+            settle_party: Duration::from_secs(120),
             gap: Duration::from_secs(60),
             per_hour: 30,
             kept_for_urgent: 10,

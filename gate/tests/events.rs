@@ -257,6 +257,7 @@ async fn limits_per_minute_and_hour() {
     settings.limits = Limits {
         settle: ms(20),
         settle_urgent: ms(5),
+        settle_party: ms(20),
         gap: ms(200),
         per_hour: 6,
         kept_for_urgent: 2,

@@ -19,7 +19,7 @@ use bevy::{
     },
     shader::ShaderRef,
     window::{ExitCondition, PresentMode},
-    winit::WinitPlugin,
+    winit::{UpdateMode, WinitPlugin, WinitSettings},
 };
 use std::time::Duration;
 mod beasts;
@@ -182,7 +182,11 @@ fn main() {
                 ..default()
             }),
             ..default()
-        }));
+        }))
+        .insert_resource(WinitSettings {
+            unfocused_mode: UpdateMode::reactive_low_power(BEHIND),
+            ..WinitSettings::game()
+        });
     }
     let over = worlds::Over::default();
     let mut game = Game::default();
@@ -472,6 +476,8 @@ fn ink() -> String {
     format!("{start}{}\n//{rest}", sky::TEXT)
 }
 type RenderKey = (u32, f32, f32, f32, usize);
+/// From one picture to the next without the focus. The world catches up on every tick.
+const BEHIND: Duration = Duration::from_millis(50);
 /// Waiting for the screen would hold up the world while another window covers this one.
 fn pace(mut window: Single<&mut Window>) {
     let mode = if window.focused {
