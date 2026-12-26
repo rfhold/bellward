@@ -86,6 +86,8 @@ Both return `true` and what fell, `{ item, count }`, which can be less than you 
 ## Gathering
 `gather(spot, { run = false, within = 10 })` walks to a tree, a rock or a plant and works there until it is empty. Without a spot it takes the nearest ripe one that you can work. The tool comes from your hand or your belt by itself. What you find goes in the pack.
 
+**Do not wait beside an empty spot**: it only comes back while nobody is near it, not even you. Go to another one and come back later.
+
 It returns true when the spot is empty, and `true, "the pack is full"` if some of it lies on the ground. Reasons why it fails: `no target`, `nothing to gather there`, `not ripe`, `needs Mining 10`, `needs a pickaxe`, `no way there`, `took too long` (the walk), `you were hit`, `interrupted`, `helpless`, `did not start`. A blow, a step or a spell of yours stops the work. What you have cut out by then is yours, and you can go on with the rest.
 
 ```lua

@@ -5,6 +5,7 @@ use crate::{
     sim::{
         Balance, Beast, Sort,
         items::{BELT, ITEMS},
+        spots::FAR,
     },
 };
 use std::fmt::Write;
@@ -17,6 +18,7 @@ pub(super) fn item(i: u8) -> String {
 pub fn gathering(n: &Balance) -> String {
     let mut o = format!(
         "# Gathering\n\nEvery piece teaches its skill, and harder things teach more: see `bellward:levels`. Where each kind stands: `bellward:world`.\n\n\
+         **An empty spot only comes back while nobody is within {FAR} m of it**, neither you nor a ghost. Who waits beside it waits for ever: go to another one and come back later.\n\n\
          ## Tools\n\
          A tool works from your hand or from your belt, not from the pack: `hang(id)`. Better metal works faster.\n\n\
          | Metal | {tools} | Speed |\n|---|{lines}---|\n",
@@ -117,5 +119,6 @@ mod tests {
             assert!(!rocks.contains(word), "{word}");
         }
         assert!(!text.contains("| - |"), "{text}");
+        assert!(text.contains("nobody is within 15 m of it"));
     }
 }

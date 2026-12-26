@@ -171,7 +171,7 @@ impl Plant {
     }
 }
 /// How far everybody has to be from something that comes back, and graves.
-const FAR: f32 = 15.;
+pub const FAR: f32 = 15.;
 const GRAVE: f32 = 3.;
 
 impl Land {

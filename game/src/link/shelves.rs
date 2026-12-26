@@ -293,7 +293,7 @@ pub fn look() -> Value {
             "type": "array",
             "items": object(json!({
                 "kind": text, "at": place, "distance": num, "radius": num,
-                "ripe": { "type": "boolean", "description": "false: empty, it grows back" },
+                "ripe": { "type": "boolean", "description": "false: empty, it only comes back while nobody is near it, not even you" },
                 "skill": text, "level": int, "tool": or_null(text.clone()),
                 "can": { "type": "boolean", "description": "You have the level and the tool" },
             })),

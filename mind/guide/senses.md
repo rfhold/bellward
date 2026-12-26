@@ -114,7 +114,7 @@ A spot is a tree, a rock or a plant that gives something. `bellward:gathering` l
 |---|---|
 | `kind` | `"tree"`, `"slate"`, `"heartleaf"` and so on |
 | `at`, `distance`, `radius` | where it is, metres from you, and how thick |
-| `ripe` | false while it is empty and grows back |
+| `ripe` | false while it is empty. It only comes back while nobody is near it, not even you |
 | `skill`, `level` | what you need to work there |
 | `tool` | `"axe"`, `"pickaxe"`, `"sickle"`, or nil for bare hands |
 | `can` | true if you have the level and the tool, in the hand or on the belt |
