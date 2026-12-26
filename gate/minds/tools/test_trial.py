@@ -14,10 +14,17 @@ START = dict(event="start", rate=60, version=1, places=["Keep", "Mill", "Gate"])
 FINISH = dict(event="finish", unexplained=0)
 POS = dict(x=2.5, z=-3)
 SOURCE = dict(by="Dawn", cause="Strike", via="bolt", weapon="Ivory wand", skill="Arcana", level=7)
+UNKNOWN = dict(by="unknown", cause="unexplained", via="unknown", weapon=None, skill=None, level=None)
 
 
 def join(name, tick=0, **levels):
     return dict(event="join", tick=tick, who=name, mob=None, hp=100, levels=levels, **POS)
+
+
+def fatal(who="Pine", amount=100, **changes):
+    source = dict(SOURCE, **changes)
+    return (dict(event="hurt", who=who, amount=amount, **source),
+            dict(event="death", who=who, **source, **POS))
 
 
 def log(*rows):
@@ -74,19 +81,81 @@ class TestReport(unittest.TestCase):
         self.assertIn("Forestry 2->5 jump 2.000s", out)
 
     def test_fighter_deaths(self):
-        death = dict(event="death", who="Pine", **SOURCE, **POS)
+        rise = dict(event="rise", who="Pine", hp=90)
         out = report(ROWS, log(
             START, join("Pine"), join("Dawn"), join("Dale"),
-            dict(event="hurt", who="Pine", amount=10, **SOURCE), death,
-            dict(event="rise", who="Pine", hp=90), death,
-            dict(death, who="Dawn"), dict(death, who="Dale"), dict(death, who="wolf#3"),
-            dict(death, by="Dale"), dict(death, by="wolf#2"),
-            dict(death, by="Pine", who="Dawn", cause="blow", via="hand",
-                 weapon=None, skill=None, level=None), FINISH))
+            dict(join("wolf#3"), mob="wolf"), dict(join("wolf#2"), mob="wolf"),
+            dict(event="hurt", who="Pine", amount=10, **SOURCE), *fatal(amount=90),
+            rise, *fatal(amount=90), rise, *fatal(amount=90, by="Dale"),
+            rise, *fatal(amount=90, by="wolf#2"), rise,
+            *fatal("Dale"), *fatal("wolf#3"), *fatal("Dawn"),
+            dict(rise, who="Dawn"), *fatal("Dawn", 90, by="Pine", cause="blow", via="hand",
+                                          weapon=None, skill=None, level=None), FINISH))
         self.assertIn("Ivory wand / Strike / bolt / Arcana / 7: 2", out)
         self.assertIn("- / blow / hand / - / -: 1", out)
         self.assertIn("wins: 2", out)
         self.assertIn("death: 4", out)
+
+    def test_invalid_deaths(self):
+        for body in (join("Pine"), dict(join("wolf#3"), mob="wolf"), join("Other")):
+            who = body["who"]
+            hit, death = fatal(who)
+            leave = dict(event="leave", who=who)
+            rise = dict(event="rise", who=who, hp=75)
+            heal = dict(hit, event="heal", amount=75)
+            for rows in ((death,), (hit,), (hit, death, death), (hit, death, hit, death),
+                         (dict(hit, amount=10), death), (dict(hit, amount=110), death),
+                         (hit, dict(death, tick=1)), (hit, dict(death, who="Dawn")),
+                         (hit, dict(event="stock", who=who, items={}), death),
+                         (hit, leave, death), (leave, hit, death), (rise,), (hit, death, rise, rise),
+                         (hit, death, heal), (hit, death, heal, dict(rise, hp=74)),
+                         (heal, hit, death), (hit, death, rise, hit, death)):
+                with self.subTest(rows=rows), self.assertRaises(ValueError):
+                    report(ROWS, log(START, join("Dawn"), body, *rows, FINISH))
+            for key, value in dict(by=who, cause="phantom", via="hand", weapon=None,
+                                   skill=None, level=8).items():
+                with self.subTest(who=who, field=key), self.assertRaisesRegex(ValueError, "fatal"):
+                    report(ROWS, log(START, join("Dawn"), body, hit,
+                                     dict(death, **{key: value}), FINISH))
+
+    def test_health_across_lives(self):
+        out = report(ROWS, log(
+            START, join("Dawn"), join("Pine"), *fatal(),
+            dict(event="heal", who="Pine", amount=75, **SOURCE),
+            dict(event="rise", who="Pine", hp=75), *fatal(amount=75),
+            dict(event="leave", who="Pine"), dict(join("Pine"), hp=0.3),
+            dict(event="hurt", who="Pine", amount=0.1, **SOURCE),
+            *fatal(amount=0.2), FINISH))
+        self.assertIn("wins: 3", out)
+
+    def test_rounded_hit_before_fatal_hit(self):
+        hit, death = fatal(amount=0.10000000149011612)
+        rows = (START, join("Dawn"), join("Pine"), dict(hit, amount=99.9000015258789))
+        self.assertIn("wins: 1", report(ROWS, log(*rows, hit, death, FINISH)))
+        with self.assertRaises(ValueError):
+            report(ROWS, log(*rows, dict(hit, amount=0.09), death, FINISH))
+
+    def test_health_after_each_hit(self):
+        rows = START, join("Dawn"), join("Pine")
+        hit, death = fatal()
+        near = dict(hit, amount=100 - 1e-6, hp=1e-6)
+        last = dict(hit, amount=1e-6, hp=0)
+        self.assertIn("wins: 1", report(ROWS, log(*rows, near, last, death, FINISH)))
+        for events in ((near, death), (dict(near, hp=0), death), (dict(hit, hp=-1), death),
+                       (dict(hit, hp=None), death), (dict(hit, hp=True), death),
+                       (dict(hit, event="heal", hp=100),)):
+            with self.subTest(events=events), self.assertRaises(ValueError):
+                report(ROWS, log(*rows, *events, FINISH))
+
+    def test_unexplained(self):
+        rows = (START, join("Pine"), dict(join("wolf#3"), mob="wolf"),
+                *fatal("wolf#3", **UNKNOWN), dict(event="hurt", who="Pine", amount=20, **UNKNOWN),
+                dict(event="heal", who="Pine", amount=20, **UNKNOWN))
+        out = report(ROWS, log(*rows, dict(FINISH, unexplained=2)))
+        self.assertIn("unexplained health losses: 2", out)
+        for count in (0, 1, 3):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "unexplained"):
+                report(ROWS, log(*rows, dict(FINISH, unexplained=count)))
 
     def test_makers(self):
         stock = dict(event="stock", who="Dale")
@@ -107,11 +176,11 @@ class TestReport(unittest.TestCase):
         visit = dict(event="visit", who="Oak", place="Keep", **POS)
         stalls = [dict(event="stuck", who="Oak", seconds=2, z=-3, x=i) for i in range(12)]
         out = report(ROWS, log(
-            START, join("Oak"), join("Sky"), visit, *stalls,
+            START, join("Oak"), join("Sky"), join("Other"), visit, *stalls,
             dict(visit, who="Sky", place="Mill"), dict(visit, who="wolf#4", place="Gate"),
             dict(event="found", who="Sky", item="Ore", count=3, skill="Mining"),
             dict(event="heal", who="Other", amount=20, **dict(SOURCE, by="Sky")),
-            dict(event="future"), dict(FINISH, unexplained=3)))
+            dict(event="future"), FINISH))
         self.assertIn("Unvisited by explorers: Gate, Mill", out)
         self.assertIn("Unvisited by any character: Gate\n", out)
         self.assertIn("stuck: 12", out)
@@ -119,7 +188,6 @@ class TestReport(unittest.TestCase):
         self.assertNotIn("(10.00,", out)
         self.assertIn("heals: 1", out)
         self.assertIn("found Ore: 3; visits: Mill", out)
-        self.assertIn("unexplained health losses: 3", out)
 
     def test_empty(self):
         out = report(ROWS, log(START, join("Sky"), dict(event="stock", who="Sky", items={}),

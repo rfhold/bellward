@@ -122,9 +122,82 @@ def invalid_number(value):
     raise ValueError(f"invalid JSON number {value}")
 
 
+class Health:
+    def __init__(self):
+        self.hp = {}
+        self.pending = None
+        self.unexplained = 0
+
+    def record(self, row):
+        event, who = row["event"], row.get("who")
+        if self.pending:
+            expected, hit = self.pending
+            require(event == expected and who == hit["who"] and row["tick"] == hit["tick"]
+                    and row["seq"] == hit["seq"] + 1,
+                    f"expected {expected} of {hit['who']} at tick {hit['tick']}")
+            self.pending = None
+            if event == "death":
+                require(all(row[k] == hit[k] for k in SOURCE), "death differs from fatal hit")
+            else:
+                require(math.isclose(row["hp"], hit["amount"], rel_tol=2**-23),
+                        "rise differs from heal")
+                self.hp[who] = (row["hp"], 0)
+            return
+        if event == "finish":
+            require(row["unexplained"] == self.unexplained, "inconsistent unexplained count")
+        elif event == "join":
+            require(who not in self.hp and len(self.hp) < 65536, "invalid or excessive joins")
+            require(row["hp"] >= 0, "negative join hp")
+            self.hp[who] = (row["hp"], 0)
+        elif event in ("leave", "rise", "death", "hurt", "heal"):
+            require(who in self.hp, f"{event} outside a join")
+            hp, error = self.hp[who]
+            if event == "leave":
+                del self.hp[who]
+            elif event == "rise":
+                require(hp == 0 and row["hp"] > 0, "invalid rise")
+                self.hp[who] = (row["hp"], 0)
+            elif event == "death":
+                raise ValueError("death without fatal hit")
+            else:
+                delta = row["amount"] if event == "heal" else -row["amount"]
+                if "hp" in row:
+                    after = row["hp"]
+                    require(number(after) and after >= 0 and (after > hp if delta > 0 else after < hp),
+                            "invalid health after change")
+                    require(math.isclose(after - hp, delta, rel_tol=1e-12, abs_tol=error),
+                            "change differs from remaining hp")
+                    self.hp[who] = (after, 0)
+                else:
+                    self.hp[who] = self.change(hp, error, delta)
+                if event == "heal":
+                    if hp == 0:
+                        self.pending = ("rise", row)
+                    return
+                require(hp > 0, "hurt while dead")
+                if row["cause"] == "unexplained":
+                    self.unexplained += 1
+                if self.hp[who][0] == 0:
+                    self.pending = ("death", row)
+
+    @staticmethod
+    def change(hp, error, delta):
+        # Older logs only have the rounded change, without post-hit hp.
+        if math.isclose(hp, -delta, rel_tol=1e-12, abs_tol=error):
+            return 0, 0
+        after = hp + delta
+        require(math.isfinite(after) and after > 0, "invalid remaining hp")
+        # Subtraction of two f32 values within a factor of two is exact.
+        # Larger changes can lose precision in the logged delta.
+        if after < hp / 2 or after > hp * 2:
+            error += abs(delta) * 2**-24
+        return after, error
+
+
 def records(stream):
     tick = 0
     finished = False
+    health = Health()
     limit = 1024 * 1024
     for seq, line in enumerate(iter(lambda: stream.readline(limit + 1), ""), 1):
         try:
@@ -157,6 +230,7 @@ def records(stream):
                     require(key in row and check(row[key]), f"invalid {event}.{key}")
             else:
                 continue
+            health.record(row)
         except (ValueError, OverflowError, RecursionError) as error:
             raise ValueError(f"log line {seq}: {error}") from error
         yield row
