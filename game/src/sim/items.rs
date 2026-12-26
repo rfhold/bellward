@@ -1092,7 +1092,7 @@ pub(super) fn first(start: Vec2) -> Vec<Loose> {
 }
 /// Every item but the Threefold pendant and the relics once, grouped by kind south of the start.
 /// For the field of the rule tests.
-pub fn layout() -> Vec<Loose> {
+pub fn layout() -> super::Ground<Loose> {
     let first = first(Vec2::ZERO);
     let mut all: Vec<_> = (ITEMS.iter().enumerate())
         .map(|(n, item)| {
@@ -1106,7 +1106,7 @@ pub fn layout() -> Vec<Loose> {
         .collect();
     all.extend(first);
     all.sort_by_key(|l| l.item);
-    all
+    all.into()
 }
 
 pub(crate) fn clear(at: Vec2, lift: f32, land: &Land, actors: &[Actor]) -> bool {
@@ -1127,7 +1127,7 @@ pub(crate) fn clear(at: Vec2, lift: f32, land: &Land, actors: &[Actor]) -> bool 
 /// The closest free spot to `at`, so dropped items never pile up.
 /// It stays on its floor and on its side of a wall.
 pub(crate) fn settle(
-    items: &mut Vec<Loose>,
+    items: &mut super::Ground<Loose>,
     thing: Thing,
     at: Vec2,
     lift: f32,
@@ -1138,7 +1138,7 @@ pub(crate) fn settle(
     let at = (0..400)
         .map(|i| at + Vec2::from_angle(i as f32 * 2.4) * (0.17 * (i as f32).sqrt()))
         .find(|&p| {
-            items.iter().all(|l| apart(p, l))
+            items.nearby(p, ITEM_GAP).all(|(_, l)| apart(p, l))
                 && clear(p, lift, land, actors)
                 && reaches(land.solid, at, lift, p, lift)
         })

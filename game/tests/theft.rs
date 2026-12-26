@@ -39,7 +39,8 @@ fn in_flight() -> (Server, Thing) {
         at,
         lift: actors[1].lift,
         thing: book(),
-    }];
+    }]
+    .into();
     let mut pad = Pad {
         aim: at,
         pick: Some(Pick::Possess(Some(1))),

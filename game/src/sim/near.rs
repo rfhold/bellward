@@ -2,6 +2,147 @@
 use super::{Effect, Kind::Ward};
 use glam::{IVec2, Vec2};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, OnceLock};
+
+/// Ground order is also pickup order. Any mutable access to the list can move
+/// things or change their numbers. Old pictures keep their own copy of the index.
+#[derive(Clone, Debug)]
+pub struct Ground<T> {
+    all: Vec<T>,
+    near: OnceLock<Arc<Near>>,
+    picture: OnceLock<Arc<Places>>,
+}
+#[derive(Debug, Default)]
+pub(crate) struct Places {
+    near: Arc<Near>,
+    items: Vec<(super::items::ItemIndex, Vec2, f32)>,
+}
+impl Places {
+    pub(crate) fn nearby(
+        &self,
+        at: Vec2,
+        radius: f32,
+    ) -> impl Iterator<Item = (super::items::ItemIndex, Vec2, f32)> {
+        self.near.around(at, radius).map(|i| self.items[i])
+    }
+}
+impl<T: PartialEq> PartialEq for Ground<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.all == other.all
+    }
+}
+impl<T> From<Vec<T>> for Ground<T> {
+    fn from(all: Vec<T>) -> Self {
+        Self {
+            all,
+            near: OnceLock::new(),
+            picture: OnceLock::new(),
+        }
+    }
+}
+impl<T> Default for Ground<T> {
+    fn default() -> Self {
+        Vec::new().into()
+    }
+}
+impl<T> FromIterator<T> for Ground<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+        Vec::from_iter(iter).into()
+    }
+}
+impl<T> std::ops::Deref for Ground<T> {
+    type Target = Vec<T>;
+    fn deref(&self) -> &Vec<T> {
+        &self.all
+    }
+}
+impl<T> std::ops::DerefMut for Ground<T> {
+    fn deref_mut(&mut self) -> &mut Vec<T> {
+        self.near.take();
+        self.picture.take();
+        &mut self.all
+    }
+}
+impl<T> IntoIterator for Ground<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.all.into_iter()
+    }
+}
+impl<'a, T> IntoIterator for &'a Ground<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl<'a, T> IntoIterator for &'a mut Ground<T> {
+    type Item = &'a mut T;
+    type IntoIter = std::slice::IterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+impl<T> Ground<T> {
+    fn index(&self, at: fn(&T) -> Vec2) -> &Arc<Near> {
+        self.near.get_or_init(|| {
+            let mut near = Near::default();
+            near.fill(self.iter().enumerate().map(|(i, t)| (i, at(t), at(t))));
+            Arc::new(near)
+        })
+    }
+    /// While laying a heap, check its last few pieces alongside the indexed ones.
+    pub fn push(&mut self, thing: T) {
+        self.picture.take();
+        if let Some(near) = self.near.get_mut().and_then(Arc::get_mut)
+            && near.anywhere.len() < 32
+        {
+            near.stray(self.all.len());
+        } else {
+            self.near.take();
+        }
+        self.all.push(thing);
+    }
+}
+impl Ground<super::Loose> {
+    pub(crate) fn picture(&self) -> Arc<Places> {
+        self.picture
+            .get_or_init(|| {
+                Arc::new(Places {
+                    near: self.index(|l| l.at).clone(),
+                    items: self.iter().map(|l| (l.item, l.at, l.lift)).collect(),
+                })
+            })
+            .clone()
+    }
+    pub(crate) fn nearby(
+        &self,
+        at: Vec2,
+        radius: f32,
+    ) -> impl Iterator<Item = (usize, &super::Loose)> {
+        self.index(|l| l.at)
+            .around(at, radius)
+            .map(|i| (i, &self[i]))
+    }
+    pub(super) fn rest(&mut self) {
+        for l in &mut self.all {
+            l.thing.rest = l.thing.rest.saturating_sub(1);
+        }
+    }
+}
+impl Ground<super::land::Drop> {
+    pub(super) fn nearby(
+        &self,
+        at: Vec2,
+        radius: f32,
+    ) -> impl Iterator<Item = (usize, &super::land::Drop)> {
+        use glam::Vec3Swizzles;
+        self.index(|d| d.at.xz())
+            .around(at, radius)
+            .map(|i| (i, &self[i]))
+    }
+}
 
 /// Width of a cell in metres.
 const CELL: f32 = 4.;
@@ -18,6 +159,12 @@ pub(crate) struct Near {
     anywhere: Vec<u32>,
 }
 impl Near {
+    fn around(&self, at: Vec2, radius: f32) -> impl Iterator<Item = usize> + use<> {
+        let mut ids = vec![];
+        // A distance can round down to the limit across a cell boundary.
+        self.find(at, at, radius.next_up(), &mut ids);
+        ids.into_iter()
+    }
     /// Start anew from numbers with the low and the high corner of their things.
     pub fn fill(&mut self, things: impl Iterator<Item = (usize, Vec2, Vec2)> + Clone) {
         let buckets = (things.clone().count() * 2).next_power_of_two().max(16);

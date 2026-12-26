@@ -1,5 +1,38 @@
 use super::*;
 
+#[test]
+fn ground_search_keeps_floor_and_tie_order_after_changes() {
+    let mut play = Play::default();
+    let at = vec2(4., -4.);
+    let loose = |at, lift| Loose {
+        thing: Thing::new(items::index("Z04").unwrap()),
+        at,
+        lift,
+    };
+    play.items.push(loose(at, 4.));
+    play.items.push(loose(at + Vec2::X, 0.));
+    play.items.push(loose(at - Vec2::X, 0.));
+    play.land.lay(true, at + Vec2::Y, 0.);
+    play.land.lay(false, at - Vec2::Y, 0.);
+    assert_eq!(play.reachable(at, 4.), Some(Find::Item(0)));
+    assert_eq!(play.within_reach(at), Some(Find::Item(1)));
+    play.items.remove(1);
+    assert_eq!(play.within_reach(at), Some(Find::Item(1)));
+    play.items[1].at.x += 30.;
+    assert_eq!(play.within_reach(at), Some(Find::Chunk(0)));
+    play.land.pick(0);
+    assert_eq!(play.within_reach(at), Some(Find::Chunk(0)));
+    assert!(!play.land.drops[0].wood);
+    play.land.drops[0].at.x += 30.;
+    assert_eq!(play.within_reach(at), None);
+    play.items.push(loose(at, 0.));
+    assert_eq!(play.within_reach(at), Some(Find::Item(2)));
+    play.items.clear();
+    play.items.push(loose(vec2(-1e-8, 0.), 0.));
+    let edge = Vec2::X * items::PICKUP_REACH;
+    assert_eq!(play.within_reach(edge), Some(Find::Item(0)));
+}
+
 fn heal(aim: Vec2) -> Pad {
     Pad {
         aim,

@@ -371,7 +371,7 @@ pub struct Play {
     pub land: Land,
     pub cues: Vec<Cue>,
     /// Items lying on the ground.
-    pub items: Vec<Loose>,
+    pub items: super::Ground<Loose>,
     pub arrows: Vec<Arrow>,
     pub graves: Vec<Grave>,
     /// Places in `fighters` that nobody has, and the tick from which somebody can take each.
@@ -418,9 +418,14 @@ pub enum Find {
 
 /// The closest loose item within reach on this floor.
 pub fn nearest(items: &[Loose], at: Vec2, lift: f32) -> Option<usize> {
+    closest(items.iter().enumerate(), at, lift)
+}
+fn closest<'a>(
+    items: impl Iterator<Item = (usize, &'a Loose)>,
+    at: Vec2,
+    lift: f32,
+) -> Option<usize> {
     items
-        .iter()
-        .enumerate()
         .filter(|(_, l)| level(l.lift, lift))
         .map(|(i, l)| (i, l.at.distance(at)))
         .filter(|(_, d)| *d <= items::PICKUP_REACH)
@@ -434,7 +439,7 @@ impl Play {
     }
     /// The closest thing that can be taken by someone who stands at this height.
     pub fn reachable(&self, at: Vec2, lift: f32) -> Option<Find> {
-        let item = nearest(&self.items, at, lift)
+        let item = closest(self.items.nearby(at, items::PICKUP_REACH), at, lift)
             .filter(|&i| {
                 reaches(
                     self.land.solid,
@@ -1066,9 +1071,7 @@ impl Server {
             f.breathe(&n);
             f.gear.rest();
         }
-        for l in &mut play.items {
-            l.thing.rest = l.thing.rest.saturating_sub(1);
-        }
+        play.items.rest();
         play.cues.retain_mut(|c| {
             c.age += 1;
             c.elapsed = c.elapsed.saturating_add(1);

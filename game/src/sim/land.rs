@@ -255,7 +255,7 @@ pub(crate) struct Damage {
 
 #[derive(Default, Clone, Debug)]
 pub struct Land {
-    pub(crate) drops: Vec<Drop>,
+    pub(crate) drops: super::Ground<Drop>,
     pub(crate) damage: Vec<Damage>,
     /// Walls, floors and the bounds of the world. The small field for rule tests has none.
     pub(crate) solid: Option<&'static Solid>,
@@ -442,8 +442,7 @@ impl Land {
     /// The closest log or stone on the ground within reach.
     pub(crate) fn nearest(&self, at: Vec2, lift: f32) -> Option<(usize, f32)> {
         self.drops
-            .iter()
-            .enumerate()
+            .nearby(at, super::items::PICKUP_REACH)
             .map(|(i, d)| (i, d, d.at.xz().distance(at)))
             .filter(|(_, _, far)| *far <= super::items::PICKUP_REACH)
             .filter(|(_, d, _)| (-2.2..0.7).contains(&(d.at.y - lift)))

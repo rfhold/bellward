@@ -45,6 +45,8 @@ pub(crate) use flow::{End, Flow, Frost, Grain};
 pub use ghost::{Ghost, Grave};
 pub use items::{Gear, Item, Loose};
 pub(crate) use lull::{Lull, Stage};
+pub use near::Ground;
+pub(crate) use near::Places;
 use near::{Met, Near, Wards};
 pub use play::{
     Action, Cue, CueKind, Deed, Fighter, Hand, Natural, Notice, Pad, Play, Tether, Touch,

@@ -350,7 +350,7 @@ impl Server {
         let count = s.actors.len();
         s.actors
             .extend(GROWN.iter().map(|(at, kind)| untouched(*at, *kind)));
-        play.items = goods(&play.balance);
+        play.items = goods(&play.balance).into();
         play.land.solid = Some(&WORLD);
         play.herds = beasts::HERDS.clone();
         play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
