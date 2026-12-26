@@ -31,7 +31,7 @@ A roll protects only in its first part, a quarter of a second. A dash is short a
 
 | Rolls through | Hits a roll all the same |
 |---|---|
-| `beam orb bolt lance strike`, arrows, sword, staff, wand, axe, pickaxe, the butt of an animal | knife, `fire ice chain nova burst inferno push gust` |
+| `beam orb bolt lance strike`, arrows, sword, staff, wand, axe, pickaxe, the blows of animals | knife, `fire ice chain nova burst inferno push gust` |
 
 - `danger(seconds)` is a spell in the air that will reach you. Roll to the **side** when `danger(0.3)` finds one.
 - Against rings (`nova burst frost gust`) get out of their reach. Against `inferno` go to the side while it is gathered: `who.doing.action` is `"inferno"`.
@@ -122,7 +122,7 @@ Without arcane and storm runes it goes on with the blade.
 `flee(who)` runs until your stamina is out; everybody runs equally fast. Break it up: `cast("push", who)` or `cast("ice", who, { hold = 1 })` first, then run, round a house or over a bridge. In water only spells reach you, but all swim slowly. Heal out of reach of their spells.
 
 ## Animals
-| `kind` | Health | Its butt takes |
+| `kind` | Health | Blows |
 |---|---|---|
 %animals%
 

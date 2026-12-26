@@ -6,7 +6,7 @@
 //! live. `herd/-46/64/run` runs east there, and `/hit` throws fire at the nearest one.
 use super::*;
 use crate::grounds::Session;
-use bellward_effects::sim::{Action, Beast, Body, Pad, Spell, WORLD};
+use bellward_effects::sim::{Action, Beast, Body, Button, Pad, Spell, WORLD};
 
 /// The animal after `--as`. Ends the program if there is none of that name.
 pub fn wish() -> Option<Beast> {
@@ -77,7 +77,7 @@ fn alone(session: &mut Session, g: &mut Range, spec: &str, t: u32) {
             pad.movement = way;
             pad.roll = t == 20;
         }
-        "strike" => pad.action = (t == 2).then_some(Action::Butt),
+        "strike" => pad.press = (t == 2).then_some(Button::Left),
         "hurt" | "fall" | "rise" | "dead" | "drops" | "frozen" | "burn" if t == 2 => {
             let (actors, play) = g.server.stage();
             let (p, f) = (&mut actors[0], &mut play.fighters[0]);

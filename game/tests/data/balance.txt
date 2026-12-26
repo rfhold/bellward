@@ -179,9 +179,17 @@ Berries     | Foraging | 12 | -      | 3  | 3 | 6
 Pearl       | Foraging | 15 | -      | 6  | 1 | 15
 
 [animals]
-Stag    | 40 | 8 | 14
-Sheep   | 25 | 8 | 6
-Chicken | 8  | 4 | 1
+Stag    | 40 | 8
+Sheep   | 25 | 8
+Chicken | 8  | 4
+
+[moves]
+Stag    | butt | 14 | 0 | 0
+Stag    | leap | 0  | 0 | 0
+Sheep   | butt | 6  | 0 | 0
+Sheep   | leap | 0  | 0 | 0
+Chicken | peck | 1  | 0 | 0
+Chicken | leap | 0  | 0 | 0
 
 [drops]
 Stag    | Stag hide | 2 | 100

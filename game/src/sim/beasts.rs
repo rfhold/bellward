@@ -1,7 +1,7 @@
-//! Animals. Each is an actor with a fighter like everybody, moved by a pad that its brain fills,
-//! or a player. How the kinds move and act stands in the table below, their numbers of the
-//! fight in `assets/balance.txt`. The skeleton, the clips,
-//! the size and the weight come from the model.
+//! Mobs. Each is an actor with a fighter like everybody, moved by a pad that its brain fills, or a
+//! player. How the kinds move and what they can do stands in the table below, their numbers of the
+//! fight in `assets/balance.txt`. The skeleton, the clips, the size and the weight come from the
+//! model.
 //!
 //! Another animal with four legs or two wings needs its file in `assets/animals`, a block in the
 //! table, rows in `assets/balance.txt` and a line in `assets/world.txt`.
@@ -11,6 +11,7 @@ mod ground;
 mod herds;
 mod mind;
 mod model;
+mod moves;
 mod pose;
 mod rig;
 pub(crate) use drive::drive;
@@ -21,15 +22,13 @@ pub(crate) use herds::{lose, lost};
 pub(crate) use herds::{settle, think_all};
 pub use model::{Build, Clip, MOST_JOINTS, Model};
 pub(crate) use model::{Limb, middle};
+pub use moves::{Blow, Button, Move, Way, What};
 pub use pose::{Animal, Doing};
 pub(crate) use rig::rigged;
 
-/// A blow with the head: metres it reaches past the own body, and its push.
-#[derive(Clone, Copy, Debug)]
-pub struct Blow {
-    pub reach: f32,
-    pub push: f32,
-}
+use super::play::Natural::*;
+use moves::{LEAP, head};
+
 /// What makes one kind move and act unlike another. Health, damage, drops and the time until another
 /// one comes are in `assets/balance.txt`.
 #[derive(Clone, Copy, Debug)]
@@ -46,9 +45,10 @@ pub struct Row {
     pub shy: f32,
     /// Share of the cases in which it strikes back: hurt from close by, and hurt without a way out.
     pub defends: [f32; 2],
-    pub blow: Blow,
     /// Share of its frights that begin with a leap.
     pub leaps: f32,
+    /// All that it can do.
+    pub moves: &'static [Move],
 }
 
 macro_rules! kinds {
@@ -75,7 +75,7 @@ kinds! {
         shy: 7.5,
         defends: [0.35, 1.],
         leaps: 0.3,
-        blow: Blow { reach: 1.5, push: 5.2 },
+        moves: &[head("butt", Butt, 1.5, 5.2), LEAP],
     }
     Sheep "sheep" {
         paces: [0.85, 2.6, 6.3],
@@ -85,7 +85,7 @@ kinds! {
         shy: 2.6,
         defends: [0.06, 0.3],
         leaps: 0.2,
-        blow: Blow { reach: 0.7, push: 3.4 },
+        moves: &[head("butt", Butt, 0.7, 3.4), LEAP],
     }
     Chicken "chicken" {
         paces: [0.42, 1.5, 3.1],
@@ -95,7 +95,7 @@ kinds! {
         shy: 1.5,
         defends: [0., 0.],
         leaps: 1.,
-        blow: Blow { reach: 0.3, push: 0.2 },
+        moves: &[head("peck", Peck, 0.3, 0.2), LEAP],
     }
 }
 impl Beast {

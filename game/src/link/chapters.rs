@@ -208,11 +208,15 @@ fn facts(n: &Balance) -> Facts {
         "animals",
         list(Beast::ALL, "\n", |&kind| {
             let a = n.animal(kind);
+            let blows: Vec<_> = (kind.row().moves.iter().zip(&a.moves))
+                .filter(|(_, might)| might.damage > 0.)
+                .map(|(m, might)| format!("{} {}", m.name, num(might.damage)))
+                .collect();
             format!(
                 "| `{}` | {} | {} |",
                 kind.name(),
                 num(a.health),
-                num(a.butt)
+                blows.join(", ")
             )
         }),
     );

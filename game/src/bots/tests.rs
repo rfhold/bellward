@@ -1172,9 +1172,9 @@ fn animals_are_no_persons_in_the_view_and_verbs_reach_them() {
 }
 #[test]
 fn whoever_is_butted_is_told_by_what() {
-    use crate::sim::Beast;
+    use crate::sim::{Beast, Button, Natural};
     let at = vec2(-4., 9.);
-    let gap = Beast::Stag.model().reach[1] + Beast::Stag.row().blow.reach;
+    let gap = Beast::Stag.model().reach[1] + 1.5;
     let mut server = Server::crowd(1, &[part(at, &[]), part(at + Vec2::X * gap, &[])]);
     server.become_beast(Beast::Stag);
     let mut bots = Bots::default();
@@ -1183,7 +1183,7 @@ fn whoever_is_butted_is_told_by_what() {
         let mut pads = bots.pads(server.snapshot());
         pads[0] = Pad {
             aim: server.snapshot().actors[1].at,
-            action: (t > 40).then_some(Action::Butt),
+            press: (t > 40).then_some(Button::Left),
             ..Pad::default()
         };
         server.play_step(pads);
@@ -1194,8 +1194,10 @@ fn whoever_is_butted_is_told_by_what() {
         _ => None,
     });
     let (by, with, amount) = hurt.expect("nobody was hurt");
-    assert_eq!((by, with), (0, Action::Butt));
-    assert!((amount - server.snapshot().balance().animal(Beast::Stag).butt).abs() < 0.01);
+    assert_eq!((by, with), (0, Action::Natural(Natural::Butt)));
+    assert!(
+        (amount - server.snapshot().balance().animal(Beast::Stag).moves[0].damage).abs() < 0.01
+    );
     // It stands in front of them, so its kind is in the list.
     assert!(
         views

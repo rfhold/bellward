@@ -375,7 +375,7 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
         assert!(gear.pack.is_empty() && b.striking().is_none());
         // Its blow lands and throws nobody's gear about.
         let (at, dir) = (me(&s).at, me(&s).dir);
-        let reach = kind.model().reach[1] + row.blow.reach;
+        let reach = kind.model().reach[1] + kind.blow().reach;
         s.stage().0[1].at = at + dir * (reach + 0.1);
         (0..60).for_each(|_| step(&mut s, Pad::default()));
         for t in 0..100 {
@@ -388,7 +388,7 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
         }
         let took = 100. - hp(&s);
         assert!(
-            (took - Numbers::default().animal(kind).butt).abs() < 0.01,
+            (took - Numbers::default().animal(kind).moves[0].damage).abs() < 0.01,
             "{} takes {took}",
             kind.name()
         );

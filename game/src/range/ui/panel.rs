@@ -568,13 +568,12 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
             let hp = s.actors[0].hp.max(0.).ceil();
             let most = f.most_health(&n).floor();
             let note = Note::new(format!("Health {hp:.0} of {most:.0}"));
-            if f.beast.is_some() {
-                return Some(
-                    note.act("Shift: run")
-                        .act("Ctrl: leap")
-                        .act("Left: butt")
-                        .act("F: eat"),
-                );
+            if let Some(b) = &f.beast {
+                let note = note.act("Shift: run").act("F: eat");
+                let moves = b.kind.row().moves.iter();
+                return Some(moves.fold(note, |note, m| {
+                    note.act(format!("{}: {}", m.button.label(), m.name))
+                }));
             }
             note.say(stamina)
                 .act(format!(

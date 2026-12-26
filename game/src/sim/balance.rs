@@ -3,7 +3,7 @@
 //! The rules take it from the server that runs them (`Play::balance`), so that a test or a
 //! practice fight can run on numbers of its own. `Numbers::default` is what the game plays by.
 use super::{
-    Beast,
+    Beast, DT,
     Spell::{self, *},
     items::{self, BELT, ITEMS},
     play::Action,
@@ -263,9 +263,17 @@ pub struct Animal {
     pub health: f32,
     /// Seconds until another comes.
     pub back: u32,
-    /// Damage of a butt.
-    pub butt: f32,
+    /// For each move in the table of its kind.
+    pub moves: Vec<Might>,
     pub drops: Vec<Remains>,
+}
+/// What a move does and costs.
+#[derive(Clone, Copy, Debug)]
+pub struct Might {
+    pub damage: f32,
+    pub stamina: f32,
+    /// Ticks until it can be done again.
+    pub rest: u32,
 }
 /// What a dead animal leaves.
 #[derive(Clone, Debug)]
@@ -394,7 +402,7 @@ impl Balance {
             Action::Wand => w.wand,
             Action::Punch => w.fist,
             Action::Axe | Action::Pick => w.tool,
-            Action::Bow | Action::Block | Action::Butt | Action::Cast(_) => return None,
+            Action::Bow | Action::Block | Action::Natural(_) | Action::Cast(_) => return None,
         })
     }
     /// Ticks from the start of a cast to its effect.
@@ -1191,7 +1199,7 @@ impl<'a> Reader<'a> {
         };
         let mut out: [Option<Animal>; Beast::ALL.len()] = std::array::from_fn(|_| None);
         let mut lines = [0; Beast::ALL.len()];
-        for (line, c) in self.rows("animals", 4) {
+        for (line, c) in self.rows("animals", 3) {
             let Some(kind) = named(c[0]) else {
                 self.say(line, format!("the game has no animal {}", c[0]));
                 continue;
@@ -1203,14 +1211,47 @@ impl<'a> Reader<'a> {
             lines[kind as usize] = line;
             let health = self.some(line, c[1]);
             let back = self.some(line, c[2]);
-            let butt = self.at_least(line, c[3], 0.);
-            if let (Some(health), Some(back), Some(butt)) = (health, back, butt) {
+            if let (Some(health), Some(back)) = (health, back) {
                 out[kind as usize] = Some(Animal {
                     health,
                     back: (back * 60.) as u32,
-                    butt,
+                    moves: vec![],
                     drops: vec![],
                 });
+            }
+        }
+        let mut moves: Vec<Vec<Option<Might>>> = (Beast::ALL.iter())
+            .map(|k| vec![None; k.row().moves.len()])
+            .collect();
+        for (line, c) in self.rows("moves", 5) {
+            let Some(kind) = named(c[0]).filter(|k| lines[*k as usize] > 0) else {
+                self.say(line, format!("{} is not in [animals]", c[0]));
+                continue;
+            };
+            let Some(i) = kind.row().moves.iter().position(|m| m.name == c[1]) else {
+                self.say(line, format!("a {} has no move {}", kind.name(), c[1]));
+                continue;
+            };
+            let [damage, stamina, rest] = [2, 3, 4].map(|k| self.at_least(line, c[k], 0.));
+            if let (Some(damage), Some(stamina), Some(rest)) = (damage, stamina, rest) {
+                let might = Might {
+                    damage,
+                    stamina,
+                    rest: (rest / DT).round() as u32,
+                };
+                if moves[kind as usize][i].replace(might).is_some() {
+                    self.say(line, format!("{} of a {} stands twice", c[1], kind.name()));
+                }
+            }
+        }
+        for (kind, mights) in Beast::ALL.iter().zip(moves) {
+            for (m, might) in kind.row().moves.iter().zip(&mights) {
+                if might.is_none() {
+                    self.say(0, format!("[moves] has no {} of a {}", m.name, kind.name()));
+                }
+            }
+            if let Some(animal) = &mut out[*kind as usize] {
+                animal.moves = mights.into_iter().flatten().collect();
             }
         }
         for (line, c) in self.rows("drops", 4) {

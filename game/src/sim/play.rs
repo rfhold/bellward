@@ -1,6 +1,6 @@
 use super::{
     arrow::{self, Arrow},
-    beasts::{self, Animal, Limb, drive},
+    beasts::{self, Animal, Button, Limb, drive},
     doll::Doll,
     items::{self, Gear, Loose, MAIN, OFF, Thing},
     land::{Land, depth, depth_at},
@@ -21,25 +21,37 @@ pub enum Action {
     Axe,
     Pick,
     Punch,
-    /// An animal strikes with its head.
-    Butt,
     Staff,
     Wand,
     /// Held: age counts the draw, release looses.
     Bow,
     /// Held: the off hand shield stops hits from the front.
     Block,
+    /// A blow of a mob with its own body.
+    #[serde(untagged)]
+    Natural(Natural),
     /// Written as the name of the spell.
     #[serde(untagged)]
     Cast(Spell),
 }
+/// What a mob strikes with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Natural {
+    Butt,
+    Kick,
+    Bite,
+    Peck,
+    Tail,
+    Slam,
+}
 /// Reach, facing cosine and push of one melee hit.
-struct Melee {
-    range: f32,
-    cos: f32,
-    push: f32,
+pub(super) struct Melee {
+    pub range: f32,
+    pub cos: f32,
+    pub push: f32,
     /// Hits everyone in the arc instead of the nearest.
-    sweep: bool,
+    pub sweep: bool,
 }
 const BLOCK_ARC: f32 = 0.4;
 pub const PICKUP_TICKS: u32 = 22;
@@ -470,6 +482,8 @@ pub struct Pad {
     pub work: Option<Vec2>,
     /// Begin or stop to make something at a station.
     pub make: Option<Make>,
+    /// The key that is down, for whoever leads a mob. See `beasts::Move`.
+    pub press: Option<Button>,
 }
 
 impl Snapshot {
@@ -1011,7 +1025,7 @@ impl Server {
             }
             if play.fighters[id].beast.is_some() {
                 if !Beast::asleep(&play.fighters[id]) {
-                    commands[id] = drive(&mut s.actors[id], &mut play.fighters[id], pad);
+                    commands[id] = drive(&mut s.actors[id], &mut play.fighters[id], pad, &n);
                 }
                 continue;
             }
@@ -1322,9 +1336,6 @@ impl Server {
                 if b.asleep {
                     continue;
                 }
-                if f.gesture.action == Some(Action::Butt) && f.gesture.age == 1 {
-                    b.begin(beasts::Clip::Striking);
-                }
                 b.settle(a, was.dir.angle_to(a.dir));
                 continue;
             }
@@ -1360,13 +1371,9 @@ impl Server {
                 && pad.action == f.gesture.action;
             if let Some(b) = &f.beast {
                 // An animal goes where it faces, and turns there in its own time.
-                let goal = if pad.action.is_some() || b.striking().is_some() {
-                    pad.aim - p.at
-                } else {
-                    pad.movement
-                };
-                let able =
-                    b.free() || b.leaping() || b.striking().is_some_and(|t| t < b.model().contact);
+                let aims = b.aims();
+                let goal = aims.map_or(pad.movement, |side| (pad.aim - p.at) * side);
+                let able = b.free() || b.leaping() || aims.is_some();
                 if f.doll.is_none() && f.frozen == 0. && p.hp > 0. && able {
                     let most = b.kind.row().turn * DT * if b.leaping() { 0.3 } else { 1. };
                     let turn = p.dir.angle_to(goal.normalize_or(p.dir)).clamp(-most, most);
@@ -1398,8 +1405,6 @@ impl Server {
             p.charge = 0.;
             f.draw = 0.;
             f.aim = (pad.aim - p.at).normalize_or(p.dir);
-            let kind = f.beast.as_ref().map(|b| b.kind);
-            let delay = |a: Action| kind.map_or_else(|| a.delay(), |b| b.strike_ticks());
             let request = pad.action;
             let free = f.endless;
             let tr = &mut self.triggers[i];
@@ -1440,7 +1445,7 @@ impl Server {
             let pending = live
                 && hand
                     .action
-                    .is_some_and(|a| hand.age < hand.due.max(delay(a)) && !a.channel());
+                    .is_some_and(|a| hand.age < hand.due.max(a.delay()) && !a.channel());
             if request.is_none() && !pending || start && *cd > 0 && !pending {
                 hand.release = hand.release.saturating_add(1);
                 if hand.release > 16 {
@@ -1465,7 +1470,6 @@ impl Server {
                         | Action::Pick
                         | Action::Axe
                         | Action::Punch
-                        | Action::Butt
                         | Action::Staff
                         | Action::Wand
                 )
@@ -1509,7 +1513,7 @@ impl Server {
                     Action::Cast(Orb | Spark | Lance) => hand.due + n.holding.rest,
                     Action::Cast(Gust) => hand.due + 13,
                     Action::Cast(Strike) => n.holding.strike,
-                    _ => kind.map_or_else(|| action.interval(), Beast::strike_pause),
+                    _ => action.interval(),
                 };
             }
             hand.age += 1;
@@ -1584,7 +1588,7 @@ impl Server {
                 }
             } else if action == Action::Bow {
                 f.draw = arrow::draw(age);
-            } else if age == delay(action) && action != Action::Block {
+            } else if age == action.delay() && action != Action::Block {
                 swings.push((i, *hand))
             }
         }
@@ -1601,6 +1605,7 @@ impl Server {
         for (id, hand) in swings {
             self.swing(id, hand)
         }
+        self.mob_moves();
         for (id, aim, draw) in shots {
             let p = self.state.actors[id];
             // Low animals are aimed at, not over.
@@ -1623,31 +1628,15 @@ impl Server {
         if p.depth() > 1.04 {
             return;
         }
-        if play.fighters[id].beast.is_none() {
-            p.dir = play.fighters[id].aim;
-        }
-        let hit = match p.kind {
-            Body::Beast(b) => {
-                let blow = b.row().blow;
-                Melee {
-                    range: b.model().reach[1] + blow.reach,
-                    cos: 0.55,
-                    push: blow.push,
-                    sweep: false,
-                }
-            }
-            _ => a.melee(hand.step),
-        };
+        p.dir = play.fighters[id].aim;
+        let hit = a.melee(hand.step);
         let range = hit.range;
         let tier = play.fighters[id]
             .held(if hand.off { OFF } else { MAIN })
             .map_or(1, |item| item.tier);
         let n = play.balance.clone();
-        let mut damage = match p.kind {
-            Body::Beast(b) => n.animal(b).butt,
-            _ => n.strike(a).unwrap_or(0.),
-        };
-        if !matches!(a, Action::Punch | Action::Butt) {
+        let mut damage = n.strike(a).unwrap_or(0.);
+        if a != Action::Punch {
             damage *= n.tier_damage(tier);
         }
         damage *= n.sharper(play.fighters[id].skills.level(Skill::Strength, &n));
@@ -1655,12 +1644,28 @@ impl Server {
         let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range).on(p.lift);
         cue.hand = hand.lead();
         cue.height = f32::from(hand.step);
-        if !a.tool() && a != Action::Butt {
+        if !a.tool() {
             play.cues.push(cue);
         }
+        self.land_blow(id, &p, a, &hit, damage, cue);
+    }
+    /// A blow lands on the nearest who stands in its arc, or on all of them. `p` looks where it goes.
+    pub(super) fn land_blow(
+        &mut self,
+        id: usize,
+        p: &Actor,
+        a: Action,
+        hit: &Melee,
+        damage: f32,
+        mut cue: Cue,
+    ) {
+        let s = &mut self.state;
+        let play = s.play.as_mut().unwrap();
+        let range = hit.range;
         // A stroke at a tree or a rock is work, no blow: whoever stands in between is spared.
         let works = a.tool() && play.fighters[id].toil.is_some();
-        let mut targets: Vec<_> = land::around(Some(&play.land), s.actors.len(), p.at, p.at, 3.5)
+        let wide = (range + 1.5).max(3.5);
+        let mut targets: Vec<_> = land::around(Some(&play.land), s.actors.len(), p.at, p.at, wide)
             .into_iter()
             .filter(|&j| !works || !s.actors[j].kind.living())
             .filter_map(|j| {
@@ -2024,7 +2029,6 @@ impl Action {
                 | Self::Axe
                 | Self::Pick
                 | Self::Punch
-                | Self::Butt
                 | Self::Staff
                 | Self::Wand
                 | Self::Bow
@@ -2074,7 +2078,6 @@ impl Action {
             Self::Knife => 11,
             Self::Sword => 20,
             Self::Punch => 15,
-            Self::Butt => 40,
             Self::Wand => 16,
             Self::Staff => 32,
             Self::Bow | Self::Block => 0,
@@ -2091,8 +2094,6 @@ impl Action {
             Self::Bow => arrow::NOCK,
             Self::Block => 1,
             Self::Punch => 4,
-            // Every animal has its own time.
-            Self::Butt => 20,
             Self::Staff => 10,
             _ => 6,
         }

@@ -242,6 +242,7 @@ impl From<Buttons> for Pad {
             pick: None,
             work: None,
             make: None,
+            press: None,
         }
     }
 }

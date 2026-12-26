@@ -32,7 +32,7 @@ pub(crate) mod stay;
 pub mod work;
 pub use arrow::{Arrow, Rest};
 pub use balance::{Balance, Mishap, Numbers, Recipe};
-pub use beasts::Beast;
+pub use beasts::{Beast, Button};
 pub use craft::{Lack, MESS, Make, Making, Mess};
 pub use crowd::{HUMANS, Part};
 pub(crate) use flame::Parcel;
@@ -41,7 +41,9 @@ pub use ghost::{Ghost, Grave};
 pub use items::{Gear, Item, Loose};
 pub(crate) use lull::{Lull, Stage};
 use near::{Met, Near, Wards};
-pub use play::{Action, Cue, CueKind, Deed, Fighter, Hand, Notice, Pad, Play, Tether, Touch};
+pub use play::{
+    Action, Cue, CueKind, Deed, Fighter, Hand, Natural, Notice, Pad, Play, Tether, Touch,
+};
 pub use rules::{Event, Refusal};
 pub use skills::{Skill, Skills};
 pub(crate) use solid::level;

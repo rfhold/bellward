@@ -4,6 +4,7 @@ use super::{
     Beast,
     ground::open,
     herds::Herd,
+    moves::Button,
     pose::{Animal, Doing},
 };
 use crate::{
@@ -11,7 +12,7 @@ use crate::{
     sim::{
         Actor, Arrow, Body, DT, Effect, Kind, Snapshot, Spell, foot, level,
         motion::{SPRINT, WALK},
-        play::{Action, Fighter, Pad},
+        play::{Fighter, Pad},
     },
 };
 use glam::{Vec2, Vec3Swizzles};
@@ -227,7 +228,7 @@ impl Mind {
         }
         if let Some(by) = hurt.filter(|by| *by < scene.actors.len()) {
             let from = scene.actors[by].at;
-            let close = from.distance(p.at) < b.model().reach[1] + row.blow.reach + 2.5;
+            let close = from.distance(p.at) < b.model().reach[1] + b.kind.blow().reach + 2.5;
             let share = row.defends[usize::from(self.cornered(p, from))];
             if close && self.roll() < share {
                 (self.wish, self.blows) = (Wish::Fight(by), 1 + (self.roll() * 2.) as u32);
@@ -443,20 +444,20 @@ impl Mind {
                 // One leap for each fright of its own, and none that ends in the river.
                 let leaps = self.scare == 12 && turned && rand(self.rolls) < row.leaps;
                 if leaps && free(p.at, p.dir) > AHEAD * 0.7 {
-                    pad.roll = true;
+                    pad.press = Some(Button::Space);
                 }
             }
             Wish::Fight(foe) => {
                 b.doing = Doing::Fighting;
                 let q = &actors[foe];
                 let to = q.at - p.at;
-                let reach = b.model().reach[1] + row.blow.reach + q.radius() * 0.5;
+                let reach = b.model().reach[1] + b.kind.blow().reach + q.radius() * 0.5;
                 if b.striking().is_some() {
                     pad.aim = q.at;
                 } else if to.length() < reach * 0.92 {
                     pad.aim = q.at;
                     if p.dir.dot(to.normalize_or(p.dir)) > 0.9 && b.free() && b.rest == 0 {
-                        pad.action = Some(Action::Butt);
+                        pad.press = Some(Button::Left);
                         self.blows -= 1;
                         self.left = self.left.max(90);
                         if self.blows == 0 {

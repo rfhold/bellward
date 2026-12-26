@@ -88,6 +88,7 @@ pub(super) fn fighter(mut beast: Animal, at: Vec2) -> Fighter {
     beast.born = at;
     Fighter {
         previous_at: at,
+        stamina: Numbers::default().stamina.all,
         beast: Some(Box::new(beast)),
         ..Default::default()
     }

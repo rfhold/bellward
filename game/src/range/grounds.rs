@@ -9,8 +9,9 @@ use crate::ui::{
 use bellward_effects::sim::{
     Action,
     Action::*,
-    BENCHES, Beast, DT, Deed, Event, Gear, MAX_STACK, Make, Numbers, Pad, Refusal, Server, Skill,
-    Snapshot, Spell,
+    BENCHES, Beast, DT, Deed, Event, Gear, MAX_STACK, Make,
+    Natural::*,
+    Numbers, Pad, Refusal, Server, Skill, Snapshot, Spell,
     Spell::*,
     items::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
@@ -46,7 +47,14 @@ pub fn label(action: Action) -> &'static str {
         Wand => "Wand",
         Bow => "Bow",
         Block => "Block",
-        Butt => "Butt",
+        Natural(with) => match with {
+            Butt => "Butt",
+            Kick => "Kick",
+            Bite => "Bite",
+            Peck => "Peck",
+            Tail => "Tail",
+            Slam => "Slam",
+        },
         Cast(spell) => match spell {
             Beam => "Beam",
             Orb => "Orb",
@@ -1578,7 +1586,7 @@ pub fn input(
     if animal && !taken {
         // It strikes with its head, whatever the action is called.
         if hit[0] && !p.wait[0] {
-            p.tap = Some(Butt);
+            p.tap = Some(Natural(Butt));
         }
     } else if !taken {
         let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;

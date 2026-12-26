@@ -1,5 +1,5 @@
 //! The skeleton and the clips of an animal, as the rules and the drawing need them.
-use super::{Beast, glb::Glb};
+use super::{Beast, Json, glb::Glb};
 use glam::{Quat, Vec3};
 use std::sync::LazyLock;
 
@@ -13,29 +13,26 @@ pub static MODELS: LazyLock<Vec<Model>> = LazyLock::new(|| {
     all.map(|b| Model::read(&Glb::open(b.file()))).collect()
 });
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Clip {
-    Standing,
-    Eating,
-    Walking,
-    Running,
-    Leaping,
-    Striking,
-    Hurt,
-    Falling,
-    Rising,
+macro_rules! clips {
+    ($($clip:ident)*) => {
+        /// A clip by its name in the file.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Clip {
+            $($clip),*
+        }
+        const CLIPS: &[Clip] = &[$(Clip::$clip),*];
+    };
 }
-const CLIPS: [Clip; 9] = [
-    Clip::Standing,
-    Clip::Eating,
-    Clip::Walking,
-    Clip::Running,
-    Clip::Leaping,
-    Clip::Striking,
-    Clip::Hurt,
-    Clip::Falling,
-    Clip::Rising,
-];
+// All that move by clips have the first nine. The others belong to single moves.
+clips! {
+    Standing Eating Walking Running Leaping Striking Hurt Falling Rising
+    Kick Brace Bray
+    Pounce Howl
+    Snatch TakeOff Flying Gliding Landing
+    Web Climb Drop
+    Roll Sweep Lunge Swimming Dive
+    Breath Gust
+}
 /// How the body is made. The names of the joints tell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Build {
@@ -102,6 +99,15 @@ impl Pose {
 #[derive(Debug)]
 struct Track {
     frames: Vec<Pose>,
+    /// Seconds at which it strikes, takes or calls, and the joint and the place in it that does.
+    hits: Vec<f32>,
+    by: (usize, Vec3),
+    /// Goes round for as long as the key is down.
+    hold: Option<[f32; 2]>,
+    /// No foot is on the ground in between.
+    air: [f32; 2],
+    /// Metres between the ground and the end in the air.
+    rise: f32,
 }
 /// Metres that one round of steps covers, and the pace at which it was made.
 #[derive(Clone, Copy, Debug)]
@@ -141,23 +147,48 @@ pub struct Model {
     pub neck: Vec<usize>,
     /// Metres from each joint to the skin around it.
     pub girth: Vec<f32>,
-    /// Seconds into the clip at which a blow lands, and between which a leap is in the air.
-    pub contact: f32,
-    pub air: [f32; 2],
-    tracks: [Track; 9],
+    /// By clip. No body has all of them.
+    tracks: Vec<Option<Track>>,
 }
 impl Model {
     pub fn joint(&self, name: &str) -> usize {
         let found = self.joints.iter().position(|j| j.name == name);
         found.unwrap_or_else(|| panic!("no joint {name}"))
     }
+    fn track(&self, clip: Clip) -> &Track {
+        let track = self.tracks[clip as usize].as_ref();
+        track.unwrap_or_else(|| panic!("no clip {clip:?}"))
+    }
+    pub fn has(&self, clip: Clip) -> bool {
+        self.tracks[clip as usize].is_some()
+    }
     /// Seconds that a clip lasts.
     pub fn length(&self, clip: Clip) -> f32 {
-        (self.tracks[clip as usize].frames.len() - 1) as f32 / RATE
+        (self.track(clip).frames.len() - 1) as f32 / RATE
+    }
+    /// Seconds into a clip at which it strikes, takes or calls.
+    pub fn hits(&self, clip: Clip) -> &[f32] {
+        &self.track(clip).hits
+    }
+    /// The joint that does, and the place in it.
+    pub fn by(&self, clip: Clip) -> (usize, Vec3) {
+        self.track(clip).by
+    }
+    /// The part that goes round for as long as the key is down.
+    pub fn hold(&self, clip: Clip) -> Option<[f32; 2]> {
+        self.track(clip).hold
+    }
+    /// Seconds between which no foot is on the ground.
+    pub fn air(&self, clip: Clip) -> [f32; 2] {
+        self.track(clip).air
+    }
+    /// Metres between the ground and the end of a clip that is in the air.
+    pub fn rise(&self, clip: Clip) -> f32 {
+        self.track(clip).rise
     }
     /// The pose `time` seconds into a clip. A clip that is over keeps its last pose.
     pub fn sample(&self, clip: Clip, time: f32) -> Pose {
-        let frames = &self.tracks[clip as usize].frames;
+        let frames = &self.track(clip).frames;
         let at = (time * RATE).clamp(0., (frames.len() - 1) as f32);
         let i = (at as usize).min(frames.len() - 2);
         frames[i].mix(&frames[i + 1], at - i as f32)
@@ -298,14 +329,34 @@ impl Model {
         let clips = glb.json["animations"].list();
         let clip = |c: Clip| {
             let name = format!("{c:?}");
-            let found = clips.iter().find(|a| a["name"].text() == name);
-            found.unwrap_or_else(|| panic!("no clip {name}"))
+            clips.iter().find(|a| a["name"].text() == name)
         };
-        let gait = |c: Clip| Gait {
-            stride: clip(c)["extras"]["stride"].number().unwrap(),
-            speed: clip(c)["extras"]["speed"].number().unwrap(),
+        let gait = |c: Clip| {
+            let facts = &clip(c).unwrap_or_else(|| panic!("no clip {c:?}"))["extras"];
+            Gait {
+                stride: facts["stride"].number().unwrap(),
+                speed: facts["speed"].number().unwrap(),
+            }
         };
         let still = joints[0].offset;
+        let read = |c: Clip| {
+            let clip = clip(c)?;
+            let facts = &clip["extras"];
+            let numbers = |name: &str| -> Vec<f32> {
+                let all = facts[name].list().iter();
+                all.filter_map(Json::number).collect()
+            };
+            let pair = |name: &str| <[f32; 2]>::try_from(numbers(name)).ok();
+            let by = facts["by"].text();
+            Some(Track {
+                frames: frames(glb, clip, &bones, still),
+                hits: numbers("hits"),
+                by: anchor(if by.is_empty() { "HeadTop" } else { by }),
+                hold: pair("hold"),
+                air: pair("air").unwrap_or_default(),
+                rise: facts["rise"].number().unwrap_or(0.),
+            })
+        };
         let reach = [
             joints[0].rest.z,
             joints[find(if build == Build::Bird {
@@ -337,38 +388,41 @@ impl Model {
             horns,
             neck,
             girth,
-            contact: 0.,
-            air: [0.; 2],
-            tracks: CLIPS.map(|c| track(glb, clip(c), &bones, still)),
+            tracks: CLIPS.iter().map(|c| read(*c)).collect(),
             joints,
         };
-        let place = |m: &Self, c: Clip, i: usize| {
-            m.limbs(&m.tracks[c as usize].frames[i], Vec3::ZERO, Quat::IDENTITY)
-        };
-        // The head is furthest ahead when a blow lands.
-        let frames = model.tracks[Clip::Striking as usize].frames.len();
-        let ahead = |i: usize| model.top(&place(&model, Clip::Striking, i)).z;
-        let far = (0..frames).max_by(|a, b| ahead(*a).total_cmp(&ahead(*b)));
+        if model.hits(Clip::Striking).is_empty() {
+            model.guess();
+        }
+        model
+    }
+    /// For files that do not tell: the head is furthest ahead when a blow lands, and a leap is in the
+    /// air as long as no foot is down.
+    fn guess(&mut self) {
+        let place =
+            |c: Clip, i: usize| self.limbs(&self.track(c).frames[i], Vec3::ZERO, Quat::IDENTITY);
+        let count = |c: Clip| self.track(c).frames.len();
+        let ahead = |i: usize| self.top(&place(Clip::Striking, i)).z;
+        let far = (0..count(Clip::Striking)).max_by(|a, b| ahead(*a).total_cmp(&ahead(*b)));
         let contact = far.unwrap() as f32 / RATE;
-        let frames = model.tracks[Clip::Leaping as usize].frames.len();
-        let feet: Vec<usize> = (0..model.joints.len())
-            .filter(|i| model.joints[*i].name.contains("Foot"))
+        let feet: Vec<usize> = (0..self.joints.len())
+            .filter(|i| self.joints[*i].name.contains("Foot"))
             .collect();
         let low = |i: usize| {
-            let limbs = place(&model, Clip::Leaping, i);
-            let rise = |f: &usize| limbs[*f].at.y - model.joints[*f].rest.y;
+            let limbs = place(Clip::Leaping, i);
+            let rise = |f: &usize| limbs[*f].at.y - self.joints[*f].rest.y;
             feet.iter().map(rise).fold(f32::MAX, f32::min)
         };
-        let up: Vec<usize> = (0..frames)
-            .filter(|i| low(*i) > 0.03 * model.shoulder)
+        let up: Vec<usize> = (0..count(Clip::Leaping))
+            .filter(|i| low(*i) > 0.03 * self.shoulder)
             .collect();
         let air = [up[0], up[up.len() - 1]].map(|i| i as f32 / RATE);
-        (model.contact, model.air) = (contact, air);
-        model
+        self.tracks[Clip::Striking as usize].as_mut().unwrap().hits = vec![contact];
+        self.tracks[Clip::Leaping as usize].as_mut().unwrap().air = air;
     }
 }
 /// The turns of a clip at even times. Joints without a turn of their own keep their rest.
-fn track(glb: &Glb, clip: &super::Json, bones: &[usize], still: Vec3) -> Track {
+fn frames(glb: &Glb, clip: &Json, bones: &[usize], still: Vec3) -> Vec<Pose> {
     let mut turns = vec![None; bones.len()];
     let mut hips = None;
     let mut end = 0f32;
@@ -409,9 +463,7 @@ fn track(glb: &Glb, clip: &super::Json, bones: &[usize], still: Vec3) -> Track {
         }
         pose
     });
-    Track {
-        frames: frames.collect(),
-    }
+    frames.collect()
 }
 /// How far the skin of each joint lies from the bone to the next one.
 fn girths(glb: &Glb, joints: &[Joint]) -> Vec<f32> {

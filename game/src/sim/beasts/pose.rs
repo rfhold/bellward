@@ -3,6 +3,7 @@ use super::{
     Beast,
     mind::Mind,
     model::{Clip, Limb, Model, Pose, middle},
+    moves::{Button, MOST_MOVES},
 };
 use crate::{
     draw::pos,
@@ -36,12 +37,15 @@ impl Doing {
         }
     }
 }
-/// A clip that plays once over everything else.
+/// A clip that plays over everything else: once, or round for as long as the key is down.
 #[derive(Clone, Copy, Debug)]
 pub struct Act {
     pub clip: Clip,
     /// Seconds into the clip.
     pub time: f32,
+    /// The move in the table of its kind, and whether its key is still down.
+    pub number: Option<usize>,
+    pub held: bool,
 }
 /// Seconds in which one way of moving passes into another.
 const BLEND: f32 = 0.16;
@@ -71,8 +75,11 @@ pub struct Animal {
     going: f32,
     running: f32,
     pub act: Option<Act>,
-    /// Ticks until the next leap or blow.
+    /// Ticks until the next leap or blow, and until each move of the table can be done again.
     pub rest: u32,
+    pub(super) rests: [u32; MOST_MOVES],
+    /// The key that was down in the last tick.
+    pub(super) down: Option<Button>,
     /// Seconds since it was hurt.
     hurt: Option<f32>,
     /// Where it looks, against the way of the body, and where it wants to.
@@ -122,6 +129,8 @@ impl Animal {
             running: 0.,
             act: None,
             rest: 0,
+            rests: [0; MOST_MOVES],
+            down: None,
             hurt: None,
             look: 0.,
             glance: 0.,
@@ -152,14 +161,27 @@ impl Animal {
     pub fn leaping(&self) -> bool {
         self.playing(Clip::Leaping).is_some()
     }
-    /// Both feet off the ground.
+    /// No foot on the ground.
     pub fn aloft(&self) -> bool {
-        let [up, down] = self.model().air;
-        (self.playing(Clip::Leaping)).is_some_and(|t| (up..=down).contains(&t))
+        self.act.is_some_and(|a| {
+            let [up, down] = self.model().air(a.clip);
+            up < down && (up..=down).contains(&a.time)
+        })
     }
     pub fn begin(&mut self, clip: Clip) {
-        self.act = Some(Act { clip, time: 0. });
+        self.act = Some(Act {
+            clip,
+            time: 0.,
+            number: None,
+            held: false,
+        });
         self.eating = false;
+    }
+    /// Begin the move with this number in the table.
+    pub(super) fn start(&mut self, number: usize) {
+        self.begin(self.kind.row().moves[number].clip);
+        let act = self.act.as_mut().unwrap();
+        (act.number, act.held) = (Some(number), true);
     }
     pub fn hurts(&mut self) {
         if self.hurt.is_none_or(|t| t > 0.2) {
@@ -185,6 +207,11 @@ impl Animal {
         self.cycle = (self.cycle + speed * DT / stride).fract();
         if let Some(act) = &mut self.act {
             act.time += DT * if act.clip == Clip::Rising { RISE } else { 1. };
+            if let Some([from, to]) = m.hold(act.clip).filter(|_| act.held)
+                && act.time >= to
+            {
+                act.time -= to - from;
+            }
             if act.time >= m.length(act.clip) {
                 self.act = None;
                 self.rest = (REST / DT) as u32;
@@ -303,9 +330,5 @@ impl Animal {
         self.from = Some((old, 0.35, 0.));
         self.doing = Doing::Standing;
         dir
-    }
-    /// Seconds into the blow, while one goes on.
-    pub fn striking(&self) -> Option<f32> {
-        self.playing(Clip::Striking)
     }
 }
