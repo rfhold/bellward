@@ -28,11 +28,17 @@ const TAP: u32 = 3;
 const SHOT: [f32; 2] = [5., 13.];
 /// Metres past the chest at which fire from the mouth still burns.
 const FLAMES: f32 = 6.5;
+/// Metres from its middle within which it casts what goes all around it.
+const AROUND: f32 = 5.;
 /// Seconds between two blows of those who only defend themselves.
 const TEMPER: [f32; 2] = [0.2, 0.6];
 /// Ticks into a stroke of the foe at which a shield goes up, and for how long.
 const REACTS: u32 = 7;
 const GUARDS: [f32; 2] = [0.35, 0.8];
+/// Metres around the foe in which one of its own kind is in the way of a leap.
+const THRONG: f32 = 2.;
+/// Share of the ticks in which a strong one does what it did last once more.
+const AGAIN: f32 = 0.01;
 
 /// What a mob remembers of its fight.
 #[derive(Clone, Copy, Debug)]
@@ -43,7 +49,9 @@ pub(super) struct Fight {
     wait: u32,
     /// Attacks that it still makes, in this turn or at all.
     blows: u32,
-    /// Ticks since it saw the foe, and since it did something to them while it was its turn.
+    /// The move that it made last.
+    last: Option<usize>,
+    /// Ticks since it saw the foe, and of all its turns since its last attack.
     unseen: u32,
     vain: u32,
     /// The key that is down, and for how many ticks.
@@ -57,6 +65,7 @@ impl Default for Fight {
             turn: 0,
             wait: 0,
             blows: 0,
+            last: None,
             unseen: 0,
             vain: 0,
             key: None,
@@ -130,7 +139,7 @@ impl Me<'_> {
             m.id != self.id && off.length() < far && off.dot(way) > off.length() * cos
         })
     }
-    /// One of its own kind is on the straight way there, or goes for the same side of the same place.
+    /// One of its own kind is on the straight way there, or would be where it lands.
     fn crowded(&self, goal: Vec2) -> bool {
         let (p, wide) = (self.p.at, self.p.radius() + 0.5);
         let way = goal - p;
@@ -142,8 +151,10 @@ impl Me<'_> {
                 let along = (m.at - p).dot(way) / way.length_squared().max(0.01);
                 let passes = (p + way * along.clamp(0., 1.)).distance(m.at) < wide;
                 let (mine, other) = (p - goal, m.at - goal);
-                let beside = mine.dot(other) > mine.length() * other.length() * 0.6;
-                passes || m.turn && beside && other.length() < mine.length()
+                let far = other.length();
+                let side = mine.dot(other) / (mine.length() * far).max(0.01);
+                let there = far < THRONG && side > -0.3 || far < AHEAD && m.leaps;
+                passes || there || m.turn && side > 0.6 && far < mine.length()
             })
     }
     /// Ticks that a move takes.
@@ -207,13 +218,16 @@ impl Me<'_> {
                 let past = |usual: f32| model.tip(m.clip).unwrap_or(usual) + blow.reach;
                 match blow.way {
                     Way::Front if blow.far > 0. => {
-                        let jump = q.at.distance(p.at) - past(front) + blow.reach * 0.5;
+                        // To where they will be as it lands.
+                        let hit = model.hits(m.clip).first().copied().unwrap_or(0.);
+                        let there = q.at + q.locomotion * hit;
+                        let jump = there.distance(p.at) - past(front) + blow.reach * 0.5;
                         let far = blow.far * 0.25..blow.far + blow.reach * 0.5;
-                        let way = to.normalize_or(p.dir);
-                        ahead > 0.85
+                        let way = (there - p.at).normalize_or(p.dir);
+                        way.dot(p.dir) > 0.85
                             && far.contains(&jump)
                             && self.room(way) >= jump.min(AHEAD)
-                            && !self.crowded(q.at)
+                            && !self.crowded(there)
                     }
                     Way::Front => {
                         let near = self.near(past(front), q);
@@ -229,11 +243,15 @@ impl Me<'_> {
                 }
             }
             What::Web => {
+                // Whoever walks away has to be in reach when it gets there.
+                let hit = model.hits(m.clip).first().copied().unwrap_or(0.);
+                let there = q.at + q.locomotion * (hit + gap / webs::PACE);
                 let far = 2.2..webs::RANGE - 0.8;
-                far.contains(&gap) && ahead > 0.7 && !held && !self.between(to, 0.95)
+                let near = far.contains(&gap) && there.distance(p.at) < far.end;
+                near && ahead > 0.7 && !held && !self.between(to, 0.95)
             }
             What::Breath(_) => (front..front + FLAMES).contains(&gap) && ahead > 0.85,
-            What::Cast(_) => gap < front + 3.5 && ahead > 0.5,
+            What::Cast(_) => gap < AROUND && ahead > 0.5,
             What::Go(Place::Air) => self.fierce().is_some(),
             What::Arm(Action::Bow) => {
                 let far = SHOT[0] * 0.5..SHOT[1] + 2.;
@@ -469,7 +487,6 @@ impl Mind {
         if self.fight.turn == 0 && self.fight.wait == 0 && round % (count + 1) == rank {
             self.fight.turn = self.ticks(5., 8.);
             self.fight.blows = 1 + (self.roll() * 2.) as u32;
-            self.fight.vain = 0;
         }
     }
     fn stance(&self, me: &Me, foe: usize, far: f32) -> Stance {
@@ -546,15 +563,22 @@ impl Mind {
             self.step(me, foe, out);
         }
     }
-    /// One of the moves that fit. Those that need a long rest are taken when they can be.
+    /// One of the moves that fit. Those that need a long rest are taken when they can be, but a
+    /// strong one always has some of them ready, and shows all that it can do.
     fn pick(&mut self, me: &Me, q: &Actor, held: bool) -> Option<usize> {
         let might = &me.scene.play.balance.animal(me.b.kind).moves;
+        // A tail reaches nearly everybody. A strong one turns to its foe first, and can do more then.
+        let strong = me.fierce().is_some_and(|how| !how.later[0].is_empty());
         let (mut best, mut sum) = (None, 0.);
         for (i, m) in might.iter().enumerate() {
             if me.keeps_back(i) || !me.ready(i, q.at) || !me.fits(i, q, held) {
                 continue;
             }
-            let weight = 1. + m.rest as f32 * DT;
+            let again = strong && m.rest > 0 && self.fight.last == Some(i);
+            if again && self.roll() > AGAIN {
+                continue;
+            }
+            let weight = if strong { 1. } else { 1. + m.rest as f32 * DT };
             sum += weight;
             if self.roll() * sum < weight {
                 best = Some(i);
@@ -573,6 +597,7 @@ impl Mind {
             _ => TAP,
         };
         self.fight.key = Some((m.button, down));
+        self.fight.last = Some(i);
         out.pad.press = Some(m.button);
         let [low, high] = me.fierce().map_or(TEMPER, |how| how.pause);
         self.fight.wait = self.ticks(low, high);

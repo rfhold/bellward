@@ -13,6 +13,7 @@ use crate::{
 use glam::{Vec2, Vec3, vec2};
 
 mod keys;
+mod minds;
 mod places;
 mod watch;
 

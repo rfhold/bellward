@@ -14,8 +14,12 @@ const LOOKS: f32 = 30.;
 const HOARD: f32 = 3.;
 /// Metres around a thing in which nobody may be, or it is watched.
 const WATCHED: f32 = 9.;
-/// Share of its quiet moments in which a thief looks for something.
+/// Share of its quiet moments in which a thief looks for something, and in which one that wants to
+/// hang on a thread looks for a tree.
 const GREED: f32 = 0.35;
+const CLIMBS: f32 = 0.6;
+/// Places at home that it looks at for such a tree.
+const PERCHES: usize = 64;
 /// Metres to somebody from which it hides in the water from what they throw.
 const DIVES: f32 = 4.;
 
@@ -62,16 +66,32 @@ impl Mind {
     /// What a hunter does with nobody around.
     pub(super) fn prowl(&mut self, me: &Me, how: &Fierce) {
         let away = me.p.at.distance(me.herd.at) > me.herd.radius;
-        let hangs = me.key(Place::Thread).is_some() && me.leads(Place::Thread);
-        if me.b.place == Place::Air
-            || me.b.place == Place::Ground && (away || self.roll() < how.roams)
-        {
+        let ground = me.b.place == Place::Ground;
+        let spins = me.key(Place::Thread).is_some();
+        let hangs = spins && me.leads(Place::Thread);
+        let perch = if ground && spins && !hangs && self.roll() < CLIMBS {
+            self.perch(me)
+        } else {
+            None
+        };
+        if let Some(at) = perch {
+            (self.wish, self.left) = (Wish::Go(at), self.ticks(8., 14.));
+            self.towards(me, at);
+        } else if me.b.place == Place::Air || ground && (away || self.roll() < how.roams) {
             self.walk_on(me);
-        } else if hangs || me.b.place != Place::Ground {
+        } else if hangs || !ground {
             (self.wish, self.left) = (Wish::Lurk, self.ticks(40., 90.));
         } else {
             (self.wish, self.left) = (Wish::Rest, self.ticks(4., 12.));
         }
+    }
+    /// A place at home where its thread would hold.
+    fn perch(&mut self, me: &Me) -> Option<Vec2> {
+        let spots = &me.herd.spots;
+        (0..PERCHES).find_map(|_| {
+            let k = (self.roll() * spots.len() as f32) as usize;
+            spots.get(k).copied().filter(|at| me.bough(*at))
+        })
     }
     /// Goes up its thread, and stays there or under water until its time is over.
     pub(super) fn lurks(&mut self, me: &Me, out: &mut Thought) {

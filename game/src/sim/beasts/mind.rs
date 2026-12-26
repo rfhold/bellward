@@ -7,7 +7,7 @@ use super::{
     fight::Fight,
     ground::Ground,
     herds::Herd,
-    moves::{Button, Cry},
+    moves::{Button, Cry, What},
     pose::{Animal, Doing, Place},
 };
 use crate::{
@@ -43,6 +43,8 @@ const STRAY: f32 = 18.;
 /// Metres to a goal from which wings are quicker than feet, and metres around one where it lands.
 const WINGS: f32 = 9.;
 const LANDS: f32 = 1.4;
+/// Metres to a goal at which it has got there.
+const THERE: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Wish {
@@ -117,6 +119,8 @@ pub(super) struct Hunter {
     pub foe: Option<usize>,
     /// It goes in now and does not wait for its turn.
     pub turn: bool,
+    /// It is in the middle of a leap at somebody.
+    pub leaps: bool,
 }
 /// What everybody can see and hear in this tick.
 pub(crate) struct Scene<'a> {
@@ -163,6 +167,9 @@ impl<'a> Scene<'a> {
                         _ => None,
                     },
                     turn: mind.fight.turn > 0,
+                    leaps: b
+                        .and_then(|b| b.current())
+                        .is_some_and(|m| matches!(m.what, What::Blow(blow) if blow.far > 0.)),
                 });
             }
             people.push(Seen {
@@ -241,9 +248,9 @@ impl Me<'_> {
         let land = &self.scene.play.land;
         leads(to, self.p, self.f.depth, land, &self.scene.s.actors)
     }
-    /// Whether a thread would hold there.
+    /// Whether a thread would hold there, and also where it stops on its way there.
     pub fn bough(&self, at: Vec2) -> bool {
-        bough(at, &self.scene.play.land, &self.scene.s.actors)
+        bough(at, THERE, &self.scene.play.land, &self.scene.s.actors)
     }
     /// Metres of free ground in this direction.
     pub fn room(&self, way: Vec2) -> f32 {
@@ -496,7 +503,7 @@ impl Mind {
     pub(super) fn goes_on(&mut self, me: &Me) -> bool {
         match self.wish {
             _ if self.left == 0 => false,
-            Wish::Go(goal) if goal.distance(me.p.at) > 0.5 => {
+            Wish::Go(goal) if goal.distance(me.p.at) > THERE => {
                 self.towards(me, goal);
                 true
             }

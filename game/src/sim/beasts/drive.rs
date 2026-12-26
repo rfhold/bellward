@@ -36,10 +36,11 @@ impl Pad {
 fn roofed(at: Vec2, land: &Land) -> bool {
     land.solid.is_some() && !sky(at)
 }
-/// Whether a ceiling or a tree is over this place and holds a thread.
-pub(super) fn bough(at: Vec2, land: &Land, actors: &[Actor]) -> bool {
+/// Whether a ceiling or a tree is over this place and holds a thread. A tree also has to hold one
+/// `spare` metres further off.
+pub(super) fn bough(at: Vec2, spare: f32, land: &Land, actors: &[Actor]) -> bool {
     let near = land::around(Some(land), actors.len(), at, at, BOUGH);
-    let tree = |t: &Actor| t.kind == Body::Post && t.hp > 0. && t.at.distance(at) < BOUGH;
+    let tree = |t: &Actor| t.kind == Body::Post && t.hp > 0. && t.at.distance(at) < BOUGH - spare;
     roofed(at, land) || near.into_iter().any(|j| tree(&actors[j]))
 }
 /// Whether the place allows it to go there.
@@ -48,7 +49,7 @@ pub(super) fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Act
         Place::Ground => true,
         Place::Air => depth == 0. && !roofed(p.at, land),
         Place::Under => depth > DEEP,
-        Place::Thread => depth == 0. && bough(p.at, land, actors),
+        Place::Thread => depth == 0. && bough(p.at, 0., land, actors),
     }
 }
 /// Reads a pad for a mob and keeps only what its body can do. It has no hands, so everything about

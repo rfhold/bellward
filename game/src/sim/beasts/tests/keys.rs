@@ -788,3 +788,25 @@ fn a_tree_stops_a_web() {
         assert_eq!(t.until(150, Led::holds), !tree);
     }
 }
+/// A push or a step back saves nobody from teeth that are about to close.
+#[test]
+fn a_snap_goes_after_whoever_gives_way() {
+    for kind in [Beast::Wolf, Beast::Spider, Beast::Crocodile] {
+        let hits = |far: f32| {
+            let mut t = Led::new(kind, &[]);
+            t.put(t.me().at + Vec2::X * far);
+            t.aim = t.other().at;
+            t.key = Some(Button::Left);
+            t.until(70, |t| t.other().hp < 100.)
+        };
+        let far = (10..40).map(|k| k as f32 * 0.1).filter(|d| hits(*d)).last();
+        let far = far.expect("it never hits");
+        let skin = Led::new(kind, &[]).other().radius() * 0.62;
+        let still = kind.model().tip(Clip::Striking).unwrap() + 0.35 + skin;
+        println!(
+            "a {} gets {far:.1} m far, {still:.1} without a step",
+            kind.name()
+        );
+        assert!((0.25..0.9).contains(&(far - still)), "{}", kind.name());
+    }
+}
