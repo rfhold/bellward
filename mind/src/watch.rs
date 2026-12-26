@@ -7,8 +7,9 @@ use std::{cell::Cell, ffi::CStr, ffi::c_int, time::Duration, time::Instant};
 
 /// Instructions in one think.
 pub const STEPS_MOST: u32 = 30_000;
-/// Time in one think. Normal scripts need a twentieth of it, and `STEPS_MOST` comes first.
-pub const TIME_MOST: Duration = Duration::from_micros(1000);
+/// Time in one think. Normal scripts need 0.05 ms, and `STEPS_MOST` comes first. The rest is room for
+/// a busy computer: a single step that had to load its memory again has taken 1.2 ms.
+pub const TIME_MOST: Duration = Duration::from_micros(4000);
 /// Bytes of one machine. About 0.6 MB of it are the libraries.
 pub const MEMORY_MOST: usize = 3 << 20;
 /// Room above it for one large piece, so that the view always fits.
@@ -99,6 +100,16 @@ pub(crate) fn during<R>(run: impl FnOnce() -> R) -> R {
         w.on.set(false);
         if let Some((began, work)) = w.began.take() {
             let mut passed = began.elapsed();
+            if w.stop.get() == Some(Stop::Time) {
+                eprintln!(
+                    "A script ran out of time at line {}: {passed:?}, {:?} of it worked, {:?} before, {:?} forgiven, {} steps",
+                    w.trail.get()[0],
+                    worked().saturating_sub(work),
+                    w.spent.get(),
+                    w.held(passed, cycles()),
+                    w.steps.get(),
+                );
+            }
             // Only a long piece is worth asking how much of it was our own.
             if passed > TIME_MOST / 10 {
                 w.held.set(w.held(passed, cycles()));

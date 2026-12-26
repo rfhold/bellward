@@ -72,7 +72,7 @@ end
 - An error in a handler ends that one call. An error in the main loop starts the script again from its top after 1 s, then 2, 4 and so on up to 30 s. Until then the character only guards itself.
 - You get a report with the line, the reason, the look and the last orders. The same error is reported once for each version of the script.
 - A script that reaches its end without handlers does nothing more and is reported too.
-- Limits for one look: 30,000 steps, 1 ms, 3 MB of memory. A script beyond them is stopped as with an error, and `pcall` cannot prevent it.
+- Limits for one look: 30,000 steps, 4 ms, 3 MB of memory. A script beyond them is stopped as with an error, and `pcall` cannot prevent it.
 
 ## What Luau has here
 `string`, `table`, `math`, `utf8`, `bit32`, `pcall`, `error`, `pairs`, `ipairs`, `select`, `setmetatable`, `tostring`, `tonumber`, `type`. No files, no clock of the computer, no network, no coroutines, no loading of code. Texts for `string` functions have up to 10,000 bytes, lists for `table` functions up to 2,000 values. Not equal is `~=`, and lists begin at 1.
