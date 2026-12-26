@@ -1,11 +1,11 @@
 //! What hunters, the thief and the stubborn one do of their own will.
 use super::super::{
     Temper,
-    mind::{Mind, Wish},
+    mind::{Mind, Scene, Wish, think},
 };
 use super::*;
 use crate::sim::{
-    ails::Ail,
+    ails::{Ail, Bout},
     items::{Gear, Loose},
     land::{self, POND},
     play::{Natural, Play, Touch},
@@ -227,6 +227,38 @@ fn a_spider_bites_whoever_its_web_holds() {
     assert!(w.play().fighters[0].ails.has(Ail::Poison));
 }
 #[test]
+fn a_spider_bites_as_soon_as_it_can_after_a_web() {
+    let mut w = Wild::new(&[vec2(3., 12.)], Beast::Spider, &[vec2(0., 12.)]);
+    assert!(w.until(180, |w| w.held(0)));
+    assert!(w.until(90, |w| w.mob(1).free() && w.mob(1).rest == 0));
+    assert!(w.held(0));
+    assert!(
+        w.until(12, |w| w.act(1) == Some("bite")),
+        "it pauses after the web"
+    );
+}
+#[test]
+fn a_spider_stays_close_between_bites_while_the_threads_hold() {
+    let at = vec2(0., 12.);
+    let mut w = Wild::new(&[at + Vec2::X * 1.4], Beast::Spider, &[at]);
+    // Find the first bite of a turn with room for another.
+    for _ in 0..10 {
+        assert!(w.until(600, |w| w.act(1) == Some("bite")));
+        assert!(w.until(120, |w| w.mob(1).free()));
+        if w.mind(1).fight.turn > 90 {
+            let p = w.s.snapshot().actors[1];
+            w.seat(0, p.at + p.dir * 3.);
+            w.stage().1.fighters[0]
+                .ails
+                .give(Ail::Hold, Bout::new(120, 1, Action::Punch, 0.));
+            w.wait(18);
+            assert!(w.at(1).distance(w.at(0)) < 2.5, "it backs off");
+            return;
+        }
+    }
+    panic!("no second bite");
+}
+#[test]
 fn a_spider_waits_on_its_thread_for_whoever_stops_below() {
     let mut s = Server::crowd(5, &[part("One", AT, &[]), part("Two", AT, &[])]);
     let mut trees = s.snapshot().actors.iter().filter(|a| a.kind == Body::Post);
@@ -241,6 +273,15 @@ fn a_spider_waits_on_its_thread_for_whoever_stops_below() {
         play.fighters[id].previous_at = at;
     }
     let mut w = Wild::of(s, 1, Beast::Spider, 1);
+    // It may stop half a metre short. Only one spot is still under the tree then.
+    let home = w.mind(1).home;
+    let safe = tree + Vec2::Y * 2.;
+    let edge = tree + Vec2::Y * 2.8;
+    let spots = &mut std::sync::Arc::make_mut(&mut w.stage().1.herds)[home].spots;
+    *spots = vec![edge; 8];
+    spots.push(safe);
+    assert!(w.until(1200, |w| matches!(w.mind(1).wish, Wish::Go(_))));
+    assert_eq!(w.mind(1).wish, Wish::Go(safe));
     let up = |w: &Wild| w.mob(1).place == Place::Thread && w.s.snapshot().actors[1].lift > 2.;
     assert!(w.until(60 * 60, up), "it stays on the ground");
     w.seat(0, w.at(1) + side * 5.);
@@ -276,7 +317,15 @@ fn a_crocodile_hides_in_the_water_from_what_they_throw() {
     w.hurt(0, 1);
     let under = |w: &Wild| w.mob(1).place == Place::Under;
     assert!(w.until(240, under), "it stays up");
-    assert!(w.until(900, |w| !under(w)), "it never comes up");
+    // No shallows to force it up.
+    for _ in 0..600 {
+        w.seat(1, POND);
+        w.tick();
+        if !under(&w) {
+            return;
+        }
+    }
+    panic!("it never comes up");
 }
 #[test]
 fn a_skeleton_raises_its_shield_when_somebody_strikes() {
@@ -328,6 +377,18 @@ fn whoever_cannot_fight_in_the_water_comes_out() {
     }
 }
 #[test]
+fn a_skeleton_saves_its_arrow_until_it_can_use_its_hands() {
+    for (at, shoots) in [(POND, false), (vec2(0., 12.), true)] {
+        let mut w = Wild::new(&[at + Vec2::X * 7.], Beast::Skeleton, &[at]);
+        w.arm(1, &BOW);
+        w.tick();
+        let scene = Scene::of(w.s.snapshot());
+        let thought = think(1, &scene, Some(0)).unwrap();
+        assert_eq!(thought.mind.wish, Wish::Fight(0));
+        assert_eq!(thought.pad.press, shoots.then_some(Button::Left), "at {at}");
+    }
+}
+#[test]
 fn a_raven_carries_off_what_nobody_watches() {
     let (home, lone, watched) = (vec2(-12., 12.), vec2(-2., 12.), vec2(11., 12.));
     let mut w = Wild::new(&[vec2(13., 12.)], Beast::Raven, &[home]);
@@ -368,6 +429,14 @@ fn a_donkey_kicks_whoever_beats_it() {
     }
     println!("{kicks} kicks for 16 blows");
     assert!(kicks > 3, "{kicks}");
+}
+#[test]
+fn a_donkey_turns_its_back_on_somebody_who_hits_it_in_the_face() {
+    let at = vec2(0., 12.);
+    let mut w = Wild::new(&[at + Vec2::X * 1.6], Beast::Donkey, &[at]);
+    w.hurt(0, 1);
+    assert!(w.until(300, |w| w.blow(1, 0)
+        == Some(Action::Natural(Natural::Kick))));
 }
 #[test]
 fn a_sheep_runs_from_a_spell_and_a_donkey_does_not() {
@@ -434,8 +503,27 @@ fn a_dragon_in_the_air_comes_down_to_fight() {
     actors[1].lift = 6.;
     play.fighters[1].beast.as_mut().unwrap().place = Place::Air;
     w.hurt(0, 1);
+    assert!(
+        w.until(300, |w| matches!(w.act(1), Some("land" | "dive"))),
+        "it makes no attack from the air"
+    );
     let down = |w: &Wild| w.mob(1).place == Place::Ground && w.fights(1);
     assert!(w.until(60 * 30, down), "it circles for ever");
+}
+#[test]
+fn a_dragon_keeps_its_gust_for_somebody_close() {
+    for (gap, near) in [(4., true), (5.6, false)] {
+        let at = vec2(0., 11.);
+        let mut w = Wild::new(&[at + Vec2::X * gap], Beast::Dragon, &[at]);
+        let mut gust = false;
+        for _ in 0..60 * 60 {
+            w.stage().0[1].hp = whole(Beast::Dragon) * 0.6;
+            w.seat(0, w.at(1) + w.s.snapshot().actors[1].dir * gap);
+            w.tick();
+            gust |= w.act(1) == Some("gust");
+        }
+        assert_eq!(gust, near, "at {gap} m");
+    }
 }
 #[test]
 fn every_hunter_gets_at_somebody_who_stands_still() {
@@ -565,6 +653,40 @@ fn it_sees_less_behind_its_back() {
         w.until(30, |w| w.fights(1))
     };
     assert!(seen(10.) && !seen(-10.) && seen(-6.));
+}
+#[test]
+fn a_wolf_cannot_see_through_a_wall() {
+    // Both ends in the open, so a roof cannot hide the person either.
+    let mut s = Server::river(&[part("One", START, &[]), part("Two", START, &[])]);
+    let mut spots = TOWN
+        .iter()
+        .filter(|t| t.is_building())
+        .flat_map(|t| (-12..=12).map(move |z| t.middle() + vec2(-5., z as f32)));
+    let outside =
+        |p| open(p) && ground::sky(p) && WORLD.room(p, 0.) && WORLD.stand(p, 0.).abs() < 0.1;
+    let (from, clear) = spots
+        .find_map(|p| {
+            let to = p + Vec2::X * 10.;
+            if !outside(p) || !outside(to) || WORLD.clear(p, to, 0.) {
+                return None;
+            }
+            [p + Vec2::Y * 10., p - Vec2::Y * 10.]
+                .into_iter()
+                .find(|&q| outside(q) && WORLD.clear(p, q, 0.))
+                .map(|q| (p, q))
+        })
+        .unwrap();
+    let (actors, _) = s.stage();
+    actors[1].at = from;
+    actors[1].dir = Vec2::X;
+    let mut w = Wild::of(s, 1, Beast::Wolf, 1);
+    w.seat(0, from + Vec2::X * 10.);
+    assert!(
+        !w.until(18, |w| w.fights(1)),
+        "it sees through the wall at {from}"
+    );
+    w.seat(0, clear);
+    assert!(w.until(18, |w| w.fights(1)), "it sees nobody at {from}");
 }
 /// Somebody is always right behind a sheep.
 #[test]
