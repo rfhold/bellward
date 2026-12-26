@@ -394,6 +394,9 @@ pub struct Solid {
     #[serde(with = "super::point")]
     pub at: Vec2,
     pub radius: f32,
+    /// The person or animal it is.
+    #[serde(skip)]
+    pub who: Option<usize>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -489,6 +492,10 @@ pub enum Event {
     },
     /// My walk has ended, because nothing leads there.
     NoWay,
+    /// My walk goes on, but somebody has stood in the way for a while.
+    Blocked {
+        by: usize,
+    },
 }
 
 /// The world in one tick as anybody could see it, before it is cut down to one bot.
@@ -666,6 +673,7 @@ impl Frame {
             .map(|a| Solid {
                 at: a.at,
                 radius: a.radius(),
+                who: None,
             })
             .collect();
         frame.touches = (play.touches.iter())

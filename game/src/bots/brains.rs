@@ -322,6 +322,7 @@ fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell) -> bool {
         .map(|p| Solid {
             at: view.guess(p, 0.),
             radius: 0.38,
+            who: Some(p.id),
         })
         .collect();
     let behind = shielded(view, foe) && spell != Fire;
@@ -486,6 +487,7 @@ impl Brain for Healer {
             .map(|p| Solid {
                 at: p.at,
                 radius: 0.38,
+                who: Some(p.id),
             })
             .collect();
         let open = dist < 11.

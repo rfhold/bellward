@@ -344,6 +344,43 @@ fn a_script_learns_that_there_is_no_way() {
     let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
     assert_eq!(lines, ["false no way there", "true", "true"]);
 }
+/// Somebody stands in each of the two doors of a house, and then one of them leaves.
+#[cfg(feature = "minds")]
+#[test]
+fn a_script_learns_who_stands_in_the_door() {
+    use bellward_effects::link::script::{Script, Shared};
+    use bellward_mind::{Draft, Mind};
+    let text = "local out = place(-33, 90)
+        print(go_to(out, { near = 1, within = 12 }))
+        print(go_to(out, { near = 1, within = 15 }))
+        wait(99)";
+    let mut mind = Mind::new(1);
+    mind.change(Draft::new(text).unwrap(), "", 0.);
+    let lead = Shared::new(mind, 0.);
+    let farm = TOWN.iter().find(|b| b.label == "farmhouse").unwrap();
+    let door = |x, y| farm.site.to_world(vec2(x, y) * CELL);
+    let mut w = Trek::new(vec2(-34.37, 87.12), 0., |_| {});
+    for (id, name, at) in [(1, "Hob", door(0.5, 3.)), (2, "Corin", door(5.5, 4.))] {
+        put(&mut w.s, id, at, 0.);
+        w.s.stage().1.fighters[id].name = name.into();
+    }
+    w.bots = Bots::default();
+    let brain = Box::new(Script::new(lead.clone()));
+    w.bots.add(0, Temper::default(), 1, brain);
+    for _ in 0..13 * 60 {
+        w.tick();
+    }
+    put(&mut w.s, 2, START, 0.);
+    for _ in 0..16 * 60 {
+        w.tick();
+    }
+    let lead = lead.lock();
+    let lines: Vec<_> = lead.mind.lines().map(|l| l.text.as_str()).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    let who = ["false Hob is in the way", "false Corin is in the way"];
+    assert!(who.contains(&lines[0]), "{lines:?}");
+    assert_eq!(lines[1], "true", "{lines:?}");
+}
 
 /// The nearest place with room to one in the plan of a building, in its cells, on a storey.
 fn inside(label: &str, cell: Vec2, storey: usize) -> (Vec2, f32) {

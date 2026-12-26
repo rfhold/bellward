@@ -3,13 +3,13 @@ use super::{
     AHEAD,
     map::PITCH,
     past,
-    search::{Ask, Land, Want, Ways},
+    search::{Ask, CROWD, JAM, Land, Want, Ways},
     turned,
 };
 use crate::{
     bots::{
         sight::room,
-        view::{Solid, View},
+        view::{BODY, Solid, View},
     },
     sim::{
         Actor, WORLD,
@@ -151,6 +151,8 @@ pub(in crate::bots) struct Trip {
     idle: u32,
     /// How often I left the way because the goal was in sight.
     left: u32,
+    /// Who stands on the way, in the moment in which I have been stuck for long enough.
+    pub blocked: Option<usize>,
     /// Who is followed, and where it was seen last.
     pub seen: Option<(usize, Vec2, f32)>,
     /// Whether a cliff was on the line of a ghost, and the ticks until it looks again.
@@ -220,6 +222,7 @@ impl Trip {
         busy: bool,
     ) -> Leg {
         let me = &view.me;
+        self.blocked = None;
         if self.flees {
             self.forget(guide);
         }
@@ -319,10 +322,13 @@ impl Trip {
         }
         if self.idle > STUCK && !self.asked {
             let ahead = (aim - me.at).normalize_or_zero();
-            let mut avoid = vec![(me.at + ahead * 0.6, 0.5)];
+            let mut avoid = vec![(me.at + ahead * 0.6, 0.5, JAM)];
             let near = |s: &&Solid| s.at.distance(me.at) < 3.;
-            avoid.extend(solids.iter().filter(near).map(|s| (s.at, s.radius + 0.4)));
+            let price = |s: &Solid| if s.who.is_some() { CROWD } else { JAM };
+            let all = solids.iter().filter(near);
+            avoid.extend(all.map(|s| (s.at, s.radius + 0.4, price(s))));
             wish = Some(avoid);
+            self.blocked = self.blocker(&land, me.at, aim, solids);
             (self.round, self.idle, self.best) = (true, 0, 0.);
         }
         let ahead = aim - me.at;
@@ -372,11 +378,26 @@ impl Trip {
         }
         let dir = step(&land, Some(here), me.at, aim, solids, side);
         if self.rest == 0 && !self.asked {
-            self.ask(guide, here, Want::Away(foe), vec![(foe, 2.)]);
+            self.ask(guide, here, Want::Away(foe), vec![(foe, 2., JAM)]);
         }
         dir
     }
-    fn ask(&mut self, guide: &mut Guide, from: u32, want: Want, avoid: Vec<(Vec2, f32)>) {
+    /// Who stands on the next three metres of the way.
+    fn blocker(&self, land: &Land, me: Vec2, aim: Vec2, solids: &[Solid]) -> Option<usize> {
+        const STEPS: usize = 12;
+        let ahead: Vec<_> = if self.way.is_empty() {
+            let step = (aim - me).clamp_length_max(PITCH * STEPS as f32) / STEPS as f32;
+            (0..=STEPS).map(|k| me + step * k as f32).collect()
+        } else {
+            let next = self.way[self.at..].iter().take(STEPS);
+            next.map(|i| land.map.at(*i)).collect()
+        };
+        let on = |s: &&Solid| ahead.iter().any(|p| p.distance(s.at) < s.radius + BODY);
+        let all = solids.iter().filter(|s| s.who.is_some()).filter(on);
+        all.min_by(|a, b| a.at.distance(me).total_cmp(&b.at.distance(me)))?
+            .who
+    }
+    fn ask(&mut self, guide: &mut Guide, from: u32, want: Want, avoid: Vec<(Vec2, f32, u32)>) {
         guide.ways.ask(Ask {
             who: guide.who,
             from,

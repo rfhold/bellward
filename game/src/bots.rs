@@ -248,6 +248,10 @@ pub const TEXT_MOST: usize = 200;
 const TEXTS: (usize, f32) = (4, 8.);
 /// Changes of friends and party in one thought.
 const BONDS: usize = 50;
+/// Whether a place is under a roof. Whoever is outside does not see in, but is seen from there.
+pub fn indoors(at: glam::Vec2, lift: f32) -> bool {
+    sight::room(at, lift).is_some()
+}
 /// Whether `id` would hear `by` near by: nothing stands between them. The dead talk and hear like
 /// the living. Animals do not count.
 pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {

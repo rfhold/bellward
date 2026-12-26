@@ -1,6 +1,6 @@
 use crate::{
     bots::{Bots, Brain, Dice, Event, Fault, Orders, Temper, View},
-    sim::{Actor, Body, Server, WORLD, land::Grove, start::START},
+    sim::{Actor, Body, Pad, Server, WORLD, land::Grove, start::START},
 };
 use glam::{Vec2, vec2};
 use std::{
@@ -135,6 +135,26 @@ fn walker(to: Vec2, near: f32) -> (Box<dyn Brain>, Arc<AtomicBool>) {
         }
     });
     (Box::new(brain), no_way)
+}
+/// The farmhouse has two doors, and somebody stands in the nearer one.
+#[test]
+fn a_blocked_door_leads_to_the_other_one() {
+    let (from, door) = (vec2(-34.37, 87.12), vec2(-34.39, 88.34));
+    for (to, near) in [(vec2(-33., 90.), 1.), (vec2(-42., 83.), 2.)] {
+        let mut s = peopled(&[from, door]);
+        let (brain, no_way) = walker(to, near);
+        let mut bots = Bots::default();
+        bots.add(0, Temper::default(), 1, brain);
+        let there = (0..15 * 60).any(|_| {
+            let mut pads = bots.pads(s.snapshot());
+            pads.resize(2, Pad::default());
+            s.play_step(pads);
+            s.snapshot().actors[0].at.distance(to) < near + 0.3
+        });
+        let all = &s.snapshot().actors;
+        assert!(there && !no_way.load(Relaxed), "{to}: at {}", all[0].at);
+        assert!(all[1].at.distance(door) < 0.3, "pushed to {}", all[1].at);
+    }
 }
 #[test]
 fn a_felled_tree_opens_the_way() {

@@ -1,6 +1,6 @@
 # Senses
 
-You see what lies about 9 m to each side and 8 m up and down, and into a house only from the same storey. Everything but `me` is seen a little late, by `view.lag` seconds.
+You see what lies about 9 m to each side and 8 m up and down, and into a house only from the same storey. So whoever is in a house sees out, but nobody outside sees them. Everything but `me` is seen a little late, by `view.lag` seconds.
 
 ## me
 | Field | Is |

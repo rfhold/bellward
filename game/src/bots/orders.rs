@@ -667,6 +667,7 @@ impl Body {
         solids.extend(bodies.filter(near).map(|p| Solid {
             at: view.guess(p, 0.),
             radius: 0.38,
+            who: Some(p.id),
         }));
         solids
     }
@@ -755,7 +756,12 @@ impl Body {
             (Some(target), _) => {
                 let busy = me.helpless || orders.casting() == Some(Shield);
                 match self.trip.toward(guide, view, target, &solids, side, busy) {
-                    Leg::Go(dir) => dir,
+                    Leg::Go(dir) => {
+                        if let (Some(by), Walk::To { .. }) = (self.trip.blocked, orders.walk) {
+                            events.push(Event::Blocked { by });
+                        }
+                        dir
+                    }
                     leg => {
                         if matches!(orders.walk, Walk::To { .. }) {
                             orders.walk = Walk::Stay;

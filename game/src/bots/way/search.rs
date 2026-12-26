@@ -17,8 +17,10 @@ const PROBE: usize = 300;
 const FLIGHT: usize = 6000;
 /// Somebody beside a trunk is closer than that. Two steps lead away from it.
 const LEAVE: u32 = 14;
-/// Price of a step where somebody was stuck or stands in the way.
-const JAM: u32 = 60;
+/// Price of a step where somebody was stuck.
+pub(super) const JAM: u32 = 60;
+/// Price of a step where somebody stands in the way. Another door is worth about 40 m.
+pub(super) const CROWD: u32 = 200;
 
 /// What a character looks for.
 #[derive(Clone, Debug)]
@@ -32,8 +34,8 @@ pub(super) struct Ask {
     pub who: usize,
     pub from: u32,
     pub want: Want,
-    /// Better not through these places.
-    pub avoid: Vec<(Vec2, f32)>,
+    /// Better not through these places: how far around, and the price of a step there.
+    pub avoid: Vec<(Vec2, f32, u32)>,
 }
 /// Which trees and rocks are close to a place, counted from the first of them.
 #[derive(Default)]
@@ -311,8 +313,8 @@ impl Ways {
             }
             if !run.ask.avoid.is_empty() {
                 let p = self.map.at(next);
-                let jam = run.ask.avoid.iter().any(|(at, r)| at.distance(p) < *r);
-                more += if jam { JAM } else { 0 };
+                let jam = run.ask.avoid.iter().filter(|a| a.0.distance(p) < a.1);
+                more += jam.map(|a| a.2).max().unwrap_or(0);
                 if self.mark[i] == self.round && self.price[i] <= more {
                     continue;
                 }

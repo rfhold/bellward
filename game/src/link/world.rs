@@ -13,8 +13,8 @@ use super::{
 };
 use crate::{
     bots::{
-        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, meets, spots,
-        way,
+        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, indoors,
+        meets, spots, way,
     },
     sim::{
         DT, Pad, Part, Play, Server, Snapshot, WORLD, items,
@@ -875,6 +875,7 @@ impl Soul {
         all.insert("same_place_for".into(), json!(self.spot.seconds(s.tick)));
         let lift = f64::from(s.self_of(self.id).lift);
         all["me"]["height"] = shelves::tidy(json!(lift));
+        all["me"]["indoors"] = json!(indoors(me, lift as f32));
         if let Some(skills) = all["me"]["skills"].as_object_mut() {
             // Every author pays for fifteen lines of nothing.
             skills.retain(|_, g| g["level"] != 1 || g["share"] != 0.);

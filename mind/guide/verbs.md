@@ -16,7 +16,7 @@ Where a verb takes `who` or `at`, it takes a person, an animal, an item, a spell
 All but `stop` and `face` take the option `run`.
 
 ## Walking that ends
-`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more. A place alone means your own floor, or any that is there. In a house add the height, 0 is the ground floor: `go_to({ x = 3, y = 2, height = 3 })`.
+`go_to(at, { near = 0.5, run = false, within = 10 })` waits until you are there. It follows a person who moves. It returns `false, "no way there"`, or `false, "took too long"` after `within` seconds: give a far place more. If somebody stands in a door and there is no other way round, it says who, as in `false, "Hob is in the way"`: ask them to move. A place alone means your own floor, or any that is there. In a house add the height, 0 is the ground floor: `go_to({ x = 3, y = 2, height = 3 })`.
 
 ```lua
 local ok, why = go_to(place(3, 2), { run = true, within = 5 })
