@@ -565,7 +565,7 @@ pub(super) struct Frame {
     stays: Vec<Option<u32>>,
     spells: Vec<Flying>,
     wards: Vec<Ward>,
-    items: Vec<Lying>,
+    items: std::sync::Arc<crate::sim::Places>,
     solids: Vec<Solid>,
     spots: Vec<spots::Seen>,
     /// Who, by whom, with what and how much.
@@ -780,13 +780,7 @@ impl Frame {
                 meets: None,
             });
         }
-        frame.items = (play.items.iter())
-            .map(|l| Lying {
-                id: ItemId(l.item),
-                at: l.at,
-                height: l.lift,
-            })
-            .collect();
+        frame.items = play.items.picture();
         // In the world only those that one of them can see, however many there are.
         let far = PICTURE.x + MARGIN;
         let places: Vec<Vec2> = (who.iter())
@@ -1091,9 +1085,15 @@ impl View {
                 .filter(|w| eyes.see(w.at, w.height))
                 .copied()
                 .collect(),
-            items: (then.items.iter())
-                .filter(|l| eyes.see(l.at, l.height))
-                .copied()
+            items: then
+                .items
+                .nearby(p.at, PICTURE.max_element())
+                .filter(|&(_, at, height)| eyes.see(at, height))
+                .map(|(id, at, height)| Lying {
+                    id: ItemId(id),
+                    at,
+                    height,
+                })
                 .collect(),
             spots: spots::seen(&then.spots, p.at, f, n),
             stations: spots::stations(play, p.at, |at, height| eyes.see(at, height)),

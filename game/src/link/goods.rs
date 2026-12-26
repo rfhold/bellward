@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, HashMap};
 pub(super) const VANISH: u32 = 300;
 pub(super) const DECAY: u32 = 120;
 /// So many dropped things lie in the whole world, and so many logs and stones. The oldest go first.
-const THINGS: usize = 400;
-const CHUNKS: usize = 400;
+const THINGS: usize = 4000;
+const CHUNKS: usize = 4000;
 
 /// How long things have been as they are, in seconds.
 #[derive(Clone, Debug, Default)]
@@ -94,7 +94,8 @@ impl Goods {
             d.age < DECAY
         });
         // They lie in the order in which they fell.
-        drops.drain(..drops.len().saturating_sub(CHUNKS));
+        let excess = drops.len().saturating_sub(CHUNKS);
+        drops.drain(..excess);
         let listed = |id: &String| (self.list.iter()).any(|g| ITEMS[usize::from(g.item)].id == id);
         self.ages.empty.retain(|id, _| listed(id));
         for good in &self.list {
@@ -223,6 +224,79 @@ mod tests {
         let play = s.snapshot().play.as_ref().unwrap();
         assert!(!play.items.iter().any(|l| old.contains(&key(l))));
         assert!(play.land.drops.iter().all(|d| d.age == 1));
+    }
+
+    #[test]
+    fn loaded_goods_can_be_found_removed_and_replaced() {
+        use crate::{link::moment::Moment, sim::play::Find};
+        let (s, goods, _) = settled();
+        let saved = Moment::of(s.snapshot(), &goods.ages, &Default::default());
+        let (mut s, ages, _, _) = saved.wake(crowd(), 12);
+        let (_, play) = s.field();
+        let l = play.items[0].clone();
+        assert_eq!(ages.of(&l), 0);
+        assert_eq!(play.reachable(l.at, l.lift), Some(Find::Item(0)));
+        play.items.clear();
+        assert_eq!(play.reachable(l.at, l.lift), None);
+        play.items.push(l.clone());
+        assert_eq!(play.reachable(l.at, l.lift), Some(Find::Item(0)));
+    }
+
+    #[test]
+    #[ignore = "a measurement"]
+    fn a_thousand_searches_on_full_ground() {
+        use std::hint::black_box;
+        let (mut s, _, _) = settled();
+        litter(&mut s, CHUNKS, THINGS);
+        let (_, play) = s.field();
+        let points: Vec<_> = play
+            .items
+            .iter()
+            .rev()
+            .step_by(4)
+            .take(1000)
+            .map(|l| (l.at, l.lift))
+            .collect();
+        assert_eq!(points.len(), 1000);
+        play.items.shrink_to_fit();
+        let start = Instant::now();
+        let picture = play.items.picture();
+        let _ = play.reachable(points[0].0, points[0].1);
+        println!("Build both indexes and picture: {:?}", start.elapsed());
+        let visible = |at| {
+            picture
+                .nearby(at, crate::bots::PICTURE.max_element())
+                .filter(|&(_, p, _)| crate::bots::shown(at, p))
+                .count()
+        };
+        let spread = (0..1000)
+            .map(|i| {
+                let unit = vec2((i % 40) as f32 / 40., (i / 40) as f32 / 25.);
+                (WORLD.low + unit * (WORLD.high - WORLD.low), 0.)
+            })
+            .collect();
+        for (name, points) in [("at heaps", points), ("across the map", spread)] {
+            let start = Instant::now();
+            for &(at, lift) in &points {
+                black_box(play.reachable(at, lift));
+            }
+            println!("{name}, 1000 pickup searches: {:?}", start.elapsed());
+            let start = Instant::now();
+            let counts: Vec<_> = points.iter().map(|&(at, _)| visible(at)).collect();
+            println!("{name}, 1000 picture searches: {:?}", start.elapsed());
+            let start = Instant::now();
+            let scan: Vec<_> = points
+                .iter()
+                .map(|&(at, _)| {
+                    play.items
+                        .iter()
+                        .filter(|l| crate::bots::shown(at, l.at))
+                        .count()
+                })
+                .collect();
+            println!("{name}, 1000 picture scans: {:?}", start.elapsed());
+            assert_eq!(counts, scan);
+        }
     }
 
     #[test]

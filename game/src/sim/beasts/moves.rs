@@ -572,7 +572,9 @@ impl Server {
         }
         let solid = play.land.solid;
         let far = |l: &Loose| l.at.distance(bill);
-        let near = (play.items.iter().enumerate())
+        let near = play
+            .items
+            .nearby(bill, SNATCH)
             .filter(|(_, l)| far(l) < SNATCH && reaches(solid, p.at, p.lift, l.at, l.lift))
             .min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
         let Some((i, _)) = near else { return };

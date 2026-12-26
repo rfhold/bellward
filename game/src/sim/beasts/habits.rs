@@ -145,7 +145,13 @@ impl Mind {
                 && !me.company(l.at, WATCHED)
         };
         let far = |l: &Loose| l.at.distance(me.p.at);
-        let all = me.scene.play.items.iter().filter(there);
+        let all = me
+            .scene
+            .play
+            .items
+            .nearby(home, LOOKS)
+            .map(|(_, l)| l)
+            .filter(there);
         let Some(l) = all.min_by(|a, b| far(a).total_cmp(&far(b))) else {
             return false;
         };
@@ -157,7 +163,7 @@ impl Mind {
     pub(super) fn fetches(&self, me: &Me, at: Vec2) -> bool {
         let there = |l: &Loose| l.at.distance(at) < 0.3;
         me.b.holds.is_none()
-            && me.scene.play.items.iter().any(there)
+            && me.scene.play.items.nearby(at, 0.3).any(|(_, l)| there(l))
             && !me.company(at, WATCHED * 0.6)
     }
     /// Closes its bill on the thing that lies there.

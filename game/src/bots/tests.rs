@@ -181,6 +181,31 @@ fn nobody_reacts_faster_than_a_tenth_of_a_second() {
     assert_eq!(bots.bots[0].temper.reaction, QUICKEST);
 }
 #[test]
+fn delayed_items_keep_their_places_and_order_after_pickup() {
+    let mut server = Server::crowd(1, &[part(Vec2::ZERO, &[])]);
+    let (actors, play) = server.stage();
+    let at = actors[0].at;
+    let mut item = play.items[0].clone();
+    play.items.clear();
+    for x in [8., 12., -8., 1.] {
+        item.at = at + Vec2::X * x;
+        play.items.push(item.clone());
+    }
+    let then = view::Frame::of(server.snapshot(), &[0]);
+    let (_, play) = server.stage();
+    play.items.remove(0);
+    item.at = at + Vec2::X * 3.;
+    play.items.push(item);
+    let now = view::Frame::of(server.snapshot(), &[0]);
+    let seen = |frame| {
+        let view = View::of(0, frame, server.snapshot(), &brains::Careful::default());
+        view.items.iter().map(|l| l.at.x - at.x).collect::<Vec<_>>()
+    };
+    assert_eq!(seen(&now), [-8., 1., 3.]);
+    assert_eq!(seen(&then), [8., -8., 1.]);
+}
+
+#[test]
 fn a_view_ends_with_the_picture() {
     let me = vec2(-4., 9.);
     let places = [vec2(9., 0.), vec2(10., 0.), vec2(0., -7.5), vec2(0., -8.5)];
