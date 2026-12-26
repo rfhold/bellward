@@ -15,10 +15,12 @@ fn worked() -> Duration {
     unsafe { clock_gettime(3, &mut spec) };
     Duration::new(spec.0 as u64, spec.1 as u32)
 }
-/// Twice as slow as the slowest look measured on a busy computer.
-fn slow(_: &str) -> Option<Json> {
+/// Twice as slow as the slowest look measured under load, and an iron bar as slow as the worst one
+/// in a real game.
+fn slow(name: &str) -> Option<Json> {
+    let long = if name == "Iron bar" { 12_000 } else { 2500 };
     let began = worked();
-    while worked() - began < Duration::from_micros(2500) {
+    while worked() - began < Duration::from_micros(long) {
         std::hint::spin_loop();
     }
     Some(json!({"id": "V06", "name": "Bronze bar", "recipe": {"item": "V06"}}))
@@ -37,8 +39,16 @@ fn one_slow_look_stops_nobody() {
     assert_eq!(play.lines(), ["V06"]);
 }
 #[test]
+fn a_step_held_up_for_long_stops_nobody() {
+    let play = play("print(recipe('Iron bar').item) wait(99)");
+    assert!(play.failures.is_empty(), "{}", play.failures[0]);
+    assert_eq!(play.lines(), ["V06"]);
+}
+#[test]
 fn a_loop_of_slow_looks_is_stopped() {
-    let play = play("while true do recipe('Bronze bar') end");
-    assert!(play.guard);
-    assert_eq!(play.failures[0].message, "Stopped: 4 ms without a `wait`.");
+    for bar in ["Bronze bar", "Iron bar"] {
+        let play = play(&format!("while true do recipe('{bar}') end"));
+        assert!(play.guard, "{bar}");
+        assert_eq!(play.failures[0].message, "Stopped: 4 ms without a `wait`.");
+    }
 }
