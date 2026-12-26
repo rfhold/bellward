@@ -47,6 +47,10 @@ impl Frame {
             }
             self.settle(first);
             for (i, f) in play.fighters.iter().enumerate() {
+                #[cfg(feature = "native")]
+                if !self.figures.selected(i) {
+                    continue;
+                }
                 let a = &state.actors[i];
                 // A dead animal is still seen while it goes.
                 let going = f.beast.as_ref().is_some_and(|b| b.left > 0.);

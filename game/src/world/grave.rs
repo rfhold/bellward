@@ -60,8 +60,11 @@ impl Frame {
     pub(crate) fn ghosts(&mut self, state: &Snapshot, play: &Play) {
         for (i, f) in play.fighters.iter().enumerate() {
             let Some(g) = &f.ghost else { continue };
+            if !self.figures.selected(i) {
+                continue;
+            }
             let joints = g.form.joints(&g.me, state.tick);
-            self.dress(usize::from(GHOST) + i, &joints, &g.form, &g.me);
+            self.dress(GHOST | i, &joints, &g.form, &g.me);
             if g.bound {
                 let body = f.joints(&state.actors[i], state.tick);
                 let chest = |j: &[Vec3; 17]| j[2].lerp(j[3], 0.2);
