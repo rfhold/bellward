@@ -241,7 +241,7 @@ pub fn look() -> Value {
             "id": int, "name": text,
             "at": place, "speed": place, "facing": place,
             "height": { "type": "number", "description": "Metres of the feet above the ground outdoors. An upper floor is about 3 higher than the one below" },
-            "indoors": { "type": "string", "description": "Only there while you are in a house: who sees whom" },
+            "indoors": { "type": "string", "description": "Whether you are in a house or outside, and who sees whom" },
             "health": num, "most_health": num, "stamina": num,
             "runes": { "type": "object", "additionalProperties": int },
             "costs": { "type": "array", "items": int, "description": "Runes that a cast with runes = 1, 2 and 3 takes" },

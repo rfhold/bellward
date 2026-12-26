@@ -883,6 +883,7 @@ fn answers(
 }
 
 const INDOORS: &str = "You are inside a house. You see out, but nobody outside sees you, your party neither. They hear what you say near";
+const OUTDOORS: &str = "You are outside. Whoever is in a house sees you, and you do not see them";
 
 /// Keep the nearest spots, but of every kind only some. Gives how many went.
 fn few(spots: &mut Vec<spots::Spot>) -> usize {
@@ -928,11 +929,9 @@ impl Soul {
         // The author sees the belt.
         if let Some(me) = all["me"].as_object_mut() {
             me.remove("tools");
-            me.remove("indoors");
-            if inside {
-                // In words: nobody took notice of a mere `true`.
-                me.insert("indoors".into(), INDOORS.into());
-            }
+            // In words, and always: nobody took notice of a mere `true`, or knew what none means.
+            let said = if inside { INDOORS } else { OUTDOORS };
+            me.insert("indoors".into(), said.into());
         }
         if let Some(race) = race {
             all.insert("race".into(), race.brief(&self.sheet.name));
