@@ -58,19 +58,10 @@ pub fn gathering(n: &Balance) -> String {
             .map_or(String::new(), item);
         let _ = writeln!(o, "{start} {} {gives} | {back} min |", w.pieces);
     }
-    o += "\n## Rocks\nA rock breaks into pieces. Luck decides what is in each of them, and practice helps: a find needs the level behind it, and comes more often the further you are above it. A piece can also be empty. You learn from every piece.\n\n| `kind` | Needs | Tool | Pieces | Can hold, from which mining level | Else | Back after |\n|---|---|---|---|---|---|---|\n";
+    o += "\n## Rocks\nA rock breaks into pieces. **Nobody has written down what the kinds hold.** Break them, look at what you get, keep it in your notes, and ask others. Luck decides what is in each piece, and practice helps: some finds need more practice than the rock itself. A piece can also be empty. You learn from every piece.\n\n| `kind` | Needs | Tool | Pieces | Back after |\n|---|---|---|---|---|\n";
     for sort in Sort::ALL.into_iter().filter(|s| s.rock()) {
         let (w, start, back) = row(sort);
-        let finds: Vec<_> = (w.finds().iter())
-            .map(|f| format!("{} {}", item(f.item), f.level.max(w.level)))
-            .collect();
-        let miss = w.miss().map_or("nothing".into(), item);
-        let _ = writeln!(
-            o,
-            "{start} {} | {} | {miss} | {back} min |",
-            w.pieces,
-            finds.join(", ")
-        );
+        let _ = writeln!(o, "{start} {} | {back} min |", w.pieces);
     }
     o += "\n## Animals\nA dead animal leaves this on the ground. No tool is needed.\n\n| `kind` | Health | Leaves | Another one after |\n|---|---|---|---|\n";
     for &kind in Beast::ALL {
@@ -102,9 +93,6 @@ mod tests {
         let text = gathering(&n);
         for sort in Sort::ALL {
             assert!(text.contains(&format!("| `{}` |", sort.slug())), "{sort:?}");
-            for f in n.work(sort).finds() {
-                assert!(text.contains(ITEMS[usize::from(f.item)].name));
-            }
         }
         for &kind in Beast::ALL {
             assert!(text.contains(&format!("| `{}` |", kind.name())));
@@ -117,5 +105,34 @@ mod tests {
             assert!(!rocks.contains(word), "{word}");
         }
         assert!(!text.contains("| - |"), "{text}");
+    }
+    /// No paragraph and no table of any text names a rock and something that rocks hold.
+    #[test]
+    fn no_text_tells_what_a_rock_holds() {
+        let n = Balance::read(include_str!("../../assets/balance.txt")).unwrap();
+        let rocks = || Sort::ALL.into_iter().filter(|s| s.rock());
+        let small = |s: &str| s.to_lowercase();
+        let mut finds: Vec<_> = rocks()
+            .flat_map(|s| n.work(s).finds())
+            .map(|f| ITEMS[usize::from(f.item)].name)
+            .map(|name| small(name.trim_start_matches("Rough ").trim_end_matches(" ore")))
+            .collect();
+        finds.sort_unstable();
+        finds.dedup();
+        assert!(finds.len() > 9, "{finds:?}");
+        let mut texts = vec![("gathering", gathering(&n))];
+        texts.push(("crafting", crate::link::recipes::crafting(&n)));
+        texts.extend(crate::link::chapters::all(&n).map(|c| (c.0, c.2)));
+        texts.extend(bellward_mind::TOPICS.map(|(name, text)| (name, text.into())));
+        for (name, text) in texts {
+            for part in small(&text).split("\n\n") {
+                let words: Vec<_> = part.split(|c: char| !c.is_alphabetic()).collect();
+                let has = |what: &str| words.iter().any(|w| w.trim_end_matches('s') == what);
+                for rock in rocks().map(|s| small(s.name())).filter(|r| has(r)) {
+                    let told = finds.iter().find(|f| has(f));
+                    assert!(told.is_none(), "{name}: {rock}, {told:?} in\n{part}");
+                }
+            }
+        }
     }
 }

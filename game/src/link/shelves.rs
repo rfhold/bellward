@@ -374,7 +374,7 @@ pub fn handbook() -> Handbook {
     let n = Numbers::default();
     all.push(Topic {
         name: "gathering".into(),
-        about: "Tools and metals, and what every tree, rock, plant and animal gives, at which level, and when it is back. Load it to plan what to gather.".into(),
+        about: "Tools and metals, the level and the tool that every tree, rock and plant needs, what plants and animals give, and when all is back. Load it to plan what to gather.".into(),
         text: super::lore::gathering(&n),
     });
     all.push(Topic {

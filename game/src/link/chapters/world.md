@@ -19,7 +19,7 @@ A few simple things lie in houses. Once somebody has taken one, another lies the
 Also: %bare%.
 
 ## Where to gather
-Trees grow in all woods, and gray boulders and bushes lie and stand everywhere. The others have fixed places, given as x,y. What each kind gives and needs is in `bellward:gathering`.
+Trees grow in all woods, and gray boulders and bushes lie and stand everywhere. The others have fixed places, given as x,y. What each kind needs is in `bellward:gathering`.
 
 | `kind` | Where |
 |---|---|

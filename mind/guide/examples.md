@@ -241,30 +241,52 @@ end
 ```
 
 ## Gather and make
-Fetches a log for the fire and enough ore, makes bars of it, and begins again. Sandstone holds copper and tin. Gray boulders give mostly stone, which soon fills the pack.
+Fetches a log for the fire and enough ore, makes bars of it, and begins again. Nobody tells what a rock holds, so it tries every kind and keeps in `state` what came out.
 
 ```lua
 local BAR = recipe("Bronze bar")
 local LOG = "U05" -- one heats a furnace for several bars
-local ROCKS = place(9, 37) -- sandstone stands here, and trees near it
+local ROCKS = place(9, 37) -- rocks and trees stand near it
+state.gave = state.gave or {} -- by kind of rock: how many I broke, what they gave
 local function missing()
   if (me.counts[LOG] or 0) < 1 then
-    return "tree"
+    return LOG
   end
   for _, need in BAR.needs do
     if (me.counts[need.item] or 0) < need.count * 3 then
-      return "sandstone"
+      return need.item
     end
   end
   return nil
 end
+-- A kind that gave it before, or one of which I have not yet broken five.
+local function hopeful(spot, item)
+  if item == LOG then
+    return spot.kind == "tree"
+  end
+  local gave = state.gave[spot.kind]
+  return spot.tool == "pickaxe" and (not gave or gave.broken < 5 or gave[item])
+end
+local function work(spot)
+  local had = table.clone(me.counts)
+  local ok = gather(spot)
+  local gave = state.gave[spot.kind] or { broken = 0 }
+  gave.broken += if ok then 1 else 0
+  for id, count in me.counts do
+    if count > (had[id] or 0) then
+      gave[id] = true
+    end
+  end
+  state.gave[spot.kind] = gave
+  return ok
+end
 while true do
-  local kind = missing()
-  if kind then
-    local ok = gather(nearest("spot", 40, function(s)
-      return s.can and s.ripe and s.kind == kind
-    end))
-    if not ok then
+  local item = missing()
+  if item then
+    local spot = nearest("spot", 40, function(s)
+      return s.can and s.ripe and hopeful(s, item)
+    end)
+    if not (spot and work(spot)) then
       -- Nothing ripe in sight. Look around there.
       local step = place(math.random(-12, 12), math.random(-12, 12))
       go_to(ROCKS + step, { near = 2, within = 60 })

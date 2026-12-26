@@ -122,26 +122,16 @@ fn opens(skill: Skill, n: &Balance) -> BTreeMap<u8, Vec<&'static str>> {
             .or_default()
             .push("Three runes");
     }
-    let mut ores = BTreeMap::new();
+    // What a rock holds stays a mystery.
     for sort in Sort::ALL {
         let work = n.work(sort);
-        if work.skill != skill {
-            continue;
-        }
-        all.entry(work.level).or_default().push(sort.name());
-        for find in work.finds() {
-            let level = find.level.max(work.level);
-            let first = ores.entry(find.item).or_insert(level);
-            *first = level.min(*first);
+        if work.skill == skill {
+            all.entry(work.level).or_default().push(sort.name());
         }
     }
     for r in n.recipes.iter().filter(|r| r.skill == skill) {
         let name = ITEMS[usize::from(r.item)].name;
         all.entry(r.level).or_default().push(name);
-    }
-    for (item, level) in ores {
-        let name = ITEMS[usize::from(item)].name;
-        all.entry(level).or_default().push(name);
     }
     all
 }
@@ -220,4 +210,24 @@ fn a_tooltip_names_what_the_next_level_opens() {
         format!("{} levels to go", three - 27),
     ];
     assert_eq!(lines[1..4], all);
+}
+#[test]
+fn no_tooltip_tells_what_a_rock_holds() {
+    let n = Balance::read(include_str!("../../../assets/balance.txt")).unwrap();
+    let rocks = || Sort::ALL.into_iter().filter(|s| s.rock());
+    let mut f = Fighter::default();
+    let mut all = String::new();
+    for level in 1..=n.levels.top {
+        f.skills.set(Skill::Mining, n.levels.start(level));
+        for (line, ..) in note(&f, Skill::Mining, &n).lines {
+            all += &(line + "\n");
+        }
+    }
+    for sort in rocks() {
+        assert!(all.contains(sort.name()), "{sort:?}");
+        for find in n.work(sort).finds() {
+            let name = ITEMS[usize::from(find.item)].name;
+            assert!(!all.contains(name), "{name}");
+        }
+    }
 }

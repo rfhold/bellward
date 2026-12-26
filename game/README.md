@@ -135,7 +135,7 @@ Hold **F** at a tree, a rock or a plant until it is empty. A label names it, the
 | Hemp, flax, reeds, bushes, mossy stones | Foraging | Sickle |
 | Heartleaf, quickroot, berry bushes, mussels | Foraging | Bare hands |
 
-A tree or a plant always gives the same. A rock breaks into pieces, and luck decides what is in each; practice helps. Finds go in the pack, and what has no room lies on the ground. Everything grows back after some minutes. Better metal works faster, and harder spots need a higher level.
+A tree or a plant always gives the same. A rock breaks into pieces, and luck decides what is in each; practice helps. What the kinds of rock hold is for everybody to find out: no label, tooltip or chapter tells it, and a test reads them all. Finds go in the pack, and what has no room lies on the ground. Everything grows back after some minutes. Better metal works faster, and harder spots need a higher level.
 
 `assets/world.txt` places the special spots with lines such as `spots slate -119.8,21.6 -121.3,24.7`. Common trees and boulders grow by themselves. `src/sim/spots.rs` knows the kinds and how they come back, `src/sim/work.rs` has the work, and `src/world/spots.rs` draws the models in `assets/world/`.
 

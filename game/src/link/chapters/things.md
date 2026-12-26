@@ -27,7 +27,7 @@ One place each for: main hand, off hand, arrows, head, chest, legs, feet, gloves
 One tool of each kind: %belt%. `hang(id)` hangs it there, from the pack. Work takes it from the belt by itself, while your hands keep weapon and shield.
 
 ## Pack
-It has %pack% places. Runes, potions, feathers, arrowheads and arrows lie together, all of one kind in one place. In a Rune bag (`R08`) the runes of all elements share one. **Everything else takes a place each**: each log, each ore, each stone, each page. Gray boulders fill it with stone (`U06`). Runes are made of it, so keep some and drop the rest. Work goes on with a full pack and still teaches, but what you find falls on the ground.
+It has %pack% places. Runes, potions, feathers, arrowheads and arrows lie together, all of one kind in one place. In a Rune bag (`R08`) the runes of all elements share one. **Everything else takes a place each**: each log, each ore, each stone, each page. Plain stone (`U06`) soon fills it. Runes are made of it, so keep some and drop the rest. Work goes on with a full pack and still teaches, but what you find falls on the ground.
 
 ## Pick up
 `pick_up(item)` walks there and takes it. What you take belongs to you, whoever dropped it.

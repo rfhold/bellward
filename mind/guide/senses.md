@@ -108,7 +108,7 @@ end
 ```
 
 ## Spots
-A spot is a tree, a rock or a plant that gives something. `bellward:gathering` lists what each kind gives, `bellward:world` where it stands.
+A spot is a tree, a rock or a plant that gives something. `bellward:gathering` lists what each kind needs, `bellward:world` where it stands. What is in a rock you only learn by breaking it.
 
 | Field | Is |
 |---|---|
