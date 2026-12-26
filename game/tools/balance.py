@@ -14,6 +14,12 @@ MAKING = ['Smithing', 'Fletching', 'Tailoring', 'Goldsmithing', 'Enchanting', 'A
 GATHERING = ['Mining', 'Forestry', 'Foraging']
 GAME = {m[2]: (m[1], m[3]) for m in re.finditer(r'item\(\s*"([A-Z]\d\d)",\s*"([^"]+)",\s*Slot::\w+,\s*Kind::(\w+),\s*\d,?\s*\)', ITEMS.read_text())}
 
+SIM = GAME_DIR / 'src' / 'sim'
+# The moves of each animal, by the names that its row in the code gives them.
+MOVES = {m[1]: re.findall(r'(?:head|blow|Move::new)\(\s*(?:Button::\w+,\s*)?"([^"]+)"', m[2]) + ['leap'] * ('LEAP' in m[2])
+         for m in re.finditer(r'^    ([A-Z]\w+) "\w+" \{(.*?)^    \}', (SIM / 'beasts.rs').read_text(), re.M | re.S)}
+AILS = re.findall(r'Self::\w+ => "(\w+)"', (SIM / 'ails.rs').read_text())
+
 class Wrong(Exception): pass
 class Row(dict): __getattr__ = dict.__getitem__
 
@@ -69,6 +75,7 @@ class Balance:
             if n in self.raw: raise Wrong(f'line {i}: {n} is already on line {self.raw[n].line}')
             self.raw[n] = Row(skill='Mining', level=level, tool='pickaxe', at=', '.join(k for k, r in self.rocks.items() if n in r.finds or n == r.miss), rock=True, line=i)
         self.drops = {c[1]: Row(animal=c[0], gives=number(c[2], i) * number(c[3], i) / 100, line=i) for i, c in self.sections['drops']}
+        self.animals(old)
         self.stations = {(c[0], c[1]): Row(tool=c[2], seconds=number(c[3], i)) for i, c in self.sections['stations']}
         self.goods = {}
         for i, c in self.sections.get('goods', []):
@@ -89,6 +96,34 @@ class Balance:
                         word, lost = c[3].split(': '); risk = (word, lost)
                     self.add(m[1], m[2], self.level(c[0], i), *amount(c[1], i), [amount(x, i) for x in c[2].split(',')], risk, i)
         self.check(old)
+    def animals(self, old):
+        """Health and moves of the animals, and what those leave behind."""
+        named, have = {k.lower(): k for k in MOVES}, {}
+        def least(text, line, more=False):
+            n = number(text, line)
+            if n < 0 or more and n == 0: raise Wrong(f'line {line}: {text} is too little' + (', it has to be more than 0' if more else ''))
+        def kind(name, line):
+            if (k := named.get(name.lower())) not in have: raise Wrong(f'line {line}: {name} is not in [animals]')
+            return k
+        for i, c in self.sections['animals']:
+            if not (k := named.get(c[0].lower())): raise Wrong(f'line {i}: the game has no animal {c[0]}')
+            if k in have: raise Wrong(f'line {i}: {c[0]} stands twice')
+            for x in c[1:3]: least(x, i, True)
+            have[k] = set()
+        for i, c in self.sections.get('moves', []):
+            k = kind(c[0], i)
+            if c[1] not in MOVES[k]: raise Wrong(f'line {i}: a {k} has no move {c[1]}')
+            if c[1] in have[k]: raise Wrong(f'line {i}: {c[1]} of a {k} stands twice')
+            for x in c[2:5]: least(x, i)
+            have[k].add(c[1])
+        for i, c in self.sections.get('leaves', []):
+            if c[1] not in have[kind(c[0], i)]: raise Wrong(f'line {i}: {c[1]} of {c[0]} is not in [moves]')
+            if c[2] not in AILS: raise Wrong(f'line {i}: nobody suffers from {c[2]}')
+            least(c[3], i, True); least(c[4], i)
+        for i, c in self.sections['drops']: kind(c[0], i)
+        # An older file may not know all of them yet.
+        lost = [] if old else [f'[animals] has no {k}' for k in MOVES if k not in have] + [f'[moves] has no {m} of a {k}' for k, all in have.items() for m in MOVES[k] if m not in all]
+        if lost: raise Wrong('\n'.join(lost))
     def level(self, text, line):
         """A number, or a metal with levels on top: `Iron`, `Mithril+4`."""
         m = re.fullmatch(r'([A-Z][a-z]+)(?:\+(\d+))?', text)

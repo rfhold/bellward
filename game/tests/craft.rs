@@ -604,6 +604,26 @@ fn two_work_side_by_side_and_share_the_heat() {
 }
 
 #[test]
+fn whoever_leaves_the_world_in_the_middle_of_a_piece_leaves_its_heat() {
+    let mut a = scene(Station::Furnace);
+    a.pack(&[("Log", 1), ("Copper ore", 2), ("Tin ore", 2)]);
+    a.begin("Bronze bar", 2);
+    while !(a.me().making.as_ref()).is_some_and(|m| m.works() && m.past.len() == 1) {
+        a.step(Pad::default(), 1);
+    }
+    let bench = a.bench;
+    let heat = |s: &Server| play(s).heat(bench);
+    let had = heat(&a.s);
+    // The second piece takes its share as it begins.
+    a.step(Pad::default(), 5);
+    assert!(had > 0 && a.me().making.as_ref().unwrap().done() > 0.);
+    // Only who has come into a world can leave it.
+    a.change().life = 1;
+    a.s.leave(0);
+    assert!(a.me().making.is_none(), "nobody left");
+    assert_eq!(heat(&a.s), had);
+}
+#[test]
 fn a_fire_spell_heats_a_furnace_like_a_log() {
     for (spell, ticks) in [
         (bellward_effects::sim::Spell::Fire, 80),

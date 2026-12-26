@@ -253,7 +253,7 @@ impl Play {
             .map_or(at, |(_, s)| *s)
     }
     /// Ends the work of somebody. Nothing is lost: the heat stays in the furnace.
-    fn rest(&mut self, id: usize, why: Option<Lack>) {
+    pub(super) fn rest(&mut self, id: usize, why: Option<Lack>) {
         let f = &mut self.fighters[id];
         let Some(m) = f.making.take() else { return };
         f.tool = None;

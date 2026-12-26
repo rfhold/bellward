@@ -325,6 +325,8 @@ pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Tho
             mind.weigh(&me, hurt);
         }
         mind.press(&me, &mut out);
+        // It lets go of the key, or it would not run again once it has its breath back.
+        out.pad.sprint &= !f.tired;
         out.mind = mind;
     }
     Some(out)

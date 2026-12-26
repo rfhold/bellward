@@ -67,8 +67,17 @@ impl Server {
                 }
                 let solid = play.land.solid;
                 let wall = solid.and_then(|s| s.reach(from, w.way, step + BALL, w.lift));
+                let to = from + w.way * step;
+                let near = land::around(Some(&play.land), s.actors.len(), from, to, BALL + 1.5);
+                let trunk = near.into_iter().any(|j| {
+                    let q = &s.actors[j];
+                    let gap = q.closest(to).distance(to) - q.radius();
+                    let stands = q.kind.rooted() && q.hp > 0. && level(q.lift, w.lift);
+                    stands && gap < BALL * 0.5 && (q.at - from).dot(w.way) > 0.
+                });
                 let (step, left) = match wall {
                     Some((t, _)) => ((t - BALL).max(0.), 0.),
+                    None if trunk => (0., 0.),
                     None => (step, w.left - step),
                 };
                 (w.at, w.left) = (from + w.way * step, left);
@@ -98,12 +107,8 @@ impl Server {
                 return false;
             }
             let mass = q.kind.beast().map_or(75., |b| b.model().mass);
-            let bout = Bout {
-                left: (w.holds as f32 * (STRONG / mass).min(1.)).max(1.) as u32,
-                by: w.owner,
-                with: Action::Natural(Natural::Web),
-                takes: 0.,
-            };
+            let left = (w.holds as f32 * (STRONG / mass).min(1.)).max(1.) as u32;
+            let bout = Bout::new(left, w.owner, Action::Natural(Natural::Web), 0.);
             play.fighters[j].ails.give(Ail::Hold, bout);
             false
         });

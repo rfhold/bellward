@@ -456,6 +456,30 @@ fn arrows_fall_and_stick_in_ground_trees_and_rocks() {
     }
 }
 #[test]
+fn no_arrow_vanishes_in_flight_and_the_oldest_that_lie_go_first() {
+    let mut s = duel(5., &["C01", "D01"]);
+    run(&mut s, act(Action::Bow), 24);
+    run(&mut s, Pad::default(), 1);
+    let one = s.state.play.as_ref().unwrap().arrows[0];
+    let many = |rest, n: usize| {
+        (0..n).map(move |i| Arrow {
+            at: Vec3::new(-10., 15. + i as f32 * 0.01, 10.),
+            velocity: Vec3::Y,
+            damage: i as f32,
+            rest,
+            ..one
+        })
+    };
+    let arrows = &mut s.state.play.as_mut().unwrap().arrows;
+    *arrows = (many(None, 900).chain(many(Some(arrow::Rest::Ground), 900))).collect();
+    run(&mut s, Pad::default(), 1);
+    let arrows = &s.state.play.as_ref().unwrap().arrows;
+    let (lie, fly): (Vec<&Arrow>, Vec<&Arrow>) = arrows.iter().partition(|a| a.rest.is_some());
+    assert_eq!(fly.len(), 900);
+    let lie: Vec<_> = lie.iter().map(|a| a.damage as usize).collect();
+    assert_eq!(lie, Vec::from_iter(500..900));
+}
+#[test]
 fn roll_swap_knockdown_and_missing_arrows_cancel_a_draw() {
     let idle = Pad::default();
     for case in 0..4 {

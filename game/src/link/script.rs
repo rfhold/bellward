@@ -217,6 +217,31 @@ impl Afterlife {
         }
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_keeps_the_number_of_who_left() {
+        let after = |who| Walk::Around {
+            who,
+            near: 0.,
+            far: 2.,
+            turn: 0.,
+        };
+        for (gone, left) in [(4, true), (5, false)] {
+            let mut script = Script::new(Shared::new(bellward_mind::Mind::new(1), 0.));
+            script.manners.kept = Some((after(4), true, Target::Who(4)));
+            script.afterlife.walk = (after(4), true);
+            script.forget(gone);
+            let same = script.manners.kept == Some((after(4), true, Target::Who(4)))
+                && script.afterlife.walk == (after(4), true);
+            let none = script.manners.kept == Some((Walk::Stay, true, Target::Ahead))
+                && script.afterlife.walk == (Walk::Stay, true);
+            assert_eq!((none, same), (left, !left));
+        }
+    }
+}
 /// Unread failures and asks of one script.
 const UNREAD: usize = 32;
 impl Brain for Script {
@@ -228,6 +253,14 @@ impl Brain for Script {
     }
     fn rival(&self) -> Option<usize> {
         self.rival
+    }
+    fn forget(&mut self, id: usize) {
+        self.careful.forget(id);
+        self.afterlife.walk.0.forget(id);
+        if let Some((walk, _, face)) = &mut self.manners.kept {
+            walk.forget(id);
+            face.forget(id);
+        }
     }
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let mut lead = self.lead.lock();

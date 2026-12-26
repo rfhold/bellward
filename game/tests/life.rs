@@ -674,6 +674,80 @@ fn whoever_leaves_comes_back_as_they_were() {
     }
 }
 
+/// Lasting orders name somebody by a number, and numbers are given away again.
+#[test]
+fn a_stranger_is_not_taken_for_the_one_who_left() {
+    if !apart("a_stranger_is_not_taken_for_the_one_who_left") {
+        return;
+    }
+    let text = "local friend while not friend do friend = nearest(\"person\") wait(0.1) end \
+        follow(friend, 2) while true do state.seen = friend.seen wait(1) end";
+    found(&[("Ash", text)]);
+    let (mut w, mut s) = World::open_to("yard", "test", 0, false, Some(2)).unwrap();
+    let guest = |name: &str, at: Vec2| Part {
+        name: name.into(),
+        at,
+        dir: Vec2::X,
+        human: 2,
+        kit: vec![],
+        runes: 0,
+        skills: Default::default(),
+    };
+    let me = |s: &Server| s.snapshot().actors[0].at;
+    let there = me(&s) + Vec2::X * 5.;
+    assert_eq!(w.join(&mut s, &guest("Bram", there)), Some(1));
+    play(&mut w, &mut s, 180, |_, _| {});
+    let gap = me(&s).distance(s.snapshot().actors[1].at);
+    assert!(gap < 2.6, "Ash does not follow: {gap}");
+    w.leave(&mut s, "Bram");
+    play(&mut w, &mut s, 130, |_, _| {});
+    let (began, far) = (me(&s), me(&s) + Vec2::X * 8.);
+    assert_eq!(w.join(&mut s, &guest("Cole", far)), Some(1));
+    play(&mut w, &mut s, 300, |_, _| {});
+    let gone = me(&s).distance(began);
+    assert!(gone < 0.5, "Ash went {gone} m after a stranger");
+    w.close(&s);
+}
+/// Whoever only comes to play has no file, and still their name is taken.
+#[test]
+fn nobody_new_gets_the_body_of_a_guest() {
+    if !apart("nobody_new_gets_the_body_of_a_guest") {
+        return;
+    }
+    found(&[("Ash", "")]);
+    let (mut w, mut s) = World::open_to("yard", "test", 0, false, Some(3)).unwrap();
+    let cole = Part {
+        name: "Cole".into(),
+        at: START,
+        dir: Vec2::X,
+        human: 2,
+        kit: vec!["A03"],
+        runes: 0,
+        skills: Default::default(),
+    };
+    w.join(&mut s, &cole).unwrap();
+    w.leave(&mut s, "Cole");
+    w.close(&s);
+    let world = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_world"))
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    for name in ["Cole", "cole", "Ash", NEWCOMER] {
+        let (done, why) = world(&["add", "yard", name]);
+        assert!(!done && why.contains("already lives"), "{name}: {why}");
+    }
+    // Whoever plays at the window keeps their body.
+    assert!(!world(&["remove", "yard", NEWCOMER]).0);
+    assert!(world(&["remove", "yard", "Cole"]).0);
+    assert!(world_file()["moment"]["people"]["Cole"].is_null());
+    assert!(world(&["add", "yard", "Cole"]).0);
+}
 #[test]
 fn a_world_of_the_first_form_goes_on() {
     if !apart("a_world_of_the_first_form_goes_on") {

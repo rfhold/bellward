@@ -459,6 +459,17 @@ impl Play {
             items::settle(&mut self.items, thing, at, lift, &self.land, actors);
         }
     }
+    /// Something falls out of the air or off a body, to where somebody can get it.
+    pub(crate) fn shed(&mut self, thing: Thing, at: Vec2, lift: f32, actors: &[Actor]) {
+        let (mut at, mut lift) = (at, lift);
+        if let Some(solid) = self.land.solid {
+            lift = solid.stand(at, lift);
+            if !foot::reached(at, foot::storey(lift)) || depth_at(at, lift) > 0. {
+                (at, lift) = foot::nearest(at, |_| true).unwrap_or((at, lift));
+            }
+        }
+        self.lay(thing, at, lift, actors);
+    }
     /// A carried shield stopped this much damage.
     pub(crate) fn parry(&mut self, id: usize, p: &Actor, damage: f32) {
         let f = &mut self.fighters[id];
@@ -1792,6 +1803,8 @@ impl Server {
             })
             .collect();
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
+        // What a body does with its whole weight goes past a tree and a shield to the next one.
+        let on = hit.sweep && matches!(a, Action::Natural(_));
         for (j, dist) in targets {
             let d = (s.actors[j].at - p.at).normalize_or(p.dir);
             if let Some(w) = s.effects.iter().find(|w| {
@@ -1815,6 +1828,9 @@ impl Server {
                     cue.end = s.actors[j].at - d * s.actors[j].radius() * 0.81;
                     play.cues.push(cue);
                 }
+                if on {
+                    continue;
+                }
                 break;
             }
             if a != Action::Knife && play.fighters[j].evading() {
@@ -1827,6 +1843,9 @@ impl Server {
                 play.cues
                     .push(Cue::new(CueKind::Block, j, contact, p.at).on(q.lift));
                 play.parry(j, &s.actors[j], damage);
+                if on {
+                    continue;
+                }
                 break;
             }
             let old = s.actors[j].hp;
@@ -2123,6 +2142,9 @@ impl Server {
                         let rising = if bones { GATHERS } else { RISE_TICKS };
                         f.start_pose = Some(from);
                         (f.recovery, f.rising) = (rising, rising);
+                        if let Some(b) = &mut f.beast {
+                            b.doing = beasts::Doing::Standing;
+                        }
                     }
                     self.physics.as_mut().unwrap().remove(id);
                     f.doll = None;

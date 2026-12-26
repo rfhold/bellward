@@ -211,7 +211,7 @@ impl Server {
                 // From now on nothing touches it.
                 s.actors[id].kind = Body::Gone;
                 for (thing, at) in leaves(b, id, p.at, &n) {
-                    play.lay(thing, at, p.lift, &s.actors);
+                    play.shed(thing, at, p.lift, &s.actors);
                 }
                 continue;
             }
@@ -243,7 +243,8 @@ impl Server {
                 };
                 spot(herd, salt, there).map(|at| wild(kind, mind.home, salt, at, &n))
             } else {
-                let a = body(kind, b.born, p.dir, p.lift, &n);
+                let lift = (play.land.solid).map_or(0., |solid| solid.stand(b.born, 0.));
+                let a = body(kind, b.born, p.dir, lift, &n);
                 Some((a, fighter(Animal::new(kind, salt), b.born)))
             };
             if let Some((a, mut f)) = next {

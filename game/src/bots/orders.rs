@@ -25,6 +25,14 @@ pub enum Target {
     Who(usize),
     Place(#[serde(with = "super::point")] Vec2),
 }
+impl Target {
+    /// Nobody has this number any more.
+    pub(crate) fn forget(&mut self, id: usize) {
+        if *self == Self::Who(id) {
+            *self = Self::Ahead;
+        }
+    }
+}
 /// How to move. It lasts until it is changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +60,14 @@ pub enum Walk {
     Way(#[serde(with = "super::point")] Vec2),
     /// A ghost that gave up goes to its grave and rises there.
     Rise,
+}
+impl Walk {
+    /// Nobody has this number any more.
+    pub(crate) fn forget(&mut self, id: usize) {
+        if matches!(self, Self::Around { who, .. } if *who == id) {
+            *self = Self::Stay;
+        }
+    }
 }
 /// Of `once` and `say` at a time. A script may ask for more and does not get it.
 const MANY: usize = 8;
@@ -306,6 +322,18 @@ impl Orders {
         self.raw = new.raw.or(self.raw);
         self.ask = new.ask.or(self.ask.take());
     }
+    /// Somebody left, and their number is given away again. Nobody goes after the next one, looks
+    /// at them or aims at them because of that.
+    pub(super) fn forget(&mut self, id: usize) {
+        self.walk.forget(id);
+        self.face.forget(id);
+        if let Hands::Cast { at, .. } | Hands::Strike { at, .. } | Hands::Block { at } = self.hands
+            && at == Target::Who(id)
+        {
+            self.hands = Hands::Free;
+        }
+        (self.say).retain(|w| !matches!(w, Word::Attack(i) | Word::Coming(i) if *i == id));
+    }
     pub fn stay(&mut self) {
         (self.walk, self.run) = (Walk::Stay, false);
     }
@@ -435,6 +463,10 @@ impl Body {
             trip: Trip::default(),
             was: None,
         }
+    }
+    /// Nobody has this number any more.
+    pub(super) fn forget(&mut self, id: usize) {
+        self.trip.seen = self.trip.seen.filter(|s| s.0 != id);
     }
     /// The buttons for this tick.
     pub(super) fn pad(

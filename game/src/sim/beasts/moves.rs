@@ -10,8 +10,8 @@ use crate::sim::{
     ails::{Ail, Bout},
     flame::Parcel,
     items::Loose,
-    level,
     play::{Action, Cue, CueKind, Melee, Natural, Touch},
+    solid::reaches,
     webs::{self, Web},
 };
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -30,6 +30,8 @@ pub enum Button {
 pub(super) const MOST_MOVES: usize = 8;
 /// Ticks for which teeth hold on: three rounds of the clip, and the way there.
 const GRIP: u32 = 190;
+/// Seconds after a bite in which the teeth close.
+pub(super) const JAWS: f32 = 0.12;
 /// Metres around the bill in which a thing is taken.
 const SNATCH: f32 = 0.6;
 /// What a person weighs, and the weight from which a push moves a body less.
@@ -327,9 +329,9 @@ impl Server {
         }
         for (id, spell) in breaths {
             debug_assert_eq!(spell, Spell::Fire);
-            let (mouth, way) = self.tip(id);
+            let (from, way) = self.reach_out(id);
             let s = &mut self.state;
-            let mut parcel = Parcel::launch(id, mouth.xz(), way, s.tick);
+            let mut parcel = Parcel::launch(id, from, way, s.tick);
             (parcel.ray.stack, parcel.ray.lift) = (3, s.actors[id].lift);
             s.fire_history.push(parcel);
         }
@@ -344,6 +346,13 @@ impl Server {
         let limb = b.limbs(p, f.depth)[joint];
         let way = (limb.turn * Vec3::Z).xz().normalize_or(p.dir);
         (limb.point(local), way)
+    }
+    /// The same, but on this side of a wall or a ward that is in between.
+    fn reach_out(&self, id: usize) -> (Vec2, Vec2) {
+        let (tip, way) = self.tip(id);
+        let p = &self.state.actors[id];
+        let out = (tip.xz() - p.at).normalize_or(p.dir);
+        (self.outlet(id, tip.xz(), out, true), way)
     }
     fn mob_blow(&mut self, id: usize, number: usize, blow: Blow) {
         let play = self.state.play.as_ref().unwrap();
@@ -374,13 +383,7 @@ impl Server {
         if let Some((ail, left, takes)) = might.leaves {
             let fighters = &mut self.state.play.as_mut().unwrap().fighters;
             for &j in &met {
-                let bout = Bout {
-                    left,
-                    by: id,
-                    with,
-                    takes,
-                };
-                fighters[j].ails.give(ail, bout);
+                fighters[j].ails.give(ail, Bout::new(left, id, with, takes));
             }
         }
         if let Some(&j) = met.first().filter(|_| blow.grips) {
@@ -395,12 +398,7 @@ impl Server {
         if q.hp <= 0. || mass(q) > mass(p) * 0.8 || fighters[j].firm() {
             return;
         }
-        let bout = Bout {
-            left: GRIP,
-            by: id,
-            with,
-            takes: 0.,
-        };
+        let bout = Bout::new(GRIP, id, with, 0.);
         fighters[j].ails.give(Ail::Hold, bout);
         fighters[id].beast.as_mut().unwrap().grip = Some(j);
     }
@@ -426,6 +424,11 @@ impl Server {
                 continue;
             };
             if act.clip != Clip::Roll {
+                // Teeth that do not hold on open again.
+                let bit = kind.model().hits(act.clip).first();
+                if !act.held && bit.is_none_or(|hit| act.time > hit + JAWS) {
+                    self.let_go(id, j);
+                }
                 continue;
             }
             let q = &mut s.actors[j];
@@ -489,18 +492,19 @@ impl Server {
     }
     /// The bill closes on the nearest thing, or opens.
     fn snatch(&mut self, id: usize) {
-        let bill = self.tip(id).0.xz();
+        let (bill, _) = self.reach_out(id);
         let s = &mut self.state;
-        let lift = s.actors[id].lift;
+        let p = &s.actors[id];
         let play = s.play.as_mut().unwrap();
         let held = play.fighters[id].beast.as_mut().unwrap().holds.take();
         if let Some(thing) = held {
-            play.lay(thing, bill, lift, &s.actors);
+            play.shed(thing, bill, p.lift, &s.actors);
             return;
         }
+        let solid = play.land.solid;
         let far = |l: &Loose| l.at.distance(bill);
         let near = (play.items.iter().enumerate())
-            .filter(|(_, l)| far(l) < SNATCH && level(l.lift, lift))
+            .filter(|(_, l)| far(l) < SNATCH && reaches(solid, p.at, p.lift, l.at, l.lift))
             .min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
         let Some((i, _)) = near else { return };
         let mut thing = play.items[i].thing.clone();
@@ -514,7 +518,7 @@ impl Server {
         play.fighters[id].beast.as_mut().unwrap().holds = Some(thing);
     }
     fn spin(&mut self, id: usize, number: usize) {
-        let from = self.tip(id).0.xz();
+        let (from, _) = self.reach_out(id);
         let s = &mut self.state;
         let p = &s.actors[id];
         let play = s.play.as_mut().unwrap();

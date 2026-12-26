@@ -11,7 +11,8 @@ pub const DRAW: u32 = 38;
 const GRAVITY: f32 = 9.81;
 const SPEED: [f32; 2] = [13., 34.];
 const LASTING: u32 = 1200;
-const MOST: usize = 48;
+/// So many lie or stick somewhere in the world. None vanishes in its flight.
+const MOST: usize = 400;
 /// Arrows that come lower than this hit whatever small animal is in their way.
 const LOW: f32 = 1.25;
 
@@ -94,9 +95,6 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
         Some(most) => most * drawn / n.weapons.bow[1] * f.harm(n),
         None => drawn * strength(bow.tier, ammo.tier, n) * gain,
     };
-    if play.arrows.len() >= MOST {
-        play.arrows.remove(0);
-    }
     play.arrows.push(Arrow {
         item,
         owner: id,
@@ -264,6 +262,13 @@ impl Server {
                 amount: old - s.actors[j].hp,
             });
             false
+        });
+        let lies = |a: &Arrow| a.rest.is_some();
+        let mut over = (arrows.iter().filter(|a| lies(a)).count()).saturating_sub(MOST);
+        arrows.retain(|a| {
+            let goes = over > 0 && lies(a);
+            over -= usize::from(goes);
+            !goes
         });
         play.arrows = arrows;
     }

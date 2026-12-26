@@ -237,6 +237,8 @@ Skeleton  | 50   | 10
 Dragon    | 2600 | 90
 
 # animal | move | damage | stamina | seconds from one to the next
+# What goes on while its key is down takes its stamina again with each round of the clip. The breath burns: its damage is health in a second.
+# A skeleton strikes, shoots and covers itself by the rules for people, so of its rows only the damage counts.
 [moves]
 Stag    | butt | 14 | 0 | 0
 Stag    | leap | 0  | 0 | 0

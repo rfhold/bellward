@@ -128,6 +128,15 @@ pub struct Ground {
 fn unnamed() -> String {
     PLAYER.into()
 }
+impl Ground {
+    /// Everybody whose name is taken: whoever plays, all with a file, and whoever only comes to
+    /// play and left something here.
+    pub fn names<'a>(&'a self, sheets: &'a [Sheet]) -> impl Iterator<Item = &'a String> {
+        let bodies = self.moment.iter().flat_map(|m| m.people.keys());
+        let files = sheets.iter().map(|s| &s.name);
+        files.chain([&self.player]).chain(bodies)
+    }
+}
 impl Default for Ground {
     fn default() -> Self {
         Self {

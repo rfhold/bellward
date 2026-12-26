@@ -9,9 +9,8 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
     if !good_name(new) {
         return Err("A name is a letter, then letters, digits or -, at most 24".into());
     }
-    let bodies = ground.moment.iter().flat_map(|m| m.people.keys());
-    let mut taken = sheets.iter().map(|s| &s.name).chain(bodies);
-    if let Some(who) = taken.find(|n| n.eq_ignore_ascii_case(new) && **n != ground.player) {
+    let other = |n: &&String| n.eq_ignore_ascii_case(new) && **n != ground.player;
+    if let Some(who) = ground.names(sheets).find(other) {
         return Err(format!("{who} already lives there"));
     }
     let old = std::mem::replace(&mut ground.player, new.into());

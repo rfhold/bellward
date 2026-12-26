@@ -739,6 +739,9 @@ pub struct Careful {
 /// Seconds that `Careful` keeps away from somebody after a blow.
 const WARY: f32 = 8.;
 impl Brain for Careful {
+    fn forget(&mut self, id: usize) {
+        self.from = self.from.filter(|f| f.0 != id);
+    }
     fn think(&mut self, view: &View, orders: &mut Orders, _: &mut Dice) -> Result<(), Fault> {
         self.wits.patch_up(view, orders, LOW, REST);
         for e in &view.events {

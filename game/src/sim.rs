@@ -1402,13 +1402,34 @@ impl Server {
     fn cast(&mut self, i: usize, c: Command, charge: f32, hand: usize, stack: u8) {
         self.cast_part(i, c, charge, hand, stack, 0.);
     }
+    /// Where something begins that would leave the body at `to`, which lies `d` of it: on this side
+    /// of a wall, and of a ward of somebody else if those count.
+    fn outlet(&self, id: usize, to: Vec2, d: Vec2, wards: bool) -> Vec2 {
+        let p = &self.state.actors[id];
+        let mut a = to;
+        let foreign = |w: &&Effect| wards && matches!(w.kind, Ward(_)) && w.owner != id;
+        for &ward in self.state.effects.iter().filter(foreign) {
+            if let Some((distance, _)) = ward_hit(p.at, d, p.lift, ward)
+                && distance < a.distance(p.at)
+            {
+                a = p.at + d * (distance - 0.015).max(0.);
+            }
+        }
+        if let Some(solid) = self.state.land().and_then(|l| l.solid) {
+            let (way, len) = ((a - p.at).normalize_or(d), a.distance(p.at));
+            if let Some((t, _)) = solid.reach(p.at, way, len, p.lift) {
+                a = p.at + way * (t - 0.03).max(0.);
+            }
+        }
+        a
+    }
     /// `wane` is 1 for the weaker waves of a held area spell.
     fn cast_part(&mut self, i: usize, c: Command, charge: f32, hand: usize, stack: u8, wane: f32) {
         let p = self.state.actors[i];
         let d = p.dir;
         let s = c.spell;
         let playing = self.state.play.is_some();
-        let mut a = if playing {
+        let palm = if playing {
             let arm = if s.braced() {
                 0.
             } else if hand == 0 {
@@ -1420,28 +1441,8 @@ impl Server {
         } else {
             p.hand()
         };
-        let fx = &mut self.state.effects;
-        // Start on the outside when the casting hand would reach through a ward.
-        if !s.radial() {
-            for &ward in fx
-                .iter()
-                .filter(|w| matches!(w.kind, Ward(_)) && w.owner != i)
-            {
-                if let Some((distance, _)) = ward_hit(p.at, d, p.lift, ward)
-                    && distance < a.distance(p.at)
-                {
-                    a = p.at + d * (distance - 0.015).max(0.);
-                }
-            }
-        }
-        // Neither does it reach through a wall.
+        let a = self.outlet(i, palm, d, !s.radial());
         let solid = self.state.land().and_then(|l| l.solid);
-        if let Some(w) = solid {
-            let (way, len) = ((a - p.at).normalize_or(d), a.distance(p.at));
-            if let Some((t, _)) = w.reach(p.at, way, len, p.lift) {
-                a = p.at + way * (t - 0.03).max(0.);
-            }
-        }
         // How far along the aim there is no wall.
         let open = |len: f32| match solid.and_then(|w| w.reach(p.at, d, len, p.lift)) {
             Some((t, _)) => (t - 0.35).max(0.),
