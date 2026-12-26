@@ -226,6 +226,8 @@ pub struct World {
     pub items: Vec<(String, Point)>,
     pub pack: Vec<String>,
     pub worn: Vec<String>,
+    /// Who talks with me. I stay for it.
+    pub talking: Option<String>,
     /// Tool and item.
     pub belt: Map<String, Json>,
     pub spots: Vec<Spot>,
@@ -290,6 +292,7 @@ impl World {
             items: vec![("A03".into(), p(2., 3.)), ("B01".into(), p(-3., 4.))],
             pack: vec!["C02".into(), "I02".into()],
             worn: vec![],
+            talking: None,
             belt: Map::new(),
             spots: vec![
                 Spot {
@@ -422,7 +425,7 @@ impl World {
                 "health": me.health, "most_health": 100., "stamina": self.stamina,
                 "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
-                "making": making, "tools": tools,
+                "making": making, "tools": tools, "talking": self.talking,
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
                 "pack": self.pack, "worn": self.worn, "counts": counts, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
@@ -709,6 +712,7 @@ impl World {
         let mut pace = if self.orders.run { 5. } else { 3. } * DT;
         let way = match self.orders.walk {
             Walk::Stay => return,
+            _ if self.talking.is_some() => return,
             Walk::Way(d) => p(0., 0.).to(d),
             // The land ends there, and nothing has a storey.
             Walk::To { at, height, .. } if at.x > 500. || height.is_some_and(|h| h > 1.) => {

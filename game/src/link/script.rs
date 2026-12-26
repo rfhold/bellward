@@ -1,6 +1,9 @@
 //! A character that is moved by its script.
 use crate::{
-    bots::{Brain, Change, Dice, Fault, Haunt, Once, Orders, View, Walk, brains::Careful},
+    bots::{
+        Brain, Change, Dice, Event, Fault, Hands, Haunt, Once, Orders, Target, View, Walk,
+        brains::Careful,
+    },
     sim::DT,
 };
 use bellward_mind::{Failure, Mind};
@@ -18,7 +21,23 @@ pub struct Lead {
     pub asks: Vec<String>,
     /// The script does nothing now, so `Careful` plays.
     pub guard: bool,
+    /// Whom it talks with near by.
+    pub talk: Option<Talk>,
 }
+/// Somebody who talks with a character, which stays for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Talk {
+    pub who: usize,
+    pub name: String,
+    /// In the time of a `View`.
+    pub until: f32,
+}
+/// Seconds a body stays after the last word.
+pub const STAYS: f32 = 20.;
+/// Whoever is so many metres away does not want to talk.
+const AWAY: f32 = 12.;
+/// Seconds after a blow in which nobody stands still for a talk.
+const ALARM: f32 = 10.;
 /// The world and the brain hold the same one. Only one thread uses it, so nobody waits.
 #[derive(Clone)]
 pub struct Shared(Arc<Mutex<Lead>>);
@@ -30,6 +49,7 @@ impl Shared {
             failures: vec![],
             asks: vec![],
             guard: true,
+            talk: None,
         })))
     }
     pub fn lock(&self) -> MutexGuard<'_, Lead> {
@@ -42,6 +62,7 @@ pub struct Script {
     careful: Careful,
     guard: bool,
     afterlife: Afterlife,
+    manners: Manners,
     /// Only in a practice fight.
     rival: Option<usize>,
 }
@@ -53,12 +74,69 @@ impl Script {
             careful: Careful::default(),
             guard: false,
             afterlife: Afterlife::default(),
+            manners: Manners::default(),
             rival: None,
+        }
+    }
+}
+/// Lets the body stay while somebody talks with it. What the script wants of it waits.
+#[derive(Default)]
+struct Manners {
+    /// Walk, run and face of the script, for when the talk is over.
+    kept: Option<(Walk, bool, Target)>,
+    hurt: Option<f32>,
+    version: u32,
+}
+impl Manners {
+    /// Before the script thinks: whom it talks with, if the talk still goes on.
+    fn begin(&mut self, lead: &mut Lead, view: &View, orders: &mut Orders) -> Option<Talk> {
+        if let Some(kept) = self.kept.take() {
+            (orders.walk, orders.run, orders.face) = kept;
+        }
+        if (view.events.iter()).any(|e| matches!(e, Event::Hurt { .. })) {
+            self.hurt = Some(view.time);
+        }
+        let version = lead.mind.version();
+        let new = std::mem::replace(&mut self.version, version) != version;
+        let alarm = self.hurt.is_some_and(|t| view.time - t < ALARM);
+        let here = |t: &Talk| {
+            let them = view.person(t.who);
+            them.is_some_and(|p| !p.down && p.at.distance(view.me.at) < AWAY)
+        };
+        let goes_on = |t: &Talk| view.time < t.until && here(t);
+        if new || alarm || view.me.ghost.is_some() || !lead.talk.as_ref().is_some_and(goes_on) {
+            lead.talk = None;
+        }
+        lead.talk.clone()
+    }
+    /// After it. Whoever fights does not stay, and a walk to the other one or around them goes on.
+    fn end(&mut self, talk: Option<Talk>, lead: &mut Lead, view: &View, orders: &mut Orders) {
+        let Some(talk) = talk else {
+            return;
+        };
+        if matches!(
+            orders.hands,
+            Hands::Cast { .. } | Hands::Strike { .. } | Hands::Block { .. }
+        ) {
+            lead.talk = None;
+            return;
+        }
+        let to_them = match orders.walk {
+            Walk::To { at, .. } => (view.person(talk.who)).is_some_and(|p| p.at.distance(at) < 3.),
+            Walk::Around { who, .. } => who == talk.who,
+            _ => false,
+        };
+        if !to_them {
+            self.kept = Some((orders.walk, orders.run, orders.face));
+            (orders.walk, orders.run) = (Walk::Stay, false);
+            orders.face = Target::Who(talk.who);
         }
     }
 }
 /// Seconds a ghost waits for its script to decide.
 const WAIT: f32 = 60.;
+/// Seconds after which a bound one gives up, whatever its script says.
+const LONGEST: f32 = 120.;
 /// The way back for a ghost whose script does nothing about it.
 #[derive(Default)]
 struct Afterlife {
@@ -115,7 +193,7 @@ impl Afterlife {
         };
         let late = view.time - since >= WAIT;
         match now {
-            Haunt::Bound if late && !self.chosen => {
+            Haunt::Bound if view.time - since >= LONGEST || late && !self.chosen => {
                 self.lost = true;
                 orders.once = vec![Once::GiveUp];
             }
@@ -143,9 +221,16 @@ impl Brain for Script {
         let mut lead = self.lead.lock();
         let lead = &mut *lead;
         let now = lead.since + f64::from((view.time / DT).round()) * f64::from(DT);
+        let talk = self.manners.begin(lead, view, orders);
+        let told = talk.as_ref().map(|t| {
+            let mut view = view.clone();
+            view.me.talking = Some(t.name.clone());
+            view
+        });
+        let seen = told.as_ref().unwrap_or(view);
         // The library is written in C++ and runs what others wrote.
         let thought = catch_unwind(AssertUnwindSafe(|| {
-            lead.mind.think::<_, _, Change>(now, view, &view.events)
+            lead.mind.think::<_, _, Change>(now, seen, &view.events)
         }));
         let mut change = None;
         let mut guard = true;
@@ -171,6 +256,7 @@ impl Brain for Script {
             orders.change(change);
         }
         self.afterlife.end(view, orders);
+        self.manners.end(talk, lead, view, orders);
         Ok(())
     }
 }

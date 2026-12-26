@@ -303,8 +303,9 @@ async fn attention_chooses_what_wakes() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn no_event_holds_a_word() {
+async fn an_event_holds_no_word_but_what_was_said_to_the_character() {
     const MARK: &str = "xyzzy";
+    const SAID: &str = "good evening";
     let y = Yard::open(quick());
     let (p, t) = (y.port(), y.ash.as_str());
     let mut mine = stream(p, t, json!({})).await;
@@ -316,18 +317,30 @@ async fn no_event_holds_a_word() {
     good(p, t, "write_lesson", l).await;
     good(p, t, "say", json!({ "text": MARK })).await;
     for kind in Kind::WAKING {
-        let words = Happening::new(kind, format!("{MARK} {}", "x".repeat(400)));
-        y.record("Ash", words.by(MARK).detail(json!({ MARK: MARK })));
+        let (word, by) = match kind {
+            Kind::SpokenTo => (SAID, "Wren"),
+            _ => (MARK, MARK),
+        };
+        let words = Happening::new(kind, format!("{word} {}", "x".repeat(400)));
+        y.record("Ash", words.by(by).detail(json!({ MARK: MARK })));
     }
     y.record("Ash", Happening::new(Kind::Printed, MARK));
-    let mut seen = String::new();
-    for s in [&mut mine, &mut other] {
+    let mut both = [String::new(), String::new()];
+    for (s, seen) in [&mut mine, &mut other].into_iter().zip(&mut both) {
         while let Ok(Some(v)) = timeout(ms(400), s.next()).await {
-            seen += &v.to_string();
+            *seen += &v.to_string();
         }
     }
+    let [seen, others] = both;
     assert!(seen.contains("spoken_to") && seen.contains("bellward://me/history/"));
     assert!(!seen.contains(MARK), "{seen}");
+    let marked = format!("\"their_words\":\"{SAID} xxx");
+    assert_eq!(seen.matches(SAID).count(), 1, "{seen}");
+    assert!(seen.contains(&marked), "{seen}");
+    // Wren alone heard it, so it is for Wren, and it stands in one place.
+    let marked = format!("\"their_words\":\"{MARK}\"");
+    assert_eq!(others.matches(MARK).count(), 1, "{others}");
+    assert!(others.contains(&marked), "{others}");
     let woken = good(p, t, "wait", json!({ "since": 0, "seconds": 1 })).await;
     assert_eq!(woken["woke"], true);
     assert!(!woken.to_string().contains(MARK));

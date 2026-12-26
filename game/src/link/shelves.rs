@@ -254,6 +254,7 @@ pub fn look() -> Value {
             "worn": { "type": "array", "items": text, "description": "Ids of what is on the body" },
             "working": yes,
             "making": or_null(object(json!({ "item": text, "count": int, "made": int, "lost": int, "share": num }))),
+            "talking": { "type": "string", "description": "Who talks with you near by. Your body stays for it" },
             "counts": { "type": "object", "additionalProperties": int, "description": "Pieces in the pack, by item id" },
             "pages": list(object(json!({ "spell": text, "uses": int }))),
             "doing": doing, "weapons": weapons, "pack": list(text.clone()),

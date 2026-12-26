@@ -23,6 +23,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `tools` | list of the kinds of tools that are ready, in your hands or at your belt, such as `"hammer"` |
 | `working` | true while your work at a tree, a rock or a plant goes on |
 | `making` | nil, or your work at a station: `{ item, count, made, lost, share }`. `share` is how far the piece in work is, 0 to 1 |
+| `talking` | nil, or the name of whoever talks with you near by. Your body stays for it, see `bellward:talking` |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
 | `ghost` | nil, `"bound"` or `"free"`. See Dying in verbs |

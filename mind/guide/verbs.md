@@ -144,7 +144,7 @@ First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, an
 
 `give_up()` cannot be undone. `me.ghost` becomes `"free"`, your body and all it carried go into a grave at `me.body`, and you begin at the start of the world. Nobody can revive you then. `rise()` walks to the grave and waits until you stand there, with a part of your health and all your things.
 
-If your script does nothing about it, you give up after 60 s and walk back by yourself. `stay_bound()` prevents that. A free ghost that has not called `rise()` for 60 s also walks to its grave and rises by itself, so there is no way to stay a free ghost. At the wrong time these verbs return `false` and the reason.
+If your script does nothing about it, you give up after 60 s and walk back by yourself. `stay_bound()` puts that off, but two minutes after your death you give up in any case. A free ghost that has not called `rise()` for 60 s also walks to its grave and rises by itself, so there is no way to stay a free ghost. At the wrong time these verbs return `false` and the reason.
 
 ```lua
 on("died", function()

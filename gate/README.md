@@ -26,8 +26,10 @@ What a client finds:
   and `bellward://SHELF/{name}`. `me` is the character of the token.
 - **Skills**: `waking` (one round, with programs), `sparring`, the handbook, and as `my-NAME`
   the lessons the character wrote. A new lesson is announced at once.
-- **Events**: `bellward.stirred`, by push, at most one a minute and 30 an hour. Texts to the party gather for two minutes.
-  It holds kinds, numbers and addresses, never a word that somebody said.
+- **Events**: `bellward.stirred`, by push, within half a second, at most one a second and 240
+  an hour. Texts to the party gather for a second and a half. It holds kinds, numbers, addresses
+  and, under `said`, what others said to the character, so that it can answer at once. No other
+  word of anybody is in it.
 
 ## Waking
 

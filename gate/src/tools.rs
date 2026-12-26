@@ -2,7 +2,7 @@
 //! of a good answer, and those of a refusal, which only come with `ok` false.
 //! One object is a shorter type for the model to read than a union would be.
 
-use crate::{history::Kind, text::cut};
+use crate::{events, history::Kind, text::cut};
 use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
@@ -119,7 +119,8 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
         "counts": { "type": "object", "additionalProperties": int },
         "count": int,
         "since": { "type": "integer", "description": "history with this since shows all of it" },
-        "uris": texts
+        "uris": texts,
+        "said": events::said()
     });
     let mut waited = object(json!({ "woke": flag, "cursor": int }));
     waited.extend(object(event));

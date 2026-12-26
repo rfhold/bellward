@@ -176,6 +176,7 @@ fn facts(n: &Balance) -> Facts {
     f.insert("heal", num(n.healing.heal));
     f.insert("own", num(n.casting.own[0]));
     f.insert("risen", num(n.healing.risen));
+    f.insert("revives", n.page_uses("X04").to_string());
     f.insert("water", num(n.healing.water));
 
     f.insert("metals", (1..=5).map(metal).collect::<Vec<_>>().join(" / "));
@@ -237,6 +238,7 @@ fn facts(n: &Balance) -> Facts {
     f.insert("tether", num(ghost::TETHER));
     f.insert("grave", num(n.healing.grave));
     f.insert("letters", bots::TEXT_MOST.to_string());
+    f.insert("stays", num(super::script::STAYS));
 
     f.insert("from", at(TERRAIN.low));
     f.insert("to", at(TERRAIN.high));

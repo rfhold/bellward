@@ -497,6 +497,9 @@ fn whoever_does_nothing_about_death_comes_back_after_a_minute() {
     play(&mut w, &mut s, 20 * 60, |_, _| {});
     let now: Vec<_> = (0..4).map(|id| ghost(&s, id)).collect();
     assert_eq!(now, [None, None, Some(true), None]);
+    // Nobody lies there for ever, whatever the script says.
+    play(&mut w, &mut s, 65 * 60, |_, _| {});
+    assert!((0..4).all(|id| ghost(&s, id).is_none()));
 }
 
 #[test]

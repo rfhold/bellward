@@ -57,6 +57,21 @@ fn wait_takes_its_time_and_zero_is_the_next_look() {
     assert_eq!(out, ["0", "0.5", "0.6"]);
 }
 #[test]
+fn a_walk_waits_for_the_end_of_a_talk() {
+    let mut play = Play::new("print(go_to(place(6, 0), { within = 3 }), me.talking) wait(99)");
+    play.run(0.5);
+    play.world.talking = Some("p2".into());
+    play.run(6.);
+    assert!(play.lines().is_empty(), "{:?}", play.lines());
+    play.world.talking = None;
+    play.run(3.).fine();
+    assert_eq!(play.lines(), ["true nil"]);
+    let mut play = Play::new("wait(1) print(me.talking) wait(99)");
+    play.world.talking = Some("p2".into());
+    play.run(2.).fine();
+    assert_eq!(play.lines(), ["p2"]);
+}
+#[test]
 fn every_begins_after_its_first_gap() {
     assert_eq!(
         lines("every(0.5, function() print(time()) end)", 1.7),

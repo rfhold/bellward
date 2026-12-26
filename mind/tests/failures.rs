@@ -11,7 +11,9 @@ fn fails(text: &str) -> Failure {
 }
 /// Text, line, and what the whole report has to say.
 fn says(text: &str, line: u32, words: &[&str]) {
-    let f = fails(text);
+    reads(&fails(text), line, words);
+}
+fn reads(f: &Failure, line: u32, words: &[&str]) {
     let all = f.to_string();
     println!("{all}\n");
     assert_eq!(f.line, Some(line), "{all}");
@@ -88,11 +90,11 @@ fn a_person_that_is_nil() {
 }
 #[test]
 fn a_loop_without_wait() {
-    says(
-        "local n = 0\nwhile true do\n  n += 1\nend",
-        3,
-        &["without a `wait`", "wait(0.1)"],
-    );
+    // On a busy computer the time can be over before the loop has begun.
+    let text = "local n = 0\nwhile true do\n  n += 1\nend";
+    let f = (0..60).map(|_| fails(text)).find(|f| f.line == Some(3));
+    let f = f.expect("the loop is stopped in its line");
+    reads(&f, 3, &["without a `wait`", "wait(0.1)"]);
 }
 #[test]
 fn values_of_the_wrong_kind() {

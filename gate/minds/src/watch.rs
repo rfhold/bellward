@@ -5,7 +5,7 @@ use std::thread;
 const TRIES: usize = 3;
 /// Looks, one every `step`, until the game's server must be connected.
 pub(crate) const LOOKS: usize = 30;
-const PROMPT: &str = "Something happened to your character. The event below tells what kind of thing, and since when. Do one round.";
+const PROMPT: &str = "Something happened to your character. The event below tells what kind of thing, and since when. If it has `said`, somebody waits for your answer: before you load or read anything, run only `return await tools.bellward.say({ to: \"near\", text: \"...\" })`, with `to` as in the event, short and casual, in plain words, never stiff or like a report. Then end your turn if that was all, they may go on talking. Do a whole round only if something else happened, or if what they said changes what you do.";
 
 fn spec(name: &str, mind: &str) -> Value {
     json!({

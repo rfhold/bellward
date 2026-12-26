@@ -149,16 +149,16 @@ mod tests {
     }
 
     #[test]
-    fn a_minute_apart_and_urgent_settles_sooner() {
+    fn a_second_apart_and_urgent_settles_sooner() {
         let l = Limits::default();
         let none = PaceMark::default();
-        assert_eq!(due(&waiting(None, Some(1000)), &none, &l), 6000);
-        assert_eq!(due(&waiting(Some(2000), Some(1000)), &none, &l), 3000);
+        assert_eq!(due(&waiting(None, Some(1000)), &none, &l), 1400);
+        assert_eq!(due(&waiting(Some(1100), Some(1000)), &none, &l), 1300);
         let mark = PaceMark {
             upto: 0,
             times: vec![1000],
         };
-        assert_eq!(due(&waiting(Some(2000), None), &mark, &l), 61_000);
+        assert_eq!(due(&waiting(Some(1100), None), &mark, &l), 2000);
     }
 
     #[test]
@@ -168,15 +168,15 @@ mod tests {
         let mut w = Waiting::default();
         let text = |party| Happening::new(Kind::SpokenTo, "Wren, ore?").to_party(party);
         w.add(1, 1000, &text(true));
-        w.add(2, 50_000, &text(true));
-        assert_eq!((w.newest, due(&w, &none, &l)), (2, 121_000));
-        // Whoever stands near gets an answer as soon as before, and it takes the others along.
-        w.add(3, 60_000, &text(false));
-        assert_eq!((w.newest, due(&w, &none, &l)), (3, 65_000));
+        w.add(2, 1300, &text(true));
+        assert_eq!((w.newest, due(&w, &none, &l)), (2, 2500));
+        // Whoever stands near gets an answer sooner, and it takes the others along.
+        w.add(3, 1400, &text(false));
+        assert_eq!((w.newest, due(&w, &none, &l)), (3, 1800));
     }
 
     #[test]
-    fn thirty_an_hour_the_last_ten_for_urgent_ones() {
+    fn an_hour_has_its_limit_and_the_last_are_for_urgent_ones() {
         let l = Limits::default();
         let mut now = 1_000_000;
         let (mut others, mut urgents) = (0, 0);
@@ -189,7 +189,7 @@ mod tests {
                 others += 1;
             }
             now += 1000;
-            if others == 20 {
+            if others == l.per_hour - l.kept_for_urgent {
                 break;
             }
         }
@@ -201,6 +201,6 @@ mod tests {
             }
             now += 1000;
         }
-        assert_eq!((others, urgents), (20, 10));
+        assert_eq!((others, urgents), (200, 40));
     }
 }

@@ -152,6 +152,9 @@ pub struct Me {
     /// My work at a station.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub making: Option<spots::Making>,
+    /// The name of whoever talks with me near by. My body stays for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub talking: Option<String>,
     pub can_roll: bool,
     /// Seconds until an element can be cast on myself again.
     pub own_rest: f32,
@@ -867,6 +870,7 @@ impl View {
             skills: Practice::of(f, n),
             working: f.toil.is_some(),
             making: f.making.as_ref().map(spots::Making::of),
+            talking: None,
             can_roll: f.roll_cd == 0
                 && !f.bursting()
                 && f.stamina >= n.stamina.roll

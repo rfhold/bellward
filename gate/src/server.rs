@@ -29,7 +29,8 @@ use std::{
 };
 use tokio::sync::{Notify, mpsc, watch};
 
-/// How often a character's author may be woken.
+/// How often a character's author may be woken. Whoever speaks to somebody wants an answer within
+/// seconds, so the hourly limit only stops two who would answer each other for ever.
 #[derive(Debug, Clone)]
 pub struct Limits {
     /// How long after the first happening others are still taken along.
@@ -53,12 +54,12 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            settle: Duration::from_secs(5),
-            settle_urgent: Duration::from_secs(1),
-            settle_party: Duration::from_secs(120),
-            gap: Duration::from_secs(60),
-            per_hour: 30,
-            kept_for_urgent: 10,
+            settle: Duration::from_millis(400),
+            settle_urgent: Duration::from_millis(200),
+            settle_party: Duration::from_millis(1500),
+            gap: Duration::from_secs(1),
+            per_hour: 240,
+            kept_for_urgent: 40,
             hour: Duration::from_secs(3600),
             minute: Duration::from_secs(60),
         }

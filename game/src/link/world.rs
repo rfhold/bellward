@@ -5,7 +5,7 @@ use super::{
     moment::{Country, Moment, Strange, newcomer},
     places,
     race::Standing,
-    script::{Script, Shared},
+    script::{STAYS, Script, Shared, Talk},
     sheet::{self, Folder, Ground, Sheet, clock},
     shelves,
     spar::{Job, Opponent, Ring},
@@ -59,6 +59,8 @@ const MOVED: &str = "You are in another land now, the River road. You begin near
 const NEAR: f32 = 44.;
 /// Printed lines in one entry of the history.
 const PRINTED: usize = 20;
+/// Ticks after which a near text without a name is no longer for whom one talked with.
+const TALKS: u32 = 3600;
 
 struct Soul {
     sheet: Sheet,
@@ -120,6 +122,8 @@ pub struct World {
     paper: Option<mpsc::SyncSender<Paper>>,
     scribe: Option<JoinHandle<()>>,
     told: u32,
+    /// Whom whoever plays talks with near by, and the tick of the last word.
+    partner: Option<(usize, u32)>,
     goods: Goods,
     strange: Strange,
     standing: Option<Standing>,
@@ -275,6 +279,7 @@ impl World {
             paper: Some(paper),
             scribe: Some(scribe),
             told: 0,
+            partner: None,
             goods: Goods::new(ages),
             strange,
             standing: None,
@@ -558,16 +563,21 @@ impl World {
         let people: Vec<_> = (self.souls.iter())
             .map(|o| (o.id, o.sheet.name.clone()))
             .collect();
-        let answers: Vec<_> = (words.iter())
-            .map(|w| answers(w, &people, &self.ground.player, s))
-            .collect();
+        let player = &self.ground.player;
+        let mut woken = vec![];
+        for w in &words {
+            let all = answers(w, &people, player, self.partner, s);
+            self.partner = partner(w, &all, player, self.partner, s);
+            woken.push(all);
+        }
+        let until = s.tick as f32 * DT + STAYS;
         self.told = s.tick;
         let invitations = std::mem::take(&mut self.bots.invitations);
         let ms = clock();
         let count = self.souls.len() as u32;
         for (i, soul) in self.souls.iter_mut().enumerate() {
             let who = &soul.sheet.name;
-            for (w, answers) in words.iter().zip(&answers) {
+            for (w, woken) in words.iter().zip(&woken) {
                 let entry = |kind| {
                     let entry = Happening::new(kind, &w.text).to_party(w.party);
                     match w.place {
@@ -577,13 +587,28 @@ impl World {
                 };
                 if w.by == soul.id {
                     gate.record(who, entry(Kind::Said));
+                    let mut lead = soul.lead.lock();
+                    let talk = lead.talk.as_mut().filter(|t| w.heard.contains(&t.who));
+                    if let Some(talk) = talk.filter(|_| !w.party) {
+                        talk.until = until;
+                    }
                 } else if w.heard.contains(&soul.id) {
                     let by = name(w.by);
-                    let kind = if answers.contains(&soul.id) {
+                    let kind = if woken.contains(&soul.id) {
                         Kind::SpokenTo
                     } else {
                         Kind::Heard
                     };
+                    let mut lead = soul.lead.lock();
+                    let known = lead.talk.as_ref().is_some_and(|t| t.who == w.by);
+                    if !w.party && (known || kind == Kind::SpokenTo) {
+                        lead.talk = Some(Talk {
+                            who: w.by,
+                            name: by.clone(),
+                            until,
+                        });
+                    }
+                    drop(lead);
                     soul.sheet.met.entry(by.clone()).or_default().words += 1;
                     gate.record(who, entry(kind).by(by));
                 }
@@ -740,20 +765,65 @@ fn named(text: &str, who: &str) -> bool {
     (text.split(|c: char| !c.is_ascii_alphanumeric() && c != '-'))
         .any(|word| word.eq_ignore_ascii_case(who))
 }
+/// The place of whoever plays among all.
+fn seat(s: &Snapshot, player: &str) -> Option<usize> {
+    s.play
+        .as_ref()?
+        .fighters
+        .iter()
+        .position(|f| f.name == player)
+}
+/// Whom whoever plays talks with after this text, which woke `woken`.
+fn partner(
+    w: &Spoken,
+    woken: &[usize],
+    player: &str,
+    now: Option<(usize, u32)>,
+    s: &Snapshot,
+) -> Option<(usize, u32)> {
+    let me = seat(s, player)?;
+    let now = now.filter(|(_, tick)| s.tick - tick < TALKS);
+    if w.party {
+        return now;
+    }
+    if w.by == me {
+        return woken.first().map(|id| (*id, s.tick)).or(now);
+    }
+    let answers = match now {
+        Some((id, _)) => id == w.by,
+        None => named(&w.text, player),
+    };
+    if answers && w.heard.contains(&me) {
+        return Some((w.by, s.tick));
+    }
+    now
+}
 /// Whose authors a text wakes, of these: whoever is named, or the only one who hears it. One to
-/// the party has to name somebody. The player always gets an answer, from the nearest one.
-fn answers(w: &Spoken, people: &[(usize, String)], player: &str, s: &Snapshot) -> Vec<usize> {
+/// the party has to name somebody. The player always gets an answer: from whoever they talk with,
+/// else from the nearest one.
+fn answers(
+    w: &Spoken,
+    people: &[(usize, String)],
+    player: &str,
+    partner: Option<(usize, u32)>,
+    s: &Snapshot,
+) -> Vec<usize> {
     let hears = |p: &&(usize, String)| w.heard.contains(&p.0);
     let all: Vec<_> = people.iter().filter(hears).collect();
     let called: Vec<_> = (all.iter())
         .filter(|p| named(&w.text, &p.1))
         .map(|p| p.0)
         .collect();
-    let player = (s.play.as_ref()).is_some_and(|p| p.fighters[w.by].name == player);
     if !called.is_empty() {
         return called;
     }
-    if player {
+    if seat(s, player) == Some(w.by) {
+        let talks = |(id, tick): &(usize, u32)| {
+            !w.party && s.tick - tick < TALKS && all.iter().any(|p| p.0 == *id)
+        };
+        if let Some((id, _)) = partner.filter(talks) {
+            return vec![id];
+        }
         let far = |id: usize| s.self_of(id).at.distance(s.self_of(w.by).at);
         let nearest = all.iter().min_by(|a, b| far(a.0).total_cmp(&far(b.0)));
         return nearest.map(|p| p.0).into_iter().collect();
@@ -780,6 +850,9 @@ fn few(spots: &mut Vec<spots::Spot>) -> usize {
 impl Soul {
     fn look(&self, mut view: crate::bots::View, s: &Snapshot, race: Option<&Standing>) -> Value {
         let me = view.me.at;
+        view.me.talking = (self.lead.lock().talk.as_ref())
+            .filter(|t| s.tick as f32 * DT < t.until)
+            .map(|t| t.name.clone());
         (view.items).sort_by(|a, b| a.at.distance(me).total_cmp(&b.at.distance(me)));
         let more = view.items.len().saturating_sub(ITEMS_SEEN);
         view.items.truncate(ITEMS_SEEN);

@@ -7,7 +7,7 @@ use bellward_effects::{
         race::Race,
         sheet::{Folder, Ground, NEWCOMER, PLAYER, Sheet},
     },
-    sim::{Numbers, Pad, Play, Server, Skill, items},
+    sim::{Numbers, Pad, Play, Server, Skill, items, play::Action},
 };
 use bellward_gate::{Entry, Kind};
 use bellward_mind::{Draft, Mind};
@@ -166,6 +166,104 @@ fn whom_a_text_wakes() {
         .filter(|e| e.what.kind == Kind::Said)
         .count();
     assert_eq!(mine, 4);
+}
+
+#[test]
+fn whoever_is_spoken_to_stays_for_the_talk() {
+    if !apart("whoever_is_spoken_to_stays_for_the_talk") {
+        return;
+    }
+    let start = vec2(37.4, -5.6);
+    let roams = "local x, y = me.at.x, me.at.y\nwhile true do\n  \
+        go_to(place(x, y - 4), { within = 6 })\n  go_to(place(x, y), { within = 6 })\nend";
+    found(
+        &[("Ash", roams, start), ("Birk", IDLE, start + Vec2::X * 2.)],
+        &[],
+    );
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let id = |w: &World, n: &str| 1 + w.characters().position(|c| c == n).unwrap();
+    let (ash, birk) = (id(&w, "Ash"), id(&w, "Birk"));
+    let place = s.snapshot().actors[birk].at;
+    s.stage().0[0].at = place + Vec2::X * 0.9;
+    // Metres that Ash gets away from where it is now.
+    let far = |w: &mut World, s: &mut Server, seconds: f32| {
+        let from = s.snapshot().actors[ash].at;
+        let mut far = 0_f32;
+        for _ in 0..(seconds * 4.) as u32 {
+            run(w, s, 0.25);
+            far = far.max(s.snapshot().actors[ash].at.distance(from));
+        }
+        far
+    };
+    let say = |w: &mut World, s: &mut Server, by: usize, text: &str| {
+        w.bots.speak(s.snapshot(), by, text, To::Near).unwrap();
+    };
+    assert!(far(&mut w, &mut s, 4.) > 1.);
+    say(&mut w, &mut s, 0, "Ash, what are you up to");
+    run(&mut w, &mut s, 1.5);
+    assert!(far(&mut w, &mut s, 10.) < 0.1);
+    // Birk stands nearer, but the talk is with Ash.
+    say(&mut w, &mut s, 0, "and then");
+    assert!(far(&mut w, &mut s, 15.) < 0.1);
+    say(&mut w, &mut s, ash, "I walk to and fro");
+    assert!(far(&mut w, &mut s, 18.) < 0.1);
+    assert!(far(&mut w, &mut s, 8.) > 1.);
+    w.close(&s);
+    let (_, sheets) = load();
+    let words = |who: &str, kind: Kind| -> Vec<String> {
+        let all = told(&sheets, who);
+        let all = all.iter().filter(|e| e.what.kind == kind);
+        all.map(|e| e.what.text.clone()).collect()
+    };
+    let both = ["Ash, what are you up to", "and then"];
+    assert_eq!(words("Ash", Kind::SpokenTo), both);
+    assert!(words("Birk", Kind::SpokenTo).is_empty());
+}
+#[test]
+fn a_blow_ends_the_talk_at_once() {
+    if !apart("a_blow_ends_the_talk_at_once") {
+        return;
+    }
+    let start = vec2(37.4, -5.6);
+    let roams = "local x, y = me.at.x, me.at.y\nwhile true do\n  \
+        go_to(place(x, y - 4), { within = 6 })\n  go_to(place(x, y), { within = 6 })\nend";
+    found(&[("Ash", roams, start)], &[]);
+    let (mut w, mut s) = open(true);
+    run(&mut w, &mut s, 1.);
+    let ash = 1;
+    s.stage().0[0].at = s.snapshot().actors[ash].at + Vec2::X * 2.;
+    let far = |w: &mut World, s: &mut Server, seconds: f32| {
+        let from = s.snapshot().actors[ash].at;
+        let mut far = 0_f32;
+        for _ in 0..(seconds * 4.) as u32 {
+            run(w, s, 0.25);
+            far = far.max(s.snapshot().actors[ash].at.distance(from));
+        }
+        far
+    };
+    w.bots
+        .speak(s.snapshot(), 0, "Ash, wait", To::Near)
+        .unwrap();
+    run(&mut w, &mut s, 1.5);
+    assert!(far(&mut w, &mut s, 3.) < 0.1);
+    // One stroke of the sword, from arm's length.
+    let me = s.snapshot().actors[ash].at + Vec2::X * 0.9;
+    s.stage().0[0].at = me;
+    s.stage().1.fighters[0]
+        .gear
+        .equip(items::index("A03").unwrap());
+    let before = s.snapshot().actors[ash].hp;
+    let mut pads = w.before(&s);
+    pads.resize(play(&s).fighters.len(), Pad::default());
+    pads[0].aim = s.snapshot().actors[ash].at;
+    pads[0].action = Some(Action::Sword);
+    s.play_step(pads);
+    w.after(&mut s);
+    run(&mut w, &mut s, 1.);
+    assert!(s.snapshot().actors[ash].hp < before);
+    assert!(far(&mut w, &mut s, 5.) > 1.);
+    w.close(&s);
 }
 
 /// The verbs for the own things against the real rules, not the world made for tests.

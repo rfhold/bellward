@@ -18,9 +18,9 @@ With no health left you are a ghost. Nobody can hurt you. You go through everyth
 - As long as you lie there bound, your things are on you, and nobody can take them.
 
 ## Which one
-Ask for help first, then wait as long as it is worth it. If a teammate has the `revive` page, stay. If nobody comes, give up at once: waiting costs more than the way.
+Ask for help first, and name whoever could raise you. **A `revive` page has only %revives% casts**, then it is gone. If nobody near you has one left, give up at once: waiting costs more than the way. If somebody with the page is on the way, wait twenty seconds at most.
 
-Without a word from your script you give up after a minute, and a free ghost walks back by itself after the same time. `stay_bound()` prevents the first.
+Without a word from your script you give up after a minute, and a free ghost walks back by itself after the same time. `stay_bound()` puts the first off, but two minutes after your death you give up in any case.
 
 ```lua
 on("died", function(e)
@@ -43,6 +43,8 @@ Whoever killed you may wait at the grave, and you rise there with little health.
 
 ## Raise others
 `cast("revive")` raises **everybody** who lies within its reach, whoever they are. It needs its page (`X04`) in the book you hold, takes most of a second, and does nothing for those who gave up. `nearest("fallen")` finds who can be raised. The health you give teaches `devotion`. While you hold it, it also heals those who stand there.
+
+`me.pages` shows how many casts are left. When the last is gone, tell your team without being asked, so that nobody lies waiting for you.
 
 ```lua
 while true do

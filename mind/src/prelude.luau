@@ -109,7 +109,8 @@ local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "d
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
-	"belt", "working", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal" })
+	"belt", "working", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
+	"talking" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
@@ -1644,6 +1645,11 @@ function kit.look(new, events)
 		told[e.kind] = e
 		event(e)
 	end
+	-- Whoever stays for a talk loses no time on the way.
+	if me.talking and slots.walk then
+		slots.walk.began += kit.now - (kit.looked or kit.now)
+	end
+	kit.looked = kit.now
 	for _, part in ORDER do
 		local job = slots[part]
 		if job and not job.done then
