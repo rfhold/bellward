@@ -1,12 +1,13 @@
 //! What the UI says about items. Every number comes from the simulation.
 use super::page::{BAD, GOOD, MUTED};
+use crate::keys::{Act, Table};
 use bellward_effects::sim::{Action, Balance, Fighter, Numbers, Recipe, Snapshot, arrow, items::*};
 use std::cmp::Ordering;
 
 /// Seconds a line stays in the log.
 pub const LOG_TIME: f32 = 6.;
 
-pub const SLOTS: [&str; 12] = [
+const SLOTS: [&str; 12] = [
     "Main hand",
     "Off hand",
     "Arrows",
@@ -16,11 +17,18 @@ pub const SLOTS: [&str; 12] = [
     "Feet",
     "Hands",
     "Cape",
-    "Ring X",
+    "First ring",
     "Necklace",
-    "Ring C",
+    "Second ring",
 ];
-pub const RING_KEYS: [&str; 2] = ["X", "C"];
+/// What uses the two rings.
+pub const RING_KEYS: [Act; 2] = [Act::Ring, Act::Ring2];
+/// The name of a worn slot. That of a ring goes by its key.
+pub fn slot_name(keys: &Table, slot: usize) -> String {
+    let ring = RINGS.iter().position(|&ring| ring == slot);
+    let key = ring.and_then(|n| keys.name(RING_KEYS[n]));
+    key.map_or(SLOTS[slot].into(), |key| format!("Ring {key}"))
+}
 
 /// What is happening to the player: glyph, words, and seconds left if it ends.
 pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Option<u32>)> {
@@ -222,7 +230,7 @@ pub struct Change {
     pub place: String,
     pub effect: Option<(Ordering, String)>,
 }
-pub fn change(gear: &Gear, index: u8) -> Change {
+pub fn change(gear: &Gear, index: u8, keys: &Table) -> Change {
     let item = &ITEMS[usize::from(index)];
     if belt_place(index).is_some_and(|place| gear.belt[place].is_none()) {
         return Change {
@@ -250,11 +258,11 @@ pub fn change(gear: &Gear, index: u8) -> Change {
         },
         (None, Slot::Ammo) => "More of these go in the pack".into(),
         (Some(s), Slot::Ring) => {
-            let key = if s == RING { "X" } else { "C" };
-            if names.is_empty() {
-                format!("Goes on ring slot {key}")
-            } else {
-                format!("Slot {key}: replaces {}", names[0])
+            let ring = usize::from(s != RING);
+            match (names.first(), keys.name(RING_KEYS[ring])) {
+                (None, _) => format!("Goes on {}", keys.ring_slot(ring)),
+                (Some(old), Some(key)) => format!("Slot {key}: replaces {old}"),
+                (Some(old), None) => format!("Replaces {old}"),
             }
         }
         _ if !names.is_empty() => format!("Replaces {}", names.join(" and ")),
@@ -315,7 +323,9 @@ fn armor_never_shows_a_negative_zero() {
     let bare = Gear::default();
     assert_eq!(percent(bare.protection(&Numbers::default()) * 100.), "0.0%");
     assert_eq!(percent(-0.04), "0.0%");
-    let (_, text) = change(&bare, index("J01").unwrap()).effect.unwrap();
+    let (_, text) = change(&bare, index("J01").unwrap(), &Table::default())
+        .effect
+        .unwrap();
     assert!(text.starts_with("Armor 0.0% to "), "{text}");
 }
 #[test]
@@ -323,7 +333,10 @@ fn pickups_are_compared_with_what_they_replace() {
     use Ordering::*;
     let index = |id| index(id).unwrap();
     let mut g = Gear::default();
-    assert_eq!(change(&g, index("P08")).place, "Goes on ring slot X");
+    assert_eq!(
+        change(&g, index("P08"), &Table::default()).place,
+        "Goes on ring slot X"
+    );
     for id in ["A03", "H01", "K03", "P01", "D02"] {
         g.equip(index(id));
     }
@@ -343,7 +356,7 @@ fn pickups_are_compared_with_what_they_replace() {
         ("H05", "Replaces Oak buckler", None),
         ("T01", "Goes in the pack", None),
     ] {
-        let c = change(&g, index(id));
+        let c = change(&g, index(id), &Table::default());
         assert_eq!(
             (c.place.as_str(), c.effect.map(|e| e.0)),
             (place, order),
@@ -351,16 +364,25 @@ fn pickups_are_compared_with_what_they_replace() {
         );
     }
     // A page goes in the held book while it has room.
-    assert_eq!(change(&g, index("X01")).place, "Goes in the pack");
+    assert_eq!(
+        change(&g, index("X01"), &Table::default()).place,
+        "Goes in the pack"
+    );
     g.equip(index("G01"));
     for _ in 0..4 {
-        assert_eq!(change(&g, index("X01")).place, "Goes in the Quill book");
+        assert_eq!(
+            change(&g, index("X01"), &Table::default()).place,
+            "Goes in the Quill book"
+        );
         g.equip(index("X01"));
     }
-    assert_eq!(change(&g, index("X01")).place, "Goes in the pack");
+    assert_eq!(
+        change(&g, index("X01"), &Table::default()).place,
+        "Goes in the pack"
+    );
     g.equip(index("P02"));
     assert_eq!(
-        change(&g, index("P08")).place,
+        change(&g, index("P08"), &Table::default()).place,
         "Slot X: replaces Sun signet"
     );
 }

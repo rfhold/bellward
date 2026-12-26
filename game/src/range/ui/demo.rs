@@ -1,6 +1,6 @@
 //! Scenes that put the UI in one known state, for captures. Names start with `ui-`.
 use super::{layout::*, page::Page};
-use crate::grounds::Session;
+use crate::{grounds::Session, keys::Act};
 use bellward_effects::{
     Range,
     sim::{
@@ -27,7 +27,8 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
     let (things, place) = spec.split_once('/').unwrap_or((spec, ""));
     let gear: &[&str] = match name {
         "holds" => &[],
-        "idle" | "start" | "help" | "elements" | "ring-empty" | "ring-take" | "map-ring" => &[],
+        "idle" | "start" | "help" | "elements" | "ring-empty" | "ring-take" | "map-ring"
+        | "keys" | "keys-wait" => &[],
         "kit" | "pack" | "worn" | "ring-item" | "potion" | "menu" | "tip" | "paused" => &KIT,
         "underfoot" => &["K03", "A03", "T01"],
         "bow" => &["C02", "D03", "T01", "P08"],
@@ -127,7 +128,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
             p.tell("Sun signet has no power yet");
         }
         "ring-empty" if t == 1 => {
-            p.tell("No ring in slot X");
+            p.tell(&p.ringless(0));
         }
         // Two of the same ring, each with its own time.
         "ring-two" => {
@@ -172,7 +173,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
                 .any(|r| r.contains(&t));
             pad.roll = t == 170 || t == 360;
         }
-        "need" if t == 1 => p.tell("Queue an element first: 1 to 5"),
+        "need" if t == 1 => p.tell(&p.unqueued()),
         "took" => pad.pickup = t == 2,
         "hurt" | "low" | "foes" | "fallen" => {
             // The drill character hits the player; the player hits back.
@@ -237,6 +238,13 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         }
         "help" => {
             point(p, g, Some(Screen::Help), None);
+        }
+        "keys" => {
+            point(p, g, Some(Screen::Keys), Some(Spot::Cell(Act::Cursor, 1)));
+        }
+        "keys-wait" => {
+            p.asks = Some((Act::Worn, 0));
+            point(p, g, Some(Screen::Keys), Some(Spot::Cell(Act::Worn, 0)));
         }
         "paused" => p.paused = true,
         "page" | "page-worn" | "short" => {

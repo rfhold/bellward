@@ -25,6 +25,7 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Control | Action |
 | --- | --- |
 | WASD | Move relative to the camera. Of two opposite keys, the last one pressed counts. |
+| V, or the back button of the mouse | Tap to walk to the cursor, round walls and trees, through doors and over stairs and bridges. Hold to follow the cursor until you let go. |
 | Shift | Hold to sprint. Tap to dash in the walking direction, or toward the cursor when standing. |
 | 1–5 / Backspace | Queue an element, or add a rune to it / clear the queue |
 | Left click / right click / Space | Cast the first / second / third spell of the queued element. With none queued, the clicks use the main hand / off hand item and Space does nothing. |
@@ -33,7 +34,7 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Ctrl | Roll in the movement direction, or toward the cursor when standing |
 | F / G | Take the nearest item, log or stone. Hold it at a tree, a rock or a plant to work there / drop the main hand item |
 | Q | Drink a potion |
-| I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab and the bars for the Skills tab. |
+| I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab, the bars for the Skills tab and the key caps for the Keys tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
 | P | With the mouse on a character: invite them into your party, or accept their invitation. Hold for a second with the mouse on nobody to leave the party. |
 | B | With the mouse on a character: make them your friend, or take it back |
@@ -42,6 +43,10 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | F5 | Read `assets/balance.txt` again |
 | Enter | Talk. Tab switches between near and party, Enter sends, Esc closes. After a pause it goes on |
 | Esc / F1 | Pause and resume; it closes an open list or tab first / hide the display |
+
+These are the keys at the start. The Keys tab changes them, and every name of a key on the screen changes with them.
+
+A tapped walk goes on while you sprint, dash, talk, drink or look through the tabs. A direction key, a roll, a cast, a ring or work ends it, and so does a fall. If something stands under the cursor, you stop beside it. While you hold the key, you take a way round only if it is short, and otherwise slide along the wall. You can roll and cast meanwhile.
 
 You wear two rings. Only the Amethyst signet has a power so far: it blinks you toward the cursor, then rests for five seconds. Two of them rest separately. It lies a few steps from the start. A new ring goes in the first empty slot, or replaces the ring in the X slot when both are full.
 
@@ -54,8 +59,11 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet. The row below is the tool belt, with one place for each kind of tool.
 * **Skills**: the level of all fifteen skills. The line under a skill shows the way to its next level. In a world with a race, each team has a line with its points above them.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
+* **Keys**: two places for each action. Click one, then press a key or a mouse button; Esc keeps the old one. A right click empties a place. A key that another action has trades places with it. **Defaults** restores the first set. Esc and the wheel are fixed, and the mouse always works on the panels.
 
 A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles, and they are all that friends and party do: spells and weapons hurt and heal everybody alike. A friend is not told. A party also hears what its members say to it. An invitation shows beside the one who sent it and lapses after a minute.
+
+A small sand-coloured ring marks where a tapped walk ends, and a red cross flashes at a place without a way. Only you see them.
 
 **Enter** opens a line at the bottom left. While it is open, every key writes and none plays. **Near** is heard by whoever can see you, **Party** by your party wherever they are, dead or alive, and by nobody else. The newest lines you heard stand above it, those of the party in pale blue. They fade after 12 seconds and show again while the line is open. A text holds 200 letters, and nobody says more than four in eight seconds. Put in the name of the character you mean; without one, whoever you talked with in the last minute answers, else the nearest who hears you. Whoever is spoken to stops, turns to you and stays until 20 seconds after the last word; a blow, a cast or a new script ends that.
 
@@ -75,7 +83,7 @@ Choose five different elements from seven. Queue one with a number, then choose 
 | Ward | — | Guard | Wall | Dome |
 | Storm | — | Chain | Burst | Strike |
 
-The game saves your five slots and the map setting to `target/grounds-bases.json`. Older files with only the slots still load. The game goes on while you are in another window. Your character lets go of everything and stands still, and can be hurt. **Escape** pauses.
+The game saves your five slots, the choices at the top of the Help tab and the keys you changed to `~/.config/bellward/settings.json`, or to `bellward/settings.json` under `$XDG_CONFIG_HOME`. Without that file it reads the older `target/grounds-bases.json` once and leaves it as it is. The game goes on while you are in another window. Your character lets go of everything and stands still, and can be hurt. **Escape** pauses.
 
 * Levels one, two and three cost 1, 3 and 7 runes of the element. A stream pays this every second. A held area spell or shield pays it every two seconds, and one more rune for a hit, at most one each quarter second. A cast that is cut short before it goes off costs nothing.
 * Inferno, Strike, Dome, Revive, Vortex and Lance need their page in the book you hold. Each cast wears it. A fresh page lasts for 5, 8, 6, 3, 8 and 12 casts in that order, then crumbles. The most worn page goes first.
@@ -264,6 +272,8 @@ RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release
 The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe from the belt. `src/range/gather.rs` lists its other words, such as `gone`, `level:20` and `tab:skills`.
 
 `station/anvil/make:Iron sword/count:2/at:0.3` works at the first anvil, `lost:1` shows a piece that went wrong a second ago, and `open` shows the panel. `src/range/crafts.rs` lists the rest. Give such a scene two frames: a building opens one frame after a jump into it.
+
+The scene `goal/37.4:-5.6/26:-15:0.1/run/25.3:-18.2:2.8` starts at the first place, `x:z` or `x:z:height`, and taps the key for a walk on each of the others. After `run` it sprints, and `hold:90:33:-9` holds the key for 90 ticks. A place has to be in the picture. `ui-keys` shows the Keys tab and `ui-keys-wait` a place that waits for its key.
 
 The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 

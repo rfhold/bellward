@@ -1,6 +1,9 @@
 //! Where every part of the UI is. Input and drawing share this.
 use super::page::{Page, Rect, SMALL};
-use crate::grounds::BASES;
+use crate::{
+    grounds::BASES,
+    keys::{self, ACTS, Act},
+};
 use bellward_effects::sim::{Skill, items::*};
 use bevy::math::Vec2;
 
@@ -11,15 +14,17 @@ pub enum Screen {
     Worn,
     Skills,
     Elements,
+    Keys,
     Help,
 }
-/// Tab, name, key and picture. The Skills tab draws its own.
-pub const SCREENS: [(Screen, &str, &str, &str); 5] = [
-    (Screen::Pack, "Pack", "I", "bag"),
-    (Screen::Worn, "Worn", "", "K03"),
-    (Screen::Skills, "Skills", "", ""),
-    (Screen::Elements, "Elements", "Tab", "R01"),
-    (Screen::Help, "Help", "H", "help"),
+/// Tab, name, the act that opens it, and picture. Skills and Keys draw their own.
+pub const SCREENS: [(Screen, &str, Act, &str); 6] = [
+    (Screen::Pack, "Pack", Act::Pack, "bag"),
+    (Screen::Worn, "Worn", Act::Worn, "K03"),
+    (Screen::Skills, "Skills", Act::Skills, ""),
+    (Screen::Elements, "Elements", Act::Elements, "R01"),
+    (Screen::Keys, "Keys", Act::Keys, ""),
+    (Screen::Help, "Help", Act::Help, "help"),
 ];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
@@ -52,7 +57,10 @@ pub enum Spot {
     Key(usize),
     /// One of the seven elements.
     Base(usize),
+    /// On the tabs Elements and Keys.
     Defaults,
+    /// One of the two places for a key of an act.
+    Cell(Act, usize),
     Panel,
     /// A status effect over the bar.
     Chip(usize),
@@ -216,6 +224,7 @@ pub fn panel(size: Vec2, screen: Screen) -> Rect {
         Screen::Worn => (SIDE, 236.),
         Screen::Skills => (SIDE, 277.),
         Screen::Elements => (SIDE, 236.),
+        Screen::Keys => (410., TITLE + 462.),
         Screen::Help => (410., 434. + 2. * ROW),
     };
     Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
@@ -242,6 +251,36 @@ pub fn skills(b: Rect) -> (Vec<(&'static str, f32)>, Vec<(Skill, Rect)>) {
         rest = others;
     }
     (heads, all)
+}
+/// Height of a line of the tab Keys, and of the name over a group.
+const BIND: Vec2 = Vec2::new(20., 18.);
+/// Where the second column of the tab Keys begins.
+pub const BINDS: f32 = 210.;
+/// The heading of each group on the tab Keys, and the line of each act. Two groups are on the left.
+pub fn binds(b: Rect) -> (Vec<(&'static str, Vec2)>, Vec<(Act, Rect)>) {
+    let (mut heads, mut all) = (vec![], vec![]);
+    let (mut at, mut rest) = (Vec2::ZERO, &ACTS[..]);
+    for (i, (name, count)) in keys::GROUPS.into_iter().enumerate() {
+        match i {
+            0 => at = Vec2::new(b.x + 7., b.y + TITLE + 1.),
+            2 => at = Vec2::new(b.x + BINDS, b.y + TITLE + 1.),
+            _ => {}
+        }
+        heads.push((name, at + Vec2::Y * 13.));
+        at.y += BIND.y;
+        let (group, others) = rest.split_at(count);
+        for row in group {
+            all.push((row.act, Rect::new(at.x, at.y, 194., BIND.x - 1.)));
+            at.y += BIND.x;
+        }
+        rest = others;
+    }
+    (heads, all)
+}
+/// One of the two cells at the end of a line.
+pub fn bind(line: Rect, place: usize) -> Rect {
+    let x = line.x + line.w - if place == 0 { 101. } else { 50. };
+    Rect::new(x, line.y, 50., line.h)
 }
 /// The most teams that the Skills tab has room for.
 pub const TEAMS: usize = 8;
@@ -294,6 +333,10 @@ pub fn leaf(case: Rect, i: usize) -> Rect {
 pub fn shut(case: Rect) -> Rect {
     Rect::new(case.x + case.w - TITLE, case.y + 1., TITLE - 1., TITLE - 3.)
 }
+/// Brings back what a tab had at first.
+fn defaults(panel: Rect) -> Rect {
+    Rect::new(panel.x + panel.w - 66., panel.y, 66., TITLE)
+}
 pub fn strip(size: Vec2) -> Rect {
     Rect::new(size.x - SIDE, size.y - TABS, SIDE, TABS)
 }
@@ -341,7 +384,7 @@ pub fn zoom_button(size: Vec2, closer: bool) -> Rect {
     Rect::new(q.x.round(), q.y.round(), 0., 0.).grow(8.)
 }
 pub fn tip(size: Vec2) -> Rect {
-    let w = 632.;
+    let w = 748.;
     Rect::new(((size.x - w) * 0.5).round(), 0., w, 28.)
 }
 /// The right-click list, kept on the page.
@@ -431,7 +474,13 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
                     let r = Rect::new(b.x + 1., y + 61. + i as f32 * 21., b.w - 2., 21.);
                     all.push((Spot::Base(i), r));
                 }
-                all.push((Spot::Defaults, Rect::new(b.x + b.w - 66., b.y, 66., TITLE)));
+                all.push((Spot::Defaults, defaults(b)));
+            }
+            Screen::Keys => {
+                for (act, line) in binds(b).1 {
+                    all.extend([0, 1].map(|place| (Spot::Cell(act, place), bind(line, place))));
+                }
+                all.push((Spot::Defaults, defaults(b)));
             }
             Screen::Help => {
                 all.extend([false, true].map(|t| (Spot::Bearing(t), bearing(b, t))));
@@ -541,6 +590,7 @@ mod tests {
                 Some(Screen::Worn),
                 Some(Screen::Skills),
                 Some(Screen::Elements),
+                Some(Screen::Keys),
                 Some(Screen::Help),
             ] {
                 for bench in [None, Some(BOARD)] {
@@ -616,6 +666,22 @@ mod tests {
                 }
                 assert!(low > minus.y + minus.h && low > map(v.size).0.y + MAP + RIM);
                 assert!(panel(v.size, Screen::Pack).x > v.size.x * 0.5 + 130.);
+            }
+        }
+    }
+    #[test]
+    fn the_tab_keys_has_every_act_and_leaves_the_map_alone() {
+        for ratio in [4. / 3., 1.6, 16. / 9., 21. / 9.] {
+            let size = Page::size(ratio);
+            let b = panel(size, Screen::Keys);
+            assert!(b.y > map(size).0.y + MAP + RIM && b.x > console(size).x + CONSOLE.x);
+            let (heads, lines) = binds(b);
+            assert_eq!((heads.len(), lines.len()), (keys::GROUPS.len(), ACTS.len()));
+            for (act, line) in lines {
+                let name = ACTS[act as usize].name;
+                let room = bind(line, 0).x - line.x;
+                assert!(Page::width(name, SMALL) < room - 4., "{name}");
+                assert!(line.y + line.h < b.y + b.h - 4., "{name}");
             }
         }
     }

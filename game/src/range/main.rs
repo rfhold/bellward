@@ -35,6 +35,7 @@ mod gather;
 mod grounds;
 mod houses;
 mod kept;
+mod keys;
 mod lineup;
 mod rebalance;
 mod rules_demo;
@@ -111,6 +112,7 @@ struct Capture {
 fn main() {
     rebalance::first();
     let mut app = App::new();
+    let mut session = grounds::Session::default();
     let capture = std::env::var("RANGE_CAPTURE").ok();
     if let Some(path) = capture {
         let series = std::env::var("GROUNDS_SEQUENCE")
@@ -187,10 +189,12 @@ fn main() {
             unfocused_mode: UpdateMode::reactive_low_power(BEHIND),
             ..WinitSettings::game()
         });
+        // Captures keep the defaults.
+        session.load();
+        app.add_systems(Startup, grounds::find_ways.after(grounds::start));
     }
     let over = worlds::Over::default();
     let mut game = Game::default();
-    let mut session = grounds::Session::default();
     session.sides = bouts::wish();
     session.animal = beasts::wish();
     session.world = worlds::wish(&mut game.0, &over);
@@ -402,9 +406,11 @@ fn capture_frame(
             if frame < offset + *count as usize {
                 let t = (frame - offset) as u32;
                 if t == 0 {
-                    session.field = !["town/", "world/", "walk/", "work/", "herd/", "station/"]
-                        .iter()
-                        .any(|scene| name.starts_with(scene));
+                    session.field = ![
+                        "town/", "world/", "walk/", "goal/", "work/", "herd/", "station/",
+                    ]
+                    .iter()
+                    .any(|scene| name.starts_with(scene));
                     session.reset(g);
                     session.overlay(*overlay);
                     session.roofless = name.ends_with("/off");

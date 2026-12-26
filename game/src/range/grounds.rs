@@ -1,10 +1,13 @@
 use super::*;
-use crate::ui::{
-    LOG_TIME, Lie, REACH, RING_KEYS, demo,
-    layout::{self, Case, Menu, Plan, Screen, Spot, View},
-    page::Page,
-    state,
-    station::{self, Counter},
+use crate::{
+    keys::{Act, CASTS, ELEMENTS, Now, Press, Table, WALK},
+    ui::{
+        LOG_TIME, Lie, REACH, RING_KEYS, demo,
+        layout::{self, Case, Menu, Plan, SCREENS, Screen, Spot, View},
+        page::Page,
+        state,
+        station::{self, Counter},
+    },
 };
 use bellward_effects::sim::{
     Action,
@@ -12,6 +15,7 @@ use bellward_effects::sim::{
     BENCHES, Beast, DT, Deed, Event, Gear, MAX_STACK, Make, Numbers, Pad, Refusal, Server, Skill,
     Snapshot, Spell,
     Spell::*,
+    WORLD,
     items::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
         Slot, book_limit, element,
@@ -19,10 +23,16 @@ use bellward_effects::sim::{
     rules::BLINK_TICKS,
 };
 use bellward_effects::{
-    bots::{Bots, bonds},
+    bots::{Bots, bonds, way::Walk},
     link::{World, race::Standing},
 };
 use bevy::input::keyboard::KeyboardInput;
+use serde_json::Value;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 pub const HUMANS: [&str; 6] = [
     "Reed Cutter",
@@ -73,7 +83,6 @@ pub fn label(action: Action) -> &'static str {
     }
 }
 pub const BASES: [&str; 7] = ["Arcane", "Fire", "Storm", "Ward", "Life", "Wind", "Ice"];
-pub const CAST_INPUTS: [&str; 3] = ["Left", "Right", "Space"];
 pub const FORMS: [[Spell; 3]; BASES.len()] = [
     [Beam, Orb, Nova],
     [Fire, Spark, Inferno],
@@ -86,8 +95,6 @@ pub const FORMS: [[Spell; 3]; BASES.len()] = [
 const DEFAULT: [usize; 5] = [0, 1, 6, 4, 5];
 /// Seconds the line of keys stays after the start.
 const TIP: f32 = 30.;
-/// The element keys and the map setting. Older files hold only the keys.
-const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/grounds-bases.json");
 
 /// What the log says when something is refused.
 pub fn reason(why: Refusal) -> String {
@@ -140,13 +147,74 @@ fn valid(slots: &[usize; 5]) -> bool {
         .all(|(i, b)| *b < BASES.len() && !slots[..i].contains(b))
 }
 
-/// The element keys, whether the map turns with the camera, and whether roofs are always off.
-fn read(data: &[u8]) -> ([usize; 5], bool, bool) {
-    let all: serde_json::Value = serde_json::from_slice(data).unwrap_or_default();
-    let keys = all.get("keys").unwrap_or(&all).clone();
-    let keys = serde_json::from_value(keys).ok().filter(valid);
-    let on = |name| all.get(name).and_then(|v| v.as_bool()).unwrap_or(false);
-    (keys.unwrap_or(DEFAULT), on("map_turns"), on("roofs_off"))
+/// Where the settings were before they had a file of their own. `cargo clean` deletes it.
+const OLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/grounds-bases.json");
+/// `$XDG_CONFIG_HOME/bellward/settings.json`, or the same below `~/.config`.
+fn settings_path(set: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let folder = |name| set(name).map(PathBuf::from).filter(|f| f.is_absolute());
+    let config = folder("XDG_CONFIG_HOME").or_else(|| Some(folder("HOME")?.join(".config")));
+    Some(config?.join("bellward/settings.json"))
+}
+/// What the user has chosen, as it is in the file.
+#[derive(Clone, Debug, PartialEq)]
+struct Settings {
+    slots: [usize; 5],
+    turning: bool,
+    roofless: bool,
+    keys: Table,
+}
+impl Settings {
+    /// What is missing, broken or unknown stays as at the start.
+    fn read(data: &[u8]) -> Self {
+        let all: Value = serde_json::from_slice(data).unwrap_or_else(|e| {
+            warn!("The settings file is broken: {e}");
+            Value::Null
+        });
+        let base = |name: &Value| BASES.iter().position(|b| name.as_str() == Some(*b));
+        let slots = all["elements"].as_array();
+        let slots = slots.and_then(|s| s.iter().map(base).collect::<Option<Vec<_>>>());
+        let slots = slots.and_then(|s| s.try_into().ok());
+        Self::new(&all, slots, Table::read(&all["keys"]))
+    }
+    /// The old file: a bare list of elements, or that list under `keys`.
+    fn read_old(data: &[u8]) -> Self {
+        let all: Value = serde_json::from_slice(data).unwrap_or_default();
+        let slots = all.get("keys").unwrap_or(&all).clone();
+        Self::new(&all, serde_json::from_value(slots).ok(), default())
+    }
+    fn new(all: &Value, slots: Option<[usize; 5]>, keys: Table) -> Self {
+        let on = |name: &str| all[name].as_bool().unwrap_or(false);
+        Self {
+            slots: slots.filter(valid).unwrap_or(DEFAULT),
+            turning: on("map_turns"),
+            roofless: on("roofs_off"),
+            keys,
+        }
+    }
+    fn write(&self) -> Vec<u8> {
+        let all = serde_json::json!({
+            "elements": self.slots.map(|base| BASES[base]),
+            "map_turns": self.turning,
+            "roofs_off": self.roofless,
+            "keys": self.keys.write(),
+        });
+        // People may want to change it by hand.
+        serde_json::to_vec_pretty(&all).unwrap()
+    }
+}
+/// Write a file in one step. After a crash it is the old or the new one, and never a part.
+fn replace(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(path.parent().unwrap_or(path))?;
+    // A link stays a link.
+    let path = path.canonicalize().unwrap_or(path.into());
+    let part = path.with_extension(format!("{}.part", std::process::id()));
+    let write = || {
+        let mut file = std::fs::File::create(&part)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        std::fs::rename(&part, &path)
+    };
+    write().inspect_err(|_| drop(std::fs::remove_file(&part)))
 }
 
 /// What a capture draws over the world.
@@ -215,6 +283,13 @@ pub struct Session {
     pub turning: bool,
     /// Whether all buildings are always drawn without their roofs and upper storeys.
     pub roofless: bool,
+    pub keys: Table,
+    /// The settings are kept here. Tests and captures have no file.
+    file: Option<PathBuf>,
+    /// The cell of the tab Keys that waits for a key.
+    pub asks: Option<(Act, usize)>,
+    /// Keys and buttons that do nothing until they are let go.
+    off: Vec<Press>,
     /// Shows the test world for timing on the map.
     pub large: bool,
     pub paused: bool,
@@ -259,12 +334,14 @@ pub struct Session {
     pub race: Option<Standing>,
     /// Seconds that P has been held over nobody.
     pub leaving: Option<f32>,
+    /// The walk to the cursor, and whether its key is down.
+    pub walk: Walk,
+    pub walks: bool,
 }
 impl Default for Session {
     fn default() -> Self {
-        let (slots, turning, roofless) = read(&std::fs::read(PATH).unwrap_or_default());
         Self {
-            slots,
+            slots: DEFAULT,
             queued: None,
             stack: 1,
             power: 1,
@@ -281,8 +358,12 @@ impl Default for Session {
             denied: None,
             slot: 0,
             zoom: 1,
-            turning,
-            roofless,
+            turning: false,
+            roofless: false,
+            keys: default(),
+            file: None,
+            asks: None,
+            off: vec![],
             large: false,
             paused: false,
             away: false,
@@ -310,8 +391,24 @@ impl Default for Session {
             chat: default(),
             race: None,
             leaving: None,
+            walk: default(),
+            walks: false,
         }
     }
+}
+/// Where the cursor is on a place at this height.
+fn seen_at(g: &Range, at: Vec2, height: f32) -> Vec2 {
+    let cam = &g.frame.cam;
+    let middle = cam.mouse(Vec2::ZERO, height);
+    let part = |axis: Vec2| {
+        let one = cam.mouse(axis, height) - middle;
+        (at - middle).dot(one) / one.length_squared()
+    };
+    Vec2::new(part(Vec2::X), part(Vec2::Y))
+}
+/// The window plays on while the map for the way finder is made.
+pub fn find_ways(game: Res<Game>, mut play: ResMut<Session>) {
+    play.walk.prepare(game.0.server.snapshot());
 }
 pub fn start(mut game: ResMut<Game>, mut play: ResMut<Session>, capture: Option<Res<Capture>>) {
     let g = &mut game.0;
@@ -396,7 +493,9 @@ impl Session {
         self.bench = None;
         self.drag = None;
         self.denied = None;
+        self.asks = None;
         self.noted = None;
+        self.walk.end();
     }
     pub fn overlay(&mut self, overlay: Overlay) {
         self.hud = overlay != Overlay::Clean;
@@ -414,6 +513,8 @@ impl Session {
         self.chat = default();
         self.tip = 0.;
         self.slots = DEFAULT;
+        self.keys = default();
+        self.asks = None;
     }
     /// The same element again adds a rune. A different one starts over.
     pub fn queue(&mut self, slot: usize) {
@@ -443,6 +544,17 @@ impl Session {
         if self.log.len() > 5 {
             self.log.remove(0);
         }
+    }
+    pub fn unqueued(&self) -> String {
+        let keys = self.keys.several(&ELEMENTS);
+        let keys = keys.map_or(String::new(), |keys| format!(": {keys}"));
+        format!("Queue an element first{keys}")
+    }
+    pub fn ringless(&self, n: usize) -> String {
+        let key = self.keys.name(RING_KEYS[n]);
+        key.map_or("No ring there".into(), |key| {
+            format!("No ring in slot {key}")
+        })
     }
     pub fn age(&mut self, dt: f32) {
         self.tip = (self.tip - dt).max(0.);
@@ -503,10 +615,10 @@ impl Session {
         let name = ITEMS[usize::from(n.item)].name;
         let ring = (0..2).find(|&i| f.gear.worn[RINGS[i]] == Some(n.item));
         let text = match (n.deed, ring) {
-            (Deed::Took, Some(i)) if f.gear.blinks(i) => {
-                format!("Took {name}. {} blinks", RING_KEYS[i])
-            }
-            (Deed::Took, Some(i)) => format!("Took {name}, ring slot {}", RING_KEYS[i]),
+            (Deed::Took, Some(i)) => match self.keys.name(RING_KEYS[i]) {
+                Some(key) if f.gear.blinks(i) => format!("Took {name}. {key} blinks"),
+                _ => format!("Took {name}, {}", self.keys.ring_slot(i)),
+            },
             (Deed::Took, None) => format!("Took {name}"),
             (Deed::Dropped, _) => format!("Dropped {name}"),
             (Deed::Drank, _) => format!("Drank {name}"),
@@ -544,9 +656,12 @@ impl Session {
         self.tap = None;
         self.active = None;
         self.wait = [true; 3];
+        self.asks = None;
         self.menu = None;
         self.drag = None;
         self.hover = None;
+        self.walk.end();
+        self.walks = false;
         g.server.cancel_hand(0);
     }
     fn pause(&mut self, g: &mut Range) {
@@ -591,16 +706,64 @@ impl Session {
         self.clear();
         self.save();
     }
-    fn record(&self) -> Vec<u8> {
-        let all = serde_json::json!({ "keys": self.slots, "map_turns": self.turning, "roofs_off": self.roofless });
-        serde_json::to_vec(&all).unwrap()
+    fn settings(&self) -> Settings {
+        Settings {
+            slots: self.slots,
+            turning: self.turning,
+            roofless: self.roofless,
+            keys: self.keys.clone(),
+        }
     }
     fn save(&self) {
-        if !cfg!(test)
-            && let Err(e) = std::fs::write(PATH, self.record())
-        {
-            warn!("Settings save failed: {e}")
+        let Some(path) = &self.file else { return };
+        if let Err(e) = replace(path, &self.settings().write()) {
+            warn!("The settings cannot be written to {}: {e}", path.display());
         }
+    }
+    /// Take the settings of the user, and keep them from now on. Only the window does this.
+    pub fn load(&mut self) {
+        match settings_path(|name| std::env::var_os(name)) {
+            Some(path) => self.load_from(path, Path::new(OLD)),
+            None => warn!("Neither XDG_CONFIG_HOME nor HOME names a folder for the settings"),
+        }
+    }
+    fn load_from(&mut self, path: PathBuf, old: &Path) {
+        use std::io::ErrorKind::NotFound;
+        let (new, before) = match std::fs::read(&path) {
+            Ok(data) => (Settings::read(&data), false),
+            // The old file stays. With the new one in place nobody reads it again.
+            Err(e) if e.kind() == NotFound => match std::fs::read(old) {
+                Ok(data) => (Settings::read_old(&data), true),
+                Err(_) => (self.settings(), false),
+            },
+            // Whatever is in there must not be lost, so nothing is saved.
+            Err(e) => {
+                warn!("The settings in {} cannot be read: {e}", path.display());
+                return;
+            }
+        };
+        (self.slots, self.turning, self.roofless) = (new.slots, new.turning, new.roofless);
+        self.keys = new.keys;
+        self.file = Some(path);
+        if before {
+            self.save();
+        }
+    }
+    /// The cell of the tab Keys that waits takes the next key or button, which does nothing else.
+    /// True while it has them all.
+    fn answer(&mut self, keys: &ButtonInput<KeyCode>, mouse: &ButtonInput<MouseButton>) -> bool {
+        let Some((act, place)) = self.asks else {
+            return false;
+        };
+        if keys.just_pressed(KeyCode::Escape) {
+            self.asks = None;
+        } else if let Some(new) = crate::keys::pressed(keys, mouse) {
+            self.keys.set(act, place, new);
+            self.asks = None;
+            self.off.push(new);
+            self.save();
+        }
+        true
     }
     /// Place of the open book or bag. Things before it may have come and gone.
     pub fn opened(&self, gear: &Gear) -> Option<usize> {
@@ -963,14 +1126,26 @@ impl Session {
                     self.list(g, spot, at)
                 }
             }
+            Spot::Cell(act, place) if right => {
+                self.keys.empty(act, place);
+                self.save();
+            }
             _ if right => {}
+            Spot::Cell(act, place) => {
+                self.asks = Some((act, place));
+                self.walk.end();
+            }
             Spot::Shut => self.open = None,
             Spot::Tab(to) => self.toggle(to),
             Spot::Key(i) => self.slot = i,
             Spot::Base(base) => self.assign(base),
             Spot::Defaults => {
-                self.slots = DEFAULT;
-                self.clear();
+                if self.screen == Some(Screen::Keys) {
+                    self.keys = default();
+                } else {
+                    self.slots = DEFAULT;
+                    self.clear();
+                }
                 self.save();
             }
             Spot::Roofs(off) => {
@@ -1035,6 +1210,15 @@ impl Session {
             cam.mouse(g.cursor, lift)
         };
         pad.movement = cam.walk(pad.movement);
+        let state = g.server.snapshot();
+        let walk = &mut self.walk;
+        if let Some(way) = walk.step(&g.frame, g.cursor, state, self.walks, pad.sprint) {
+            pad.movement = way;
+        }
+        if pad.roll {
+            // It still goes in the direction of the walk.
+            self.walk.stop();
+        }
         let mut pads = if let Some(world) = &mut self.world {
             world.before(&g.server)
         } else if self.bots.is_empty() {
@@ -1103,6 +1287,7 @@ impl Session {
         g.frame.cam.update(LIVE, shown);
         g.frame.lamplit = true;
         g.frame.company = crate::company::circles(self, g);
+        (g.frame.goal, g.frame.sign) = (self.walk.goal(), self.walk.sign());
         let new = g.server.snapshot();
         g.frame.paint(g.shown.as_ref().unwrap_or(new));
     }
@@ -1111,6 +1296,47 @@ impl Session {
     pub fn hold(&mut self, pad: Pad) {
         self.pad = pad;
         self.active = pad.action.map(|action| (0, action));
+    }
+    /// Taps the key for a walk to the cursor on one place after another. `goal/37:-6/33:-9/29:3:3.1`
+    /// starts at the first one, given as x:z or x:z:height. `run` before a place sprints there, and
+    /// `hold:90:33:-9` keeps the key down for 90 ticks.
+    fn stroll(&mut self, g: &mut Range, name: &str, t: u32) -> bool {
+        // The step, and the tick at which the key goes up.
+        static NOW: Mutex<(usize, u32)> = Mutex::new((0, 0));
+        let Some(spec) = name.strip_prefix("goal/") else {
+            return false;
+        };
+        let place = |n: &str| {
+            let mut n = n.split(':').map(|v| v.parse().expect("x:z:height"));
+            let at = Vec2::new(n.next().unwrap(), n.next().unwrap());
+            (at, n.next().unwrap_or_else(|| WORLD.stand(at, 0.)))
+        };
+        let steps: Vec<&str> = spec.split('/').collect();
+        let mut now = NOW.lock().unwrap();
+        if t == 0 {
+            let (at, lift) = place(steps[0]);
+            let me = &mut g.server.stage().0[0];
+            (me.at, me.lift, g.frame.cam.lift) = (at, lift, lift);
+            g.frame.cam.update(LIVE, g.server.snapshot());
+            self.walk.wait(g.server.snapshot());
+            (*now, self.pad.sprint) = ((1, 0), false);
+        } else if t > now.1 && self.walk.goal().is_none() {
+            if steps.get(now.0) == Some(&"run") {
+                self.pad.sprint = true;
+                now.0 += 1;
+            }
+            if let Some(step) = steps.get(now.0) {
+                let hold = step.strip_prefix("hold:").and_then(|s| s.split_once(':'));
+                let (ticks, step) = hold.unwrap_or(("6", step));
+                let (at, height) = place(step);
+                g.cursor = seen_at(g, at, height);
+                self.walk.press();
+                *now = (now.0 + 1, t + ticks.parse::<u32>().unwrap());
+            }
+        }
+        self.walks = t < now.1;
+        self.draw_inputs(g);
+        true
     }
     /// Scripted input for captures. `Beam*3` casts with three runes.
     pub fn study(&mut self, g: &mut Range, name: &str, t: u32) {
@@ -1146,6 +1372,7 @@ impl Session {
             || crate::gather::scene(self, g, name, t)
             || crate::crafts::scene(self, g, name, t)
             || crate::beasts::scene(self, g, name, t)
+            || self.stroll(g, name, t)
         {
             return;
         }
@@ -1430,38 +1657,22 @@ pub fn input(
     window: Single<&Window>,
     mut typed: MessageReader<KeyboardInput>,
 ) {
-    use KeyCode::*;
     let g = &mut game.0;
     let p = &mut *session;
-    // While somebody types, the game sees no key at all.
-    let none = ButtonInput::default();
+    let table = p.keys.clone();
+    let real = Now {
+        table: &table,
+        keys: &keys,
+        mouse: &mouse,
+        off: &[],
+    };
+    p.off = real.down(&p.off);
+    // While somebody types or a cell of the tab Keys waits, the game sees no key at all.
+    let (no_key, no_button) = (ButtonInput::default(), ButtonInput::default());
     let typing = window.focused && crate::chat::keys(p, g, typed.read(), &keys);
-    let keys = if typing { &none } else { &*keys };
-    let pressed = |key| keys.just_pressed(key);
-    let axis = |a, b| i32::from(keys.pressed(a)) - i32::from(keys.pressed(b));
-    // Of two opposite keys the one pressed last counts, so a quick change never stands still.
-    for (n, (a, b)) in [(KeyD, KeyA), (KeyS, KeyW)].into_iter().enumerate() {
-        p.latest[n] = match (keys.just_pressed(a), keys.just_pressed(b)) {
-            (true, false) => 1,
-            (false, true) => -1,
-            _ => p.latest[n],
-        };
-    }
-    let buttons = [MouseButton::Left, MouseButton::Right];
-    // Left, Right and Space, in the order of `CAST_INPUTS`.
-    let held = [
-        mouse.pressed(buttons[0]),
-        mouse.pressed(buttons[1]),
-        keys.pressed(Space),
-    ];
-    let hit = [
-        mouse.just_pressed(buttons[0]),
-        mouse.just_pressed(buttons[1]),
-        pressed(Space),
-    ];
-    for (wait, held) in p.wait.iter_mut().zip(held) {
-        *wait &= held;
-    }
+    let asking = window.focused && p.answer(&keys, &mouse);
+    let keys = if typing || asking { &no_key } else { &*keys };
+    let mouse = if asking { &no_button } else { &*mouse };
     p.age(time.delta_secs());
     if !window.focused {
         if !p.away {
@@ -1472,94 +1683,117 @@ pub fn input(
         return;
     }
     // The click that comes back to the window does nothing else.
-    let hit = hit.map(|hit| hit && !p.away);
-    p.away = false;
+    if std::mem::take(&mut p.away) {
+        (p.off).extend(mouse.get_just_pressed().map(|&b| Press::Mouse(b)));
+    }
     if let Some(xy) = window.cursor_position() {
         g.cursor = xy / window.size().max(Vec2::ONE) * 2. - Vec2::ONE;
     }
-    if pressed(F1) {
+    let size = Page::size(window.width() / window.height().max(1.));
+    let at = (g.cursor + Vec2::ONE) * 0.5 * size;
+    let over = |p: &Session, g: &Range| {
+        let view = p.hud.then(|| p.view(g, size));
+        view.and_then(|view| layout::hit(&view, at))
+    };
+    // On the interface these two always work, whatever they mean in the world. A press there, or
+    // one that closes the list, never reaches the world.
+    let buttons = [MouseButton::Left, MouseButton::Right];
+    let hit = buttons.map(|b| mouse.just_pressed(b) && !p.off.contains(&Press::Mouse(b)));
+    if p.menu.is_some() || over(p, g).is_some() {
+        let new = buttons.into_iter().zip(hit).filter(|(_, hit)| *hit);
+        p.off.extend(new.map(|(b, _)| Press::Mouse(b)));
+    }
+    let off = p.off.clone();
+    let now = Now {
+        table: &table,
+        keys,
+        mouse,
+        off: &off,
+    };
+    // Of two opposite keys the one pressed last counts, so a quick change never stands still.
+    for (latest, (more, less)) in p.latest.iter_mut().zip(AXES) {
+        *latest = match (now.just(more), now.just(less)) {
+            (true, false) => 1,
+            (false, true) => -1,
+            _ => *latest,
+        };
+    }
+    let held = CASTS.map(|act| now.held(act));
+    let cast = CASTS.map(|act| now.just(act));
+    for (wait, held) in p.wait.iter_mut().zip(held) {
+        *wait &= held;
+    }
+    if now.just(Act::Hide) {
         p.hud = !p.hud
     }
-    if pressed(F5) {
+    if now.just(Act::Balance) {
         p.tell(&crate::rebalance::again(g));
     }
     // An animal has no use for them, and says nothing about it.
     let animal = p.animal.is_some();
-    for (screen, key) in [
-        (Screen::Pack, KeyI),
-        (Screen::Elements, Tab),
-        (Screen::Help, KeyH),
-    ] {
-        if pressed(key) && !animal {
+    for (screen, _, act, _) in SCREENS {
+        if now.just(act) && !animal {
             p.toggle(screen);
             if screen == Screen::Help {
                 p.tip = 0.;
             }
         }
     }
-    if pressed(Enter) && !p.paused {
+    let (talk, escape) = (now.just(Act::Talk), keys.just_pressed(KeyCode::Escape));
+    if talk && !p.paused {
         if !animal {
             crate::chat::open(p);
         }
-    } else if pressed(Enter) || pressed(Escape) {
+    } else if talk || escape {
         if p.paused {
             p.resume(g);
-        } else if pressed(Escape) && (p.menu.take().is_some() || p.drag.take().is_some()) {
-        } else if pressed(Escape) && p.screen.is_some() {
+        } else if p.menu.take().is_some() || p.drag.take().is_some() {
+        } else if p.screen.is_some() {
             p.leave();
             p.screen = None;
         } else {
             p.pause(g);
         }
     }
-    let size = Page::size(window.width() / window.height().max(1.));
-    let at = (g.cursor + Vec2::ONE) * 0.5 * size;
-    p.hover = if p.hud {
-        layout::hit(&p.view(g, size), at)
-    } else {
-        None
-    };
-    // A press on the UI, or one that closes the list, never reaches the world.
-    let mut taken = p.hover.is_some();
+    // The part of the UI under the mouse takes it from the world.
+    p.hover = over(p, g);
+    let taken = p.hover.is_some();
     if hit[0] || hit[1] {
-        if let Some(spot) = p.hover {
-            p.press(g, spot, hit[1], at);
-        } else {
-            taken |= p.menu.take().is_some();
+        match p.hover {
+            Some(spot) => p.press(g, spot, hit[1], at),
+            None => p.menu = None,
         }
     }
-    p.haul(g, held[0], at);
+    p.haul(g, mouse.pressed(MouseButton::Left), at);
     let company = crate::company::Keys {
-        ask: [pressed(KeyP), keys.pressed(KeyP)],
-        friend: pressed(KeyB),
+        ask: [now.just(Act::Invite), now.held(Act::Invite)],
+        friend: now.just(Act::Friend),
     };
     if g.playing && !animal {
         crate::company::keys(p, g, company, time.delta_secs());
     }
-    let num = [Digit1, Digit2, Digit3, Digit4, Digit5]
-        .into_iter()
-        .position(pressed);
-    if let Some(n) = num.filter(|_| !animal) {
+    let element = ELEMENTS.into_iter().position(|act| now.just(act));
+    if let Some(n) = element.filter(|_| !animal) {
         p.queue(n);
     }
-    if pressed(Backspace) {
+    if now.just(Act::Clear) {
         p.clear();
     }
-    if pressed(KeyR) {
+    if now.just(Act::Again) {
         p.reset(g)
     }
     // They would take a character of a saved world away from its script.
     let free = p.world.is_none() && !animal;
-    if pressed(KeyK) && free {
+    if now.just(Act::Human) && free {
         p.human = (p.human + 1) % 6;
         g.server.choose_human(p.human)
     }
-    if pressed(KeyJ) && free {
+    if now.just(Act::Drill) && free {
         g.server.cancel_drill();
         p.drill = (p.drill + 1) % DRILLS.len();
         p.drill_start = g.server.snapshot().tick;
     }
-    let turn = (axis(KeyE, KeyZ) + axis(ArrowRight, ArrowLeft)).clamp(-1, 1);
+    let turn = now.axis(Act::TurnRight, Act::TurnLeft);
     g.frame.cam.yaw += turn as f32 * time.delta_secs() * 1.97;
     let wheel = scroll.delta.y.clamp(-1., 1.);
     if p.hover == Some(Spot::Map) {
@@ -1576,13 +1810,14 @@ pub fn input(
     }
     if animal && !taken {
         // It strikes with its head, whatever the action is called.
-        if hit[0] && !p.wait[0] {
+        if cast[0] && !p.wait[0] {
             p.tap = Some(Butt);
+            p.walk.stop();
         }
     } else if !taken {
         let gear = &state(g).play.as_ref().unwrap().fighters[0].gear;
         if p.active.is_none()
-            && let Some(i) = (0..3).find(|&i| hit[i] && !p.wait[i])
+            && let Some(i) = (0..3).find(|&i| cast[i] && !p.wait[i])
         {
             if let Some(action) = p.binding(i, gear) {
                 p.power = if p.queued.is_some() { p.stack } else { 1 };
@@ -1590,64 +1825,95 @@ pub fn input(
                 p.clear();
                 p.tap = Some(action);
                 p.active = held[i].then_some((i, action));
+                p.walk.stop();
             } else if i == 2 {
-                p.tell("Queue an element first: 1 to 5");
+                p.tell(&p.unqueued());
             }
         }
-        if mouse.just_pressed(MouseButton::Middle) {
+        if now.just(Act::Own) {
             if let Some(slot) = p.queued {
                 p.pad.own = Some(p.slots[slot]);
                 p.stack_used = p.stack;
                 p.clear();
+                p.walk.stop();
             } else {
-                p.tell("Queue an element first: 1 to 5");
+                p.tell(&p.unqueued());
             }
         }
-        for (n, key) in [KeyX, KeyC].into_iter().enumerate() {
-            if !pressed(key) {
+        for (n, act) in RING_KEYS.into_iter().enumerate() {
+            if !now.just(act) {
                 continue;
             }
             if gear.blinks(n) {
                 p.pad.ring = Some(n);
+                p.walk.stop();
             } else if let Some(item) = gear.worn[RINGS[n]] {
                 let name = ITEMS[usize::from(item)].name;
                 p.tell(&format!("{name} has no power yet"));
             } else {
-                p.tell(&format!("No ring in slot {}", RING_KEYS[n]));
+                p.tell(&p.ringless(n));
             }
         }
     }
-    let way = |n: usize, a, b| {
-        let both = keys.pressed(a) && keys.pressed(b);
-        (if both { p.latest[n] } else { axis(a, b) }) as f32
+    let way = |n: usize| {
+        let (more, less) = AXES[n];
+        let both = now.held(more) && now.held(less);
+        (if both {
+            p.latest[n]
+        } else {
+            now.axis(more, less)
+        }) as f32
     };
-    p.pad.movement = Vec2::new(way(0, KeyD, KeyA), way(1, KeyS, KeyW));
-    p.pad.sprint = keys.pressed(ShiftLeft) || keys.pressed(ShiftRight);
-    p.pad.roll |= pressed(ControlLeft) || pressed(ControlRight);
-    p.pad.pickup |= pressed(KeyF);
-    p.pad.hold = keys.pressed(KeyF);
-    p.pad.drop |= pressed(KeyG);
-    p.pad.quaff |= pressed(KeyQ);
-    if pressed(KeyF) && !animal {
-        station_key(p, g);
+    p.pad.movement = Vec2::new(way(0), way(1));
+    // Of these keys too the one pressed last counts.
+    if now.just(Act::Cursor) && !taken && !p.paused {
+        p.walk.press();
     }
-    if pressed(KeyF) || pressed(KeyG) {
+    p.walks = now.held(Act::Cursor);
+    if WALK.into_iter().any(|act| now.just(act)) {
+        p.walk.end();
+    }
+    p.pad.sprint = now.held(Act::Sprint);
+    p.pad.roll |= now.just(Act::Roll);
+    p.pad.pickup |= now.just(Act::Use);
+    p.pad.hold = now.held(Act::Use);
+    p.pad.drop |= now.just(Act::Drop);
+    p.pad.quaff |= now.just(Act::Drink);
+    if now.just(Act::Use) {
+        if works(g) {
+            p.walk.stop();
+        }
+        if !animal {
+            station_key(p, g);
+        }
+    }
+    if now.just(Act::Use) || now.just(Act::Drop) {
         // The held action belonged to the old hands.
         p.active = None;
     }
 }
+/// Whether the key for things does more here than to pick one up.
+fn works(g: &Range) -> bool {
+    let s = g.server.snapshot();
+    let (me, play) = (&s.actors[0], s.play.as_ref().unwrap());
+    let f = &play.fighters[0];
+    let work = || play.bench(me).is_some() || play.spot(0, &s.actors).is_some();
+    f.ghost.is_some() || f.beast.is_some() || play.reachable(me.at, me.lift).is_none() && work()
+}
+/// Right and left, down and up.
+const AXES: [(Act, Act); 2] = [(Act::Right, Act::Left), (Act::Down, Act::Up)];
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use bellward_effects::sim::{
-        BOOK, Balance, Fighter,
+        Actor, BOOK, Balance, Fighter,
         Kind::*,
         Numbers,
         items::{self, PICKAXE},
         rules::START_RUNES,
     };
-    use bevy::input::keyboard::Key;
+    use bevy::{ecs::system::RunSystemOnce, input::keyboard::Key};
 
     /// Rules are tested on numbers of their own, see `tests/fixed`.
     fn fixed() {
@@ -1706,7 +1972,12 @@ mod tests {
         }
         let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
         mouse.clear();
-        for b in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+        for b in [
+            MouseButton::Left,
+            MouseButton::Right,
+            MouseButton::Middle,
+            MouseButton::Back,
+        ] {
             if buttons.contains(&b) {
                 mouse.press(b)
             } else {
@@ -2618,12 +2889,15 @@ mod tests {
     fn an_empty_bar_asks_for_shift_until_it_is_released() {
         use KeyCode::*;
         let mut app = ready(&[], 0);
-        let word = |app: &App| crate::ui::hud::strain_word(me(app)).trim_end();
+        let word = |app: &App| {
+            let word = crate::ui::hud::strain_word(me(app), &session(app).keys);
+            word.trim_end().to_string()
+        };
         game_mut(&mut app).server.stage().1.fighters[0].stamina = 2.;
         for _ in 0..20 {
             tick(&mut app, &[KeyA, ShiftLeft], &[]);
         }
-        assert_eq!((me(&app).stamina, word(&app)), (0., "Release Shift"));
+        assert_eq!((me(&app).stamina, &*word(&app)), (0., "Release Shift"));
         for _ in 0..180 {
             tick(&mut app, &[KeyA, ShiftLeft], &[]);
             assert_eq!(word(&app), "Release Shift");
@@ -3615,22 +3889,789 @@ mod tests {
         let bronze = items::index("V06").unwrap();
         assert_eq!(me(&app).gear.count(bronze), 2, "nothing is lost");
     }
+
+    /// An empty folder for one test.
+    fn folder(name: &str) -> PathBuf {
+        let own = std::env::temp_dir().join(format!("bellward-{name}-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&own));
+        std::fs::create_dir_all(&own).unwrap();
+        own
+    }
     #[test]
-    fn settings_are_saved_and_old_files_still_load() {
-        for (turning, roofless) in [(false, true), (true, false)] {
-            let p = Session {
-                slots: [6, 5, 4, 3, 2],
-                turning,
-                roofless,
-                ..default()
+    fn the_settings_are_in_the_folder_of_the_user() {
+        let path = |xdg: Option<&str>, home: Option<&str>| {
+            settings_path(|name| match name {
+                "XDG_CONFIG_HOME" => xdg.map(Into::into),
+                "HOME" => home.map(Into::into),
+                _ => None,
+            })
+        };
+        let home = Some("/home/a");
+        let own = PathBuf::from("/etc/a/bellward/settings.json");
+        assert_eq!(path(Some("/etc/a"), home), Some(own));
+        let usual = PathBuf::from("/home/a/.config/bellward/settings.json");
+        // Without the variable, and with one that says nothing useful.
+        for xdg in [None, Some(""), Some("here")] {
+            assert_eq!(path(xdg, home), Some(usual.clone()));
+        }
+        assert_eq!(path(None, None), None);
+    }
+    #[test]
+    fn the_old_file_is_read_once_and_stays() {
+        let folder = folder("old");
+        let old = folder.join("grounds-bases.json");
+        for (i, (before, turning)) in [
+            ("[3,1,6,4,5]", false),
+            (
+                r#"{"keys":[3,1,6,4,5],"map_turns":true,"roofs_off":true}"#,
+                true,
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            std::fs::write(&old, before).unwrap();
+            let new = folder.join(format!("{i}/bellward/settings.json"));
+            let load = || {
+                let mut p = Session::default();
+                p.load_from(new.clone(), &old);
+                p.settings()
             };
-            assert_eq!(read(&p.record()), ([6, 5, 4, 3, 2], turning, roofless));
+            let first = load();
+            assert_eq!(
+                (first.slots, first.keys.clone()),
+                ([3, 1, 6, 4, 5], default())
+            );
+            assert_eq!((first.turning, first.roofless), (turning, turning));
+            assert_eq!(std::fs::read_to_string(&old).unwrap(), before);
+            // From now on only the new one counts.
+            std::fs::write(&old, "[6,1,3,4,5]").unwrap();
+            assert_eq!(load(), first);
         }
-        assert_eq!(read(b"[3,1,6,4,5]"), ([3, 1, 6, 4, 5], false, false));
-        for broken in [&b""[..], b"[1,1,1,1,1]", b"{}", b"7", b"[0,1"] {
-            assert_eq!(read(broken), (DEFAULT, false, false));
+        // Without both files nothing is written until something changes.
+        let new = folder.join("none/bellward/settings.json");
+        let mut p = Session::default();
+        p.load_from(new.clone(), &folder.join("none.json"));
+        assert_eq!(p.settings(), Session::default().settings());
+        assert!(!new.exists());
+        p.save();
+        assert!(new.exists());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
+    fn a_broken_part_of_the_settings_is_as_at_the_start() {
+        let first = Session::default().settings();
+        let whole = Settings {
+            slots: [6, 5, 4, 3, 2],
+            turning: true,
+            roofless: true,
+            keys: {
+                let mut keys = Table::default();
+                keys.set(Act::Roll, 1, Press::Key(KeyCode::KeyL));
+                keys
+            },
+        };
+        assert_eq!(Settings::read(&whole.write()), whole);
+        for broken in [&b""[..], b"7", b"[3,1,6,4,5]", b"{}", &whole.write()[..90]] {
+            assert_eq!(Settings::read(broken), first);
         }
-        let keys_broken = br#"{"keys":[9,0,1,2,3],"map_turns":true}"#;
-        assert_eq!(read(keys_broken), (DEFAULT, true, false));
+        let read = |part: &str, to: &str| {
+            let text = String::from_utf8(whole.write()).unwrap();
+            assert!(text.contains(part), "{text}");
+            Settings::read(text.replace(part, to).as_bytes())
+        };
+        let slots = |slots| Settings {
+            slots,
+            ..whole.clone()
+        };
+        assert_eq!(read("\"Wind\"", "\"Water\""), slots(DEFAULT));
+        assert_eq!(read("\"Wind\"", "\"Ice\""), slots(DEFAULT));
+        assert_eq!(read("\"Wind\",", ""), slots(DEFAULT));
+        let straight = Settings {
+            turning: false,
+            ..whole.clone()
+        };
+        assert_eq!(read("\"map_turns\": true", "\"map_turns\": 3"), straight);
+        let plain = Settings {
+            keys: default(),
+            ..whole.clone()
+        };
+        for (part, to) in [("KeyL", "Hyper"), ("roll", "jump"), ("KeyL", "Escape")] {
+            assert_eq!(read(part, to), plain);
+        }
+    }
+    #[test]
+    fn a_crash_leaves_a_whole_file_and_a_link_stays_a_link() {
+        let folder = folder("link");
+        let (own, link) = (folder.join("own.json"), folder.join("link/settings.json"));
+        replace(&own, b"first").unwrap();
+        std::fs::create_dir_all(folder.join("link")).unwrap();
+        std::os::unix::fs::symlink(&own, &link).unwrap();
+        replace(&link, b"second").unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read(&own).unwrap(), b"second");
+        // The new text is written beside the file and takes its place when it is whole.
+        let part = own.with_extension(format!("{}.part", std::process::id()));
+        assert!(!part.exists());
+        std::fs::create_dir(&part).unwrap();
+        assert!(replace(&own, b"third").is_err());
+        assert_eq!(std::fs::read(&own).unwrap(), b"second");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// With the tab Keys open, and a file for the settings.
+    fn keyed(name: &str) -> (App, PathBuf) {
+        let mut app = ready(&["A03", "T02", "T02"], 0);
+        let file = folder(name).join("bellward/settings.json");
+        let mut p = session_mut(&mut app);
+        p.file = Some(file.clone());
+        p.screen = Some(Screen::Keys);
+        (app, file)
+    }
+    fn cell(app: &App, act: Act, place: usize) -> Option<Press> {
+        session(app).keys.of(act)[place]
+    }
+    #[test]
+    fn a_cell_waits_for_the_next_key_or_button() {
+        use KeyCode::*;
+        use MouseButton::*;
+        let (mut app, file) = keyed("cell");
+        let at = |app: &App| state(game(app)).actors[0].at;
+        // On the way when the wait begins: the character stands, whatever is down.
+        for _ in 0..10 {
+            tick(&mut app, &[KeyD], &[]);
+        }
+        point_at(&mut app, Spot::Cell(Act::Roll, 1));
+        tick(&mut app, &[KeyD], &[Left]);
+        assert_eq!(session(&app).asks, Some((Act::Roll, 1)));
+        assert_eq!(
+            session(&app).keys,
+            Table::default(),
+            "the click itself is no answer"
+        );
+        for _ in 0..20 {
+            tick(&mut app, &[KeyD], &[]);
+        }
+        let stood = at(&app);
+        for _ in 0..20 {
+            tick(&mut app, &[KeyD], &[]);
+        }
+        assert_eq!(at(&app), stood);
+        // Escape ends the wait and nothing else.
+        tick(&mut app, &[Escape], &[]);
+        assert_eq!(session(&app).asks, None);
+        assert_eq!(session(&app).screen, Some(Screen::Keys));
+        assert!(!session(&app).paused && session(&app).keys == Table::default());
+        tick(&mut app, &[], &[]);
+        assert!(!file.exists(), "nothing has changed");
+
+        // The key that answers does only that. It also does its old act no more.
+        let runs = me(&app).gear.count(items::index("T02").unwrap());
+        for (key, buttons, new) in [
+            (&[KeyQ][..], &[][..], Press::Key(KeyQ)),
+            (&[], &[Middle], Press::Mouse(Middle)),
+            (&[], &[Right], Press::Mouse(Right)),
+            (&[], &[Left], Press::Mouse(Left)),
+            (&[Digit7], &[], Press::Key(Digit7)),
+        ] {
+            click(&mut app, Spot::Cell(Act::Roll, 1), Left);
+            assert_eq!(session(&app).asks, Some((Act::Roll, 1)));
+            point(&mut app, FIELD);
+            for _ in 0..5 {
+                tick(&mut app, key, buttons);
+            }
+            assert_eq!(
+                (session(&app).asks, cell(&app, Act::Roll, 1)),
+                (None, Some(new))
+            );
+            assert!(me(&app).roll == 0 && me(&app).gesture.action.is_none());
+            tick(&mut app, &[], &[]);
+            // Each change is in the file at once.
+            let saved = Settings::read(&std::fs::read(&file).unwrap());
+            assert_eq!(saved, session(&app).settings());
+        }
+        assert_eq!(me(&app).gear.count(items::index("T02").unwrap()), runs);
+        for _ in 0..40 {
+            tick(&mut app, &[], &[]);
+        }
+        tick(&mut app, &[Digit7], &[]);
+        assert!(me(&app).roll > 0);
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+    #[test]
+    fn keys_trade_places_are_emptied_and_come_back() {
+        use KeyCode::*;
+        use MouseButton::*;
+        let (mut app, file) = keyed("trade");
+        let load = || {
+            let mut p = Session::default();
+            p.load_from(file.clone(), Path::new("/none"));
+            p.keys
+        };
+        // Drink has the key. It gets the old one of this cell.
+        click(&mut app, Spot::Cell(Act::Cursor, 0), Left);
+        tick(&mut app, &[KeyQ], &[]);
+        tick(&mut app, &[], &[]);
+        let key = |k| Some(Press::Key(k));
+        assert_eq!(cell(&app, Act::Cursor, 0), key(KeyQ));
+        assert_eq!(cell(&app, Act::Drink, 0), key(KeyV));
+        assert_eq!(load(), session(&app).keys);
+        let bottles = |app: &App| me(app).gear.count(items::index("T02").unwrap());
+        let had = bottles(&app);
+        tick(&mut app, &[KeyQ], &[]);
+        tick(&mut app, &[], &[]);
+        assert_eq!(bottles(&app), had);
+        tick(&mut app, &[KeyV], &[]);
+        tick(&mut app, &[], &[]);
+        assert_eq!(bottles(&app), had - 1);
+        // A right click empties the cell, and the key does nothing any more.
+        click(&mut app, Spot::Cell(Act::Drink, 0), Right);
+        assert_eq!(
+            (cell(&app, Act::Drink, 0), session(&app).asks),
+            (None, None)
+        );
+        assert_eq!(load(), session(&app).keys);
+        for _ in 0..300 {
+            tick(&mut app, &[], &[]);
+        }
+        tick(&mut app, &[KeyV], &[]);
+        tick(&mut app, &[], &[]);
+        assert_eq!(bottles(&app), had - 1);
+        // The button brings all of them back, and leaves the elements alone.
+        session_mut(&mut app).slots = [3, 1, 6, 4, 5];
+        click(&mut app, Spot::Defaults, Left);
+        assert_eq!(session(&app).keys, Table::default());
+        assert_eq!(session(&app).slots, [3, 1, 6, 4, 5]);
+        assert_eq!(load(), Table::default());
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+    #[test]
+    fn the_real_buttons_work_on_the_interface_whatever_they_mean() {
+        use KeyCode::*;
+        use MouseButton::*;
+        let (mut app, file) = keyed("buttons");
+        let mut keys = Table::default();
+        keys.set(Act::Drink, 0, Press::Mouse(Left));
+        keys.set(Act::Drop, 0, Press::Mouse(Right));
+        keys.set(Act::First, 0, Press::Key(KeyL));
+        session_mut(&mut app).keys = keys;
+        let bottles = |app: &App| me(app).gear.count(items::index("T02").unwrap());
+        let had = bottles(&app);
+        // The left button picks a tab and drinks nothing there. The new key casts nothing there.
+        click(&mut app, Spot::Tab(Screen::Pack), Left);
+        assert_eq!(session(&app).screen, Some(Screen::Pack));
+        for _ in 0..5 {
+            tick(&mut app, &[KeyL], &[]);
+        }
+        assert!(me(&app).gesture.action.is_none());
+        let staff = me(&app).gear.worn[items::MAIN];
+        click(&mut app, Spot::Packed(0), Right);
+        assert!(session(&app).menu.is_some());
+        assert_eq!(me(&app).gear.worn[items::MAIN], staff);
+        // A click beside the list closes it, and that is all it does.
+        point(&mut app, FIELD);
+        tick(&mut app, &[], &[Left]);
+        tick(&mut app, &[], &[]);
+        assert!(session(&app).menu.is_none() && bottles(&app) == had);
+        // In the world they mean what the table says.
+        tick(&mut app, &[], &[Left]);
+        tick(&mut app, &[], &[]);
+        assert_eq!(bottles(&app), had - 1);
+        assert!(me(&app).gesture.action.is_none());
+        for _ in 0..3 {
+            tick(&mut app, &[KeyL], &[]);
+        }
+        assert!(session(&app).active.is_some());
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+    #[test]
+    fn second_meanings_follow_their_key_and_the_log_names_it() {
+        use KeyCode::*;
+        let mut app = ready(&[], 0);
+        let mut keys = Table::default();
+        keys.set(Act::Sprint, 0, Press::Key(KeyL));
+        keys.set(Act::Ring, 0, Press::Key(KeyM));
+        keys.set(Act::One, 0, Press::Key(Digit9));
+        keys.empty(Act::Ring2, 0);
+        session_mut(&mut app).keys = keys;
+        // A tap on it dashes, as with Shift.
+        for _ in 0..3 {
+            tick(&mut app, &[KeyD, KeyL], &[]);
+        }
+        tick(&mut app, &[KeyD], &[]);
+        tick(&mut app, &[KeyD], &[]);
+        assert!(me(&app).dash > 0);
+        for _ in 0..30 {
+            tick(&mut app, &[], &[]);
+        }
+        tick(&mut app, &[KeyM], &[]);
+        assert!(logged(&app, "No ring in slot M"));
+        tick(&mut app, &[Space], &[]);
+        assert!(logged(&app, "Queue an element first: 9 2 3 4 5"));
+        tick(&mut app, &[Digit1], &[]);
+        assert_eq!(session(&app).queued, None);
+        tick(&mut app, &[Digit9], &[]);
+        assert_eq!(session(&app).queued, Some(0));
+        assert_eq!(session(&app).ringless(1), "No ring there");
+    }
+
+    /// Places in the River road: x, z and the height of the ground.
+    type Place = [f32; 3];
+    const ROAD: Place = [37.4, -5.6, 0.];
+    const GRASS: Place = [33., -9., 0.];
+    /// On top of a cliff to which nothing leads up, and in front of it.
+    const CLIFF: Place = [-82., -29.5, 8.];
+    const FOOT: Place = [-84., -24.5, 0.];
+    const V: &[KeyCode] = &[KeyCode::KeyV];
+    fn flat([x, z, _]: Place) -> Vec2 {
+        Vec2::new(x, z)
+    }
+    /// The player, or their ghost.
+    fn who(app: &App) -> &Actor {
+        state(game(app)).self_of(0)
+    }
+    fn pace(app: &App) -> f32 {
+        who(app).locomotion.length()
+    }
+    /// Metres from the player to a place.
+    fn off(app: &App, to: Place) -> f32 {
+        who(app).at.distance(flat(to))
+    }
+    /// In the real world, with the map for the way finder.
+    fn stroller(at: Place) -> App {
+        let mut app = ready(&[], 0);
+        let g = game_mut(&mut app);
+        g.server = Server::world();
+        g.server.endless(0, true);
+        app.world_mut()
+            .resource_scope(|world, mut p: Mut<Session>| {
+                p.walk.wait(world.resource::<Game>().0.server.snapshot());
+            });
+        stand(&mut app, at);
+        app
+    }
+    /// Puts the player somewhere, with the camera on them.
+    fn stand(app: &mut App, at: Place) {
+        let g = game_mut(app);
+        let actors = g.server.stage().0;
+        (actors[0].at, actors[0].lift) = (flat(at), at[2]);
+        (actors[0].locomotion, actors[0].velocity) = default();
+        // From farther away more is in the window.
+        (g.frame.cam.lift, g.frame.cam.zoom) = (at[2], 0.6);
+        wait(app, 3);
+    }
+    #[track_caller]
+    fn aim(app: &mut App, to: Place) {
+        let at = seen_at(game(app), flat(to), to[2]);
+        assert!(at.abs().max_element() < 1., "{at} is not in the window");
+        point(app, (at + Vec2::ONE) * 0.5);
+    }
+    #[track_caller]
+    fn tap(app: &mut App, to: Place) {
+        aim(app, to);
+        tick(app, V, &[]);
+        assert!(session(app).hover.is_none(), "under a panel");
+        tick(app, &[], &[]);
+    }
+    /// Keeps the key down, with the cursor on a place.
+    #[track_caller]
+    fn hold(app: &mut App, to: Place, ticks: u32) {
+        for _ in 0..ticks {
+            aim(app, to);
+            tick(app, V, &[]);
+        }
+    }
+    fn goal(app: &App) -> Option<(Vec2, f32)> {
+        session(app).walk.goal()
+    }
+    /// Until the walk is over.
+    #[track_caller]
+    fn stroll(app: &mut App) -> u32 {
+        let mut ticks = 0;
+        while goal(app).is_some() {
+            tick(app, &[], &[]);
+            ticks += 1;
+            assert!(ticks < 900, "still at {}", who(app).at);
+        }
+        assert_eq!(session(app).walk.sign(), None);
+        ticks
+    }
+    fn wait(app: &mut App, ticks: u32) {
+        for _ in 0..ticks {
+            tick(app, &[], &[]);
+        }
+    }
+
+    #[test]
+    fn a_tap_walks_to_the_cursor_and_a_held_key_follows_it() {
+        let mut app = stroller(ROAD);
+        let ahead = (flat(GRASS) - flat(ROAD)).normalize();
+        // Also with the other key, and with the longest press that is a tap.
+        for (keys, buttons, down) in [(V, &[][..], 1), (&[], &[MouseButton::Back], 15)] {
+            stand(&mut app, ROAD);
+            aim(&mut app, GRASS);
+            tick(&mut app, keys, buttons);
+            let way = who(&app).locomotion;
+            assert!(way.length() > 0. && way.dot(ahead) > 0.99 * way.length());
+            for _ in 1..down {
+                tick(&mut app, keys, buttons);
+            }
+            assert_eq!(goal(&app), None, "one cannot know yet that it is a tap");
+            tick(&mut app, &[], &[]);
+            assert!(goal(&app).unwrap().0.distance(flat(GRASS)) < 0.05);
+            assert!(stroll(&mut app) < 100);
+            assert!(off(&app, GRASS) < 0.16, "{}", off(&app, GRASS));
+            wait(&mut app, 30);
+            assert!(off(&app, GRASS) < 0.16 && pace(&app) == 0.);
+        }
+        // Held longer, it goes where the cursor is now, and stands as soon as one lets go.
+        stand(&mut app, ROAD);
+        for to in [GRASS, [40., -7., 0.]] {
+            hold(&mut app, to, 130);
+            assert!(off(&app, to) < 0.5 && goal(&app).is_none());
+        }
+        hold(&mut app, GRASS, 20);
+        assert!(pace(&app) > 4.);
+        wait(&mut app, 10);
+        assert!(pace(&app) == 0. && off(&app, GRASS) > 2.);
+    }
+    #[test]
+    fn a_walk_waits_for_its_way_and_leads_upstairs() {
+        let mut app = stroller(ROAD);
+        // Through the door of the inn, up the stairs, and across the floor there.
+        for to in [[26., -15., 0.1], [25.3, -18.2, 2.8], [28., -17.5, 3.1]] {
+            wait(&mut app, 60);
+            let from = who(&app).at;
+            tap(&mut app, to);
+            // It stands until the way is there, and does not run into the wall.
+            let mut ticks = 2;
+            while who(&app).at == from {
+                tick(&mut app, &[], &[]);
+                ticks += 1;
+                assert!(ticks <= 15);
+            }
+            let (at, height) = goal(&app).unwrap();
+            assert!(at.distance(flat(to)) < 0.1 && (height - to[2]).abs() < 0.1);
+            stroll(&mut app);
+            assert!(off(&app, to) < 0.2, "{to:?} {}", who(&app).at);
+            assert!((who(&app).lift - to[2]).abs() < 0.2);
+        }
+    }
+    #[test]
+    fn the_goal_is_the_ground_that_one_sees() {
+        let mut app = stroller(ROAD);
+        // A bridge and a dock.
+        for (from, to) in [
+            ([31., 40.5, 0.], [31.5, 50.2, 1.28]),
+            ([93.5, 88.5, 0.], [98., 91.2, 0.44]),
+        ] {
+            stand(&mut app, from);
+            tap(&mut app, to);
+            let (at, height) = goal(&app).unwrap();
+            assert!(at.distance(flat(to)) < 0.1 && (height - to[2]).abs() < 0.1);
+            stroll(&mut app);
+            assert!(off(&app, to) < 0.2, "{to:?} {}", who(&app).at);
+            assert!((who(&app).lift - to[2]).abs() < 0.2);
+        }
+        // Beside a tree, a rock, somebody, a wall, one that runs along the line of sight, a table
+        // and the ground under a counter. Each has its own reach.
+        for (from, to, reach) in [
+            ([35., 1., 0.], [33.24, 8.18, 1.], 0.34),
+            ([20., 8., 0.], [15.09, 10.84, 0.6], 0.91),
+            (ROAD, [41.2, -9.4, 1.], 0.38),
+            ([30., -5., 0.], [24.5, -10.9, 1.2], 0.),
+            ([86.71, 99.33, 0.1], [83.17, 103.95, 0.18], 0.),
+            ([26., -15., 0.1], [28.75, -13.25, 0.92], 0.),
+            ([40.08, -9.73, 0.], [49.2, -2.02, 0.05], 0.),
+        ] {
+            stand(&mut app, from);
+            tap(&mut app, to);
+            stroll(&mut app);
+            let far = off(&app, to);
+            assert!(far < 1.65 + reach, "{to:?} {far} {}", who(&app).at);
+        }
+        // Nobody gets into this corner under the roof, so one goes up to the house.
+        let corner = [50.92, -19.28, 0.1];
+        stand(&mut app, [42.98, -13.22, 0.]);
+        tap(&mut app, corner);
+        stroll(&mut app);
+        assert!(off(&app, corner) < 4., "{}", who(&app).at);
+        // From the top of a table one steps down.
+        stand(&mut app, [24.6, -12., 0.92]);
+        assert!(who(&app).lift > 0.9);
+        tap(&mut app, [27., -13., 0.1]);
+        stroll(&mut app);
+        assert!(off(&app, [27., -13., 0.1]) < 0.2 && who(&app).lift < 0.2);
+    }
+    #[test]
+    fn with_the_key_held_one_takes_no_long_way_round() {
+        let mut app = stroller([27., -13., 0.1]);
+        // The door is near. There one stands still close to the cursor.
+        let out = [25.5, -9.5, 0.];
+        hold(&mut app, out, 120);
+        let at = who(&app).at;
+        for _ in 0..60 {
+            hold(&mut app, out, 1);
+            assert!(who(&app).at == at && pace(&app) == 0.);
+        }
+        assert!(off(&app, out) < 0.4, "{at}");
+        // To the place behind this wall the way is long, so one slides along the wall.
+        let from = [23., -12., 0.1];
+        stand(&mut app, from);
+        hold(&mut app, [20., -14.5, 0.], 120);
+        assert!(
+            off(&app, from) > 2. && who(&app).lift > 0.09,
+            "{}",
+            who(&app).at
+        );
+        // A tap takes any way.
+        wait(&mut app, 1);
+        tap(&mut app, [20., -14.5, 0.]);
+        stroll(&mut app);
+        assert!(off(&app, [20., -14.5, 0.]) < 0.2 && who(&app).lift < 0.09);
+        // With the cursor on a wall one stands beside it.
+        stand(&mut app, [31.5, -9.5, 0.]);
+        hold(&mut app, [27.5, -13., 0.1], 120);
+        let at = who(&app).at;
+        hold(&mut app, [27.5, -13., 0.1], 30);
+        assert!(who(&app).at == at && pace(&app) == 0.);
+    }
+    #[test]
+    fn a_tapped_walk_ends_when_one_does_something_else() {
+        use KeyCode::*;
+        let mut app = stroller(ROAD);
+        wear(&mut app, &["A01", "P08"]);
+        let ahead = (flat(GRASS) - flat(ROAD)).normalize();
+        let set_out = |app: &mut App| {
+            stand(app, ROAD);
+            wait(app, 90);
+            tap(app, GRASS);
+            wait(app, 5);
+            assert!(goal(app).is_some() && pace(app) > 2.);
+        };
+        set_out(&mut app);
+        for _ in 0..15 {
+            tick(&mut app, &[KeyD], &[]);
+            assert_eq!(goal(&app), None);
+        }
+        assert!(who(&app).locomotion.x > 4.);
+        // The roll still goes where the walk went.
+        set_out(&mut app);
+        let from = who(&app).at;
+        tick(&mut app, &[ControlLeft], &[]);
+        assert!(me(&app).roll > 0 && goal(&app).is_none());
+        wait(&mut app, 10);
+        let went = who(&app).at - from;
+        assert!(went.dot(ahead) > 0.95 * went.length() && went.length() > 0.5);
+        // To choose an element is no cast yet.
+        set_out(&mut app);
+        tick(&mut app, &[Digit1], &[]);
+        assert!(goal(&app).is_some());
+        tick(&mut app, &[Space], &[]);
+        assert!(me(&app).gesture.action.is_some() && goal(&app).is_none());
+        set_out(&mut app);
+        tick(&mut app, &[], &[MouseButton::Left]);
+        assert!(me(&app).gesture.action.is_some() && goal(&app).is_none());
+        set_out(&mut app);
+        tick(&mut app, &[KeyX], &[]);
+        assert!(me(&app).blink_cd > 0 && goal(&app).is_none());
+        // Knocked over, and dead.
+        for deed in [
+            |s: &mut Server| s.shove(0, bevy::math::Vec3::new(2., 2., 0.)),
+            |s: &mut Server| s.stage().0[0].hp = 0.,
+        ] {
+            set_out(&mut app);
+            deed(&mut game_mut(&mut app).server);
+            wait(&mut app, 2);
+            assert_eq!(goal(&app), None);
+            game_mut(&mut app).server.stage().0[0].hp = 100.;
+            wait(&mut app, 240);
+        }
+        set_out(&mut app);
+        let focus = |app: &mut App, focused| {
+            let world = app.world_mut();
+            let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
+            window.focused = focused;
+            tick(app, &[], &[]);
+        };
+        focus(&mut app, false);
+        assert_eq!(goal(&app), None);
+        focus(&mut app, true);
+        wait(&mut app, 5);
+        assert!(goal(&app).is_none() && pace(&app) == 0.);
+        // Work at a bench.
+        stand(&mut app, [59.98, 9.2, 0.]);
+        tap(&mut app, [57., 7., 0.]);
+        assert!(goal(&app).is_some());
+        tick(&mut app, &[KeyF], &[]);
+        assert!(goal(&app).is_none() && session(&app).screen.is_some());
+    }
+    #[test]
+    fn a_tapped_walk_goes_on_while_one_does_other_things() {
+        use KeyCode::*;
+        let mut app = stroller([46., -7., 0.]);
+        wear(&mut app, &["A01", "T02"]);
+        game_mut(&mut app).server.endless(0, false);
+        let to = [33., -7., 0.];
+        tap(&mut app, to);
+        let also = |app: &mut App, keys: &[KeyCode], ticks: u32| {
+            for _ in 0..ticks {
+                tick(app, keys, &[]);
+            }
+            assert!(goal(app).is_some() && pace(app) > 3., "{keys:?}");
+            let now = pace(app);
+            wait(app, 1);
+            now
+        };
+        assert!(also(&mut app, &[ShiftLeft], 25) > 6.);
+        wait(&mut app, 12);
+        // A tap on it is a dash in the direction of the walk.
+        also(&mut app, &[ShiftLeft], 1);
+        assert!(me(&app).dash > 0);
+        wait(&mut app, 30);
+        for open in [true, false] {
+            also(&mut app, &[KeyI], 1);
+            assert_eq!(session(&app).screen.is_some(), open);
+        }
+        let bottles = |app: &App| me(app).gear.count(items::index("T02").unwrap());
+        let had = bottles(&app);
+        also(&mut app, &[KeyQ], 1);
+        assert_eq!(bottles(&app), had - 1);
+        let armed = |app: &App| me(app).gear.worn.contains(&items::index("A01"));
+        for (key, holds) in [(KeyG, false), (KeyF, true)] {
+            also(&mut app, &[key], 1);
+            assert_eq!(armed(&app), holds);
+        }
+        // The letters mean nothing else now.
+        write(
+            &mut app,
+            &[(Enter, Key::Enter), (KeyW, Key::Character("w".into()))],
+        );
+        assert!(session(&app).chat.typing.is_some() && goal(&app).is_some());
+        stroll(&mut app);
+        assert!(off(&app, to) < 0.2, "{}", who(&app).at);
+    }
+    #[test]
+    fn with_the_key_held_one_rolls_and_casts_on_the_way() {
+        use KeyCode::*;
+        let mut app = stroller([46., -7., 0.]);
+        let to = [33., -7., 0.];
+        let follows = |app: &App| who(app).locomotion.x < -4.;
+        hold(&mut app, to, 30);
+        assert!(follows(&app));
+        tick(&mut app, &[KeyV, ControlLeft], &[]);
+        assert!(me(&app).roll > 0);
+        hold(&mut app, to, 60);
+        assert!(me(&app).roll == 0 && follows(&app));
+        tick(&mut app, &[KeyV, Digit1], &[]);
+        tick(&mut app, &[KeyV, Space], &[]);
+        assert!(me(&app).gesture.action.is_some());
+        hold(&mut app, to, 30);
+        assert!(follows(&app));
+        // A direction key ends it, also when it is up again.
+        tick(&mut app, &[KeyV, KeyS], &[]);
+        for _ in 0..20 {
+            tick(&mut app, &[KeyV, KeyS], &[]);
+        }
+        assert!(who(&app).locomotion.y > 4.);
+        hold(&mut app, to, 15);
+        assert_eq!(pace(&app), 0.);
+    }
+    #[test]
+    fn a_place_without_a_way_gets_a_red_sign_and_nothing_else() {
+        let mut app = stroller(FOOT);
+        tap(&mut app, CLIFF);
+        let (at, height, _) = session(&app).walk.sign().unwrap();
+        assert!(at.distance(flat(CLIFF)) < 0.1 && height == 8.);
+        for _ in 0..45 {
+            assert!(goal(&app).is_none() && off(&app, FOOT) < 0.01);
+            tick(&mut app, &[], &[]);
+        }
+        assert_eq!(session(&app).walk.sign(), None);
+        // A walk from before goes on, and does not even stop.
+        let to = [-88., -23.5, 0.];
+        tap(&mut app, to);
+        wait(&mut app, 10);
+        let (before, brisk) = (goal(&app), pace(&app));
+        aim(&mut app, CLIFF);
+        for _ in 0..8 {
+            tick(&mut app, V, &[]);
+            assert_eq!(pace(&app), brisk);
+        }
+        tick(&mut app, &[], &[]);
+        assert!(goal(&app) == before && pace(&app) == brisk);
+        assert!(session(&app).walk.sign().is_some());
+        while goal(&app).is_some() {
+            tick(&mut app, &[], &[]);
+        }
+        assert!(off(&app, to) < 0.2, "{}", who(&app).at);
+    }
+    #[test]
+    fn swimmers_ghosts_and_animals_walk_to_the_cursor_too() {
+        // From the bank into the river, and out of it on the other side.
+        let mut app = stroller([7., -5., 0.]);
+        for to in [[1., -5., 0.], [-5.5, -5., 0.]] {
+            tap(&mut app, to);
+            stroll(&mut app);
+            assert!(off(&app, to) < 0.2);
+        }
+        // The ghost of a body that can still be woken stays near it.
+        stand(&mut app, ROAD);
+        let (actors, play) = game_mut(&mut app).server.stage();
+        (actors[0].hp, play.fighters[0].led) = (0., true);
+        wait(&mut app, 3);
+        assert!(me(&app).ghost.as_ref().unwrap().bound);
+        tap(&mut app, GRASS);
+        stroll(&mut app);
+        let body = state(game(&app)).actors[0].at;
+        assert!((2.8..3.01).contains(&who(&app).at.distance(body)));
+        // A free one goes through the walls of the inn.
+        for _ in 0..125 {
+            tick(&mut app, &[KeyCode::KeyF], &[]);
+        }
+        assert!(!me(&app).ghost.as_ref().unwrap().bound);
+        wait(&mut app, 60);
+        let from = who(&app).at;
+        let to = [26., -15., 0.1];
+        tap(&mut app, to);
+        let mut beside = 0f32;
+        while goal(&app).is_some() {
+            tick(&mut app, &[], &[]);
+            let way = (flat(to) - from).normalize();
+            beside = beside.max((who(&app).at - from).perp_dot(way).abs());
+        }
+        assert!(off(&app, to) < 0.2 && beside < 0.1);
+        // The stag goes round by its own rules.
+        let mut app = stroller(ROAD);
+        game_mut(&mut app).server.become_beast(Beast::Stag);
+        session_mut(&mut app).animal = Some(Beast::Stag);
+        stand(&mut app, ROAD);
+        for to in [GRASS, [45., -8., 0.]] {
+            tap(&mut app, to);
+            stroll(&mut app);
+            assert!(off(&app, to) < 0.4);
+        }
+        // First it has to turn round.
+        hold(&mut app, GRASS, 60);
+        assert!(pace(&app) > 3.);
+        hold(&mut app, GRASS, 200);
+        assert!(off(&app, GRASS) < 0.6 && pace(&app) == 0.);
+    }
+    #[test]
+    fn without_a_map_one_walks_straight() {
+        let mut app = stroller(ROAD);
+        session_mut(&mut app).walk = default();
+        tap(&mut app, GRASS);
+        assert!(pace(&app) > 0.);
+        // The map is made meanwhile, and nobody waits for it.
+        app.world_mut().run_system_once(find_ways).unwrap();
+        stroll(&mut app);
+        assert!(off(&app, GRASS) < 0.16);
+        // On the small field there is none at all.
+        let mut app = ready(&[], 0);
+        tap(&mut app, [4., 3., 0.]);
+        assert!(pace(&app) > 0.);
+        stroll(&mut app);
+        assert!(off(&app, [4., 3., 0.]) < 0.16);
     }
 }

@@ -1,6 +1,9 @@
 //! The console, the runes by the player, the log and marks over other people.
 use super::{Motion, atlas::Icon, facts, fading, layout::*, map, page::*, panel};
-use crate::grounds::{DRILLS, FORMS, HUMANS, Session};
+use crate::{
+    grounds::{DRILLS, FORMS, HUMANS, Session},
+    keys::{Act, CASTS, ELEMENTS, Press, Table, WALK},
+};
 use bellward_effects::{
     Range,
     sim::{
@@ -69,7 +72,7 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
         None => {}
     }
     health(o, s, m, Rect { h: 13., ..r });
-    stamina(o, f, m, Rect::new(r.x, r.y + 14.5, r.w, 10.));
+    stamina(o, &p.keys, f, m, Rect::new(r.x, r.y + 14.5, r.w, 10.));
 
     let blocked = facts::no_cast(s, f).is_some();
     let runes = f.gear.runes();
@@ -80,7 +83,7 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
         let cost = n.rune_cost(if queued { p.stack } else { 1 });
         let key = Key {
             base,
-            name: i + 1,
+            name: p.keys.short(ELEMENTS[i]).unwrap_or_default(),
             count: (!f.endless).then_some(runes[base]),
             over: p.hover == Some(Spot::Element(i)),
             chosen: queued,
@@ -95,10 +98,10 @@ fn console(o: &mut Page, p: &Session, s: &Snapshot, f: &Fighter, m: &Motion, all
     }
     belongings(o, p, s, f, m, all);
 }
-/// An element on a number key.
+/// An element on its key.
 pub struct Key {
     pub base: usize,
-    pub name: usize,
+    pub name: String,
     pub count: Option<u16>,
     pub over: bool,
     pub chosen: bool,
@@ -125,6 +128,12 @@ fn health(o: &mut Page, s: &Snapshot, m: &Motion, bar: Rect) {
     let health = format!("{:.0}", hp.ceil());
     o.rimmed(bar.middle().x, bar.y + 11., &health, SMALL, tone);
 }
+/// The name of a key in the corner of its slot. A long one is smaller and starts at the edge.
+pub fn corner(o: &mut Page, r: Rect, at: Vec2, name: &str, tone: u32) {
+    let t = Page::fit(name, 24.);
+    let x = at.x.min(r.w - 1.5 - Page::width(name, t));
+    o.rim_text(r.x + x, r.y + at.y, name, t, tone);
+}
 /// A rune stone in the frame of the ring and potion slots.
 pub fn rune_key(o: &mut Page, r: Rect, k: Key) {
     o.slot(r, None, k.over || k.chosen);
@@ -142,28 +151,25 @@ pub fn rune_key(o: &mut Page, r: Rect, k: Key) {
         o.chosen(r);
     }
     let tone = if k.blocked { MUTED } else { CREAM };
-    o.rim_text(r.x + 4., r.y + 13., &k.name.to_string(), SMALL, tone);
+    corner(o, r, Vec2::new(4., 13.), &k.name, tone);
     if let Some(n) = k.count {
         number(o, r, n);
     }
 }
 /// What the stamina bar says before its number.
-pub fn strain_word(f: &Fighter) -> &'static str {
-    if f.broken {
-        "Guard broken  "
-    } else if f.spent {
-        "Release Shift  "
-    } else if f.tired {
-        "Winded  "
-    } else {
-        ""
+pub fn strain_word(f: &Fighter, keys: &Table) -> String {
+    match keys.name(Act::Sprint) {
+        _ if f.broken => "Guard broken  ".into(),
+        Some(key) if f.spent => format!("Release {key}  "),
+        _ if f.tired => "Winded  ".into(),
+        _ => String::new(),
     }
 }
 /// Stamina with its number. A mark shows where a guard or sprint works again.
-fn stamina(o: &mut Page, f: &Fighter, m: &Motion, r: Rect) {
+fn stamina(o: &mut Page, keys: &Table, f: &Fighter, m: &Motion, r: Rect) {
     let n = Numbers::default().stamina;
     let part = f.stamina / n.all;
-    let word = strain_word(f);
+    let word = strain_word(f, keys);
     let spent = f.broken || f.tired;
     let tone = match f.stamina {
         _ if spent => BAD,
@@ -193,8 +199,8 @@ fn holds(f: &Fighter) -> bool {
     let stream = |a| matches!(a, Action::Cast(s) if s.stream());
     f.sustains().is_some() || f.gesture.release == 0 && f.gesture.action.is_some_and(stream)
 }
-/// The level of the queued element over its slot: cost, and the page Space would use.
-/// A missing page is only a note until Space was refused.
+/// The level of the queued element over its slot: cost, and the page its third spell would use.
+/// A missing page is only a note until that spell was refused.
 fn level(o: &mut Page, slot: Rect, f: &Fighter, base: usize, stack: u8, denied: bool) {
     const DOT: f32 = 13.;
     const PICTURE: f32 = 19.;
@@ -276,7 +282,8 @@ fn belongings(
                 o.edge(r, 0., 1.5, CREAM, flash);
             }
         }
-        o.rim_text(r.x + 3.5, r.y + 12., facts::RING_KEYS[n], SMALL, tone);
+        let key = p.keys.short(facts::RING_KEYS[n]).unwrap_or_default();
+        corner(o, r, Vec2::new(3.5, 12.), &key, tone);
     }
 
     let r = find(all, Spot::Potion);
@@ -292,7 +299,8 @@ fn belongings(
         number(o, r, count);
     }
     let tone = if count > 0 { CREAM } else { MUTED };
-    o.rim_text(r.x + 3.5, r.y + 12., "Q", SMALL, tone);
+    let key = p.keys.short(Act::Drink).unwrap_or_default();
+    corner(o, r, Vec2::new(3.5, 12.), &key, tone);
 
     let r = find(all, Spot::Ammo);
     o.slot(r, None, over(Spot::Ammo));
@@ -349,7 +357,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     let s = super::state(g);
     let play = s.play.as_ref().unwrap();
     if let Some(ghost) = f.ghost.as_ref().filter(|_| !p.paused) {
-        return farewell(o, g, ghost);
+        return farewell(o, p, g, ghost);
     }
     if s.actors[0].hp <= 0. || f.depth >= 1.1 || p.paused {
         return;
@@ -365,7 +373,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     };
     let (index, place) = play.found(find);
     let item = &ITEMS[usize::from(index)];
-    let change = facts::change(&f.gear, index);
+    let change = facts::change(&f.gear, index, &p.keys);
     let mut lines = vec![change.place];
     if let Find::Item(i) = find {
         let thing = &play.items[i].thing;
@@ -391,7 +399,9 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
         .map(|l| Page::width(l, SMALL))
         .fold(0., f32::max);
     let mark = if order.is_some() { 15. } else { 0. };
-    let w = (Page::width(item.name, SMALL) + 24. + mark).max(widest) + 16.;
+    let key = p.keys.name(Act::Use);
+    let first = Page::cap_width(&key) + Page::width(item.name, SMALL);
+    let w = (first + mark).max(widest) + 16.;
     let h = 25. + 15. * lines.len() as f32;
     let size = Vec2::new(o.w, o.h);
     let at = project(&g.frame.uniforms, size, place);
@@ -403,8 +413,8 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
         ..o.crisp(Rect::new(x.min(o.w - w - 4.), at.y - h * 0.4, w, h))
     };
     o.sheet(r);
-    let end = o.key(r.x + 6., r.y + 14.5, "F");
-    let end = o.text(end + 6., r.y + 19., item.name, SMALL, CREAM);
+    let x = o.cap(r.x + 6., r.y + 14.5, &key);
+    let end = o.text(x, r.y + 19., item.name, SMALL, CREAM);
     if let Some(order) = order {
         o.verdict(Vec2::new(end + 10., r.y + 14.5), order);
     }
@@ -418,7 +428,7 @@ fn prompt(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
 }
 
 /// What a ghost can do by holding the key, with how long it has been held.
-fn farewell(o: &mut Page, g: &Range, ghost: &Ghost) {
+fn farewell(o: &mut Page, p: &Session, g: &Range, ghost: &Ghost) {
     let s = super::state(g);
     let grave = s.play.as_ref().unwrap().grave_of(0);
     let grave = grave.filter(|grave| grave.at.distance(ghost.me.at) <= GRAVE_REACH);
@@ -431,9 +441,11 @@ fn farewell(o: &mut Page, g: &Range, ghost: &Ghost) {
         Some(grave) => (grave.at, "Rise", &["Hold for 2 seconds."][..]),
         None => return,
     };
+    let key = p.keys.name(Act::Use);
+    let first = Page::cap_width(&key) + Page::width(title, SMALL);
     let widest = (lines.iter())
         .map(|l| Page::width(l, SMALL))
-        .fold(0., f32::max);
+        .fold(first, f32::max);
     let (w, h) = (widest + 16., 34. + 15. * lines.len() as f32);
     let size = Vec2::new(o.w, o.h);
     let on = |at: Vec2, lift| project(&g.frame.uniforms, size, Vec3::new(at.x, lift, at.y));
@@ -452,8 +464,8 @@ fn farewell(o: &mut Page, g: &Range, ghost: &Ghost) {
         ..o.crisp(Rect::new(x, at.y - h * 0.6, w, h))
     };
     o.sheet(r);
-    let end = o.key(r.x + 6., r.y + 14.5, "F");
-    o.text(end + 6., r.y + 19., title, SMALL, CREAM);
+    let x = o.cap(r.x + 6., r.y + 14.5, &key);
+    o.text(x, r.y + 19., title, SMALL, CREAM);
     for (n, line) in lines.iter().enumerate() {
         o.text(r.x + 7., r.y + 35. + 15. * n as f32, line, SMALL, MUTED);
     }
@@ -556,34 +568,53 @@ fn log(o: &mut Page, p: &Session, y: f32) {
 
 /// Seconds the line about death stays.
 const BANNER: f32 = 6.;
+/// The line of keys after the start, without what has no key.
+fn tips(keys: &Table) -> Vec<(Option<String>, &'static str)> {
+    let mouse = |act| matches!(keys.of(act)[0], Some(Press::Mouse(_)));
+    let all = [
+        (keys.several(&WALK), "Move"),
+        (keys.name(Act::Cursor), "To the cursor"),
+        (keys.several(&ELEMENTS), "Element"),
+        if mouse(Act::First) && mouse(Act::Second) {
+            (keys.name(Act::Third), "or mouse: cast")
+        } else {
+            (keys.several(&CASTS), "Cast")
+        },
+        (keys.name(Act::Sprint), "Sprint or dash"),
+        (keys.name(Act::Use), "Take or work"),
+        (keys.name(Act::Help), "All keys"),
+    ];
+    // Very long names would push the others off the page.
+    let short = |key: &String| Page::width(key, SMALL) < 110.;
+    all.into_iter()
+        .filter(|(key, _)| key.as_ref().is_some_and(short))
+        .collect()
+}
 /// One line at the top: how to play, paused, or fallen.
 fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
-    let plate = |o: &mut Page, y: f32, keys: &[(&str, &str)]| {
-        let part = |(key, word): &(&str, &str)| {
-            let key = if key.is_empty() {
-                0.
-            } else {
-                Page::key_width(key) + 5.
-            };
+    let plate = |o: &mut Page, y: f32, parts: &[(Option<String>, &str)]| {
+        let part = |(key, word): &(Option<String>, &str)| {
+            let key = (key.as_ref()).map_or(0., |key| Page::key_width(key) + 5.);
             key + Page::width(word, SMALL) + 12.
         };
-        let w = keys.iter().map(part).sum::<f32>() + 4.;
+        let w = parts.iter().map(part).sum::<f32>() + 4.;
         let r = Rect::new(((o.w - w) * 0.5).round(), y, w, 28.);
         o.panel(r);
         let mut x = r.x + 8.;
-        for (key, word) in keys {
-            if !key.is_empty() {
+        for (key, word) in parts {
+            if let Some(key) = key {
                 x = o.key(x, r.y + 14., key) + 5.;
             }
             x = o.text(x, r.y + 18.5, word, SMALL, CREAM) + 12.;
         }
     };
     if p.paused {
-        plate(
-            o,
-            o.h * 0.3,
-            &[("", "Paused"), ("Enter", "Go on"), ("H", "Keys")],
-        );
+        // Esc goes on as well, and nobody can take that key away.
+        let on = p.keys.name(Act::Talk).or(Some("Esc".into()));
+        let mut parts = vec![(None, "Paused"), (on, "Go on")];
+        let help = p.keys.name(Act::Help);
+        parts.extend(help.map(|key| (Some(key), "Help")));
+        plate(o, o.h * 0.3, &parts);
     } else if s.actors[0].hp <= 0. {
         let ghost = &s.play.as_ref().unwrap().fighters[0].ghost;
         let line = match ghost {
@@ -591,39 +622,31 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
             Some(_) => "You are a ghost. Your grave is on the map",
             None => "You fell",
         };
-        let mut keys = vec![("", line)];
+        let mut parts = vec![(None, line)];
         // It says so once and then leaves the view. A saved world does not begin again.
         let left = match ghost {
             Some(g) => (BANNER - g.age as f32 / 60.).clamp(0., 1.),
             None => 1.,
         };
         if left <= 0. {
-            keys.clear();
-        } else if p.world.is_none() {
-            keys.push(("R", "Start again"));
+            parts.clear();
+        } else if p.world.is_none()
+            && let Some(key) = p.keys.name(Act::Again)
+        {
+            parts.push((Some(key), "Start again"));
         }
         let top = view.tip || p.drill != 0;
-        if !keys.is_empty() {
+        if !parts.is_empty() {
             let first = o.dots.len();
-            plate(o, if top { 32. } else { 0. }, &keys);
+            plate(o, if top { 32. } else { 0. }, &parts);
             o.fade(first, left);
         }
     }
     if view.tip {
-        plate(
-            o,
-            0.,
-            &[
-                ("W A S D", "Move"),
-                ("1 to 5", "Element"),
-                ("Space", "or mouse: cast"),
-                ("Shift", "Sprint or dash"),
-                ("F", "Take or work"),
-                ("H", "All keys"),
-            ],
-        );
+        plate(o, 0., &tips(&p.keys));
     } else if p.drill != 0 {
-        plate(o, 0., &[("J", &format!("Drill: {}", DRILLS[p.drill]))]);
+        let drill = format!("Drill: {}", DRILLS[p.drill]);
+        plate(o, 0., &[(p.keys.name(Act::Drill), &drill)]);
     }
 }
 

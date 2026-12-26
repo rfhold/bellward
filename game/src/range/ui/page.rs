@@ -25,7 +25,7 @@ pub const GHOST: u32 = 0x4a433c;
 #[derive(Clone, Copy)]
 pub struct Type(pub f32, pub bool);
 pub const SMALL: Type = Type(13., false);
-/// Only for numbers in the stamina bar and names under the stones.
+/// Only for numbers in the stamina bar, names under the stones and long names of keys.
 pub const TINY: Type = Type(11., false);
 
 const CELL: f32 = 80.;
@@ -389,6 +389,31 @@ impl Page {
         self.fill(r, 0., LIFT, 1.);
         self.mid(x + w * 0.5, y + 4.5, s, SMALL, CREAM);
         x + w
+    }
+    /// The key of an act before its text, if it has one. Returns where the text begins.
+    pub fn cap(&mut self, x: f32, y: f32, key: &Option<String>) -> f32 {
+        (key.as_ref()).map_or(x + 1., |key| self.key(x, y, key) + 6.)
+    }
+    /// The width that `cap` takes.
+    pub fn cap_width(key: &Option<String>) -> f32 {
+        (key.as_ref()).map_or(1., |key| Self::key_width(key) + 7.)
+    }
+    /// The small type, or the tiny one if the text is wider than this.
+    pub fn fit(s: &str, w: f32) -> Type {
+        if Self::width(s, SMALL) <= w {
+            SMALL
+        } else {
+            TINY
+        }
+    }
+    /// The letters drawn so far, without the spaces.
+    #[cfg(test)]
+    pub fn letters(&self) -> String {
+        let all = self.dots.iter().filter(|d| d.uv[2] == 0.);
+        let each = all
+            .step_by(6)
+            .map(|d| (d.uv[0] * 16. + d.uv[1] * 192.).round() as u8);
+        each.map(|n| char::from(n % 96 + 32)).collect()
     }
     /// Triangle up for better, down for worse, a bar for the same.
     pub fn verdict(&mut self, at: Vec2, order: std::cmp::Ordering) {

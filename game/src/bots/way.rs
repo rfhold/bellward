@@ -4,12 +4,15 @@ use super::view::{BODY, Solid};
 use crate::sim::land::{POND, depth};
 use glam::Vec2;
 
+mod cursor;
 mod map;
 mod search;
 mod trip;
+mod walk;
 
 pub(crate) use search::Ways;
 pub(super) use trip::{Goal, Guide, Leg, Trip};
+pub use walk::Walk;
 
 /// Makes the map of the world, which takes a moment. Else the first tick with a bot does it.
 pub fn prepare() {
