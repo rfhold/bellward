@@ -726,3 +726,44 @@ impl Mind {
         }
     }
 }
+
+#[test]
+fn a_dragon_seldom_repeats_its_breath_when_the_rest_ends() {
+    use super::{Beast, ground::Ground, mind::Scene};
+    use crate::sim::Server;
+
+    let mut s = Server::sandbox(35);
+    s.loose(Beast::Dragon, &[1]);
+    let (actors, _) = s.stage();
+    actors[1].at = Vec2::ZERO;
+    actors[1].dir = Vec2::X;
+    actors[0].at = Vec2::X * (Beast::Dragon.model().reach[1] + 5.5);
+    let scene = Scene::of(s.snapshot());
+    let f = &scene.play.fighters[1];
+    let b = f.beast.as_ref().unwrap();
+    let mut mind = b.mind.clone().unwrap();
+    let me = Me {
+        id: 1,
+        p: &scene.s.actors[1],
+        f,
+        b,
+        row: b.kind.row(),
+        herd: &scene.play.herds[mind.home],
+        ground: Ground::of(b.kind, &scene.play.land),
+        scene: &scene,
+    };
+    let foe = &scene.s.actors[0];
+    let breath = me
+        .row
+        .moves
+        .iter()
+        .position(|m| m.name == "breath")
+        .unwrap();
+    assert!(me.ready(breath, foe.at) && me.fits(breath, foe, false));
+    assert_eq!(mind.pick(&me, foe, false), Some(breath));
+    mind.fight.last = Some(breath);
+    let repeated = (0..2000)
+        .filter(|_| mind.pick(&me, foe, false) == Some(breath))
+        .count();
+    assert!((1..80).contains(&repeated), "{repeated} repeats");
+}
