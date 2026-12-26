@@ -252,9 +252,8 @@ const BONDS: usize = 50;
 pub fn indoors(at: glam::Vec2, lift: f32) -> bool {
     sight::room(at, lift).is_some()
 }
-/// Whether `id` would hear `by` near by: nothing stands between them. The dead talk and hear like
-/// the living. Animals do not count.
-pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
+/// Whether `id` sees `by`, also a ghost. Animals do not count.
+pub fn sees(s: &Snapshot, id: usize, by: usize) -> bool {
     if s.actors[id].kind.beast().is_some() {
         return false;
     }
@@ -262,10 +261,16 @@ pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
     let eyes = || sight::Eyes::new(s.solid().is_some(), me.at, me.lift);
     id != by && eyes().see(other.at, other.lift)
 }
-/// Whether `id` meets `by`: as `hears`, but the living do not meet a ghost.
+/// Whether `id` would hear `by` near by: one of them sees the other. Whoever is in a house sees out
+/// and is not seen, and words go both ways, or half of a talk would be lost. The dead talk and hear
+/// like the living.
+pub fn hears(s: &Snapshot, id: usize, by: usize) -> bool {
+    sees(s, id, by) || sees(s, by, id)
+}
+/// Whether `id` meets `by`: it sees them, but the living do not meet a ghost.
 pub fn meets(s: &Snapshot, id: usize, by: usize) -> bool {
     let ghost = |i: usize| (s.play.as_ref()).is_some_and(|p| p.fighters[i].ghost.is_some());
-    (ghost(id) || !ghost(by)) && hears(s, id, by)
+    (ghost(id) || !ghost(by)) && sees(s, id, by)
 }
 
 /// Every bot of a world.
@@ -510,7 +515,7 @@ impl Bots {
                     self.said.push(Said {
                         tick: s.tick,
                         event: Event::Said { by: b.id, word },
-                        to: (0..count).filter(|i| hears(s, *i, b.id)).collect(),
+                        to: (0..count).filter(|i| sees(s, *i, b.id)).collect(),
                     });
                 }
                 wishes.extend(b.orders.bonds.drain(..).map(|w| (b.id, w)));

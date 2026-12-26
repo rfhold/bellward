@@ -2,7 +2,9 @@
 //! and know no more of it than a player.
 mod fixed;
 use bellward_effects::{
-    bots::{Bots, Brain, Dice, Event, Fault, Once, Orders, Target, Temper, View, Walk, hears},
+    bots::{
+        Bots, Brain, Dice, Event, Fault, Once, Orders, Target, Temper, View, Walk, hears, meets,
+    },
     build::{CELL, STOREY, TOWN},
     sim::{Server, Spell, WORLD, foot, items::ITEMS, land::depth_at, start::START},
     terrain::{Span, TERRAIN},
@@ -469,7 +471,10 @@ fn who_is_in_a_house_is_seen_only_from_inside() {
     let road = (inn.site.to_world(vec2(2.5, 6.) * CELL), 0.);
     let knows = |a, b| {
         let (s, eyes) = look(a, b, false);
-        assert_eq!(hears(s.snapshot(), 0, 1), eyes.seen, "ears and eyes");
+        let s = s.snapshot();
+        assert_eq!(meets(s, 0, 1), eyes.seen, "whoever is seen is met");
+        assert_eq!(hears(s, 0, 1), hears(s, 1, 0), "half of a talk is lost");
+        assert_eq!(hears(s, 0, 1), meets(s, 0, 1) || meets(s, 1, 0));
         eyes.seen
     };
     assert!(road.0.distance(table.0) < 6.);

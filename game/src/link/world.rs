@@ -13,8 +13,8 @@ use super::{
 };
 use crate::{
     bots::{
-        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, meets, spots,
-        way,
+        Bonds, Bots, NO_PARTY, Spoken, TEXT_MOST, Temper, To, arena::Entrant, brains, meets, sees,
+        spots, way,
     },
     sim::{
         DT, Pad, Part, Play, Server, Snapshot, WORLD, items,
@@ -642,6 +642,7 @@ impl World {
                             until,
                             dead: (s.play.as_ref())
                                 .is_some_and(|p| p.fighters[w.by].ghost.is_some()),
+                            hidden: (!sees(s, soul.id, w.by)).then(|| s.self_of(w.by).at),
                         });
                     }
                     drop(lead);
@@ -873,8 +874,7 @@ fn answers(
     }
 }
 
-const INDOORS: &str =
-    "You are inside a house. You see out, but nobody outside sees you, your party neither";
+const INDOORS: &str = "You are inside a house. You see out, but nobody outside sees you, your party neither. They hear what you say near";
 
 /// Keep the nearest spots, but of every kind only some. Gives how many went.
 fn few(spots: &mut Vec<spots::Spot>) -> usize {

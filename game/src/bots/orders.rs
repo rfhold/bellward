@@ -179,7 +179,8 @@ impl Once {
         )
     }
 }
-/// Everybody who can see the speaker hears it, or else the party.
+/// The calls reach everybody who can see the speaker, a text also those whom the speaker sees, or
+/// else the party.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Word {
