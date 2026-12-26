@@ -296,6 +296,8 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 
 ## Capture the native game
 
+Scenes and benchmarks can replace the characters on screen. To protect saved worlds, the game refuses `--world` when `GROUNDS_SEQUENCE`, `GROUNDS_POSE` or `RANGE_BENCH` is set.
+
 Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty. `src/range/lineup.rs` and `src/range/casts.rs` list scenes for streams, shots and gathered or held casts, `src/range/rules_demo.rs` and `src/range/ui/demo.rs` for rules and the interface, such as `swing/Ice*3` and `cast/Push*3%full`.
 
 ```sh

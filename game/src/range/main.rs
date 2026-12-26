@@ -110,6 +110,7 @@ struct Capture {
     completed: usize,
 }
 fn main() {
+    worlds::check_scene();
     rebalance::first();
     let mut app = App::new();
     let mut session = grounds::Session::default();

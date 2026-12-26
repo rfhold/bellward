@@ -74,6 +74,49 @@ impl Drop for World {
     }
 }
 
+#[cfg(feature = "native")]
+#[test]
+fn staged_scenes_stop_before_opening_a_saved_world() {
+    let w = World::new("scenes");
+    w.legacy();
+    let files = || {
+        fs::read_dir(w.path())
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (e.file_name(), fs::read(e.path()).unwrap())
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let before = files();
+    for (key, value) in [
+        ("RANGE_BENCH", "company/hundred,0.395"),
+        ("RANGE_BENCH", "0,2,0.79"),
+        ("GROUNDS_POSE", "company/hundred,10,1"),
+        ("GROUNDS_SEQUENCE", "company/hundred,1,1"),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_range"));
+        cmd.env("XDG_DATA_HOME", &w.0)
+            .env("XDG_CONFIG_HOME", w.0.join("config"))
+            .env_remove("RANGE_CAPTURE")
+            .env_remove("GROUNDS_SEQUENCE")
+            .env_remove("GROUNDS_POSE")
+            .env_remove("RANGE_BENCH");
+        if key == "GROUNDS_SEQUENCE" {
+            cmd.env("RANGE_CAPTURE", w.0.join("demo"));
+        }
+        let out = cmd
+            .env(key, value)
+            .args(["--world", "sample"])
+            .output()
+            .unwrap();
+        let why = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{why}");
+        assert!(why.contains(key) && why.contains("--world"), "{why}");
+        assert_eq!(files(), before);
+    }
+}
+
 #[test]
 fn first_write_backs_up_then_rename_and_removal_follow_all_three_files() {
     let w = World::new("split");
