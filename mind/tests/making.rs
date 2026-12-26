@@ -58,6 +58,27 @@ fn what_goes_wrong_is_counted_and_told() {
     assert_eq!(said, hope);
 }
 #[test]
+fn only_a_shortage_sends_the_recipe_for_checking() {
+    let mut play = Play::with(
+        world(1),
+        r#"make("Iron bar")
+           make("Gold bar")
+           make("Sun ring")
+           make("Iron ore")
+           wait(999)"#,
+    );
+    play.run(2.).fine();
+    let checked: Vec<_> = play
+        .log
+        .iter()
+        .filter_map(|row| {
+            let (_, json) = row.split_once(' ').unwrap();
+            serde_json::from_str::<Change>(json).unwrap().check_recipe
+        })
+        .collect();
+    assert_eq!(checked, ["V04", "P01"]);
+}
+#[test]
 fn it_says_in_plain_words_why_it_cannot() {
     let cases = [
         (world(1), "make(\"Iron bar\")", "false needs 2 Iron ore"),

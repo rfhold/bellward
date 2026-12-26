@@ -143,6 +143,8 @@ pub struct Change {
     pub hands: Option<Hands>,
     pub once: Vec<Once>,
     pub say: Vec<Word>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_recipe: Option<String>,
     pub bonds: Vec<Bond>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
