@@ -288,15 +288,17 @@ impl Folder {
             ground.parties.leave(&sheet.name);
             self.save_ground(ground)?;
         }
-        for file in files::parts(&self.path, &sheet.name)
-            .into_iter()
-            .chain([self.token(&sheet.name)])
-        {
-            for path in [old(&file), file] {
+        let [main, script, diary] = files::parts(&self.path, &sheet.name);
+        for file in [&main, &script, &diary, &self.token(&sheet.name)] {
+            for path in [&old(file), file] {
                 match fs::remove_file(path) {
                     Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
                     _ => {}
                 }
+            }
+            // After this point a crash can only leave files without an owner.
+            if file == &main {
+                File::open(&self.path)?.sync_all()?;
             }
         }
         File::open(&self.path)?.sync_all()?;

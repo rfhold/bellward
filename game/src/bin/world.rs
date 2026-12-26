@@ -320,11 +320,11 @@ fn call(name: &str, new: &str) -> io::Result<()> {
         seed: sheet::seed(name),
         ..Ground::default()
     });
-    let files = rename(&mut ground, &mut sheets, new).map_err(wrong)?;
+    let characters = rename(&mut ground, &mut sheets, new).map_err(wrong)?;
     // The world last: after a crash in between, the same command does the rest.
     sheets.iter().try_for_each(|s| folder.save(s))?;
     folder.save_ground(&ground)?;
-    tell!("You are {new} in {name} now. {files} files have changed");
+    tell!("You are {new} in {name} now. Characters changed: {characters}");
     Ok(())
 }
 fn list(name: &str) -> io::Result<()> {

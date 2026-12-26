@@ -268,11 +268,12 @@ fn backup(folder: &Path) -> io::Result<()> {
 
 /// An interrupted add or removal can leave a part without an owner. Never reuse it for a
 /// different character. A subsequent write also replaces `.old`, so check its form too.
-fn check_files(folder: &Path, sheets: &[Sheet]) -> io::Result<()> {
+fn check_files(folder: &Path, sheets: &[Sheet]) -> io::Result<Vec<PathBuf>> {
     #[derive(Deserialize)]
     struct Header {
         form: u64,
     }
+    let mut orphans = vec![];
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let file = entry.file_name();
@@ -281,33 +282,54 @@ fn check_files(folder: &Path, sheets: &[Sheet]) -> io::Result<()> {
         let side = base
             .strip_suffix(".script.json")
             .or_else(|| base.strip_suffix(".diary.json"));
-        if let Some(name) = side.filter(|n| good_name(n))
-            && sheets
-                .binary_search_by_key(&name, |s| s.name.as_str())
-                .is_err()
-        {
-            return Err(io::Error::other(format!("{file} has no character file")));
+        let orphan = side
+            .or_else(|| base.strip_suffix(".token"))
+            .filter(|n| good_name(n))
+            .is_some_and(|name| {
+                sheets
+                    .binary_search_by_key(&name, |s| s.name.as_str())
+                    .is_err()
+            });
+        if orphan {
+            if !entry.file_type()?.is_file() {
+                return Err(io::Error::other(format!("{file} is not a regular file")));
+            }
+            orphans.push(entry.path());
         }
-        if base != file
+        if (base != file || orphan)
             && (base == "world.json" || base.ends_with(".character.json") || side.is_some())
             && let Ok(header) = serde_json::from_slice::<Header>(&fs::read(entry.path())?)
         {
             version(header.form, &entry.path())?;
         }
     }
-    Ok(())
+    Ok(orphans)
 }
 
 pub(super) fn load(folder: &Path) -> io::Result<(Option<Ground>, Vec<Sheet>, Vec<String>)> {
     let mut repairs = vec![];
     let mut ground = ground(folder, &mut repairs)?;
     let mut sheets = sheets(folder, &mut repairs)?;
-    check_files(folder, &sheets)?;
+    let orphans = check_files(folder, &sheets)?;
     let legacy = ground.iter().any(|g| g.form < FORM) || sheets.iter().any(|s| s.form < FORM);
     if legacy {
         backup(folder)?;
     }
     let mut news = vec![];
+    if !orphans.is_empty() {
+        let aside = unique(folder, "orphaned", "")?;
+        fs::DirBuilder::new().mode(0o700).create(&aside)?;
+        File::open(folder)?.sync_all()?;
+        for path in orphans {
+            fs::rename(&path, aside.join(path.file_name().unwrap()))?;
+        }
+        File::open(&aside)?.sync_all()?;
+        File::open(folder)?.sync_all()?;
+        news.push(format!(
+            "Files without a character kept in {}",
+            aside.display()
+        ));
+    }
     for Repair { path, why } in repairs {
         let name = path.file_name().unwrap().to_string_lossy();
         if let Some(why) = why {

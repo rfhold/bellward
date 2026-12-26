@@ -107,7 +107,8 @@ fn first_write_backs_up_then_rename_and_removal_follow_all_three_files() {
     w.run("player sample Bram", true);
     assert_eq!(w.marks(), before);
     assert!(!p.join("before-form-5-1").exists());
-    w.run("player sample Edda", true);
+    let report = w.run("player sample Edda", true);
+    assert!(report.contains("Characters changed: 1"), "{report}");
     assert_eq!(w.marks()[1], before[1]);
     assert_eq!(w.read("world.script.json")["script"]["state"]["Edda"], 7);
     assert_eq!(w.read("world.diary.json")["notes"]["text"], "Ask Edda");
@@ -129,6 +130,55 @@ fn first_write_backs_up_then_rename_and_removal_follow_all_three_files() {
     }
     assert_eq!(w.read("world.json")["player"], "Edda");
     assert!(w.run("list sample", true).is_empty());
+}
+
+#[test]
+fn interrupted_add_allows_a_fresh_retry() {
+    let w = World::new("add");
+    let p = w.path();
+    fs::create_dir(p.join("Birk.diary.json.new")).unwrap();
+    w.run("add sample Birk", false);
+    fs::remove_dir(p.join("Birk.diary.json.new")).unwrap();
+    let token = fs::read(p.join("Birk.token")).unwrap();
+    let script = w.read("Birk.script.json");
+    assert!(w.run("list sample", true).is_empty());
+    assert!(!p.join("orphaned").exists());
+    let report = w.run("add sample Birk", true);
+    assert!(report.contains("orphaned"), "{report}");
+    assert_eq!(p.join("orphaned").metadata().unwrap().mode() & 0o777, 0o700);
+    assert_eq!(w.read("orphaned/Birk.script.json"), script);
+    assert_eq!(fs::read(p.join("orphaned/Birk.token")).unwrap(), token);
+    assert_ne!(fs::read(p.join("Birk.token")).unwrap(), token);
+    assert!(w.run("list sample", true).contains("Birk"));
+}
+
+#[test]
+fn interrupted_removal_preserves_unowned_parts_without_reusing_them() {
+    let w = World::new("remove");
+    w.legacy();
+    w.run("player sample Edda", true);
+    let p = w.path();
+    // Recreate the instant after remove unlinks both character copies.
+    let parts = ["world.script.json.old", "world.diary.json", "world.token"]
+        .map(|name| (name, fs::read(p.join(name)).unwrap()));
+    w.run("remove sample world", true);
+    for (name, bytes) in &parts {
+        fs::write(p.join(name), bytes).unwrap();
+    }
+    w.write("world.script.json", &json!({"form": 6}));
+    assert!(w.run("add sample world", false).contains("newer game"));
+    assert!(!p.join("orphaned").exists());
+    fs::remove_file(p.join("world.script.json")).unwrap();
+    w.run("player sample Edda", true);
+    for (name, bytes) in parts {
+        assert!(!p.join(name).exists());
+        assert_eq!(fs::read(p.join("orphaned").join(name)).unwrap(), bytes);
+    }
+    w.run("add sample world", true);
+    assert!(w.read("world.script.json")["script"].is_null());
+    assert_ne!(w.read("world.diary.json")["notes"]["text"], "Ask Edda");
+    assert_eq!(w.read("before-form-5/world.json")["form"], 4);
+    assert_eq!(fs::read_dir(p.join("removed")).unwrap().count(), 1);
 }
 
 #[test]

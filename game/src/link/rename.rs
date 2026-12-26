@@ -4,7 +4,7 @@ use super::sheet::{Ground, PLAYER, Sheet, good_name};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-/// Gives how many files have changed.
+/// Counts each affected character once, apart from the world itself.
 pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<usize, String> {
     if !good_name(new) {
         return Err("A name is a letter, then letters, digits or -, at most 24".into());
@@ -21,7 +21,7 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
     all(&mut ground.race, &old, new)?;
     all(&mut ground.parties, &old, new)?;
     all(&mut ground.friends, &old, new)?;
-    let mut files = 1;
+    let mut characters = 0;
     for sheet in sheets {
         let mut script = std::mem::take(&mut sheet.script_more);
         let mut diary = std::mem::take(&mut sheet.diary_more);
@@ -29,9 +29,9 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
             all(sheet, &old, new)? | all(&mut script, &old, new)? | all(&mut diary, &old, new)?;
         sheet.script_more = script;
         sheet.diary_more = diary;
-        files += usize::from(changed);
+        characters += usize::from(changed);
     }
-    Ok(files)
+    Ok(characters)
 }
 fn all<T: Serialize + DeserializeOwned>(
     file: &mut T,
