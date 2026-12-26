@@ -1,0 +1,17 @@
+# The teleport circles: name | tablet | color | sigil.
+# Where a circle stands is a line in world.txt: `circle NAME x,z turn`. That line and a row here make a
+# new one, once its tablet is an item.
+# A sigil is a few closed outlines in a square of 100, x to the right and y down, with ";" between
+# them. They have no holes and keep apart, so that chisel, light, map and tablet all make the same shape
+# of them. Few corners and thick strokes: it must be known at 20 pixels, and without its color.
+
+# A tower
+Castle | S01 | e0b04a | 19,9 34,9 34,20 43,20 43,9 57,9 57,20 66,20 66,9 81,9 81,29 71,39 29,39 19,29 ; 31,44 69,44 74,79 60,79 60,65 50,55 40,65 40,79 26,79 ; 19,84 81,84 86,95 14,95
+# An arch over water
+Bridge | S02 | 3fa79b | 3,45 27,30 50,25 73,30 97,45 97,74 82,74 77,60 66,50 50,46 34,50 23,60 18,74 3,74 ; 4,81 17,79 33,85 50,79 67,85 83,79 96,81 96,88 83,86 67,92 50,86 33,92 17,86 4,88
+# A lamp that shines to both sides
+Lighthouse | S03 | e6e2d2 | 50,3 58,12 76,24 76,32 24,32 24,24 42,12 ; 50,37 61,51 61,61 50,70 39,61 39,51 ; 25,37 33,37 33,70 25,70 ; 67,37 75,37 75,70 67,70 ; 24,75 76,75 82,86 82,95 18,95 18,86 ; 19,46 19,60 1,72 1,34 ; 81,46 99,34 99,72 81,60
+# A pickaxe
+Mine | S04 | bf6338 | 3,48 11,26 29,11 42,8 42,3 58,3 58,8 71,11 89,26 97,48 79,37 62,32 62,37 38,37 38,32 21,37 ; 41,42 59,42 60,84 62,96 38,96 40,84
+# A bell
+Abbey | S05 | 8f6bb8 | 44,5 56,5 60,13 55,18 45,18 40,13 ; 39,22 61,22 71,30 75,42 78,60 22,60 25,42 29,30 ; 21,65 79,65 91,82 9,82 ; 41,86 59,86 59,92 50,98 41,92

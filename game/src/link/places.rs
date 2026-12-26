@@ -2,7 +2,7 @@
 //! plans of the town and from the terrain.
 use crate::{
     build::TOWN,
-    sim::{foot, land::POND, start::START},
+    sim::{foot, land::POND, start::START, teleport::CIRCLES},
     terrain::{Crop, Span, TERRAIN},
 };
 use glam::Vec2;
@@ -249,6 +249,15 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
         "Fruit trees in rows, west of the farm",
     ));
     all.push(spot("the pond", POND, "Deep water west of the village"));
+    for c in CIRCLES.iter() {
+        // The list is made once and stays.
+        let name = format!("the {} circle", c.name).leak();
+        let what = format!(
+            "A ring of rune stones, where the {} teleport tablet leads",
+            c.name
+        );
+        all.push(spot(name, c.at, what.leak()));
+    }
     all
 });
 pub fn all() -> &'static [Spot] {
@@ -288,6 +297,10 @@ mod tests {
         for s in all() {
             assert!(foot::walkable(s.at), "{}", s.name);
             assert_eq!(find(s.name).unwrap().at, s.at, "{}", s.name);
+        }
+        for c in CIRCLES.iter() {
+            let spot = find(&format!("{} circle", c.name.to_lowercase())).unwrap();
+            assert!(spot.at.distance(c.at) < 0.1, "{}", c.name);
         }
         for (label, name, _) in BUILDINGS {
             let place = TOWN.iter().find(|p| p.label == label).unwrap();

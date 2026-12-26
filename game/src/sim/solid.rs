@@ -3,7 +3,7 @@
 //!
 //! Everything is a convex column with a lower and an upper height. A column stops a body when it
 //! reaches higher than a step and starts lower than the head. Its top is something to stand on.
-use super::{Actor, DT, land::depth_at};
+use super::{Actor, DT, land::depth_at, teleport};
 use crate::{
     build::{
         CELL, COURSE, Place, Recipe, STOREY, TOWN, land::Patch, material::FLOORS, props::Kind, roof,
@@ -23,7 +23,7 @@ const TALL: f32 = 1.7;
 /// Things further apart than this in height do not reach each other.
 const APART: f32 = 1.5;
 /// How high above the feet spells and weapons look for walls. Rails and tables are lower.
-const AIM: f32 = 1.2;
+pub(super) const AIM: f32 = 1.2;
 /// Someone who gets on a stair from the side has a foot on a lower tread already.
 pub(crate) const SIDEWAYS: f32 = 0.225;
 /// Height of the walking surface of flags and cobbles.
@@ -60,6 +60,8 @@ pub(crate) struct Column {
     pub open: bool,
     /// How much lower it counts as an obstacle than it is: treads, which one takes one by one.
     ease: f32,
+    /// How much higher it counts for spells and weapons than it is: low stones that stop them.
+    cover: f32,
 }
 impl Column {
     fn new(points: &[Vec2], (low, high): (f32, f32), open: bool) -> Option<Self> {
@@ -90,6 +92,7 @@ impl Column {
             high,
             open,
             ease: 0.,
+            cover: 0.,
         })
     }
     fn disc(at: Vec2, round: f32, (low, high): (f32, f32)) -> Self {
@@ -102,6 +105,7 @@ impl Column {
             high,
             open: false,
             ease: 0.,
+            cover: 0.,
         }
     }
     /// Does it stop something between these heights?
@@ -246,6 +250,7 @@ pub static WORLD: LazyLock<Solid> = LazyLock::new(|| {
         s.building(place, &mut props);
     }
     s.terrain();
+    s.circles();
     s.index();
     s
 });
@@ -547,6 +552,20 @@ impl Solid {
                 | Recipe::Mound(_)
                 | Recipe::Plant(..) => {}
             }
+        }
+    }
+    /// The stones of the teleport circles stop everything, as boulders do. One walks over the floor.
+    fn circles(&mut self) {
+        for circle in teleport::CIRCLES.iter() {
+            for foot in circle.stones() {
+                let stone = Column::new(&foot, (0., teleport::STONE), false);
+                self.columns
+                    .extend(stone.map(|s| Column { cover: 0.5, ..s }));
+            }
+            self.columns.push(Column {
+                open: true,
+                ..Column::disc(circle.at, teleport::FLOOR, (0., PAVED))
+            });
         }
     }
     fn terrain(&mut self) {
@@ -907,6 +926,16 @@ impl Solid {
     }
     /// The first wall on a line at this height, with how far it is and the way out of it.
     pub fn ray(&self, from: Vec2, dir: Vec2, len: f32, height: f32) -> Option<(f32, Vec2)> {
+        self.first(from, dir, len, |c| c.low < height && height < c.high)
+    }
+    /// The first of these columns on a line that is not open.
+    fn first(
+        &self,
+        from: Vec2,
+        dir: Vec2,
+        len: f32,
+        tall: impl Fn(&Column) -> bool,
+    ) -> Option<(f32, Vec2)> {
         let mut best: Option<(f32, Vec2)> = None;
         // From cell to cell along the line.
         let at = (from - self.low + ROOM) / GRID;
@@ -928,7 +957,7 @@ impl Solid {
             if inside {
                 let here = &self.cells[cell.y as usize * self.size.0 + cell.x as usize];
                 for c in here.columns.iter().map(|i| &self.columns[*i as usize]) {
-                    if c.open || c.low >= height || c.high <= height {
+                    if c.open || !tall(c) {
                         continue;
                     }
                     let end = best.map_or(len, |b| b.0);
@@ -955,7 +984,7 @@ impl Solid {
     /// Is there no wall between two places, for someone whose feet are at `lift`?
     pub fn clear(&self, a: Vec2, b: Vec2, lift: f32) -> bool {
         let len = a.distance(b);
-        len < 1e-3 || self.ray(a, (b - a) / len, len, lift + AIM).is_none()
+        len < 1e-3 || self.reach(a, (b - a) / len, len, lift).is_none()
     }
     /// The same for something wider than a line, which could slip through the joint of two walls.
     fn passes(&self, a: Vec2, b: Vec2, lift: f32) -> bool {
@@ -966,7 +995,10 @@ impl Solid {
     }
     /// How far a spell or a weapon gets along a line before a wall.
     pub(crate) fn reach(&self, from: Vec2, dir: Vec2, len: f32, lift: f32) -> Option<(f32, Vec2)> {
-        self.ray(from, dir, len, lift + AIM)
+        let height = lift + AIM;
+        self.first(from, dir, len, |c| {
+            c.low < height && height < c.high + c.cover
+        })
     }
 
     /// Bends a way toward the middle of an opening that it aims at.

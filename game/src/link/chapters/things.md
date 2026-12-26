@@ -16,7 +16,6 @@ Other gear:
 - Leather and linen for head, chest and legs protect like bronze.
 - A necklace can change how much damage its wearer does. Most do nothing.
 - Capes and rings, also the Amethyst signet, have no use for you.
-- Teleport tablets have no use yet.
 
 ## On the body
 One place each for: main hand, off hand, arrows, head, chest, legs, feet, gloves, cape, necklace, and two for rings. A bow, a staff, an axe and a pickaxe take both hands. A knife goes in either hand. A shield or a book goes in the off hand. So choose: a **shield** to block, or a **book** for spells with pages.
@@ -68,6 +67,11 @@ end
 - else an **Endurance potion** (`T03`: for %endurance% s a sprint, a roll and a dash take only %effort% percent of their stamina). Good before a long run or a fight.
 
 `drink("T01")`, `drink("T02")` and `drink("T03")` choose. `me.enduring` is how many seconds an Endurance potion still works. Another one starts the time again and adds nothing to it. `drink` returns `false, "you have none"` when there is none.
+
+## Teleport tablets
+Each leads to its circle of rune stones: %circles%. Where they stand: `bellward://places`. A tablet works once you have stood in its circle, and `me.circles` lists those you know.
+
+`teleport("Castle")` takes %cast% s and %alone% Arcane and %alone% Wind rune. `teleport("Castle", "party")` takes %party% of each and brings along everybody of your party who stands within %reach% m of you at the end, without a wall between and on the same storey. They need no tablet, no runes and need not know the circle. You stand still for it. A blow, a push, a step or another action ends it, and then it costs nothing. The tablet stays with you.
 
 ## Where from
 A few simple things lie in houses: `bellward:world`. All other gear is made: `bellward:crafting`. What a dead animal leaves and what grows: `bellward:gathering`.

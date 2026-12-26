@@ -21,6 +21,8 @@ pub(crate) enum What {
     Fence(usize, usize),
     Bench(usize),
     Scarecrow(usize),
+    #[cfg(feature = "native")]
+    Circle(usize),
 }
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
@@ -63,6 +65,10 @@ pub(crate) static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
     for (i, at) in TERRAIN.scarecrows.iter().enumerate() {
         add(What::Scarecrow(i), *at, 1.2, 2.4);
     }
+    #[cfg(feature = "native")]
+    for (i, c) in crate::sim::teleport::CIRCLES.iter().enumerate() {
+        add(What::Circle(i), c.at, 4., 1.3);
+    }
     out
 });
 
@@ -80,16 +86,14 @@ impl Frame {
             {
                 continue;
             }
-            let patch = built.entry(i).or_insert_with(|| {
-                let (still, plants) = self.build(*p);
-                Patch::new(still, plants)
-            });
+            let patch = built.entry(i).or_insert_with(|| self.build(*p));
             self.patch(state, patch);
         }
         if built.len() > 400 {
+            let near = self.near(80.);
             let kept = &mut self.kept;
             built.retain(|i, patch| {
-                let stays = PLACES[*i].at.distance_squared(focus) < 6400.;
+                let stays = near(PLACES[*i].at);
                 if !stays {
                     kept.drop(patch.sent.take().map(|s| s.0));
                 }
@@ -101,7 +105,7 @@ impl Frame {
         self.boats();
         self.lamps();
     }
-    fn build(&mut self, p: Place) -> (Vec<Vertex>, Vec<crate::world::ground::Sprig>) {
+    pub(crate) fn build(&mut self, p: Place) -> Patch {
         let first = self.solid.len();
         let mut plants = vec![];
         match p.what {
@@ -112,9 +116,11 @@ impl Frame {
             What::Fence(i, j) => self.fence(i, j),
             What::Bench(i) => self.bench(i),
             What::Scarecrow(i) => self.scarecrow(TERRAIN.scarecrows[i], i),
+            #[cfg(feature = "native")]
+            What::Circle(i) => self.rune_stones(i),
         }
         self.settle(first);
-        (self.solid.split_off(first), plants)
+        Patch::new(self.solid.split_off(first), plants)
     }
 
     /// A box round the line from `a` to `b`: `wide` across it, `high` along `up`.

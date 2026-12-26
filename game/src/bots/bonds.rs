@@ -1,5 +1,6 @@
-//! Friends and parties. They change nothing: scripts can read them, and the player sees a circle
-//! on the ground around their own. Everybody goes by name, because ids change from start to start.
+//! Friends and parties. Scripts can read them, and the player sees a circle on the ground around
+//! their own. For the rules a party is only who can travel together with one teleport tablet.
+//! Everybody goes by name, because ids change from start to start.
 use crate::sim::{DT, Snapshot};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -61,6 +62,9 @@ pub struct Parties {
     open: Vec<Invitation>,
 }
 impl Parties {
+    pub(super) fn groups(&self) -> &[Vec<String>] {
+        &self.groups
+    }
     /// The others in the party of `name`.
     pub fn with<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a String> {
         let mine = self.groups.iter().find(|g| g.iter().any(|n| n == name));

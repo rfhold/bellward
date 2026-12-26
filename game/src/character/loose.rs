@@ -32,12 +32,14 @@ fn ring_tint(item: &Item) -> Vec3 {
 /// Small things lie larger than life, so that they read from above. Everything else is true to size.
 pub fn ground_scale(item: &Item) -> f32 {
     match item.kind {
-        Kind::Ring | Kind::Gem | Kind::Rune | Kind::Tablet | Kind::Needle => 1.6,
+        Kind::Ring | Kind::Gem | Kind::Rune | Kind::Needle => 1.6,
         Kind::Necklace | Kind::Potion | Kind::Bar => 1.5,
         Kind::Chisel | Kind::Ore | Kind::Fletching => 1.5,
         // Leaves, heartleaf, quickroot, moss and berries would be lost in the grass.
         Kind::Material if matches!(item.id, "Z04" | "Z05" | "Z07" | "Z08" | "Z09") => 1.5,
-        Kind::Wand | Kind::Knife | Kind::Gloves | Kind::Sickle | Kind::Hammer => 1.25,
+        Kind::Wand | Kind::Knife | Kind::Gloves | Kind::Sickle | Kind::Hammer | Kind::Tablet => {
+            1.25
+        }
         _ => 1.,
     }
 }

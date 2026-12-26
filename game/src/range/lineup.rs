@@ -17,7 +17,9 @@ use crate::grounds::{FORMS, label};
 use bellward_effects::{
     LANTERNS, Range,
     build::{STOREY, TOWN},
-    sim::{Action, Action::*, Body, Hand, Numbers, Pad, Spell, WORLD, flow, items},
+    sim::{
+        Action, Action::*, Body, Hand, Numbers, Pad, Spell, WORLD, flow, items, teleport::CIRCLES,
+    },
 };
 use bevy::math::Vec2;
 use std::sync::{
@@ -491,6 +493,75 @@ fn walk(g: &mut Range, spec: &str, t: u32) {
     drop(now);
     g.server.play_step([p, Pad::default()]);
 }
+/// `world/circle/Mine` stands in a teleport circle, with these words after it: `by:3:-1` that far
+/// from its middle, `cast:1.5` so many seconds after a tablet was taken in hand, which is past the
+/// arrival from 3 on, `to:Abbey` for another goal, `party` with five others around, `other` if
+/// somebody else casts and the player looks on, `broke:0.2` so long after a step ended the cast,
+/// and `knows:Castle+Mine` for the circles on the map.
+fn circle(g: &mut Range, spec: &str, t: u32) {
+    const ROUND: [[f32; 2]; 5] = [
+        [1.4, 1.],
+        [-1.7, 0.5],
+        [0.5, -2.],
+        [-1.3, -1.5],
+        [2.6, -0.7],
+    ];
+    let find = |name: &str| {
+        let c = CIRCLES.iter().position(|c| c.name == name);
+        c.expect("a circle in circles.txt")
+    };
+    let words: Vec<&str> = spec.split('/').collect();
+    let word = |key: &str| words.iter().find_map(|w| w.strip_prefix(key));
+    let seconds = |key: &str| word(key).map_or(0., |v| v.parse::<f32>().unwrap());
+    let (here, to) = (find(words[0]), find(word("to:").unwrap_or(words[0])));
+    let (party, who) = (
+        words.contains(&"party"),
+        usize::from(words.contains(&"other")),
+    );
+    let still = [Pad::default(); 6];
+    if t > 0 {
+        g.server.play_step(still);
+        return;
+    }
+    let by = word("by:").and_then(numbers).unwrap_or(vec![1.9, 0.5]);
+    let at = CIRCLES[here].at + Vec2::new(by[0], by[1]);
+    let known = word("knows:").map_or(u32::MAX, |all| all.split('+').map(|n| 1 << find(n)).sum());
+    let (actors, play) = g.server.stage();
+    for (i, f) in play.fighters.iter_mut().take(6).enumerate() {
+        let off = match i {
+            0 => Vec2::ZERO,
+            1 if who == 1 => Vec2::new(-1.7, 0.4),
+            _ if party => ROUND[i - 1].into(),
+            _ => continue,
+        };
+        (actors[i].at, actors[i].lift) = (at + off, WORLD.stand(at + off, 0.));
+        actors[i].dir = if i == who {
+            Vec2::Y
+        } else {
+            -off.normalize_or(Vec2::NEG_Y)
+        };
+        (f.circles, f.endless, f.party) = (known, true, u32::from(party && i >= who));
+        let tablets = CIRCLES.iter().map(|c| items::Thing::new(c.tablet));
+        f.gear.pack.extend(tablets);
+    }
+    let (cast, broke) = (
+        (seconds("cast:") * 60.) as u32,
+        (seconds("broke:") * 60.) as u32,
+    );
+    for tick in 0..cast + broke {
+        let mut pads = still;
+        if tick == 0 {
+            let tablet = CIRCLES[to].tablet;
+            pads[who].pick = Some(items::Pick::Travel { tablet, party });
+        }
+        if tick >= cast {
+            pads[who].movement = Vec2::NEG_X;
+        }
+        g.server.play_step(pads);
+    }
+    let me = g.server.snapshot().actors[0].lift;
+    g.frame.cam.lift = me;
+}
 /// `world/53/90` looks at the place x 53, z 90 of the world, with the player there. A third number
 /// is the height to stand at. `/off` at the end takes all roofs off.
 pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
@@ -512,6 +583,10 @@ pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
     }
     if let Some(spec) = name.strip_prefix("walk/") {
         walk(g, spec, t);
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("world/circle/") {
+        circle(g, spec, t);
         return true;
     }
     if let Some(spec) = name.strip_prefix("world/") {

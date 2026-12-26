@@ -138,6 +138,10 @@ pub fn reason(why: Refusal) -> String {
             Place::Under => "The water is not deep enough to dive",
         }
         .into(),
+        Refusal::Teleport(to, why) => {
+            let text = why.words(to);
+            text[..1].to_uppercase() + &text[1..]
+        }
     }
 }
 /// What the log says about a piece of work.
@@ -509,6 +513,9 @@ impl Session {
                     format!("{name} made{place}")
                 }
                 Event::Lost { item, lost, how } => how.words(item, lost),
+                Event::NewCircle(_) | Event::TeleportBroke(..) | Event::Teleported { .. } => {
+                    continue;
+                }
             };
             self.tell(&text);
         }

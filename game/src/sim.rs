@@ -30,6 +30,7 @@ pub mod spots;
 pub mod start;
 pub mod stations;
 pub(crate) mod stay;
+pub mod teleport;
 pub mod webs;
 pub mod work;
 pub use arrow::{Arrow, Rest};

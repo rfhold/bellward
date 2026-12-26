@@ -17,6 +17,8 @@ use std::{collections::HashMap, sync::OnceLock};
 pub(crate) struct World {
     /// The open world. The training field has no river, and its items lie in rows.
     pub(crate) wide: bool,
+    /// Where a teleport takes whoever the picture follows, while it is cast.
+    pub(crate) bound: Option<Vec2>,
     pub(crate) plots: HashMap<(i32, i32), Plot>,
     /// What the land is at whole metres. See `Frame::lay`.
     pub(crate) lay: HashMap<(i32, i32), [f32; 5]>,

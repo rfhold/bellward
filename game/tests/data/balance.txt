@@ -132,6 +132,14 @@ Lance page   | 12
 [necklaces]
 Threefold pendant | 3
 
+# To travel with a teleport tablet. It takes Arcane and Wind runes, as many of the one as of the other,
+# and they are gone when you arrive.
+[teleport]
+seconds of the cast                   | 3
+runes of each kind alone              | 1
+runes of each kind with the party     | 7
+metres round the caster for the party | 4
+
 # metal | level | speed of its tools
 [metals]
 Bronze  | 1  | 1

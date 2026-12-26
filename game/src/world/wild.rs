@@ -24,6 +24,8 @@ struct Corner {
     lean: f32,
     lift: Vec3,
 }
+/// Numbers of plants among all that stands, beyond any actor.
+pub(crate) const PLANTS: usize = 1 << 20;
 /// A tree or boulder as last drawn. Any change to its state, place or wounds changes the key.
 #[derive(Default)]
 pub(crate) struct Stand {

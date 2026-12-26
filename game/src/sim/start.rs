@@ -3,7 +3,7 @@ use super::{
     Actor, Balance, Body, Numbers, Part, Plant, Server, Sort, WORLD, beasts, foot, items,
     land::{Grove, depth},
     play::*,
-    rules, stay,
+    rules, stay, teleport,
 };
 use crate::{
     build::{
@@ -228,8 +228,13 @@ fn free(p: Vec2) -> bool {
         && START.distance(p) > 4.
         && PEOPLE.iter().all(|(at, _)| at.distance(p) > 2.4)
 }
-/// Every place in the world where a tree or a boulder stands.
-pub static GROWN: LazyLock<Vec<(Vec2, Body)>> = LazyLock::new(growth);
+/// Every place in the world where a tree or a boulder stands. The teleport circles are cleared after
+/// all has grown, so nothing else comes up in their stead and every other tree keeps its place.
+pub static GROWN: LazyLock<Vec<(Vec2, Body)>> = LazyLock::new(|| {
+    let mut all = growth();
+    all.retain(|(p, _)| teleport::gap(*p) > 0.);
+    all
+});
 fn growth() -> Vec<(Vec2, Body)> {
     let t = &*TERRAIN;
     let mut out: Vec<_> = t.orchard.iter().map(|p| (*p, Body::Post)).collect();

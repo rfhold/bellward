@@ -1,11 +1,11 @@
 use crate::{
     draw::*,
     sim::{
-        Actor, Snapshot, Sort,
+        Actor, Play, Snapshot, Sort,
         land::{BREAKUP, CUT_PLANES, Damage, IGNITION, LANDING, POND},
     },
     terrain::Tree,
-    world::wild::{Crown, Sway},
+    world::wild::{Crown, PLANTS, Sway},
 };
 use glam::{Quat, Vec2, Vec3};
 use std::f32::consts::TAU;
@@ -103,9 +103,7 @@ impl Frame {
             let damage = play.land.damage.get(i).copied().unwrap_or_default();
             // Fire lights the ground and falling trees reach far, so only resting ones are culled.
             let resting = a.heat <= 0. && damage.heat <= 0. && !(1..BREAKUP).contains(&damage.fall);
-            // An ancient tree is twice as tall.
-            let big = 1. + f32::from(u8::from(play.land.special.get(&i) == Some(&Sort::Ancient)));
-            if resting && !self.shows(a.at, 3. * big, 4.6 * big) {
+            if resting && !self.tree_shows(play, i, &a, 0.) {
                 continue;
             }
             if a.kind.rooted() {
@@ -115,12 +113,14 @@ impl Frame {
         #[cfg(feature = "native")]
         self.plants(state, play);
         if self.world.stands.len() > 900 {
+            let near = self.near(70.);
             let kept = &mut self.kept;
             self.world.stands.retain(|&i, stand| {
-                let stays = state
-                    .actors
-                    .get(i)
-                    .is_some_and(|a| a.at.distance_squared(cam.center) < 4900.);
+                let at = match i.checked_sub(PLANTS) {
+                    Some(i) => play.plants.get(i).map(|p| p.at),
+                    None => state.actors.get(i).map(|a| a.at),
+                };
+                let stays = at.is_some_and(&near);
                 if !stays {
                     kept.drop(stand.sent.take());
                 }
@@ -170,6 +170,13 @@ impl Frame {
                 }
             }
         }
+    }
+
+    /// Whether a tree or boulder can reach the screen, or a screen that is so much larger.
+    pub(crate) fn tree_shows(&self, play: &Play, i: usize, a: &Actor, more: f32) -> bool {
+        // An ancient tree is twice as tall.
+        let big = 1. + f32::from(u8::from(play.land.special.get(&i) == Some(&Sort::Ancient)));
+        self.shows(a.at, 3. * big + more, 4.6 * big)
     }
 
     pub(crate) fn pine(&mut self, a: Actor, key: usize, sway: Sway, damage: Damage) {

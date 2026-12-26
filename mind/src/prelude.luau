@@ -24,7 +24,7 @@ local TOOLS = { axe = true, pickaxe = true, sickle = true, hammer = true, knife 
 for _, name in
 	{ "hurt", "healed", "other_hurt", "other_down", "cast_at_me", "out_of_runes",
 		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen", "level", "found",
-		"dropped", "made", "lost" }
+		"dropped", "made", "lost", "new_circle", "teleport_broke", "teleported" }
 do
 	kit.events[name] = true
 end
@@ -105,12 +105,12 @@ local function has(list)
 	return set
 end
 local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "down", "doing", "weapons",
-	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height" })
+	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height", "teleporting" })
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "enduring", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
 	"belt", "working", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
-	"talking" })
+	"talking", "teleporting", "circles" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
@@ -1037,6 +1037,48 @@ function api.make(thing, count, given)
 		why = "the pack is full"
 	end
 	return ok, why, done
+end
+
+-- Every circle has a tablet that is called after it.
+local TABLET = " teleport tablet"
+function api.teleport(name, who)
+	local tablet = type(name) == "string" and kit.book(name .. TABLET)
+	if not tablet then
+		fail("teleport needs the name of a circle, such as \"Castle\", got " .. kit.show(name, 1) .. "." .. near(name, me.circles))
+	elseif who ~= nil and who ~= "party" then
+		fail("teleport takes \"party\" or nothing after the circle, got " .. kit.show(who, 1) .. ".")
+	elseif me.ghost then
+		return no(GHOST)
+	end
+	local to = string.sub(tablet.name, 1, -#TABLET - 1)
+	clear("walk")
+	change.walk, change.hands = "stay", { teleport = { to = to, party = who == "party" } }
+	local began, seen, ended = kit.now, false, nil
+	-- The game knows what it takes and what ends it.
+	return work("hands", 60, function()
+		local came, broke, refused = told.teleported, told.teleport_broke, told.refused
+		if came and came.to == to then
+			return true
+		elseif came then
+			return false, "you were taken along to the " .. came.to .. " circle"
+		elseif me.ghost then
+			return false, GHOST
+		elseif broke and broke.to == to then
+			return false, broke.why
+		elseif refused and refused.why and not seen then
+			return false, refused.why
+		elseif me.teleporting then
+			seen, ended = true, nil
+		elseif seen then
+			ended = ended or kit.now
+		end
+		if ended and kit.now - ended > view.lag + 0.4 then
+			return false, "interrupted"
+		elseif not seen and kit.now - began > 1.6 then
+			return false, if me.helpless then "helpless" else "did not start"
+		end
+		return nil
+	end, free)
 end
 
 -- Legs.

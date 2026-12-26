@@ -84,6 +84,7 @@ pub struct Balance {
     pub pages: [u8; 6],
     /// How many times the damage of whoever wears the Threefold pendant.
     pub threefold: f32,
+    pub teleport: Teleport,
     pub metals: [Metal; 5],
     works: [Work; Sort::ALL.len()],
     animals: [Animal; Beast::ALL.len()],
@@ -100,6 +101,23 @@ pub struct Levels {
     /// Experience for a second of work at level 1, and how much more each level pays.
     pay: f64,
     richer: f64,
+}
+/// What it takes to travel with a tablet. See `sim::teleport`.
+#[derive(Clone, Copy, Debug)]
+pub struct Teleport {
+    /// Ticks from the cast to the travel.
+    pub cast: u32,
+    /// Runes of each of the two elements, for the caster alone and with the party.
+    pub alone: u16,
+    pub party: u16,
+    /// Metres round the caster from which the party comes along.
+    pub reach: f32,
+}
+impl Teleport {
+    /// Runes of each of the two elements.
+    pub fn runes(&self, party: bool) -> u16 {
+        if party { self.party } else { self.alone }
+    }
 }
 /// Percent at the level that a thing needs, and how much less for each level above it.
 #[derive(Clone, Copy, Debug)]
@@ -790,6 +808,7 @@ impl<'a> Reader<'a> {
         let pages = self.pages();
         let threefold = ITEMS[usize::from(items::index(items::THREEFOLD).unwrap())].name;
         let threefold = self.full("necklaces", threefold);
+        let teleport = self.teleport();
         let works = self.works();
         let animals = self.animals();
         let trades = self.trades();
@@ -822,6 +841,7 @@ impl<'a> Reader<'a> {
             },
             pages: pages?,
             threefold: threefold?,
+            teleport: teleport?,
             metals: metals?,
             works: works?,
             animals: animals?,
@@ -922,6 +942,23 @@ impl<'a> Reader<'a> {
             strength: strength?,
             wear: wear?,
             own: own?,
+        })
+    }
+    fn teleport(&mut self) -> Option<Teleport> {
+        let s = "teleport";
+        let cast = self.ticks(s, "seconds of the cast");
+        let mut runes = |name| {
+            let least = |r: &mut Self, line, text: &str| r.whole(line, text, 1).map(f32::from);
+            self.named::<1>(s, name, least).map(|n| n[0] as u16)
+        };
+        let alone = runes("runes of each kind alone");
+        let party = runes("runes of each kind with the party");
+        let reach = self.full(s, "metres round the caster for the party");
+        Some(Teleport {
+            cast: cast?,
+            alone: alone?,
+            party: party?,
+            reach: reach?,
         })
     }
     fn holding(&mut self) -> Option<Holding> {

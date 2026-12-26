@@ -4,7 +4,13 @@ mod fixed;
 use bellward_effects::{
     bots::{Bots, Brain, Dice, Event, Fault, Once, Orders, Target, Temper, View, Walk, hears},
     build::{CELL, STOREY, TOWN},
-    sim::{Server, Spell, WORLD, foot, items::ITEMS, land::depth_at, start::START},
+    sim::{
+        Event as Told, Server, Spell, WORLD, foot,
+        items::{ITEMS, Pick, Thing},
+        land::depth_at,
+        start::START,
+        teleport::CIRCLES,
+    },
     terrain::{Span, TERRAIN},
 };
 use glam::{Vec2, vec2};
@@ -204,6 +210,73 @@ fn a_bot_walks_to_every_person_of_the_world() {
         let mut w = Trek::new(START, 0., move |o| o.go(p.at, 1., true));
         let there = w.run(120).is_some() && !w.no_way() && w.me().0.distance(p.at) < 1.4;
         (!there).then(|| format!("{} is not reached from {:?}", p.at, w.me()))
+    });
+    let wrong: Vec<_> = wrong.into_iter().flatten().collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+#[test]
+fn a_bot_walks_into_the_middle_of_every_circle() {
+    let wrong = each(CIRCLES.len(), |i| {
+        let c = &CIRCLES[i];
+        let mut w = Trek::new(START, 0., move |o| o.go(c.at, 0.3, true));
+        let time = w.run(150);
+        let knows = w.s.snapshot().play.as_ref().unwrap().fighters[0].knows(i);
+        let there = time.is_some() && !w.no_way() && knows && w.me().0.distance(c.at) < 0.5;
+        println!("{} after {time:?}", c.name);
+        (!there).then(|| format!("{}: {time:?}, ended at {:?}", c.name, w.me()))
+    });
+    let wrong: Vec<_> = wrong.into_iter().flatten().collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+/// Somebody takes it along while it walks. It goes on to its goal from there, by a new way.
+#[test]
+fn a_walker_that_is_taken_along_finds_its_way_anew() {
+    let wrong = each(CIRCLES.len(), |i| {
+        let c = &CIRCLES[i];
+        // To the start place of all, from another circle and from within a house.
+        let (from, lift) = if i % 2 == 0 {
+            upstairs("inn", 1)
+        } else {
+            (CIRCLES[i - 1].at, 0.05)
+        };
+        let mut w = Trek::new(from, lift, move |o| o.go_up(START, 0., 0.5, true));
+        let near = (0..200)
+            .map(|k| from + Vec2::from_angle(k as f32 * 2.4) * (0.1 * (k as f32).sqrt()))
+            .find(|p| {
+                p.distance(from) > 0.8 && WORLD.clear(from, *p, lift) && WORLD.room(*p, lift)
+            });
+        put(&mut w.s, 1, near.unwrap(), lift);
+        let fighters = &mut w.s.stage().1.fighters;
+        (fighters[0].party, fighters[1].party) = (1, 1);
+        fighters[1].circles = u32::MAX;
+        fighters[1].endless = true;
+        fighters[1].gear.pack = vec![Thing::new(c.tablet)];
+        // It sets out a moment before the other one has cast.
+        let mut taken = false;
+        for t in 0..150 * 60 {
+            let mut pads = if t < 150 {
+                vec![]
+            } else {
+                w.bots.pads(w.s.snapshot())
+            };
+            pads.resize(2, Default::default());
+            if t == 0 {
+                pads[1].pick = Some(Pick::Travel {
+                    tablet: c.tablet,
+                    party: true,
+                });
+            }
+            w.s.play_step(pads);
+            let play = w.s.snapshot().play.as_ref().unwrap();
+            taken |= play.fighters[0]
+                .events
+                .contains(&Told::Teleported { to: i, by: Some(1) });
+            if w.news.lock().unwrap().over {
+                break;
+            }
+        }
+        let there = taken && !w.no_way() && w.me().0.distance(START) < 0.9;
+        (!there).then(|| format!("{}: taken {taken}, ended at {:?}", c.name, w.me()))
     });
     let wrong: Vec<_> = wrong.into_iter().flatten().collect();
     assert!(wrong.is_empty(), "{wrong:#?}");

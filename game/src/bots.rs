@@ -11,11 +11,14 @@ mod sight;
 pub mod spots;
 mod view;
 pub mod way;
-use crate::sim::{DT, Pad, Snapshot, items, stay};
+use crate::sim::{DT, Pad, Server, Snapshot, items, stay};
 pub use bonds::{Bond, Bonds, Friends, Parties};
 pub use orders::{Buttons, Change, Goods, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
-use std::{collections::VecDeque, sync::Mutex};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::Mutex,
+};
 #[cfg(feature = "minds")]
 pub(crate) use view::reach;
 pub use view::{
@@ -377,6 +380,8 @@ pub struct Bots {
     /// The texts of the last seconds, oldest first.
     pub spoken: VecDeque<Spoken>,
     pub bonds: Bonds,
+    /// The parties that the rules know, and how many had come into the world by then.
+    banded: (Vec<Vec<String>>, u32),
     /// New invitations, by whom and to whom. Whoever tells of them takes them out.
     pub invitations: Vec<(usize, usize)>,
     /// Failures and questions, oldest first. Whoever answers them takes them out.
@@ -502,6 +507,23 @@ impl Bots {
             heard: heard.clone(),
         });
         Ok(heard)
+    }
+    /// Tell the rules who is in one party with whom, if that has changed or somebody came. They know
+    /// each party by a number and nothing else about it.
+    pub fn band(&mut self, server: &mut Server) {
+        let play = server.field().1;
+        let groups = self.bonds.parties.groups();
+        if self.banded.1 == play.lives && self.banded.0 == groups {
+            return;
+        }
+        self.banded = (groups.to_vec(), play.lives);
+        let all = groups.iter().zip(1..);
+        let numbers: HashMap<&str, u32> = all
+            .flat_map(|(group, n)| group.iter().map(move |name| (name.as_str(), n)))
+            .collect();
+        for f in &mut play.fighters {
+            f.party = numbers.get(f.name.as_str()).copied().unwrap_or(0);
+        }
     }
     /// Change the friends or the party of `by`, or say why not.
     pub fn bond(&mut self, s: &Snapshot, by: usize, bond: Bond) -> Result<(), &'static str> {

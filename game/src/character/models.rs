@@ -292,6 +292,12 @@ pub(crate) struct Facet {
     pub leaf: bool,
     /// Shines while somebody works there.
     pub glow: bool,
+    /// A sigil is cut into this face. See `world/teleport.rs`.
+    pub rune: bool,
+}
+/// The triangles of an item, by place in `ITEMS`.
+pub(crate) fn item_facets(item: u8) -> Vec<Facet> {
+    facets(ITEM_FILES[usize::from(item)].1)
 }
 pub(crate) fn facets(data: &'static [u8]) -> Vec<Facet> {
     let g = Glb::new(data);
@@ -315,6 +321,7 @@ pub(crate) fn facets(data: &'static [u8]) -> Vec<Facet> {
                 part: part.into(),
                 leaf: name.starts_with("leaf"),
                 glow: name.starts_with("glow"),
+                rune: name.starts_with("Rune"),
             }));
         }
     }

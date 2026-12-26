@@ -9,6 +9,7 @@ use crate::{
         Action, Balance, Beast, DT, Skill, Sort, Spell, foot, ghost,
         items::{self, BELT, ITEMS, Kind, PACK_SLOTS, PAGES},
         start,
+        teleport::{CIRCLES, Circle},
     },
     terrain::TERRAIN,
 };
@@ -44,7 +45,7 @@ const CHAPTERS: [(&str, &str, &str); 9] = [
     ),
     (
         "things",
-        "Gear and metals, what goes where on the body, belt, pack and its room, potions, picking up, dropping and giving. Load it when you handle things.",
+        "Gear and metals, what goes where on the body, belt, pack and its room, potions, picking up, dropping and giving, teleport tablets. Load it when you handle things.",
         include_str!("chapters/things.md"),
     ),
     (
@@ -243,6 +244,12 @@ fn facts(n: &Balance) -> Facts {
     f.insert("haste", seconds(n.potions.haste));
     f.insert("endurance", seconds(n.potions.endurance));
     f.insert("effort", num(n.potions.effort * 100.));
+    let tablet = |c: &Circle| format!("{} (`{}`)", c.name, ITEMS[usize::from(c.tablet)].id);
+    f.insert("circles", list(CIRCLES.iter(), ", ", tablet));
+    f.insert("cast", seconds(n.teleport.cast));
+    f.insert("alone", n.teleport.alone.to_string());
+    f.insert("party", n.teleport.party.to_string());
+    f.insert("reach", num(n.teleport.reach));
     f.insert("vanish", (super::goods::VANISH / 60).to_string());
     f.insert("decay", (super::goods::DECAY / 60).to_string());
 
