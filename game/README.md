@@ -408,6 +408,21 @@ Let two sides fight without a window, here 200 times:
 cargo run --release --locked -j 3 --bin arena -- fighter,healer quiet_fighter,quiet_fighter 200
 ```
 
+For a long fight, set the runes of **each element per character** with `RUNES`. The arena gives 40 by default. A new character in a saved world has 100. A party that casts throughout a boss fight can run out well before the end. Take extra runes for the healers as well as the fighters.
+
+```sh
+RUNES=1000 cargo run --release --locked -j 3 --bin arena -- swordsman@45,fighter@45,fighter@45,healer@45 troll 16 701 720
+```
+
+This gives each character level 45 and matching equipment. It runs 16 fights from seed 701 and stops each after 720 seconds. To compare the bosses with enough supplies, use these parties:
+
+| Opponent | Swordsmen | Fighters | Healers | Time to aim for |
+| --- | ---: | ---: | ---: | --- |
+| `troll` | 1 | 2 | 1 | 3 to 5 min |
+| `dracula` | 0 | 3 | 2 | 4 to 6 min |
+| `spiderqueen` | 1 | 2 | 2 | 4 to 6 min |
+| `dragon` | 1 | 3 | 2 | 6 to 10 min |
+
 `bots::arena::fight` runs one fight and returns the winner, the length, the damage and healing of each character, the falls with their cause, and the casts by kind. The capture scenes `bots-1v1` and `bots-2v2/7` show fights without a player. The number after the slash is the seed.
 
 ## Worlds with characters that authors lead
