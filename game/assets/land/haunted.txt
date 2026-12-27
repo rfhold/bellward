@@ -1,0 +1,111 @@
+# The crypt and the churchyard
+model haunted-crypt 5.7 7 b0a795
+box haunted-crypt -4.15,-3.15 -1.8,0.84 0 4.86
+box haunted-crypt 1.8,-3.15 4.15,0.84 0 4.86
+box haunted-crypt -1.8,-3.15 1.8,-2.5 0 4.86
+box haunted-crypt -1.8,-2.5 1.8,0.7 0 0.06
+box haunted-crypt -4.3,-3.5 4.3,1.14 4.52 6.34
+box haunted-crypt -2.4,0.7 -1.8,1.42 0 4.52
+box haunted-crypt 1.8,0.7 2.4,1.42 0 4.52
+box haunted-crypt -4.28,0.7 -2.9,1.68 0 6.8
+box haunted-crypt 2.9,0.7 4.28,1.68 0 6.8
+box haunted-crypt -1.8,0.7 1.8,1.47 3.85 5
+model haunted-chapel 7.4 8.1 a4afa8
+box haunted-chapel -4.5,-4.5 4.5,-3.52 0 4.87
+box haunted-chapel -3.6,-4.5 3.6,-3.52 4.87 6.6
+box haunted-chapel -4.5,-3.53 -3.68,-1.1 0 4.8
+box haunted-chapel 3.68,-3.53 4.5,-1.1 0 4
+box haunted-chapel -4.5,-1.1 -3.68,1.34 0 2.2
+box haunted-chapel 3.68,-1.1 4.5,1.34 0 1.36
+box haunted-chapel -4.5,1.34 -3.68,4.43 0 0.88
+box haunted-chapel 3.68,1.34 4.5,4.43 0 0.76
+box haunted-chapel -4.52,4.4 -3.27,5.68 0 2.18
+box haunted-chapel 3.27,4.4 4.52,5.68 0 3.34
+box haunted-chapel -3.28,4.63 -1.98,5.45 0 0.53
+box haunted-chapel 1.98,4.63 3.28,5.45 0 0.53
+box haunted-chapel -1.6,-2.84 1.6,-1.72 0 1.17
+model haunted-monument 1.25 4.33 919b98
+box haunted-monument -0.93,-0.76 0.93,0.76 0 0.69
+box haunted-monument -0.63,-0.5 0.63,0.5 0.69 1.57
+post haunted-monument 0,0 0.25 1.57 4.32
+box haunted-monument -1.06,-0.22 1.06,0.22 3.07 3.47
+model haunted-wall 3 1.62 -
+box haunted-wall -2.88,-0.33 -1.73,0.33 0 1.61
+box haunted-wall -1.73,-0.33 0.57,0.33 0 1.04
+box haunted-wall 0.57,-0.33 1.72,0.33 0 0.65
+box haunted-wall 1.72,-0.33 2.88,0.33 0 0.26
+model haunted-grave 2.4 1.32 -
+box haunted-grave -0.54,-0.23 0.59,0.26 0 1.24
+model haunted-coffin 1.68 1.24 975947
+box haunted-coffin -0.8,-1.44 0.8,1.44 0 0.46
+box haunted-coffin -0.49,-1.13 0.49,1.13 0.46 1.18
+model haunted-hollow 3.4 7.25 -
+post haunted-hollow 0,0 0.84 0 4.42
+post haunted-hollow 0.36,-0.3 0.35 4.42 6.67
+
+trail 1.45 -490,-215 -502,-221 -505,-228 -505,-238 -505,-247 -505,-249
+trail 1 -505,-237 -492,-237 -481,-239 -469,-240 -466,-241 -466,-246
+trail 1.1 -466,-240 -458,-237 -452,-230 -447,-226
+landmark haunted-crypt -505,-250 0 1
+landmark haunted-chapel -466,-249 0 1
+landmark haunted-coffin -466,-249 -9 1
+landmark haunted-monument -513,-247 12 1.12
+landmark haunted-monument -496,-246 -17 0.89
+landmark haunted-monument -513,-231 -8 0.86
+landmark haunted-monument -470,-236 24 0.95
+landmark haunted-wall -515,-242 89 1
+landmark haunted-wall -515,-235 -92 1.05
+landmark haunted-wall -512,-226 -2 1.03
+landmark haunted-wall -498,-226 177 0.96
+landmark haunted-wall -493,-231 88 1.06
+landmark haunted-wall -493,-243 -88 1.1
+landmark haunted-wall -476,-250 93 0.93
+landmark haunted-wall -475,-243 -98 0.81
+landmark haunted-grave -512,-243 9 1.04
+landmark haunted-grave -509,-242 -7 0.94
+landmark haunted-grave -501,-244 12 1.05
+landmark haunted-grave -497,-242 -13 0.91
+landmark haunted-grave -512,-236 7 0.97
+landmark haunted-grave -509,-235 -12 1.04
+landmark haunted-grave -501,-234 -4 0.95
+landmark haunted-grave -498,-234 6 1.02
+landmark haunted-grave -495.5,-233 15 0.84
+landmark haunted-grave -509,-230 8 1.01
+landmark haunted-grave -500,-230 -16 0.9
+landmark haunted-grave -496,-229.8 5 0.85
+landmark haunted-grave -473,-247 11 0.93
+landmark haunted-grave -459,-250 16 1.1
+
+# Hollows along the roads and in the outer woods
+landmark haunted-hollow -518,-249 -18 1.1
+landmark haunted-hollow -519,-227 41 0.86
+landmark haunted-hollow -488,-243 -27 1.09
+landmark haunted-hollow -482,-231 23 0.95
+landmark haunted-hollow -474,-255 33 1.13
+landmark haunted-hollow -457,-244 -19 0.95
+landmark haunted-hollow -499,-215 9 1.15
+landmark haunted-hollow -474,-208 11 0.82
+landmark haunted-hollow -477,-184 -42 1.23
+landmark haunted-hollow -442,-167 -21 1.13
+landmark haunted-hollow -449,-141 62 0.85
+landmark haunted-hollow -413,-135 -8 1.16
+landmark haunted-hollow -427,-274 -26 1.04
+landmark haunted-hollow -409,-253 71 0.97
+landmark haunted-hollow -396,-208 11 1.19
+landmark haunted-hollow -384,-166 -43 0.93
+landmark haunted-hollow -537,-190 34 1.15
+landmark haunted-hollow -552,-146 89 0.79
+landmark haunted-hollow -506,-123 18 1.16
+landmark haunted-hollow -475,-148 -12 0.89
+landmark haunted-hollow -473,-299 36 1.12
+landmark haunted-hollow -508,-282 -37 0.83
+
+spots ancient-tree -440,-121 -467,-142 -520,-153 -533,-199 -497,-183 -467,-177
+spots ancient-tree -431,-192 -402,-176 -385,-225 -446,-260 -464,-284 -492,-271
+spots ancient-tree -527,-239 -491,-228 -454,-212 -416,-241
+spots nightshade -436,-116 -433,-119 -461,-143 -459,-140 -467,-158 -470,-161
+spots nightshade -510,-157 -514,-155 -528,-198 -524,-201 -493,-182 -489,-180
+spots nightshade -430,-186 -433,-182 -407,-171 -404,-168 -388,-221 -392,-220
+spots nightshade -451,-259 -453,-256 -470,-281 -467,-279 -497,-268 -501,-266
+spots nightshade -521,-237 -521,-233 -488,-224 -484,-225 -462,-237 -458,-233
+spots nightshade -481,-244 -479,-247 -510,-221 -513,-220 -515,-253 -511,-255

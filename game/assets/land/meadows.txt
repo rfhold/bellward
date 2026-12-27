@@ -1,0 +1,89 @@
+# Unicorn hollow and the rose clearing.
+model meadows-hollow 7.5 7.07 a19991
+box meadows-hollow -4,-4.8 4,-2.29 0 3.6
+box meadows-hollow -4.3,-2.6 -1.72,1.5 0 4.1
+box meadows-hollow 1.72,-2.6 4.3,1.5 0 4.5
+box meadows-hollow -4.9,-0.2 -2.18,2.22 0 2.2
+box meadows-hollow 2.18,-0.2 4.9,2.1 0 2.2
+box meadows-hollow -6.2,-3.3 -4,1.3 0 2.4
+box meadows-hollow 4,-3.3 6.2,1.3 0 3.2
+box meadows-hollow -7.22,-1.8 -6,0.7 0 1.7
+box meadows-hollow 6,-1.8 7.22,0.7 0 1
+box meadows-hollow -6.15,1 -4.35,1.95 0 0.75
+box meadows-hollow 4.35,1 6.15,1.95 0 1.2
+box meadows-hollow -3.2,-2.6 3.3,0.76 3.05 4.55
+box meadows-hollow -2.8,-2.65 1.3,-0.08 4.55 5.07
+box meadows-hollow -5.72,-1 -0.3,1.69 4.45 6.3
+box meadows-hollow -1.72,-2.28 1.72,1.06 0 0.05
+model meadows-ring 4.7 1 e192a1
+landmark meadows-hollow 206,-172 0 1
+landmark meadows-ring 186,-166 8 1
+trail 1.25 154,-171 164,-170 174,-164 182,-160 194,-160 204,-165 206,-169
+trail 1.2 140,-190 145,-194 147,-197
+
+# The orchard lane runs south of both stands, then north to the hives.
+model meadows-cart 1.7 1.15 b87c46
+box meadows-cart -0.59,-1.13 0.59,0.48 0 1.1
+box meadows-cart -0.81,-0.86 0.81,0.01 0 0.91
+box meadows-cart -0.5,0.39 -0.31,1.58 0.43 0.6
+box meadows-cart 0.31,0.39 0.5,1.58 0.43 0.6
+model meadows-fence 3.07 1.33 -
+box meadows-fence -3.04,-0.14 3.04,0.14 0 1.1
+model meadows-rick 1.85 3.69 -
+post meadows-rick 0,0 1.46 0 1.8
+post meadows-rick 0,0 1.1 1.8 2.8
+post meadows-rick 0,0 0.62 2.8 3.28
+model meadows-press 1.46 2.18 c48e55
+box meadows-press -0.78,-0.46 0.78,0.49 0 1.82
+post meadows-press 0,0.69 0.25 0 0.42
+post meadows-press 0.99,0.38 0.25 0 0.55
+post meadows-press 1.17,-0.21 0.25 0 0.31
+orchard 129,-114 5 4 6
+orchard 107,-113 3 3 -9
+landmark meadows-cart 125,-103 51 1
+landmark meadows-fence 132,-104 5 1.06
+landmark meadows-fence 139,-104.7 7 0.91
+landmark meadows-fence 143,-111 83 1.12
+landmark meadows-fence 117,-116 96 0.96
+landmark meadows-fence 116.4,-123 92 1.09
+landmark meadows-fence 107,-105 -8 1
+landmark meadows-rick 111,-101 13 0.87
+landmark meadows-rick 114,-103.5 -96 0.72
+trail 1.35 172,-106 155,-104 144,-101 127,-99 109,-97 95,-102 91,-119 95,-132
+landmark meadows-press 98,-134.5 30 1
+landmark meadows-fence 98,-143 2 1.13
+landmark meadows-fence 106,-142 -14 0.91
+landmark meadows-fence 91,-140 55 1
+landmark meadows-fence 89,-134 83 0.89
+spots hive 93,-135 95,-138 98,-139 101,-139 104,-138 106,-135
+spots hive 140,-125 143,-123 145,-120
+trail 0.98 95,-132 108,-129 125,-130 139,-132 153,-143 162,-155
+
+# The hay fields between the bends in the road.
+trail 1.04 165,-70 179,-67 191,-58 202,-56 211,-61
+landmark meadows-rick 195,-64 15 1.09
+landmark meadows-rick 199,-65 -57 0.81
+landmark meadows-rick 208,-56 146 0.94
+landmark meadows-fence 195,-71 -5 1.15
+landmark meadows-fence 203,-70 -13 1
+landmark meadows-fence 210,-66 -21 0.84
+landmark meadows-fence 215,-63 -47 0.96
+landmark meadows-fence 191,-53 -17 1.12
+landmark meadows-fence 199,-51 -9 1.08
+landmark meadows-rick 150,-69 -66 0.96
+landmark meadows-rick 146,-66 162 0.79
+landmark meadows-fence 150,-63 19 1.13
+landmark meadows-fence 155,-68 61 0.91
+landmark meadows-fence 83,-220 -12 1.07
+landmark meadows-fence 90,-219 -2 0.92
+landmark meadows-rick 87,-224 -21 1.03
+landmark meadows-rick 82,-226 56 0.75
+spots heartleaf 193,-173 196,-177 192,-178 211,-162 214,-165
+spots heartleaf 139,-210 136,-212 143,-214 159,-206 161,-209
+spots heartleaf 91,-129 87,-125 84,-127 80,-126
+spots flax 195,-49 198,-46 202,-47 205,-44 203,-41
+spots flax 144,-72 141,-69 138,-70 136,-75
+spots flax 77,-219 80,-216 82,-213 86,-215 88,-211
+spots flax 127,-95 123,-93 124,-90 129,-91
+spots quickroot 185,-119 188,-117 190,-121 221,-100 223,-104
+spots quickroot 76,-102 72,-98 78,-96 152,-22 156,-24 154,-17
