@@ -79,10 +79,9 @@ impl Land<'_> {
         let n = &self.map.nodes[node as usize];
         let spot = self.wild.spots[n.cell as usize];
         spot[0] != NONE
-            && level(n.height, 0.)
             && spot.iter().any(|&i| {
                 let tree = self.actors.get(self.wild.first + usize::from(i));
-                i != NONE && tree.is_some_and(|a| a.hp > 0.)
+                i != NONE && tree.is_some_and(|a| a.hp > 0. && level(n.height, a.lift))
             })
     }
     /// Goes straight from a node to a place. Gives the end, or None if something is in the way or
@@ -129,6 +128,8 @@ impl Land<'_> {
 
 struct Run {
     ask: Ask,
+    /// Approximate prices from each connecting stair to a goal on the other floor.
+    stairs: Vec<(Vec2, u32)>,
     /// Favour progress on long crossings where many detours cost nearly the same.
     long: bool,
     /// The way out of the water.
@@ -272,8 +273,32 @@ impl Ways {
         self.price[start as usize] = 0;
         self.open.push(Reverse((0, u32::MAX, start)));
         let long = matches!(ask.want, Want::Place(goal) if self.map.at(start).distance(self.map.at(goal)) > 100.);
+        let mut stairs = vec![];
+        if let Want::Place(goal) = ask.want {
+            use crate::terrain::cave;
+            let to = self.map.nodes[goal as usize];
+            let below = to.height < 0.;
+            if below != (self.map.nodes[start as usize].height < 0.) {
+                for door in cave::mouths() {
+                    let Some(base) = self.map.here(cave::foot(door) - Vec2::Y, cave::FLOOR) else {
+                        continue;
+                    };
+                    if below && to.floor != 0 && to.floor != self.map.nodes[base as usize].floor {
+                        continue;
+                    }
+                    let far = self.map.least_wet(base, goal);
+                    let cost = if below {
+                        far.max(self.map.least(base, goal))
+                    } else {
+                        far
+                    };
+                    stairs.push((self.map.at(base), cost));
+                }
+            }
+        }
         self.now = Some(Run {
             ask,
+            stairs,
             long,
             swim,
             seen: 0,
@@ -393,6 +418,21 @@ impl Ways {
                 continue;
             }
             // Weight only the queue order, keeping the price limit in the original units.
+            let left = if !run.stairs.is_empty()
+                && goal.is_some_and(|g| {
+                    (self.map.nodes[i].height < 0.) != (self.map.nodes[g as usize].height < 0.)
+                }) {
+                let at = self.map.at(next);
+                let via = run
+                    .stairs
+                    .iter()
+                    .map(|(p, cost)| self.map.direct(at, *p) + cost)
+                    .min()
+                    .unwrap();
+                left.max(via)
+            } else {
+                left
+            };
             let left = match (run.long, land.swims) {
                 (true, true) => left + left / 2,
                 (true, false) => left + left / 4,

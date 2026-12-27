@@ -17,7 +17,7 @@ use bellward_effects::{
         plan::{Cells, border},
     },
     sim::{Body, Snapshot, land, teleport::CIRCLES},
-    terrain::{Crop, Site, Span, TERRAIN},
+    terrain::{Crop, Site, Span, TERRAIN, cave},
 };
 use bevy::math::{Vec2, Vec3};
 
@@ -577,13 +577,17 @@ fn triangles(outline: &[Vec2]) -> Vec<usize> {
 fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)> {
     let play = s.play.as_ref().unwrap();
     let (me, lift) = (s.self_of(s.you()).at, s.self_of(s.you()).lift);
+    let under = cave::below(me, lift);
+    let same = |i: usize| cave::below(s.actors[i].at, s.actors[i].lift) == under;
     let near = |at: Vec2| lie.on(at - me) / reach;
     // Symbols at the rim are cut by it, so take those just outside as well.
     let slack = SYMBOL * 0.5 / layout::MAP;
     let mut all: Vec<_> = chart
         .seen(me, reach * (1. + slack))
         .filter_map(|f| match f.shape {
-            Shape::Symbol(mark, actor) if actor.is_none_or(|i| s.actors[i].hp > 0.) => {
+            Shape::Symbol(mark, actor)
+                if actor.map_or(!under, |i| s.actors[i].hp > 0. && same(i)) =>
+            {
                 Some((mark, near(f.low)))
             }
             _ => None,
@@ -591,7 +595,7 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
         .collect();
     // The nearer to the lower side, the further in front.
     all.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
-    let circles = CIRCLES.iter().enumerate();
+    let circles = CIRCLES.iter().enumerate().filter(|_| !under);
     let seen = circles.filter(|(_, c)| c.at.distance(me) < reach * (1. + 2. * slack) + RING);
     for (i, c) in seen {
         if play.fighters[s.you()].knows(i) {
@@ -606,13 +610,13 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
         .iter()
         .filter(|l| l.at.distance(me) < ITEMS_NEAR && (l.lift - lift).abs() < 1.5);
     all.extend(close.map(|l| (Mark::Item, near(l.at))));
-    all.extend(play.graves.iter().filter_map(|g| {
+    all.extend(play.graves.iter().filter(|_| !under).filter_map(|g| {
         let at = near(g.at);
         let own = g.owner == s.you();
         (own || at.length() < 1.).then_some((Mark::Grave(g.owner), at.clamp_length_max(1.)))
     }));
     let bodies = (0..play.fighters.len())
-        .filter(|&j| j != s.you())
+        .filter(|&j| j != s.you() && same(j))
         .filter(|&j| s.actors[j].kind != Body::Gone && play.fighters[j].beast.is_none());
     all.extend(bodies.map(|j| {
         let at = near(s.actors[j].at);
@@ -631,7 +635,8 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     // The zoom glides between steps.
     let reach = m.reach;
     let k = r / reach;
-    o.disc(c, r, LAND, 1.);
+    let underground = cave::below(me.at, me.lift);
+    o.disc(c, r, if underground { 0x171524 } else { LAND }, 1.);
     let first = o.dots.len();
     let pixel = 1. / o.scale;
     let area = |o: &mut Page, corners: &[Corner]| {
@@ -640,11 +645,46 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
             o.flat(at, q.color, q.a);
         }
     };
-    for f in chart.seen(me.at, reach) {
-        let Shape::Area(corners) = &f.shape else {
-            break;
+    if underground {
+        let mut strip = |a: Vec2, b: Vec2, tint| {
+            if me.at.distance(me.at.clamp(a, b)) > reach {
+                return;
+            }
+            let quad = [a, Vec2::new(b.x, a.y), b, Vec2::new(a.x, b.y)];
+            for i in [0, 1, 2, 2, 3, 0] {
+                o.flat(c + lie.on(quad[i] - me.at) * k, linear(tint), 1.);
+            }
         };
-        area(o, corners);
+        for &(a, b) in &cave::PLAN.walls {
+            strip(a, b, 0x52475c);
+        }
+        for &(a, b) in &cave::PLAN.ground {
+            strip(a, b, 0x6b6977);
+        }
+        if me.at.distance(cave::POOL) < reach + 7. {
+            for z in -10..10 {
+                for x in -13..13 {
+                    let at = cave::POOL + Vec2::new(x as f32, z as f32) * 0.5;
+                    if cave::depth(at + 0.25) > 0. {
+                        strip(at, at + 0.5, 0x36767e);
+                    }
+                }
+            }
+        }
+        for m in cave::mouths() {
+            strip(
+                cave::foot(m) - Vec2::X * cave::HALF,
+                cave::top(m) + Vec2::X * cave::HALF,
+                0xdcb683,
+            );
+        }
+    } else {
+        for f in chart.seen(me.at, reach) {
+            let Shape::Area(corners) = &f.shape else {
+                break;
+            };
+            area(o, corners);
+        }
     }
     let all = marks(s, chart, lie, reach);
     // Far out, whole woods are in view.

@@ -152,7 +152,7 @@ impl Play {
                 let far = plant.at.distance(p.at);
                 (plant.gone.is_none()
                     && far <= PLANT_REACH
-                    && reaches(self.land.solid, p.at, p.lift, plant.at, 0.))
+                    && reaches(self.land.solid, p.at, p.lift, plant.at, plant.lift))
                 .then_some(far - PLANT)
             }
         }
@@ -283,14 +283,14 @@ impl Play {
             return;
         }
         (plant.done, plant.gone) = (0., Some(0));
-        let at = plant.at;
+        let (at, lift) = (plant.at, plant.lift);
         f.toil = None;
         let Some(item) = sort.gives().and_then(items::index) else {
             return;
         };
         let gain = work.lesson(&n.levels, None) * work.pieces as f64;
         let left = self.give(id, Some(item), work.pieces, sort, gain);
-        self.leave(item, left, at, actors);
+        self.leave(item, left, at, lift, actors);
     }
     /// How fast the strokes of a tool come at what it would hit. Only spots know the metal.
     pub(super) fn speed(&self, id: usize, tool: Action, aim: Vec2, actors: &[Actor]) -> f32 {
@@ -359,7 +359,7 @@ impl Play {
                 // They fall out of the trunk when it breaks.
                 self.land.damage[j].logs = left;
             } else {
-                self.leave(item, left, a.at - dir * (a.radius() + 1.), actors);
+                self.leave(item, left, a.at - dir * (a.radius() + 1.), a.lift, actors);
             }
             return;
         }
@@ -369,7 +369,7 @@ impl Play {
             let gain = work.lesson(&n.levels, found);
             let left = self.give(id, found, 1, sort, gain);
             if let Some(item) = found {
-                self.leave(item, left, a.at - dir * (a.radius() + 0.45), actors);
+                self.leave(item, left, a.at - dir * (a.radius() + 0.45), a.lift, actors);
             }
         }
     }
@@ -402,9 +402,9 @@ impl Play {
         }
         left
     }
-    fn leave(&mut self, item: ItemIndex, count: usize, at: Vec2, actors: &[Actor]) {
+    fn leave(&mut self, item: ItemIndex, count: usize, at: Vec2, lift: f32, actors: &[Actor]) {
         for _ in 0..count {
-            self.lay(Thing::new(item), at, 0., actors);
+            self.lay(Thing::new(item), at, lift, actors);
         }
     }
     /// The next throw of the dice, 0 to 1.

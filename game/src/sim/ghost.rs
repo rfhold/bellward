@@ -12,7 +12,7 @@ use super::{
 use crate::sim::items::ItemIndex;
 use crate::{
     stance,
-    terrain::{FALLS, TERRAIN, to_rim},
+    terrain::{FALLS, TERRAIN, cave, to_rim},
 };
 
 /// Metres a ghost gets away from its body.
@@ -118,12 +118,20 @@ impl Ghost {
         };
         let cliffs = &TERRAIN.cliffs;
         let into = |p: Vec2| (cliffs.iter().map(|c| to_rim(&c.rim, p))).fold(f32::MIN, f32::max);
-        let most = into(from).max(-SHY);
+        let below = cave::below(from, self.me.lift);
+        let most = if below { 0. } else { into(from).max(-SHY) };
         // Along the cliff, if not straight on.
         [0., 0.5, -0.5, 1., -1., 1.4, -1.4]
             .map(|turn: f32| tied(from + Vec2::from_angle(turn).rotate(way) * turn.cos()))
             .into_iter()
-            .find(|p| TERRAIN.ocean(*p) < FALLS - SHY && into(*p) <= most)
+            .find(|&p| {
+                let floor = solid.stand(p, self.me.lift);
+                if below {
+                    cave::PLAN.under(p) && floor <= self.me.lift + EDGE
+                } else {
+                    TERRAIN.ocean(p) < FALLS - SHY && into(p) <= most && floor > -EDGE
+                }
+            })
             .unwrap_or(from)
     }
     /// Walk through everything. `body` holds a bound one.
@@ -231,7 +239,7 @@ pub(crate) fn grave_place(
         open && dry()
             && (around(Some(land), actors.len(), p, p, 4.).into_iter())
                 .map(|i| &actors[i])
-                .filter(|a| a.kind.rooted())
+                .filter(|a| a.kind.rooted() && !cave::below(a.at, a.lift))
                 .all(|a| free(a.at, a.radius() + ROOM - 0.4))
             && graves.iter().all(|g| g.at.distance(p) >= APART)
     };
@@ -384,7 +392,10 @@ impl Server {
         let grave = play.graves.remove(i);
         let taken = |p: Vec2| {
             let body = |(j, a): (usize, &Actor)| {
-                j != id && a.hp > 0. && a.at.distance(p) < a.radius() + 0.4
+                j != id
+                    && a.hp > 0.
+                    && solid::level(a.lift, 0.)
+                    && a.at.distance(p) < a.radius() + 0.4
             };
             let walled = |s: &Solid| !s.room(p, 0.) || !s.clear(grave.at, p, 0.);
             depth(p) > 0.

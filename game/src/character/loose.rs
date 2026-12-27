@@ -196,6 +196,9 @@ impl Frame {
         for a in &play.arrows {
             let Arrow { mut at, dir, .. } = *a;
             let low = play.land.solid.map_or(0., |s| s.floor(flat(at), at.y));
+            if self.covered(flat(at), low) {
+                continue;
+            }
             self.level(low);
             at.y -= low;
             if !self.shows(flat(at), 1.1, at.y.max(0.) + 0.5) {

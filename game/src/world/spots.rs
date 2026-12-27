@@ -190,7 +190,7 @@ impl Frame {
     }
     pub(crate) fn plants(&mut self, state: &Snapshot, play: &Play) {
         for (i, p) in play.plants.iter().enumerate() {
-            if self.plant_shows(p.sort, p.at, 0.) {
+            if !self.covered(p.at, p.lift) && self.plant_shows(p.sort, p.at, 0.) {
                 self.crop(state, play, i);
             }
         }
@@ -212,7 +212,19 @@ impl Frame {
         let mut key = [0.; 18];
         (key[0], key[1]) = (plant.at.x, plant.at.y);
         key[2] = 1. + f32::from(u8::from(plant.gone.is_some()));
-        self.piece(id, key, sway, true, &|f, sway| f.plant_of(&plant, id, sway));
+        key[3] = plant.lift;
+        self.piece(id, key, sway, true, &|f, sway| {
+            let first = f.solid.len();
+            f.plant_of(&plant, id, sway);
+            if plant.lift < 0. {
+                for v in &mut f.solid[first..] {
+                    v.position[1] += plant.lift;
+                    if v.ink[2] == 1. && v.position[1] > plant.lift + 0.12 {
+                        v.ink[2] = 182.;
+                    }
+                }
+            }
+        });
     }
     fn plant_of(&mut self, p: &Plant, key: usize, sway: Sway) {
         let picked = p.gone.is_some();

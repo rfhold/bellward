@@ -28,17 +28,27 @@ impl Frame {
             if wide != self.world.wide {
                 self.renew(wide);
             }
-            self.ground(state, extent);
-            self.landscape(state);
-            if wide {
-                self.features(state);
-                self.weather(state);
-                #[cfg(feature = "native")]
-                self.foresee(state);
+            if self.underground {
+                self.cavern(state, extent as f32);
             } else {
+                self.ground(state, extent);
+            }
+            self.landscape(state);
+            self.level(0.);
+            if wide && !self.underground {
+                self.features(state);
+                self.mine();
+                self.weather(state);
+            } else if !wide {
                 self.lanterns();
             }
-            self.air();
+            if !self.underground {
+                self.air();
+            }
+            #[cfg(feature = "native")]
+            if wide {
+                self.foresee(state);
+            }
             let first = self.solid.len();
             #[cfg(feature = "native")]
             {
@@ -149,9 +159,11 @@ impl Frame {
             }
             #[cfg(feature = "native")]
             {
-                self.graves(play);
+                if !self.underground {
+                    self.graves(play);
+                    self.stations(state, play);
+                }
                 self.ghosts(state, play);
-                self.stations(state, play);
                 self.teleports(state, play);
             }
             self.level(0.);

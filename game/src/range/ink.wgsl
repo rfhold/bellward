@@ -1861,6 +1861,41 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     let slip=mat2x3f(dpdx(p),dpdy(p));
     south=v.south;
     north=v.north;
+    if k>=179 && k<=182 {
+        let q=askew(p.xz);
+        let lamp=spill(p);
+        if k==182 {
+            let pale=mix(c.rgb,vec3f(0.16,0.84,0.68),0.58);
+            return vec4f(pale*(0.64+0.40*normal.y+0.09*sin(time*1.3+p.x)),1.);
+        }
+        if k==181 {
+            if x<0. {discard;}
+            let drift=brush(q*vec2f(1.2,4.3)+time*0.28);
+            let seam=band(x-0.18+0.19*drift,0.016,0.061);
+            let glint=smoothstep(0.71,0.91,0.62*drift+0.38*brush(q*vec2f(1.7,8.)-time*0.43));
+            let bottom=mix(vec3f(0.051,0.21,0.18),vec3f(0.006,0.021,0.066),smoothstep(0.,1.9,x));
+            let pool_light=bottom+vec3f(0.27,0.75,0.84)*(0.12*seam+0.59*glint+0.043*drift);
+            return vec4f(pool_light+lamp*0.08,1.);
+        }
+        if k==180 {
+            let rock=c.rgb*(0.28+0.43*max(normal.y,0.)+0.38*max(dot(normal,SUN),0.));
+            let shale=0.71+0.26*brush(q*2.+p.y*4.);
+            let shade=0.48+0.52*smoothstep(-3.,-1.65,p.y);
+            return vec4f(rock*(vec3f(0.52,0.57,0.83)+lamp*1.26)*shade*shale,1.);
+        }
+        let riven=pebble(q*0.94+brush(q*1.8)*0.23);
+        let scatter=pebble(q*7.5);
+        let wash=brush(q*0.58);
+        let fleck=brush(q*20.);
+        let vein=smoothstep(0.01,0.065,riven.x);
+        let ground=mix(vec3f(0.032,0.028,0.049),vec3f(0.11,0.094,0.119),0.42*wash+0.30*riven.y+0.28*fleck);
+        let grit=mix(1.,0.54+scatter.y,smoothstep(0.42,0.81,wash));
+        let dim=ground*(0.80+0.20*vein)*grit;
+        return vec4f(dim*(vec3f(0.24,0.23,0.39)+1.88*lamp)+0.025*lamp,1.);
+    }
+    if k==14 && p.y < -1.8 && scene.row[3].w>2.5 {
+        return vec4f(vec3f(0.008,0.007,0.014)+spill(p)*0.024,1.);
+    }
     if k==177 {
         let q=p.xz*vec2f(0.14,0.3)+vec2f(-time*0.085,x*16.+time*0.027);
         let layers=brush(q)*0.56+0.26*brush(q*2.+3.)+0.18*brush(q*5.);

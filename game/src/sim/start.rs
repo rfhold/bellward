@@ -12,7 +12,7 @@ use crate::{
         plan::{border, covers, step},
     },
     draw::rand,
-    terrain::{TERRAIN, Tree},
+    terrain::{TERRAIN, Tree, cave},
 };
 use glam::{Vec2, vec2};
 use std::sync::{Arc, LazyLock};
@@ -388,18 +388,36 @@ impl Server {
         let count = s.actors.len();
         s.actors
             .extend(GROWN.iter().map(|(at, kind)| untouched(*at, *kind)));
+        let mut special: std::collections::BTreeMap<_, _> =
+            (TERRAIN.spots.iter().filter(|(sort, _)| !sort.plant()))
+                .zip(count + TERRAIN.orchard.len()..)
+                .map(|((sort, _), id)| (id, *sort))
+                .collect();
+        for &(sort, at) in &TERRAIN.below {
+            if let Some(kind) = sort.body() {
+                special.insert(s.actors.len(), sort);
+                let mut root = untouched(at, kind);
+                root.lift = cave::FLOOR;
+                s.actors.push(root);
+            }
+        }
         play.items = goods(&play.balance).into();
         play.land.solid = Some(&WORLD);
         play.herds = beasts::HERDS.clone();
         play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
-        play.land.special = Arc::new(
-            (TERRAIN.spots.iter().filter(|(sort, _)| !sort.plant()))
-                .zip(count + TERRAIN.orchard.len()..)
-                .map(|((sort, _), id)| (id, *sort))
-                .collect(),
-        );
+        play.land.special = Arc::new(special);
         let plants = TERRAIN.spots.iter().filter(|(sort, _)| sort.plant());
         play.plants = plants.map(|&(sort, at)| Plant::new(sort, at)).collect();
+        play.plants.extend(
+            TERRAIN
+                .below
+                .iter()
+                .filter(|(s, _)| s.plant())
+                .map(|&(s, p)| Plant {
+                    lift: cave::FLOOR,
+                    ..Plant::new(s, p)
+                }),
+        );
         for p in &mut s.actors[..count] {
             p.lift = WORLD.stand(p.at, p.lift);
         }
@@ -412,6 +430,41 @@ impl Server {
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_goods_below_are_on_reachable_stone() {
+        let mut bad = vec![];
+        let mut all = std::collections::HashSet::new();
+        for &(sort, p) in &TERRAIN.below {
+            all.insert(sort);
+            let reached = (0..8).any(|i| {
+                foot::reached(
+                    p + Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4),
+                    8,
+                )
+            });
+            if !reached
+                || !WORLD.room(p, cave::FLOOR)
+                || !cave::PLAN.under(p)
+                || cave::depth(p) > 0.
+                || cave::ramp(p).is_some()
+            {
+                bad.push((sort, p));
+            }
+            assert!(
+                TERRAIN
+                    .below
+                    .iter()
+                    .all(|&(_, q)| q == p || p.distance(q) > 1.5)
+            );
+        }
+        assert_eq!(
+            all,
+            [Sort::Slate, Sort::Quartz, Sort::Mushrooms]
+                .into_iter()
+                .collect()
+        );
+        assert!(bad.is_empty(), "{bad:?}");
+    }
     #[test]
     fn the_world_is_grown_and_leaves_room() {
         let s = Server::world();

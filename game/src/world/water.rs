@@ -216,7 +216,7 @@ impl Frame {
     }
     /// Shadows on open land take on the ground they lie on.
     pub(crate) fn settle(&mut self, first: usize) {
-        if !self.world.wide {
+        if !self.world.wide || self.underground {
             return;
         }
         // A shadow has many corners on the same square metre, so each square is looked up once.
@@ -296,6 +296,21 @@ impl Frame {
     }
     /// Ground and bed.
     fn floor(&mut self, cell: Vec2) {
+        use crate::terrain::cave;
+        if cave::mouths().any(|m| (cave::top(m) - cell).abs().max_element() < 5.) {
+            for i in 0..16 {
+                let low = cell + vec2((i % 4) as f32, (i / 4) as f32) * 0.25;
+                if cave::ramp(low + 0.125).is_some() {
+                    continue;
+                }
+                let quad = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|d| {
+                    let p = low + d * 0.25;
+                    self.soil(pos(p, TERRAIN.soil(p).height - TERRAIN.depth(p)), 149., 0.)
+                });
+                self.solid.extend([0, 1, 2, 0, 2, 3].map(|i| quad[i]));
+            }
+            return;
+        }
         let near = |c: &&crate::sim::teleport::Circle| c.at.distance(cell + 0.5) < FLOOR + 1.;
         if let Some(c) = CIRCLES.iter().find(near) {
             return self.paved(cell, c.at);
@@ -402,6 +417,9 @@ impl Frame {
     /// What grows and lies on this square metre besides turf: at the water, under trees and in
     /// the yards.
     fn wildlife(&mut self, cell: Vec2, out: &mut Vec<Sprig>) {
+        if crate::terrain::cave::ramp(cell + 0.5).is_some() {
+            return;
+        }
         let look = &PALETTE;
         let key = ((cell.x as i32 + 200) * 311 + cell.y as i32 + 200).unsigned_abs() as usize * 13;
         let at = |k: usize| cell + vec2(rand(key + k), rand(key + k + 700));

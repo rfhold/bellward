@@ -232,8 +232,16 @@ fn a_fall_on_the_tomb_steps_meets_the_same_floor_as_feet() {
             let c = &WORLD.columns[i as usize];
             (c.holds(p) && c.low < 1.).then(|| WORLD.block(i).3)
         });
-        assert!(floor > 0.);
-        assert_eq!(tops.fold(0., f32::max), floor);
+        let physical = tops.reduce(f32::max).unwrap();
+        if cave::ramp(p).is_some() {
+            assert!(
+                floor < 0. && (physical - floor).abs() < 0.1,
+                "{p} {physical} {floor}"
+            );
+        } else {
+            assert!(floor > 0.);
+            assert_eq!(physical, floor);
+        }
     }
     assert!(!WORLD.plain(vec2(-300., 51.), 2.));
 }
@@ -241,7 +249,7 @@ fn a_fall_on_the_tomb_steps_meets_the_same_floor_as_feet() {
 fn four_steps_lead_under_the_desert_arch() {
     let mut w = Walker::new();
     let middle = vec2(-276., 98.);
-    assert!(crate::sim::foot::walkable(middle));
+    assert!(crate::sim::foot::walkable(middle + Vec2::Y * 0.55));
     let path = [3.3, 2.5, 1.85, 1.2, 0.55, 0., -0.75, -1.4].map(|z| {
         let p = middle + Vec2::Y * z;
         (p, WORLD.stand(p, 0.))
@@ -259,6 +267,40 @@ fn four_steps_lead_under_the_desert_arch() {
         }
         assert!(w.me().at.y > pillar.y + 0.8);
     }
+}
+
+#[test]
+fn every_cave_stair_carries_a_walker_down_and_back_up() {
+    let mut w = Walker::new();
+    let mut failed = vec![];
+    for door in cave::mouths() {
+        let top = cave::top(door);
+        let foot = cave::foot(door);
+        assert!(
+            crate::sim::foot::reached(foot - Vec2::Y, 8),
+            "no way to the foot at {door}"
+        );
+        for sprint in [false, true] {
+            let mut steps: Vec<_> = (-5..=11)
+                .map(|i| {
+                    let p = top - Vec2::Y * (i as f32 * 0.5);
+                    let y = if i > 8 {
+                        cave::FLOOR
+                    } else {
+                        WORLD.stand(p, 0.)
+                    };
+                    (p, y)
+                })
+                .collect();
+            for down in [true, false] {
+                if let Err(stuck) = w.follow(&steps, sprint) {
+                    failed.push((door, sprint, down, stuck));
+                }
+                steps.reverse();
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
 }
 
 #[test]
@@ -634,13 +676,14 @@ fn check(before: Actor, now: Actor) -> Result<(), String> {
     if (now.at - WORLD.low).min(WORLD.high - now.at).min_element() < 0.2 {
         return say("outside the world");
     }
-    if TERRAIN.cliff(now.at).is_some() {
+    if !cave::below(now.at, now.lift) && TERRAIN.cliff(now.at).is_some() {
         return say("in a cliff");
     }
     if !WORLD.clear(before.at, now.at, before.lift.min(now.lift)) {
         return say("through a wall");
     }
-    if now.lift < 0. || !now.lift.is_finite() {
+    if !now.lift.is_finite() || now.lift < cave::FLOOR || now.lift < 0. && !cave::PLAN.under(now.at)
+    {
         return say("under the ground");
     }
     Ok(())
@@ -833,6 +876,10 @@ fn nothing_acts_through_walls_or_floors() {
     let both = up.into_iter().find(floor).expect("one place above another");
     pairs.push(((both, 0.1), (both + vec2(0.1, 0.), 3.1)));
     pairs.push(((both + vec2(0.1, 0.), 3.1), (both, 0.1)));
+    let hall = cave::HALL;
+    for (a, b) in [(cave::FLOOR, 0.), (0., cave::FLOOR)] {
+        pairs.push(((hall, a), (hall + Vec2::X * 0.2, b)));
+    }
     for (a, b) in pairs {
         for &action in &actions {
             let mut w = Walker::new();
@@ -919,6 +966,78 @@ fn what_falls_stays_on_its_floor() {
         }
     }
     assert!(n > 4, "{n}");
+}
+
+#[test]
+fn a_blast_cannot_throw_a_body_through_the_cave_ceiling() {
+    for at in [vec2(-225.61, -77.91), vec2(-216.68, -91.66)] {
+        let mut w = Walker::new();
+        w.put(at, cave::FLOOR);
+        w.0.shove(0, crate::draw::pos(vec2(-520., -280.), 1020.));
+        let mut hit = false;
+        for _ in 0..180 {
+            w.pad(Pad::default());
+            let p = w.me();
+            assert!(cave::PLAN.under(p.at) && p.lift == cave::FLOOR, "{p:?}");
+            if let Some(d) = &w.0.snapshot().play.as_ref().unwrap().fighters[0].doll {
+                let y = p.lift + d.joints[0].y;
+                hit |= y > -1.5;
+                assert!(y < 0., "{at}: hips at {y}");
+            }
+        }
+        assert!(hit, "{at}");
+    }
+}
+#[test]
+fn a_fall_in_a_cave_leaves_everything_underground() {
+    for at in [
+        vec2(-252.51, -394.98),
+        vec2(-217.79, -105.18),
+        vec2(-255.46, 33.81),
+        vec2(-264.30, 34.58),
+    ] {
+        assert_eq!(WORLD.fallen(at, cave::FLOOR, 1.), cave::FLOOR);
+        assert!(WORLD.fallen(at, 0., -1.) >= 0.);
+    }
+    for (i, door) in cave::mouths().enumerate() {
+        let at = cave::foot(door) - Vec2::Y * 2.;
+        let mut w = Walker::new();
+        w.put(at, cave::FLOOR);
+        let way = Vec2::from_angle(i as f32 * 1.7);
+        let (actors, play) = w.0.stage();
+        for id in ["A01", "U05"] {
+            play.lay(
+                items::Thing::new(items::index(id).unwrap()),
+                at,
+                cave::FLOOR,
+                actors,
+            );
+        }
+        w.0.shove(0, crate::draw::pos(way * 420., 260.));
+        for tick in 0..240 {
+            w.pad(Pad::default());
+            let p = w.me();
+            assert!(
+                cave::below(p.at, p.lift),
+                "{door}: {tick} {} {}",
+                p.at,
+                p.lift
+            );
+        }
+        let p = w.me();
+        let play = w.0.snapshot().play.as_ref().unwrap();
+        assert!(
+            WORLD.room(p.at, p.lift) && play.fighters[0].doll.is_none(),
+            "{door}: {p:?}"
+        );
+        let item = play.items.last().unwrap();
+        assert_eq!(item.lift, cave::FLOOR, "{item:?}");
+        let log = play.land.drops.last().unwrap().at;
+        assert!(
+            (log.y - cave::FLOOR - 0.145).abs() < 0.06,
+            "log at {log} by {door}"
+        );
+    }
 }
 /// The open view of a building changes once per storey, also for someone who dawdles on the border.
 #[test]

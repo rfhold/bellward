@@ -40,8 +40,9 @@ const WILD: u32 = 24;
 const RING: usize = 64;
 /// From the middle of a trunk to a place where one passes, more than its radius.
 const TRUNK: f32 = 0.5;
-/// Places along the edge of the world with the price of the way to everywhere.
-const MARKS: usize = 12;
+/// Reference points on the coast and in the central cave.
+const COAST: usize = 12;
+const MARKS: usize = COAST + 1;
 const FAR: u16 = u16::MAX;
 /// Steps to the neighbours, in a circle.
 pub(super) const WAYS: [(i32, i32); 8] = [
@@ -172,7 +173,7 @@ impl Map {
                     height: h,
                     floor: 0,
                     area: 0,
-                    stair: h > 0.06 && solid.on_stair(at, h),
+                    stair: h.abs() > 0.06 && solid.on_stair(at, h),
                     off,
                     ways: 0,
                     plain: 0,
@@ -290,7 +291,7 @@ impl Map {
                     continue;
                 };
                 let to = map.place(next);
-                let free = bare || {
+                let free = bare && (n.height - next.height).abs() <= STEP || {
                     let end = solid.slide(from, to, n.height).0;
                     end.distance(to) < 0.04
                         && (solid.stand(to, n.height) - next.height).abs() < 0.02
@@ -462,29 +463,39 @@ impl Map {
     /// Prices of the way from the ends of the world to every place.
     fn survey<'a>(&mut self, wild: impl Iterator<Item = &'a Actor>) {
         let map = &*self;
-        let mut taken = vec![false; map.wide * map.deep];
-        wild.flat_map(|a| map.under(a))
-            .for_each(|c| taken[c] = true);
-        let taken = |i: u32| {
-            let n = &map.nodes[i as usize];
-            taken[n.cell as usize] && level(n.height, 0.)
-        };
+        let mut taken = vec![false; map.nodes.len()];
+        for a in wild {
+            for c in map.under(a) {
+                for n in map.first[c]..map.first[c + 1] {
+                    taken[n as usize] |= level(map.nodes[n as usize].height, a.lift);
+                }
+            }
+        }
+        let taken = |i: u32| taken[i as usize];
         let home = {
             let (group, sizes) = (map.nodes.iter().map(|n| n.area), &mut vec![0; 1 << 16]);
             group.for_each(|a| sizes[usize::from(a)] += 1);
             (1..sizes.len()).max_by_key(|&a| sizes[a]).unwrap_or(0) as u16
         };
-        let all = each(MARKS, |k| {
-            // All along the edge, and not only in the corners.
-            let way = Vec2::from_angle(k as f32 * std::f32::consts::TAU / MARKS as f32 + 0.4);
+        let coast = |k: usize| {
+            let way = Vec2::from_angle(k as f32 * std::f32::consts::TAU / COAST as f32 + 0.4);
             let middle = map.middle(map.deep / 2 * map.wide + map.wide / 2);
             let far = |i: u32| {
                 let to = map.at(i) - middle;
                 to.dot(way) - 3. * to.perp_dot(way).abs()
             };
-            let from = (0..map.nodes.len() as u32)
+            (0..map.nodes.len() as u32)
                 .filter(|i| map.nodes[*i as usize].area == home)
-                .max_by(|a, b| far(*a).total_cmp(&far(*b)));
+                .max_by(|a, b| far(*a).total_cmp(&far(*b)))
+        };
+        let all = each(MARKS, |k| {
+            use crate::terrain::cave;
+            // Above a tunnel, progress means getting closer to a stair.
+            let from = if k == COAST {
+                map.here(cave::HALL, cave::FLOOR)
+            } else {
+                coast(k)
+            };
             let mut best = vec![FAR; map.nodes.len()];
             let mut ring = vec![vec![]; RING];
             let (mut now, mut left) = (0, 0);
@@ -534,6 +545,9 @@ impl Map {
     /// much: half as many places are looked at, and hardly any way gets longer.
     pub(super) fn least_wet(&self, a: u32, b: u32) -> u32 {
         let [a, b] = [a, b].map(|i| self.middle(self.nodes[i as usize].cell as usize));
+        self.direct(a, b)
+    }
+    pub(super) fn direct(&self, a: Vec2, b: Vec2) -> u32 {
         (a.distance(b) / PITCH * SWIM) as u32
     }
     /// The node on which somebody stands.

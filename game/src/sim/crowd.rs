@@ -75,7 +75,10 @@ impl Server {
         };
         for &id in ids {
             let a = &mut self.state.actors[id];
-            *a = Actor::new(a.at, Vec2::X, a.kind);
+            *a = Actor {
+                lift: a.lift,
+                ..Actor::new(a.at, Vec2::X, a.kind)
+            };
             if let Some(damage) = play.land.damage.get_mut(id) {
                 *damage = Default::default();
             }

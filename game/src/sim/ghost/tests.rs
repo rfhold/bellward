@@ -103,6 +103,47 @@ fn the_current_takes_a_swimmer_and_the_grave_washes_ashore() {
 }
 
 #[test]
+fn a_ghost_keeps_to_the_cave_until_the_grave_is_dug() {
+    let mut at = cave::HALL;
+    while cave::PLAN.under(at + Vec2::X * 1.5) {
+        at.x += 0.25;
+    }
+    let mut s = Server::river(&[part("one", at, &FULL)]);
+    s.stage().0[ME].lift = cave::FLOOR;
+    kill(&mut s);
+    walk(&mut s, at + Vec2::X * 5., 120);
+    let me = ghost(&s).me;
+    assert!(
+        cave::PLAN.under(me.at) && me.lift == cave::FLOOR,
+        "{:?}",
+        me
+    );
+    give_up(&mut s);
+    assert!(!ghost(&s).bound);
+    assert!(ghost(&s).me.lift >= 0.);
+    let grave = play(&s).grave_of(ME).unwrap();
+    assert!(foot::walkable(grave.stand()));
+    assert!(WORLD.room(grave.stand(), 0.));
+}
+
+#[test]
+fn a_thing_lost_in_the_cave_pool_reaches_its_bank() {
+    let mut s = Server::river(&[part("one", start::START, &FULL)]);
+    let (actors, play) = s.stage();
+    play.shed(
+        items::Thing::new(items::index("A01").unwrap()),
+        cave::POOL,
+        cave::FLOOR,
+        actors,
+    );
+    let l = play.items.last().unwrap();
+    assert_eq!(l.lift, cave::FLOOR);
+    assert!(l.at.distance(cave::POOL) < 6.);
+    assert_eq!(cave::depth(l.at), 0.);
+    assert!(foot::reached(l.at, foot::storey(l.lift)));
+}
+
+#[test]
 fn a_bound_ghost_stays_near_its_body() {
     let mut s = pair(vec2(-3., 6.));
     kill(&mut s);

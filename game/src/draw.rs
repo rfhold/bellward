@@ -253,6 +253,7 @@ pub struct Frame {
     raised: [usize; 4],
     /// The building that the player is in, by its place in `TOWN`, and the storey.
     pub open: Option<(usize, u8)>,
+    pub underground: bool,
     /// Every building that is drawn without what is above a storey, with that storey.
     pub cut: Vec<(usize, u8)>,
     /// The lamps along the roads shine from the list in `src/range/sky.rs`.
@@ -343,7 +344,9 @@ impl Frame {
             self.time,
             (self.time * 12.).floor() / 12.,
             self.lights as f32,
-            if state.play.is_some() {
+            if self.underground {
+                3.
+            } else if state.play.is_some() {
                 2.
             } else {
                 u8::from(self.arcane_study) as f32
@@ -360,8 +363,10 @@ impl Frame {
         let me = ghost
             .filter(|g| !g.bound)
             .map_or(&state.actors[state.you()], |g| &g.me);
-        if state.solid().is_none() {
+        self.underground = state.solid().is_some() && crate::terrain::cave::below(me.at, me.lift);
+        if self.underground || state.solid().is_none() {
             self.open = None;
+            self.cut.clear();
             return;
         }
         let mut storey = match self.open {
@@ -389,6 +394,9 @@ impl Frame {
     }
     /// Whether this place is on a storey that is taken off, because the player is below it.
     pub fn covered(&self, at: Vec2, lift: f32) -> bool {
+        if self.world.wide && self.underground != crate::terrain::cave::below(at, lift) {
+            return true;
+        }
         self.open.iter().chain(&self.cut).any(|&(i, s)| {
             let s = usize::from(s);
             lift > ceiling(s as u8) && (TOWN[i].inside(at, s) || TOWN[i].inside(at, s + 1))

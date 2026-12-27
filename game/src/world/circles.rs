@@ -37,7 +37,7 @@ impl Frame {
                 continue;
             };
             // The body of a free ghost lies in its grave.
-            if a.kind == Body::Gone || !self.shows(a.at, 1., 0.2) {
+            if a.kind == Body::Gone || self.covered(a.at, a.lift) || !self.shows(a.at, 1., 0.2) {
                 continue;
             }
             let (at, wide) = match f.doll {

@@ -21,9 +21,17 @@ pub(crate) fn empty(a: &Actor, f: &Fighter) -> bool {
 }
 /// Whether no tree or rock covers a place.
 pub(crate) fn clear(at: Vec2, land: &Land, actors: &[Actor]) -> bool {
+    clear_at(at, 0., land, actors)
+}
+pub(crate) fn clear_at(at: Vec2, lift: f32, land: &Land, actors: &[Actor]) -> bool {
     (around(Some(land), actors.len(), at, at, 2.).into_iter())
         .map(|i| &actors[i])
-        .all(|a| !a.kind.rooted() || a.hp <= 0. || a.at.distance(at) > a.radius() + 0.4)
+        .all(|a| {
+            !a.kind.rooted()
+                || a.hp <= 0.
+                || !solid::level(a.lift, lift)
+                || a.at.distance(at) > a.radius() + 0.4
+        })
 }
 
 /// Whether somebody who comes has room here: no tree, no body and no grave near by.

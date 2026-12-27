@@ -54,6 +54,7 @@ pub(super) fn room(at: Vec2, lift: f32) -> Option<Room> {
 #[derive(Clone, Copy)]
 pub(super) struct Eyes {
     at: Vec2,
+    underground: bool,
     /// None on the field, which has no buildings.
     room: Option<Option<Room>>,
 }
@@ -61,6 +62,7 @@ impl Eyes {
     pub fn new(world: bool, at: Vec2, lift: f32) -> Self {
         Self {
             at,
+            underground: world && crate::terrain::cave::below(at, lift),
             room: world.then(|| room(at, lift)),
         }
     }
@@ -69,6 +71,12 @@ impl Eyes {
             return false;
         }
         let Some(mine) = self.room else { return true };
+        if self.underground != crate::terrain::cave::below(at, lift) {
+            return false;
+        }
+        if self.underground {
+            return true;
+        }
         match (room(at, lift), mine) {
             (Some(theirs), mine) => mine == Some(theirs),
             // What is above my own storey is taken off with it.

@@ -1,6 +1,7 @@
 //! What the land is: river, sea, cliffs, bridges, docks, woods and fields, from `assets/world.txt`.
 //! The rules, the drawing and the map all ask here, so they agree.
 mod area;
+pub mod cave;
 mod relief;
 use crate::{
     build::land::wave,
@@ -186,6 +187,7 @@ pub struct Terrain {
     pub skins: Vec<(Skin, Vec2, f32)>,
     /// Rocks, ancient trees and plants to work at. Common trees and boulders grow by themselves.
     pub spots: Vec<(Sort, Vec2)>,
+    pub below: Vec<(Sort, Vec2)>,
     /// The river without its small bends: a place and the metres from the source.
     flow: Vec<(Vec2, f32)>,
     /// Metres from the shore, more than zero in the water. See `shore`.
@@ -289,6 +291,7 @@ impl Terrain {
             herds: vec![],
             skins: vec![],
             spots: vec![],
+            below: vec![],
             flow: vec![],
             shore: vec![],
             size: (0, 0),
@@ -483,9 +486,14 @@ impl Terrain {
                 self.circles
                     .push((words.get(1)?.to_string(), place(words.get(2)?)?, number(3)?))
             }
-            "spots" => {
+            "spots" | "below" => {
                 let sort = Sort::named(words.get(1)?)?;
-                self.spots.extend(places(2)?.into_iter().map(|p| (sort, p)));
+                let all = if words[0] == "below" {
+                    &mut self.below
+                } else {
+                    &mut self.spots
+                };
+                all.extend(places(2)?.into_iter().map(|p| (sort, p)));
             }
             _ => return None,
         }
@@ -724,7 +732,9 @@ pub static TERRAIN: LazyLock<Terrain> = LazyLock::new(|| {
         "\n",
         include_str!("../assets/land/haunted.txt"),
         "\n",
-        include_str!("../assets/land/waste.txt")
+        include_str!("../assets/land/waste.txt"),
+        "\n",
+        include_str!("../assets/land/caves.txt")
     );
     Terrain::parse(OTHER.get().map_or(own, String::as_str)).expect("assets/world.txt")
 });

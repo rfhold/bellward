@@ -2,7 +2,7 @@
 //! doors, on stairs, upper storeys, bridges, docks, shores and the edge of the world.
 //! The long version, 24 minutes of play:
 //! `cargo test --release --test world_play -- --ignored --nocapture`
-//! Set `WORLD_AREA=desert` to start each round at one of the Desert landmarks.
+//! `WORLD_AREA` selects a land file (e.g. `desert`), `caves`, or `world` for the original tour.
 mod fixed;
 use bellward_effects::{
     build::{STOREY, TOWN},
@@ -14,7 +14,7 @@ use bellward_effects::{
         teleport::CIRCLES,
         *,
     },
-    terrain::TERRAIN,
+    terrain::{TERRAIN, cave},
 };
 use glam::{Vec2, Vec3, vec2};
 use std::collections::{BTreeMap, HashSet};
@@ -49,6 +49,10 @@ type Spot = (String, Vec2, f32);
 
 /// All places in and around a building that one gets to by walking in from outside.
 fn walked(middle: Vec2, reach: f32) -> Vec<(Vec2, f32)> {
+    walked_from(middle, reach, 0.)
+}
+
+fn walked_from(middle: Vec2, reach: f32, base: f32) -> Vec<(Vec2, f32)> {
     const CELL: f32 = 0.1;
     let n = ((reach + 1.) / CELL).ceil() as i32;
     let at = |k: (i32, i32)| middle + vec2(k.0 as f32, k.1 as f32) * CELL;
@@ -56,7 +60,10 @@ fn walked(middle: Vec2, reach: f32) -> Vec<(Vec2, f32)> {
     let mut open = vec![];
     for i in -n..=n {
         for k in [(i, -n), (i, n), (-n, i), (n, i)] {
-            let lift = WORLD.stand(at(k), 0.);
+            if base < 0. && !cave::PLAN.under(at(k)) {
+                continue;
+            }
+            let lift = WORLD.stand(at(k), base);
             if WORLD.room(at(k), lift) && seen.insert((k, (lift * 10.) as i32)) {
                 open.push((k, lift));
             }
@@ -73,6 +80,7 @@ fn walked(middle: Vec2, reach: f32) -> Vec<(Vec2, f32)> {
             // Only level ways, steps and climbs. Falls come from play.
             let high = WORLD.stand(at(to), lift);
             if lift - high < STEP
+                && high - lift < STEP + 0.23
                 && WORLD.room(at(to), high)
                 && WORLD.slide(at(k), at(to), lift).0.distance(at(to)) < 0.01
                 && seen.insert((to, (high * 10.) as i32))
@@ -86,8 +94,8 @@ fn walked(middle: Vec2, reach: f32) -> Vec<(Vec2, f32)> {
 
 /// Places to start from, in groups of one kind each.
 fn spots(area: &str) -> Vec<Vec<Spot>> {
-    if area == "desert" {
-        return [
+    let sites: &[(&str, Vec2, f32)] = match area {
+        "desert" => &[
             ("oasis", vec2(-268., 118.), 10.),
             ("tomb", vec2(-276., 98.), 6.),
             ("caravan camp", vec2(-212., 80.), 7.),
@@ -95,21 +103,98 @@ fn spots(area: &str) -> Vec<Vec<Spot>> {
             ("circle", vec2(-235., 60.), 6.),
             ("sandstone", vec2(-315., 64.), 5.),
             ("scorpions", vec2(-256., 84.), 6.),
-        ]
-        .map(|(name, middle, reach)| {
-            let group: Vec<_> = walked(middle, reach)
-                .into_iter()
-                .filter(|&(p, lift)| {
-                    WORLD.room(p, lift) && (WORLD.stand(p, lift) - lift).abs() < 0.02
-                })
-                .map(|(p, lift)| (name.to_owned(), p, lift))
-                .collect();
-            assert!(!group.is_empty(), "no room at {name}");
-            group
-        })
-        .into();
+        ],
+        "beach" => &[
+            ("wreck", vec2(-51., 189.), 9.),
+            ("cave", cave::SMALL[1], 8.),
+            ("pools", vec2(-11., 180.), 8.),
+            ("palms", vec2(36., 156.), 7.),
+            ("circle", vec2(-34., 148.), 6.),
+        ],
+        "meadows" => &[
+            ("flower ring", vec2(186., -166.), 8.),
+            ("unicorn hollow", cave::SMALL[2], 7.),
+            ("orchard", vec2(125., -104.), 8.),
+            ("hives", vec2(98., -135.), 6.),
+            ("hay", vec2(199., -62.), 7.),
+            ("circle", vec2(150., -205.), 6.),
+        ],
+        "hills" => &[
+            ("goblin burrow", cave::SMALL[0], 8.),
+            ("ogre camp", vec2(-23., -205.), 9.),
+            ("rapids", vec2(-74., -202.), 11.),
+            ("ford", vec2(-89., -155.), 8.),
+            ("stone bridge", vec2(-94., -107.), 9.),
+            ("mine", cave::MINE, 6.),
+        ],
+        "swamp" => &[
+            ("huts", vec2(-430., 33.), 10.),
+            ("west crossing", vec2(-501., 2.), 9.),
+            ("sinkhole", cave::GREAT[3], 8.),
+            ("east crossing", vec2(-442., 33.), 9.),
+            ("circle", vec2(-385., 30.), 6.),
+        ],
+        "tundra" => &[
+            ("Troll", cave::GREAT[1], 8.),
+            ("Bear den", cave::SMALL[3], 7.),
+            ("hot spring", vec2(-96., -365.), 7.),
+            ("hut", vec2(-79., -356.), 7.),
+            ("ice holes", vec2(-50., -367.), 8.),
+            ("upper bridge", vec2(-60., -330.), 9.),
+            ("circle", vec2(-20., -345.), 6.),
+        ],
+        "haunted" => &[
+            ("crypt", cave::GREAT[2], 8.),
+            ("graveyard", vec2(-505., -235.), 10.),
+            ("chapel", vec2(-466., -247.), 8.),
+            ("circle", vec2(-420., -122.), 6.),
+        ],
+        "waste" => &[
+            ("crater", vec2(-225., -150.), 10.),
+            ("old smelter", vec2(-177., -84.), 8.),
+            ("shaft", cave::GREAT[5], 8.),
+            ("vents", vec2(-171., -143.), 11.),
+            ("lava", vec2(-178., -174.), 9.),
+            ("west rim", vec2(-294., -143.), 10.),
+        ],
+        "caves" => &[
+            ("mine", cave::MINE, 5.),
+            ("Troll stairs", cave::GREAT[1], 6.),
+            ("crypt stairs", cave::GREAT[2], 6.),
+            ("sinkhole stairs", cave::GREAT[3], 6.),
+            ("tomb stairs", cave::GREAT[4], 6.),
+            ("shaft", cave::GREAT[5], 6.),
+            ("pool", cave::POOL, 8.),
+            ("Queen's hall", cave::HALL, 9.),
+            ("slate", vec2(-224., -110.), 5.),
+            ("quartz", vec2(-257., 26.), 6.),
+            ("burrow", cave::SMALL[0] - Vec2::Y * 9., 8.),
+            ("Smugglers", cave::SMALL[1] - Vec2::Y * 9., 8.),
+            ("hollow", cave::SMALL[2] - Vec2::Y * 9., 8.),
+            ("den", cave::SMALL[3] - Vec2::Y * 9., 8.),
+        ],
+        "world" => &[],
+        _ => panic!("unknown WORLD_AREA {area}"),
+    };
+    if !sites.is_empty() {
+        let base = if area == "caves" { cave::FLOOR } else { 0. };
+        return sites
+            .iter()
+            .map(|&(name, middle, reach)| {
+                let group: Vec<_> = walked_from(middle, reach, base)
+                    .into_iter()
+                    .filter(|&(p, lift)| {
+                        (base == 0. || lift < 0.)
+                            && WORLD.room(p, lift)
+                            && (WORLD.stand(p, lift) - lift).abs() < 0.02
+                    })
+                    .map(|(p, lift)| (name.to_owned(), p, lift))
+                    .collect();
+                assert!(!group.is_empty(), "no room at {name}");
+                group
+            })
+            .collect();
     }
-    assert_eq!(area, "world", "unknown WORLD_AREA");
     let mut groups = vec![];
     let fine =
         |p: Vec2, lift: f32| WORLD.room(p, lift) && (WORLD.stand(p, lift) - lift).abs() < 0.02;
@@ -156,7 +241,8 @@ fn spots(area: &str) -> Vec<Vec<Spot>> {
             if TERRAIN.shore(p).abs() < 0.7 {
                 shores.push(("shore".into(), p, lift));
             }
-            if (p - low).min_element().min((high - p).min_element()) < 1.2 {
+            let margin = TERRAIN.ocean(p);
+            if (margin - bellward_effects::terrain::TIDE).abs() < 1.2 {
                 edges.push(("edge".into(), p, lift));
             }
             let near = (0..8).any(|i| {
@@ -231,8 +317,8 @@ impl Game {
             let (name, at, lift) = &group[self.dice.below(group.len())];
             let things: Vec<_> = (0..4).map(|_| self.dice.below(ITEMS.len())).collect();
             let (actors, play) = self.s.stage();
-            if play.fighters[id].doll.is_some() {
-                // The limbs belong to a body that moves by itself.
+            if play.fighters[id].doll.is_some() || actors[id].kind == Body::Gone {
+                // Leave a falling body or a grave in place.
                 continue;
             }
             actors[id].at = *at;
@@ -321,22 +407,24 @@ impl Game {
         pad
     }
     /// How far someone gets from here by only walking, one second each way.
-    fn probe(&mut self, id: usize) -> f32 {
+    fn probe(&self, id: usize) -> f32 {
         let (at, lift) = {
             let a = &self.s.snapshot().actors[id];
             (a.at, a.lift)
         };
+        // Advancing the tour here would skip the other character's teleport events.
+        let mut test = fixed::world();
         let mut far = 0f32;
         for i in 0..16 {
-            let a = &mut self.s.stage().0[id];
-            (a.at, a.lift, a.velocity) = (at, lift, Vec2::ZERO);
+            let a = &mut test.stage().0[id];
+            (a.at, a.lift, a.velocity, a.locomotion) = (at, lift, Vec2::ZERO, Vec2::ZERO);
             let mut pads = [Pad::default(); 2];
             pads[id].movement = Vec2::from_angle(i as f32 * 0.3927);
             pads[id].aim = at + pads[id].movement;
             for _ in 0..60 {
-                self.s.play_step(pads.clone());
+                test.play_step(pads);
             }
-            far = far.max(self.s.snapshot().actors[id].at.distance(at));
+            far = far.max(test.snapshot().actors[id].at.distance(at));
         }
         far
     }
@@ -347,6 +435,9 @@ impl Game {
             v.play.as_ref().unwrap().fighters[id].doll.is_none()
         };
         for id in 0..2 {
+            if self.s.snapshot().actors[id].kind == Body::Gone {
+                continue;
+            }
             // Hurled, as by a heavy hit.
             if self.dice.one_in(1500) {
                 let force = 100. + self.dice.below(300) as f32;
@@ -363,7 +454,22 @@ impl Game {
         }
         let was = [0, 1].map(|id| self.s.snapshot().actors[id].clone());
         let stood = [0, 1].map(|id| stands(&self.s, id));
-        let pads = [self.wish(0), self.wish(1)];
+        let mut pads = [self.wish(0), self.wish(1)];
+        for id in 0..2 {
+            if was[id].kind == Body::Gone {
+                // The waterfall leaves only a grave. Send the ghost there to take its things back.
+                let play = self.s.stage().1;
+                let at = play.grave_of(id).unwrap().stand();
+                let g = play.fighters[id].ghost.as_mut().unwrap();
+                assert!(!g.bound && g.age <= ghost::HOLD_TICKS + 2);
+                (g.me.at, g.me.lift, g.me.locomotion) = (at, 0., Vec2::ZERO);
+                pads[id] = Pad {
+                    hold: g.age > 1,
+                    aim: at + Vec2::Y,
+                    ..Pad::default()
+                };
+            }
+        }
         self.s.play_step(pads);
         for id in 0..2 {
             let v = self.s.snapshot();
@@ -393,7 +499,20 @@ impl Game {
             if !numbers.iter().all(|n| n.is_finite()) || !joints.iter().all(|q| q.is_finite()) {
                 self.fault("not finite", id, format!("{numbers:?}"));
             }
-            if a.at.cmplt(WORLD.low).any() || a.at.cmpgt(WORLD.high).any() || a.lift < -0.01 {
+            if a.kind == Body::Gone || was[id].kind == Body::Gone {
+                assert!(WORLD.room(a.at, a.lift) && depth_at(a.at, a.lift) == 0.);
+                assert_eq!(a.hp > 0., a.kind == Body::Person);
+                self.who[id] = Watch {
+                    anchor: a.at,
+                    ..Default::default()
+                };
+                continue;
+            }
+            let below = a.lift < -0.01;
+            if a.at.cmplt(WORLD.low).any()
+                || a.at.cmpgt(WORLD.high).any()
+                || below && (a.lift < cave::FLOOR - 0.01 || !cave::PLAN.under(a.at))
+            {
                 self.fault("outside", id, String::new());
             }
             if travelled {
@@ -405,6 +524,20 @@ impl Game {
                 continue;
             }
             let gone = was[id].at.distance(a.at);
+            if (a.lift - was[id].lift).abs() > 1.5
+                && a.lift.min(was[id].lift) < -1.5
+                && cave::ramp(a.at).is_none()
+                && cave::ramp(was[id].at).is_none()
+            {
+                self.fault(
+                    "changed cave floor",
+                    id,
+                    format!(
+                        "from {} lift {} doll {doll} blink {blinked}",
+                        was[id].at, was[id].lift
+                    ),
+                );
+            }
             // Someone who gets up may be moved a little to where there is room.
             let most = if stood[id] { 0.7 } else { 1.3 };
             if gone > most && !blinked {

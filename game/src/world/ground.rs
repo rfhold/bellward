@@ -465,6 +465,9 @@ impl Frame {
 
     /// The planting of one square metre.
     pub(crate) fn plant(&mut self, cell: Vec2) -> Vec<Sprig> {
+        if crate::terrain::cave::ramp(cell + 0.5).is_some() {
+            return vec![];
+        }
         let look = &PALETTE;
         let mut out = vec![];
         let lot = self.world.wide.then(|| Lot::new(cell + 0.5));

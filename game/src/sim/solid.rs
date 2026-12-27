@@ -8,7 +8,7 @@ use crate::{
     build::{
         CELL, COURSE, Place, Recipe, STOREY, TOWN, land::Patch, material::FLOORS, props::Kind, roof,
     },
-    terrain::{Deck, Landmark, Site, Span, TERRAIN, within},
+    terrain::{Deck, Landmark, Site, Span, TERRAIN, cave, within},
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use std::{collections::HashMap, sync::LazyLock};
@@ -220,6 +220,8 @@ pub(crate) struct Opening {
 
 #[derive(Default)]
 struct Cell {
+    under: bool,
+    passage: bool,
     columns: Vec<u32>,
     slopes: Vec<u32>,
     openings: Vec<u32>,
@@ -250,6 +252,7 @@ pub static WORLD: LazyLock<Solid> = LazyLock::new(|| {
         s.building(place, &mut props);
     }
     s.terrain();
+    s.caves();
     s.circles();
     s.index();
     s
@@ -589,7 +592,10 @@ impl Solid {
                             (low * m.size, high * m.size),
                         )),
                     };
-                    self.columns.extend(column);
+                    // The low flags across an entrance give way to the stair.
+                    self.columns.extend(
+                        column.filter(|c| c.high > 0.1 || !cave::mouths().any(|p| p == m.at)),
+                    );
                 }
             }
             Site::Tomb => {
@@ -599,12 +605,10 @@ impl Solid {
                     block(span(3.44, 6.15), [-2.86, 0.36], 0., 4.);
                 }
                 block([-3.48, 3.48], [-2.96, 0.84], 4.07, 5.99);
-                block([-1.8, 1.8], [-2.96, -2.52], 0., 4.08);
+                block([-1.8, 1.8], [-2.96, -2.52], 0.5, 4.08);
                 for i in 0..4 {
                     let top = 2.8 - i as f32 * 0.64;
                     block([-1.79, 1.79], [top - 0.64, top], 0., 0.1 * (i + 1) as f32);
-                    let top = 0.24 - i as f32 * 0.7;
-                    block([-1.79, 1.79], [top - 0.7, top], 0., 0.4 - 0.085 * i as f32);
                 }
             }
             Site::Caravan => {
@@ -715,6 +719,78 @@ impl Solid {
             });
         }
     }
+    fn caves(&mut self) {
+        let mut block = |a, b, low, high, open| {
+            self.columns
+                .extend(Column::new(&rectangle(a, b), (low, high), open));
+        };
+        for &(a, b) in &cave::PLAN.walls {
+            block(a, b, cave::FLOOR - 0.5, 0., false);
+        }
+        let half = cave::HALF;
+        for door in cave::mouths() {
+            let top = cave::top(door);
+            let foot = cave::foot(door);
+            for side in [-1., 1.] {
+                let edge = side * half;
+                block(
+                    foot + vec2(edge, 0.),
+                    top + vec2(edge + side * 0.3, 0.),
+                    cave::FLOOR,
+                    0.8,
+                    false,
+                );
+            }
+            block(
+                top + vec2(-half, 0.),
+                top + vec2(half, 0.5),
+                cave::FLOOR,
+                0.,
+                true,
+            );
+            // There is room beneath the hill, but not under the steps.
+            for i in 0..16 {
+                let z = i as f32 * 0.25;
+                let height = cave::tread(door, cave::LENGTH - z - 0.125);
+                block(
+                    foot + vec2(-half, z),
+                    foot + vec2(half, z + 0.25),
+                    cave::FLOOR - 0.3,
+                    height,
+                    true,
+                );
+            }
+            if door == cave::MINE {
+                block(door + vec2(-2., -3.), door + vec2(2., -2.5), 0., 3.2, false);
+                block(
+                    door + vec2(-2., -2.5),
+                    door + vec2(2., 1.5),
+                    2.6,
+                    3.2,
+                    false,
+                );
+                for x in [-2., 1.5] {
+                    block(
+                        door + vec2(x, -2.5),
+                        door + vec2(x + 0.5, 1.5),
+                        0.,
+                        2.6,
+                        false,
+                    );
+                }
+            }
+            for (at, low) in [(foot, cave::FLOOR), (top, 0.)] {
+                self.openings.push(Opening {
+                    at,
+                    way: Vec2::Y,
+                    half,
+                    low,
+                    #[cfg(test)]
+                    door: false,
+                });
+            }
+        }
+    }
     fn index(&mut self) {
         let size = ((self.high - self.low + 2. * ROOM) / GRID).ceil();
         self.size = (size.x as usize, size.y as usize);
@@ -733,6 +809,15 @@ impl Solid {
                 }
             }
         };
+        for &(a, b) in &cave::PLAN.ground {
+            list(a, b, &|c| c.under = true);
+        }
+        for door in cave::mouths() {
+            let by = Vec2::X * cave::HALF;
+            list(cave::foot(door) - by, cave::top(door) + by, &|c| {
+                c.passage = true
+            });
+        }
         for (i, c) in self.columns.iter().enumerate() {
             list(c.from, c.to, &|cell| cell.columns.push(i as u32));
         }
@@ -772,8 +857,27 @@ impl Solid {
     pub fn floor(&self, p: Vec2, y: f32) -> f32 {
         self.surface(p, y, 0.)
     }
+    /// A throw can lift the hips through the height of the ceiling. Only a stair
+    /// connects the two floors, even where the surface is under water.
+    pub(super) fn fallen(&self, p: Vec2, lift: f32, hips: f32) -> f32 {
+        let y = if lift < -0.2 {
+            hips.min(-0.21)
+        } else {
+            hips.max(0.)
+        };
+        self.floor(p, y)
+    }
     fn surface(&self, p: Vec2, y: f32, sideways: f32) -> f32 {
         let Some(cell) = self.cell(p) else { return 0. };
+        if cell.passage
+            && y < 2.
+            && let Some(y) = cave::ramp(p)
+        {
+            return y;
+        }
+        if y < -0.2 && cell.under && cave::PLAN.under(p) {
+            return cave::FLOOR;
+        }
         let mut best = TERRAIN.soil(p).height;
         for s in cell.slopes.iter().map(|i| &self.slopes[*i as usize]) {
             let more = if s.deck.is_none() { sideways } else { 0. };
@@ -801,6 +905,9 @@ impl Solid {
     pub(crate) fn surfaces(&self, p: Vec2) -> Vec<f32> {
         let mut all = vec![self.floor(p, PAVED)];
         if let Some(cell) = self.cell(p) {
+            if cell.under && cave::PLAN.under(p) && !(cell.passage && cave::ramp(p).is_some()) {
+                all.push(cave::FLOOR);
+            }
             let slopes = cell.slopes.iter().map(|i| &self.slopes[*i as usize]);
             all.extend(slopes.filter_map(|s| s.height(p)));
             let columns = self.columns(p).filter(|c| c.high > 0. && c.holds(p));
@@ -814,6 +921,9 @@ impl Solid {
     }
     /// Do feet at this height stand on a flight of stairs?
     pub(crate) fn on_stair(&self, p: Vec2, lift: f32) -> bool {
+        if lift < 0. && cave::ramp(p).is_some() {
+            return true;
+        }
         let slopes = self.cell(p).map_or(&[][..], |c| &c.slopes);
         let mut stairs =
             (slopes.iter().map(|i| &self.slopes[*i as usize])).filter(|s| s.deck.is_none());
@@ -874,7 +984,12 @@ impl Solid {
     }
     /// Is there room for a body here?
     pub fn room(&self, p: Vec2, lift: f32) -> bool {
-        self.fits(p, lift) && TERRAIN.cliff(p).is_none()
+        self.fits(p, lift)
+            && if cave::below(p, lift) {
+                cave::PLAN.under(p)
+            } else {
+                TERRAIN.cliff(p).is_none()
+            }
     }
     /// The way of a body from one place to the next, along what stops it. Gives the way out of the
     /// first thing it touched.
@@ -882,13 +997,12 @@ impl Solid {
         let way = to - from;
         let n = (way.length() / 0.1).ceil().max(1.);
         let (mut p, mut touched) = (from, None);
-        let mut feet = lift;
         for _ in 0..n as usize {
             let last = p;
             p += way / n;
             let aim = p;
-            // Fast feet on a stair must not run into the steps ahead.
-            feet = feet.max(self.stand(p, feet).min(lift + 0.25));
+            // Feet follow a stair, but can only take one step up in this tick.
+            let feet = self.stand(p, lift).clamp(lift, lift + FOLLOW * DT);
             let heights = body(p, feet);
             let (out, inside) = self.free(&mut p, GIRTH, heights, true);
             touched = touched.or(out);
@@ -921,12 +1035,15 @@ impl Solid {
         let mut feet = lift;
         for i in 1..=n as usize {
             let ground = self.stand(from.lerp(to, i as f32 / n), feet);
-            if feet - ground > 0.7 {
+            if feet - ground > 0.7 || ground - feet > STEP + SIDEWAYS + 0.01 {
                 return None;
             }
             feet = ground;
         }
-        (self.room(to, feet) && self.leaves(to, feet)).then_some(feet)
+        (self.room(to, feet)
+            && (feet >= lift || self.clear(from, to, feet))
+            && self.leaves(to, feet))
+        .then_some(feet)
     }
     /// Can a body walk away from here, or is it a gap that it only fits into from above?
     fn leaves(&self, p: Vec2, lift: f32) -> bool {
@@ -967,6 +1084,7 @@ impl Solid {
                 self.cell(p).is_none_or(|c| c.paving.is_empty())
                     && depth_at(p, 0.) == 0.
                     && TERRAIN.soil(p).height == 0.
+                    && !self.cell(p).is_some_and(|c| c.passage)
             })
         })
     }
@@ -975,23 +1093,27 @@ impl Solid {
     pub(super) fn block(&self, i: u32) -> (Vec<Vec2>, f32, f32, f32) {
         let c = &self.columns[i as usize];
         let outline = c.sides.iter().map(|s| s.0).collect();
-        let high = if c.low < -0.9 { c.high + 12. } else { c.high };
+        let high = if c.low == -1. && c.high > 0. {
+            c.high + 12.
+        } else {
+            c.high
+        };
         (outline, c.round, c.low, high)
     }
     /// The closest place with room for a body on the same floor, or else on one below it.
     pub(crate) fn beside(&self, at: Vec2, lift: f32) -> Option<Vec2> {
         let mut around =
             (0..500).map(|i| at + Vec2::from_angle(i as f32 * 2.4) * (0.1 * (i as f32).sqrt()));
-        let open = |p: Vec2| self.room(p, lift) && self.passes(at, p, lift);
+        let open = |p: Vec2| {
+            let ground = self.stand(p, lift);
+            self.room(p, lift)
+                && self.passes(at, p, lift)
+                && (ground == lift || self.room(p, ground) && self.passes(at, p, ground))
+        };
         around
             .clone()
             .find(|&p| open(p) && (self.stand(p, lift) - lift).abs() < 0.7)
-            .or_else(|| {
-                around.find(|&p| {
-                    let ground = self.stand(p, lift);
-                    open(p) && self.room(p, ground) && self.passes(at, p, ground)
-                })
-            })
+            .or_else(|| around.find(|&p| open(p)))
     }
     /// The first wall on a line at this height, with how far it is and the way out of it.
     pub fn ray(&self, from: Vec2, dir: Vec2, len: f32, height: f32) -> Option<(f32, Vec2)> {
@@ -1118,7 +1240,7 @@ impl Solid {
             CLIMBING
         } else {
             let soil = TERRAIN.soil(p.at);
-            if p.lift > soil.height + 0.12 || TERRAIN.depth(p.at) > 0. {
+            if p.lift < 0. || p.lift > soil.height + 0.12 || TERRAIN.depth(p.at) > 0. {
                 1.
             } else if TERRAIN.area(p.at) == crate::terrain::Area::Swamp {
                 1. - 0.28 * (1. - soil.trail)
@@ -1213,7 +1335,7 @@ impl Solid {
                 p.fall = 0.;
             }
         }
-        if p.lift < 0.001 {
+        if p.lift.abs() < 0.001 {
             p.lift = 0.;
         }
     }

@@ -4,6 +4,7 @@ use super::{
     land::{self, Land},
     solid::Solid,
 };
+use crate::terrain::cave;
 use glam::{IVec2, Quat, Vec2, Vec3, Vec3Swizzles, vec3};
 use rapier3d::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -63,6 +64,8 @@ struct Rig {
 enum Near {
     Column(u32),
     Ground([i32; 2]),
+    Cave([i32; 2]),
+    Ceiling([i32; 2]),
 }
 /// How far around a fallen body the world is solid, how far it moves before that is looked up
 /// again, and the side of a tile of the ground.
@@ -333,8 +336,9 @@ impl Share {
             *least = least.min(away);
         };
         let mut trees = BTreeSet::new();
-        for hips in self.seen.values() {
+        for (&id, hips) in &self.seen {
             let at = hips.xz();
+            let below = cave::below(actors[id].at, actors[id].lift);
             for i in solid.near(at, NEAR, hips.y) {
                 want(Near::Column(i), solid.away(i, at));
             }
@@ -346,6 +350,12 @@ impl Share {
                     let low = tile.as_vec2() * TILE;
                     let away = at.distance(at.clamp(low, low + TILE));
                     want(Near::Ground(tile.into()), away);
+                    if below || hips.y < 1. && cave::PLAN.under(at) {
+                        want(Near::Cave(tile.into()), away);
+                    }
+                    if below {
+                        want(Near::Ceiling(tile.into()), away);
+                    }
                 }
             }
             let ids = land::around(Some(land), actors.len(), at, at, NEAR);
@@ -370,7 +380,14 @@ impl Share {
         for (key, _) in wanted.into_iter().take(count) {
             let shape = match key {
                 Near::Column(i) => column(solid, i),
-                Near::Ground(tile) => ground(solid, tile.into()),
+                Near::Ground(tile) => ground(solid, tile.into(), false),
+                Near::Cave(tile) => ground(solid, tile.into(), true),
+                Near::Ceiling(tile) => {
+                    let Some(shape) = ceiling(tile.into()) else {
+                        continue;
+                    };
+                    shape
+                }
             };
             let handle = world.insert(RigidBodyBuilder::fixed(), shape).0;
             self.near.insert(key, handle);
@@ -645,12 +662,14 @@ impl Share {
         for (i, impulse) in std::mem::take(&mut self.kicks) {
             self.kick(i, fighters[i].doll.as_ref().unwrap(), lift(i), impulse);
         }
-        for rig in self.rigs.iter().flatten() {
+        for (i, rig) in self.rigs.iter().enumerate() {
+            let Some(rig) = rig else { continue };
+            let water = if lift(i) < -1.75 { cave::FLOOR } else { 0. };
             for &h in &rig.handles {
                 let b = &mut self.world.bodies[h];
                 let p = b.translation();
-                let submerged = if land::depth(p.xz()) > 0. {
-                    (0.5 - p.y * 3.8).clamp(0., 1.)
+                let submerged = if land::depth_at(p.xz(), water) > 0. {
+                    (0.5 - (p.y - water) * 3.8).clamp(0., 1.)
                 } else {
                     0.
                 };
@@ -706,7 +725,7 @@ impl Share {
 
 fn tree(world: &mut PhysicsWorld, actor: &Actor) -> RigidBodyHandle {
     let h = if actor.kind == Body::Rock { 0.61 } else { 1.6 };
-    let body = RigidBodyBuilder::fixed().translation(vec3(actor.at.x, h, actor.at.y));
+    let body = RigidBodyBuilder::fixed().translation(vec3(actor.at.x, actor.lift + h, actor.at.y));
     let shape = ColliderBuilder::cylinder(h, actor.radius()).friction(0.62);
     world.insert(body, shape).0
 }
@@ -727,13 +746,57 @@ fn column(solid: &Solid, i: u32) -> ColliderBuilder {
     };
     shape.friction(0.74)
 }
+/// The ground mesh stops a fall from above. A solid ceiling also stops a throw from below.
+fn ceiling(tile: IVec2) -> Option<ColliderBuilder> {
+    let a = tile.as_vec2() * TILE;
+    let b = a + TILE;
+    let slab = |lo: Vec2, hi: Vec2| {
+        let size = (hi - lo) / 2.;
+        let middle = (lo + hi) / 2.;
+        (size.min_element() > 0.).then(|| {
+            (
+                Pose::translation(middle.x, -0.14, middle.y),
+                SharedShape::cuboid(size.x, 0.12, size.y),
+            )
+        })
+    };
+    for door in cave::mouths() {
+        let side = Vec2::X * cave::HALF;
+        let low = (cave::foot(door) - side).max(a);
+        let high = (cave::top(door) + side).min(b);
+        if low.cmplt(high).all() {
+            let parts: Vec<_> = [
+                slab(a, b.with_x(low.x)),
+                slab(a.with_x(high.x), b),
+                slab(low.with_y(a.y), high.with_y(low.y)),
+                slab(low.with_y(high.y), high.with_y(b.y)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            return (!parts.is_empty()).then(|| ColliderBuilder::compound(parts));
+        }
+    }
+    let (pose, shape) = slab(a, b).unwrap();
+    Some(ColliderBuilder::new(shape).position(pose))
+}
 /// A tile of the ground, with the bottom of the water in it.
-fn ground(solid: &Solid, tile: IVec2) -> ColliderBuilder {
+fn ground(solid: &Solid, tile: IVec2, underground: bool) -> ColliderBuilder {
     const N: u32 = 4;
     let middle = (tile.as_vec2() + 0.5) * TILE;
-    if solid.plain(middle, TILE) {
-        return ColliderBuilder::cuboid(TILE / 2., 0.5, TILE / 2.)
-            .translation(vec3(middle.x, -0.5, middle.y))
+    if if underground {
+        middle.distance(cave::POOL) > 9.
+    } else {
+        solid.plain(middle, TILE)
+    } {
+        let top = if underground { cave::FLOOR } else { 0. };
+        let half = if !underground && cave::PLAN.under(middle) {
+            0.13
+        } else {
+            0.5
+        };
+        return ColliderBuilder::cuboid(TILE / 2., half, TILE / 2.)
+            .translation(vec3(middle.x, top - half, middle.y))
             .friction(0.84);
     }
     let mut verts = vec![];
@@ -741,7 +804,11 @@ fn ground(solid: &Solid, tile: IVec2) -> ColliderBuilder {
     for z in 0..=N {
         for x in 0..=N {
             let at = (tile.as_vec2() + Vec2::new(x as f32, z as f32) / N as f32) * TILE;
-            let height = solid.floor(at, 0.06) - land::depth(at);
+            let height = if underground {
+                cave::FLOOR - cave::depth(at)
+            } else {
+                solid.floor(at, 0.06) - land::depth(at)
+            };
             verts.push(vec3(at.x, height, at.y));
             if x < N && z < N {
                 let (i, row) = (z * (N + 1) + x, N + 1);

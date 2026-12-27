@@ -272,6 +272,7 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
 pub(super) struct Seen {
     sort: Sort,
     at: Vec2,
+    lift: f32,
     radius: f32,
     ripe: bool,
 }
@@ -292,6 +293,7 @@ pub(super) fn around(
         Some(Seen {
             sort,
             at: a.at,
+            lift: a.lift,
             radius: sort.foot().unwrap_or(a.radius()),
             ripe: a.hp > 0.,
         })
@@ -304,6 +306,7 @@ pub(super) fn around(
             .map(|p| Seen {
                 sort: p.sort,
                 at: p.at,
+                lift: p.lift,
                 radius: PLANT,
                 ripe: p.gone.is_none(),
             }),
@@ -311,10 +314,16 @@ pub(super) fn around(
     all
 }
 /// What of it one character sees, the nearest first.
-pub(super) fn seen(all: &[Seen], me: Vec2, f: &Fighter, n: &Balance) -> Vec<Spot> {
+pub(super) fn seen(
+    all: &[Seen],
+    me: Vec2,
+    f: &Fighter,
+    n: &Balance,
+    eyes: super::sight::Eyes,
+) -> Vec<Spot> {
     let mut known: [Option<bool>; Sort::ALL.len()] = Default::default();
     let mut spots: Vec<_> = (all.iter())
-        .filter(|s| shown(me, s.at))
+        .filter(|s| eyes.see(s.at, s.lift))
         .map(|s| {
             let work = n.work(s.sort);
             let can = known[s.sort as usize].get_or_insert_with(|| f.means(s.sort, n).is_ok());

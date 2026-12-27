@@ -1152,7 +1152,7 @@ pub(crate) fn clear(at: Vec2, lift: f32, land: &Land, actors: &[Actor]) -> bool 
             .iter()
             .any(|&j| {
                 let a = &actors[j];
-                a.kind.rooted() && a.at.distance(at) < a.radius() + 0.3
+                a.kind.rooted() && level(a.lift, lift) && a.at.distance(at) < a.radius() + 0.3
             })
 }
 

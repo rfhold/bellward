@@ -17,13 +17,17 @@ const FALL: f32 = 0.7;
 
 /// The floor a height belongs to: 0 for foot level.
 pub(super) fn storey(lift: f32) -> usize {
-    ((lift - HIGH) / STOREY).ceil().clamp(0., 7.) as usize
+    if lift < -1.5 {
+        8
+    } else {
+        ((lift - HIGH) / STOREY).ceil().clamp(0., 7.) as usize
+    }
 }
 
 struct Foot {
     size: IVec2,
     /// A bit for each storey.
-    open: Vec<u8>,
+    open: Vec<u16>,
 }
 impl Foot {
     fn index(&self, p: Vec2) -> Option<usize> {
@@ -49,7 +53,7 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
                 continue;
             };
             // From here nothing leads to another storey.
-            if lift < HIGH - FALL && foot.open[i] & 1 != 0 {
+            if (-0.8..HIGH - FALL).contains(&lift) && foot.open[i] & 1 != 0 {
                 continue;
             }
             // With the whole body, for low things stand in the way too. Beside a wall or in a narrow
@@ -62,6 +66,7 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
             let bit = 1 << storey(ground);
             if foot.open[i] & bit != 0
                 || lift - ground > FALL
+                || ground - lift > FALL
                 || depth_at(to, ground) > WADE
                 || !WORLD.room(to, ground)
             {
@@ -93,11 +98,32 @@ pub(crate) fn around(at: Vec2) -> impl Iterator<Item = Vec2> {
 }
 /// The nearest dry place to stand on foot level that `free` allows, with its height.
 pub fn nearest(at: Vec2, free: impl Fn(Vec2) -> bool) -> Option<(Vec2, f32)> {
+    dry(at, 0., free)
+}
+
+pub(crate) fn dry(at: Vec2, lift: f32, free: impl Fn(Vec2) -> bool) -> Option<(Vec2, f32)> {
+    let floor = if crate::terrain::cave::below(at, lift) {
+        crate::terrain::cave::FLOOR
+    } else {
+        0.
+    };
     let at = at.clamp(WORLD.low + GIRTH, WORLD.high - GIRTH);
-    around(at).filter(|p| walkable(*p)).find_map(|p| {
-        let lift = WORLD.stand(p, 0.);
-        (depth_at(p, lift) == 0. && WORLD.room(p, lift) && free(p)).then_some((p, lift))
-    })
+    around(at)
+        .filter(|p| reached(*p, storey(floor)))
+        .find_map(|p| {
+            let y = WORLD.stand(p, floor);
+            (storey(y) == storey(floor) && depth_at(p, y) == 0. && WORLD.room(p, y) && free(p))
+                .then_some((p, y))
+        })
+}
+
+pub(super) fn landing(solid: &super::Solid, at: Vec2, lift: f32) -> (Vec2, f32) {
+    let ground = solid.stand(at, lift);
+    if reached(at, storey(ground)) && depth_at(at, ground) == 0. {
+        (at, ground)
+    } else {
+        dry(at, lift, |_| true).unwrap_or((at, ground))
+    }
 }
 
 #[cfg(test)]
@@ -109,7 +135,7 @@ mod tests {
     fn every_house_and_bank_is_reached_and_nothing_else() {
         let began = std::time::Instant::now();
         prepare();
-        for n in 0..8 {
+        for n in 0..=8 {
             let all = FOOT.open.iter().filter(|o| **o & (1 << n) != 0).count();
             println!("storey {n}: {all} places");
         }

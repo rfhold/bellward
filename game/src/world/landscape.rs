@@ -93,11 +93,11 @@ impl Frame {
         let Some(play) = &state.play else { return };
         let cam = self.cam;
         let reach = cam.width.hypot(cam.width / (cam.ratio * cam.eye.y)) * 0.5;
-        if POND.distance(cam.center) < reach + 6. {
+        if !self.underground && POND.distance(cam.center) < reach + 6. {
             self.pond(state);
         }
         for (i, &a) in state.actors.iter().enumerate() {
-            if a.at.distance(cam.center) > reach + 6. {
+            if a.at.distance(cam.center) > reach + 6. || self.covered(a.at, a.lift) {
                 continue;
             }
             let damage = play.land.damage.get(i).copied().unwrap_or_default();
@@ -128,12 +128,15 @@ impl Frame {
             });
         }
         for (i, d) in play.land.drops.iter().enumerate() {
-            if flat(d.at).distance(cam.center) > reach + 1. || d.at.y < -0.2 {
+            if flat(d.at).distance(cam.center) > reach + 1. {
                 continue;
             }
             // Logs and stones know their height. Their shadow falls on the floor below.
             let solid = play.land.solid;
             let low = solid.map_or(0., |s| s.floor(flat(d.at), d.at.y));
+            if d.at.y < low - 0.2 || self.covered(flat(d.at), low) {
+                continue;
+            }
             self.level(low);
             let mut d = d.clone();
             d.at.y -= low;

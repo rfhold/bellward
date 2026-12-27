@@ -231,6 +231,10 @@ impl Frame {
             return;
         };
         let here = std::mem::replace(&mut self.cam.center, at);
+        let underground = std::mem::take(&mut self.underground);
+        let shown = self.kept.shown.len();
+        let solid = self.solid.len();
+        let (fx, lights) = self.mark();
         // Not everybody arrives in the middle.
         let tiles = round(self.cam).filter(|(_, out)| *out < INSIDE);
         let tiles = tiles.filter_map(|(id, out)| match self.world.tiles.get(&id) {
@@ -257,18 +261,28 @@ impl Frame {
         let tree = (state.actors.iter().enumerate()).find(|(i, a)| {
             // What burns is drawn anew in every frame, with a light of its own.
             let rests = a.kind.rooted() && a.heat.max(damage(*i).heat) <= 0.;
-            rests && !self.world.stands.contains_key(i) && self.tree_shows(play, *i, a, INSIDE)
+            rests
+                && a.lift >= 0.
+                && !self.world.stands.contains_key(i)
+                && self.tree_shows(play, *i, a, INSIDE)
         });
         if let Some((i, a)) = tree {
             self.stand(i, *a, damage(i), state);
         }
         let plant = (play.plants.iter().enumerate()).position(|(i, p)| {
-            !self.world.stands.contains_key(&(PLANTS + i)) && self.plant_shows(p.sort, p.at, INSIDE)
+            p.lift >= 0.
+                && !self.world.stands.contains_key(&(PLANTS + i))
+                && self.plant_shows(p.sort, p.at, INSIDE)
         });
         if let Some(i) = plant {
             self.crop(state, play, i);
         }
         self.cam.center = here;
+        self.underground = underground;
+        self.kept.shown.truncate(shown);
+        self.solid.truncate(solid);
+        self.fx.truncate(fx);
+        self.rewind(lights);
     }
     /// Forgets the world, here and in the renderer.
     pub(crate) fn renew(&mut self, wide: bool) {

@@ -53,7 +53,7 @@ impl Frame {
         let done: Vec<f32> = casts.iter().map(|c| part(&c.2).min(1.)).collect();
         self.level(0.);
         for (i, c) in CIRCLES.iter().enumerate() {
-            if !self.shows(c.at, 4., 2.) {
+            if self.underground || !self.shows(c.at, 4., 2.) {
                 continue;
             }
             let coming = casts.iter().zip(&done).filter(|(t, _)| t.2.to == i);
