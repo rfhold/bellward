@@ -8,6 +8,35 @@ use bellward_effects::sim::{
 const REAL: &str = include_str!("../assets/balance.txt");
 
 #[test]
+fn island_foraging_keeps_the_two_mussel_beds_distinct() {
+    for text in [REAL, include_str!("data/balance.txt")] {
+        let b = Balance::read(text).unwrap();
+        for (slug, id, level, tool, pieces) in [
+            ("mussels", "Z10", 15, None, 1),
+            ("sea-mussels", "T25", 3, None, 2),
+            ("shell", "Z31", 1, None, 1),
+            ("coconut-palm", "Z43", 5, None, 2),
+            ("wheat", "Z38", 5, Some(2), 3),
+            ("hive", "Z40", 10, None, 1),
+            ("mushrooms", "Z42", 12, None, 2),
+            ("swamp-herbs", "Z46", 20, Some(2), 2),
+            ("lichen", "Z47", 22, Some(2), 2),
+            ("nightshade", "Z48", 25, Some(2), 2),
+        ] {
+            let sort = Sort::named(slug).unwrap();
+            assert_eq!(sort.gives(), Some(id));
+            let w = b.work(sort);
+            assert_eq!(
+                (w.skill, w.level, w.tool, w.pieces),
+                (Skill::Foraging, level, tool, pieces),
+                "{slug}"
+            );
+            assert!(matches!(w.yields, Yield::Sure(i) if ITEMS[usize::from(i)].id == id));
+        }
+    }
+}
+
+#[test]
 fn desert_gathering_and_tablet_requirements() {
     let id = |name| items::named(name).unwrap();
     for text in [REAL, include_str!("data/balance.txt")] {

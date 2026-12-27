@@ -111,7 +111,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 195] = [
+pub const ITEMS: [Item; 204] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -256,6 +256,7 @@ pub const ITEMS: [Item; 195] = [
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
     item("T02", "Stamina potion", Slot::Pack, Kind::Potion, 1),
     item("T03", "Endurance potion", Slot::Pack, Kind::Potion, 1),
+    item("T25", "Mussels", Slot::Pack, Kind::Material, 1),
     item("U01", "Hemp rope", Slot::Pack, Kind::Material, 1),
     item("U02", "Hide rope", Slot::Pack, Kind::Material, 1),
     item("U03", "Dragonhide", Slot::Pack, Kind::Material, 1),
@@ -317,8 +318,16 @@ pub const ITEMS: [Item; 195] = [
     item("Z19", "Adamant arrowheads", Slot::Pack, Kind::Fletching, 5),
     item("Z20", "Linen", Slot::Pack, Kind::Material, 1),
     item("Z21", "Parchment", Slot::Pack, Kind::Material, 1),
+    item("Z31", "Shell", Slot::Pack, Kind::Material, 1),
+    item("Z38", "Wheat", Slot::Pack, Kind::Material, 1),
+    item("Z40", "Honey", Slot::Pack, Kind::Material, 1),
+    item("Z42", "Mushrooms", Slot::Pack, Kind::Material, 1),
+    item("Z43", "Coconut", Slot::Pack, Kind::Material, 1),
     item("Z44", "Dates", Slot::Pack, Kind::Material, 1),
     item("Z45", "Cactus", Slot::Pack, Kind::Material, 1),
+    item("Z46", "Swamp herbs", Slot::Pack, Kind::Material, 1),
+    item("Z47", "Lichen", Slot::Pack, Kind::Material, 1),
+    item("Z48", "Nightshade", Slot::Pack, Kind::Material, 1),
 ];
 
 /// Catalog index of an item ID.
@@ -1018,7 +1027,7 @@ pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID, first position and spacing of each group. It ends where the ID of another begins.
-const ROWS: [(&str, Vec2, f32); 35] = [
+const ROWS: [(&str, Vec2, f32); 39] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -1044,6 +1053,9 @@ const ROWS: [(&str, Vec2, f32); 35] = [
     ("V", vec2(1.9, 8.7), 0.62),
     ("W", vec2(-6.3, 9.4), 0.62),
     ("X", vec2(-2.8, 9.4), 0.75),
+    ("T25", vec2(-4., 10.05), 0.85),
+    ("Z31", vec2(-3.15, 10.05), 0.85),
+    ("Z46", vec2(1.1, 10.05), 0.85),
     ("I03", vec2(-6.3, 10.7), 0.85),
     ("I11", vec2(0.6, 10.7), 0.65),
     ("I16", vec2(3.9, 10.7), 0.65),
@@ -1051,6 +1063,7 @@ const ROWS: [(&str, Vec2, f32); 35] = [
     ("I26", vec2(-3., 11.6), 0.62),
     ("Z15", vec2(0.3, 11.6), 0.62),
     ("Z20", vec2(3.7, 11.6), 0.85),
+    ("Z44", vec2(5.4, 11.6), 0.85),
     ("Y", vec2(-6.3, 12.4), 0.85),
     ("Z", vec2(-6.3, 13.4), 0.95),
     ("Z14", vec2(6.05, 13.4), 0.62),
@@ -1252,7 +1265,8 @@ mod tests {
         Rough diamond, Jade, Ancient log, Hemp, Reeds, Leaves, Heartleaf, Flax, Quickroot, \
         Moss, Berries, Pearl, Stag hide, Antler, Fleece, Feather, Bronze arrowheads, \
         Iron arrowheads, Steel arrowheads, Mithril arrowheads, Adamant arrowheads, Linen, \
-        Parchment, Dates, Cactus";
+        Parchment, Shell, Wheat, Honey, Mushrooms, Coconut, Dates, Cactus, Swamp herbs, \
+        Lichen, Nightshade";
 
     #[test]
     fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {

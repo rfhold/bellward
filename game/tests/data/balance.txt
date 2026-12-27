@@ -187,6 +187,15 @@ Berries     | Foraging | 12 | -      | 3  | 3 | 6
 Pearl       | Foraging | 15 | -      | 6  | 1 | 15
 Dates       | Foraging | 15 | -      | 4  | 3 | 8
 Cactus      | Foraging | 18 | sickle | 4  | 2 | 8
+Shell       | Foraging | 1  | -      | 2  | 1 | 5
+Mussels     | Foraging | 3  | -      | 3  | 2 | 6
+Coconut     | Foraging | 5  | -      | 4  | 2 | 8
+Wheat       | Foraging | 5  | sickle | 3  | 3 | 6
+Honey       | Foraging | 10 | -      | 4  | 1 | 8
+Mushrooms   | Foraging | 12 | -      | 3  | 2 | 6
+Swamp herbs | Foraging | 20 | sickle | 4  | 2 | 8
+Lichen      | Foraging | 22 | sickle | 4  | 2 | 8
+Nightshade  | Foraging | 25 | sickle | 5  | 2 | 10
 
 [animals]
 Camel     | 500   | 10
