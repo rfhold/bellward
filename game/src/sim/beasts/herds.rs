@@ -78,7 +78,10 @@ pub static HERDS: LazyLock<Arc<Vec<Herd>>> = LazyLock::new(|| {
                     if !kind.door() && area == crate::terrain::Area::Road {
                         return true;
                     }
-                    if TERRAIN.area(p) != area || !WORLD.room(p, WORLD.stand(p, lift)) {
+                    if TERRAIN.area(p) != area
+                        || !WORLD.room(p, WORLD.stand(p, lift))
+                        || super::returning::by_gate(p)
+                    {
                         return false;
                     }
                     close.clear();

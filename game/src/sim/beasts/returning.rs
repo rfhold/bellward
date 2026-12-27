@@ -12,6 +12,7 @@ use glam::{Vec2, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
 mod doors;
+pub(super) use doors::by_gate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Coming {
