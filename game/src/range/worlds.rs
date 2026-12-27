@@ -34,15 +34,17 @@ pub fn check_scene() {
     } else if has("--cert") || has("--token") {
         stop("--cert and --token require --connect");
     }
-    if has("--world") || has("--connect") {
+    if let Some(flag) = ["--world", "--connect"].into_iter().find(|flag| has(flag)) {
         for key in [
             "RANGE_BENCH",
-            "RANGE_CAPTURE",
             "GROUNDS_POSE",
             "GROUNDS_SEQUENCE",
+            "RANGE_CAPTURE",
         ] {
             if std::env::var_os(key).is_some() {
-                stop(&format!("Unset {key} before opening a saved world"));
+                stop(&format!(
+                    "Unset {key} before opening a saved world with {flag}"
+                ));
             }
         }
     }

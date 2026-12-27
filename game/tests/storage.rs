@@ -94,26 +94,26 @@ fn staged_scenes_stop_before_opening_a_saved_world() {
         ("RANGE_BENCH", "0,2,0.79"),
         ("GROUNDS_POSE", "company/hundred,10,1"),
         ("GROUNDS_SEQUENCE", "company/hundred,1,1"),
+        ("RANGE_CAPTURE", "demo"),
     ] {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_range"));
-        cmd.env("XDG_DATA_HOME", &w.0)
-            .env("XDG_CONFIG_HOME", w.0.join("config"))
-            .env_remove("RANGE_CAPTURE")
-            .env_remove("GROUNDS_SEQUENCE")
-            .env_remove("GROUNDS_POSE")
-            .env_remove("RANGE_BENCH");
-        if key == "GROUNDS_SEQUENCE" {
-            cmd.env("RANGE_CAPTURE", w.0.join("demo"));
+        for (flag, arg) in [("--world", "sample"), ("--connect", "127.0.0.1:0")] {
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_range"));
+            cmd.env("XDG_DATA_HOME", &w.0)
+                .env("XDG_CONFIG_HOME", w.0.join("config"))
+                .env_remove("RANGE_CAPTURE")
+                .env_remove("GROUNDS_SEQUENCE")
+                .env_remove("GROUNDS_POSE")
+                .env_remove("RANGE_BENCH")
+                .env(key, value);
+            if matches!(key, "GROUNDS_SEQUENCE" | "RANGE_CAPTURE") {
+                cmd.env("RANGE_CAPTURE", w.0.join("demo"));
+            }
+            let out = cmd.args([flag, arg]).output().unwrap();
+            let why = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(out.status.code(), Some(2), "{why}");
+            assert!(why.contains(key) && why.contains(flag), "{why}");
+            assert_eq!(files(), before);
         }
-        let out = cmd
-            .env(key, value)
-            .args(["--world", "sample"])
-            .output()
-            .unwrap();
-        let why = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(2), "{why}");
-        assert!(why.contains(key) && why.contains("--world"), "{why}");
-        assert_eq!(files(), before);
     }
 }
 
