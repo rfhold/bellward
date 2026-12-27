@@ -67,7 +67,7 @@ impl Mind {
     pub(super) fn prowl(&mut self, me: &Me, how: &Fierce) {
         let away = me.p.at.distance(me.herd.at) > me.herd.radius;
         let ground = me.b.place == Place::Ground;
-        let spins = me.key(Place::Thread).is_some();
+        let spins = me.key(Place::Thread).is_some() && me.b.kind != super::Beast::SpiderQueen;
         let hangs = spins && me.leads(Place::Thread);
         let perch = if ground && spins && !hangs && self.roll() < CLIMBS {
             self.perch(me)

@@ -146,7 +146,11 @@ pub(crate) fn settle() -> Vec<(Actor, Fighter)> {
     out
 }
 /// What the wild ones do in the next tick goes behind the pads of the people.
-pub(crate) fn think_all(s: &mut Snapshot, pads: &mut Vec<Pad>) {
+pub(crate) fn think_all(
+    s: &mut Snapshot,
+    pads: &mut Vec<Pad>,
+    controllers: &super::boss::Controllers,
+) {
     let play = s.play.as_ref().unwrap();
     let Some(last) = play.fighters.iter().rposition(Beast::wild) else {
         return;
@@ -161,7 +165,8 @@ pub(crate) fn think_all(s: &mut Snapshot, pads: &mut Vec<Pad>) {
         pads.push(Pad::still(p));
     }
     // All of them look at the same tick.
-    let scene = Scene::of(s);
+    let mut scene = Scene::of(s);
+    scene.controllers = Some(controllers);
     let thoughts: Vec<_> = (0..=last).map(|id| think(id, &scene, hurt[id])).collect();
     let fighters = &mut s.play.as_mut().unwrap().fighters;
     for (id, thought) in thoughts.into_iter().enumerate() {

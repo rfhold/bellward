@@ -269,6 +269,25 @@ Dragon    | land       | 42  | 0  | 0
 Dragon    | sweep      | 38  | 20 | 2
 Dragon    | gust       | 9   | 25 | 6
 Dragon    | dive       | 75  | 0  | 0
+SpiderQueen | leg stab       | 35 | 0  | 0
+SpiderQueen | field of webs  | 0  | 12 | 6
+SpiderQueen | climb          | 0  | 10 | 5
+SpiderQueen | drop           | 45 | 0  | 0
+SpiderQueen | poison spray   | 14 | 15 | 5
+SpiderQueen | eggs           | 5  | 20 | 12
+SpiderQueen | call the brood | 4  | 24 | 15
+Dracula | claw          | 32 | 0  | 0
+Dracula | drink         | 25 | 10 | 4
+Dracula | bats          | 4  | 18 | 8
+Dracula | mist          | 0  | 12 | 6
+Dracula | call the dead | 7  | 22 | 12
+Dracula | gaze          | 0  | 15 | 9
+Troll | club        | 42 | 0  | 0
+Troll | throw ice   | 28 | 10 | 4
+Troll | ground slam | 38 | 15 | 6
+Troll | roar        | 8  | 12 | 7
+Troll | charge      | 48 | 18 | 8
+Troll | stone skin  | 0  | 16 | 10
 Horse     | kick       | 32  | 16 | 0.5
 Ibex      | butt       | 26  | 12 | 0.5
 Cow       | butt       | 14  | 0  | 0
@@ -284,6 +303,10 @@ Owl       | land       | 0   | 0  | 0
 
 # animal | move | what whoever it hits suffers from | seconds | health that it takes in a second
 [leaves]
+SpiderQueen | field of webs | hold | 3 | 0
+SpiderQueen | poison spray | poison | 5 | 4
+Dracula | gaze | hold | 2 | 0
+Troll | throw ice | slow | 3 | 0
 Camel     | spit    | slow   | 3   | 0
 Scorpion  | pincers | hold   | 1.1 | 0
 Scorpion  | sting   | poison | 4   | 2.5

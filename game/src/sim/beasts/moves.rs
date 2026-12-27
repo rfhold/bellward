@@ -68,6 +68,7 @@ impl Move {
 }
 #[derive(Clone, Copy, Debug)]
 pub enum What {
+    Boss(super::Boss),
     /// A jump the way it goes.
     Leap,
     /// Strikes in the ticks that the clip names.
@@ -254,7 +255,8 @@ impl Animal {
     /// Something else than its feet moves it along the ground.
     pub(crate) fn thrown(&self) -> bool {
         let time = self.act.map_or(0., |a| a.time);
-        self.aloft()
+        self.boss_rush()
+            || self.aloft()
             || self
                 .snaps()
                 .is_some_and(|[from, to]| (from..to).contains(&time))
@@ -286,6 +288,7 @@ impl Animal {
                 -1.
             }
             What::Blow(_)
+            | What::Boss(_)
             | What::Take
             | What::Web
             | What::Spit
@@ -315,7 +318,7 @@ impl Animal {
         // The clip goes on by a tick after this.
         let now = |hit: &f32| (act.time..act.time + DT).contains(&(hit - DT / 2.));
         let mut hits = self.model().hits(act.clip).iter();
-        act.number.filter(|_| hits.any(now))
+        act.number.filter(|_| hits.any(now) || self.boss_signal())
     }
     /// What streams out of its mouth in this tick.
     fn breathes(&self) -> Option<Spell> {
@@ -331,6 +334,7 @@ impl Animal {
 impl Server {
     /// What happens in the ticks that the clips of the mobs name.
     pub(in crate::sim) fn mob_moves(&mut self) {
+        self.boss_tick();
         let s = &self.state;
         let all = s.play.as_ref().unwrap().fighters.iter().zip(&s.actors);
         let (mut due, mut breaths, mut lost) = (vec![], vec![], vec![]);
@@ -353,7 +357,15 @@ impl Server {
             self.snatch(id);
         }
         for (id, kind, number) in due {
+            if matches!(
+                kind,
+                Beast::SpiderQueen | Beast::Dracula | Beast::Troll | Beast::Dragon
+            ) && self.state.actors[id].hp <= 0.
+            {
+                continue;
+            }
             match kind.row().moves[number].what {
+                What::Boss(skill) => self.boss_move(id, number, skill),
                 What::Blow(blow) => self.mob_blow(id, number, blow),
                 What::Cry(what, reach) => self.cry(id, kind, what, reach),
                 What::Take => self.snatch(id),
@@ -368,6 +380,9 @@ impl Server {
             }
         }
         for (id, spell) in breaths {
+            if self.state.actors[id].hp <= 0. {
+                continue;
+            }
             debug_assert_eq!(spell, Spell::Fire);
             let (from, way) = self.reach_out(id);
             let s = &mut self.state;
@@ -377,7 +392,7 @@ impl Server {
         }
     }
     /// The part of the body that does the move: where it is over the floor, and where it points.
-    fn tip(&self, id: usize) -> (Vec3, Vec2) {
+    pub(super) fn tip(&self, id: usize) -> (Vec3, Vec2) {
         let p = &self.state.actors[id];
         let f = &self.state.play.as_ref().unwrap().fighters[id];
         let b = f.beast.as_ref().unwrap();

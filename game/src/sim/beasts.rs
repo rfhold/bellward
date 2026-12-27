@@ -5,6 +5,8 @@
 //!
 //! Another one with a build that is in `model::Build` needs its file in `assets/animals`, a block in
 //! the table, rows in `assets/balance.txt` and a line in `assets/world.txt`.
+pub(crate) mod boss;
+pub use boss::Boss;
 mod drive;
 mod fight;
 mod glb;
@@ -593,15 +595,48 @@ kinds! {
     SpiderQueen "spiderqueen" {
         paces: [2.59, 3.8, 7.1],
         turn: 2.6,
+        temper: boss::temper(&["climb", "drop", "poison spray"], &["eggs", "call the brood"]),
+        haunt: Haunt::Prowl,
+        moves: &[
+            head("leg stab", Sting, 0.65, 4.),
+            boss::skill(Button::Right, "field of webs", Clip::Web, Boss::Field),
+            Move::new(Button::Space, "climb", Clip::Climb, What::Go(Place::Thread)),
+            blow(Button::Space, "drop", Clip::Drop, Blow {
+                with: Slam, way: Way::Round, reach: 2.6, cos: ROUND, push: 8., far: 6., ..BLOW
+            }).when(Place::Thread),
+            boss::skill(Button::One, "poison spray", Clip::Spray, Boss::Spray),
+            boss::skill(Button::Two, "eggs", Clip::Lay, Boss::Eggs),
+            boss::skill(Button::Three, "call the brood", Clip::Call, Boss::Brood),
+        ],
         ..PLAIN
     }
     Dracula "dracula" {
         paces: [1.1, 1.6, 3.2],
+        temper: boss::temper(&["bats", "mist"], &["call the dead", "gaze"]),
+        haunt: Haunt::Prowl,
+        moves: &[
+            head("claw", Sting, 0.65, 2.),
+            boss::skill(Button::Right, "drink", Clip::Drink, Boss::Drink),
+            boss::skill(Button::Space, "bats", Clip::Bats, Boss::Bats),
+            boss::skill(Button::One, "mist", Clip::Mist, Boss::Mist),
+            boss::skill(Button::Two, "call the dead", Clip::CallDead, Boss::Dead),
+            boss::skill(Button::Three, "gaze", Clip::Gaze, Boss::Gaze),
+        ],
         ..PLAIN
     }
     Troll "troll" {
         paces: [1.1, 1.6, 3.1],
         turn: 2.5,
+        temper: boss::temper(&["ground slam", "roar"], &["charge", "stone skin"]),
+        haunt: Haunt::Prowl,
+        moves: &[
+            head("club", Slam, 0.7, 9.),
+            boss::skill(Button::Right, "throw ice", Clip::ThrowIce, Boss::Ice),
+            boss::skill(Button::Space, "ground slam", Clip::Slam, Boss::Slam),
+            boss::skill(Button::One, "roar", Clip::Roar, Boss::Roar),
+            boss::skill(Button::Two, "charge", Clip::ChargeStart, Boss::Charge),
+            boss::skill(Button::Three, "stone skin", Clip::StoneSkin, Boss::Stone),
+        ],
         ..PLAIN
     }
 }

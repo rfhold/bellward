@@ -214,6 +214,8 @@ impl Me<'_> {
         let gap = to.length() - q.radius() * 0.6;
         let ahead = to.normalize_or(p.dir).dot(p.dir);
         match m.what {
+            What::Boss(skill) => skill.fits(gap, ahead, held),
+            What::Go(Place::Thread) => self.b.kind == Beast::SpiderQueen && gap < 6.,
             What::Blow(blow) => {
                 let past = |usual: f32| model.tip(m.clip).unwrap_or(usual) + blow.reach;
                 match blow.way {
@@ -574,6 +576,7 @@ impl Mind {
         // A tail reaches nearly everybody. A strong one turns to its foe first, and can do more then.
         let strong = me.fierce().is_some_and(|how| !how.later[0].is_empty());
         let (mut best, mut sum) = (None, 0.);
+        let mut choices = vec![];
         for (i, m) in might.iter().enumerate() {
             if me.keeps_back(i) || !me.ready(i, q.at) || !me.fits(i, q, held) {
                 continue;
@@ -583,12 +586,21 @@ impl Mind {
                 continue;
             }
             let weight = if strong { 1. } else { 1. + m.rest as f32 * DT };
+            if strong {
+                choices.push(i);
+            }
             sum += weight;
             if self.roll() * sum < weight {
                 best = Some(i);
             }
         }
-        best
+        if !choices.is_empty()
+            && let Some(controllers) = me.scene.controllers
+        {
+            controllers.pick(me, &choices).or(best)
+        } else {
+            best
+        }
     }
     fn take(&mut self, me: &Me, i: usize, out: &mut Thought) {
         let m = &me.row.moves[i];
