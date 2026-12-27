@@ -49,8 +49,8 @@ pub use ghost::{Ghost, Grave};
 pub use items::{Gear, Item, Loose};
 pub(crate) use lull::{Lull, Stage};
 pub use near::Ground;
-pub(crate) use near::Places;
-use near::{Met, Near, Wards};
+use near::{Met, Wards};
+pub(crate) use near::{Near, Places};
 pub use play::{
     Action, Cue, CueKind, Deed, Fighter, Hand, Natural, Notice, Pad, Play, Tether, Touch,
 };

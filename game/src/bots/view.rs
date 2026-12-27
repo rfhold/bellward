@@ -8,7 +8,7 @@ use super::{
 };
 use crate::sim::{
     Action, BURST_RADIUS, Beast, Body, DT, Effect, Event as Told, Kind, NOVA_RADIUS, NOVA_TRAVEL,
-    Skill, Snapshot,
+    Near, Skill, Snapshot,
     Spell::{self, *},
     beasts,
     items::{self, ALL_PAGES, OFF},
@@ -570,6 +570,9 @@ pub(super) struct Frame {
     items: std::sync::Arc<crate::sim::Places>,
     solids: Vec<(Solid, f32)>,
     spots: Vec<spots::Seen>,
+    people_by_place: Option<Near>,
+    solids_by_place: Option<Near>,
+    spots_by_place: Option<Near>,
     /// Who, by whom, with what and how much.
     touches: Vec<(usize, usize, Action, f32)>,
     /// Runes that ran out, empty stamina and refusals, by character.
@@ -578,6 +581,31 @@ pub(super) struct Frame {
 }
 /// How much further than the picture trees are kept, for whoever moves until the frame is seen.
 const MARGIN: f32 = 4.;
+
+/// Shares one search grid among all the eyes that use this picture, including delayed looks.
+fn by_place<T>(list: &[T], eyes: usize, at: fn(&T) -> Vec2) -> Option<Near> {
+    if eyes < 8 || list.len() < 128 {
+        return None;
+    }
+    let mut grid = Near::default();
+    grid.fill(list.iter().enumerate().map(|(i, t)| {
+        let p = at(t);
+        (i, p, p)
+    }));
+    Some(grid)
+}
+
+fn nearby<'a, T>(list: &'a [T], grid: &Option<Near>, at: Vec2) -> impl Iterator<Item = &'a T> {
+    let mut ids = vec![];
+    let all = match grid {
+        None => list,
+        Some(grid) => {
+            grid.find(at, at, PICTURE.max_element().next_up(), &mut ids);
+            &[]
+        }
+    };
+    all.iter().chain(ids.into_iter().map(|i| &list[i]))
+}
 
 pub(crate) fn reach(spell: Spell) -> f32 {
     match spell {
@@ -874,6 +902,9 @@ impl Frame {
             }
         }
         frame.people = people;
+        frame.people_by_place = by_place(&frame.people, who.len(), |p| p.at);
+        frame.solids_by_place = by_place(&frame.solids, who.len(), |(s, _)| s.at);
+        frame.spots_by_place = by_place(&frame.spots, who.len(), |s| s.at);
         frame
     }
     fn effect(&mut self, v: &Effect, tick: u32) {
@@ -1057,7 +1088,7 @@ impl View {
             body: ghost.map(|_| now.actors[id].at),
         };
         let eyes = Eyes::new(then.walls.0.is_some(), p.at, p.lift);
-        let solids: Vec<_> = (then.solids.iter())
+        let solids: Vec<_> = nearby(&then.solids, &then.solids_by_place, p.at)
             .filter_map(|&(s, h)| eyes.see(s.at, h).then_some(s))
             .collect();
         let spells = then.spells.iter().filter_map(|v| {
@@ -1078,7 +1109,7 @@ impl View {
             }
             Some(v)
         });
-        let (bodies, others): (Vec<_>, Vec<_>) = (then.people.iter())
+        let (bodies, others): (Vec<_>, Vec<_>) = nearby(&then.people, &then.people_by_place, p.at)
             .filter(|q| q.id != id && then.stays[q.id].is_some() && eyes.see(q.at, q.height))
             .filter(|q| {
                 q.animal.is_none_or(|a| {
@@ -1111,7 +1142,13 @@ impl View {
                     height,
                 })
                 .collect(),
-            spots: spots::seen(&then.spots, p.at, f, n, eyes),
+            spots: spots::seen(
+                nearby(&then.spots, &then.spots_by_place, p.at),
+                p.at,
+                f,
+                n,
+                eyes,
+            ),
             stations: spots::stations(play, p.at, |at, height| eyes.see(at, height)),
             me,
             solids,
@@ -1241,7 +1278,10 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
             }
         }
     }
-    for (p, was) in new.people.iter().zip(&before.people) {
+    for p in nearby(&new.people, &new.people_by_place, me.at) {
+        let Some(was) = before.people.get(p.id) else {
+            continue;
+        };
         if p.id == id || before.stays[p.id] != new.stays[p.id] || !other(p) {
             continue;
         }
@@ -1269,4 +1309,44 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
     }
     let mine = new.told.iter().filter(|t| t.0 == id);
     events.extend(mine.map(|t| t.1.clone()));
+}
+
+#[test]
+fn many_eyes_see_the_same_things_and_events_in_the_same_order() {
+    use crate::sim::{Part, Server, beasts::HERDS};
+    let people: Vec<_> = HERDS
+        .iter()
+        .flat_map(|h| h.spots.iter().take(2))
+        .enumerate()
+        .map(|(i, &at)| Part {
+            name: format!("Walker{i}"),
+            at,
+            dir: Vec2::X,
+            human: 0,
+            kit: vec![],
+            runes: 0,
+            skills: Default::default(),
+        })
+        .collect();
+    let ids: Vec<_> = (0..people.len()).collect();
+    let server = Server::river(&people);
+    let s = server.snapshot();
+    let before = Frame::of(s, &ids);
+    let mut shared = before.clone();
+    for p in shared.people.iter_mut().take(ids.len()).step_by(2) {
+        p.down = true;
+    }
+    let mut direct = shared.clone();
+    assert!(direct.people_by_place.take().is_some());
+    assert!(direct.spots_by_place.take().is_some());
+    assert!(direct.solids_by_place.take().is_some());
+    let brain = super::brains::Careful::default();
+    for id in ids {
+        let see = |f| {
+            let mut news = vec![];
+            notice(&mut news, id, &before, f);
+            (View::of(id, f, s, &brain), news)
+        };
+        assert_eq!(see(&shared), see(&direct), "observer {id}");
+    }
 }

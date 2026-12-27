@@ -185,8 +185,9 @@ impl Relief {
         if q.min_element() < 0. || q.x + 1. >= self.width as f32 || q.y + 1. >= self.height as f32 {
             return outside;
         }
-        let i = q.x as usize + q.y as usize * self.width;
-        let f = q - q.floor();
+        let cell = q.as_ivec2();
+        let i = cell.x as usize + cell.y as usize * self.width;
+        let f = q - cell.as_vec2();
         let line = |i| grid[i] + f.x * (grid[i + 1] - grid[i]);
         let a = line(i);
         a + f.y * (line(i + self.width) - a)
@@ -205,10 +206,11 @@ impl Relief {
         if q.x < 0. || q.y < 0. || q.x + 1. >= self.width as f32 || q.y + 1. >= self.height as f32 {
             return Soil::default();
         }
-        let i = q.x as usize + q.y as usize * self.width;
+        let cell = q.as_ivec2();
+        let i = cell.x as usize + cell.y as usize * self.width;
         let [a, b, c, d] = [i, i + 1, i + self.width, i + self.width + 1].map(|k| self.cells[k]);
         // Same diagonal as the two faces of the square metre in world::water.
-        let f = q - q.floor();
+        let f = q - cell.as_vec2();
         let height = a.height * (1. - f.max_element())
             + d.height * f.min_element()
             + b.height * (f.x - f.y).max(0.)
