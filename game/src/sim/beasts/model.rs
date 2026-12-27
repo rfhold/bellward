@@ -42,7 +42,7 @@ impl Beast {
 macro_rules! clips {
     ($($clip:ident)*) => {
         /// A clip by its name in the file.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
         pub enum Clip {
             $($clip),*
         }
@@ -77,7 +77,7 @@ pub enum Build {
     Upright,
 }
 /// Where a joint is and how it is turned.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Limb {
     pub at: Vec3,
     pub turn: Quat,

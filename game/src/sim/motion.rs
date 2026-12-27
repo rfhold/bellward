@@ -126,6 +126,66 @@ pub(super) const EDGE: f32 = 21.;
 fn mob(play: Option<&Play>, id: usize) -> Option<&Animal> {
     play?.fighters.get(id)?.beast.as_deref()
 }
+/// Advance the feet of one body. The world then separates everybody who bumped into another.
+pub(super) fn stride(
+    p: &mut Actor,
+    f: Option<&Fighter>,
+    cmd: Option<Command>,
+    solid: Option<&Solid>,
+    limit: Vec2,
+) -> (bool, bool) {
+    let beast = f.and_then(|f| f.beast.as_deref());
+    let mut pinned = false;
+    if let Some(cmd) = cmd {
+        let (cap, grip) = match beast {
+            Some(b) => {
+                let grip = if b.kind.upright() { 1. } else { HEAVY };
+                let f = f.unwrap();
+                let pace = match &f.mount {
+                    Some(m) if f.ridden.is_none() => m.pace(b.kind, p.at, cmd.sprint),
+                    _ => b.pace(cmd.sprint, p.depth()),
+                };
+                (pace, grip)
+            }
+            None => (pace(cmd), 1.),
+        };
+        pinned = cap == 0.;
+        if pinned || p.hp <= 0. {
+            p.locomotion = Vec2::ZERO;
+            if cmd.spell == Shield {
+                p.velocity = Vec2::ZERO;
+            }
+        } else {
+            let cold = p.chill.min(1.);
+            let target = cmd.movement.clamp_length_max(1.) * cap * (1. - cold * 0.46);
+            p.locomotion = steer(p.locomotion, target, grip * (1. - cold * 0.5));
+        }
+    }
+    if let Some(f) = f
+        && f.frozen == 0.
+        && let Some(burst) = f.burst()
+    {
+        p.locomotion = burst;
+    }
+    p.speed = p.locomotion.length() / WALK;
+    let mut stuck = false;
+    match solid {
+        Some(_) if f.is_some_and(|f| f.doll.is_some()) => {}
+        Some(_) if beast.is_some_and(Animal::soars) => {
+            p.at = glide(p.at, p.at + (p.velocity + p.locomotion) * DT, p.lift);
+        }
+        Some(solid) => {
+            // Swim or hang on a thread at the height of the same obstacle.
+            let off = beast.map_or(0., |b| b.off(p.lift));
+            p.lift -= off;
+            stuck = solid.walk(p).is_some();
+            p.lift += off;
+        }
+        None => p.at = (p.at + (p.velocity + p.locomotion) * DT).clamp(-limit, limit),
+    }
+    p.velocity *= 0.9;
+    (pinned, stuck)
+}
 pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&mut Play>) {
     let play = all.as_deref();
     let limit = Vec2::splat(if play.is_some() { EDGE } else { 7. });
@@ -154,56 +214,13 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
             (p.locomotion, p.speed) = (Vec2::ZERO, 0.);
             continue;
         }
-        if let Some(&cmd) = orders.get(id) {
-            let (cap, grip) = match mob(play, id) {
-                Some(b) => {
-                    let grip = if b.kind.upright() { 1. } else { HEAVY };
-                    let f = &play.unwrap().fighters[id];
-                    let pace = match &f.mount {
-                        Some(m) if f.ridden.is_none() => m.pace(b.kind, p.at, cmd.sprint),
-                        _ => b.pace(cmd.sprint, p.depth()),
-                    };
-                    (pace, grip)
-                }
-                None => (pace(cmd), 1.),
-            };
-            pinned[id] = cap == 0.;
-            if pinned[id] || p.hp <= 0. {
-                p.locomotion = Vec2::ZERO;
-                if cmd.spell == Shield {
-                    p.velocity = Vec2::ZERO;
-                }
-            } else {
-                let cold = p.chill.min(1.);
-                let target = cmd.movement.clamp_length_max(1.) * cap * (1. - cold * 0.46);
-                p.locomotion = steer(p.locomotion, target, grip * (1. - cold * 0.5));
-            }
-        }
-        if let Some(f) = play.and_then(|v| v.fighters.get(id))
-            && f.frozen == 0.
-            && let Some(burst) = f.burst()
-        {
-            p.locomotion = burst;
-        }
-        p.speed = p.locomotion.length() / WALK;
         from[id] = p.at;
-        match solid {
-            // Whoever has fallen moves with the limbs.
-            Some(_) if lies(play, id) => {}
-            Some(_) if mob(play, id).is_some_and(Animal::soars) => {
-                p.at = glide(p.at, p.at + (p.velocity + p.locomotion) * DT, p.lift);
-            }
-            Some(solid) => {
-                // What is in the way at the surface is so under water too, and what is in the way
-                // of the feet is so on a thread.
-                let off = mob(play, id).map_or(0., |b| b.off(p.lift));
-                p.lift -= off;
-                stuck[id] = solid.walk(p).is_some();
-                p.lift += off;
-            }
-            None => p.at = go(p, p.at + (p.velocity + p.locomotion) * DT),
+        let f = play.and_then(|v| v.fighters.get(id));
+        let (stop, blocked) = stride(p, f, orders.get(id).copied(), solid, limit);
+        if let Some(pin) = pinned.get_mut(id) {
+            *pin = stop;
         }
-        p.velocity *= 0.9;
+        stuck[id] = blocked;
     }
     let play = all.map(|play| {
         play.land.note(actors);

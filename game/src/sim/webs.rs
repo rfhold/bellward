@@ -19,7 +19,7 @@ const LIES: u32 = 900;
 /// Whoever weighs more than this tears it sooner.
 const STRONG: f32 = 120.;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Web {
     pub owner: usize,
     pub at: Vec2,

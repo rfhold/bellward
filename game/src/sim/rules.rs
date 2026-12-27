@@ -47,7 +47,7 @@ pub const SELF_DRY: [u32; 3] = [60, 180, 420];
 pub const SELF_REST: u32 = 24;
 
 /// Why something did not happen. Nothing was spent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Refusal {
     Rod,
     Full,
@@ -83,7 +83,7 @@ pub enum Refusal {
     Wisp(possess::Why),
 }
 /// Circles go by their place in `teleport::CIRCLES`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Event {
     Refused(Refusal),
     /// It stands in this circle for the first time and knows it from now on.

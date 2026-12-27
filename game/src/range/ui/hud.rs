@@ -496,9 +496,10 @@ fn graves(o: &mut Page, p: &Session, g: &Range) {
     }
 }
 pub fn called<'a>(p: &Session, f: &'a Fighter) -> &'a str {
-    match &p.world {
-        Some(_) => f.name.as_str(),
-        None => HUMANS[f.human],
+    if p.world.is_some() || p.remote.is_some() {
+        f.name.as_str()
+    } else {
+        HUMANS[f.human]
     }
 }
 
@@ -616,10 +617,18 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
             x = o.text(x, r.y + 18.5, word, SMALL, CREAM) + 12.;
         }
     };
-    if p.paused {
+    if let Some(why) = &p.disconnected {
+        plate(o, o.h * 0.3, &[(None, "Disconnected"), (None, why)]);
+        return;
+    } else if p.paused {
         // Esc goes on as well, and nobody can take that key away.
         let on = p.keys.name(Act::Talk).or(Some("Esc".into()));
-        let mut parts = vec![(None, "Paused"), (on, "Go on")];
+        let pause = if p.remote.is_some() {
+            "The world is still running"
+        } else {
+            "Paused"
+        };
+        let mut parts = vec![(None, pause), (on, "Go on")];
         let help = p.keys.name(Act::Help);
         parts.extend(help.map(|key| (Some(key), "Help")));
         plate(o, o.h * 0.3, &parts);
@@ -659,7 +668,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
         );
         plate(o, 0., &[(None, &details), (p.keys.name(Act::Mount), word)]);
         return;
-    } else if s.you() != 0 {
+    } else if s.you() != s.local {
         let who = format!("You lead {}", crate::grounds::title(s, s.you()));
         plate(
             o,
@@ -685,6 +694,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
         if left <= 0. {
             parts.clear();
         } else if p.world.is_none()
+            && p.remote.is_none()
             && let Some(key) = p.keys.name(Act::Again)
         {
             parts.push((Some(key), "Start again"));
@@ -698,7 +708,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
     }
     if view.tip {
         plate(o, 0., &tips(&p.keys));
-    } else if p.drill != 0 && s.you() == 0 && s.controlled().wisp.is_none() {
+    } else if p.drill != 0 && s.you() == s.local && s.controlled().wisp.is_none() {
         let drill = format!("Drill: {}", DRILLS[p.drill]);
         plate(o, 0., &[(p.keys.name(Act::Drill), &drill)]);
     }

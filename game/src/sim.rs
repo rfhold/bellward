@@ -21,6 +21,8 @@ pub(crate) mod memory;
 mod motion;
 pub mod mounts;
 mod near;
+mod visible;
+pub use visible::VISIBLE;
 mod necklace;
 pub mod possess;
 mod rare;
@@ -189,7 +191,7 @@ impl Spell {
         matches!(self, Nova | Burst | Mend | Revive | Gust | Flash | Dome)
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Body {
     Person,
     Beast(Beast),
@@ -230,7 +232,7 @@ impl Body {
         at + dir * (from - at).dot(dir).clamp(back, front)
     }
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Actor {
     pub at: Vec2,
     /// Height of the feet, or of the water that someone swims in.
@@ -241,6 +243,7 @@ pub struct Actor {
     pub kind: Body,
     pub hp: f32,
     /// A raise later in this tick cannot undo a death in the wasteland.
+    #[serde(skip)]
     pub(crate) deaths: u16,
     pub down: f32,
     pub pose: f32,
@@ -368,7 +371,7 @@ impl Command {
         }
     }
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
     Ray(Spell),
     /// Thrown matter that has left the hand and still flies.
@@ -406,7 +409,7 @@ pub(crate) fn girth(stack: u8, padding: f32) -> f32 {
     (BODY + padding) * (size(stack) - 1.)
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Effect {
     /// Rune power, 1 to 3. `power` below only marks weak or blocked contacts.
     pub stack: u8,
@@ -421,7 +424,9 @@ pub struct Effect {
     pub charge: f32,
     pub direct: Option<usize>,
     /// Under which the server knows whom it already met, 0 before the first.
+    #[serde(skip)]
     mark: u32,
+    #[serde(skip)]
     range: f32,
     /// Of the contact, above `lift`.
     pub height: f32,
@@ -624,6 +629,8 @@ impl Effect {
 }
 #[derive(Clone, Debug)]
 pub struct Snapshot {
+    /// The window's own body. Its number stays the same while leading somebody else.
+    pub local: usize,
     pub play: Option<Play>,
     pub tick: u32,
     /// How far a picture between two ticks lies before `tick`, 0 to 1.
@@ -646,7 +653,7 @@ pub struct Snapshot {
 }
 
 // Render history is separate from live hit tests. Each hop can disconnect independently.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct Discharge {
     pub ray: Effect,
     pub start: u32,
@@ -710,7 +717,7 @@ impl Snapshot {
 }
 
 // Keep the sector that intercepted the front even after a held shield turns away.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(crate) struct NovaCut {
     pub wave: Effect,
     pub ward: Effect,
@@ -726,7 +733,7 @@ impl NovaCut {
         (t >= self.near && t <= self.far).then_some(t)
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 enum Contact {
     Actor(usize),
     Ward(usize, Spell),
@@ -991,6 +998,7 @@ impl Server {
         Self {
             scene,
             state: Snapshot {
+                local: 0,
                 play: None,
                 tick: 0,
                 lag: 0.,

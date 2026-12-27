@@ -59,7 +59,7 @@ pub(super) fn capture(
     candidate
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Parcel {
     pub ray: Effect,
     pub dir: Vec2,

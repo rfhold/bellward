@@ -107,7 +107,7 @@ impl Spell {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Hand {
     pub action: Option<Action>,
     pub age: u32,
@@ -160,7 +160,7 @@ impl Hand {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Deed {
     Took,
     Dropped,
@@ -168,7 +168,7 @@ pub enum Deed {
     Ate,
 }
 /// The last item handled, for the HUD.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Notice {
     pub deed: Deed,
     pub item: ItemIndex,
@@ -337,14 +337,14 @@ const EARLY: u32 = 12;
 /// Turn of the body into and out of a sprint, radians per tick.
 pub(crate) const VEER: f32 = 0.3;
 /// The one character a held Heal follows, and how long they have been out of reach.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tether {
     pub target: usize,
     pub lost: u32,
 }
 pub const TETHER_GRACE: u32 = 20;
 pub const HEAL_REACH: f32 = 12.;
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub enum CueKind {
     Blink,
     /// The start of a dash. `end` is its direction.
@@ -375,7 +375,7 @@ pub enum CueKind {
     /// The cast to this circle ended when `shown` of it was done. `amount`: radius of its light.
     TeleportBroke(u8),
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Cue {
     pub kind: CueKind,
     pub at: Vec2,
@@ -431,7 +431,7 @@ pub struct Play {
     pub balance: Numbers,
 }
 /// Health that one character took from another, or gave if `amount` is below 0.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Touch {
     pub id: usize,
     pub by: usize,
@@ -693,6 +693,28 @@ impl Fighter {
     /// No push moves it.
     pub(crate) fn firm(&self) -> bool {
         self.wears(items::CAPE, "O05") || self.beast.as_ref().is_some_and(|b| b.firm())
+    }
+    /// Direction and wish to sprint before paying stamina.
+    pub(super) fn walking(&self, pad: Pad, enabled: bool) -> (Vec2, bool) {
+        let steady = pad.action.is_some_and(Action::held);
+        let laden = self.laden();
+        let moving = pad.movement.clamp_length_max(1.)
+            * self.ails.pace()
+            * if self.wears(items::CHEST, "K08") {
+                1.
+            } else {
+                1. - 0.54 * self.depth.min(1.)
+            }
+            * if steady { 0.55 } else { 1. }
+            * if laden { rules::HOLD_PACE } else { 1. }
+            * if self.stagger > 0 {
+                rules::STAGGER_PACE
+            } else {
+                1.
+            };
+        let run =
+            pad.sprint && self.depth < 0.6 && !steady && !laden && enabled && moving != Vec2::ZERO;
+        (moving, run)
     }
     /// In a roll or a dash.
     pub fn bursting(&self) -> bool {
@@ -1494,24 +1516,7 @@ impl Server {
                 Some(Action::Cast(s)) => Some(s),
                 _ => None,
             };
-            let steady = pad.action.is_some_and(Action::held);
-            let laden = f.laden();
-            let moving = pad.movement.clamp_length_max(1.)
-                * f.ails.pace()
-                * if f.wears(items::CHEST, "K08") {
-                    1.
-                } else {
-                    1. - 0.54 * f.depth.min(1.)
-                }
-                * if steady { 0.55 } else { 1. }
-                * if laden { rules::HOLD_PACE } else { 1. }
-                * if f.stagger > 0 {
-                    rules::STAGGER_PACE
-                } else {
-                    1.
-                };
-            let wish =
-                pad.sprint && f.depth < 0.6 && !steady && !laden && enabled && moving != Vec2::ZERO;
+            let (moving, wish) = f.walking(*pad, enabled);
             f.spent &= pad.sprint;
             f.sprinting = wish && !f.spent && !f.tired;
             if f.bursting() {

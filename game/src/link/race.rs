@@ -27,7 +27,7 @@ pub struct Won {
     pub at: f64,
 }
 /// The points at one time, the leading team first.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Standing {
     /// All points there are.
     pub top: u32,
@@ -35,7 +35,7 @@ pub struct Standing {
     pub won: Option<Won>,
     pub teams: Vec<Score>,
 }
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Score {
     pub team: Team,
     pub points: u32,

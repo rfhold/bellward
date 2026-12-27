@@ -18,17 +18,18 @@ const MOST: usize = 400;
 /// Arrows that come lower than this hit whatever small animal is in their way.
 const LOW: f32 = 1.25;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Rest {
     Ground,
     /// Tree or rock, by actor index.
     Body(usize),
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Arrow {
     /// Catalog index of the arrow.
     pub item: ItemIndex,
     pub owner: usize,
+    #[serde(skip)]
     pub(crate) bow: &'static str,
     pub(crate) level: u8,
     /// Point of the head.

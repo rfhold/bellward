@@ -415,6 +415,8 @@ pub struct Session {
     pub bots: Bots,
     /// A saved world. It goes on through everything that sets the grounds back.
     pub world: Option<World>,
+    pub remote: Option<bellward_effects::net::Remote>,
+    pub disconnected: Option<String>,
     /// What the player types and hears.
     pub chat: crate::chat::Chat,
     /// Of a capture scene, which has no saved world.
@@ -478,6 +480,8 @@ impl Default for Session {
             animal: None,
             bots: default(),
             world: None,
+            remote: None,
+            disconnected: None,
             chat: default(),
             race: None,
             leaving: None,
@@ -553,7 +557,7 @@ fn body(gear: &Gear, slot: usize) -> usize {
 const FARTHEST: f32 = 0.395;
 impl Session {
     pub fn reset(&mut self, g: &mut Range) {
-        if self.world.is_none() {
+        if self.world.is_none() && self.remote.is_none() {
             g.server = if self.field {
                 Server::grounds(self.seed)
             } else {
@@ -666,7 +670,7 @@ impl Session {
         if let Some((msg, 150)) = f.mount_note {
             self.tell(msg);
         }
-        let leader = (s.you() != 0).then(|| &s.play.as_ref().unwrap().fighters[0]);
+        let leader = (s.you() != s.local).then(|| &s.play.as_ref().unwrap().fighters[s.local]);
         let entry = leader
             .into_iter()
             .flat_map(|leader| leader.events.iter())
@@ -762,7 +766,7 @@ impl Session {
             bench: station::board(self, g),
             chips: (chips.len(), chips.iter().filter(|c| c.1.is_some()).count()),
             menu: self.menu.as_ref(),
-            tip: self.tip > 0. && f.beast.is_none() && f.wisp.is_none() && s.you() == 0,
+            tip: self.tip > 0. && f.beast.is_none() && f.wisp.is_none() && s.you() == s.local,
             north: Lie::new(self.turning, &g.frame.cam).north(),
             animal: f.beast.is_some(),
             teams: self.standing().map_or(0, |r| r.teams.len()),
@@ -770,6 +774,9 @@ impl Session {
     }
     /// How the race stands, if there is one.
     pub fn standing(&self) -> Option<&Standing> {
+        if let Some(remote) = &self.remote {
+            return remote.standing();
+        }
         (self.world.as_ref()).map_or(self.race.as_ref(), World::standing)
     }
     /// Let go of everything. Inputs still down must be released before they act.
@@ -785,7 +792,10 @@ impl Session {
         self.hover = None;
         self.walk.end();
         self.walks = false;
-        g.server.cancel_hand(g.server.snapshot().you());
+        self.lasso = None;
+        if self.remote.is_none() {
+            g.server.cancel_hand(g.server.snapshot().you());
+        }
     }
     fn pause(&mut self, g: &mut Range) {
         self.let_go(g);
@@ -1476,31 +1486,49 @@ impl Session {
             // It still goes in the direction of the walk.
             self.walk.stop();
         }
-        let mut pads = if let Some(world) = &mut self.world {
-            world.before(&g.server)
-        } else if self.bots.is_empty() {
-            let mut pads = vec![pad, self.rival(g)];
-            self.bots.parrots(state, &mut pads);
-            pads
-        } else {
-            self.bots.pads(g.server.snapshot())
-        };
-        pads[0] = pad;
-        // The practice attack takes the place of the first bot.
-        if self.drill > 0 {
-            pads[1] = self.rival(g);
-        }
         let was = (state.you(), state.controlled().wisp.is_some());
         self.before = Some(state.clone());
-        g.server.play_step(pads);
-        if let Some(world) = &mut self.world {
-            world.after(&mut g.server);
-            let notices = std::mem::take(&mut world.notices);
-            notices.iter().for_each(|n| self.tell(n));
+        if let Some(remote) = &mut self.remote {
+            let pad = if g.playing {
+                pad
+            } else {
+                Pad::still(&state.actors[state.you()])
+            };
+            match remote.step(&mut g.server, &mut self.bots.bonds, pad) {
+                Ok(Some(message)) => self.tell(&message),
+                Ok(None) => {}
+                Err(e) => {
+                    warn!("Disconnected: {e}");
+                    self.hud = true;
+                    self.disconnected = Some(e.to_string());
+                    self.before = None;
+                    return;
+                }
+            }
+        } else {
+            let mut pads = if let Some(world) = &mut self.world {
+                world.before(&g.server)
+            } else if self.bots.is_empty() {
+                let mut pads = vec![pad, self.rival(g)];
+                self.bots.parrots(state, &mut pads);
+                pads
+            } else {
+                self.bots.pads(state)
+            };
+            pads[0] = pad;
+            if self.drill > 0 {
+                pads[1] = self.rival(g);
+            }
+            g.server.play_step(pads);
+            if let Some(world) = &mut self.world {
+                world.after(&mut g.server);
+                let notices = std::mem::take(&mut world.notices);
+                notices.iter().for_each(|n| self.tell(n));
+            }
         }
         let state = g.server.snapshot();
         let fighter = state.controlled();
-        if fighter.rope.is_none() {
+        if fighter.rope.is_none() && !self.remote.as_ref().is_some_and(|r| r.throwing()) {
             self.lasso = None;
         }
         if was != (state.you(), fighter.wisp.is_some()) {
@@ -1564,10 +1592,14 @@ impl Session {
     pub fn draw(&mut self, g: &mut Range, dt: f32, aspect: f32) {
         g.frame.cam.ratio = aspect.clamp(0.4, 3.5);
         g.frame.cam.update(LIVE, g.server.snapshot());
-        if g.playing {
+        if g.playing || self.remote.is_some() {
             // A window that nobody sees may get only one frame a second.
-            self.elapsed += dt.min(if self.away { 2.5 } else { 0.13 });
-            while self.elapsed >= DT {
+            self.elapsed += dt.min(if self.away && self.remote.is_none() {
+                2.5
+            } else {
+                0.13
+            });
+            while self.elapsed >= DT && self.disconnected.is_none() {
                 self.draw_inputs(g);
                 self.elapsed -= DT;
             }
@@ -1580,7 +1612,7 @@ impl Session {
         let shown = g.shown.as_ref().unwrap_or(new);
         g.frame.cam.follow(shown);
         g.frame.cam.update(LIVE, shown);
-        g.frame.figures.select(shown, 0, shown.you());
+        g.frame.figures.select(shown, shown.local, shown.you());
         g.frame.lamplit = true;
         g.frame.moon_shadows = true;
         g.frame.company = crate::company::circles(self, g);
@@ -2025,7 +2057,7 @@ pub fn input(
     if now.just(Act::Hide) {
         p.hud = !p.hud
     }
-    if now.just(Act::Balance) {
+    if now.just(Act::Balance) && p.remote.is_none() {
         p.tell(&crate::rebalance::again(g));
     }
     // An animal has no use for them, and says nothing about it.
@@ -2041,7 +2073,7 @@ pub fn input(
     }
     let (talk, escape) = (now.just(Act::Talk), keys.just_pressed(KeyCode::Escape));
     if talk && !p.paused {
-        if !animal {
+        if !animal && p.remote.is_none() {
             crate::chat::open(p);
         }
     } else if talk || escape {
@@ -2079,11 +2111,11 @@ pub fn input(
     if now.just(Act::Clear) {
         p.clear();
     }
-    if now.just(Act::Again) {
+    if now.just(Act::Again) && p.remote.is_none() {
         p.reset(g)
     }
     // They would take a character of a saved world away from its script.
-    let free = p.world.is_none() && !animal && !wisp && state(g).you() == 0;
+    let free = p.world.is_none() && p.remote.is_none() && !animal && !wisp && state(g).you() == 0;
     if now.just(Act::Human) && free {
         p.human = (p.human + 1) % 6;
         g.server.choose_human(p.human)
@@ -2166,7 +2198,7 @@ pub fn input(
             p.menu = Some(Menu { at, deeds });
         }
     } else if now.just(Act::Possess) {
-        let whom = (!taken && state(g).you() == 0)
+        let whom = (!taken && state(g).you() == state(g).local)
             .then(|| pointed(&g.frame, g.cursor, state(g)))
             .flatten();
         p.pad.pick = Some(Choice::Possess(whom));

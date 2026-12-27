@@ -27,7 +27,7 @@ pub enum Make {
 pub const MOST: u16 = 99;
 
 /// Why somebody cannot make a thing, or cannot go on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Lack {
     /// The skill is too low for this item.
     Level(ItemIndex),
@@ -92,7 +92,7 @@ impl Mishap {
 }
 
 /// Work that goes on at a station.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Making {
     /// Place in `BENCHES`.
     pub bench: usize,
@@ -115,6 +115,7 @@ pub struct Making {
     /// Health in the last tick. A blow stops the work.
     health: f32,
     /// A new balance counts from the next piece on.
+    #[serde(skip)]
     numbers: Numbers,
     /// The heat for this piece was taken from the furnace.
     hot: bool,
@@ -137,7 +138,7 @@ impl Making {
 }
 
 /// What went wrong lies about at the station for a while.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Mess {
     pub kind: Mishap,
     pub bench: usize,

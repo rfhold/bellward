@@ -6,7 +6,9 @@ use super::{
     rules::Event,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Skill {
     Health,
     Strength,
@@ -88,7 +90,7 @@ impl Skill {
 }
 
 /// Experience in each skill, in the order of `Skill::ALL`.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Skills([f64; Skill::ALL.len()]);
 impl Skills {
     pub fn experience(&self, skill: Skill) -> f64 {

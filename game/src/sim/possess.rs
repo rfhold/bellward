@@ -15,7 +15,7 @@ use super::{
 };
 
 /// Why somebody cannot use a thing that asks for the mark of the world. Nothing happened.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Why {
     Dead,
     /// It does not carry the thing.
@@ -46,7 +46,7 @@ impl Why {
     }
 }
 /// What ended a trance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum End {
     /// The leader wanted it.
     Wish,
@@ -115,7 +115,7 @@ pub(super) fn lead(s: &mut Snapshot, pads: &mut Vec<Pad>) {
 impl Snapshot {
     /// The body at the controls of this window.
     pub fn you(&self) -> usize {
-        self.leads(0)
+        self.leads(self.local)
     }
     pub fn controlled(&self) -> &Fighter {
         &self.play.as_ref().unwrap().fighters[self.you()]
@@ -133,7 +133,7 @@ impl Snapshot {
 }
 impl Pad {
     /// Of somebody who only stands there.
-    pub(crate) fn still(p: &Actor) -> Self {
+    pub fn still(p: &Actor) -> Self {
         Self {
             aim: p.at + p.dir * 10.,
             ..Default::default()
@@ -232,7 +232,7 @@ impl Play {
         }
     }
     /// It leaves the world. Whoever leads it is told so in the next tick.
-    pub(super) fn unbind(&mut self, id: usize) {
+    pub(crate) fn unbind(&mut self, id: usize) {
         self.wake(id, End::Gone);
         self.fighters[id].ridden = None;
     }

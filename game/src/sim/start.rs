@@ -391,7 +391,7 @@ impl Server {
             .filter(|(_, f)| include(f.beast.as_ref().unwrap().kind));
         Self::populate(people.iter().map(Part::begin).chain(mobs).collect())
     }
-    fn populate(people: Vec<(Actor, Fighter)>) -> Self {
+    pub(crate) fn populate(people: Vec<(Actor, Fighter)>) -> Self {
         let mut server = Self::new(super::LIVE);
         let s = &mut server.state;
         s.effects.clear();

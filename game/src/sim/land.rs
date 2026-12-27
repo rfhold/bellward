@@ -59,7 +59,7 @@ pub(crate) fn chunk_kind(item: ItemIndex) -> Option<bool> {
     CHUNKS.iter().position(|c| *c == id).map(|i| i == 0)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Drop {
     pub at: Vec3,
     pub wood: bool,
@@ -244,11 +244,12 @@ pub(crate) const ROCK_CONTACT: f32 = 0.74;
 // Each cut removes the material beyond dot(out, local.xz) + slope * y = offset.
 pub(crate) const CUT_PLANES: [(f32, f32); 3] = [(0.46, 0.95), (0.25, 0.55), (0.64, 0.22)];
 
-#[derive(Default, Clone, Copy, Debug)]
+#[derive(Default, Clone, Copy, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
 pub(crate) struct Damage {
     pub heat: f32,
     pub charred: f32,
     pub fall: u16,
+    #[serde(skip)]
     pub logs: usize,
     /// Tick after the last Nova that hit it, 0 for none.
     pub rung: u32,
@@ -418,7 +419,7 @@ pub(super) fn crossed(fx: Effect, previous_distance: f32, distance: f32) -> bool
 
 impl Land {
     /// Note where the living are now. The boxes leave room for what one moves in a tick.
-    pub(super) fn note(&mut self, actors: &[Actor]) {
+    pub(crate) fn note(&mut self, actors: &[Actor]) {
         const STEP: f32 = 0.5;
         let Some(grove) = &self.grove else { return };
         let living = actors.iter().take(grove.living).enumerate();

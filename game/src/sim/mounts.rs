@@ -32,7 +32,7 @@ pub enum Order {
     Unload(usize, usize),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Rope {
     pub target: usize,
     pub age: u32,
@@ -40,7 +40,7 @@ pub struct Rope {
     life: u32,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Mount {
     pub owner: String,
     // Unnamed characters in unsaved scenes.

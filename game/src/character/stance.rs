@@ -102,7 +102,7 @@ pub(super) const FOOT: usize = 7;
 pub(crate) type Plan = [Vec3; 9];
 
 /// What is left of the pose before a change.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Slip {
     from: Plan,
     age: u32,

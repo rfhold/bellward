@@ -58,7 +58,9 @@ pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
             ),
             false => (Bond::Befriend(name), format!("{says} is your friend now")),
         };
-        if bots(p).bond(s, s.you(), wish).is_ok() {
+        if let Some(remote) = &mut p.remote {
+            remote.bond(wish);
+        } else if bots(p).bond(s, s.you(), wish).is_ok() {
             p.tell(&text);
         }
     }
@@ -73,6 +75,10 @@ pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
             } else {
                 Bond::Invite(name)
             };
+            if let Some(remote) = &mut p.remote {
+                remote.bond(wish);
+                return;
+            }
             let text = match bots(p).bond(s, s.you(), wish) {
                 Ok(()) if asked => format!("You are in a party with {says}"),
                 Ok(()) => format!("You invite {says} into your party"),
@@ -86,6 +92,10 @@ pub fn keys(p: &mut Session, g: &Range, keys: Keys, dt: f32) {
     p.leaving = p.leaving.filter(|_| held && who.is_none()).map(|t| t + dt);
     if p.leaving.is_some_and(|t| t >= LEAVE) {
         p.leaving = None;
+        if let Some(remote) = &mut p.remote {
+            remote.bond(Bond::Leave);
+            return;
+        }
         let left = bots(p).bond(s, s.you(), Bond::Leave).is_ok();
         p.tell(if left {
             "You left the party"

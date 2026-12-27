@@ -15,7 +15,7 @@ use crate::{
 use glam::{Quat, Vec2, Vec3};
 
 /// What an animal is busy with, for the brain, for scripts and for the picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Doing {
     #[default]
     Standing,
@@ -41,7 +41,7 @@ impl Doing {
     }
 }
 /// What carries a body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Place {
     /// Its feet, or the water in which it swims.
     #[default]
@@ -56,7 +56,7 @@ pub enum Place {
     Sand,
 }
 /// A clip that plays over everything else: once, or round for as long as the key is down.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Act {
     pub clip: Clip,
     /// Seconds into the clip.
@@ -120,7 +120,7 @@ pub(crate) enum Bones {
     Burned,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Animal {
     pub kind: Beast,
     pub stranger: bool,
@@ -138,6 +138,7 @@ pub struct Animal {
     /// Ticks until the next leap or blow, and until each move of the table can be done again.
     pub rest: u32,
     pub(super) rests: [u32; MOST_MOVES],
+    #[serde(skip)]
     pub(super) down: Press,
     /// Where it aims.
     pub(super) mark: Vec2,
@@ -173,19 +174,26 @@ pub struct Animal {
     /// 1 as long as the body is there, down to 0 as it goes.
     pub left: f32,
     /// Limbs between two ticks. Only in pictures.
+    #[serde(skip)]
     pub(crate) shown: Option<Vec<Limb>>,
     /// Seconds since it died.
     pub(crate) dead: f32,
     pub coming: Option<super::Coming>,
     /// Where it first stood.
+    #[serde(skip)]
     pub(crate) born: Vec2,
+    #[serde(skip)]
     pub(super) born_lift: f32,
     /// A fixed roll for this life, independent of the body's index.
+    #[serde(skip)]
     pub(crate) lot: usize,
     /// Place within the herd, independent of the number of people in the world.
+    #[serde(skip)]
     pub(crate) member: usize,
+    #[serde(skip)]
     pub(crate) renewed: bool,
     /// The brain of a wild one. Without it somebody presses the keys.
+    #[serde(skip)]
     pub(crate) mind: Option<Mind>,
     /// See `Beast::asleep`.
     pub(crate) asleep: bool,

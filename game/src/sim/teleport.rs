@@ -151,7 +151,7 @@ pub fn inside(p: Vec2) -> Option<usize> {
 }
 
 /// Why a teleport does not begin, or what ended it. Nothing was spent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Why {
     Dead,
     /// Lying, frozen or staggering.
@@ -202,7 +202,7 @@ impl Why {
 }
 
 /// A teleport while it is cast.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Travel {
     /// By place in `CIRCLES`.
     pub to: usize,

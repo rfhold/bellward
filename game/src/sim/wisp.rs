@@ -21,7 +21,7 @@ pub(crate) fn steer(to: Vec2, w: Wisp) -> Vec2 {
     ((to - coast) / (PACE * DT * 4.)).clamp_length_max(1.)
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Wisp {
     /// Health of the body that comes back.
     pub health: f32,
@@ -84,7 +84,7 @@ impl Server {
                 .push(Cue::new(CueKind::Blink, id, p.at, p.at).on(p.lift));
         }
     }
-    fn hover(&mut self, id: usize, pad: &Pad) {
+    pub(super) fn hover(&mut self, id: usize, pad: &Pad) {
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
         let (p, f) = (&mut s.actors[id], &mut play.fighters[id]);

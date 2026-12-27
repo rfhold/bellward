@@ -8,6 +8,8 @@ mod client;
 mod draw;
 #[cfg(feature = "minds")]
 pub mod link;
+#[cfg(feature = "minds")]
+pub mod net;
 pub mod sim;
 mod spells;
 pub mod terrain;

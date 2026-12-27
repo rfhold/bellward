@@ -99,7 +99,7 @@ pub enum What {
     Arm(Action),
     Upright(super::Upright),
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Cry {
     /// Animals of other kinds run from it.
     Fright,
@@ -107,7 +107,7 @@ pub enum Cry {
     Call,
 }
 /// A cry that can still be heard.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Shout {
     pub by: usize,
     pub kind: Beast,

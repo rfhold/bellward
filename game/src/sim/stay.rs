@@ -11,7 +11,7 @@ const REST: u32 = 120;
 const APART: f32 = 1.2;
 
 /// A place in the list that nobody has.
-pub(super) fn vacant() -> (Actor, Fighter) {
+pub(crate) fn vacant() -> (Actor, Fighter) {
     let mut a = Actor::new(start::START, Vec2::X, Body::Gone);
     a.hp = 0.;
     (a, Fighter::default())

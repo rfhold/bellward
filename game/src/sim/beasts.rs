@@ -145,7 +145,7 @@ macro_rules! animal_file {
 }
 macro_rules! kinds {
     ($($kind:ident $file:tt { $($row:tt)* })*) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
         pub enum Beast {
             $($kind),*
         }

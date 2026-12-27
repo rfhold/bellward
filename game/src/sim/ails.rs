@@ -5,7 +5,7 @@ use super::{
     play::{Action, Touch},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Ail {
     /// Takes health twice a second.
     Poison,
@@ -40,7 +40,7 @@ const PULL: u32 = 16;
 const PAUSE: u32 = 30;
 
 /// One of them on one body.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Bout {
     /// Ticks until it is over, and until it takes health again.
     pub left: u32,
@@ -62,7 +62,7 @@ impl Bout {
         }
     }
 }
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Ails([Option<Bout>; Ail::ALL.len()]);
 impl Ails {
     pub(super) fn pace(&self) -> f32 {

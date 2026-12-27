@@ -10,7 +10,9 @@ use std::sync::LazyLock;
 /// Whoever is this near to a place to stand can work there.
 pub const REACH: f32 = 1.3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Station {
     Furnace,
     Anvil,

@@ -614,7 +614,7 @@ pub fn fresh_uses(item: ItemIndex) -> u8 {
 }
 
 /// A spell page and the uses left on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Page {
     pub item: ItemIndex,
     pub uses: u8,
@@ -627,7 +627,7 @@ impl Page {
     }
 }
 /// One item or stack with all it contains. It takes one place in the pack.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Thing {
     pub item: ItemIndex,
     pub count: u16,
@@ -654,7 +654,7 @@ impl Thing {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Gear {
     /// Catalog index per worn slot. A two-handed item appears in both hands.
     pub worn: [Option<ItemIndex>; 12],
@@ -1208,7 +1208,7 @@ pub enum Shelf {
 }
 
 /// A loose item lying on the ground.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Loose {
     pub thing: Thing,
     pub at: Vec2,

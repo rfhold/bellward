@@ -3,7 +3,9 @@
 use super::{Action, Actor, Body, Server, Snapshot, land::Land, play::Play};
 use glam::Vec2;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Sort {
     Tree,
     Ancient,
@@ -200,7 +202,7 @@ impl Sort {
 }
 
 /// One of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Spot {
     /// A tree or a rock, by actor.
     Rooted(usize),
@@ -208,7 +210,7 @@ pub enum Spot {
     Plant(usize),
 }
 /// A plant picked in place. Its footprint, if any, stays after picking.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Plant {
     pub sort: Sort,
     pub at: Vec2,

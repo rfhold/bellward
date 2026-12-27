@@ -4,7 +4,7 @@ use super::*;
 /// Ticks a finished entry stays, so that what it carried can fall.
 const STAY: u32 = 45;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Stage {
     /// Push, Gust or a Bolt before it goes off.
     Gather,
@@ -13,7 +13,7 @@ pub(crate) enum Stage {
     /// A Vortex, from its first tick.
     Whirl,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Lull {
     pub stage: Stage,
     pub spell: Spell,

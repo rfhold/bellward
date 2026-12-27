@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 
 pub const LASTS: u32 = 4 * 60 * 60;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Meal {
     pub peak: u8,
     pub left: u32,
@@ -102,7 +102,7 @@ pub fn source(item: ItemIndex) -> Option<&'static str> {
     })
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Harvest {
     pub item: ItemIndex,
     pub at: Vec2,
@@ -163,7 +163,7 @@ pub static SHOALS: LazyLock<Vec<Harvest>> = LazyLock::new(|| {
     .collect()
 });
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Gathering {
     pub target: Harvest,
     pub age: u32,

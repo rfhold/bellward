@@ -28,7 +28,7 @@ const SLACK: f32 = 0.13;
 /// Points between two grains.
 const FINE: usize = 3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum End {
     /// Flew its full reach.
     Spent,
@@ -37,7 +37,7 @@ pub(crate) enum End {
     /// Met another stream.
     Clash,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Grain {
     pub owner: usize,
     pub spell: Spell,
@@ -83,7 +83,7 @@ impl Grain {
     }
 }
 /// One place on a flow.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Point {
     pub at: Vec2,
     /// Distance flown since the hand.
@@ -91,7 +91,7 @@ pub(crate) struct Point {
     /// Tick it was thrown, with a fraction between grains.
     pub born: f32,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Flow {
     pub spell: Spell,
     pub hand: usize,
@@ -204,7 +204,7 @@ impl Flow {
     }
 }
 /// Ice left on the ground.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Frost {
     pub at: Vec2,
     pub lift: f32,

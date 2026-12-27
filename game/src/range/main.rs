@@ -200,6 +200,7 @@ fn main() {
     session.sides = bouts::wish();
     session.animal = beasts::wish();
     session.world = worlds::wish(&mut game.0, &over);
+    session.remote = worlds::remote(&mut game.0, &mut session.bots.bonds, &over);
     app.add_plugins((
         MaterialPlugin::<Ink>::default(),
         MaterialPlugin::<figures::Figure>::default(),

@@ -48,13 +48,14 @@ pub struct Ghost {
     pub age: u32,
 }
 /// A body that nobody can revive any more, with all that it carried.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Grave {
     pub owner: usize,
     pub at: Vec2,
     /// To the foot.
     pub dir: Vec2,
     /// `Gear::worn`, `Gear::belt` and `Gear::pack` still tell what was worn.
+    #[serde(skip)]
     pub(crate) gear: Gear,
     /// Ticks since it was dug.
     pub age: u32,
@@ -135,7 +136,7 @@ impl Ghost {
             .unwrap_or(from)
     }
     /// Walk through everything. `body` holds a bound one.
-    fn haunt(&mut self, pad: &Pad, body: &Actor, solid: Option<&Solid>, tick: u32) {
+    pub(super) fn haunt(&mut self, pad: &Pad, body: &Actor, solid: Option<&Solid>, tick: u32) {
         let old = self.form.outline(&self.me, tick);
         let was = stance::Moment::of(&self.me, &self.form);
         let me = &mut self.me;

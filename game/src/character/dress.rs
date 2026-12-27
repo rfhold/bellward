@@ -9,7 +9,7 @@ use crate::{
         skin, turn_between,
     },
     sim::{
-        Action, Actor, Beast, Body, Fighter, Snapshot,
+        Action, Actor, Beast, Fighter, Snapshot,
         arrow::NOCK,
         items::{self, Gear, ITEMS, Kind},
     },
@@ -45,8 +45,7 @@ pub enum Shape {
 }
 /// The high bit distinguishes a ghost from its body in the list of actors.
 pub const GHOST: usize = 1 << (usize::BITS - 1);
-/// The player and the nearest hundred others.
-pub const VISIBLE: usize = 101;
+pub use crate::sim::VISIBLE;
 /// Owner of a draw that belongs to nobody.
 pub const NOBODY: u8 = (2 * VISIBLE) as u8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,50 +74,8 @@ impl Figures {
         if play.fighters.len() <= VISIBLE {
             return;
         }
-        let me = state.self_of(view);
-        let eye = me.at;
-        let below = crate::terrain::cave::below;
-        let level = below(me.at, me.lift);
-        let same = |a: &Actor| state.solid().is_none() || below(a.at, a.lift) == level;
-        let mut near = Vec::with_capacity(play.fighters.len());
-        for (i, (f, a)) in play.fighters.iter().zip(&state.actors).enumerate() {
-            if i == player
-                || i != view
-                    && f.beast.as_ref().is_some_and(|b| b.buried())
-                    && !play.fighters[view].reveals(
-                        &state.actors[view],
-                        a.at,
-                        a.lift,
-                        play.land.solid,
-                    )
-            {
-                continue;
-            }
-            let mut distance = f
-                .ghost
-                .as_ref()
-                .filter(|g| same(&g.me))
-                .map_or(f32::INFINITY, |g| g.me.at.distance_squared(eye));
-            if same(a)
-                && (a.kind != Body::Gone
-                    || f.beast.as_ref().is_some_and(|b| b.left > 0.)
-                    || f.wisp.is_some_and(|w| !w.dark))
-            {
-                distance = distance.min(a.at.distance_squared(eye));
-            }
-            if distance.is_finite() {
-                near.push((if i == view { -1. } else { distance }, i));
-            }
-        }
-        if near.len() >= VISIBLE {
-            near.select_nth_unstable_by(VISIBLE - 1, |a, b| {
-                a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
-            });
-            near.truncate(VISIBLE - 1);
-        }
         self.selected.resize(play.fighters.len(), false);
-        self.selected[player] = true;
-        for (_, i) in near {
+        for i in state.nearest(player, view) {
             self.selected[i] = true;
         }
     }

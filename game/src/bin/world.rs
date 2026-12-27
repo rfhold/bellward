@@ -10,6 +10,7 @@ use bellward_effects::{
         sheet::{self, Folder, Ground, Sheet},
         world::{PORT, ROOM},
     },
+    net::Host,
     sim::{
         DT, HUMANS, Numbers, Skill, WORLD, foot,
         items::{ITEMS, Kind, RELICS},
@@ -36,7 +37,7 @@ macro_rules! complain {
 }
 
 const USAGE: &str = "\
-world run NAME [--port N] [--facts PATH]
+world run NAME [--port N] [--facts PATH] [--listen IP:PORT]
 world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world add-player NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
@@ -76,7 +77,7 @@ fn act(args: &[String]) -> io::Result<()> {
         }
     }
     let known: &[&str] = match plain.first() {
-        Some(&"run") => &["port", "facts"],
+        Some(&"run") => &["port", "facts", "listen"],
         Some(&"add" | &"add-player") => &["human", "kit", "at"],
         _ => &[],
     };
@@ -98,6 +99,9 @@ fn act(args: &[String]) -> io::Result<()> {
             name,
             number("port", 0, u16::MAX)?.unwrap_or(PORT),
             option("facts"),
+            option("listen").map(str::parse).transpose().map_err(|_| {
+                wrong("--listen needs an IP address and port, such as 127.0.0.1:4433")
+            })?,
         ),
         [command @ ("add" | "add-player"), name, who] => {
             let human = number("human", 1, HUMANS as u16)?;
@@ -125,10 +129,23 @@ fn act(args: &[String]) -> io::Result<()> {
     }
 }
 
-fn run(name: &str, port: u16, path: Option<&str>) -> io::Result<()> {
+fn run(
+    name: &str,
+    port: u16,
+    path: Option<&str>,
+    address: Option<std::net::SocketAddr>,
+) -> io::Result<()> {
     let over = Arc::new(AtomicBool::new(false));
     listen(over.clone())?;
     let (mut world, mut server) = World::open_to(name, "world run", port, false, Some(ROOM))?;
+    let mut host = address.map(|addr| Host::listen(&world, addr)).transpose()?;
+    if let Some(h) = &host {
+        tell!(
+            "Windows can join at {} with the certificate {}",
+            h.address(),
+            h.certificate.display()
+        );
+    }
     let mut facts = path
         .map(|path| Facts::create(path, &mut server))
         .transpose()?;
@@ -141,13 +158,19 @@ fn run(name: &str, port: u16, path: Option<&str>) -> io::Result<()> {
     let mut next = Instant::now();
     let mut recorded = Ok(());
     while !over.load(Ordering::Relaxed) {
-        let pads = world.before(&server);
+        let pads = match &mut host {
+            Some(host) => host.before(&mut world, &mut server),
+            None => world.before(&server),
+        };
         if let Some(log) = &mut facts {
             recorded = log.step(&mut server, &pads);
         } else {
             server.play_step(pads);
         }
         world.after(&mut server);
+        if let Some(h) = &mut host {
+            h.after(&world, &server);
+        }
         if recorded.is_err() {
             break;
         }
@@ -160,6 +183,7 @@ fn run(name: &str, port: u16, path: Option<&str>) -> io::Result<()> {
             next = now;
         }
     }
+    drop(host);
     world.try_close(&server)?;
     tell!("{name} is saved");
     recorded?;

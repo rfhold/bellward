@@ -347,7 +347,7 @@ pub struct Good {
 /// Places for one thing that does not stack.
 const PLACES: u16 = 20;
 /// What can happen to something fragile or liquid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Mishap {
     Spills,
     BoilsOver,

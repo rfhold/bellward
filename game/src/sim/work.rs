@@ -11,7 +11,7 @@ use crate::sim::items::ItemIndex;
 use glam::Vec2;
 
 /// Work that goes on at a spot.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Toil {
     pub spot: Spot,
     pub sort: Sort,

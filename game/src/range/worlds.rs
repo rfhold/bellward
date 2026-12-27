@@ -3,12 +3,14 @@
 use super::*;
 use crate::grounds::Session;
 use bellward_effects::{
+    bots::Bonds,
     bots::arena::{Entrant, stage},
     link::{
         World, listen,
         script::{Script, Shared},
         world::PORT,
     },
+    net::Remote,
 };
 use bellward_mind::{Draft, Mind};
 use std::sync::{
@@ -22,15 +24,59 @@ pub struct Over(Arc<AtomicBool>);
 
 /// A demonstration can replace the whole cast. Never save it over a world.
 pub fn check_scene() {
-    if std::env::args_os().any(|a| a == "--world") {
-        for key in ["RANGE_BENCH", "GROUNDS_POSE", "GROUNDS_SEQUENCE"] {
+    let has = |name: &str| std::env::args_os().any(|a| a == name);
+    if has("--connect") {
+        for flag in ["--world", "--as", "--bots", "--port"] {
+            if has(flag) {
+                stop(&format!("Choose either --connect or {flag}"));
+            }
+        }
+    } else if has("--cert") || has("--token") {
+        stop("--cert and --token require --connect");
+    }
+    if has("--world") || has("--connect") {
+        for key in [
+            "RANGE_BENCH",
+            "RANGE_CAPTURE",
+            "GROUNDS_POSE",
+            "GROUNDS_SEQUENCE",
+        ] {
             if std::env::var_os(key).is_some() {
-                stop(&format!(
-                    "Unset {key} before opening a saved world with --world"
-                ));
+                stop(&format!("Unset {key} before opening a saved world"));
             }
         }
     }
+}
+
+pub fn remote(g: &mut Range, bonds: &mut Bonds, over: &Over) -> Option<Remote> {
+    use bellward_gate::Token;
+    let args: Vec<_> = std::env::args_os().collect();
+    if !args.iter().any(|v| v == "--connect") {
+        return None;
+    }
+    let value = |key: &str| {
+        args.windows(2)
+            .find(|v| v[0] == key)
+            .map(|v| &v[1])
+            .unwrap_or_else(|| stop(&format!("Joining a world requires {key} and its value")))
+    };
+    let address = value("--connect")
+        .to_str()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| stop("--connect needs an IP address and port"));
+    let cert = std::fs::read(value("--cert"))
+        .unwrap_or_else(|e| stop(&format!("Cannot read the world certificate: {e}")));
+    let key = std::fs::read_to_string(value("--token"))
+        .unwrap_or_else(|e| stop(&format!("Cannot read the character token: {e}")));
+    let token = Token::read(&key).unwrap_or_else(|| stop("Invalid character token"));
+    let opened = listen(over.0.clone())
+        .and_then(|()| Remote::connect(address, &cert, token, &mut g.server, bonds));
+    let remote = opened.unwrap_or_else(|e| stop(&format!("Cannot join {address}: {e}")));
+    info!(
+        "Joined {address} as {}",
+        g.server.snapshot().controlled().name
+    );
+    Some(remote)
 }
 
 /// The world after `--world`, or nothing. Ends the program if it cannot be opened.
@@ -78,10 +124,11 @@ pub fn leave(
     mut session: ResMut<Session>,
     mut game: ResMut<Game>,
 ) {
-    if exits.read().next().is_some()
-        && let Some(world) = session.world.take()
-    {
-        world.close(&game.0.server);
+    if exits.read().next().is_some() {
+        session.remote.take();
+        if let Some(world) = session.world.take() {
+            world.close(&game.0.server);
+        }
         game.0.playing = false;
     }
 }
