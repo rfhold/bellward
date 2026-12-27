@@ -144,7 +144,12 @@ Seven rune stones stand in a ring round a flat stone with the sigil of the place
 | Lighthouse | Lamp, white | Between the path and the lighthouse |
 | Mine | Pickaxe, copper | Between the smelter and the slate rocks |
 | Abbey | Bell, violet | Where the abbey path meets the cart road |
+| Meadows | Flower, pink | At (150, -205) |
+| Beach | Shell, coral | At (-34, 148) |
 | Desert | Sun, yellow | At (-235, 60) |
+| Swamp | Reeds, moss green | At (-385, 30) |
+| Tundra | Crystal, ice blue | At (-20, -345) |
+| Forest edge | Bare tree, leaf green | At (-420, -122) |
 
 Stand in a circle once and you know it. From then on its tablet takes you there: click the tablet in your pack and choose **Teleport**. In a party the list also has **Take**, which brings the party along. You stand still for 3 seconds and hold the tablet, while a ring of light grows round you that everybody sees. A bar over your head shows how far the cast is and who would come along.
 
@@ -156,7 +161,7 @@ Stand in a circle once and you know it. From then on its tablet takes you there:
 
 The map shows a circle as a grey ring until you know it. A saved world keeps the names of the circles that a character knows.
 
-A circle is a row in `assets/circles.txt`, with its tablet, its color and the outlines of its sigil, and a line in `assets/world.txt`, such as `circle Castle 83,22.5 0`. No tree or boulder stands within 4.6 m of its middle. `src/sim/teleport.rs` has the rule. `src/world/teleport.rs` cuts the sigils into the stones of `assets/world/circle.glb`, and `src/world/teleport/light.rs` draws the light. The models of the tablets read the same row: build them again when a sigil changes.
+Each row in `assets/circles.txt` gives a circle’s name, tablet, color and sigil. `assets/world.txt` or a file in `assets/land/` gives its place. Use hyphens for spaces in the land file, as in `circle Forest-edge -420,-122 0`. No tree or boulder stands within 4.6 m of its middle. `src/sim/teleport.rs` has the rule. `src/world/teleport.rs` cuts the sigils into the stones of `assets/world/circle.glb`, and `src/world/teleport/light.rs` draws the light. The models of the tablets read the same row: build them again when a sigil changes.
 
 ## Gathering
 

@@ -299,7 +299,12 @@ Adamant | Adamant bar | Adamant ore, 3 Coal  | spills: Adamant ore
 1 | 25 Arcane rune         | Stone
 3 | 25 Wind rune           | Stone
 6 | Castle teleport tablet | Stone, 10 Arcane rune
+26 | Meadows teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+28 | Beach teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 30 | Desert teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+33 | Swamp teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+36 | Tundra teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+40 | Forest edge teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 
 [make Alchemy at Cauldron]
 1 | Health potion | 2 Heartleaf | boils over: Heartleaf

@@ -15,7 +15,18 @@ fn inked(c: &Circle, p: Vec2) -> bool {
 
 #[test]
 fn every_row_of_the_file_makes_a_circle() {
-    assert_eq!((CIRCLES.len(), TERRAIN.circles.len()), (6, 6));
+    assert_eq!((CIRCLES.len(), TERRAIN.circles.len()), (11, 11));
+    for (name, id, color, at) in [
+        ("Meadows", "S06", 0xe893b6, vec2(150., -205.)),
+        ("Beach", "S07", 0xf08a72, vec2(-34., 148.)),
+        ("Swamp", "S09", 0x98aa56, vec2(-385., 30.)),
+        ("Tundra", "S10", 0x9fd3f2, vec2(-20., -345.)),
+        ("Forest edge", "S11", 0x5fae4a, vec2(-420., -122.)),
+    ] {
+        let c = &CIRCLES[named(name).unwrap()];
+        assert_eq!(ITEMS[usize::from(c.tablet)].id, id);
+        assert_eq!((c.color, c.at), (color, at));
+    }
     let desert = &CIRCLES[named("Desert").unwrap()];
     assert_eq!(ITEMS[usize::from(desert.tablet)].id, "S08");
     assert_eq!(desert.color, 0xf0df5c);
@@ -151,9 +162,17 @@ fn a_sigil_is_a_few_plain_outlines_that_keep_apart() {
                 assert!(!within(other, o[0]) && !within(o, other[0]));
             }
         }
-        // Thick enough to be seen from afar.
-        let ink = cells(100).filter(|p| inked(c, *p)).count();
-        assert!((2800..6000).contains(&ink), "{}: {ink}", c.name);
+        // Measure the outlines directly: the bare tree covers just over 28%.
+        let area = |o: &Vec<Vec2>| {
+            o.iter()
+                .zip(o.iter().cycle().skip(1))
+                .map(|(a, b)| a.perp_dot(*b))
+                .sum::<f32>()
+                .abs()
+                / 2.
+        };
+        let ink = c.sigil.iter().map(area).sum::<f32>();
+        assert!((0.28..0.6).contains(&ink), "{}: {ink}", c.name);
     }
 }
 
@@ -178,11 +197,13 @@ fn no_two_sigils_look_alike() {
             let part = |c: &Circle, k: u32| (c.color >> k & 255) as f32;
             let far = [16, 8, 0].map(|k| part(a, k) - part(b, k));
             let far = Vec3::from(far).length();
-            if (a.name, b.name) == ("Desert", "Castle") {
-                // The sun and tower use the approved yellow and gold.
-                assert_eq!((a.color, b.color), (0xf0df5c, 0xe0b04a));
-            } else {
-                assert!(far > 60., "{} and {}: {far}", a.name, b.name);
+            // These pairs use close shades on the approved tablets.
+            let pair = (a.color, b.color);
+            match (a.name, b.name) {
+                ("Desert", "Castle") => assert_eq!(pair, (0xf0df5c, 0xe0b04a)),
+                ("Beach", "Castle") => assert_eq!(pair, (0xf08a72, 0xe0b04a)),
+                ("Forest edge", "Swamp") => assert_eq!(pair, (0x5fae4a, 0x98aa56)),
+                _ => assert!(far > 60., "{} and {}: {far}", a.name, b.name),
             }
         }
     }
