@@ -205,6 +205,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
         &*play
     });
     let land = play.map(|p| &p.land);
+    let mut climbing = vec![false; actors.len()];
     // Separate moving bodies without letting a sprint displace a planted guard.
     for i in 0..actors.len() {
         if play.is_some() && actors[i].kind.rooted() {
@@ -229,6 +230,27 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
             let overlap = a.radius() + b.radius() - delta.length();
             if overlap <= 0. {
                 continue;
+            }
+            if let Some(play) = play {
+                if a.kind.living()
+                    && b.kind.living()
+                    && (play.fighters[i].passes() || play.fighters[j].passes())
+                {
+                    continue;
+                }
+                if b.kind == Body::Rock
+                    && a.kind == Body::Person
+                    && a.hp > 0.
+                    && b.hp > 0.
+                    && play.fighters[i].climbs(&a, &b, solid)
+                {
+                    if !climbing[i] {
+                        actors[i].lift = (a.lift + DT * WALK).min(b.lift + rare::LEDGE);
+                        actors[i].fall = 0.;
+                        climbing[i] = true;
+                    }
+                    continue;
+                }
             }
             let movable = |id: usize, p: Actor| {
                 p.kind.living()
@@ -269,9 +291,17 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
         }
         if let Some(solid) = solid
             && !lies(play, id)
+            && !climbing[id]
             && !mob(play, id).is_some_and(Animal::lifted)
         {
             solid.settle(p);
+        } else if solid.is_none()
+            && p.kind == Body::Person
+            && p.lift > 0.
+            && !climbing[id]
+            && play.is_some_and(|play| play.fighters[id].wears(items::FEET, "M07"))
+        {
+            p.lift = (p.lift - WALK * DT).max(0.);
         }
         p.stride += DT * cadence(p.speed);
     }

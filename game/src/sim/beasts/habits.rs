@@ -44,7 +44,7 @@ impl Me<'_> {
     /// Somebody who does not belong to the wild is this close.
     fn company(&self, at: Vec2, near: f32) -> bool {
         let mut people = self.scene.people.iter().filter(|q| !q.wild);
-        people.any(|q| q.at.distance(at) < near)
+        people.any(|q| q.at.distance(at) < self.scene.play.fighters[q.id].noticed(near))
     }
     /// Metres from the middle of its body to the bill as that closes.
     fn bill(&self) -> f32 {

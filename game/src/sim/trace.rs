@@ -9,6 +9,7 @@ pub(crate) enum Via {
     Water(Spell),
     SelfCast,
     Roll,
+    Equipment(&'static str),
     Poison(Action),
     Potion(ItemIndex),
 }

@@ -77,7 +77,7 @@ fn staff_helpers_expire_and_are_bounded() {
     for _ in 0..10 {
         play.brood_staff(0, &p);
     }
-    assert_eq!(play.summons.len(), 6);
+    assert_eq!(play.summons.len(), 2);
     t.wait(481);
     assert!(t.play().summons.is_empty());
 }

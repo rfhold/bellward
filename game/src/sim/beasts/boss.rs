@@ -146,7 +146,7 @@ fn recover(play: &mut Play, id: usize, p: &mut Actor, amount: f32) {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Summon {
-    owner: usize,
+    pub owner: usize,
     life: u32,
     pub at: Vec2,
     pub lift: f32,
@@ -187,6 +187,7 @@ impl Play {
         }
     }
     pub(crate) fn brood_staff(&mut self, id: usize, p: &Actor) {
+        self.summons.retain(|s| s.owner != id);
         self.summon(id, p, Boss::Brood, 2, 6.);
     }
 }

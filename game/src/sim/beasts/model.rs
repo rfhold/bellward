@@ -177,6 +177,13 @@ pub struct Model {
     tracks: Vec<Option<Track>>,
 }
 impl Model {
+    #[cfg(feature = "native")]
+    pub(crate) fn bat() -> &'static Model {
+        static BAT: LazyLock<Model> = LazyLock::new(|| Model::read(&Glb::open(Model::BAT)));
+        &BAT
+    }
+    #[cfg(feature = "native")]
+    pub(crate) const BAT: &'static [u8] = include_bytes!("../../../assets/animals/bat.glb");
     pub fn joint(&self, name: &str) -> usize {
         let found = self.joints.iter().position(|j| j.name == name);
         found.unwrap_or_else(|| panic!("no joint {name}"))
@@ -351,7 +358,11 @@ impl Model {
                     "Wing.R", "Wing2.R", "Wing2.R", "Thigh.L", "Shin.L", "Foot.L", "Wing.L",
                     "Wing2.L", "Wing2.L",
                 ]
-                .map(at);
+                .map(|joint| match joint {
+                    "Shin.R" if !named(joint) => at("Thigh.R"),
+                    "Shin.L" if !named(joint) => at("Thigh.L"),
+                    _ => at(joint),
+                });
                 all[1].1 = joints[find("Chest")].offset * 0.5;
                 (all[10], all[16]) = (anchor("Cast.R"), anchor("Cast.L"));
                 all
@@ -475,6 +486,11 @@ impl Model {
                     speed: 1.,
                 };
             }
+            let c = if facts["kind"].text() == "bat" {
+                Clip::Flying
+            } else {
+                c
+            };
             let facts = &clip(c).unwrap_or_else(|| panic!("no clip {c:?}"))["extras"];
             Gait {
                 stride: facts["stride"].number().unwrap(),

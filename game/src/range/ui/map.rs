@@ -23,8 +23,6 @@ use bevy::math::{Vec2, Vec3};
 
 /// Metres from the middle of the map to its rim, per zoom step.
 pub const REACH: [f32; 4] = [8., 13., 21., 44.];
-/// Items further away than this, in metres, are not on the map.
-const ITEMS_NEAR: f32 = 3.;
 /// Metres between two points of a road.
 const PATH_STEP: f32 = 0.75;
 /// Narrower patches of ground, in metres, are not on the map.
@@ -552,7 +550,7 @@ fn triangles(outline: &[Vec2]) -> Vec<usize> {
 /// Every mark in view, as a share of the map radius from the middle, in drawing order.
 fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)> {
     let play = s.play.as_ref().unwrap();
-    let (me, lift) = (s.self_of(s.you()).at, s.self_of(s.you()).lift);
+    let me = s.self_of(s.you()).at;
     let near = |at: Vec2| lie.on(at - me) / reach;
     // Symbols at the rim are cut by it, so take those just outside as well.
     let slack = SYMBOL * 0.5 / layout::MAP;
@@ -577,11 +575,10 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
             all.insert(0, (Mark::Ring(i), near(c.at)));
         }
     }
-    let close = play
-        .items
-        .iter()
-        .filter(|l| l.at.distance(me) < ITEMS_NEAR && (l.lift - lift).abs() < 1.5);
-    all.extend(close.map(|l| (Mark::Item, near(l.at))));
+    all.extend(
+        s.item_marks(s.you(), reach)
+            .map(|at| (Mark::Item, near(at))),
+    );
     all.extend(play.graves.iter().filter_map(|g| {
         let at = near(g.at);
         let own = g.owner == s.you();

@@ -193,7 +193,7 @@ impl Me<'_> {
             } else {
                 quiet + (self.row.hearing - quiet).max(0.) * loud(q.speed)
             };
-            let there = d < near
+            let there = d < self.scene.play.fighters[q.id].noticed(near)
                 && level(q.lift, self.floor())
                 && q.at.distance(self.herd.at) < how.far * 0.9
                 && self.sees(&self.scene.s.actors[q.id]);

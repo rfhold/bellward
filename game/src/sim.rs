@@ -22,6 +22,7 @@ mod motion;
 mod near;
 mod necklace;
 pub mod possess;
+mod rare;
 pub mod wisp;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;
@@ -2190,7 +2191,14 @@ impl Server {
                 Hit(s) if v.age == 0. && v.power > 0. => (s, v.radius(), v.a),
                 _ => continue,
             };
-            let gain = self.state.gain(v.owner, spell);
+            let unicorn = matches!(spell, Mend | Link | Revive)
+                && self
+                    .state
+                    .play
+                    .as_ref()
+                    .and_then(|p| p.fighters.get(v.owner))
+                    .is_some_and(Fighter::unicorn);
+            let gain = self.state.gain(v.owner, spell) * if unicorn { rare::LIFE } else { 1. };
             let power = self.state.power(&v, spell, &n);
             let land = self.state.play.as_ref().map(|p| &p.land);
             let count = self.state.actors.len();
@@ -2337,6 +2345,9 @@ impl Server {
                     let whole = p.kind.beast().map_or(1., |_| most * 0.01);
                     let play = self.state.play.as_ref();
                     let give = play.map_or(1., |play| play.gives(j, p.kind));
+                    if unicorn && let Some(play) = &mut self.state.play {
+                        play.fighters[j].ails.end(ails::Ail::Poison);
+                    }
                     match spell {
                         Revive if self.state.play.is_some() && v.wane == 0. => {
                             if p.hp <= 0. {
@@ -2478,17 +2489,21 @@ impl Server {
                     }
                     let mut damage = damage;
                     if let Some(play) = self.state.play.as_mut() {
+                        if matches!(spell, Fire | Breath | Spark | Inferno) {
+                            damage *= play.fighters[j].fire_share();
+                        }
                         if damage > 0. && play.fighters[j].guards(p, v.a) {
                             let shield = play.fighters[j].gear.item(items::OFF);
                             let stop =
                                 (n.weapons.shield * shield.map_or(1., |i| i.quality(&n))).min(1.);
-                            play.parry(j, p, damage * stop);
+                            play.parry(j, p, damage * stop, v.owner);
                             damage *= 1. - stop;
                         }
                         damage *=
                             play.suffered(j) * play.fighters.get(j).map_or(1., |f| f.stone_skin());
                         play.fighters[j].hurt |= damage > 0.;
                         if damage > 0. {
+                            play.on_hit(v.owner, damage.min(p.hp));
                             play.memory.sources.push((j, v.a));
                             play.trace.health(
                                 j,

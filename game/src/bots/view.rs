@@ -310,6 +310,7 @@ pub struct Person {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Mob {
     kind: Beast,
+    buried: bool,
     doing: Option<beasts::Doing>,
     whole: f32,
     motion: Option<(&'static str, f32)>,
@@ -666,7 +667,7 @@ impl Frame {
                 teleporting: f.travel.as_ref().map(Teleporting::of),
                 ghost,
                 animal: f.beast.as_ref().map(|b| {
-                    let activity = (p.kind != Body::Gone && !b.buried()).then_some(b.doing);
+                    let activity = (p.kind != Body::Gone).then_some(b.doing);
                     let motion = b
                         .current()
                         .zip(b.act)
@@ -683,6 +684,7 @@ impl Frame {
                         });
                     Mob {
                         kind: b.kind,
+                        buried: b.buried(),
                         doing: activity,
                         whole: f.most_health(&play.balance),
                         motion,
@@ -1069,7 +1071,12 @@ impl View {
         });
         let (bodies, others): (Vec<_>, Vec<_>) = (then.people.iter())
             .filter(|q| q.id != id && then.stays[q.id].is_some() && eyes.see(q.at, q.height))
-            .filter(|q| q.animal.is_none_or(|a| a.doing.is_some()))
+            .filter(|q| {
+                q.animal.is_none_or(|a| {
+                    a.doing.is_some()
+                        && (!a.buried || f.reveals(&now.actors[id], q.at, q.height, then.walls.0))
+                })
+            })
             .cloned()
             .partition(|q| q.animal.is_some());
         Self {

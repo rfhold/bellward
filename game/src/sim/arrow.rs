@@ -41,6 +41,8 @@ pub struct Arrow {
     pub rest: Option<Rest>,
     /// Turned aside by a ward or shield; it can no longer hurt.
     pub spent: bool,
+    pub(super) pierced: Option<usize>,
+    pub(super) marrow: bool,
 }
 
 /// Fraction of full draw after holding for `age` ticks.
@@ -110,6 +112,8 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
         age: 0,
         rest: None,
         spent: false,
+        pierced: None,
+        marrow: bow.id == "C04",
     });
 }
 
@@ -143,7 +147,11 @@ impl Server {
                     if a.at.y + step.y < p.lift - 0.4 {
                         continue;
                     }
-                    if j == a.owner || p.hp <= 0. || f.is_some_and(super::Fighter::evading) {
+                    if j == a.owner
+                        || a.pierced == Some(j)
+                        || p.hp <= 0.
+                        || f.is_some_and(super::Fighter::evading)
+                    {
                         continue;
                     }
                     let radius = match p.kind {
@@ -254,7 +262,7 @@ impl Server {
                     .push(Cue::new(CueKind::Block, j, a.at.xz(), from).on(s.actors[j].lift));
                 a.velocity = vec3(-flat.x * 2.2, 1.6, -flat.y * 2.2);
                 a.spent = true;
-                play.parry(j, &s.actors[j], a.damage);
+                play.parry(j, &s.actors[j], a.damage, a.owner);
                 return true;
             }
             play.memory.sources.push((j, from));
@@ -273,6 +281,11 @@ impl Server {
                 with: Action::Bow,
                 amount: old - s.actors[j].hp,
             });
+            play.on_hit(a.owner, old - s.actors[j].hp);
+            if a.marrow && a.pierced.is_none() {
+                a.pierced = Some(j);
+                return true;
+            }
             false
         });
         let lies = |a: &Arrow| a.rest.is_some();

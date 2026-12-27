@@ -714,6 +714,7 @@ impl Session {
         let text = match (n.deed, ring) {
             (Deed::Took, Some(i)) => match self.keys.name(RING_KEYS[i]) {
                 Some(key) if f.gear.blinks(i) => format!("Took {name}. {key} blinks"),
+                Some(key) if f.gear.webs(i) => format!("Took {name}. {key} casts a web"),
                 _ => format!("Took {name}, {}", self.keys.ring_slot(i)),
             },
             (Deed::Took, None) => format!("Took {name}"),
@@ -2102,12 +2103,16 @@ pub fn input(
             if !now.just(act) {
                 continue;
             }
-            if gear.blinks(n) {
+            if gear.blinks(n) || gear.webs(n) {
                 p.pad.ring = Some(n);
                 p.walk.stop();
             } else if let Some(item) = gear.worn[RINGS[n]] {
-                let name = ITEMS[usize::from(item)].name;
-                p.tell(&format!("{name} has no power yet"));
+                let item = &ITEMS[usize::from(item)];
+                if let Some(power) = item.ability() {
+                    p.tell(power);
+                } else {
+                    p.tell(&format!("{} has no power yet", item.name));
+                }
             } else {
                 p.tell(&p.ringless(n));
             }
