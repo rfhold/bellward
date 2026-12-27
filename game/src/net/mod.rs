@@ -26,6 +26,8 @@ pub use window::Remote;
 const GRACE: u32 = 15 * 60;
 const INTERVAL: u32 = 3;
 const HOLD: u32 = 6;
+/// Samples that may wait for their tick. A longer queue would delay everything the player does.
+const BACKLOG: usize = 6;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Line {
@@ -97,14 +99,22 @@ impl Connection {
     fn sample(&mut self, turn: u32) -> Option<Keys> {
         let mut keys = self.keys.try_recv().ok()?;
         // Preserve every change of action and every tap. Never advance the world twice.
-        while self.gaps > 0
-            && keys.turn == turn
-            && self.previous.is_some_and(|(_, p)| keys.repeats(p))
-        {
+        loop {
+            let late = self.keys.len() >= BACKLOG;
+            let skip = if keys.turn != turn {
+                late
+            } else {
+                self.previous.is_some_and(|(_, p)| {
+                    keys.continues(p) && (late || self.gaps > 0 && keys.pad.movement == p.movement)
+                })
+            };
+            if !skip {
+                break;
+            }
             let Ok(next) = self.keys.try_recv() else {
                 break;
             };
-            self.gaps -= 1;
+            self.gaps = self.gaps.saturating_sub(1);
             keys = next;
         }
         self.ack = keys.seq;

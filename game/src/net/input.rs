@@ -146,8 +146,8 @@ impl Keys {
         }
     }
 
-    /// A held sample already applied while the stream was catching up.
-    pub fn repeats(&self, previous: Pad) -> bool {
+    /// Nothing but the feet and the aim differ. Such a sample can give way to the next one.
+    pub fn continues(&self, previous: Pad) -> bool {
         let p = self.pad;
         self.bond.is_none()
             && !self.cancel
@@ -163,7 +163,6 @@ impl Keys {
             && p.work.is_none()
             && p.make.is_none()
             && p.check_recipe.is_none()
-            && p.movement == previous.movement
             && p.sprint == previous.sprint
             && p.hold == previous.hold
             && p.action == previous.action

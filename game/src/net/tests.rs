@@ -229,6 +229,61 @@ fn a_gap_never_repeats_a_tap_or_eats_the_next_one() {
     assert!(c.sample(3).is_none());
 }
 
+/// While the world or the network pauses, a window goes on sending. The player must not stay behind.
+#[test]
+fn a_pause_never_leaves_the_controls_behind() {
+    for gaps in [0, 32] {
+        let (send, keys) = mpsc::channel(128);
+        let (pictures, _rx) = watch::channel(None);
+        let way = |seq: u64| movement(Vec2::from_angle(seq as f32 * 0.013));
+        let mut c = Connection {
+            keys,
+            pictures,
+            ack: 0,
+            previous: Some((20, input::held(way(0)))),
+            interrupted: None,
+            stopped: 0,
+            gaps,
+            reply: None,
+            reports: VecDeque::new(),
+            first: false,
+        };
+        let press = |seq| {
+            let charges = (40..60).contains(&seq);
+            Keys {
+                seq,
+                turn: 3,
+                pad: Pad {
+                    roll: seq == 30,
+                    sprint: seq == 70,
+                    action: charges.then_some(Action::Sword),
+                    ..way(seq)
+                },
+                fresh: seq == 40,
+                ..Keys::default()
+            }
+        };
+        for seq in 1..=100 {
+            send.try_send(press(seq)).unwrap();
+        }
+        let mut taken = vec![];
+        for seq in 101..=120 {
+            send.try_send(press(seq)).unwrap();
+            let keys = c.sample(3).unwrap();
+            c.previous = Some((20, input::held(keys.pad)));
+            taken.push(keys);
+        }
+        assert!(c.ack >= 120 - BACKLOG as u64, "{} of 120", c.ack);
+        assert!(taken.is_sorted_by_key(|k| k.seq));
+        let count = |f: fn(&Keys) -> bool| taken.iter().filter(|k| f(k)).count();
+        assert_eq!(count(|k| k.pad.roll), 1);
+        assert_eq!(count(|k| k.pad.sprint), 1);
+        assert_eq!(count(|k| k.fresh), 1);
+        let after = taken.iter().find(|k| k.seq >= 60).unwrap();
+        assert_eq!((after.seq, after.pad.action), (60, None));
+    }
+}
+
 fn delayed_poses(world: &World) {
     let mut server = Server::river(&[person(0), person(1)]);
     server.stage().1.fighters[1].meal = food::Meal {
