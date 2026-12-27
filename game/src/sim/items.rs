@@ -111,7 +111,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 195] = [
+pub const ITEMS: [Item; 200] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -250,7 +250,24 @@ pub const ITEMS: [Item; 195] = [
     ),
     item("S04", "Mine teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S05", "Abbey teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item(
+        "S06",
+        "Meadows teleport tablet",
+        Slot::Pack,
+        Kind::Tablet,
+        1,
+    ),
+    item("S07", "Beach teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S08", "Desert teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item("S09", "Swamp teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item("S10", "Tundra teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item(
+        "S11",
+        "Forest edge teleport tablet",
+        Slot::Pack,
+        Kind::Tablet,
+        1,
+    ),
     item(POSSESSION, "Possession tablet", Slot::Pack, Kind::Relic, 1),
     item(LANTERN, "Wisp lantern", Slot::Pack, Kind::Relic, 1),
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
@@ -1018,7 +1035,7 @@ pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID, first position and spacing of each group. It ends where the ID of another begins.
-const ROWS: [(&str, Vec2, f32); 35] = [
+const ROWS: [(&str, Vec2, f32); 37] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -1044,6 +1061,8 @@ const ROWS: [(&str, Vec2, f32); 35] = [
     ("V", vec2(1.9, 8.7), 0.62),
     ("W", vec2(-6.3, 9.4), 0.62),
     ("X", vec2(-2.8, 9.4), 0.75),
+    ("S06", vec2(-1.24, 10.05), 0.62),
+    ("S09", vec2(0., 10.05), 0.62),
     ("I03", vec2(-6.3, 10.7), 0.85),
     ("I11", vec2(0.6, 10.7), 0.65),
     ("I16", vec2(3.9, 10.7), 0.65),

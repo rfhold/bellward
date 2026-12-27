@@ -421,7 +421,12 @@ Mithril+4 | Folded ring     | Mithril bar                          | spills: Mit
 14 | Lighthouse teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 18 | Mine teleport tablet   | Stone, 10 Arcane rune, 10 Wind rune
 22 | Abbey teleport tablet  | Stone, 10 Arcane rune, 10 Wind rune
+26 | Meadows teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+28 | Beach teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 30 | Desert teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+33 | Swamp teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+36 | Tundra teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+40 | Forest edge teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 16 | Lance page             | Parchment, Sapphire, 25 Ice rune
 20 | Vortex page            | Parchment, Amethyst, 25 Wind rune
 24 | Strike page            | Parchment, Sapphire, 25 Storm rune

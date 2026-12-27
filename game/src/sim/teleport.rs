@@ -1,5 +1,5 @@
 //! The teleport circles, and what their tablets do. A circle is a row in `assets/circles.txt`, with
-//! its tablet, color and sigil, and a line in `assets/world.txt` that says where it stands.
+//! its tablet, color and sigil, and a line in `assets/world.txt` or `assets/land/` for its place.
 //!
 //! Whoever has stood in a circle knows it and can go back with its tablet. `Pick::Travel` begins the
 //! cast. The caster stands still for its time, and whatever else it does or suffers ends it. The
@@ -78,7 +78,7 @@ pub static CIRCLES: LazyLock<Vec<Circle>> = LazyLock::new(|| {
         .lines()
         .filter(|r| !r.starts_with('#') && !r.is_empty());
     rows.map(|r| {
-        Circle::read(r).unwrap_or_else(|| panic!("circles.txt, or no line in world.txt: {r}"))
+        Circle::read(r).unwrap_or_else(|| panic!("bad circle or missing terrain entry: {r}"))
     })
     .collect()
 });
@@ -99,7 +99,8 @@ impl Circle {
             .split(';')
             .map(outline)
             .collect::<Option<_>>()?;
-        let (_, at, turn) = TERRAIN.circles.iter().find(|c| c.0 == name)?;
+        let key = name.replace(' ', "-");
+        let (_, at, turn) = TERRAIN.circles.iter().find(|c| c.0 == key)?;
         Some(Self {
             name,
             tablet,

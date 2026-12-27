@@ -8,8 +8,7 @@ use bellward_effects::sim::{
 const REAL: &str = include_str!("../assets/balance.txt");
 
 #[test]
-fn desert_gathering_and_tablet_requirements() {
-    let id = |name| items::named(name).unwrap();
+fn desert_gathering_requirements() {
     for text in [REAL, include_str!("data/balance.txt")] {
         let b = Balance::read(text).unwrap();
         for (sort, item, level, tool, pieces) in [
@@ -24,19 +23,38 @@ fn desert_gathering_and_tablet_requirements() {
             assert_eq!((work.seconds, work.pieces, work.back), (4., pieces, 480));
             assert!(matches!(work.yields, Yield::Sure(i) if ITEMS[usize::from(i)].id == item));
         }
-        let tablet = b.recipe(items::index("S08").unwrap()).unwrap();
-        assert_eq!(
-            (tablet.skill, tablet.level, tablet.count),
-            (Skill::Enchanting, 30, 1)
-        );
-        assert_eq!(
-            tablet.needs,
-            [
-                (id("Stone"), 1),
-                (id("Arcane rune"), 10),
-                (id("Wind rune"), 10)
-            ]
-        );
+    }
+}
+
+#[test]
+fn teleport_tablet_requirements() {
+    let id = |name| items::named(name).unwrap();
+    for text in [REAL, include_str!("data/balance.txt")] {
+        let b = Balance::read(text).unwrap();
+        for (i, level) in [6, 10, 14, 18, 22, 26, 28, 30, 33, 36, 40]
+            .into_iter()
+            .enumerate()
+        {
+            // The small test balance has its own Castle recipe and omits S02 through S05.
+            if text != REAL && i < 5 {
+                continue;
+            }
+            let tablet = b
+                .recipe(items::index(&format!("S{:02}", i + 1)).unwrap())
+                .unwrap();
+            assert_eq!(
+                (tablet.skill, tablet.level, tablet.count),
+                (Skill::Enchanting, level, 1)
+            );
+            assert_eq!(
+                tablet.needs,
+                [
+                    (id("Stone"), 1),
+                    (id("Arcane rune"), 10),
+                    (id("Wind rune"), 10)
+                ]
+            );
+        }
     }
 }
 
