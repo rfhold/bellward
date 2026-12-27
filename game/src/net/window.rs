@@ -70,6 +70,15 @@ impl Remote {
         self.fresh = true;
     }
 
+    pub fn next_input(&self) -> u64 {
+        self.seq + 1
+    }
+
+    pub fn hand(&self) -> (u64, u64) {
+        let last = self.pictures.back().unwrap();
+        (last.ack, last.stopped)
+    }
+
     fn accept(&mut self, server: &mut Server, bonds: &mut Bonds, next: Arc<Picture>) {
         let last = self.pictures.back().unwrap();
         let changed = last.turn != next.turn || last.slots != next.slots;

@@ -192,6 +192,7 @@ fn a_gap_never_repeats_a_tap_or_eats_the_next_one() {
         ack: 4,
         previous: Some((20, input::held(walk))),
         interrupted: None,
+        stopped: 0,
         gaps: 4,
         reply: None,
         reports: VecDeque::new(),
@@ -614,7 +615,7 @@ fn the_server_cancels_charges_when_a_window_misses_pictures() {
     found();
     let mut island = Island::open();
     let (send, keys) = mpsc::channel(32);
-    let (pictures, _unread) = watch::channel(None);
+    let (pictures, unread) = watch::channel(None);
     let (answer, mut result) = tokio::sync::oneshot::channel();
     island.host.admit(
         &mut island.world,
@@ -711,12 +712,16 @@ fn the_server_cancels_charges_when_a_window_misses_pictures() {
             );
             let f = &island.s.snapshot().play.as_ref().unwrap().fighters[id];
             assert!([f.roll == 1, f.dash == 1, f.blink_cd == BLINK_TICKS][which]);
+            let stopped = island.seat(id).unwrap().connection.as_ref().unwrap().ack;
             for n in 0..36 {
                 step(&mut island, charge, phase == 1 && n == 1, false);
                 if phase != 1 {
                     assert_eq!(island.s.snapshot().actors[id].charge, 0.);
                 }
             }
+            let frame = unread.borrow().clone().unwrap();
+            assert_eq!(frame.stopped, stopped);
+            assert!(frame.ack > stopped);
             if phase != 1 {
                 step(&mut island, Pad::default(), false, false);
                 step(&mut island, charge, true, false);

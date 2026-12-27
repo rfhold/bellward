@@ -53,6 +53,7 @@ struct Connection {
     ack: u64,
     previous: Option<(u32, Pad)>,
     interrupted: Option<Action>,
+    stopped: u64,
     gaps: u32,
     reply: Option<String>,
     reports: VecDeque<Report>,
@@ -60,6 +61,13 @@ struct Connection {
 }
 
 impl Connection {
+    fn stop(&mut self) {
+        self.interrupted = self.previous.and_then(|(_, p)| p.action);
+        if self.interrupted.is_some() {
+            self.stopped = self.ack;
+        }
+    }
+
     fn interrupt(&mut self, s: &Snapshot, id: usize) {
         let f = &s.play.as_ref().unwrap().fighters[id];
         if f.roll == 1
@@ -73,7 +81,7 @@ impl Connection {
             || f.frozen > 0.
             || s.actors[id].hp <= 0.
         {
-            self.interrupted = self.previous.and_then(|(_, p)| p.action);
+            self.stop();
         }
     }
 
@@ -206,7 +214,7 @@ impl Seat {
             }
             if s.tick.wrapping_sub(t) == HOLD + 1 {
                 server.cancel_hand(self.body.0);
-                c.interrupted = pad.action;
+                c.stop();
             }
         }
         idle
@@ -267,6 +275,7 @@ impl Host {
             ack: 0,
             previous: None,
             interrupted: None,
+            stopped: 0,
             gaps: 0,
             reply: None,
             reports: VecDeque::new(),
@@ -356,7 +365,7 @@ impl Host {
             }
             if c.first || s.tick.is_multiple_of(INTERVAL) {
                 c.first = false;
-                let frame = Picture::of(
+                let mut frame = Picture::of(
                     world,
                     s,
                     seat.id,
@@ -364,6 +373,7 @@ impl Host {
                     c.ack,
                     c.reports.iter().cloned().collect(),
                 );
+                frame.stopped = c.stopped;
                 c.pictures.send_replace(Some(Arc::new(frame)));
             }
         }

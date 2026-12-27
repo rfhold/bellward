@@ -329,6 +329,16 @@ const DRAG_START: f32 = 5.;
 /// Seconds "No page" stays red after a refusal.
 const DENIED: f32 = 0.9;
 
+#[derive(Clone, Copy)]
+struct CastPress {
+    input: usize,
+    held: bool,
+    action: Action,
+    element: Option<usize>,
+    stack: u8,
+    seq: u64,
+}
+
 #[derive(Resource)]
 pub struct Session {
     pub slots: [usize; 5],
@@ -340,6 +350,9 @@ pub struct Session {
     /// Runes of a cast on oneself.
     stack_used: u8,
     pub active: Option<(usize, Action)>,
+    /// A second button can arrive before the world confirms a roll interrupted the first.
+    active_since: u64,
+    following: Option<CastPress>,
     /// The open tab of the side panel.
     pub screen: Option<Screen>,
     /// The part of the UI under the mouse. It takes the mouse from the world.
@@ -436,6 +449,8 @@ impl Default for Session {
             power: 1,
             stack_used: 1,
             active: None,
+            active_since: 0,
+            following: None,
             screen: None,
             hover: None,
             menu: None,
@@ -579,6 +594,8 @@ impl Session {
         self.tap = None;
         self.lead = None;
         self.active = None;
+        self.active_since = 0;
+        self.following = None;
         self.queued = None;
         self.stack = 1;
         self.power = 1;
@@ -631,6 +648,52 @@ impl Session {
             Some(slot) => Some(Cast(forms(self.slots[slot], gear)[input])),
             None if input < 2 => gear.action(input),
             None => None,
+        }
+    }
+    fn start_press(&mut self, press: CastPress) {
+        self.power = if press.element.is_some() {
+            press.stack
+        } else {
+            1
+        };
+        self.pad.off = press.element.is_none() && press.input == 1;
+        if (self.queued, self.stack) == (press.element, press.stack) {
+            self.clear();
+        }
+        self.tap = Some(press.action);
+        self.active = press.held.then_some((press.input, press.action));
+        self.active_since = press.seq;
+        self.following = None;
+        self.walk.stop();
+    }
+    fn cast_press(&mut self, i: usize, held: bool, gear: &Gear, seq: u64) {
+        if let Some(action) = self.binding(i, gear) {
+            let press = CastPress {
+                input: i,
+                held,
+                action,
+                element: self.queued,
+                stack: self.stack,
+                seq,
+            };
+            if self.active.is_none() {
+                self.start_press(press);
+            } else if seq != 0 {
+                self.following = Some(press);
+            }
+        } else if i == 2 && self.active.is_none() {
+            self.tell(&self.unqueued());
+        }
+    }
+    fn hand_update(&mut self, ack: u64, stopped: u64, next: u64) {
+        if self.active_since != 0 && self.active_since <= stopped {
+            self.active = None;
+            self.active_since = 0;
+            if let Some(press) = self.following.take().filter(|p| p.seq > stopped) {
+                self.start_press(CastPress { seq: next, ..press });
+            }
+        } else if self.following.is_some_and(|p| p.seq <= ack) {
+            self.following = None;
         }
     }
     /// Add a line to the log. The same line again only becomes new.
@@ -795,6 +858,8 @@ impl Session {
         self.tap = None;
         self.lead = None;
         self.active = None;
+        self.active_since = 0;
+        self.following = None;
         self.wait = [true; 3];
         self.asks = None;
         self.menu = None;
@@ -1581,6 +1646,8 @@ impl Session {
             self.before = None;
             self.pad = default();
             self.active = None;
+            self.active_since = 0;
+            self.following = None;
             self.lead = None;
             self.wait = [true; 3];
             self.walk.end();
@@ -1603,15 +1670,17 @@ impl Session {
             self.walk.stop();
         }
         // An action held before a roll or dash ends with it. One pressed during it goes on after.
-        if self.remote.is_none()
-            && (fighter.roll == 1
-                || fighter.dash == 1
-                || fighter.blink_cd == BLINK_TICKS
-                || travelled
-                || fighter.stagger > 0
-                || fighter.doll.is_some()
-                || fighter.frozen > 0.
-                || state.actors[state.you()].hp <= 0.)
+        if let Some(remote) = &self.remote {
+            let (ack, stopped) = remote.hand();
+            self.hand_update(ack, stopped, remote.next_input());
+        } else if fighter.roll == 1
+            || fighter.dash == 1
+            || fighter.blink_cd == BLINK_TICKS
+            || travelled
+            || fighter.stagger > 0
+            || fighter.doll.is_some()
+            || fighter.frozen > 0.
+            || state.actors[state.you()].hp <= 0.
         {
             self.active = None;
         }
@@ -2255,6 +2324,9 @@ pub fn input(
     if p.active.is_some_and(|(i, _)| !held[i]) {
         p.active = None;
     }
+    if let Some(press) = &mut p.following {
+        press.held &= held[press.input];
+    }
     if animal {
         if let Some((act, _, down)) = &mut p.lead {
             *down &= now.held(*act);
@@ -2266,19 +2338,9 @@ pub fn input(
         }
     } else if !taken && !wisp {
         let gear = &state(g).controlled().gear;
-        if p.active.is_none()
-            && let Some(i) = (0..3).find(|&i| cast[i] && !p.wait[i])
-        {
-            if let Some(action) = p.binding(i, gear) {
-                p.power = if p.queued.is_some() { p.stack } else { 1 };
-                p.pad.off = p.queued.is_none() && i == 1;
-                p.clear();
-                p.tap = Some(action);
-                p.active = held[i].then_some((i, action));
-                p.walk.stop();
-            } else if i == 2 {
-                p.tell(&p.unqueued());
-            }
+        if let Some(i) = (0..3).find(|&i| cast[i] && !p.wait[i]) {
+            let seq = p.remote.as_ref().map_or(0, |r| r.next_input());
+            p.cast_press(i, held[i], gear, seq);
         }
         if now.just(Act::Own) {
             if let Some(slot) = p.queued {
@@ -2347,6 +2409,8 @@ pub fn input(
     if now.just(Act::Use) || now.just(Act::Drop) {
         // The held action belonged to the old hands.
         p.active = None;
+        p.active_since = 0;
+        p.following = None;
     }
 }
 /// Whether the key for things does more here than to pick one up.
@@ -3708,6 +3772,95 @@ mod tests {
         let s = game(&app).server.snapshot();
         assert_eq!(s.play.as_ref().unwrap().items, start);
         assert_eq!(s.actors[0].at, Vec2::ZERO);
+    }
+
+    #[test]
+    fn a_second_button_during_a_remote_roll_survives_a_late_picture() {
+        use KeyCode::*;
+        use MouseButton::*;
+        use bellward_effects::{
+            link::sheet::{Folder, Ground, Sheet},
+            net::{Host, Remote},
+        };
+        use std::{
+            fs,
+            process::Command,
+            thread,
+            time::{Duration, Instant},
+        };
+        if std::env::var_os("BELL_ROLL_TEST").is_none() {
+            let dir = folder("roll");
+            let test = std::thread::current();
+            let result = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test.name().unwrap(), "--nocapture"])
+                .env("XDG_DATA_HOME", &dir)
+                .env("BELL_ROLL_TEST", "1")
+                .status()
+                .unwrap();
+            fs::remove_dir_all(dir).unwrap();
+            assert!(result.success());
+            return;
+        }
+        let mut app = ready(&[], 0);
+        let tokens = bellward_gate::Tokens::default();
+        let key = tokens.make("Ash").unwrap();
+        let mut sheet = Sheet::new("Ash", 0, vec![]);
+        sheet.window = true;
+        sheet.token = tokens.rows().pop();
+        let files = Folder::open("brook", "test", true).unwrap();
+        files.save_ground(&Ground::default()).unwrap();
+        files.save(&sheet).unwrap();
+        drop(files);
+        let (mut world, mut server) = World::open_to("brook", "test", 0, false, Some(1)).unwrap();
+        let mut host = Host::listen(&world, "127.0.0.1:0".parse().unwrap()).unwrap();
+        let (addr, cert) = (host.address(), fs::read(&host.certificate).unwrap());
+        let join = thread::spawn(move || {
+            let mut display = Server::new(0);
+            let remote = Remote::connect(addr, &cert, key, &mut display, &mut default()).unwrap();
+            (display, remote)
+        });
+        let mut step = |server: &mut Server| {
+            let pads = host.before(&mut world, server);
+            server.play_step(pads);
+            world.after(server);
+            host.after(&world, server);
+            thread::park_timeout(Duration::from_millis(3));
+        };
+        let end = Instant::now() + Duration::from_secs(20);
+        while !join.is_finished() {
+            assert!(Instant::now() < end);
+            step(&mut server);
+        }
+        let (display, remote) = join.join().unwrap();
+        game_mut(&mut app).server = display;
+        game_mut(&mut app).shown = None;
+        session_mut(&mut app).remote = Some(remote);
+        server.endless(0, true);
+        point(&mut app, FIELD);
+        tick(&mut app, &[Digit1], &[]);
+        for _ in 0..12 {
+            tick(&mut app, &[], &[Left]);
+            step(&mut server);
+        }
+        assert_eq!(session(&app).active, Some((0, Cast(Beam))));
+        // No picture can acknowledge Ctrl before the second button arrives.
+        tick(&mut app, &[ControlLeft], &[Left]);
+        tick(&mut app, &[Digit1], &[Left]);
+        tick(&mut app, &[], &[Left, Right]);
+        assert!(session(&app).following.is_some());
+        let (mut rolled, mut orb) = (false, false);
+        for _ in 0..70 {
+            step(&mut server);
+            let f = server.snapshot().controlled();
+            rolled |= f.roll > 0;
+            orb |= rolled && f.roll == 0 && f.gesture.action == Some(Cast(Orb));
+            tick(&mut app, &[], &[Left, Right]);
+        }
+        assert!(rolled && orb);
+        assert_eq!(session(&app).active, Some((1, Cast(Orb))));
+        drop(app);
+        drop(host);
+        world.try_close(&server).unwrap();
     }
 
     #[test]

@@ -479,6 +479,8 @@ target/release/range --connect 127.0.0.1:4433 --cert "$dir/world.der" --token "$
 
 For the second player, repeat the last two lines in another terminal with `Fir.token`. Only one window at a time can use a character. The server rejects a script token. A window token grants no access to MCP.
 
+Connected windows support parties, friends and combat. Text and voice chat are unavailable in these windows.
+
 For another computer, use the server's reachable IP address in both commands. Allow the UDP port on the server. Give each player a trusted copy of `world.der` and their own token file in private. Use the local paths to those copies in the window command. Keep `world.pk8` on the server. The window checks the server certificate and protocol version before it sends the token.
 
 `--listen` enables QUIC for players. `--port` sets the separate local MCP port for script authors. Zero lets the system choose a free port. Without `--listen`, the server accepts no windows.

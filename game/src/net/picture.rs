@@ -218,6 +218,8 @@ pub(super) struct Picture {
     pub slots: usize,
     pub turn: u32,
     pub ack: u64,
+    /// Last input whose held action the world interrupted.
+    pub stopped: u64,
     pub people: Vec<Person>,
     pub reports: Vec<Report>,
     pub ore_news: bool,
@@ -296,6 +298,7 @@ impl Picture {
             slots,
             turn,
             ack,
+            stopped: 0,
             people,
             reports,
             ore_news: world.awaits_ore_news(&p.fighters[player].name),
