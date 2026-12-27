@@ -745,7 +745,12 @@ fn ground(solid: &Solid, tile: IVec2) -> ColliderBuilder {
             verts.push(vec3(at.x, height, at.y));
             if x < N && z < N {
                 let (i, row) = (z * (N + 1) + x, N + 1);
-                indices.extend([[i, i + row, i + 1], [i + 1, i + row, i + row + 1]]);
+                // Follow the diagonal of the ground mesh on dunes.
+                if crate::terrain::TERRAIN.soil(at).sand > 0. {
+                    indices.extend([[i, i + row, i + row + 1], [i, i + row + 1, i + 1]]);
+                } else {
+                    indices.extend([[i, i + row, i + 1], [i + 1, i + row, i + row + 1]]);
+                }
             }
         }
     }

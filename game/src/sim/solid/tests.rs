@@ -192,6 +192,97 @@ fn bounds(place: &Place) -> impl Fn(Vec2) -> bool {
 }
 
 #[test]
+fn soft_sand_slows_feet_but_not_camels_or_swimmers() {
+    use crate::sim::{Beast, Body, motion::WALK};
+    let travel = |at: Vec2, kind: Body| {
+        let mut p = Actor::new(at, Vec2::X, kind);
+        p.lift = WORLD.stand(p.at, 0.);
+        p.locomotion = Vec2::X * WALK;
+        for _ in 0..60 {
+            assert!(WORLD.walk(&mut p).is_none(), "blocked at {}", p.at);
+            WORLD.settle(&mut p);
+            let y = TERRAIN.soil(p.at).height;
+            assert!((y - p.lift).abs() < 0.001, "{}: {} vs {y}", p.at, p.lift);
+        }
+        p.at.distance(at)
+    };
+    let bare = vec2(-300., 41.);
+    let road = vec2(-261., 70.);
+    let water = vec2(-271., 118.);
+    assert!(TERRAIN.soil(bare).height > 0.);
+    assert!(TERRAIN.soil(road).trail > 0.95);
+    assert!(depth_at(water, 0.) > 1.5 && TERRAIN.salt(water) == 0.);
+    assert!((travel(bare, Body::Person) - WALK * 0.75).abs() < 0.002);
+    for (at, kind) in [
+        (bare, Body::Beast(Beast::Camel)),
+        (road, Body::Person),
+        (water, Body::Person),
+    ] {
+        let went = travel(at, kind);
+        assert!((went - WALK).abs() < 0.002, "{at}: {went}");
+    }
+}
+
+#[test]
+fn a_fall_on_the_tomb_steps_meets_the_same_floor_as_feet() {
+    for p in [vec2(-277.36, 95.89), vec2(-276., 98.76), vec2(-276., 100.6)] {
+        let floor = WORLD.stand(p, 0.);
+        let blocks = WORLD.near(p, 1., floor);
+        let tops = blocks.into_iter().filter_map(|i| {
+            let c = &WORLD.columns[i as usize];
+            (c.holds(p) && c.low < 1.).then(|| WORLD.block(i).3)
+        });
+        assert!(floor > 0.);
+        assert_eq!(tops.fold(0., f32::max), floor);
+    }
+    assert!(!WORLD.plain(vec2(-300., 51.), 2.));
+}
+#[test]
+fn four_steps_lead_under_the_desert_arch() {
+    let mut w = Walker::new();
+    let middle = vec2(-276., 98.);
+    assert!(crate::sim::foot::walkable(middle));
+    let path = [3.3, 2.5, 1.85, 1.2, 0.55, 0., -0.75, -1.4].map(|z| {
+        let p = middle + Vec2::Y * z;
+        (p, WORLD.stand(p, 0.))
+    });
+    for (i, &(_, y)) in path.iter().take(5).enumerate() {
+        assert!((y - i as f32 * 0.1).abs() < 0.001);
+    }
+    w.follow(&path, false).unwrap();
+    for side in [-1., 1.] {
+        let pillar = middle + Vec2::X * (side * 2.6);
+        assert!(!WORLD.room(pillar, 0.));
+        w.put(pillar + Vec2::Y * 2., 0.);
+        for _ in 0..50 {
+            w.step(-Vec2::Y, true);
+        }
+        assert!(w.me().at.y > pillar.y + 0.8);
+    }
+}
+
+#[test]
+fn dunes_stay_on_foot_level_and_water_meets_a_flat_bank() {
+    let mut highest = 0f32;
+    for z in -25..204 {
+        for x in -440..-140 {
+            let p = vec2(x as f32, z as f32);
+            let y = TERRAIN.soil(p).height;
+            assert!((0.0..1.5).contains(&y), "{p}: {y}");
+            highest = highest.max(y);
+            if TERRAIN.shore(p) >= -2. {
+                assert_eq!(y, 0., "{p}");
+            }
+            for d in [Vec2::X, Vec2::Y] {
+                let other = TERRAIN.soil(p + d).height;
+                assert!((y - other).abs() < STEP, "{p} + {d}: {y} to {other}");
+            }
+        }
+    }
+    assert!(highest > 1.);
+}
+
+#[test]
 fn rules_of_height_and_walls() {
     // The inn has a stair and an upper floor.
     let inn = TOWN.iter().find(|p| p.name == "inn").unwrap();

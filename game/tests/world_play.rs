@@ -2,6 +2,7 @@
 //! doors, on stairs, upper storeys, bridges, docks, shores and the edge of the world.
 //! The long version, 24 minutes of play:
 //! `cargo test --release --test world_play -- --ignored --nocapture`
+//! Set `WORLD_AREA=desert` to start each round at one of the Desert landmarks.
 mod fixed;
 use bellward_effects::{
     build::{STOREY, TOWN},
@@ -84,7 +85,31 @@ fn walked(middle: Vec2, reach: f32) -> Vec<(Vec2, f32)> {
 }
 
 /// Places to start from, in groups of one kind each.
-fn spots() -> Vec<Vec<Spot>> {
+fn spots(area: &str) -> Vec<Vec<Spot>> {
+    if area == "desert" {
+        return [
+            ("oasis", vec2(-268., 118.), 10.),
+            ("tomb", vec2(-276., 98.), 6.),
+            ("caravan camp", vec2(-212., 80.), 7.),
+            ("dunes", vec2(-300., 47.), 9.),
+            ("circle", vec2(-235., 60.), 6.),
+            ("sandstone", vec2(-315., 64.), 5.),
+            ("scorpions", vec2(-256., 84.), 6.),
+        ]
+        .map(|(name, middle, reach)| {
+            let group: Vec<_> = walked(middle, reach)
+                .into_iter()
+                .filter(|&(p, lift)| {
+                    WORLD.room(p, lift) && (WORLD.stand(p, lift) - lift).abs() < 0.02
+                })
+                .map(|(p, lift)| (name.to_owned(), p, lift))
+                .collect();
+            assert!(!group.is_empty(), "no room at {name}");
+            group
+        })
+        .into();
+    }
+    assert_eq!(area, "world", "unknown WORLD_AREA");
     let mut groups = vec![];
     let fine =
         |p: Vec2, lift: f32| WORLD.room(p, lift) && (WORLD.stand(p, lift) - lift).abs() < 0.02;
@@ -401,7 +426,10 @@ impl Game {
                 );
             }
             if gone > 1e-3 && !doll && !returned && !WORLD.clear(was[id].at, a.at, height) {
-                let how = format!("from {} blink {blinked} doll {doll}", was[id].at);
+                let how = format!(
+                    "from {} lift {:.3} blink {blinked} fell at {fell} stood {} doll {doll}",
+                    was[id].at, was[id].lift, stood[id]
+                );
                 self.fault("through a wall", id, how);
             }
             if doll {
@@ -472,9 +500,13 @@ impl Game {
     }
 }
 
-fn play(seeds: std::ops::Range<u32>, seconds: u32) -> BTreeMap<&'static str, Vec<String>> {
-    let groups = spots();
-    println!("{} groups of places", groups.len());
+fn play(
+    area: &str,
+    seeds: std::ops::Range<u32>,
+    seconds: u32,
+) -> BTreeMap<&'static str, Vec<String>> {
+    let groups = spots(area);
+    println!("{area}: {} groups of places", groups.len());
     let mut all: BTreeMap<&str, Vec<String>> = Default::default();
     for seed in seeds {
         let begun = std::time::Instant::now();
@@ -523,7 +555,7 @@ fn play(seeds: std::ops::Range<u32>, seconds: u32) -> BTreeMap<&'static str, Vec
 
 #[test]
 fn random_play_in_the_world() {
-    let faults = play(1..5, 60);
+    let faults = play("world", 1..5, 60);
     for kind in [
         "not finite",
         "outside",
@@ -538,7 +570,10 @@ fn random_play_in_the_world() {
 fn long_random_play_in_the_world() {
     // WORLD_SEEDS=400 plays that many seeds of three minutes each.
     let seeds = std::env::var("WORLD_SEEDS").map_or(8, |n| n.parse().unwrap());
-    let mut faults = play(100..100 + seeds, 180);
+    let first = std::env::var("WORLD_FIRST").map_or(100, |n| n.parse().unwrap());
+    let area = std::env::var("WORLD_AREA").unwrap_or_else(|_| "world".to_owned());
+    assert!(seeds > 0);
+    let mut faults = play(&area, first..first + seeds, 180);
     // Printed, but allowed: help out of a tight spot moves a body up to two metres, and random
     // input may stay in a small room.
     for kind in ["jumped", "slow to get out", "in a wall"] {

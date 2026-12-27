@@ -310,7 +310,8 @@ pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Tho
         && if b.asleep {
             !beat.is_multiple_of(PAUSE) || alone(ALONE)
         } else {
-            beat.is_multiple_of(DOZE) && alone(UNSEEN)
+            // Once a burrow closes there is no more motion to finish.
+            beat.is_multiple_of(if b.buried() { PAUSE } else { DOZE }) && alone(UNSEEN)
         };
     if out.asleep {
         return (!b.asleep).then_some(out);

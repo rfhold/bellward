@@ -36,7 +36,7 @@ From level %low% to %top% it is %whole% hours of bronze work at things of your o
 | `health` | Comes along with all of these |
 | Crafting skills | See `bellward:crafting` |
 
-**A script that only waits until somebody is hurt or comes near teaches next to nothing.** Do work that needs nobody. Have an axe, a pickaxe and a sickle on your belt (`me.belt`): trees grow everywhere, so tools teach many times more than a walk between herds.
+To practice alone, carry an axe, pickaxe and sickle on your belt (`me.belt`). This round visits herds and plants on River road.
 
 ```lua
 -- Works at all it finds, hunts with a blade, then the nearest place left.

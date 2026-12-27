@@ -517,7 +517,13 @@ fn land(f: &mut Facts, n: &Balance) {
         })
     };
     f.insert("slate", stops(&spots[Sort::Slate.slug()]));
-    let mut round: Vec<_> = TERRAIN.herds.iter().map(|h| h.2).collect();
+    let [from, to] = TERRAIN.grove;
+    let mut round: Vec<_> = TERRAIN
+        .herds
+        .iter()
+        .map(|h| h.2)
+        .filter(|at| at.cmpge(from).all() && at.cmple(to).all())
+        .collect();
     round.extend(&spots[Sort::Heartleaf.slug()]);
     f.insert("round", stops(&round));
     let mut herds: BTreeMap<&str, Vec<String>> = BTreeMap::new();

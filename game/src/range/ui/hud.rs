@@ -676,16 +676,22 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
     };
     let lift = s.self_of(s.you()).lift;
     let cursor = g.frame.cam.mouse(g.cursor, lift + 0.9);
+    let visible = |j: usize| {
+        let f = &play.fighters[j];
+        j != s.you()
+            && f.wisp.is_none()
+            && !f.beast.as_ref().is_some_and(|b| b.buried())
+            && g.frame.figures.selected(j)
+    };
     let near = (0..play.fighters.len())
-        .filter(|&j| j != s.you() && play.fighters[j].wisp.is_none())
-        .filter(|&i| g.frame.figures.selected(i))
+        .filter(|&j| visible(j))
         .filter(|j| (seen(*j).lift - lift).abs() < 1.5)
         .map(|j| (j, seen(j).at.distance(cursor)))
         .filter(|(_, d)| *d < 0.75 && p.hover.is_none())
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(j, _)| j);
     for (j, f) in play.fighters.iter().enumerate() {
-        if j == s.you() || f.wisp.is_some() || !g.frame.figures.selected(j) {
+        if !visible(j) {
             continue;
         }
         let a = &s.actors[j];
@@ -953,7 +959,14 @@ fn a_hurt_animal_has_its_bar_over_its_head() {
         let me = actors[0];
         (actors[j].at, actors[j].lift) = (me.at + Vec2::new(-3., 1.), me.lift);
         let size = Page::size(1.6);
-        for share in [1., 0.5] {
+        for (share, buried) in [(1., false), (0.5, false), (0.5, true)] {
+            if buried {
+                if kind != Beast::Scorpion {
+                    continue;
+                }
+                g.server.stage().1.fighters[j].beast.as_mut().unwrap().place =
+                    bellward_effects::sim::beasts::Place::Sand;
+            }
             g.server.stage().0[j].hp = Numbers::default().animal(kind).health * share;
             s.draw(&mut g, 1. / 60., 1.6);
             let mut o = Page {
@@ -963,7 +976,7 @@ fn a_hurt_animal_has_its_bar_over_its_head() {
                 dots: vec![],
             };
             others(&mut o, &s, &g);
-            assert_eq!(o.dots.is_empty(), share == 1., "{}", kind.name());
+            assert_eq!(o.dots.is_empty(), share == 1. || buried, "{}", kind.name());
             if let Some(d) = o.dots.first() {
                 let v = g.view();
                 let f = &v.play.as_ref().unwrap().fighters[j];

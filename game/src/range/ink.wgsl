@@ -231,7 +231,7 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
         if lay.z<0. {
             let dune=smoothstep(0.,0.9,-lay.z+0.16*chip);
             let drift=brush(q*0.18+9.);
-            let sand=mix(vec3f(0.59,0.31,0.13),vec3f(0.99,0.74,0.38),0.26+0.32*drift+0.35*rise);
+            let sand=mix(vec3f(0.59,0.31,0.13),vec3f(0.99,0.74,0.38),0.24+0.28*drift+0.26*rise+0.22*saturate(p.y));
             let ripple=sin(16.*p.z-6.8*p.x+3.8*brush(q*0.65)+4.1*drift);
             let wind=1.+0.045*ripple*smoothstep(0.34,0.78,rise)+0.12*chip;
             let dry=1.-smoothstep(-2.6,-0.28,lay.x+0.65*chip);
@@ -247,10 +247,10 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
     albedo*=mix(1.,0.80,damp);
     // The cut bank is pale sand by the water, so no dark band sits under the shoreline.
     albedo=mix(albedo,mix(SOIL*0.8,SHELF*0.42,damp),dirt);
-    let bright=clamp(dot(normal,SUN)/SUN.y,0.,1.5);
     let open=select(0.,0.74-0.34*max(lay.z,0.),skin.z>0.);
     let desert=smoothstep(0.,0.85,-lay.z);
-    let sun=mix(KEY,vec3f(0.47,0.395,0.53),desert);
+    let bright=clamp(dot(normal,SUN)/SUN.y+desert*normal.z*0.92,0.,1.5);
+    let sun=mix(KEY,vec3f(0.53,0.42,0.50),desert);
     let light=sun*bright*mix(0.42,1.,max(lit(p.xz),0.85*open))*shade;
     return albedo*mix(1.,bank,lip)*(light+FILL*(1.+0.30*open-0.29*desert))+pool(ember)*(0.026+albedo*2.4)*mix(1.,0.88,damp);
 }
@@ -405,11 +405,11 @@ fn surface(p:vec3f, time:f32) -> vec4f {
     let col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);
     return vec4f(distance_of(col,p,vec3f(0.)),alpha);
 }
-// River and sea, in the hand of surface(). c: metres from the shore, share of sea, metres down the
-// river and metres to the right of its middle.
+// c: metres from shore, share of sea (-1 in a pool), metres down and across the river.
 fn water(p:vec3f, c:vec4f, time:f32) -> vec4f {
     let q=p.xz;
-    let salt=c.y;
+    let still=c.y<0.;
+    let salt=max(0.,c.y);
     let px=2.4/(length(scene.row[0].xyz)*1280.);
     // The sea breathes on the beach.
     let wash=salt*(0.20*sin(time*0.52+q.x*0.23+q.y*0.11)+0.12*sin(time*0.81+q.y*0.49)+0.5*(brush(q*0.42+3.)-0.5));
@@ -420,7 +420,7 @@ fn water(p:vec3f, c:vec4f, time:f32) -> vec4f {
     let v=dot(q,forward);
     let u=dot(q,vec2f(forward.y,-forward.x));
     // Everything on the river is carried down it. The sea only drifts.
-    let run=vec2f(c.z-time*0.62,c.w);
+    let run=vec2f(c.z-time*select(0.62,0.085,still),c.w);
     let tide=q+vec2f(-0.20,0.05)*time;
     let deep=smoothstep(0.2,1.8,d);
     // Moonlight lies in broad reaches.
@@ -443,7 +443,7 @@ fn water(p:vec3f, c:vec4f, time:f32) -> vec4f {
     var sky=smoothstep(0.50,0.62,pane)*0.55+smoothstep(0.64,0.74,pane)*0.35;
     // Slack threads of current between the banks.
     let thread=brush(run*vec2f(0.30,2.4)+vec2f(0.,1.2*brush(run*vec2f(0.24,0.5))));
-    let current=band(thread-0.5,0.010,0.022)*smoothstep(0.50,0.66,brush(run*vec2f(0.21,0.55)+17.))*(1.-smoothstep(0.02,0.30,salt))*deep;
+    let current=band(thread-0.5,0.010,0.022)*smoothstep(0.50,0.66,brush(run*vec2f(0.21,0.55)+17.))*(1.-smoothstep(0.02,0.30,abs(c.y)))*deep;
     // Long low waves run in from the open sea. They stand up and break near the beach.
     let warp=brush(q*0.10+3.)*1.3+0.30*brush(q*0.34);
     let phase=fract(dot(q,vec2f(-0.155,-0.062))+warp-time*0.085);
@@ -468,9 +468,9 @@ fn water(p:vec3f, c:vec4f, time:f32) -> vec4f {
     let foam=salt*max(0.22*sheet,0.30*roll);
     let line=max(max(dash*0.60,max(first*0.52,second*0.24)),max(max(0.085*current,0.26*lift),foam));
     let glare=(0.17*sky+0.08*reach)*smoothstep(0.1,0.7,d);
-    let veil=0.05+0.07*deep+0.08*salt*smoothstep(2.,7.,d);
+    let veil=0.05+0.07*deep+0.08*salt*smoothstep(2.,7.,d)+select(0.,0.21,still);
     let light=FOAM*(0.56+0.34*reach)+ember*1.2;
-    let body=DEEP*(KEY+FILL)+ember*0.10;
+    let body=select(DEEP*(KEY+FILL),mix(vec3f(0.038,0.25,0.24),vec3f(0.009,0.11,0.17),deep),still)+ember*0.10;
     let skyward=AIR*1.7+KEY*0.22+ember*0.5;
     let alpha=1.-(1.-line)*(1.-glare)*(1.-veil);
     let col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);

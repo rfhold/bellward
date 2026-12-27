@@ -351,8 +351,18 @@ impl Frame {
             let quad = corners.map(|d| {
                 let p = from + d * size;
                 let salt = self.lay(p)[1];
-                let flow = TERRAIN.stream(p);
-                let color = glam::vec4(TERRAIN.shore(p), salt, flow.x, flow.y);
+                let still = salt == 0. && TERRAIN.by_pool(p);
+                let flow = if still || salt == 1. {
+                    p
+                } else {
+                    TERRAIN.stream(p)
+                };
+                let color = glam::vec4(
+                    TERRAIN.shore(p),
+                    if still { -1. } else { salt },
+                    flow.x,
+                    flow.y,
+                );
                 Vertex::new(pos(p, 0.012 * salt), color, 147., 0., 0., 0.)
             });
             for i in [0, 1, 2, 0, 2, 3] {

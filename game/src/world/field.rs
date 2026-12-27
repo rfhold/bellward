@@ -47,13 +47,14 @@ impl Frame {
             }
             self.settle(first);
             for w in &play.webs {
-                let Some((height, range)) = w.spit else {
-                    continue;
-                };
                 self.level(w.lift);
                 if self.covered(w.at, w.lift) || !self.shows(w.at, 1., 3.) {
                     continue;
                 }
+                let Some((height, range)) = w.spit else {
+                    self.web(w, play.land.solid);
+                    continue;
+                };
                 for k in 0..5 {
                     let tail = k as f32 * 0.095;
                     let u = 1. - (w.left + tail) / range;
@@ -348,6 +349,35 @@ impl Frame {
             }
         }
     }
+    fn web(&mut self, w: &crate::sim::webs::Web, solid: Option<&crate::sim::Solid>) {
+        let silk = rgb(0xe2e2da);
+        if w.left > 0. {
+            let tip = pos(w.at, 0.82);
+            self.mote(tip, 0.13, silk, 0.85);
+            for k in 0..6 {
+                let d = circle(k as f32 * 2.4);
+                let end = pos(w.at - w.way * 0.48 + d * 0.2, 0.84 + d.y * 0.15);
+                self.line(tip, end, 0.012, silk.extend(0.65));
+            }
+            return;
+        }
+        let open = (w.age as f32 / 9.).min(1.);
+        let radius = crate::sim::webs::WIDE * open;
+        let strand = |i: usize, ring: f32| {
+            let dir = circle((i % 9) as f32 * TAU / 9.);
+            let at = w.at + dir * radius * ring * (0.82 + 0.18 * rand(i % 9));
+            let ground = solid.map_or(w.lift, |s| s.floor(at, w.lift + 0.32));
+            pos(at, (ground - w.lift).clamp(-0.28, 0.28) + 0.045)
+        };
+        for i in 0..9 {
+            self.line(strand(i, 0.), strand(i, 1.), 0.012, silk.extend(0.75));
+            for j in 1..4 {
+                let r = j as f32 * 0.29;
+                self.line(strand(i, r), strand(i + 1, r), 0.009, silk.extend(0.64));
+            }
+        }
+    }
+
     fn lanterns(&mut self) {
         let [power, reach] = crate::world::ground::PALETTE.lantern;
         for (i, at) in LANTERNS.into_iter().enumerate() {

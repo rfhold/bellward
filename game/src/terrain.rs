@@ -500,14 +500,16 @@ impl Terrain {
     pub fn depth(&self, p: Vec2) -> f32 {
         (self.shore(p) * 0.8).clamp(0., 2.)
     }
-    /// How much of the water at or near this place is sea: 0 in the river, 1 in the sea.
+    pub fn by_pool(&self, p: Vec2) -> bool {
+        self.pools.iter().any(|r| to_rim(r, p) > -14.)
+    }
+    /// How much of the water at or near this place is sea: 0 in a river or pool, 1 in the sea.
     pub fn salt(&self, p: Vec2) -> f32 {
-        if !self.coasts.is_empty() && (p.x < -140. || p.y > 124.) {
-            return if self.pools.iter().any(|r| to_rim(r, p) > -14.) {
-                0.
-            } else {
-                1.
-            };
+        if self.by_pool(p) {
+            return 0.;
+        }
+        if !self.coasts.is_empty() && (p.x < self.grove[0].x || p.y > self.grove[1].y) {
+            return 1.;
         }
         let river = self.river.windows(2).map(|w| {
             let (d, t) = to_segment(p, w[0].0, w[1].0);

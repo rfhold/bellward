@@ -70,7 +70,7 @@ impl Figures {
         let eye = state.self_of(view).at;
         let mut near = Vec::with_capacity(play.fighters.len());
         for (i, (f, a)) in play.fighters.iter().zip(&state.actors).enumerate() {
-            if i == player {
+            if i == player || i != view && f.beast.as_ref().is_some_and(|b| b.buried()) {
                 continue;
             }
             let mut distance = f

@@ -578,20 +578,20 @@ impl Solid {
             Site::Tomb => {
                 for side in [-1., 1.] {
                     let span = |a: f32, b: f32| if side < 0. { [-b, -a] } else { [a, b] };
-                    block(span(1.79, 3.46), [-2.96, 0.84], -1., 5.1);
-                    block(span(3.44, 6.15), [-2.86, 0.36], -1., 4.);
+                    block(span(1.79, 3.46), [-2.96, 0.84], 0., 5.1);
+                    block(span(3.44, 6.15), [-2.86, 0.36], 0., 4.);
                 }
                 block([-3.48, 3.48], [-2.96, 0.84], 4.07, 5.99);
-                block([-1.8, 1.8], [-2.96, -2.52], -1., 4.08);
+                block([-1.8, 1.8], [-2.96, -2.52], 0., 4.08);
                 for i in 0..4 {
                     let top = 2.8 - i as f32 * 0.64;
-                    block([-1.79, 1.79], [top - 0.64, top], -1., 0.1 * (i + 1) as f32);
+                    block([-1.79, 1.79], [top - 0.64, top], 0., 0.1 * (i + 1) as f32);
                     let top = 0.24 - i as f32 * 0.7;
-                    block([-1.79, 1.79], [top - 0.7, top], -1., 0.4 - 0.085 * i as f32);
+                    block([-1.79, 1.79], [top - 0.7, top], 0., 0.4 - 0.085 * i as f32);
                 }
             }
             Site::Caravan => {
-                block([-2.08, 2.08], [-1.52, 1.52], -1., 2.69);
+                block([-2.08, 2.08], [-1.52, 1.52], 0., 2.69);
                 for x in [-2.5, 2.5] {
                     for z in [-1.52, 2.05] {
                         self.columns.push(Column::disc(
@@ -611,7 +611,7 @@ impl Solid {
                     m.place(unit * vec2(2.4, 1.62))
                 });
                 self.columns
-                    .extend(Column::new(&ring, (-1., 2.61 * m.size), false));
+                    .extend(Column::new(&ring, (0., 2.61 * m.size), false));
             }
         }
     }
@@ -940,14 +940,16 @@ impl Solid {
     pub(super) fn away(&self, i: u32, at: Vec2) -> f32 {
         self.columns[i as usize].gap(at).0
     }
-    /// Whether a square of ground has neither water nor paving.
+    /// Whether a square of ground is flat, dry and unpaved.
     pub(super) fn plain(&self, middle: Vec2, side: f32) -> bool {
         let n = (side / 0.5).round() as i32;
         let at = |k: i32| k as f32 * 0.5 - side / 2.;
         (0..=n).all(|z| {
             (0..=n).all(|x| {
                 let p = middle + vec2(at(x), at(z));
-                self.cell(p).is_none_or(|c| c.paving.is_empty()) && depth_at(p, 0.) == 0.
+                self.cell(p).is_none_or(|c| c.paving.is_empty())
+                    && depth_at(p, 0.) == 0.
+                    && TERRAIN.soil(p).height == 0.
             })
         })
     }
@@ -1098,7 +1100,11 @@ impl Solid {
             CLIMBING
         } else {
             let soil = TERRAIN.soil(p.at);
-            if p.kind == super::Body::Beast(super::Beast::Camel) || p.lift > soil.height + 0.12 {
+            if soil.sand == 0.
+                || p.kind == super::Body::Beast(super::Beast::Camel)
+                || p.lift > soil.height + 0.12
+                || TERRAIN.depth(p.at) > 0.
+            {
                 1.
             } else {
                 1. - 0.25 * soil.sand * (1. - soil.trail)

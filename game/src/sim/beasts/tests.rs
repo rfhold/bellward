@@ -19,6 +19,25 @@ mod watch;
 
 const AT: Vec2 = Vec2::new(-1., 1.2);
 
+#[test]
+fn the_desert_opens_with_fifty_five_mobs_on_sand() {
+    let world = Server::world();
+    for (kind, want) in [(Beast::Camel, 20), (Beast::Scorpion, 35)] {
+        let herd = world
+            .snapshot()
+            .actors
+            .iter()
+            .filter(|a| a.kind == Body::Beast(kind));
+        assert_eq!(herd.clone().count(), want);
+        for p in herd {
+            assert!(TERRAIN.soil(p.at).sand > 0.5, "{kind:?} at {}", p.at);
+            assert!(WORLD.room(p.at, p.lift));
+            assert_eq!(TERRAIN.depth(p.at), 0.);
+            assert_eq!(WORLD.stand(p.at, p.lift), p.lift);
+        }
+    }
+}
+
 fn whole(kind: Beast) -> f32 {
     Numbers::default().animal(kind).health
 }

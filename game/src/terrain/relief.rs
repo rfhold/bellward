@@ -65,8 +65,13 @@ impl Relief {
         if t.desert.is_empty() {
             return Self::default();
         }
-        let from = t.desert.iter().copied().reduce(Vec2::min).unwrap().floor() - 12.;
-        let to = t.desert.iter().copied().reduce(Vec2::max).unwrap().ceil() + 12.;
+        let points = t
+            .desert
+            .iter()
+            .chain(t.trails.iter().flat_map(|(_, path)| path))
+            .copied();
+        let from = points.clone().reduce(Vec2::min).unwrap().floor() - 12.;
+        let to = points.reduce(Vec2::max).unwrap().ceil() + 12.;
         let (width, height) = ((to.x - from.x) as usize + 1, (to.y - from.y) as usize + 1);
         let rim = outline(&t.desert, from, (width, height), 1., 10.);
         let mut cells = vec![Soil::default(); width * height];
@@ -94,13 +99,13 @@ impl Relief {
             level(m.at, m.radius() + 0.8);
         }
         for (i, cell) in cells.iter_mut().enumerate() {
-            if rim[i] <= -10. {
+            let p = from + vec2((i % width) as f32, (i / width) as f32);
+            let path = t.trail(p);
+            if rim[i] <= -10. && path > 1.2 {
                 continue;
             }
-            let p = from + vec2((i % width) as f32, (i / width) as f32);
             let d = rim[i] + wave(p * 0.09, 41) * 2.8;
             let sand = smooth(0.5 + d / 14.);
-            let path = t.trail(p);
             let trail = 1. - smooth(0.5 + (path + wave(p * 0.31, 76) * 0.36) / 1.6);
             let foothold = pin[i]
                 .min(smooth(path / 7.))
