@@ -30,6 +30,7 @@ pub mod rules;
 pub mod skills;
 pub mod solid;
 pub mod spots;
+pub mod stakes;
 pub mod start;
 pub mod stations;
 pub(crate) mod stay;

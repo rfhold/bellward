@@ -16,8 +16,8 @@ use bellward_effects::{
         land::{self as ground, Soil},
         plan::{Cells, border},
     },
-    sim::{Body, Snapshot, land, teleport::CIRCLES},
-    terrain::{Crop, Site, Span, TERRAIN, cave},
+    sim::{Body, Snapshot, land, stakes, teleport::CIRCLES},
+    terrain::{CRATER, Crop, Site, Span, TERRAIN, cave},
 };
 use bevy::math::{Vec2, Vec3};
 
@@ -681,6 +681,20 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
                 break;
             };
             area(o, corners);
+        }
+        let distance = CRATER.distance(me.at);
+        for radius in stakes::RINGS {
+            if (radius - distance).abs() > reach + 1. {
+                continue;
+            }
+            let count = (std::f32::consts::TAU * radius * k / 6.).ceil();
+            for i in 0..count as usize {
+                let q =
+                    CRATER + Vec2::from_angle(std::f32::consts::TAU * i as f32 / count) * radius;
+                if q.distance_squared(me.at) <= reach * reach {
+                    o.disc(c + lie.on(q - me.at) * k, 1.3, BAD, 0.95);
+                }
+            }
         }
     }
     let all = marks(s, chart, lie, reach);

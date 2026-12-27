@@ -160,6 +160,7 @@ pub enum Why {
     Busy,
     Walking,
     Water,
+    Waste,
     Tablet,
     /// It has never stood in the circle.
     Unknown,
@@ -184,6 +185,7 @@ impl Why {
             Why::Busy => "your hands are busy".into(),
             Why::Walking => "you have to stand still".into(),
             Why::Water => "you stand in water".into(),
+            Why::Waste => "you cannot teleport out of the wasteland".into(),
             Why::Tablet => format!("needs a {name} teleport tablet"),
             Why::Unknown => format!("you have never stood in the {name} circle"),
             Why::Runes(1) => "needs 1 Arcane rune and 1 Wind rune".into(),
@@ -245,6 +247,7 @@ impl Play {
         let helpless = f.doll.is_some() || f.frozen > 0. || f.stagger > 0 || f.recovery > 0;
         let reasons = [
             (p.hp <= 0. || f.ghost.is_some(), Why::Dead),
+            (self.wasteland(p), Why::Waste),
             (helpless, Why::Helpless),
             (f.bursting(), Why::Walking),
             (f.depth > 0.1, Why::Water),
@@ -279,6 +282,7 @@ impl Play {
                 && p.hp > 0.
                 && level(p.lift, me.lift)
                 && p.at.distance(me.at) <= self.balance.teleport.reach
+                && !self.wasteland(p)
                 && self.land.solid.is_none_or(|s| open(s, p))
         };
         let all = 0..if party == 0 { 0 } else { self.fighters.len() };

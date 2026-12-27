@@ -2046,6 +2046,7 @@ impl Server {
         let harm = source.map_or(1., |(_, _, by, _)| play.harm(by));
         let wards = Wards::of(&s.effects);
         let mut shocked = vec![];
+        let mut fallen = vec![];
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
             if p.kind == Body::Gone || Beast::asleep(f) {
@@ -2162,6 +2163,9 @@ impl Server {
                 play.cues
                     .push(Cue::new(CueKind::Shock, id, p.at, at).on(p.lift));
             }
+            if hp > 0. && p.hp <= 0. && p.kind == Body::Person && play.land.solid.is_some() {
+                fallen.push(id);
+            }
             let delta = hp - p.hp;
             if delta > 0.0001 {
                 let height = f.crown(p, s.tick);
@@ -2237,6 +2241,9 @@ impl Server {
             if let Some(f) = play.fighters.get_mut(by) {
                 f.learn(Skill::Arcana, hurt, &n);
             }
+        }
+        for id in fallen {
+            play.forfeit(id, &s.actors);
         }
         if let Some(physics) = &mut self.physics {
             physics.step(&play.land, &s.actors, &mut play.fighters);

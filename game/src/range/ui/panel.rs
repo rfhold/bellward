@@ -20,13 +20,16 @@ use bellward_effects::{
         beasts::Clip,
         items::{self, BELT, ITEMS, Kind, MAIN, OFF, RINGS, RUNES, Shelf, Thing},
         play::Find,
+        stakes::Stakes,
     },
 };
 use bevy::math::Vec2;
 use std::cmp::Ordering;
 
 pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
-    let gear = &super::state(g).controlled().gear;
+    let s = super::state(g);
+    let gear = &s.controlled().gear;
+    let stakes = || s.play.as_ref().unwrap().stakes(s.you(), &s.actors[s.you()]);
     let size = Vec2::new(o.w, o.h);
     if let Some(screen) = p.screen {
         let b = panel(size, screen);
@@ -40,11 +43,11 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
         o.title(b, name);
         match screen {
             Screen::Pack => {
-                pack(o, p, gear, b);
+                pack(o, p, gear, b, &stakes());
                 books(o, p, g, all);
                 station::paint(o, p, g, all);
             }
-            Screen::Worn => worn(o, p, gear, b, all),
+            Screen::Worn => worn(o, p, gear, b, all, &stakes()),
             Screen::Skills => {
                 skills::paint(o, p, g, b);
                 skills::teams(o, p, g);
@@ -109,7 +112,7 @@ fn lifted(p: &Session, spot: Spot) -> f32 {
         1.
     }
 }
-fn pack(o: &mut Page, p: &Session, gear: &Gear, b: Rect) {
+fn pack(o: &mut Page, p: &Session, gear: &Gear, b: Rect, stakes: &Stakes) {
     let used = format!("{} of {PACK_PLACES}", gear.pack.len());
     o.right(b.x + b.w - 7., b.y + 15.5, &used, SMALL, MUTED);
     let open = p.opened(gear);
@@ -122,6 +125,9 @@ fn pack(o: &mut Page, p: &Session, gear: &Gear, b: Rect) {
         }
         if open == Some(i) {
             o.chosen(r);
+        }
+        if stakes.pack[i] {
+            o.edge(r, 3., 2., BAD, 1.);
         }
     }
 }
@@ -230,7 +236,7 @@ pub fn dragged(o: &mut Page, p: &Session, g: &Range) {
     }
 }
 
-fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)]) {
+fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)], stakes: &Stakes) {
     for slot in WORN {
         let r = find(all, Spot::Worn(slot));
         o.cell(r, p.hover == Some(Spot::Worn(slot)));
@@ -246,6 +252,9 @@ fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)]) {
             let key = p.keys.short(facts::RING_KEYS[n]).unwrap_or_default();
             corner(o, r, Vec2::new(4., 13.), &key, MUTED);
         }
+        if stakes.worn[slot] {
+            o.edge(r, 3., 2., BAD, 1.);
+        }
     }
     let y = b.y + BELT_ROW;
     o.rule(b.x + 1., y, b.w - 2.);
@@ -259,6 +268,9 @@ fn worn(o: &mut Page, p: &Session, gear: &Gear, b: Rect, all: &[(Spot, Rect)]) {
         match tool {
             Some(item) => o.icon(Icon::item(*item), r.middle(), 32., lifted(p, Spot::Belt(i))),
             None => o.shade(Icon::tool(i), r.middle(), 27., GHOST, 1.),
+        }
+        if stakes.belt[i] {
+            o.edge(r, 3., 2., BAD, 1.);
         }
     }
     o.rule(b.x + 1., y + 64., b.w - 2.);
