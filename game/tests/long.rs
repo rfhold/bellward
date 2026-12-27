@@ -459,8 +459,8 @@ impl Game {
             }
             if let Some(n) = f.notice.filter(|n| n.age == 0) {
                 match n.deed {
-                    play::Deed::Drank => {
-                        seen.drunk += 1;
+                    play::Deed::Drank | play::Deed::Ate => {
+                        seen.drunk += u32::from(n.deed == play::Deed::Drank);
                         *due.things.get_mut(&n.item).unwrap() -= 1;
                     }
                     play::Deed::Dropped => seen.dropped += 1,
