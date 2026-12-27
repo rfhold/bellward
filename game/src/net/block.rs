@@ -1,5 +1,5 @@
-//! Pictures repeat the same fields for every body. Encode runs of literals or copies
-//! from the past 64 KiB of this picture. A late picture never holds up the next one.
+//! Pictures and control samples repeat many fields. Encode runs of literals or
+//! copies from the past 64 KiB of this block. Every block stands alone.
 use std::io;
 
 const COPY: u8 = 128;
@@ -42,7 +42,7 @@ pub(super) fn pack(bytes: &[u8]) -> Vec<u8> {
 }
 
 pub(super) fn unpack(mut bytes: &[u8], limit: usize) -> io::Result<Vec<u8>> {
-    let bad = || io::Error::new(io::ErrorKind::InvalidData, "Invalid picture block");
+    let bad = || io::Error::new(io::ErrorKind::InvalidData, "Invalid message block");
     let raw = bytes.split_off(..4).ok_or_else(bad)?;
     let size = u32::from_le_bytes(raw.try_into().unwrap()) as usize;
     if size > limit {

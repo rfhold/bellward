@@ -1,10 +1,11 @@
-//! One encrypted control stream per window. Each picture has a separate stream so a
-//! missing piece of an old picture can't hold up a newer one.
+//! An ordered stream carries every control. Copies in QUIC datagrams cover short
+//! gaps during retransmission. A late picture never holds up the next picture.
 use super::{Keys, Picture};
 use bellward_gate::{Token, Tokens};
 use quinn::{Connection, Endpoint, RecvStream, SendStream, TransportConfig};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use std::{
+    collections::VecDeque,
     fs::{self, OpenOptions},
     io::{self, Write},
     net::SocketAddr,
@@ -23,7 +24,9 @@ use tokio::{
 const HOST: &str = "world.bellward";
 const VERSION: u32 = 1;
 const HELLO: Duration = Duration::from_secs(12);
-const MAX_KEYS: usize = 2048;
+// A transfer between two books identifies both books and all their pages.
+const MAX_KEYS: usize = 4096;
+const COPIES: usize = 3;
 const MAX_PICTURE: usize = 4 * 1024 * 1024;
 const ACCEPT: u8 = 0;
 const UNKNOWN: u8 = 1;
@@ -66,7 +69,8 @@ fn settings() -> TransportConfig {
     t.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
     t.keep_alive_interval(Some(Duration::from_secs(1)));
     t.max_idle_timeout(Some(Duration::from_secs(6).try_into().unwrap()));
-    t.datagram_receive_buffer_size(None);
+    t.datagram_receive_buffer_size(Some(16 * 1024));
+    t.datagram_send_buffer_size(8 * 1024);
     t
 }
 
@@ -180,6 +184,77 @@ async fn greet(send: &mut SendStream, recv: &mut RecvStream, version: u32) -> io
     Ok(())
 }
 
+/// Deliver the next consecutive sample once, whichever path brought it first.
+/// A gap beyond the last few samples waits for the reliable stream.
+#[derive(Default)]
+struct Controls {
+    ordered: u64,
+    delivered: u64,
+}
+
+impl Controls {
+    fn accept(&mut self, keys: &Keys, ordered: bool) -> io::Result<bool> {
+        if !keys.valid() || (ordered && keys.seq != self.ordered + 1) {
+            return Err(io::Error::other("Invalid controls"));
+        }
+        if ordered {
+            self.ordered = keys.seq;
+        }
+        if keys.seq != self.delivered + 1 || keys.seq > self.ordered + 32 {
+            return Ok(false);
+        }
+        self.delivered = keys.seq;
+        Ok(true)
+    }
+}
+
+fn copies(recent: &mut VecDeque<Keys>, keys: Keys) -> io::Result<Vec<u8>> {
+    if recent.len() == COPIES {
+        recent.pop_front();
+    }
+    recent.push_back(keys);
+    Ok(super::block::pack(&serde_json::to_vec(recent)?))
+}
+
+fn unpack_copies(bytes: &[u8]) -> io::Result<Vec<Keys>> {
+    let text = super::block::unpack(bytes, (MAX_KEYS + 1) * COPIES + 1)?;
+    let samples: Vec<Keys> = serde_json::from_slice(&text)?;
+    if samples.len() > COPIES {
+        return Err(io::Error::other("Too many control samples"));
+    }
+    Ok(samples)
+}
+
+async fn controls(
+    c: &Connection,
+    mut recv: RecvStream,
+    commands: mpsc::Sender<Keys>,
+) -> io::Result<()> {
+    let mut order = Controls::default();
+    loop {
+        // A datagram must not cancel a partially read length or message.
+        let message = read(&mut recv, MAX_KEYS);
+        tokio::pin!(message);
+        loop {
+            let (samples, ordered) = tokio::select! {
+                bytes = &mut message => (vec![serde_json::from_slice(&bytes?)?], true),
+                bytes = c.read_datagram() => (unpack_copies(&bytes?)?, false),
+            };
+            for keys in samples {
+                if order.accept(&keys, ordered)? {
+                    commands
+                        .send(keys)
+                        .await
+                        .map_err(|_| io::Error::other("Window closed"))?;
+                }
+            }
+            if ordered {
+                break;
+            }
+        }
+    }
+}
+
 async fn serve(c: Connection, tokens: Arc<Tokens>, tx: mpsc::Sender<Arrival>) -> io::Result<()> {
     let start = async {
         let (mut send, mut recv) = c.accept_bi().await?;
@@ -215,21 +290,7 @@ async fn serve(c: Connection, tokens: Arc<Tokens>, tx: mpsc::Sender<Arrival>) ->
         }
         Ok((recv, commands, frames))
     };
-    let (mut recv, commands, mut frames) = timeout(HELLO, start).await??;
-    let read_keys = async {
-        let mut last = 0;
-        loop {
-            let next: Keys = serde_json::from_slice(&read(&mut recv, MAX_KEYS).await?)?;
-            if next.seq != last + 1 || !next.valid() {
-                return Err(io::Error::other("Invalid controls"));
-            }
-            last = next.seq;
-            commands
-                .send(next)
-                .await
-                .map_err(|_| io::Error::other("Window closed"))?;
-        }
-    };
+    let (recv, commands, mut frames) = timeout(HELLO, start).await??;
     let send_frames = async {
         loop {
             frames
@@ -249,7 +310,7 @@ async fn serve(c: Connection, tokens: Arc<Tokens>, tx: mpsc::Sender<Arrival>) ->
         }
     };
     tokio::select! {
-        result = read_keys => result,
+        result = controls(&c, recv, commands) => result,
         result = send_frames => result,
         _ = c.closed() => Ok(()),
     }
@@ -354,8 +415,12 @@ impl Window {
                         return;
                     }
                     let send_keys = async {
+                        let mut recent = VecDeque::with_capacity(COPIES);
                         while let Some(keys) = input.recv().await {
-                            write(&mut send, &serde_json::to_vec(&keys)?).await?;
+                            let text = serde_json::to_vec(&keys)?;
+                            write(&mut send, &text).await?;
+                            // The stream also covers copies that exceed this path's MTU.
+                            let _ = c.send_datagram(copies(&mut recent, keys)?.into());
                         }
                         Ok::<_, io::Error>(())
                     };
@@ -413,5 +478,105 @@ async fn receive(c: &Connection, frames: watch::Sender<Option<Arc<Picture>>>) ->
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::{
+        Action, Pad, Spell,
+        items::{self, Page, Pick, Shelf, Thing},
+    };
+    use glam::Vec2;
+
+    fn key(seq: u64) -> Keys {
+        Keys {
+            seq,
+            pad: Pad {
+                aim: Vec2::new(42.125, -5.6),
+                action: (2..24)
+                    .contains(&seq)
+                    .then_some(Action::Cast(Spell::Inferno)),
+                roll: seq == 35,
+                ..Default::default()
+            },
+            fresh: seq == 2,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_charge_and_a_tap_survive_two_missing_packets_and_a_late_stream() {
+        let mut recent = VecDeque::new();
+        let mut order = Controls::default();
+        let mut received = vec![];
+        for seq in 1..=40 {
+            let data = copies(&mut recent, key(seq)).unwrap();
+            assert!(data.len() <= 1100);
+            if seq == 1 || seq >= 26 {
+                for n in order.ordered + 1..=seq {
+                    let keys = key(n);
+                    if order.accept(&keys, true).unwrap() {
+                        received.push(keys);
+                    }
+                }
+            }
+            if !matches!(seq, 2 | 3 | 15 | 16) {
+                for keys in unpack_copies(&data).unwrap() {
+                    if order.accept(&keys, false).unwrap() {
+                        received.push(keys);
+                    }
+                }
+            }
+            if seq == 18 {
+                assert_eq!((order.ordered, order.delivered), (1, 18));
+            }
+        }
+        assert!(received.iter().map(|k| k.seq).eq(1..=40));
+        assert_eq!(received.iter().filter(|k| k.fresh).count(), 1);
+        assert_eq!(received.iter().filter(|k| k.pad.roll).count(), 1);
+        assert_eq!(
+            received.iter().filter(|k| k.pad.action.is_some()).count(),
+            22
+        );
+    }
+
+    #[test]
+    fn copies_never_skip_an_input_and_obey_the_same_controls() {
+        let mut order = Controls::default();
+        assert!(!order.accept(&key(2), false).unwrap());
+        assert!(order.accept(&key(1), false).unwrap());
+        assert!(!order.accept(&key(1), true).unwrap());
+        let mut wrong = key(2);
+        wrong.pad.movement = Vec2::splat(1.);
+        assert!(order.accept(&wrong, false).is_err());
+        assert!(order.accept(&key(3), true).is_err());
+        assert!(order.accept(&key(2), true).unwrap());
+        for n in 3..=34 {
+            assert!(order.accept(&key(n), false).unwrap());
+        }
+        assert!(!order.accept(&key(35), false).unwrap());
+        assert!(!order.accept(&key(3), true).unwrap());
+        assert!(order.accept(&key(35), false).unwrap());
+    }
+
+    #[test]
+    fn a_page_transfer_between_large_books_fits_in_one_stream_message() {
+        let mut book = Thing::new(items::index("G04").unwrap());
+        book.pages = vec![Page::new("X06"); items::book_limit(book.item)];
+        let mut keys = key(5);
+        keys.pad.pick = Some(Pick::Rebind {
+            from: Shelf::Packed(10),
+            page: 23,
+            into: Shelf::Packed(11),
+        });
+        let mut other = book.clone();
+        other.pages.pop();
+        keys.selected = vec![book, other];
+        assert!(keys.valid());
+        assert!(serde_json::to_vec(&keys).unwrap().len() <= MAX_KEYS);
+        let bytes = copies(&mut VecDeque::new(), keys.clone()).unwrap();
+        assert_eq!(unpack_copies(&bytes).unwrap()[0].selected, keys.selected);
     }
 }

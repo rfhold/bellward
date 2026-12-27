@@ -552,7 +552,7 @@ At zero health a human becomes a ghost. It stays within 3 m of its body, where a
 
 ### Multiple clients
 
-`src/net/transport.rs` carries controls in order on one QUIC stream per window. A control sample has a sequence number, a direction and buttons. The client cannot set its position or speed. `Host::before` applies at most one step per character per tick. A change of body invalidates old controls.
+`src/net/transport.rs` carries controls in order on one QUIC stream per window. Each sample has a sequence number, a direction and buttons. The window also sends the last three samples in a QUIC datagram. If a packet drops, the next datagram can fill the gap before the stream catches up. The server takes each sample once, in order. The client cannot set its position or speed. `Host::before` applies at most one step per character per tick. A change of body invalidates old controls.
 
 `Host::after` sends 20 pictures per second on separate streams. Each picture includes the window's character, up to 100 nearest visible bodies and the last input number that the server processed. The window predicts its own movement straight away. On each new picture it replays unacknowledged steps from the server's position. It draws the other bodies about 0.1 seconds behind the latest state. The server repeats notices until the window acknowledges them.
 
