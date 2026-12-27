@@ -377,6 +377,20 @@ fn rules_of_height_and_walls() {
 }
 
 #[test]
+fn a_body_already_inside_furniture_gets_out_in_short_steps() {
+    let mut at = crate::sim::start::START + vec2(6., 4.);
+    let lift = WORLD.stand(at, 0.);
+    assert!(!WORLD.room(at, lift));
+    for _ in 0..2 {
+        let (next, _) = WORLD.slide(at, at, lift);
+        assert!(WORLD.clear(at, next, lift));
+        assert!(next.distance(at) <= PUSH + 1e-5);
+        at = next;
+    }
+    assert!(WORLD.room(at, lift));
+}
+
+#[test]
 fn a_low_ceiling_never_pushes_a_walker_through_a_wall() {
     let mut p = crate::sim::Actor::new(vec2(74.35451, 36.96821), Vec2::X, crate::sim::Body::Person);
     p.lift = 1.085;
