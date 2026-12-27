@@ -39,7 +39,13 @@ impl Fighter {
     pub(crate) fn healing(&self) -> f32 {
         if self.meal.left > 0 { 0.5 } else { 1. }
     }
-    pub(super) fn digest(&mut self, p: &mut Actor, n: &Balance) {
+    pub(super) fn digest(
+        &mut self,
+        id: usize,
+        p: &mut Actor,
+        n: &Balance,
+        trace: &mut trace::Trace,
+    ) {
         if self.meal.left == 0 {
             return;
         }
@@ -56,7 +62,9 @@ impl Fighter {
             Some(w) => &mut w.health,
             None => &mut p.hp,
         };
+        let before = *hp;
         *hp = hp.min(cap);
+        trace.health(id, before, *hp, id, trace::Via::MealFade);
     }
     pub(super) fn eat(&mut self, p: &mut Actor, item: ItemIndex, tick: u32, n: &Balance) -> bool {
         if self.beast.is_some() || p.hp <= 0. || self.gear.count(item) == 0 {
@@ -227,7 +235,8 @@ impl Play {
                 g.target = cow;
             }
             let t = g.target;
-            if p.hp < g.health.min(f.most_health(&self.balance)) - 0.001
+            if !self.balance.harvest.contains_key(&t.item)
+                || p.hp < g.health.min(f.most_health(&self.balance)) - 0.001
                 || !t.can(f)
                 || p.at.distance(t.at) > t.reach()
                 || !reaches(self.land.solid, p.at, p.lift, t.at, t.lift)

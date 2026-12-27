@@ -189,6 +189,18 @@ class TestReport(unittest.TestCase):
         self.assertIn("heals: 1", out)
         self.assertIn("found Ore: 3; visits: Mill", out)
 
+    def test_a_fading_meal_changes_health_without_counting_as_an_attack(self):
+        source = dict(SOURCE, by="Sky", cause="meal", via="fade", weapon=None, skill=None, level=None)
+        out = report(ROWS, log(
+            START, join("Sky"), dict(event="ate", who="Sky", item="Skewer", count=1),
+            dict(event="heal", who="Sky", amount=10, hp=110, **dict(source, via="eat")),
+            dict(event="hurt", who="Sky", amount=2, hp=108, **source),
+            dict(event="hurt", who="Sky", amount=8, hp=100, **source),
+            dict(event="hurt", who="Sky", amount=5, hp=95, **SOURCE), FINISH))
+        self.assertIn("ate Skewer: 1", out)
+        self.assertIn("hurt: 1", out)
+        self.assertIn("unexplained health losses: 0", out)
+
     def test_empty(self):
         out = report(ROWS, log(START, join("Sky"), dict(event="stock", who="Sky", items={}),
                                dict(FINISH, tick=60)))

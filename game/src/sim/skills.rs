@@ -224,8 +224,17 @@ impl Server {
         let s = &mut self.state;
         let Some(play) = &mut s.play else { return };
         for (f, a) in play.fighters.iter_mut().zip(&mut s.actors) {
-            a.hp = a.hp.min(f.most_health(&n));
-            f.stamina = f.stamina.min(n.stamina.all);
+            let most = f.most_health(&n);
+            a.hp = a.hp.min(most);
+            if let Some(w) = &mut f.wisp {
+                w.health = w.health.min(most);
+            }
+            f.stamina = f.stamina.min(f.stamina_limit(&n));
+            if f.gathering
+                .is_some_and(|g| !n.harvest.contains_key(&g.target.item))
+            {
+                f.gathering = None;
+            }
         }
         play.balance = n;
     }

@@ -112,6 +112,8 @@ struct Life {
     home: Vec2,
     member: usize,
     lot: u32,
+    #[serde(default, skip_serializing_if = "zero")]
+    wary: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     undead: Option<Undead>,
 }
@@ -675,12 +677,14 @@ impl Moment {
             let Some(mind) = &b.mind else { continue };
             let pending = p.kind != Shape::Gone && p.hp <= 0. && b.rises();
             let spent = p.hp > 0. && b.kind.row().gathers > 0. && !b.rises();
-            if b.renewed || pending || spent {
+            let wary = if p.hp > 0. { f.wary } else { 0 };
+            if b.renewed || pending || spent || wary > 0 {
                 m.lives.push(Life {
                     kind: b.kind.name().into(),
                     home: play.herds[mind.home].at,
                     member: b.member,
                     lot: b.lot as u32,
+                    wary,
                     undead: (pending || spent).then_some(Undead {
                         bones: b.bones,
                         at: p.at,
@@ -889,6 +893,8 @@ impl Moment {
                 for t in saved.pack {
                     if let Some(thing) = t.thing(&mut spare) {
                         mount.pack.push(thing);
+                    } else {
+                        spare.push(t);
                     }
                 }
                 f.mount = Some(mount);
@@ -923,6 +929,7 @@ impl Moment {
             };
             b.renewed = true;
             b.lot = saved.lot as usize;
+            f.wary = saved.wary.min(3600);
             if let Some(u) = &saved.undead
                 && b.kind.row().gathers > 0.
             {

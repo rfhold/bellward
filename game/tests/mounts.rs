@@ -96,6 +96,76 @@ fn a_mount_and_a_dead_herd_mate_keep_their_own_places_after_a_restart() {
 }
 
 #[test]
+fn unknown_cargo_keeps_every_field_through_two_restarts() {
+    let mut s = scene();
+    let at = START + Vec2::Y * 1.4;
+    own(&mut s, at, "Elm");
+    let mut save = Moment::of(s.snapshot(), &Default::default(), &Default::default());
+    let future: bellward_effects::link::moment::Item = serde_json::from_value(
+        serde_json::json!({"id":"from-tomorrow","count":7,"uses":9,"colour":[1,2,3]}),
+    )
+    .unwrap();
+    save.mounts[0].pack = vec![
+        future.clone(),
+        serde_json::from_str(r#"{"id":"Z38","count":2}"#).unwrap(),
+    ];
+    for _ in 0..2 {
+        let file = serde_json::to_vec(&save).unwrap();
+        let (s, ages, strange, _) = serde_json::from_slice::<Moment>(&file)
+            .unwrap()
+            .wake(vec![part("Elm", Vec2::ZERO)], 2);
+        save = Moment::of(s.snapshot(), &ages, &strange);
+        let saved: Vec<_> = save
+            .things
+            .iter()
+            .filter(|l| l.thing.id == future.id)
+            .collect();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].thing, future);
+        assert_eq!(saved[0].at, at);
+        assert_eq!(save.mounts[0].pack.len(), 1);
+        assert_eq!(save.mounts[0].pack[0].id, "Z38");
+        assert_eq!(save.mounts[0].pack[0].count, 2);
+    }
+}
+
+#[test]
+fn a_restart_does_not_wear_out_a_wild_animals_wariness() {
+    let mut s = scene();
+    let (a, p) = s.stage();
+    let j = a
+        .iter()
+        .position(|a| a.kind == Body::Beast(Beast::Donkey))
+        .unwrap();
+    a[j].at = START + 2. * Vec2::X;
+    p.fighters[0]
+        .gear
+        .pack
+        .push(Thing::new(items::index("I32").unwrap()));
+    s.play_step([pad(Order::Lasso(j))]);
+    assert!(s.stage().1.fighters[0].rope.is_some());
+    run(&mut s, 1);
+    assert_eq!(s.stage().1.fighters[j].wary, 3600);
+    run(&mut s, 60);
+    let save = Moment::of(s.snapshot(), &Default::default(), &Default::default());
+    let file = serde_json::to_vec(&save).unwrap();
+    let (mut s, ..) = serde_json::from_slice::<Moment>(&file)
+        .unwrap()
+        .wake(vec![part("Elm", Vec2::ZERO)], 4);
+    let k = j + 2;
+    let (a, p) = s.stage();
+    assert_eq!(a[k].kind, Body::Beast(Beast::Donkey));
+    assert_eq!(p.fighters[k].wary, 3540);
+    a[k].at = a[0].at + 2. * Vec2::X;
+    let before = p.fighters[0].skills;
+    s.play_step([pad(Order::Lasso(k))]);
+    let (_, p) = s.stage();
+    assert!(p.fighters[0].rope.is_none());
+    assert_eq!(p.fighters[0].skills, before);
+    assert_eq!(p.fighters[k].wary, 3539);
+}
+
+#[test]
 fn pack_survives_a_restart_and_a_different_character_in_the_same_slot() {
     let mut s = scene();
     let j = own(&mut s, START + Vec2::Y * 1.4, "Elm");

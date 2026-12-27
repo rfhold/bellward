@@ -230,6 +230,10 @@ impl Body {
             Via::Poison(action) => (json!(action), "poison", None, None),
             Via::Food(item) => (json!(name(item)), "eat", None, None),
             Via::Potion(item) => (json!(name(item)), "drink", None, None),
+            Via::MealFade => (json!("meal"), "fade", None, None),
+            Via::Care => (json!("care"), "mount", None, Some(Skill::Taming)),
+            Via::Feed => (json!("Wheat"), "feed", None, Some(Skill::Taming)),
+            Via::ReviveMount => (json!("Health potion"), "revive_mount", None, None),
         };
         let skill = skill.filter(|_| !self.mob);
         let level = skill.map(|s| match via {

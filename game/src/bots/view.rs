@@ -736,6 +736,11 @@ fn seen(s: &Snapshot, id: usize, ghost: Option<Haunt>) -> &crate::sim::Actor {
     }
 }
 
+fn speed(s: &Snapshot, f: &crate::sim::Fighter, p: &crate::sim::Actor) -> Vec2 {
+    let moving = f.saddle.and_then(|j| s.actors.get(j)).unwrap_or(p);
+    moving.velocity + moving.locomotion
+}
+
 impl Frame {
     /// `who` looks through it. Trees, rocks and plants are only those near them.
     pub(super) fn of(s: &Snapshot, who: &[usize]) -> Self {
@@ -750,7 +755,7 @@ impl Frame {
                 party: false,
                 at: q.at,
                 height: q.lift,
-                speed: q.velocity + q.locomotion,
+                speed: speed(s, f, q),
                 facing: q.dir,
                 health: p.hp,
                 down: p.hp <= 0.,
@@ -1109,7 +1114,7 @@ impl View {
             at: p.at,
             height: p.lift,
             indoors: super::indoors(p.at, p.lift),
-            speed: p.velocity + p.locomotion,
+            speed: speed(now, f, p),
             facing: p.dir,
             health: then.people[id].health,
             most_health: f.most_health(n),
@@ -1414,6 +1419,53 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
     }
     let mine = new.told.iter().filter(|t| t.0 == id);
     events.extend(mine.map(|t| t.1.clone()));
+}
+
+#[test]
+fn the_riders_speed_is_the_mounts_speed_in_each_picture() {
+    use crate::sim::{Beast, Pad, Server, items::Pick, mounts::Order};
+    let mut s = Server::sandbox(35);
+    s.loose(Beast::Donkey, &[1]);
+    let (a, p) = s.stage();
+    a[1].at = a[0].at + Vec2::X * 1.5;
+    a[1].dir = Vec2::Y;
+    p.fighters[0].name = "Elm".into();
+    p.fighters[1].mount.get_or_insert_with(Box::default).owner = "Elm".into();
+    s.play_step([Pad {
+        pick: Some(Pick::Mount(Order::Ride(1))),
+        ..Default::default()
+    }]);
+    assert_eq!(s.snapshot().controlled().saddle, Some(1));
+    let ride = Pad {
+        movement: Vec2::Y,
+        aim: Vec2::Y * 10.,
+        sprint: true,
+        ..Default::default()
+    };
+    for _ in 0..24 {
+        s.play_step([ride]);
+    }
+    let before = s.snapshot().actors[0].at;
+    s.play_step([ride]);
+    let moving = Frame::of(s.snapshot(), &[0]);
+    let speed = moving.people[0].speed;
+    assert!(speed.length() > 1.);
+    assert_eq!(speed, moving.people[1].speed);
+    assert!((s.snapshot().actors[0].at - before - speed * DT).length() < 0.001);
+    let brain = super::brains::Careful::default();
+    assert_eq!(View::of(0, &moving, s.snapshot(), &brain).me.speed, speed);
+    s.play_step([Pad {
+        pick: Some(Pick::Mount(Order::Dismount)),
+        ..Default::default()
+    }]);
+    for _ in 0..30 {
+        s.play_step([Pad::default()]);
+    }
+    assert_eq!(
+        View::of(0, &moving, s.snapshot(), &brain).me.speed,
+        Vec2::ZERO
+    );
+    assert_eq!(moving.people[0].speed, speed);
 }
 
 #[test]

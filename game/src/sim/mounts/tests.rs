@@ -269,6 +269,11 @@ fn release_and_skill_gate() {
         let (_, p) = s.stage();
         let f = &mut p.fighters[1];
         f.mount = Some(Box::new(m));
-        assert!(f.stamina_limit(&p.balance) > p.balance.stamina.all);
+        let limit = f.stamina_limit(&p.balance);
+        assert!(limit > p.balance.stamina.all);
+        f.stamina = limit;
+        let same = p.balance.clone();
+        s.rebalance(same);
+        assert_eq!(s.stage().1.fighters[1].stamina, limit);
     }
 }
