@@ -619,6 +619,37 @@ fn the_script_refuses_what_the_game_refuses_about_animals() {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/balance.py");
     let path = std::env::temp_dir().join(format!("bellward-balance-{}.txt", std::process::id()));
     let wrong = [
+        ("[harvest]", "River | Perch", "Sea | Perch | 3"),
+        ("[harvest]", "Cow   | Milk", "Cow | Milk | 0"),
+        ("[harvest]", "Lava  | Lava eel", ""),
+        ("[meals]", "Skewer ", "Skewer | 51"),
+        ("[meals]", "Skewer ", "Roast | 10"),
+        ("[meals]", "Skewer ", "Skewer | 9"),
+        (
+            "[make Cooking at Millstones]",
+            "1 | Flour",
+            "1 | Flour | Milk",
+        ),
+        (
+            "[make Cooking at Stove]",
+            "1  | Skewer",
+            "1 | Skewer | Tough meat",
+        ),
+        (
+            "[make Cooking at Stove]",
+            "1  | Skewer",
+            "1 | Skewer | Tough meat, Tough meat | burns: Tough meat",
+        ),
+        (
+            "[make Cooking at Stove]",
+            "1  | Skewer",
+            "1 | Skewer | Tough meat, Log | burns: Tough meat",
+        ),
+        (
+            "[make Cooking at Stove]",
+            "1  | Skewer",
+            "1 | Skewer | Tough meat | burns: Honey",
+        ),
         ("[animals]", "Wolf ", "Wulf | 60 | 12"),
         ("[animals]", "Wolf ", "Wolf | 0 | 12"),
         ("[moves]", "Wolf      | bite ", "Wolf | bark | 11 | 0 | 0"),
@@ -654,6 +685,12 @@ fn the_script_refuses_what_the_game_refuses_about_animals() {
         run.output().expect("python3 runs the script")
     };
     assert!(run(REAL).status.success());
+    let mut higher = REAL.to_owned();
+    for dish in ["Skewer", "Fried perch", "Bread"] {
+        higher = higher.replace(&format!("1  | {dish}"), &format!("2  | {dish}"));
+    }
+    assert!(Balance::read(&higher).is_err());
+    assert!(!run(&higher).status.success());
     for (section, row, new) in wrong {
         let (text, _) = with(section, row, new);
         assert!(Balance::read(&text).is_err(), "the game takes {new:?}");
@@ -686,6 +723,17 @@ fn everything_in_the_game_can_be_made_or_found() {
             }
         }
     }
+    // Food gathered by hand or rod and the byproduct of a failed cook.
+    assert_eq!(b.harvest.len(), 8);
+    for item in b.harvest.keys() {
+        assert!(bellward_effects::sim::food::source(*item).is_some());
+        have[usize::from(*item)] = true;
+    }
+    assert!(b.recipes.iter().any(|r| matches!(
+        r.risk,
+        Some((bellward_effects::sim::Mishap::Burns, _))
+    ) && b.can_fail(r, r.level)));
+    have[usize::from(items::index("T46").unwrap())] = true;
     let names = |miss: &dyn Fn(usize) -> bool| -> Vec<&str> {
         let all = (0..ITEMS.len()).filter(|i| miss(*i));
         all.map(|i| ITEMS[i].name).collect()

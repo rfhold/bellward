@@ -13,6 +13,7 @@ pub(crate) enum Via {
     Equipment(&'static str),
     Poison(Action),
     Potion(ItemIndex),
+    Food(ItemIndex),
 }
 
 #[derive(Clone, Copy, Debug)]

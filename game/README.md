@@ -58,7 +58,7 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Pack**: 28 places. Left click wears an item, hangs a tool on the belt, drinks a potion, puts a page in a book, or opens a book or the rune bag above the pack. Right click lists everything you can do. Drag an item to the shirt tab to wear it, or onto the ground to drop it, also a page out of a book. Runes drop 25 at a time that way.
 * **Books**: the book you hold shows above the pack. Drag pages between it, the pack and an open book. A page goes from book to book even when the pack is full. The Quill book holds 4 pages, the Herbal 6 and the Clasped book 8. The Travel book stores 24, but you cannot hold it.
 * **Worn**: left click puts an item in the pack. The tooltip compares it with the one at your feet. The row below is the tool belt, with one place for each kind of tool.
-* **Skills**: the level of all fifteen skills. The line under a skill shows the way to its next level. In a world with a race, each team has a line with its points above them.
+* **Skills**: the level of all eighteen skills. The line under a skill shows the way to its next level. In a world with a race, each team has a line with its points above them.
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 * **Keys**: two places for each action. Click one, then press a key or a mouse button; Esc keeps the old one. A right click empties a place. A key that another action has trades places with it. **Defaults** restores the first set. Esc and the wheel are fixed, and the mouse always works on the panels.
 
@@ -208,6 +208,14 @@ A tree or a plant always gives the same. A rock breaks into pieces, and luck dec
 
 `assets/world.txt` and `assets/land/*.txt` place the special spots with lines such as `spots slate -119.8,21.6 -121.3,24.7`. Use `below` in place of `spots` for the cave floor. Common trees and boulders grow by themselves. `src/sim/spots.rs` knows the kinds and how they come back, `src/sim/work.rs` has the work, and `src/world/spots.rs` draws the models in `assets/world/`.
 
+## Food and fishing
+
+Make a Fishing rod with a Log, Hemp rope and a knife at a workbench. Equip the rod and hold **F** by ripples. Try the river south of the village at (0, 42). The river has perch and trout, the sea has bass, and the swamp has eels. Look for ice fish in ice holes, blind cave fish in the cave pool and lava eels along the lava stream. Fishing levels shorten the wait. Hold **F** beside a cow for Milk.
+
+Press **F** by the windmill stones to grind Wheat into Flour. Cook at a hearth or a campfire. The fire uses one Log per attempt. A stove burns fewer dishes. A burnt dish costs one ingredient and leaves a Burnt meal. Start with Bread, a Skewer or Fried perch.
+
+Choose **Eat** in the pack. A dish adds 10 to 50 health and raises your maximum by the same amount. The maximum falls back over four minutes. All healing gives half as much during that time. Only a stronger dish replaces the first and adds the difference. Raw meat, fish and mussels cost 4 health.
+
 ## Making things
 
 Press **F** at a station. Its panel opens over the pack: pick a thing, then 1, 5 or All, then the button. The work goes on by itself, piece by piece, with a dot for each. Moving, a spell, a blow or closing the panel stops it and loses nothing.
@@ -219,11 +227,14 @@ Press **F** at a station. Its panel opens over the pack: pick a thing, then 1, 5
 | Workbench | Bows, staffs and arrows; leather, clothes and books; stones | Knife, needle, chisel | Smithy, lodge |
 | Rune table | Runes, tablets, pages | Chisel | Abbey, lighthouse |
 | Cauldron | Potions | None | Inn, lighthouse |
+| Millstones | Flour | None | Windmill, watermill |
+| Stove | Meals | None | Inn and other hearths |
+| Log fire | Meals | Log | Campfires |
 
 * The tool works from your hand or your belt. Better metal works faster.
 * One log heats a furnace for five pieces, and so does a Fire spell. The heat belongs to the furnace and stays until somebody uses it.
 * Material goes when a piece is done. A full pack puts the piece on the ground.
-* Metal can spill, a brew can boil over, a stone can shatter and a bow can snap. The panel says so and names what you would lose. Then you make nothing, learn nothing and lose one piece of material. Practice helps. The game never shows how likely it is; `[failing]` in the balance decides.
+* A dish can burn, metal can spill, a brew can boil over, a stone can shatter and a bow can snap. The panel says so and names what you would lose. Only a burnt dish leaves anything. You learn nothing and lose one piece of material. Practice helps. The game never shows how likely it is; `[failing]` in the balance decides.
 
 A station is a line in a building file, such as `furnace 5.2,2.86 180`. Move the line and the place to stand, the reach and the light move along. `src/sim/stations.rs` finds them, `src/sim/craft.rs` has the work, `src/range/ui/station.rs` the panel, `src/world/stations.rs` what glows, runs and spills, and `src/character/crafting.rs` the movements. A test names every station that nobody can reach. The recipes are in the balance.
 
@@ -273,7 +284,7 @@ Wolves surround their prey and attack in turns. Spiders hang from branches and c
 
 ## Skills
 
-You learn by doing, and nobody chooses a class. Damage teaches Strength, Archery or Arcana, and healing others teaches Devotion. What your shield and armor stop teaches Defense. All of it teaches Health a third as much. Gathering teaches Mining, Forestry and Foraging, and making things teaches the six making skills. Fists and practice fights teach nothing.
+You learn by doing, and nobody chooses a class. Damage teaches Strength, Archery or Arcana, and healing others teaches Devotion. What your shield and armor stop teaches Defense. All of it teaches Health a third as much. Gathering teaches Mining, Forestry, Foraging and Fishing. Making things teaches the crafting skills, including Cooking. Fists and practice fights teach nothing.
 
 Two runes in one cast need level 10 of Arcana or Devotion, and three need level 30. Below that the cast goes out with fewer runes and costs only those. The training grounds have no such limit. `src/sim/skills.rs` has the rules. A world saves the experience, not the level, so a new curve changes levels but takes no experience away.
 
@@ -397,7 +408,7 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. You can be in a team too. `src/link/race.rs` has the rules. A world holds 1,000 characters, including you when you play in the window. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name. Only the teleport reads the parties, and no rule of the game reads who is a friend. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it, and `player yard Edda` changes it while the world is closed, also in the notes, scripts and memories of the characters, or they would look for somebody who is gone. In worlds from before you were called `player`. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the original fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. You can be in a team too. `src/link/race.rs` has the rules. A world holds 1,000 characters, including you when you play in the window. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name. Only the teleport reads the parties, and no rule of the game reads who is a friend. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it, and `player yard Edda` changes it while the world is closed, also in the notes, scripts and memories of the characters, or they would look for somebody who is gone. In worlds from before you were called `player`. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A saved world includes the whole island. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 

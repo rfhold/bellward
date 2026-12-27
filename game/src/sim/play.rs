@@ -165,6 +165,7 @@ pub enum Deed {
     Took,
     Dropped,
     Drank,
+    Ate,
 }
 /// The last item handled, for the HUD.
 #[derive(Clone, Copy, Debug)]
@@ -218,6 +219,8 @@ pub struct Fighter {
     pub reaching: u32,
     /// Ticks left of doubled stamina return.
     pub haste: u32,
+    pub meal: food::Meal,
+    pub gathering: Option<food::Gathering>,
     /// Ticks left of an Endurance potion.
     pub endurance: u32,
     pub notice: Option<Notice>,
@@ -629,7 +632,7 @@ impl Fighter {
         let to = source - p.at;
         self.blocking() && to.dot(p.dir) >= BLOCK_ARC * to.length()
     }
-    fn tell(&mut self, deed: Deed, item: ItemIndex) {
+    pub(super) fn tell(&mut self, deed: Deed, item: ItemIndex) {
         self.notice = Some(Notice { deed, item, age: 0 });
     }
     /// The potion the drink key uses at this health: the one that helps now.
@@ -656,7 +659,7 @@ impl Fighter {
             return false;
         }
         if item == health {
-            p.hp = (p.hp + n.potions.health).min(most);
+            p.hp = (p.hp + n.potions.health * self.healing()).min(most);
             p.heal_glow(1, tick);
         } else if item == endurance {
             self.endurance = n.potions.endurance;
@@ -900,7 +903,12 @@ impl Order {
 impl Play {
     fn drink(&mut self, id: usize, p: &mut Actor, item: ItemIndex, tick: u32) {
         let old = p.hp;
-        if self.fighters[id].drink(p, item, tick, &self.balance) {
+        if food::edible(item) {
+            if self.fighters[id].eat(p, item, tick, &self.balance) {
+                self.trace.item(id, Deed::Ate, item, 1);
+                self.trace.health(id, old, p.hp, id, trace::Via::Food(item));
+            }
+        } else if self.fighters[id].drink(p, item, tick, &self.balance) {
             self.trace.item(id, Deed::Drank, item, 1);
             self.trace
                 .health(id, old, p.hp, id, trace::Via::Potion(item));
@@ -1113,7 +1121,8 @@ impl Server {
         play.touches.clear();
         play.trace.clear();
         play.memory.sources.clear();
-        for (f, a) in play.fighters.iter_mut().zip(&s.actors) {
+        for (f, a) in play.fighters.iter_mut().zip(&mut s.actors) {
+            f.digest(a, &n);
             if empty(a, f) {
                 continue;
             }
@@ -1378,7 +1387,9 @@ impl Server {
             }
             // The key means the station before anything that grows or stands beside it.
             let here = here || pad.pickup && play.bench(&p).is_some();
-            if !play.craft(id, pad, &mut s.actors, able) {
+            if play.craft(id, pad, &mut s.actors, able) {
+                play.fighters[id].gathering = None;
+            } else if !play.gather_food(id, pad, &s.actors, able, here) {
                 play.toil(id, pad, &mut s.actors, able, here);
             }
             let aim = (pad.aim - p.at).normalize_or(p.dir);

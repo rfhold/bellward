@@ -25,6 +25,7 @@ pub mod possess;
 mod rare;
 pub mod wisp;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
+pub mod food;
 pub mod play;
 pub mod rules;
 pub mod skills;
@@ -2343,7 +2344,13 @@ impl Server {
                 if p.kind.living() {
                     let most = self.state.play.as_ref().map_or(100., |p| p.most_health(j));
                     // The numbers are for a person. An animal rises with the same share of its health.
-                    let whole = p.kind.beast().map_or(1., |_| most * 0.01);
+                    let healing = self
+                        .state
+                        .play
+                        .as_ref()
+                        .and_then(|p| p.fighters.get(j))
+                        .map_or(1., Fighter::healing);
+                    let whole = p.kind.beast().map_or(1., |_| most * 0.01) * healing;
                     let play = self.state.play.as_ref();
                     let give = play.map_or(1., |play| play.gives(j, p.kind));
                     if unicorn && let Some(play) = &mut self.state.play {
@@ -2404,8 +2411,9 @@ impl Server {
                                 1.
                             };
                             let old = p.hp;
-                            p.hp =
-                                (p.hp + DT * n.healing.heal * v.might(&n) * part * gain).min(most);
+                            p.hp = (p.hp
+                                + DT * n.healing.heal * v.might(&n) * part * gain * healing)
+                                .min(most);
                             if p.hp > old
                                 && let Some(play) = &mut self.state.play
                             {

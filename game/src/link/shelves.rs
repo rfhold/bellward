@@ -258,7 +258,7 @@ pub fn look() -> Value {
         },
         "belt": { "type": "object", "additionalProperties": text, "description": "Tools at the belt, by kind of tool" },
         "worn": { "type": "array", "items": text, "description": "Ids of what is on the body" },
-        "working": yes,
+        "working": yes, "meal": int, "fortified": num,
         "making": or_null(object(json!({ "item": text, "count": int, "made": int, "lost": int, "share": num }))),
         "teleporting": teleporting,
         "circles": names("The teleport circles you have stood in. Their tablets work for you"),
@@ -302,6 +302,7 @@ pub fn look() -> Value {
         }))),
         "items": list(object(json!({ "id": text, "name": text, "at": place }))),
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
+        "shoals": list(object(json!({"item": text,"at":place,"distance":num,"can":yes}))),
         "spots": {
             "type": "array",
             "items": object(json!({
@@ -365,7 +366,7 @@ pub fn handbook() -> Handbook {
             "What a script can see: me, persons, friends, party, animals, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, gather, make things, teleport, speak, friends and party. Load it to look up a verb, its options or why it returned false."
+            "What a script can do: walk, cast, strike, block, roll, pick up, gather, fish, milk, eat, make things, teleport, speak, friends and party. Load it to look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."

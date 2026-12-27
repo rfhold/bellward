@@ -88,6 +88,11 @@ These need no walk and break off none: you can use them in an event while you wa
 
 Both return `true` and what fell, `{ item, count }`, which can be less than you asked for. They fail with `you have none`, and `give` also like `go_to`. What lies on the ground belongs to whoever takes it first, also what you have just given to somebody. No party and no friendship protects it.
 
+## Food
+- Wear `I31` with `put_on("I31")`. `fish()` walks to the nearest ripples in sight and catches one fish. `fish(nearest("shoal"))` does the same. `milk()` works beside a living cow. Both take a target and the walking options of `gather`.
+- `make("Flour")` mills Wheat. `make("Bread")` cooks at a stove. `make("Bread", { fire = true })` cooks over a log fire and takes one Log per attempt. Fewer dishes burn at a stove.
+- `eat("Bread")` takes a meal from the pack. `recipe("Bread").health` gives its strength. A weaker or equal meal stays in the pack. Raw meat and fish hurt you.
+
 ## Gathering
 `gather(spot, { run = false, within = 10 })` walks to a tree, a rock or a plant and works there until it is empty. Without a spot it takes the nearest ripe one that you can work. The tool comes from your hand or your belt by itself. What you find goes in the pack.
 

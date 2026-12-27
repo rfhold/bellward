@@ -504,6 +504,8 @@ Troll       | Frost maul          | 1 | 10
 
 # station | skill | tool | seconds for each piece of the main material (the first one named)
 [stations]
+Millstones | Cooking      | -      | 2
+Stove      | Cooking      | -      | 4
 Furnace    | Smithing     | -      | 3
 Furnace    | Goldsmithing | -      | 4
 Anvil      | Smithing     | hammer | 2
@@ -512,6 +514,58 @@ Workbench  | Fletching    | knife  | 3
 Workbench  | Tailoring    | needle | 3
 Workbench  | Goldsmithing | chisel | 4
 Rune table | Enchanting   | chisel | 4
+
+# Hold F at ripples with a rod, or beside a living cow. Source | item | seconds
+[harvest]
+River | Perch           | 3
+River | Trout           | 4
+Swamp | Eel             | 4
+Sea   | Sea bass        | 3
+Ice   | Ice fish        | 5
+Cave  | Blind cave fish | 5
+Lava  | Lava eel        | 6
+Cow   | Milk            | 2
+
+[make Cooking at Millstones]
+1 | Flour | Wheat
+
+# A log fire takes the same recipes and one log per attempt.
+[make Cooking at Stove]
+1  | Skewer             | Tough meat                               | burns: Tough meat
+3  | Roast              | Beef                                     | burns: Beef
+5  | Smoked venison     | Venison                                  | burns: Venison
+12 | Bear stew          | Bear meat, Mushrooms                     | burns: Bear meat
+20 | Crocodile steak    | Crocodile meat, Cactus                   | burns: Crocodile meat
+1  | Fried perch        | Perch                                    | burns: Perch
+10 | Smoked eel         | Eel                                      | burns: Eel
+6  | Trout with herbs   | Trout, Heartleaf                         | burns: Trout
+8  | Crab soup          | Crab meat, Mussels, Coconut              | burns: Crab meat
+25 | Grilled lava eel   | Lava eel, Nightshade                     | burns: Lava eel
+1  | Bread              | Flour                                    | burns: Flour
+10 | Honey cake         | Flour, Honey, Dates                      | burns: Flour
+7  | Meat pie           | Flour, Goat meat                         | burns: Flour
+4  | Milk soup          | Milk, Sea bass                           | burns: Milk
+20 | Herb broth         | Swamp herbs, Ice fish, Lichen            | burns: Swamp herbs
+30 | Hunter's stew      | Dragon meat, Blind cave fish, Mushrooms  | burns: Dragon meat
+
+# Dish | extra health at the first bite
+[meals]
+Skewer             | 10
+Roast              | 16
+Smoked venison     | 20
+Bear stew          | 35
+Crocodile steak    | 40
+Fried perch        | 12
+Smoked eel         | 24
+Trout with herbs   | 22
+Crab soup          | 30
+Grilled lava eel   | 48
+Bread              | 10
+Honey cake         | 28
+Meat pie           | 25
+Milk soup          | 18
+Herb broth         | 38
+Hunter's stew      | 50
 
 # Anvil. A piece needs the level of its metal and these levels on top.
 # piece | levels on top | bars | also | pieces made | bronze, iron, steel, mithril, adamant; - for none, * for "Metal piece"

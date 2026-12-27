@@ -228,6 +228,7 @@ impl Body {
             Via::Roll => (json!("roll"), "grip", None, None),
             Via::Equipment(name) => (json!(name), "equipment", Some(name), None),
             Via::Poison(action) => (json!(action), "poison", None, None),
+            Via::Food(item) => (json!(name(item)), "eat", None, None),
             Via::Potion(item) => (json!(name(item)), "drink", None, None),
         };
         let skill = skill.filter(|_| !self.mob);
@@ -382,6 +383,7 @@ impl Facts {
                     let what = match deed {
                         Deed::Took => "took",
                         Deed::Dropped => "dropped",
+                        Deed::Ate => "ate",
                         Deed::Drank => "drank",
                     };
                     let Some(body) = self.bodies.get(id).and_then(Option::as_ref) else {

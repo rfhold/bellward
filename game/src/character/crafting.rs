@@ -18,7 +18,11 @@ impl Making {
     pub(crate) fn stroke(&self) -> f32 {
         let long = match self.station() {
             Station::Anvil => 42.,
-            Station::Workbench | Station::RuneTable => 46.,
+            Station::Stove
+            | Station::LogFire
+            | Station::Millstones
+            | Station::Workbench
+            | Station::RuneTable => 46.,
             Station::Cauldron => 110.,
             Station::Furnace => return self.done(),
         };
@@ -91,7 +95,11 @@ pub(crate) fn bend(p: &mut Plan, m: &Making, at: Vec2) {
                 vec3(0.04, top + 0.13, far - 0.34).lerp(vec3(0.2, top + 0.52, far - 0.46), up),
             ];
         }
-        Station::Workbench | Station::RuneTable => {
+        Station::Stove
+        | Station::LogFire
+        | Station::Millstones
+        | Station::Workbench
+        | Station::RuneTable => {
             let away = drawn(u);
             (lean, turn, nod) = (0.34, 0.05 * away, 0.45);
             hips = vec3(0., -0.04, -0.03);

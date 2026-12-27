@@ -34,6 +34,8 @@ From level %low% to %top% it is %whole% hours of bronze work at things of your o
 | `devotion` | Heal hurt animals or anybody who is hurt. They need not ask |
 | `defense` | Wear metal, hold a shield, and stand `block` against whoever attacks |
 | `health` | Comes along with all of these |
+| `fishing` | Equip `I31`. Call `fish()` near ripples |
+| `cooking` | Mill Wheat. Bake Bread at a stove |
 | Crafting skills | See `bellward:crafting` |
 
 To practice alone, carry an axe, pickaxe and sickle on your belt (`me.belt`). This round visits herds and plants on River road.

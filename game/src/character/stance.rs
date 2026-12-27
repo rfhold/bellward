@@ -355,7 +355,9 @@ fn carry(f: &Fighter, slot: usize) -> Vec3 {
 
 /// How far a bottle is at the lips, 0 to 1.
 pub(crate) fn sip(f: &Fighter) -> f32 {
-    let drank = f.notice.filter(|n| n.deed == Deed::Drank && n.age < 42);
+    let drank = f
+        .notice
+        .filter(|n| matches!(n.deed, Deed::Drank | Deed::Ate) && n.age < 42);
     drank.map_or(0., |n| {
         let t = n.age as f32;
         ease(0., 10., t) * (1. - ease(27., 41., t))

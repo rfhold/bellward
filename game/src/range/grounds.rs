@@ -164,6 +164,8 @@ pub fn reason(why: Refusal) -> String {
             let work = n.work(sort);
             format!("{} needs {} {}", sort.name(), work.skill.name(), work.level)
         }
+        Refusal::Full => "Your last meal is at least as strong".into(),
+        Refusal::Rod => "Hold a Fishing rod to fish here".into(),
         Refusal::Lacks(why) => large(&why.words(&Numbers::default())),
         Refusal::Nowhere(to) => match to {
             Place::Ground => "There is no place to land here",
@@ -730,6 +732,10 @@ impl Session {
             },
             (Deed::Took, None) => format!("Took {name}"),
             (Deed::Dropped, _) => format!("Dropped {name}"),
+            (Deed::Ate, _) if bellward_effects::sim::food::raw(n.item) => {
+                format!("Ate raw {name}. Lost 4 health")
+            }
+            (Deed::Ate, _) => format!("Ate {name}. Healing halved"),
             (Deed::Drank, _) => format!("Drank {name}"),
         };
         self.tell(&text);
@@ -1036,6 +1042,9 @@ impl Session {
             Spot::Packed(i) => {
                 let thing = gear.pack.get(i)?;
                 match thing.info().kind {
+                    _ if bellward_effects::sim::food::edible(thing.item) => {
+                        Plan::Do(vec![Choice::Drink(thing.item)])
+                    }
                     Kind::Potion => Plan::Do(vec![Choice::Drink(thing.item)]),
                     Kind::Relic if thing.info().id == items::LANTERN => {
                         Plan::Do(vec![Choice::Wisp {
@@ -1106,6 +1115,9 @@ impl Session {
                         self.tell(&format!("Point at a character and press {key}"));
                     }
                     return;
+                }
+                if bellward_effects::sim::food::edible(item) {
+                    add("Eat", name(), one(Choice::Drink(item)));
                 }
                 if info.kind == Kind::Potion {
                     add("Drink", name(), one(Choice::Drink(item)));
@@ -2174,7 +2186,11 @@ fn works(g: &Range) -> bool {
     let s = g.server.snapshot();
     let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
     let f = &play.fighters[s.you()];
-    let work = || play.bench(me).is_some() || play.spot(s.you(), &s.actors).is_some();
+    let work = || {
+        play.bench(me).is_some()
+            || play.harvest(s.you(), &s.actors, None).is_some()
+            || play.spot(s.you(), &s.actors).is_some()
+    };
     f.ghost.is_some() || f.beast.is_some() || play.reachable(me.at, me.lift).is_none() && work()
 }
 /// Right and left, down and up.
@@ -4138,6 +4154,61 @@ mod tests {
         actors[0].dir = (middle - at).normalize();
         tick(&mut app, &[], &[]);
         app
+    }
+    #[test]
+    fn food_from_held_f_to_the_stove_and_a_click_in_the_pack() {
+        use KeyCode::*;
+        use bellward_effects::sim::Station;
+        let mut app = crafter(Station::Stove);
+        let live = Balance::read(include_str!("../../assets/balance.txt")).unwrap();
+        game_mut(&mut app).server.rebalance(live.into());
+        let bench = BENCHES
+            .iter()
+            .find(|b| b.station == Station::Stove)
+            .unwrap();
+        gear(&mut app).equip(items::index("I31").unwrap());
+        let n = game(&app).server.snapshot().balance();
+        game_mut(&mut app).server.stage().1.fighters[0]
+            .skills
+            .set(Skill::Cooking, n.levels.start(50));
+        stand(&mut app, [-3.11, 38.89, 0.]);
+        tick(&mut app, &[KeyF], &[]);
+        let s = game(&app).server.snapshot();
+        assert!(
+            me(&app).gathering.is_some(),
+            "at {:?}, rod {}, events {:?}, harvest {:?}",
+            s.actors[0].at,
+            me(&app).rod(),
+            me(&app).events,
+            s.play.as_ref().unwrap().harvest(0, &s.actors, None)
+        );
+        for _ in 0..185 {
+            tick(&mut app, &[KeyF], &[]);
+        }
+        assert_eq!(
+            me(&app).gear.count(items::index("T18").unwrap()),
+            1,
+            "{:?} {:?}",
+            me(&app).gathering,
+            me(&app).events
+        );
+        let at = bench.stands[0];
+        stand(&mut app, [at.x, at.y, bench.at.y]);
+        tick(&mut app, &[KeyF], &[]);
+        let dish = items::index("T35").unwrap();
+        assert_eq!(session(&app).counter.item, Some(dish));
+        click(&mut app, Spot::Make, MouseButton::Left);
+        wait(&mut app, 250);
+        assert_eq!(me(&app).gear.count(dish), 1);
+        let i = me(&app)
+            .gear
+            .pack
+            .iter()
+            .position(|t| t.item == dish)
+            .unwrap();
+        click(&mut app, Spot::Packed(i), MouseButton::Left);
+        assert_eq!(me(&app).meal.peak, 12);
+        assert!(logged(&app, "Ate Fried perch. Healing halved"));
     }
     #[test]
     fn f_opens_a_station_and_the_button_makes_what_is_picked() {

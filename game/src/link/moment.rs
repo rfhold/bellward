@@ -199,6 +199,9 @@ pub struct Body {
     /// Seconds left of an Endurance potion.
     #[serde(default, skip_serializing_if = "none")]
     pub endurance: f32,
+    /// Original meal strength and ticks still to run.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub meal: (u8, u32),
     /// What it carries, or what lies in its grave: worn by place, and the pack.
     pub worn: BTreeMap<String, Item>,
     pub pack: Vec<Item>,
@@ -500,6 +503,7 @@ impl Body {
             health: a.hp.max(0.),
             stamina: f.stamina,
             endurance: seconds(f.endurance),
+            meal: (f.meal.peak, f.meal.left),
             worn,
             pack,
             belt: hung(gear),
@@ -873,6 +877,13 @@ fn restore(
     f.endurance = ticks(body.endurance).min(play.balance.potions.endurance);
     if body.arrives {
         return false;
+    }
+    let (peak, left) = body.meal;
+    if (10..=50).contains(&peak) && left > 0 && body.health > 0. {
+        f.meal = crate::sim::food::Meal {
+            peak,
+            left: left.min(crate::sim::food::LASTS),
+        };
     }
     let free = body.ghost.as_ref().filter(|g| g.kind == Haunt::Free);
     let health = share(body.health, f.most_health(&play.balance));

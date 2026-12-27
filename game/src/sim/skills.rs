@@ -158,7 +158,7 @@ impl Fighter {
     pub fn most_health(&self, n: &Balance) -> f32 {
         match &self.beast {
             Some(b) => n.animal(b.kind).health,
-            None => n.health(self.level(Skill::Health, n)),
+            None => n.health(self.level(Skill::Health, n)) + self.meal.extra(),
         }
     }
     /// The part of damage that practice in Defense leaves.

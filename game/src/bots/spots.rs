@@ -29,7 +29,7 @@ pub struct Spot {
     pub can: bool,
 }
 
-/// A furnace, an anvil, a workbench, a rune table or a cauldron.
+/// Where a character can work at a station.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stand {
     pub kind: Place,
@@ -262,6 +262,8 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
             format!("needs {} {}", work.skill.name(), work.level)
         }
         Refusal::Tool(sort) => format!("needs {}", a_tool(n.work(sort).tool?)),
+        Refusal::Full => "a meal at least this strong is still at work".into(),
+        Refusal::Rod => "hold a Fishing rod".into(),
         Refusal::Lacks(why) => why.words(n),
         Refusal::Teleport(to, why) => why.words(to),
         Refusal::PackFull => "the pack is full".into(),

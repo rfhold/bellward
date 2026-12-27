@@ -112,14 +112,14 @@ local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "d
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "enduring", "poisoned", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
-	"belt", "working", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
+	"belt", "working", "meal", "fortified", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
 	"talking", "teleporting", "circles", "indoors" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
 ANIMAL.move, ANIMAL.progress = true, true
 local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "solids", "spots",
-	"stations", "friends", "party", "invited_by", "invited" })
+	"shoals", "stations", "friends", "party", "invited_by", "invited" })
 
 local function unknown(what, key, fields)
 	if GONE_FIELDS[key] then
@@ -289,7 +289,7 @@ local view_meta = field("view", VIEW, function(self, key)
 		end
 	elseif key == "spells" or key == "wards" then
 		made = owned(placed(raw[key] or {}))
-	elseif key == "items" or key == "solids" or key == "spots" or key == "stations" then
+	elseif key == "items" or key == "solids" or key == "spots" or key == "stations" or key == "shoals" then
 		made = placed(raw[key] or {})
 	elseif VIEW[key] then
 		made = table.clone(raw[key] or {})
@@ -397,7 +397,7 @@ local KINDS = {
 	end,
 }
 local THINGS = { animal = "animals", item = "items", solid = "solids", spell = "spells", ward = "wards",
-	spot = "spots", station = "stations" }
+	spot = "spots", shoal = "shoals", station = "stations" }
 local function every_one(name, within, pick, verb)
 	if type(within) ~= "number" then
 		fail("The second value of " .. verb .. " is a distance in metres, got " .. kind(within) .. ".")
@@ -974,6 +974,61 @@ function api.gather(...)
 	return ok, reason
 end
 
+local function harvest(verb, target, close, given)
+	local o = options(verb, given, { run = "boolean", within = "number" })
+	if me.ghost then
+		return no(GHOST)
+	elseif not target then
+		return no("no target")
+	elseif verb == "fish" and not table.find(me.worn, "I31") then
+		return no("equip a fishing rod")
+	end
+	local at = where(target, verb)
+	if not at then
+		return no("no target")
+	end
+	if apart(me.at, at) > close + 0.3 then
+		local there, stuck = api.go_to(target, { near = close, run = o.run, within = o.within })
+		if not there then
+			return false, stuck
+		end
+	end
+	at = where(target, verb)
+	if not at then
+		return no("no target")
+	end
+	clear("walk")
+	change.walk, change.hands = "stay", { work = { at = copy(at) } }
+	local began, seen, ended = kit.now, false, nil
+	return work("hands", 65, function()
+		if told.found then
+			return true, told.refused and told.refused.why
+		elseif me.ghost then
+			return false, GHOST
+		elseif told.refused then
+			return false, told.refused.why
+		elseif me.working then
+			seen = true
+		elseif seen then
+			ended = ended or kit.now
+			if kit.now - ended > view.lag + 0.2 then
+				return false, "interrupted"
+			end
+		elseif kit.now - began > 1.6 then
+			return false, "did not start"
+		end
+		return nil
+	end, free)
+end
+function api.fish(shoal, given)
+	return harvest("fish", shoal or api.nearest("shoal"), 4.1, given)
+end
+function api.milk(cow, given)
+	return harvest("milk", cow or api.nearest("animal", huge, function(a)
+		return a.kind == "cow"
+	end), 1.7, given)
+end
+
 -- Making things at stations.
 local function known(thing, verb)
 	local name = if type(thing) == "table" and not rawget(thing, DATA) then thing.item or thing.id else thing
@@ -1006,7 +1061,7 @@ function api.make(thing, count, given)
 	if type(count) == "table" and given == nil then
 		count, given = nil, count
 	end
-	local o = options("make", given, { run = "boolean", within = "number" })
+	local o = options("make", given, { fire = "boolean", run = "boolean", within = "number" })
 	local recipe = known(thing, "make").recipe
 	local done = { made = 0, lost = 0 }
 	local function not_now(why)
@@ -1026,13 +1081,24 @@ function api.make(thing, count, given)
 		return not_now("needs " .. (if recipe.tool == "axe" then "an " else "a ") .. recipe.tool)
 	end
 	local most, lacks = enough(recipe)
+	local kind = recipe.station
+	if o.fire then
+		if kind ~= "stove" then
+			return not_now("only dishes cook over a log fire")
+		end
+		kind = "log-fire"
+		most = math.min(most, me.counts.U05 or 0)
+		if most == 0 and not lacks then
+			return not_now("needs 1 Log")
+		end
+	end
 	if lacks then
 		change.check_recipe = recipe.item
 		return not_now(lacks)
 	end
 	count = if count == "all" then most else math.floor(count or 1)
 	local station = api.nearest("station", huge, function(s)
-		return s.kind == recipe.station
+		return s.kind == kind
 	end)
 	if not station then
 		return not_now(NO_WAY)
@@ -1458,6 +1524,28 @@ function api.hang(item)
 		return true
 	end
 	return false, why
+end
+function api.eat(item)
+	local food = known(item, "eat")
+	local id = food.id
+	if me.ghost then
+		return no(GHOST)
+	elseif food.recipe and food.recipe.health then
+		if (me.meal or 0) >= food.recipe.health then
+			return no("a meal as good or better is still at work")
+		end
+	elseif id < "T10" or id > "T25" then
+		return no("that is no food")
+	end
+	local had = carried(id)
+	if had == 0 then
+		return no(NOTHING)
+	end
+	once({ drink_this = id })
+	local ok, why = soon(function()
+		return if carried(id) < had then true else nil
+	end)
+	return ok == true, if ok == nil then "did not work" else why
 end
 function api.drink(item)
 	local id = if item == nil then nil else id_of(item, "drink")

@@ -67,7 +67,10 @@ impl Fighter {
     }
     /// Whether what the hands usually hold is on the back for work.
     pub fn slung(&self) -> bool {
-        self.tool.is_some() || self.picks().is_some_and(|t| t.bare) || self.bare()
+        self.gathering.is_some_and(|g| g.target.cow.is_some())
+            || self.tool.is_some()
+            || self.picks().is_some_and(|t| t.bare)
+            || self.bare()
     }
     /// The hand that performs an action, preferring the requested one.
     pub(crate) fn hand_for(&self, action: Action, off: bool) -> Option<usize> {
@@ -184,7 +187,7 @@ impl Play {
         let able = able && f.depth <= CHEST && pad.action.is_none();
         let still = pad.movement == Vec2::ZERO;
         if let Some(t) = f.toil {
-            let stopped = !able || !still || p.hp < t.health - 0.001;
+            let stopped = !able || !still || p.hp < t.health.min(f.most_health(&n)) - 0.001;
             let there = self.gap(t.spot, &p, actors).is_some();
             let f = &mut self.fighters[id];
             let h = f.gesture;

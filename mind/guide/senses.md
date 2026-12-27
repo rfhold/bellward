@@ -81,7 +81,7 @@ Neither changes a fight. Spells hurt and heal friends, party members and everybo
 | `sparring()` | your opponent in a practice fight while you see them. Nil in the world |
 | `time()` | seconds, only good for differences |
 
-`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"animal"` (alive), `"item"`, `"solid"` (what stands in the way: trees and rocks), `"spot"` (what can be gathered: trees, rocks and plants), `"spell"` (those in the air, but not yours), `"ward"`.
+`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"animal"` (alive), `"item"`, `"solid"` (what stands in the way: trees and rocks), `"shoal"` (fish), `"spot"` (what can be gathered: trees, rocks and plants), `"spell"` (those in the air, but not yours), `"ward"`.
 
 `choose` is a function that says yes or no to each. So you can look for whomever you mean:
 
@@ -133,12 +133,15 @@ if hemp and not hemp.can then
 end
 ```
 
+## Fishing and food
+`view.shoals` lists ripples in sight. Each has `at`, `distance`, `item` (fish id) and `can` (rod equipped). `me.meal` is the original health bonus of your dish and `me.fortified` the seconds it has left. Both are zero before you eat.
+
 ## Stations
-A station is a furnace, an anvil, a workbench, a rune table or a cauldron. `view.stations` has every one of the land, the nearest first, also those out of sight. Topic crafting tells what each is for.
+A station is a place to make something. `view.stations` has every one of the land, the nearest first, also those out of sight. Topic crafting tells what each is for.
 
 | Field | Is |
 |---|---|
-| `kind` | `"furnace"`, `"anvil"`, `"workbench"`, `"rune-table"` or `"cauldron"` |
+| `kind` | `"furnace"`, `"anvil"`, `"workbench"`, `"rune-table"`, `"cauldron"`, `"stove"`, `"log-fire"` or `"millstones"` |
 | `at`, `distance`, `height` | where you stand to work there, metres from you, and the floor it is on |
 | `heat` | of a furnace in sight: for how many pieces it is still hot. nil if you do not see it |
 

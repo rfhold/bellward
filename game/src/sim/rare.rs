@@ -102,6 +102,7 @@ impl Fighter {
             || self.travel.is_some()
             || self.making.is_some()
             || self.toil.is_some()
+            || self.gathering.is_some()
         {
             return None;
         }
@@ -148,7 +149,9 @@ impl Play {
 
     fn restore(&mut self, id: usize, p: &mut Actor, tick: u32, amount: f32, item: &'static str) {
         let old = p.hp;
-        p.hp = (old + amount).min(self.most_health(id)).max(old);
+        p.hp = (old + amount * self.fighters[id].healing())
+            .min(self.most_health(id))
+            .max(old);
         if p.hp > old {
             p.heal_glow(1, tick);
             p.heal_soft = true;

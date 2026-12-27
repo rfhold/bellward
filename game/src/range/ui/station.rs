@@ -38,10 +38,20 @@ pub struct Sort {
 /// The tabs of a station, in the order in which they open.
 pub fn sorts(n: &Balance, at: Station) -> Vec<Sort> {
     let mut all: Vec<Sort> = vec![];
-    for r in n.recipes.iter().filter(|r| r.station == at) {
+    for r in n.recipes.iter().filter(|r| r.station == at.recipes()) {
         let (word, metal) = match at {
             Station::Furnace if r.skill == Skill::Smithing => ("Bars", None),
             Station::Furnace => ("Jewelry", None),
+            Station::Stove | Station::LogFire => (
+                match ITEMS[usize::from(r.item)].id {
+                    "T30" | "T31" | "T32" | "T33" | "T34" => "Meat",
+                    "T35" | "T36" | "T37" | "T38" | "T39" => "Fish",
+                    "T40" | "T41" | "T42" => "Baking",
+                    _ => "Soups",
+                },
+                None,
+            ),
+            Station::Millstones => ("", None),
             Station::Anvil => ("", Some(r.needs[0].0)),
             Station::Cauldron => ("", None),
             Station::Workbench => (r.skill.name(), None),
@@ -66,6 +76,8 @@ fn verb(r: &Recipe) -> &'static str {
     match (r.station, r.skill) {
         (Station::Furnace, Skill::Smithing) => "Smelt",
         (Station::Furnace, _) => "Cast",
+        (Station::Millstones, _) => "Grind",
+        (Station::LogFire | Station::Stove, _) => "Cook",
         (Station::Anvil, _) => "Forge",
         (Station::Cauldron, _) => "Brew",
         (Station::RuneTable, _) => "Carve",
@@ -127,6 +139,10 @@ fn sheet<'a>(c: &Counter, n: &'a Balance, play: &Play, f: &Fighter, bench: usize
     if recipe.station == Station::Furnace {
         most = most.min(hot + have(log) * u32::from(n.fuel));
     }
+    let fire = BENCHES[bench].station == Station::LogFire;
+    if fire {
+        most = most.min(have(log));
+    }
     let most = most.min(u32::from(MOST));
     let want = [1, 5, most.max(1)][c.many];
     let mut needs: Vec<Need> = (recipe.needs.iter())
@@ -138,7 +154,8 @@ fn sheet<'a>(c: &Counter, n: &'a Balance, play: &Play, f: &Fighter, bench: usize
         })
         .collect();
     let logs = want.saturating_sub(hot).div_ceil(u32::from(n.fuel));
-    if recipe.station == Station::Furnace && logs > 0 {
+    let logs = if fire { want } else { logs };
+    if (fire || recipe.station == Station::Furnace) && logs > 0 {
         needs.push(Need {
             item: log,
             count: logs,
@@ -265,7 +282,7 @@ impl Session {
 
 /// A spark for what is hot, a crack for what is brittle.
 fn mark(o: &mut Page, at: Vec2, how: Mishap) {
-    if matches!(how, Mishap::Spills | Mishap::BoilsOver) {
+    if matches!(how, Mishap::Spills | Mishap::BoilsOver | Mishap::Burns) {
         for (turn, long) in [(0f32, 11.), (1.05, 8.), (2.09, 8.)] {
             let way = Vec2::from_angle(turn + 1.571) * long * 0.5;
             o.line(at - way, at + way, 1.6, HOT);
@@ -397,7 +414,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
     }
     if let Some((how, lost)) = r.risk.as_ref().filter(|_| sheet.risky) {
         let y = parts.risk;
-        let hot = matches!(how, Mishap::Spills | Mishap::BoilsOver);
+        let hot = matches!(how, Mishap::Spills | Mishap::BoilsOver | Mishap::Burns);
         let (ground, tone) = if hot {
             (0x30241a, HOT)
         } else {
@@ -409,6 +426,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
             Mishap::Spills => "Can spill",
             Mishap::BoilsOver => "Can boil over",
             Mishap::Shatters => "Can shatter",
+            Mishap::Burns => "Can burn",
             Mishap::Snaps => "Can snap",
         };
         o.text(b.x + 29., y + 13.5, word, SMALL, tone);
@@ -461,6 +479,9 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
                 },
                 (Station::Furnace, 1) => "Hot for 1 more piece".into(),
                 (Station::Furnace, hot) => format!("Hot for {hot} more pieces"),
+                (Station::Stove | Station::LogFire, _) => {
+                    format!("+{} health, half healing for 4 min", n.meals[&r.item])
+                }
                 _ => "Needs no tool".to_string(),
             };
             o.text(b.x + 7., y + 12.5, &text, SMALL, MUTED);

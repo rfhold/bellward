@@ -40,12 +40,12 @@ const CHAPTERS: [(&str, &str, &str); 9] = [
     ),
     (
         "levels",
-        "All fifteen skills: what teaches each, how much, how long a level takes, what it brings, and good ways to raise it alone or with a teammate. Load it to raise a skill.",
+        "All eighteen skills: what teaches each, how much, how long a level takes, what it brings, and good ways to raise it alone or with a teammate. Load it to raise a skill.",
         include_str!("chapters/levels.md"),
     ),
     (
         "things",
-        "Gear and metals, what goes where on the body, belt, pack and its room, potions, picking up, dropping and giving, teleport tablets. Load it when you handle things.",
+        "Gear and metals, what goes where on the body, belt, pack and its room, meals, potions, picking up, dropping and giving, teleport tablets. Load it when you handle things.",
         include_str!("chapters/things.md"),
     ),
     (
@@ -283,7 +283,7 @@ fn teaches(skill: Skill) -> &'static str {
         Skill::Enchanting => "carving runes, tablets and pages",
         Skill::Alchemy => "brewing potions",
         Skill::Taming => "catching, riding and tending mounts",
-        Skill::Cooking => "making meals",
+        Skill::Cooking => "milling wheat and making meals",
         Skill::Fishing => "catching fish",
     }
 }
@@ -311,7 +311,7 @@ fn skills(n: &Balance) -> String {
             Skill::Forestry => kinds(skill, "trees"),
             Skill::Foraging => kinds(skill, "plants"),
             Skill::Taming => "camel at 10, horse at 20, ibex at 30".into(),
-            Skill::Fishing => "more kinds of fish".into(),
+            Skill::Fishing => "fish bite sooner".into(),
             _ => "more things to make".into(),
         };
         format!("| `{}` | {} | {brings} |", word(skill), teaches(skill))

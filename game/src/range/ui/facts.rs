@@ -68,6 +68,12 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
             Some(b.left.div_ceil(60)),
         ));
     }
+    if f.meal.left > 0 {
+        all.push((
+            ("T30", "Fortified: healing is halved"),
+            Some(f.meal.left.div_ceil(60)),
+        ));
+    }
     if f.haste > 0 {
         let quick = "Quick: stamina returns twice as fast";
         all.push((("boots", quick), Some(f.haste.div_ceil(60))));
@@ -164,6 +170,23 @@ pub fn job(kind: Kind) -> &'static str {
 pub fn about(gear: &Gear, index: ItemIndex) -> String {
     let n = Numbers::default();
     let item = &ITEMS[usize::from(index)];
+    if let Some(health) = n.meals.get(&index) {
+        return format!(
+            "+{health} health and maximum. Fades over 4 min. Half healing. Only a stronger meal counts."
+        );
+    }
+    if bellward_effects::sim::food::raw(index) {
+        return format!(
+            "Raw: costs 4 health. {}",
+            purpose(&n, index).unwrap_or_default()
+        );
+    }
+    if item.id == "T46" {
+        return "Too burnt to eat.".into();
+    }
+    if item.id == "I31" {
+        return "Equip and hold Use by ripples to fish.".into();
+    }
     if let Some(power) = item.ability() {
         let stats = if let Some(d) = damage_of(item, gear.item(AMMO)) {
             format!("{} damage. ", range(d))

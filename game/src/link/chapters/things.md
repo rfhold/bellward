@@ -59,6 +59,9 @@ if who then
 end
 ```
 
+## Meals
+`eat("Bread")` raises health and its limit. The limit falls over four minutes. All heals give half until then. Only a stronger dish adds more, and only the difference. Raw meat and fish hurt you.
+
 ## Potions
 `drink()` takes what helps now:
 

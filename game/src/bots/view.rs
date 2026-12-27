@@ -22,6 +22,15 @@ use glam::{Vec2, Vec3Swizzles, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shoal {
+    pub item: ItemId,
+    #[serde(with = "super::point")]
+    pub at: Vec2,
+    pub distance: f32,
+    pub can: bool,
+}
+
 /// Half of the picture a player has at the usual zoom, in metres on the ground.
 pub const PICTURE: Vec2 = vec2(9.45, 7.95);
 /// Whether a place is inside the picture around `me`.
@@ -49,6 +58,8 @@ pub struct View {
     pub solids: Vec<Solid>,
     /// Where something can be gathered, the nearest first.
     pub spots: Vec<Spot>,
+    #[serde(default)]
+    pub shoals: Vec<Shoal>,
     /// Every station of the land, the nearest first.
     pub stations: Vec<Stand>,
     /// Since the last look, oldest first.
@@ -158,6 +169,10 @@ pub struct Me {
     pub skills: Practice,
     /// I work at a spot.
     pub working: bool,
+    #[serde(default)]
+    pub fortified: f32,
+    #[serde(default)]
+    pub meal: u8,
     /// My work at a station.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub making: Option<spots::Making>,
@@ -1034,7 +1049,9 @@ impl View {
                 .filter_map(|(_, i)| i.map(ItemId))
                 .collect(),
             skills: Practice::of(f, n),
-            working: f.toil.is_some(),
+            working: f.toil.is_some() || f.gathering.is_some(),
+            fortified: f.meal.left as f32 * DT,
+            meal: f.meal.peak,
             making: f.making.as_ref().map(spots::Making::of),
             teleporting: f.travel.as_ref().map(Teleporting::of),
             circles: (0..CIRCLES.len())
@@ -1109,6 +1126,20 @@ impl View {
                     id: ItemId(id),
                     at,
                     height,
+                })
+                .collect(),
+            shoals: crate::sim::food::SHOALS
+                .iter()
+                .filter(|t| {
+                    play.land.solid.is_some()
+                        && n.harvest.contains_key(&t.item)
+                        && eyes.see(t.at, t.lift)
+                })
+                .map(|t| Shoal {
+                    item: ItemId(t.item),
+                    at: t.at,
+                    distance: p.at.distance(t.at),
+                    can: t.can(f),
                 })
                 .collect(),
             spots: spots::seen(&then.spots, p.at, f, n, eyes),

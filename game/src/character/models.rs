@@ -470,6 +470,36 @@ fn item(id: &str, data: &'static [u8], v: &Value) -> Item {
     } else {
         v
     };
+    // Give the hanging tackle its own matrix so a cast can put it away.
+    let mut rod;
+    let v = if id == "I31" {
+        rod = v.clone();
+        let slots = rod["slots"].as_array_mut().unwrap();
+        let mut tackle = slots[0].clone();
+        let line = |c: &Value| {
+            matches!(
+                c[0].as_str(),
+                Some("I31 line" | "I31 float" | "I31 line end" | "I31 hook")
+            )
+        };
+        slots[0]["covers"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|c| !line(c));
+        tackle["covers"].as_array_mut().unwrap().retain(line);
+        slots.push(tackle);
+        for human in rod["fits"].as_array_mut().unwrap() {
+            for pose in human.as_object_mut().unwrap().values_mut() {
+                for copy in pose["copies"].as_array_mut().unwrap() {
+                    let original = copy[0].clone();
+                    copy.as_array_mut().unwrap().push(original);
+                }
+            }
+        }
+        &rod
+    } else {
+        v
+    };
     let fits = fits(v);
     let listed = v["slots"].as_array().unwrap();
     let mut width = listed.len();
@@ -673,6 +703,21 @@ pub fn models() -> &'static Models {
     MODELS.get_or_init(load)
 }
 
+#[test]
+fn fishing_rod_can_hide_its_hanging_line_during_a_cast() {
+    let i = ITEMS.iter().position(|item| item.id == "I31").unwrap();
+    let rod = &models().items[i];
+    assert_eq!(rod.slots.len(), 2);
+    for slot in [0, 1] {
+        assert!(rod.mesh(0).corners.iter().any(|c| c.slots[0] == slot));
+    }
+    for poses in &rod.fits {
+        assert!(poses.contains_key("strike"), "{:?}", poses.keys());
+        for pose in poses.values() {
+            assert_eq!(pose.copies[0].len(), 2);
+        }
+    }
+}
 #[test]
 fn desert_items_have_rigid_meshes() {
     for id in [
