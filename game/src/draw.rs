@@ -159,6 +159,24 @@ impl Camera {
             24 => vec2(-0.7, -0.8),
             15 => vec2(0.16, -0.44),
             _ => Vec2::ZERO,
+        };
+        if let Some(play) = &state.play {
+            let p = state.self_of(state.you());
+            if p.lift < -1.75 {
+                for b in play.fighters.iter().filter_map(|f| f.beast.as_ref()) {
+                    if b.kind == crate::sim::Beast::Troll
+                        && let Some(c) = b.coming
+                        && c.wait < 360
+                        && c.age < 35
+                        && level(p.lift, c.lift)
+                    {
+                        let near = (1. - p.at.distance(c.at) / 24.).max(0.);
+                        let tremor = (1. - c.wait as f32 / 360.) * (1. - c.age as f32 / 35.);
+                        let t = (state.tick as f32 - state.lag) * 0.71;
+                        self.center += vec2(t.sin(), (1.7 * t).cos()) * (0.055 * near * tremor);
+                    }
+                }
+            }
         }
     }
     /// Lets the view rise and sink with the player. Call it once for each picture.

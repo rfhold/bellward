@@ -266,6 +266,7 @@ impl Server {
                 // One that was thrown into a house or a river goes home once nobody looks. Whoever
                 // leads it does.
                 if let Some(home) = home
+                    && b.coming.is_none()
                     && (s.tick + id as u32).is_multiple_of(ASTRAY)
                     && b.place == Place::Ground
                     && !Ground::of(b.kind, &play.land).at_lift(p.lift).free(p.at)

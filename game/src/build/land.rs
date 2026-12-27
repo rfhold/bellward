@@ -572,7 +572,10 @@ pub static LAND: LazyLock<Land> = LazyLock::new(|| {
         .map(|t| t.middle() + t.reach)
         .reduce(Vec2::max)
         .unwrap_or_default();
-    let mut land = Land::new(low - FAR, high + FAR);
+    // A larger village must sample the old roads on the same grid: trees grow by the rim.
+    let origin = vec2(-164.13971, -114.65877);
+    let aligned = origin + ((low - FAR - origin) * FINE).floor() / FINE;
+    let mut land = Land::new(aligned, high + FAR);
     for place in TOWN.iter() {
         land.building(&place.site.plan, |p| place.site.to_world(p));
         land.lay(&place.patches);

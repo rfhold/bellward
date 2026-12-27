@@ -1,6 +1,7 @@
 use crate::{
     draw::*,
     sim::{Beast, Play, beasts::Coming},
+    terrain::{CRATER, cave},
 };
 use glam::{Vec2, Vec3};
 use std::f32::consts::TAU;
@@ -29,6 +30,23 @@ impl Frame {
     fn warning(&mut self, kind: Beast, c: Coming) {
         let t = 1. - c.wait as f32 / 1800.;
         match kind {
+            Beast::SpiderQueen if self.underground => {
+                self.level(cave::FLOOR);
+                for path in cave::WAYS {
+                    for edge in path.windows(2) {
+                        let way = (edge[1] - edge[0]).normalize();
+                        let count = (edge[0].distance(edge[1]) / 6.).ceil() as usize;
+                        for i in 0..count {
+                            let at = edge[0].lerp(edge[1], (i as f32 + 0.5) / count as f32);
+                            let p = at + way.perp() * (rand(i + count) - 0.5) * 5.;
+                            if self.shows(p, 3., 2.) {
+                                let size = 0.28 + t * (1.45 + rand(i));
+                                self.egg_web(p, size * 0.6, way, size, 0.3 + t * 0.65);
+                            }
+                        }
+                    }
+                }
+            }
             Beast::Dracula => {
                 self.level(0.);
                 for i in 0..7 {
@@ -41,7 +59,7 @@ impl Frame {
             }
             Beast::Dragon => {
                 let dir = Vec2::new(-0.85, 0.53).normalize();
-                let p = c.at + dir * ((t - 0.92) * 350.);
+                let p = CRATER + dir * ((t - 0.68) * 350.);
                 self.level(0.);
                 if self.covered(p, 0.) || !self.shows(p, 13., 0.) {
                     return;
