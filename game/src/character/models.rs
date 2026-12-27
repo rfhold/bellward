@@ -45,12 +45,13 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "P01" "P02" "P03" "P04" "P05" "P06" "P07" "P08" "Q01" "Q02" "Q03" "Q04" "Q05" "Q06" "Q07" "Q08"
     "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08"
     "S01" "S02" "S03" "S04" "S05" "S06" "S07" "S08" "S09" "S10" "S11" "S90" "S91" "T01" "T02" "T03"
-    "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
+    "T25" "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
     "W01" "W02" "W03" "W04" "W05"
     "X01" "X02" "X03" "X04" "X05" "X06"
     "Y01" "Y02" "Y03" "Y04" "Y05" "Y06" "Y07" "Y08" "Y09" "Y10" "Y11" "Y12" "Y13" "Y14" "Y15"
     "Z01" "Z02" "Z03" "Z04" "Z05" "Z06" "Z07" "Z08" "Z09" "Z10" "Z11" "Z12" "Z13"
-    "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z44" "Z45"
+    "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z31" "Z38" "Z40" "Z42" "Z43"
+    "Z44" "Z45" "Z46" "Z47" "Z48"
 );
 const PLACEMENTS: &str = include_str!("../../assets/placements.json");
 
@@ -436,15 +437,16 @@ pub(crate) fn outline(corners: &[Corner]) -> Vec<Corner> {
     keep.into_iter().map(|k| corners[k]).collect()
 }
 
+const LOOSE: &[&str] = &[
+    "S06", "S07", "S08", "S09", "S10", "S11", "T25", "Z31", "Z38", "Z40", "Z42", "Z43", "Z44",
+    "Z45", "Z46", "Z47", "Z48",
+];
+
 fn item(id: &str, data: &'static [u8], v: &Value) -> Item {
     let g = Glb::new(data);
     // Loose items with no worn pose share one rigid slot across all their parts.
     let loose;
-    let v = if v.is_null()
-        && matches!(
-            id,
-            "S06" | "S07" | "S08" | "S09" | "S10" | "S11" | "Z44" | "Z45"
-        ) {
+    let v = if v.is_null() && LOOSE.contains(&id) {
         let covers: Vec<_> = g.json["nodes"]
             .as_array()
             .unwrap()
@@ -664,8 +666,8 @@ pub fn models() -> &'static Models {
 }
 
 #[test]
-fn island_items_have_rigid_meshes() {
-    for id in ["S06", "S07", "S08", "S09", "S10", "S11", "Z44", "Z45"] {
+fn loose_items_have_rigid_meshes() {
+    for &id in LOOSE {
         let i = ITEMS.iter().position(|item| item.id == id).unwrap();
         let item = &models().items[i];
         assert_eq!(item.slots.len(), 1);

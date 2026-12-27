@@ -175,6 +175,20 @@ fn every_spot_is_where_it_belongs() {
         }
     }
     let count = |sort| spots.iter().filter(|s| s.0 == sort).count();
+    let on_river_road = |sort: Sort| {
+        let prefix = format!("spots {} ", sort.slug());
+        include_str!("../assets/world.txt")
+            .lines()
+            .filter_map(|line| line.strip_prefix(&prefix))
+            .flat_map(str::split_whitespace)
+            .map(|place| {
+                let (x, z) = place.split_once(',').unwrap();
+                let at = vec2(x.parse().unwrap(), z.parse().unwrap());
+                assert!(spots.contains(&(sort, at)), "{sort:?} moved from {at}");
+                at
+            })
+            .count()
+    };
     for sort in [
         Sort::Hemp,
         Sort::Flax,
@@ -182,12 +196,13 @@ fn every_spot_is_where_it_belongs() {
         Sort::Reeds,
         Sort::Bush,
     ] {
-        assert_eq!(count(sort), 12, "{sort:?}");
+        assert_eq!(on_river_road(sort), 12, "{sort:?}");
     }
     for sort in [Sort::Quickroot, Sort::Moss, Sort::Berries, Sort::Mussels] {
-        assert_eq!(count(sort), 5, "{sort:?}");
+        assert_eq!(on_river_road(sort), 5, "{sort:?}");
     }
-    assert_eq!(count(Sort::Ancient), 6);
+    assert_eq!(count(Sort::Mussels), 5);
+    assert_eq!(on_river_road(Sort::Ancient), 6);
     assert!(count(Sort::Basalt) >= 8);
     for sort in [Sort::Sandstone, Sort::Slate, Sort::Quartz, Sort::Greenstone] {
         assert!(count(sort) >= 7, "{sort:?}");
@@ -688,8 +703,61 @@ fn spells_give_the_stones_of_a_boulder_and_nothing_else() {
 }
 
 #[test]
-fn desert_plants_stay_solid_and_grow_back_after_picking() {
-    for sort in [Sort::DatePalm, Sort::Cactus] {
+#[cfg(feature = "minds")]
+fn a_save_keeps_the_harvest_and_each_picked_plant() {
+    use bellward_effects::{
+        link::moment::Moment,
+        sim::{Part, start::START},
+    };
+
+    fixed::numbers();
+    let ash = Part {
+        name: "Ash".into(),
+        at: START,
+        dir: Vec2::X,
+        human: 0,
+        kit: vec![],
+        runes: 0,
+        skills: Default::default(),
+    };
+    let mut server = Server::river(std::slice::from_ref(&ash));
+    let (_, state) = server.stage();
+    let mut picked = vec![];
+    for sort in Sort::ALL.into_iter().filter(|s| s.plant()) {
+        let p = state.plants.iter_mut().find(|p| p.sort == sort).unwrap();
+        p.gone = Some(1 + sort as u32);
+        let item = items::index(sort.gives().unwrap()).unwrap();
+        state.fighters[0]
+            .gear
+            .stow(items::Thing::new(item))
+            .unwrap();
+        picked.push((sort, p.at, p.gone, item));
+    }
+    let save = Moment::of(server.snapshot(), &Default::default(), &Default::default());
+    let bytes = serde_json::to_vec(&save).unwrap();
+    let loaded: Moment = serde_json::from_slice(&bytes).unwrap();
+    let (server, _, _, _) = loaded.wake(vec![ash], 1);
+    let state = play(&server);
+    for (sort, at, gone, item) in picked {
+        let p = state
+            .plants
+            .iter()
+            .find(|p| p.sort == sort && p.at == at)
+            .unwrap();
+        assert_eq!(p.gone, gone, "{sort:?}");
+        assert_eq!(state.fighters[0].gear.count(item), 1, "{sort:?}");
+    }
+}
+
+#[test]
+fn solid_plants_stay_solid_and_grow_back_after_picking() {
+    for sort in [
+        Sort::DatePalm,
+        Sort::Cactus,
+        Sort::CoconutPalm,
+        Sort::Hive,
+        Sort::Lichen,
+    ] {
         let mut t = scene(sort, level_for(sort), &[], &TOOLS);
         let Spot::Plant(i) = t.spot else { panic!() };
         let world = &*bellward_effects::sim::WORLD;
