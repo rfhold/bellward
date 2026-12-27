@@ -245,10 +245,10 @@ pub fn look() -> Value {
     ));
     let teleporting = json!({
         "type": "object",
-        "properties": { "to": text, "party": yes, "share": num },
+        "properties": { "to": text, "party": yes, "mounts": yes, "share": num },
         "description": "Only during a teleport: to which circle, whether with the party, and how much of the cast is done, from 0 to 1",
     });
-    let me = object(json!({
+    let mut me = object(json!({
         "id": int, "name": text,
         "at": place, "speed": place, "facing": place,
         "height": { "type": "number", "description": "Metres of the feet above the ground outdoors. An upper floor is about 3 higher than the one below" },
@@ -280,6 +280,14 @@ pub fn look() -> Value {
         "wet": yes, "helpless": yes, "sliding": num,
         "ghost": ghost, "body": or_null(place.clone()),
     }));
+    for (name, field) in [
+        ("saddle", &int),
+        ("rope", &int),
+        ("mount_reply", &int),
+        ("mount_error", &text),
+    ] {
+        me["properties"][name] = field.clone();
+    }
     object(json!({
         "name": text,
         "time": num,
@@ -297,6 +305,11 @@ pub fn look() -> Value {
             "items": object(json!({
                 "id": int, "kind": text, "at": place, "speed": place, "facing": place,
                 "distance": num,
+                "wary": num,
+                "mount": object(json!({
+                    "mine": yes, "level": int, "metres": num, "capacity": int,
+                    "stamina": num, "pack": list(text.clone()), "remaining": num,
+                })),
                 "health": { "type": "number", "description": "Share of its full health, 1 to 0" },
                 "down": yes,
                 "doing": { "type": "string", "description": "standing, eating, walking, watching, fleeing, fighting or down" },
@@ -433,6 +446,31 @@ pub fn tidy(v: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn look_describes_the_reins_and_the_mount() {
+        let schema = look();
+        let me = &schema["properties"]["me"]["properties"];
+        for name in ["saddle", "rope", "mount_reply"] {
+            assert_eq!(me[name]["type"], "integer");
+        }
+        assert_eq!(me["teleporting"]["properties"]["mounts"]["type"], "boolean");
+        let animal = &schema["properties"]["animals"]["items"]["properties"];
+        assert_eq!(animal["wary"]["type"], "number");
+        let mount = &animal["mount"]["properties"];
+        for name in [
+            "mine",
+            "level",
+            "metres",
+            "capacity",
+            "stamina",
+            "pack",
+            "remaining",
+        ] {
+            assert!(mount[name].is_object(), "{name}");
+        }
+        assert_eq!(mount["pack"]["items"]["type"], "string");
+    }
 
     #[test]
     fn all_handbook_descriptions_fit_on_one_short_line() {

@@ -1151,8 +1151,8 @@ impl Server {
         play.touches.clear();
         play.trace.clear();
         play.memory.sources.clear();
-        for (f, a) in play.fighters.iter_mut().zip(&mut s.actors) {
-            f.digest(a, &n);
+        for (id, (f, a)) in play.fighters.iter_mut().zip(&mut s.actors).enumerate() {
+            f.digest(id, a, &n, &mut play.trace);
             if empty(a, f) {
                 continue;
             }

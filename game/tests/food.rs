@@ -228,6 +228,21 @@ fn beside(s: &mut Server, t: food::Harvest) {
     step(s, Pad::default(), 2);
 }
 #[test]
+fn reloading_an_older_balance_cancels_a_catch_without_a_source() {
+    let mut s = world();
+    beside(&mut s, SHOALS[0]);
+    s.stage().1.fighters[0].gear.equip(id("I31"));
+    hold(&mut s, 1);
+    assert!(me(&s).gathering.is_some());
+    let old = Balance::read(include_str!("data/balance.txt")).unwrap();
+    assert!(!old.harvest.contains_key(&SHOALS[0].item));
+    s.rebalance(old.into());
+    assert!(me(&s).gathering.is_none());
+    hold(&mut s, 10);
+    assert!(me(&s).gathering.is_none());
+    assert_eq!(me(&s).skills.experience(Skill::Fishing), 0.);
+}
+#[test]
 fn hold_for_a_catch_with_a_rod_in_each_water() {
     let mut s = world();
     beside(&mut s, SHOALS[0]);

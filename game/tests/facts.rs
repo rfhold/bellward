@@ -104,6 +104,96 @@ fn aim(at: Vec2, action: Option<Action>) -> Pad {
 }
 
 #[test]
+fn a_full_meal_fades_in_the_body_and_the_wisp_without_unexplained_losses() {
+    use bellward_effects::sim::{food, items};
+    let mut s = duel(3., &["T30"]);
+    assert!(s.stage().1.mark(0, true));
+    let start = s.snapshot().actors[0].hp;
+    let trial = Trial::new();
+    let mut log = trial.start(&mut s);
+    for t in 0..=food::LASTS {
+        let pick = match t {
+            0 => Some(Pick::Drink(items::index("T30").unwrap())),
+            30 | 300 => Some(Pick::Wisp { dark: false }),
+            _ => None,
+        };
+        log.step(
+            &mut s,
+            &[
+                Pad {
+                    pick,
+                    ..Default::default()
+                },
+                Pad::default(),
+            ],
+        )
+        .unwrap();
+        if t == 100 || t == 301 {
+            assert_eq!(s.snapshot().controlled().wisp.is_some(), t == 100);
+        }
+    }
+    log.finish(&mut s).unwrap();
+    assert_eq!(s.snapshot().actors[0].hp, start);
+    let rows = trial.check(0);
+    assert!(
+        rows.iter()
+            .any(|r| r["event"] == "ate" && r["who"] == "Birch")
+    );
+    let mut loss = 0.;
+    for r in rows.iter().filter(|r| r["event"] == "hurt") {
+        assert_eq!(r["via"], "fade", "{r}");
+        assert_eq!(r["who"], "Birch");
+        loss += r["amount"].as_f64().unwrap();
+    }
+    assert!((loss - 10.).abs() < 0.0001, "{loss}");
+}
+
+#[test]
+fn mounted_healing_names_the_recipient_and_who_spent_the_supplies() {
+    use bellward_effects::sim::mounts::Order;
+    let mut s = duel(1.8, &["T01", "Z38"]);
+    s.loose(Beast::Donkey, &[1]);
+    let (a, p) = s.stage();
+    p.fighters[1].mount.get_or_insert_with(Box::default).owner = "Birch".into();
+    a[1].hp = 0.;
+    let trial = Trial::new();
+    let mut log = trial.start(&mut s);
+    for t in 0..=190 {
+        let order = match t {
+            1 => Some(Order::Revive(1)),
+            5 => Some(Order::Care(1)),
+            188 => Some(Order::Feed(1)),
+            _ => None,
+        };
+        log.step(
+            &mut s,
+            &[Pad {
+                pick: order.map(Pick::Mount),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    }
+    log.finish(&mut s).unwrap();
+    let rows = trial.check(0);
+    let heals: Vec<_> = rows.iter().filter(|r| r["event"] == "heal").collect();
+    assert_eq!(heals.len(), 3, "{heals:?}");
+    for (r, via) in heals.iter().zip(["revive_mount", "mount", "feed"]) {
+        assert_eq!(r["by"], "Birch");
+        assert!(r["who"].as_str().unwrap().starts_with("donkey#"));
+        assert_eq!(r["via"], via);
+    }
+    assert_eq!(heals[1]["amount"], 8.);
+    assert_eq!(heals[2]["amount"], 25.);
+    for name in ["Wheat", "Health potion"] {
+        assert!(
+            rows.iter()
+                .any(|r| r["item"] == name && r["count"] == 1 && r["who"] == "Birch")
+        );
+    }
+}
+
+#[test]
 fn the_fatal_blow_names_the_attacker_weapon_skill_and_level() {
     for (action, kit, gap, weapon, skill) in [
         (

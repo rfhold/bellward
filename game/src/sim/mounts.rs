@@ -408,10 +408,15 @@ impl Play {
                 if actors[j].hp > 0. {
                     return Err("Already on its feet.");
                 }
-                if !self.fighters[id].gear.spend(items::index("T01").unwrap()) {
+                let potion = items::index("T01").unwrap();
+                if !self.fighters[id].gear.spend(potion) {
                     return Err("You need a Health potion.");
                 }
+                self.trace.item(id, Deed::Drank, potion, 1);
+                let before = actors[j].hp;
                 actors[j].hp = most * 0.4;
+                self.trace
+                    .health(j, before, actors[j].hp, id, trace::Via::ReviveMount);
                 self.fighters[j].mount.as_mut().unwrap().fallen = 0;
                 self.fighters[id].note("Your mount lives.");
             }
@@ -423,10 +428,21 @@ impl Play {
                     return Err("Let it rest a moment.");
                 }
                 let feed = order == Feed(j);
-                if feed && !self.fighters[id].gear.spend(items::index("Z38").unwrap()) {
-                    return Err("You need Wheat.");
+                if feed {
+                    let wheat = items::index("Z38").unwrap();
+                    if !self.fighters[id].gear.spend(wheat) {
+                        return Err("You need Wheat.");
+                    }
+                    self.trace.item(id, Deed::Ate, wheat, 1);
                 }
+                let before = actors[j].hp;
                 actors[j].hp = (actors[j].hp + if feed { 25. } else { 8. }).min(most);
+                let via = if feed {
+                    trace::Via::Feed
+                } else {
+                    trace::Via::Care
+                };
+                self.trace.health(j, before, actors[j].hp, id, via);
                 self.fighters[j].mount.as_mut().unwrap().rest = 180;
                 self.fighters[id].lesson(if feed { 30. } else { 10. }, &self.balance);
                 self.fighters[id].note(if feed {

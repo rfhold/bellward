@@ -280,6 +280,14 @@ impl Server {
         if play.land.solid.is_none() {
             return fallen;
         }
+        // Riders follow their mounts after this step. Both must go over the rim together.
+        for (id, f) in play.fighters.iter().enumerate() {
+            if let Some(j) = f.saddle
+                && TERRAIN.ocean(s.actors[j].at) >= FALLS
+            {
+                s.actors[id].at = s.actors[j].at;
+            }
+        }
         for (id, (p, f)) in s.actors.iter_mut().zip(&mut play.fighters).enumerate() {
             if !p.kind.living() || TERRAIN.ocean(p.at) < FALLS {
                 continue;

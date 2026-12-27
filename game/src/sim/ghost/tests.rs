@@ -68,16 +68,55 @@ fn things(g: &Gear) -> String {
     format!("{g:?}")
 }
 
+fn south(d: f32) -> Vec2 {
+    let mut at = vec2(-329., 193.);
+    for _ in 0..12 {
+        at.y += d - TERRAIN.ocean(at);
+    }
+    assert!((TERRAIN.ocean(at) - d).abs() < 0.01, "{at}");
+    at
+}
+
+#[test]
+fn the_mount_and_rider_go_over_the_falls_together() {
+    let at = south(FALLS - 1.);
+    let mut s = Server::river(&[part("one", at, &FULL)]);
+    let (a, p) = s.stage();
+    let j = a
+        .iter()
+        .position(|a| a.kind == Body::Beast(Beast::Donkey))
+        .unwrap();
+    let cargo = items::Thing::new(items::index("Z38").unwrap());
+    let m = p.fighters[j].mount.get_or_insert_with(Box::default);
+    m.owner = "one".into();
+    m.pack.push(cargo.clone());
+    a[j].at = at;
+    a[j].lift = 0.;
+    p.fighters[j].previous_at = at;
+    p.land.stray(j);
+    p.fighters[ME].saddle = Some(j);
+    let had = things(&p.fighters[ME].gear);
+    for _ in 0..30 {
+        s.play_step([Pad::default()]);
+        if s.state.actors[j].hp == 0. {
+            break;
+        }
+        assert_eq!(play(&s).fighters[ME].saddle, Some(j));
+    }
+    assert_eq!(s.state.actors[j].hp, 0.);
+    assert!(TERRAIN.ocean(s.state.actors[j].at) < FALLS);
+    assert_eq!(play(&s).fighters[j].mount.as_ref().unwrap().pack, [cargo]);
+    assert_eq!(s.state.actors[ME].kind, Body::Gone);
+    assert!(play(&s).fighters[ME].saddle.is_none());
+    assert!(!ghost(&s).bound);
+    let grave = play(&s).grave_of(ME).unwrap();
+    assert_eq!(things(&grave.gear), had);
+    assert_eq!(depth(grave.at), 0.);
+    assert!(foot::walkable(grave.at));
+}
+
 #[test]
 fn the_current_takes_a_swimmer_and_the_grave_washes_ashore() {
-    let south = |d: f32| {
-        let mut at = vec2(-329., 193.);
-        for _ in 0..12 {
-            at.y += d - TERRAIN.ocean(at);
-        }
-        assert!((TERRAIN.ocean(at) - d).abs() < 0.01, "{at}");
-        at
-    };
     let at = south(FALLS - 1.);
     let mut s = Server::river(&[part("one", at, &FULL)]);
     assert_eq!(TERRAIN.current(south(24.9)), Vec2::ZERO);

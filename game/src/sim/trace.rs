@@ -14,6 +14,10 @@ pub(crate) enum Via {
     Poison(Action),
     Potion(ItemIndex),
     Food(ItemIndex),
+    MealFade,
+    Care,
+    Feed,
+    ReviveMount,
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -102,7 +102,7 @@ FIELDS = {
     "level": dict(skill=text, level=integer),
     "found": dict(skill=text, **ITEM),
     "made": dict(skill=text, **ITEM),
-    **{event: ITEM for event in ("lost", "took", "dropped", "drank")},
+    **{event: ITEM for event in ("lost", "took", "dropped", "drank", "ate")},
     "lack": dict(item=text, count=integer),
     "stock": dict(items=counts),
     "visit": dict(place=text, **POSITION),
@@ -280,6 +280,8 @@ class Character:
                 self.stock = row["items"]
             else:
                 self.final = row["items"]
+            return
+        if event == "hurt" and row["via"] == "fade" and row["cause"] == "meal":
             return
         self.actions[event] += 1
         if self.group == "free" and "item" in FIELDS[event] and event != "lack":
