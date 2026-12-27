@@ -73,6 +73,9 @@ pub fn label(action: Action) -> &'static str {
             Web => "Web",
             Spit => "Spit",
             Pincers => "Pincers",
+            Talons => "Silent dive",
+            Paw => "Swipe",
+            Roar => "Roar",
             Sting => "Sting",
         },
         Cast(spell) => match spell {
@@ -1426,7 +1429,9 @@ impl Session {
         let mut pads = if let Some(world) = &mut self.world {
             world.before(&g.server)
         } else if self.bots.is_empty() {
-            vec![pad, self.rival(g)]
+            let mut pads = vec![pad, self.rival(g)];
+            self.bots.parrots(state, &mut pads);
+            pads
         } else {
             self.bots.pads(g.server.snapshot())
         };
@@ -1494,7 +1499,13 @@ impl Session {
         self.at_station(g);
         let s = g.server.snapshot();
         let bots = self.world.as_ref().map_or(&self.bots, |w| &w.bots);
-        self.chat.listen(bots, s.tick, |i| bonds::name(s, i));
+        self.chat.listen(bots, s.tick, |i| {
+            if s.actors.get(i).and_then(|a| a.kind.beast()) == Some(Beast::Parrot) {
+                "a parrot".into()
+            } else {
+                bonds::name(s, i)
+            }
+        });
         g.frame.cam.update(LIVE, g.server.snapshot());
     }
     pub fn draw(&mut self, g: &mut Range, dt: f32, aspect: f32) {

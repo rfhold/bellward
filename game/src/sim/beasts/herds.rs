@@ -165,9 +165,17 @@ pub(crate) fn think_all(s: &mut Snapshot, pads: &mut Vec<Pad>) {
     let thoughts: Vec<_> = (0..=last).map(|id| think(id, &scene, hurt[id])).collect();
     let fighters = &mut s.play.as_mut().unwrap().fighters;
     for (id, thought) in thoughts.into_iter().enumerate() {
-        let (Some(b), Some(t)) = (&mut fighters[id].beast, thought) else {
+        let (Some(b), Some(mut t)) = (&mut fighters[id].beast, thought) else {
             continue;
         };
+        if b.kind == Beast::Parrot
+            && pads[id].press == Some(super::Button::Right)
+            && t.pad.press.is_none()
+            && t.doing != Doing::Fleeing
+            && b.place == Place::Ground
+        {
+            t.pad.press = Some(super::Button::Right);
+        }
         pads[id] = t.pad;
         (b.doing, b.glance, b.asleep) = (t.doing, t.glance, t.asleep);
         b.mind = Some(t.mind);

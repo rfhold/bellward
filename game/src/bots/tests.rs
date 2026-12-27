@@ -762,6 +762,21 @@ fn named(names: &[(&str, Vec2)], party: &[&str]) -> (Server, Bots) {
     (Server::river(&people.collect::<Vec<_>>()), bots)
 }
 #[test]
+fn wings_signals_and_party_words_do_not_teach_a_parrot() {
+    let at = vec2(37.4, -5.6);
+    let (mut server, mut bots) = named(
+        &[("Ash", at), ("Birk", at + Vec2::X), ("Cole", at - Vec2::X)],
+        &["Ash", "Cole"],
+    );
+    server.loose(crate::sim::beasts::Beast::Parrot, &[1]);
+    let s = server.snapshot();
+    bots.say(s, 0, "signal", To::Near, Voice::Signal).unwrap();
+    bots.speak(s, 0, "private", To::Party(Some(at))).unwrap();
+    assert!(bots.parrots.is_empty());
+    bots.speak(s, 0, "public", To::Near).unwrap();
+    assert!(bots.parrots.contains_key(&1));
+}
+#[test]
 fn a_party_hears_its_own_across_the_whole_world_and_nobody_else_does() {
     // Ash in the village with a stranger beside her, Birk in the mine, Cole in the lighthouse.
     let at = [

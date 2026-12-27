@@ -16,6 +16,7 @@ mod keys;
 mod minds;
 mod places;
 mod watch;
+mod wings;
 
 const AT: Vec2 = Vec2::new(-1., 1.2);
 

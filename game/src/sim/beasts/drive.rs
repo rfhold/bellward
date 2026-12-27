@@ -1,5 +1,6 @@
 //! What the keys do with a mob, whether its brain, a script or a player presses them.
 use super::{
+    Beast, Wing,
     ground::{open, sky},
     model::Clip,
     moves::{Button, JAWS, Way, What},
@@ -72,6 +73,13 @@ pub(crate) fn drive(
     let (row, m) = (b.kind.row(), b.model());
     let swimmer = m.has(Clip::Swimming);
     let deep = f.depth > m.shoulder * SWIMS && !swimmer;
+    if f.stagger > 0 {
+        pad.press = None;
+        pad.action = None;
+        pad.roll = false;
+        pad.sprint = false;
+        pad.movement *= crate::sim::rules::STAGGER_PACE;
+    }
     let (press, eat) = (pad.button(), pad.pickup);
     let fresh = press != b.down.key;
     if fresh {
@@ -126,6 +134,7 @@ pub(crate) fn drive(
         let jumps = match what {
             What::Leap
             | What::Go(_)
+            | What::Wing(Wing::Step)
             | What::Hoof(super::Hoof::Climb | super::Hoof::Charge | super::Hoof::Burst) => true,
             What::Blow(blow) => blow.far > 0.,
             _ => false,
@@ -138,10 +147,16 @@ pub(crate) fn drive(
         let barred = match what {
             // From the air everything ends on the ground.
             _ if b.place == Place::Air => (!Animal::lands(p, land.solid)).then_some(Place::Ground),
+            _ if b.kind == Beast::Owl && row.moves[number].clip == Clip::Dive => {
+                (!leads(Place::Air, p, f.depth, land, actors) || !Animal::lands(p, land.solid))
+                    .then_some(Place::Air)
+            }
             What::Go(to) => (!leads(to, p, f.depth, land, actors)).then_some(to),
             _ => None,
         };
-        if let Some(to) = barred {
+        if matches!(what, What::Wing(Wing::Guard)) && f.broken {
+            told = Some(Refusal::Guard);
+        } else if let Some(to) = barred {
             told = told.or(Some(Refusal::Nowhere(to)).filter(|_| wanted));
         } else if wanted && !(held && jumps) {
             let might = n.animal(b.kind).moves[number];
@@ -150,7 +165,11 @@ pub(crate) fn drive(
                 b.down.spent |= !blow;
                 b.rests[number] = might.rest;
                 b.back |= b.place == Place::Under;
-                if b.place == Place::Air {
+                if b.kind == Beast::Owl && row.moves[number].clip == Clip::Dive {
+                    // From the ground it first flies up to the start of the dive.
+                    b.place = Place::Air;
+                    b.next = Some(number);
+                } else if b.place == Place::Air {
                     // First it comes down as far as the clip begins.
                     b.next = Some(number);
                 } else if let What::Go(Place::Thread) = what {
@@ -215,6 +234,19 @@ pub(crate) fn drive(
                     (f.roll_dir, f.enter) = (p.dir, if held { 0. } else { speed * f.ails.pace() });
                 }
             }
+            What::Wing(Wing::Step) => {
+                if act.time == 0. {
+                    let left = -p.dir.perp();
+                    f.roll_dir = if pad.movement.dot(left) < 0. {
+                        -left
+                    } else {
+                        left
+                    };
+                }
+                let len = m.length(act.clip);
+                let phase = std::f32::consts::PI * act.time / len;
+                f.enter = if held { 0. } else { 3. * phase.sin() / len };
+            }
             What::Blow(blow) if blow.far > 0. => {
                 let hit = m.hits(act.clip)[0].min(down);
                 if act.time <= up {
@@ -224,7 +256,12 @@ pub(crate) fn drive(
                         (to.normalize_or(p.dir), to.length().min(blow.far))
                     } else {
                         let past = m.tip(act.clip).unwrap_or(m.reach[1]) + blow.reach * 0.5;
-                        let gap = (to.length() - past).clamp(blow.far * 0.3, blow.far);
+                        let least = if b.kind == Beast::Owl {
+                            0.
+                        } else {
+                            blow.far * 0.3
+                        };
+                        let gap = (to.length() - past).clamp(least, blow.far);
                         (p.dir, gap)
                     };
                     (f.roll_dir, f.enter) = (way, gap / (hit - up));

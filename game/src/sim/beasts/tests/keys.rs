@@ -231,7 +231,7 @@ fn mark(kind: Beast, clip: Clip, blow: Blow) -> Vec2 {
     }
 }
 /// Does this one, and looks at what comes of it.
-fn try_it(kind: Beast, number: usize) {
+pub(super) fn try_it(kind: Beast, number: usize) {
     let row = kind.row();
     let m = &row.moves[number];
     let might = Numbers::default().animal(kind).moves[number];
@@ -283,6 +283,7 @@ fn try_it(kind: Beast, number: usize) {
             t.wait(200);
             assert!((t.me().hp - hurt - might.damage).abs() < 0.05);
         }
+        What::Wing(which) => super::wings::exercise(t, which, m.button),
         What::Leap => {
             t.tap(m.button);
             assert!(t.body().leaping(), "{name}");

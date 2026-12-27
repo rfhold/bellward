@@ -49,7 +49,9 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
     } else if f.doll.is_some() {
         all.push((("push", "Knocked down"), None));
     }
-    if f.stagger > 0 {
+    if f.ails.has(bellward_effects::sim::ails::Ail::Falter) {
+        all.push((("push", "Faltering"), None));
+    } else if f.stagger > 0 {
         all.push((("push", "Staggered: your guard broke"), None));
     }
     if s.actors[s.you()].heat > 0. {

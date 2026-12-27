@@ -157,6 +157,69 @@ fn bare(s: &mut Server, tree: Option<Vec2>) {
         (a.kind, a.hp) = (Body::Gone, 0.);
     }
 }
+#[test]
+fn wings_bear_leaves_distant_characters_alone_then_roars_and_attacks() {
+    let at = vec2(0., 12.);
+    let mut w = Wild::new(&[at + Vec2::X * 8.], Beast::Bear, &[at]);
+    assert!(!w.until(60, |w| w.fights(1)));
+    w.seat(0, w.at(1) + Vec2::X * 2.);
+    let mut moves = BTreeSet::new();
+    for _ in 0..1200 {
+        w.tick();
+        if w.play().fighters[0].ails.has(Ail::Falter) {
+            moves.insert("roar");
+        }
+        match w.blow(1, 0) {
+            Some(Action::Natural(Natural::Bite)) => {
+                moves.insert("bite");
+            }
+            Some(Action::Natural(Natural::Paw)) => {
+                moves.insert("swipe");
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(moves, BTreeSet::from(["bite", "roar", "swipe"]));
+}
+
+#[test]
+fn wings_birds_fly_from_people_and_an_owl_dives_in_defense() {
+    let at = vec2(0., 12.);
+    for kind in [Beast::Pigeon, Beast::Parrot, Beast::Owl] {
+        let mut w = Wild::new(&[at + Vec2::X * 2.], kind, &[at]);
+        assert!(w.until(150, |w| w.mob(1).place == Place::Air), "{kind:?}");
+    }
+    let mut w = Wild::new(&[at + Vec2::X * 2.], Beast::Owl, &[at]);
+    w.hurt(0, 1);
+    assert!(w.until(180, |w| w.blow(1, 0)
+        == Some(Action::Natural(Natural::Talons))));
+}
+
+#[test]
+fn wings_crab_defends_itself_only_after_a_hit() {
+    let at = vec2(0., 12.);
+    let mut w = Wild::new(&[at + Vec2::X * 1.2], Beast::Crab, &[at]);
+    assert!(!w.until(60, |w| w.fights(1)));
+    let mut moves = BTreeSet::new();
+    for t in 0..2400 {
+        if t % 60 == 0 {
+            w.seat(1, at);
+            w.seat(0, at + Vec2::X * 1.2);
+            w.stage().0[1].hp = whole(Beast::Crab);
+            w.hurt(0, 1);
+        }
+        w.pads[0] = Pad {
+            aim: at,
+            action: (t % 60 < 10).then_some(Action::Sword),
+            ..Default::default()
+        };
+        w.tick();
+        if let Some(name) = w.act(1) {
+            moves.insert(name);
+        }
+    }
+    assert_eq!(moves, BTreeSet::from(["guard", "pinch", "side step"]));
+}
 const SWORD: [&str; 2] = ["A01", "H01"];
 const BOW: [&str; 2] = ["C01", "D01"];
 

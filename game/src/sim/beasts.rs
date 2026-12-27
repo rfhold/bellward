@@ -17,6 +17,7 @@ mod model;
 mod moves;
 mod pose;
 mod rig;
+mod wings;
 pub(crate) use drive::{drive, wield};
 pub use glb::{Glb, Json};
 pub use ground::Haunt;
@@ -33,6 +34,7 @@ pub use moves::{Blow, Button, Cry, Move, Shout, Way, What};
 pub(crate) use pose::Bones;
 pub use pose::{Animal, Doing, Place};
 pub(crate) use rig::rigged;
+pub use wings::Wing;
 
 use super::play::Action;
 use super::{Spell, play::Natural::*};
@@ -553,6 +555,7 @@ kinds! {
         defends: [0.; 2],
         flies: Some(Flight { height: 6., pace: 9., climb: 3.6, turn: 3. }),
         moves: &[
+            Move::new(Button::Right, "repeat", Clip::Talk, What::Wing(Wing::Repeat)),
             Move::new(Button::Space, "take off", Clip::TakeOff, What::Go(Place::Air)),
             Move::new(Button::Space, "land", Clip::Landing, What::Go(Place::Ground))
                 .when(Place::Air),
@@ -563,9 +566,15 @@ kinds! {
         paces: [0.28, 0.4, 1.],
         shy: 5.,
         turn: 9.,
-        defends: [0.; 2],
+        defends: [1., 1.],
         flies: Some(Flight { height: 6., pace: 7., climb: 3.6, turn: 2.8 }),
         moves: &[
+            blow(Button::Left, "silent dive", Clip::Dive, Blow {
+                with: Talons,
+                far: 4.,
+                push: 0.7,
+                ..BLOW
+            }).when(Place::Air),
             Move::new(Button::Space, "take off", Clip::TakeOff, What::Go(Place::Air)),
             Move::new(Button::Space, "land", Clip::Landing, What::Go(Place::Ground))
                 .when(Place::Air),
@@ -574,12 +583,39 @@ kinds! {
     }
     Bear "bear" {
         paces: [1., 2.4, 5.],
+        hearing: 5.,
+        temper: Temper::Fierce(Fierce {
+            near: 4.,
+            far: 19.,
+            turns: 1,
+            ring: 3.,
+            pause: [0.2, 0.55],
+            darts: false,
+            roams: 0.35,
+            later: [&[], &[]],
+        }),
+        moves: &[
+            blow(Button::Left, "swipe", Clip::Striking, Blow {
+                with: Paw,
+                cos: 0.25,
+                step: 0.6,
+                push: 5.,
+                ..BLOW
+            }),
+            blow(Button::Right, "bite", Clip::Bite, Blow { step: 0.75, ..BLOW }),
+            Move::new(Button::Space, "roar", Clip::Roar, What::Wing(Wing::Roar)),
+        ],
         ..PLAIN
     }
     Crab "crab" {
         paces: [0.64, 0.95, 2.],
         turn: 8.,
         temper: Temper::Calm,
+        moves: &[
+            head("pinch", Pincers, 0.4, 0.3),
+            Move::new(Button::Right, "guard", Clip::Guard, What::Wing(Wing::Guard)),
+            Move::new(Button::Space, "side step", Clip::Dash, What::Wing(Wing::Step)),
+        ],
         ..PLAIN
     }
     Goblin "goblin" {

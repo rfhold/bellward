@@ -2,7 +2,7 @@
 //! it stands, and presses the key. Those that hunt together go in by turns, and the others walk
 //! around the foe meanwhile.
 use super::{
-    Beast, Fierce, Temper,
+    Beast, Fierce, Temper, Wing,
     mind::{AHEAD, Me, Mind, PAUSE, Thought, Wish, loud},
     moves::{Button, Cry, Way, What},
     pose::{Doing, Place},
@@ -215,6 +215,10 @@ impl Me<'_> {
         let ahead = to.normalize_or(p.dir).dot(p.dir);
         match m.what {
             What::Hoof(hoof) => hoof.fits(self, q, gap, ahead),
+            What::Wing(Wing::Roar) => to.length() < super::wings::ROAR && self.sees(q),
+            What::Blow(blow) if self.b.kind == Beast::Owl => {
+                ahead > 0.75 && gap < blow.far && self.sees(q)
+            }
             What::Blow(blow) => {
                 let past = |usual: f32| model.tip(m.clip).unwrap_or(usual) + blow.reach;
                 match blow.way {
@@ -561,10 +565,22 @@ impl Mind {
                 self.take(me, i, out);
             }
         }
-        if self.fight.key.is_none() && me.threatened(foe) && self.roll() < 0.55 {
-            self.guard(me, out);
+        if self.fight.key.is_none() && me.threatened(foe) {
+            if self.roll() < 0.55 {
+                self.guard(me, out);
+            } else if b.kind == Beast::Crab
+                && free
+                && let Some(i) = me
+                    .row
+                    .moves
+                    .iter()
+                    .position(|m| matches!(m.what, What::Wing(Wing::Step)))
+                && me.ready(i, out.pad.aim)
+            {
+                self.take(me, i, out);
+            }
         }
-        if b.free() {
+        if b.free() && !b.silent() {
             self.step(me, foe, out);
         }
     }
@@ -620,7 +636,12 @@ impl Mind {
     }
     /// Raises a shield, or stands firm.
     fn guard(&mut self, me: &Me, out: &mut Thought) {
-        let shield = |m: &super::Move| matches!(m.what, What::Arm(Action::Block) | What::Brace);
+        let shield = |m: &super::Move| {
+            matches!(
+                m.what,
+                What::Arm(Action::Block) | What::Brace | What::Wing(Wing::Guard)
+            )
+        };
         let Some(i) = me.row.moves.iter().position(shield) else {
             return;
         };
@@ -738,6 +759,9 @@ impl Mind {
                 let straight = far < 3.5 && me.b.place == Place::Ground;
                 out.pad.movement = if straight { ahead } else { self.way };
                 out.pad.sprint = far > 4. || darts && skin > near + 0.4;
+            }
+            _ if me.b.kind == Beast::Crab && p.dir.dot(ahead) < 0.995 => {
+                out.pad.movement = turn(-ahead.perp());
             }
             _ if !stands && p.dir.dot(ahead) < 0.995 => out.pad.movement = turn(ahead),
             _ => {}

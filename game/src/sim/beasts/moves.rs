@@ -69,6 +69,7 @@ impl Move {
 #[derive(Clone, Copy, Debug)]
 pub enum What {
     Hoof(super::Hoof),
+    Wing(super::Wing),
     /// A jump the way it goes.
     Leap,
     /// Strikes in the ticks that the clip names.
@@ -193,7 +194,10 @@ impl Beast {
             let m = &all[*i];
             // Out of the water it can jump at somebody.
             let surges = place == Place::Under && matches!(m.what, What::Blow(b) if b.far > 0.);
-            m.button == key && (m.from == place || surges) && !matches!(m.what, What::Roll)
+            let swoops = self == Beast::Owl && m.clip == Clip::Dive && place == Place::Ground;
+            m.button == key
+                && (m.from == place || surges || swoops)
+                && !matches!(m.what, What::Roll)
         };
         let fits = (0..all.len()).filter(mine).find(|i| rear(i) == behind);
         fits.or_else(|| (0..all.len()).find(mine))
@@ -257,6 +261,7 @@ impl Animal {
         let time = self.act.map_or(0., |a| a.time);
         self.aloft()
             || self.galloping()
+            || self.sides()
             || self
                 .snaps()
                 .is_some_and(|[from, to]| (from..to).contains(&time))
@@ -293,6 +298,7 @@ impl Animal {
                 -1.
             }
             What::Blow(_)
+            | What::Wing(super::Wing::Guard)
             | What::Take
             | What::Web
             | What::Spit
@@ -367,6 +373,7 @@ impl Server {
             match kind.row().moves[number].what {
                 What::Hoof(hoof) => self.hoof_move(id, kind, number, hoof),
                 What::Blow(blow) => self.mob_blow(id, number, blow),
+                What::Wing(super::Wing::Roar) => self.bear_roar(id, number),
                 What::Cry(what, reach) => self.cry(id, kind, what, reach),
                 What::Take => self.snatch(id),
                 What::Web | What::Spit => self.throw_glob(id, number),

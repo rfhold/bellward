@@ -179,7 +179,11 @@ impl<'a> Scene<'a> {
                 id,
                 at: p.at,
                 lift: p.lift,
-                speed: p.locomotion.length(),
+                speed: if b.is_some_and(|b| b.silent()) {
+                    0.
+                } else {
+                    p.locomotion.length()
+                },
                 kind,
                 wild: mind.is_some(),
             });
@@ -426,7 +430,7 @@ impl Mind {
                 } else {
                     9.
                 };
-            let done = self.fight.over() && me.b.free();
+            let done = self.fight.over() && me.b.free() && !me.b.silent();
             if q.hp > 0. && !far && self.left > 0 && !done {
                 let to = (q.at - p.at).normalize_or(p.dir);
                 self.way = self.passage(me, false, |way| way.dot(to));

@@ -13,9 +13,10 @@ pub enum Ail {
     Hold,
     Slow,
     Blind,
+    Falter,
 }
 impl Ail {
-    pub const ALL: [Self; 4] = [Self::Poison, Self::Hold, Self::Slow, Self::Blind];
+    pub const ALL: [Self; 5] = [Self::Poison, Self::Hold, Self::Slow, Self::Blind, Self::Falter];
     /// In `assets/balance.txt`.
     pub fn name(self) -> &'static str {
         match self {
@@ -23,6 +24,7 @@ impl Ail {
             Self::Hold => "hold",
             Self::Slow => "slow",
             Self::Blind => "blind",
+            Self::Falter => "falter",
         }
     }
 }
