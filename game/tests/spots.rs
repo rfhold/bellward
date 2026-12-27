@@ -216,8 +216,9 @@ fn every_spot_is_where_it_belongs() {
     }
     assert_eq!(count(Sort::Mussels), 5);
     assert_eq!(on_river_road(Sort::Ancient), 6);
-    assert!(count(Sort::Basalt) >= 8);
-    for sort in [Sort::Sandstone, Sort::Slate, Sort::Quartz, Sort::Greenstone] {
+    assert_eq!(count(Sort::Basalt), 13);
+    assert_eq!(count(Sort::Greenstone), 9);
+    for sort in [Sort::Sandstone, Sort::Slate, Sort::Quartz] {
         assert!(count(sort) >= 7, "{sort:?}");
     }
     for p in &play(&s).plants {
@@ -231,6 +232,15 @@ fn every_spot_is_where_it_belongs() {
     }
     let mut places = std::collections::HashSet::new();
     for &(sort, at, lift) in &spots {
+        if matches!(sort, Sort::Basalt | Sort::Greenstone) {
+            let ring =
+                bellward_effects::sim::stakes::ring(at, lift).expect("outside the wasteland");
+            assert_eq!(
+                sort == Sort::Greenstone,
+                ring < 2,
+                "{sort:?} at {at} in ring {ring}"
+            );
+        }
         assert!(
             places.insert(((at * 20.).round().as_ivec2(), lift as i32)),
             "duplicate: {at} {lift}"

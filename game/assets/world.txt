@@ -78,14 +78,14 @@ ground mossy -30,30 9
 
 # What can be worked, besides the common trees and boulders that grow by themselves: kind, then its places.
 # How long it takes, what it gives and when it is back stands in balance.txt.
-# Rocks in groups. Basalt, slate and quartz round the mine and at the western cliffs.
-spots basalt -136,8.7 -136.5,4.7 -135.6,13.1 -112.5,-13.8 -109.6,-13.5 -116.7,-17.9 -113.6,-16.6 -110,-18.5 -116.7,-13.2
-spots basalt -105.1,14.8 -101.1,12.1 -100.4,17.1 -102.8,18.9
+# Slate and quartz round the mine and at the western cliffs.
+# Keep the old clearings so that the surrounding trees in saved worlds stay put.
+clearing -136,8.7 -136.5,4.7 -135.6,13.1 -112.5,-13.8 -109.6,-13.5 -116.7,-17.9 -113.6,-16.6 -110,-18.5 -116.7,-13.2
+clearing -105.1,14.8 -101.1,12.1 -100.4,17.1 -102.8,18.9
+clearing -56.7,-26.8 -54,-28.9 -52,-26.4 -60.3,-25.6 -83.5,-19.9 -84.4,-23.1 -85.9,-17.4 -80,-21.7 -81.1,-24.5
 spots slate -134.5,17.2 -136.1,22.9 -135.4,20 -132.9,22.8 -136.9,15.3 -97.1,-25.2 -92.4,-27.1 -94.9,-21.1 -96,-29
 spots slate -119.8,21.6 -121.3,24.7 -122.9,21.7 -118.5,25.8
 spots quartz -89.1,-24.4 -91.5,-20.5 -88.1,-20.6 -104.8,6.3 -101.9,3.8 -105.3,3.2 -102.7,9.7
-# At the abbey, and up the stream from it.
-spots greenstone -56.7,-26.8 -54,-28.9 -52,-26.4 -60.3,-25.6 -83.5,-19.9 -84.4,-23.1 -85.9,-17.4 -80,-21.7 -81.1,-24.5
 # Along the sea and the river.
 spots sandstone 108.8,62.2 112.6,60.4 110.3,57 106.3,65.6 105.7,68.5 88.4,86.7 85.9,89.5 87.5,92.6 90.7,88.6
 spots sandstone 110.3,54.5 114.8,51 115.9,55.5 7.4,34.8 12.3,39 11.3,34.6 6.5,37.7 -55.3,44.9 -60.8,43.1 -55.4,48.6 -57.6,43.1

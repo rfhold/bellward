@@ -131,6 +131,9 @@ pub struct Ground {
     pub admins: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub race: Option<Race>,
+    /// Who still awaits the raven. A world from before the move has no list yet.
+    #[serde(default)]
+    pub ore_news: Option<BTreeSet<String>>,
     #[serde(flatten)]
     pub more: Map<String, Value>,
 }
@@ -158,6 +161,7 @@ impl Default for Ground {
             friends: Friends::default(),
             admins: BTreeSet::new(),
             race: None,
+            ore_news: Some(BTreeSet::new()),
             more: Map::default(),
         }
     }

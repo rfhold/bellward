@@ -33,6 +33,11 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
     if ground.admins.remove(&old) {
         ground.admins.insert(new.into());
     }
+    if let Some(waiting) = &mut ground.ore_news
+        && waiting.remove(&old)
+    {
+        waiting.insert(new.into());
+    }
     let mut characters = 0;
     for sheet in sheets {
         let changed = all(&mut sheet.friends, &old, new, "members")?

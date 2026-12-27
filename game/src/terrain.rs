@@ -187,6 +187,7 @@ pub struct Terrain {
     pub skins: Vec<(Skin, Vec2, f32)>,
     /// Rocks, ancient trees and plants to work at. Common trees and boulders grow by themselves.
     pub spots: Vec<(Sort, Vec2)>,
+    pub(crate) clearings: Vec<Vec2>,
     pub below: Vec<(Sort, Vec2)>,
     /// The river without its small bends: a place and the metres from the source.
     flow: Vec<(Vec2, f32)>,
@@ -291,6 +292,7 @@ impl Terrain {
             herds: vec![],
             skins: vec![],
             spots: vec![],
+            clearings: vec![],
             below: vec![],
             flow: vec![],
             shore: vec![],
@@ -474,6 +476,7 @@ impl Terrain {
                 }
             }
             "lantern" => self.lanterns.extend(places(1)?),
+            "clearing" => self.clearings.extend(places(1)?),
             "fence" => self.fences.push(places(1)?),
             "bench" => self.benches.push((place(words.get(1)?)?, number(2)?)),
             "ground" => self.skins.push((

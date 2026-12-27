@@ -439,6 +439,13 @@ fn a_file_of_the_fourth_form_opens_without_loss_and_learns_circles() {
     // It goes on knowing them, whoever plays, and beyond its death.
     for round in 0..3 {
         let (mut w, mut s) = open(round == 1);
+        assert_eq!(
+            w.notices
+                .iter()
+                .filter(|t| t.contains("A raven brings word"))
+                .count(),
+            usize::from(round == 1)
+        );
         let ash = id(&s, "Ash");
         if round == 2 {
             s.stage().0[ash].hp = 0.;
@@ -460,4 +467,16 @@ fn a_file_of_the_fourth_form_opens_without_loss_and_learns_circles() {
         let known = &world["moment"]["people"]["Ash"]["circles"];
         assert_eq!(*known, json!(["Castle", "Abbey", "Swamp", "Far harbour"]));
     }
+    for sheet in peek("yard").unwrap() {
+        let diary = serde_json::to_string(&sheet.diary).unwrap();
+        assert_eq!(
+            diary.matches("A raven brings word").count(),
+            1,
+            "{}",
+            sheet.name
+        );
+    }
+    let (w, s) = open(true);
+    assert!(w.notices.is_empty());
+    w.close(&s);
 }

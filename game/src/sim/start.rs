@@ -290,6 +290,11 @@ fn growth() -> Vec<(Vec2, Body)> {
                 {
                     continue;
                 }
+                let covers = |q: Vec2, room: f32, plant: bool| {
+                    let (side, south) = if plant { (2.5, 6.) } else { (1.4, 4.4) };
+                    let d = p - q;
+                    d.length() < room || d.x.abs() < side && (0. ..south).contains(&d.y)
+                };
                 let taken = t.spots.iter().any(|(sort, q)| {
                     let room = match sort {
                         Sort::Ancient => 3.6,
@@ -297,11 +302,8 @@ fn growth() -> Vec<(Vec2, Body)> {
                         _ => 2.2,
                     };
                     // Nor does a crown hide it, seen from the south. Plants are lower than rocks.
-                    let plant = sort.body().is_none();
-                    let (side, south) = if plant { (2.5, 6.) } else { (1.4, 4.4) };
-                    let d = p - *q;
-                    d.length() < room || d.x.abs() < side && (0. ..south).contains(&d.y)
-                });
+                    covers(*q, room, sort.body().is_none())
+                }) || old && t.clearings.iter().any(|q| covers(*q, 2.6, false));
                 if taken
                     || !free(p)
                     || out[..fixed].iter().any(|(q, _)| q.distance(p) < 1.75)

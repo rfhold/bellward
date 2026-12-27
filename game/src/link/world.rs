@@ -59,6 +59,8 @@ const ASKS: Duration = Duration::from_millis(1);
 const MOVED: &str = "You are in another land now, the River road. You begin near its start with all \
     that you owned. Places in your old script and notes mean nothing here: look shows how far the \
     land goes and what is near, and bellward://places has its main places";
+pub const ORE_NEWS: &str = "A raven brings word: Mithril and Adamant now lie only in the Volcanic wasteland. \
+    Watch the red edges in your pack. You lose those things if you fall there.";
 /// For the author of somebody whom somebody else leads.
 const DAZED: &str = "You are far away, as in a dream, and your body does not answer you. It passes";
 /// Metres around a character in which a look names places.
@@ -198,7 +200,12 @@ impl World {
         room: Option<usize>,
     ) -> io::Result<(Self, Server)> {
         let folder = Arc::new(Folder::open(name, what, false)?);
-        let (ground_file, mut sheets, mut news) = folder.load()?;
+        let (mut ground_file, mut sheets, mut news) = folder.load()?;
+        if let Some(g) = &mut ground_file
+            && g.ore_news.is_none()
+        {
+            g.ore_news = Some(g.names(&sheets).cloned().collect());
+        }
         let most = room.unwrap_or(ROOM).saturating_sub(usize::from(player));
         if sheets.len() > most {
             for s in sheets.drain(most..) {
@@ -314,6 +321,12 @@ impl World {
                 gate.record(&soul.sheet.name, Happening::new(Kind::Risen, MOVED));
                 soul.urgent = true;
             }
+            if let Some(waiting) = &mut ground_file.ore_news
+                && waiting.remove(&soul.sheet.name)
+            {
+                gate.record(&soul.sheet.name, Happening::new(Kind::Learned, ORE_NEWS));
+                soul.urgent = true;
+            }
         }
 
         let (compile, texts) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
@@ -354,8 +367,17 @@ impl World {
             notices: vec![],
             news,
         };
+        if player && world.take_ore_news(&world.ground.player.clone()) {
+            world.notices.push(ORE_NEWS.into());
+        }
         world.count(&server);
         Ok((world, server))
+    }
+    pub fn take_ore_news(&mut self, name: &str) -> bool {
+        self.ground
+            .ore_news
+            .as_mut()
+            .is_some_and(|waiting| waiting.remove(name))
     }
     /// Somebody comes in to play, as they left this world or as a newcomer.
     /// `None`: they are here already, or the world is full.

@@ -50,8 +50,7 @@ fn world() -> String {
     out
 }
 
-/// River road keeps its trees apart from paths and circles. The old fringe beyond the
-/// playable bounds now belongs to the neighbouring districts.
+/// River road keeps its trees apart from paths and circles. Only two kinds of stone moved.
 #[test]
 fn nothing_moved() {
     let now = world();
@@ -60,6 +59,22 @@ fn nothing_moved() {
         return;
     }
     let old = std::fs::read_to_string(FILE).unwrap();
+    let moved: std::collections::HashSet<_> = old
+        .lines()
+        .filter_map(|l| {
+            l.strip_prefix("spot basalt ")
+                .or_else(|| l.strip_prefix("spot greenstone "))
+        })
+        .collect();
+    assert_eq!(moved.len(), 22);
+    let relocated = |line: &&str| {
+        ["spot basalt ", "spot greenstone ", "rock "]
+            .iter()
+            .any(|prefix| {
+                line.strip_prefix(prefix)
+                    .is_some_and(|place| moved.contains(place))
+            })
+    };
     let cleared = |line: &&str| {
         let mut words = line.split(' ');
         let grows = matches!(words.next(), Some("tree" | "rock"));
@@ -73,8 +88,13 @@ fn nothing_moved() {
                 || TERRAIN.trail(at) < 1.2
         }
     };
-    let (gone, stay): (Vec<_>, Vec<_>) = old.lines().partition(cleared);
+    let (changed, others): (Vec<_>, Vec<_>) = old.lines().partition(relocated);
+    assert_eq!(changed.len(), 44);
+    let (gone, stay): (Vec<_>, Vec<_>) = others.into_iter().partition(cleared);
     let present: std::collections::HashSet<_> = now.lines().collect();
+    for line in changed {
+        assert!(!present.contains(line), "still in River road: {line}");
+    }
     let lost = gone.iter().filter(|l| !present.contains(**l)).count();
     println!("{lost} outside River road or under a path or circle");
     let mut current = now.lines();

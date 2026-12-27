@@ -180,3 +180,12 @@ landmark waste-vent -128,-132 65 1.23
 landmark waste-clinker -128,-129 -25 1.13
 landmark waste-crag -149,-106 -46 0.76
 landmark waste-clinker -146,-105 19 1.21
+
+# Beyond the winch and on the eastern slope.
+spots greenstone -313,-100 -316.5,-101.5 -317,-105 -313.6,-104
+spots greenstone -144,-112 -147.4,-114 -143.8,-116.1 -140.3,-114.5 -140,-111
+
+# The southern approach, western rim and crater floor.
+spots basalt -231,-92 -234.6,-90.2 -237,-93.1 -233.7,-95
+spots basalt -273,-139 -270,-141 -273.4,-143 -276.7,-141.7 -276.4,-137.8
+spots basalt -230,-170 -233,-168 -236,-171.6 -232,-173.8
