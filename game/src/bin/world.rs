@@ -2,7 +2,9 @@
 use bellward_effects::{
     bots::arena,
     link::{
-        World, give, listen,
+        World,
+        facts::Facts,
+        give, listen,
         race::{Race, Standing},
         rename::rename,
         sheet::{self, Folder, Ground, Sheet},
@@ -34,7 +36,7 @@ macro_rules! complain {
 }
 
 const USAGE: &str = "\
-world run NAME [--port N]
+world run NAME [--port N] [--facts PATH]
 world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
 world race NAME [TEAM CHARACTER...]
@@ -73,7 +75,7 @@ fn act(args: &[String]) -> io::Result<()> {
         }
     }
     let known: &[&str] = match plain.first() {
-        Some(&"run") => &["port"],
+        Some(&"run") => &["port", "facts"],
         Some(&"add") => &["human", "kit", "at"],
         _ => &[],
     };
@@ -91,7 +93,11 @@ fn act(args: &[String]) -> io::Result<()> {
             ))),
     };
     match plain[..] {
-        ["run", name] => run(name, number("port", 0, u16::MAX)?.unwrap_or(PORT)),
+        ["run", name] => run(
+            name,
+            number("port", 0, u16::MAX)?.unwrap_or(PORT),
+            option("facts"),
+        ),
         ["add", name, who] => {
             let human = number("human", 1, HUMANS as u16)?;
             add(
@@ -117,10 +123,13 @@ fn act(args: &[String]) -> io::Result<()> {
     }
 }
 
-fn run(name: &str, port: u16) -> io::Result<()> {
+fn run(name: &str, port: u16, path: Option<&str>) -> io::Result<()> {
     let over = Arc::new(AtomicBool::new(false));
     listen(over.clone())?;
     let (mut world, mut server) = World::open_to(name, "world run", port, false, Some(ROOM))?;
+    let mut facts = path
+        .map(|path| Facts::create(path, &mut server))
+        .transpose()?;
     for line in &world.news {
         complain!("{line}");
     }
@@ -128,10 +137,18 @@ fn run(name: &str, port: u16) -> io::Result<()> {
     tell!("{name} runs with {} at {}", who.join(", "), world.url());
     let tick = Duration::from_secs_f32(DT);
     let mut next = Instant::now();
+    let mut recorded = Ok(());
     while !over.load(Ordering::Relaxed) {
         let pads = world.before(&server);
-        server.play_step(pads);
+        if let Some(log) = &mut facts {
+            recorded = log.step(&mut server, &pads);
+        } else {
+            server.play_step(pads);
+        }
         world.after(&mut server);
+        if recorded.is_err() {
+            break;
+        }
         next += tick;
         let now = Instant::now();
         if next > now {
@@ -143,6 +160,10 @@ fn run(name: &str, port: u16) -> io::Result<()> {
     }
     world.try_close(&server)?;
     tell!("{name} is saved");
+    recorded?;
+    if let Some(log) = facts {
+        log.finish(&mut server)?;
+    }
     Ok(())
 }
 fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -> io::Result<()> {

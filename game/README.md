@@ -353,6 +353,10 @@ cargo run --release --locked -j 3 --bin arena -- fighter,healer quiet_fighter,qu
 
 A saved world holds named characters. Each one is moved by a Luau script, and its author reads and changes the script over MCP while the game runs.
 
+`world run NAME --facts PATH` records a trial in a new private file. Every line is a JSON object with a sequence number, a tick at 60 ticks per second and an event. Hits name the attacker and cause, including a spell carried by water. The file also contains names, places, skills, work and possessions. It leaves out conversation, scripts, tokens and who sits at a window. Keep the file private. Ctrl+C saves the world and ends the log with a count of unexplained health losses. A complete trial should have zero. See [Test A](../gate/README.md) for rosters, reports and the costs of paid sessions.
+
+For an offline check, run `cargo test --release --test trial -- --ignored --nocapture` here. The game runs saved Luau scripts for four minutes each with 25, 50 and 100 characters. Python 3 prepares the rosters and reports. Set `TRIAL_OUTPUT` to a new empty directory to keep the rosters, logs and reports. These runs test the recorder and the reports. Only the owner starts paid sessions.
+
 ```sh
 cargo run --release --locked -j 3 --bin world -- add yard Ash
 cargo run --release --locked -j 3 --bin world -- run yard

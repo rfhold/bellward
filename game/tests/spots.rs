@@ -21,6 +21,7 @@ const HOLD: Pad = Pad {
     hold: true,
     work: None,
     make: None,
+    check_recipe: None,
     drop: false,
     quaff: false,
     own: None,

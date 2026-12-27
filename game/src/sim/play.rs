@@ -380,6 +380,7 @@ pub struct Play {
     pub(crate) lives: u32,
     /// Damage and healing of the last tick, for whoever wants to know who did it.
     pub touches: Vec<Touch>,
+    pub(crate) trace: trace::Trace,
     /// Hits that shields stopped in this tick.
     pub(crate) blows: Vec<Blow>,
     /// Plants to gather from.
@@ -540,6 +541,8 @@ pub struct Pad {
     pub work: Option<Vec2>,
     /// Begin or stop to make something at a station.
     pub make: Option<Make>,
+    /// A recipe checked before setting out. Only the optional recorder reads this.
+    pub check_recipe: Option<ItemIndex>,
     /// The key that is down, for whoever leads a mob. See `beasts::Move`.
     pub press: Option<Button>,
 }
@@ -605,11 +608,6 @@ impl Fighter {
     fn tell(&mut self, deed: Deed, item: ItemIndex) {
         self.notice = Some(Notice { deed, item, age: 0 });
     }
-    fn quaff(&mut self, p: &mut Actor, tick: u32, n: &Balance) {
-        if let Some(item) = self.next_potion(p.hp, n) {
-            self.drink(p, item, tick, n);
-        }
-    }
     /// The potion the drink key uses at this health: the one that helps now.
     pub fn next_potion(&self, hp: f32, n: &Balance) -> Option<ItemIndex> {
         let [health, stamina, endurance] =
@@ -621,12 +619,12 @@ impl Fighter {
             .or(stamina)
     }
     /// Drink one of a chosen potion. A health potion is kept at full health.
-    fn drink(&mut self, p: &mut Actor, item: ItemIndex, tick: u32, n: &Balance) {
+    fn drink(&mut self, p: &mut Actor, item: ItemIndex, tick: u32, n: &Balance) -> bool {
         let most = self.most_health(n);
         let [health, stamina, endurance] = items::POTIONS.map(|id| items::index(id).unwrap());
         let useful = [stamina, endurance].contains(&item) || item == health && p.hp < most;
         if !useful || !self.gear.spend(item) {
-            return;
+            return false;
         }
         if item == health {
             p.hp = (p.hp + n.potions.health).min(most);
@@ -638,6 +636,7 @@ impl Fighter {
             self.stamina = n.stamina.all;
         }
         self.tell(Deed::Drank, item);
+        true
     }
     pub fn evading(&self) -> bool {
         (3..=19).contains(&self.roll)
@@ -865,6 +864,14 @@ impl Order {
 }
 
 impl Play {
+    fn drink(&mut self, id: usize, p: &mut Actor, item: ItemIndex, tick: u32) {
+        let old = p.hp;
+        if self.fighters[id].drink(p, item, tick, &self.balance) {
+            self.trace.item(id, Deed::Drank, item, 1);
+            self.trace
+                .health(id, old, p.hp, id, trace::Via::Potion(item));
+        }
+    }
     /// Take, drop, wear, sort and drink. True if the hands were busy with it.
     fn handle(&mut self, id: usize, pad: &Pad, actors: &mut [Actor], tick: u32) -> bool {
         let p = actors[id];
@@ -882,8 +889,10 @@ impl Play {
                 Find::Item(i) => self.items[i].thing.clone(),
                 Find::Chunk(_) => Thing::new(item),
             };
+            let count = thing.count;
             let f = &mut self.fighters[id];
             if let Ok(old) = f.gear.pick_up(thing) {
+                self.trace.item(id, Deed::Took, item, count);
                 f.tell(Deed::Took, item);
                 f.reaching = 1;
                 busy = true;
@@ -892,6 +901,7 @@ impl Play {
                     Find::Chunk(i) => self.land.pick(i),
                 }
                 for old in old {
+                    self.trace.item(id, Deed::Dropped, old.item, old.count);
                     self.lay(old, at.xz(), at.y, actors);
                 }
             } else {
@@ -900,6 +910,7 @@ impl Play {
         } else if pad.drop
             && let Some(old) = self.fighters[id].gear.drop_held()
         {
+            self.trace.item(id, Deed::Dropped, old.item, old.count);
             self.fighters[id].tell(Deed::Dropped, old.item);
             self.lay(old, ahead, p.lift, actors);
             busy = true;
@@ -907,10 +918,11 @@ impl Play {
         let f = &mut self.fighters[id];
         if let Some(pick) = pad.pick {
             if let items::Pick::Drink(item) = pick {
-                f.drink(&mut actors[id], item, tick + 1, &n);
+                self.drink(id, &mut actors[id], item, tick + 1);
             } else if let Some(item) = f.gear.clings(pick) {
                 f.events.push(Event::Refused(Refusal::Clings(item)));
             } else if let Some(old) = f.gear.drop_pick(pick) {
+                self.trace.item(id, Deed::Dropped, old.item, old.count);
                 f.tell(Deed::Dropped, old.item);
                 self.lay(old, ahead, p.lift, actors);
                 busy = true;
@@ -923,6 +935,7 @@ impl Play {
                         | items::Pick::Unhang(_)
                 );
                 for old in rest {
+                    self.trace.item(id, Deed::Dropped, old.item, old.count);
                     self.fighters[id].tell(Deed::Dropped, old.item);
                     self.lay(old, ahead, p.lift, actors);
                 }
@@ -938,13 +951,14 @@ impl Play {
                 f.events.push(Event::Refused(why));
             }
         }
-        let f = &mut self.fighters[id];
-        if pad.quaff {
+        if pad.quaff
+            && let Some(item) = self.fighters[id].next_potion(actors[id].hp, &n)
+        {
             // The step below advances the clock before anyone sees this.
-            f.quaff(&mut actors[id], tick + 1, &n);
+            self.drink(id, &mut actors[id], item, tick + 1);
         }
         if busy {
-            f.cancel();
+            self.fighters[id].cancel();
         }
         busy
     }
@@ -1060,6 +1074,7 @@ impl Server {
         let n = play.balance.clone();
         play.blows.clear();
         play.touches.clear();
+        play.trace.clear();
         play.memory.sources.clear();
         for (f, a) in play.fighters.iter_mut().zip(&s.actors) {
             if empty(a, f) {
@@ -1209,6 +1224,8 @@ impl Server {
                         play.cues.push(cue);
                         let amount = old - s.actors[id].hp;
                         if amount < 0. {
+                            play.trace
+                                .health(id, old, s.actors[id].hp, id, trace::Via::SelfCast);
                             play.touches.push(Touch {
                                 id,
                                 by: id,
@@ -1875,6 +1892,14 @@ impl Server {
             }
             let old = s.actors[j].hp;
             play.wound(j, &mut s.actors[j], damage, d * hit.push);
+            let weapon = match a {
+                Action::Natural(_) | Action::Punch => None,
+                _ => play.fighters[id]
+                    .held(if cue.hand == 0 { OFF } else { MAIN })
+                    .map(|i| i.name),
+            };
+            play.trace
+                .health(j, old, s.actors[j].hp, id, trace::Via::Blow(a, weapon));
             play.touches.push(Touch {
                 id: j,
                 by: id,
@@ -1904,17 +1929,17 @@ impl Server {
         };
         let source = s.effects.iter().find_map(|v| match v.kind {
             Hit(Strike) if v.struck.is_none() && v.age == 0. && wet(v.a, v.lift) => {
-                Some((v.a, v.might(&n), v.owner))
+                Some((v.a, v.might(&n), v.owner, Strike))
             }
             Wave(Burst) if s.tick - v.born == BURST_TICKS && wet(v.a, v.lift) => {
-                Some((v.a, v.might(&n), v.owner))
+                Some((v.a, v.might(&n), v.owner, Burst))
             }
             Ray(Chain) if v.struck.is_none() && wet(v.b, v.lift) => {
-                Some((v.b, v.might(&n), v.owner))
+                Some((v.b, v.might(&n), v.owner, Chain))
             }
             _ => None,
         });
-        let harm = source.map_or(1., |(_, _, by)| play.harm(by));
+        let harm = source.map_or(1., |(_, _, by, _)| play.harm(by));
         let wards = Wards::of(&s.effects);
         let mut shocked = vec![];
         for (id, f) in play.fighters.iter_mut().enumerate() {
@@ -2006,7 +2031,7 @@ impl Server {
                     }
                 }
             }
-            if let Some((at, might, by)) = source
+            if let Some((at, might, by, spell)) = source
                 && f.depth > 0.
                 && (solid.is_none() || at.distance(p.at) < CONDUCTS)
                 && p.hp > 0.
@@ -2020,7 +2045,10 @@ impl Server {
                 // The water gives its caster no more than the bare spell.
                 let harm = if by == id { 1. } else { harm };
                 let hurt = p.hp.min(n.healing.water * might * f.suffers(&n) * harm);
+                let old = p.hp;
                 p.hp = (p.hp - hurt).max(0.);
+                play.trace
+                    .health(id, old, p.hp, by, trace::Via::Water(spell));
                 if by != id {
                     shocked.push((by, hurt));
                 }

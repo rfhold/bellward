@@ -33,6 +33,7 @@ pub mod start;
 pub mod stations;
 pub(crate) mod stay;
 pub mod teleport;
+pub(crate) mod trace;
 pub mod webs;
 pub mod work;
 pub use arrow::{Arrow, Rest};
@@ -2337,6 +2338,13 @@ impl Server {
                                 p.heat = 0.;
                                 p.chill = 0.;
                                 if let Some(play) = self.state.play.as_mut() {
+                                    play.trace.health(
+                                        j,
+                                        0.,
+                                        p.hp,
+                                        v.owner,
+                                        trace::Via::Magic(Revive),
+                                    );
                                     play.touches.push(Touch {
                                         id: j,
                                         by: v.owner,
@@ -2357,6 +2365,15 @@ impl Server {
                                 }
                                 result = "Revived";
                                 p.hp = (n.healing.risen * whole * v.might(&n) * gain).min(most);
+                                if let Some(play) = &mut self.state.play {
+                                    play.trace.health(
+                                        j,
+                                        0.,
+                                        p.hp,
+                                        v.owner,
+                                        trace::Via::Magic(Revive),
+                                    );
+                                }
                             }
                             p.heal_glow(v.stack, self.state.tick);
                             p.heal_soft = spell != Link;
@@ -2371,6 +2388,8 @@ impl Server {
                             if p.hp > old
                                 && let Some(play) = &mut self.state.play
                             {
+                                play.trace
+                                    .health(j, old, p.hp, v.owner, trace::Via::Magic(spell));
                                 play.touches.push(Touch {
                                     id: j,
                                     by: v.owner,
@@ -2458,6 +2477,13 @@ impl Server {
                         play.fighters[j].hurt |= damage > 0.;
                         if damage > 0. {
                             play.memory.sources.push((j, v.a));
+                            play.trace.health(
+                                j,
+                                p.hp,
+                                (p.hp - damage).max(0.),
+                                v.owner,
+                                trace::Via::Magic(spell),
+                            );
                             play.touches.push(Touch {
                                 id: j,
                                 by: v.owner,
