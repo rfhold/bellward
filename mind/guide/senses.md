@@ -12,6 +12,8 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `stamina` | 0 to 100. A roll takes a part of it, see `can_roll` |
 | `enduring` | seconds for which an Endurance potion still works, 0 without one |
 | `poisoned` | seconds of poison left, 0 when well |
+| `wasteland` | which ring you stand in, from 1 at the border to 5 at the crater, or 0 outside |
+| `stakes` | ids of what you drop for anyone to take if you fall here, one per stack or piece |
 | `runes` | `arcane fire ice life storm ward wind`. 999 never run out |
 | `costs` | list of the runes that a cast with `runes = 1`, `2` and `3` takes |
 | `most_runes` | by element like `runes`: the highest `runes` that your practice allows |
@@ -58,12 +60,12 @@ Fields: `id`, `kind` (such as `"stag"` or `"wolf"`), `at`, `height`, `speed`, `f
 
 During a move, `move` names it and `progress` gives its fraction from 0 to 1. A held move can repeat part of that range. Between moves, both fields return `nil`. You can see a dragon begin `"breath"` before any fire comes out. Look in `view.spells` for the stream itself.
 
-They look up when somebody comes near, and run from spells, arrows and whoever comes too close. Slow steps get you closer than running. One that is hurt may butt. Blows and spells do to them what they do to persons, `mend` too. A dead one leaves things on the ground: a stag hides (`Z11`) and at times an antler (`Z12`), a sheep fleece (`Z13`), a chicken feathers (`Z14`). Some minutes later another one comes to its herd.
+Grazers look up when somebody comes near. Slow steps get you closer than running. Hunters may follow you or call others. Blows and spells work on all of them, `mend` too. A dead one leaves things on the ground. Watch for signs of the next one: webs growing in a passage warn you that the Spider Queen will hatch soon. See `bellward:mobs`.
 
 ## Friends and party
 A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
-Neither changes a fight. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, that a party hears `tell_party`, and that it can teleport together. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
+Spells hurt and heal friends, party members and everybody else alike. A party hears `tell_party`, can teleport together and strengthens a Packfang knife nearby. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
 
 ## Helpers
 | Call | Gives |

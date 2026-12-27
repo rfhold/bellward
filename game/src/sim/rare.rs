@@ -16,11 +16,22 @@ const COALS: u32 = 90;
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct Powers {
     frost: u8,
     rose: bool,
     ram: u32,
+}
+
+impl Powers {
+    pub(crate) fn restored(self) -> Self {
+        Self {
+            frost: self.frost % 3,
+            rose: self.rose,
+            ram: self.ram.min(90),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

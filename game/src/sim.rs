@@ -23,6 +23,7 @@ mod near;
 mod necklace;
 pub mod possess;
 mod rare;
+pub(crate) use rare::Powers;
 pub mod wisp;
 pub(crate) use motion::{DASH_TICKS, ROLL_TICKS, cadence};
 pub mod play;

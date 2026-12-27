@@ -138,6 +138,9 @@ pub struct Me {
     /// Seconds left of an Endurance potion.
     pub enduring: f32,
     pub poisoned: f32,
+    /// From the rim (1) to the crater (5). Zero elsewhere.
+    pub wasteland: u8,
+    pub stakes: Vec<ItemId>,
     pub runes: Runes,
     /// What a cast with one, two and three runes takes.
     pub costs: [u16; 3],
@@ -1024,6 +1027,14 @@ impl View {
             })
             .collect();
         let n = &play.balance;
+        let (wasteland, stakes) = if p.hp > 0.
+            && f.ghost.is_none()
+            && let Some((ring, loss)) = play.risk(id, p)
+        {
+            (ring, loss.marked(&f.gear).into_iter().map(ItemId).collect())
+        } else {
+            (0, vec![])
+        };
         let me = Me {
             id,
             animal: f.beast.is_some(),
@@ -1041,6 +1052,8 @@ impl View {
                 .ails
                 .get(crate::sim::ails::Ail::Poison)
                 .map_or(0., |b| b.left as f32 * DT),
+            wasteland,
+            stakes,
             runes: Runes::new(if f.endless { [999; 7] } else { f.gear.runes() }),
             costs: [1, 2, 3].map(|power| n.rune_cost(power)),
             most_runes: Runes::new(std::array::from_fn(|e| {

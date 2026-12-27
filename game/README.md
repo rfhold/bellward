@@ -33,7 +33,7 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | X / C | Use the ring in the first / second ring slot |
 | Ctrl | Roll in the movement direction, or toward the cursor when standing |
 | F / G | Take the nearest item, log or stone. Hold it at a tree, a rock or a plant to work there / drop the main hand item |
-| Q | Drink the potion that helps: Health if you are hurt, Stamina if less than half is left, else Endurance |
+| Q | Drink an Antidote for poison, then Health for wounds, Stamina below half or Endurance for a long run. One potion per press. |
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab, the bars for the Skills tab and the key caps for the Keys tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
 | P | With the mouse on a character: invite them into your party, or accept their invitation. Hold for a second with the mouse on nobody to leave the party. |
@@ -62,7 +62,7 @@ The side panel opens at the bottom right, and you can keep moving and casting wh
 * **Elements**: click one of the five keys, then an element. An element that already has a key trades places. **Defaults** restores the first set.
 * **Keys**: two places for each action. Click one, then press a key or a mouse button; Esc keeps the old one. A right click empties a place. A key that another action has trades places with it. **Defaults** restores the first set. Esc and the wheel are fixed, and the mouse always works on the panels.
 
-A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles. In a fight they change nothing: spells and weapons hurt and heal everybody alike. A friend is not told. A party also hears what its members say to it, and it can [teleport together](#teleport-circles). An invitation shows beside the one who sent it and lapses after a minute.
+A small circle on the ground marks the members of your party in pale blue and your friends in ochre. Whoever is both has the blue one. Only you see your circles. You can still hurt each other. A Packfang knife hits harder within 6 m of a party member. The spiderlings of a Brood staff spare your party. A friend receives no notice. A party also hears what its members say to it, and it can [teleport together](#teleport-circles). An invitation shows beside the one who sent it and lapses after a minute.
 
 A small sand-coloured ring marks where a tapped walk ends, and a red cross flashes at a place without a way. Only you see them.
 
@@ -77,7 +77,7 @@ Choose five different elements from seven. Queue one with a number, then choose 
 | Element | Default key | Left | Right | Space |
 | --- | --- | --- | --- | --- |
 | Arcane | 1 | Beam | Orb | Nova |
-| Fire | 2 | Fire | Bolt | Inferno |
+| Fire | 2 | Fire | Bolt | Inferno or Breath |
 | Ice | 3 | Ice | Frost | Lance |
 | Life | 4 | Heal | Mend | Revive |
 | Wind | 5 | Push | Gust | Vortex |
@@ -88,6 +88,7 @@ The game saves your five slots, the choices at the top of the Help tab and the k
 
 * Levels one, two and three cost 1, 3 and 7 runes of the element. A stream pays this every second. A held area spell or shield pays it every two seconds, and one more rune for a hit, at most one each quarter second. A cast that is cut short before it goes off costs nothing.
 * Inferno, Strike, Dome, Revive, Vortex and Lance need their page in the book you hold. Each cast wears it. A fresh page lasts for 5, 8, 6, 3, 8 and 12 casts in that order, then crumbles. The most worn page goes first.
+* The Dragon book comes with a Breath page. With that page in the book you hold, queue Fire and press **Space** for Breath. Its flames spread on impact. After five casts the page crumbles and **Space** selects Inferno again.
 * Middle click with Fire queued dries, warms and thaws you. Wind only dries you. Life heals 8, 13 or 20 health by level. The other elements do nothing on yourself and cost nothing.
 * Aim Ice, Fire and Beam directly at your target. Sweep across a character to break contact. Opposing Beam and Heal stop where they meet. Fire and Ice make steam.
 * Fire a Lance to strike one target. It freezes a wet character and reflects off Guard. Frost spreads around you.
@@ -109,7 +110,9 @@ The game saves your five slots, the choices at the top of the Help tab and the k
 * Do the same with a pickaxe at a boulder. See [Gathering](#gathering). At level one, Beam cuts through a boulder in about eight seconds and a pine in four. Fire only heats stone. Take loose logs and stones with **F**; each fills one place in the pack. Weapons and tools stay stowed while swimming.
 * Take a bow and arrows, then hold **left click** to draw and release to shoot. A longer draw shoots faster and hits harder. Arrows drop with distance and stick in wood, stone and ground. Rolling, getting knocked down or swapping items cancels the shot.
 * Knives alternate a thrust and a slash, in either hand. Hold **right click** with a shield to stop weapons and arrows from the front and halve spell damage.
-* Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Endurance potions halve what a sprint, a roll and a dash take for 3 minutes. A teleport tablet takes you to its [circle](#teleport-circles). The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
+* If you take an item, you drop whatever it replaces. Better metals hit harder, and armor softens weapon hits. The pack describes each of the 27 rare powers. You cannot craft these items.
+* An Antidote stops poison at once. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Endurance potions halve the cost of a sprint, a roll and a dash for 3 minutes.
+* A teleport tablet takes you to its [circle](#teleport-circles). The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
 The native playtest uses six humans in `assets/humans/` and item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
@@ -132,6 +135,20 @@ The island has over 420,000 square metres of dry land. You start on River road i
 The mine, Troll cave, crypt, sinkhole, tomb and volcanic shaft open into one cave. Walk down the steps for the underground map. More than a kilometre of passages lead past mushrooms, a pool and the hall of the Spider Queen. The other four caves each have one entrance. Things dropped underground stay below. A grave needs clear ground under the sky.
 
 **Keep near the shore.** Mist and a roar warn of the waterfall. Beyond 25 m the current pulls you out to sea and grows stronger. At 50 m you fall. Nobody can revive you there. Your grave washes ashore. The native window uses PipeWire's `pw-cat` for the roar. Set `BELL_SILENT=1` to turn it off.
+
+### The Volcanic wasteland
+
+Mithril and Adamant now lie only in the wasteland. Dotted circles on the map divide it into five rings. Look for red edges in the pack, on your clothes and on your belt. At zero health you drop those things at once. Anybody can take them, even if a friend revives you.
+
+| Distance to the crater | What you drop |
+| --- | --- |
+| From the border to 100 m | The best 3 stacks in your pack |
+| 100 to 78 m | The best 6 stacks |
+| 78 to 56 m | The best 10 stacks |
+| 56 to 30 m | The best 15 stacks and your best worn piece |
+| Inside 30 m | Everything except the admin relics and the Threefold pendant |
+
+The game ranks things by the level they need. Plain stones rank last. No teleport takes you out, even with a party. The caves below the wasteland follow the usual rules. Scripts see the ring in `me.wasteland` and the item ids in `me.stakes`.
 
 ### River road
 
@@ -231,7 +248,7 @@ Nobody gets runes or goods for free. A new character starts with a hundred runes
 
 ## Animals
 
-Stags live in the woods, sheep on the pastures by the farms, and hens in the farm yard and at the edge of the village. An animal is a character like any other: it has its own skeleton, and every spell, blade and arrow works on it. A pad moves it. Its brain fills that pad, or a player does.
+The island starts with 600 mobs of 33 kinds. Stags live in the woods, sheep on the pastures by the farms, and hens in the farm yard. Every mob is a character with its own skeleton. Its own brain, a script or a player uses the same controls.
 
 `src/sim/beasts.rs` has one table with a row for each kind: speeds, senses and manners. `assets/balance.txt` holds health, damage, drops and the minutes until another one comes.
 
@@ -244,10 +261,11 @@ Stags live in the woods, sheep on the pastures by the farms, and hens in the far
 * On River road an animal watches whoever comes near. It runs from hits, from spells and arrows close by, from anybody who comes too close, and with a neighbor that runs. Walking gets you closer than running.
 * In the Desert a camel answers a blow with a kick or a spit that slows you. A scorpion waits under loose sand, then comes up to seize and sting.
 * A stag that you corner or hit from close by may turn and butt. A sheep seldom does, and a hen never.
-* A dead animal lies for 7 seconds. Then it fades and its drops lie on the ground. The next one appears at the herd only while nobody is near.
-* A saved world keeps which animals are dead and when the next ones come, in the list `herds` of `world.json`.
+* A dead animal lies for 7 seconds. Then it fades and its drops lie on the ground. Stags, sheep and chickens return when nobody is near. You can watch all 30 other kinds return. A cow walks out of a barn, an owl flies from a hollow tree, and the surf leaves a crab on the beach.
+* Break a spider's egg sac, block a goblin burrow with a rock or burn a zombie's grave to delay the next one. You can also take a skeleton's skull, drop a Ward rune on a vampire's coffin or freeze an imp's vent. Each delay adds half the usual wait, once per death.
+* A saved world keeps the place, time and delay of each return in `herds` in `world.json`.
 
-A line in `assets/world.txt` places a herd: `herd sheep 5 -46,62 11` puts five sheep within 11 m of that point. They start on free ground, away from roads, fields, houses, water and the start. The window draws you and the nearest 100 other characters and animals. Each ghost shares a place with its body.
+A line in `assets/world.txt` or `assets/land/herds.txt` places a herd: `herd sheep 5 -46,62 11` puts five sheep within 11 m of that point. Each kind starts on suitable ground. The window draws you and the nearest 100 other characters and animals. Each ghost shares a place with its body.
 
 A new animal with four legs, or with two legs and wings, needs four things: its model in `assets/animals/`, a row in the table, its rows in `balance.txt` and a line in `world.txt`. The game reads skeleton, clips, size and weight from the model. `../art/animals/README.md` tells how to build one.
 
@@ -260,7 +278,16 @@ cargo run --release --locked -j 3 --bin range -- --as chicken --bots 1v1
 
 The first starts in the world, the second on the small field. Move and sprint as usual. The moves of the kind lie on **left click**, **right click**, **Space**, **1**, **2** and **3**, and **F** lets it eat. Point at the health bar to read them. Some moves go on for as long as you hold the key. Its moves take the place of spells and items, so those bars stay away.
 
-Wolves surround their prey and attack in turns. Spiders hang from branches and catch people in webs. Crocodiles hide underwater and lunge. Skeletons guard their ground with a bow or a sword and shield. Ravens steal unattended items. Donkeys turn to kick an attacker. The Black dragon starts with its bite and breath, adds a tail sweep and a gust when wounded, then takes to the air.
+Wolves surround their prey and attack in turns. Spiders hang from branches and catch people in webs. Crocodiles hide underwater and lunge. Skeletons guard their ground with a bow or a sword and shield. Ravens steal unattended items. Donkeys turn to kick an attacker.
+
+The four bosses start with two attacks. They add two moves at two thirds of their health and two more at one third. To change how they choose, edit `assets/bosses/NAME.luau` during play. Each script sees `me.phase` and `me.available` and calls `press` like any character script.
+
+| Boss | Sign before the return | Wait | Script |
+| --- | --- | --- | --- |
+| Troll | The ground shakes and stones roll through the cave | 45 min | `troll.luau` |
+| Dracula | Bats circle above the forest | 60 min | `dracula.luau` |
+| Spider Queen | Webs spread through the passages | 60 min | `spiderqueen.luau` |
+| Black dragon | A shadow crosses the crater | 90 min | `dragon.luau` |
 
 `src/sim/beasts/mind.rs` is the brain. `fight.rs` chooses a move and `moves.rs` plays it on the same controls as yours. `herds.rs` handles places, drops and the return, `ground.rs` knows where an animal may walk, `pose.rs` and `model.rs` play the clips, and `rig.rs` lists the parts of a falling body. `src/character/beast.rs` draws them. `cargo test --release --lib tick_cost -- --ignored --nocapture` prints what they add to a tick.
 
@@ -397,7 +424,17 @@ cargo run --release --locked -j 3 --bin world -- run yard
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. You can be in a team too. `src/link/race.rs` has the rules. A world holds 1,000 characters, including you when you play in the window. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name. Only the teleport reads the parties, and no rule of the game reads who is a friend. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it, and `player yard Edda` changes it while the world is closed, also in the notes, scripts and memories of the characters, or they would look for somebody who is gone. In worlds from before you were called `player`. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
+`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path.
+
+While the world is closed, `party yard Ash Birk Cole` makes a party of characters who are in none. `race yard Red Ash Birk` adds a team. `race yard` prints the last saved scores at any time. Each of the fifteen skills contributes the highest level that any team member has in it. The first team with all points wins, and the world goes on. Teams and parties are independent. You can be in a team too. `src/link/race.rs` has the rules.
+
+A world holds 1,000 characters, including you when you play in the window. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name. Teleports, the Packfang knife and the Brood staff use the party list. No rule of the game reads who is a friend.
+
+`give yard Ash Threefold pendant` puts one item on a character, or into the pack if something occupies that slot. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule.
+
+You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it. While the world is closed, `player yard Edda` changes it, also in the notes, scripts and memories of the characters. Older worlds used `player` as the name.
+
+`list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
 A saved world includes the whole island. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 
@@ -415,7 +452,7 @@ If `add` or `remove` stops halfway, a script, diary or token can remain without 
 
 `src/link/world.rs` answers the authors between two ticks. `src/link/script.rs` lets a script play as a bot. `src/link/spar.rs` runs practice fights on threads of their own. `src/link/sheet.rs` keeps the files, `src/link/shelves.rs` holds what an author can look up, and `src/link/places.rs` the places with a name. The handbook for scripts is in `../mind/guide`, and `src/link/lore.rs` and `src/link/recipes.rs` add the chapters on gathering and crafting from the balance. `src/link/moment.rs` keeps the trees, rocks and plants that somebody touched, the things and everybody's body as one moment in `world.json`, and `src/link/goods.rs` brings back the goods of the balance and clears away what was dropped.
 
-Whoever a player or a script leads becomes a ghost at health 0. It stays within 3 m of its body, where anybody can revive it. Hold F for 2 s to give up: a grave appears on the nearest open ground that one can walk to, and the ghost begins at the start place. Ghosts pass walls, trees, people and water, but no cliffs. Hold F for 2 s at your own grave to rise with 40 health and all your things. A character with a script does both by itself after a minute unless the script decides otherwise. `src/sim/ghost.rs` has the rules and `src/world/grave.rs` the picture.
+At zero health a human becomes a ghost. It stays within 3 m of its body, where anybody can revive it. Hold **F** for 2 s to give up. A grave appears on the nearest open ground that one can walk to, and the ghost begins at the start place. Ghosts pass walls, trees, people and water, but no cliffs. Hold **F** for 2 s at your own grave to rise with 40 health. You recover everything except what you lost in the [Volcanic wasteland](#the-volcanic-wasteland). A character with a script does both by itself after a minute unless the script decides otherwise. `src/sim/ghost.rs` has the rules and `src/world/grave.rs` the picture.
 
 `cargo test --release --test scripts -- --ignored --nocapture` prints how the handbook's fighter does and what scripts cost.
 

@@ -95,7 +95,12 @@ fn item(i: usize) -> Value {
         Slot::Pack => "pack",
     };
     let kind = format!("{:?}", it.kind).to_lowercase();
-    json!({ "id": it.id, "name": it.name, "worn": slot, "kind": kind, "tier": it.tier })
+    let mut out =
+        json!({ "id": it.id, "name": it.name, "worn": slot, "kind": kind, "tier": it.tier });
+    if let Some(ability) = it.ability() {
+        out["ability"] = json!(ability);
+    }
+    out
 }
 /// Whose shelf it is.
 pub struct Eyes<'a> {
@@ -178,7 +183,10 @@ pub fn shelves() -> Vec<Shelf> {
             "items",
             "All items by their id, as in me.pack and view.items",
             true,
-            object(json!({ "id": text, "name": text, "worn": text, "kind": text, "tier": int })),
+            object(json!({
+                "id": text, "name": text, "worn": text, "kind": text, "tier": int,
+                "ability": { "type": "string", "description": "The power of a rare item" },
+            })),
         ),
         shelf(
             "recipes",
@@ -248,6 +256,8 @@ pub fn look() -> Value {
         "health": num, "most_health": num, "stamina": num,
         "enduring": { "type": "number", "description": "Seconds left of an Endurance potion, 0 without one" },
         "poisoned": { "type": "number", "description": "Seconds of poison left, 0 when well" },
+        "wasteland": { "type": "integer", "description": "Ring of the wasteland from 1 at its edge to 5 at the crater. 0 elsewhere" },
+        "stakes": names("Ids of the things you drop for anyone to take if you die here, one per stack or piece"),
         "runes": { "type": "object", "additionalProperties": int },
         "costs": { "type": "array", "items": int, "description": "Runes that a cast with runes = 1, 2 and 3 takes" },
         "most_runes": { "type": "object", "additionalProperties": int, "description": "The highest runes = that your practice allows, by element" },
@@ -438,7 +448,14 @@ mod tests {
         let breath = look_up("spells", Some("breath"), &eyes).unwrap();
         assert_eq!(breath["element"], "fire");
         assert_eq!(breath["page"], crate::sim::items::BREATH_PAGE);
-        assert_eq!(all("items").as_array().unwrap().len(), ITEMS.len());
+        let items = all("items");
+        let rows = items.as_array().unwrap();
+        assert_eq!(rows.len(), ITEMS.len());
+        assert_eq!(rows.iter().filter(|v| v["ability"].is_string()).count(), 27);
+        for (row, it) in rows.iter().zip(ITEMS) {
+            assert_eq!(row["ability"].as_str(), it.ability());
+            assert!(row.get("source").is_none() && row.get("chance").is_none());
+        }
         let strike = look_up("spells", Some("strike"), &eyes).unwrap();
         assert_eq!(
             (&strike["element"], &strike["reach"]),

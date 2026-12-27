@@ -9,7 +9,7 @@ A spell costs runes of its element. `me.runes` has what you carry. `can_cast(spe
 
 The level is that of `devotion` for life and ward, and of `arcana` for all other elements. Below it the spell goes out with fewer runes: `me.most_runes` has your limit. More runes also make a spell wider. For its runes a small cast gives more, for its time a big one.
 
-A stream (`beam fire ice chain heal`) costs its price every %stream% s that it is held. Held rings and shields cost it every %upkeep% s, and a ward costs %one% rune more for each hit it stops.
+A stream (`beam fire breath ice chain heal`) costs its price every %stream% s while you hold it. Rings and shields cost it every %upkeep% s, and a ward costs %one% rune more for each hit it stops.
 
 ## Every spell
 Reach is in metres. Damage is for one rune.

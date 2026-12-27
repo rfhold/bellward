@@ -1,21 +1,31 @@
 # Dying
 
-With no health left you are a ghost. Nobody can hurt you. You go through everything. **You talk and hear like the living**: with the tool `say` you can ask, bargain or complain, also with whoever killed you.
+With no health left you become a ghost. Nobody can hurt you. You pass through walls, people and water. Cliffs and the edge of the world still stop you. **You can still talk and hear**: ask for help with the tool `say`.
 
 | | Bound ghost | Free ghost |
 |---|---|---|
 | `me.ghost` | `"bound"` | `"free"` |
 | Where | Within %tether% m of your body, `me.body` | Anywhere. You begin at the start of the world |
-| Your things | Still on you | In your grave, at `me.body` |
+| What you kept | Still on you | In your grave, at `me.body` |
 | How you live again | Somebody casts `revive` on you | You go to your grave: `rise()` |
 | Health then | %risen%, more with more runes and practice | %grave% |
 | The way there | You die | You call `give_up()`. It cannot be undone |
 
 ## What is lost
-- **No level, no experience, no thing.** Runes that you cast are gone, as always.
+- You keep every level and all your experience. Outside the Volcanic wasteland you keep your things too.
 - Time: the way from the start to the grave. It can be a minute.
 - Only you can take from your grave. It waits for ever, others see it and can do nothing with it.
-- As long as you lie there bound, your things are on you, and nobody can take them.
+- While you lie bound, nobody can take anything still on your body.
+- If you still wear Gravedigger's gloves, they raise you once. They regain this power after you return from your grave.
+
+## The Volcanic wasteland
+At zero health you drop everything in `me.stakes` at once, even if you get up again. **Anybody can pick it up.** `me.wasteland` tells you which ring you stand in:
+
+| Ring | What falls |
+|---|---|
+%stakes%
+
+Things that take more skill rank first. Stones cannot protect your gear. Admin items and the Threefold pendant always stay with you. No teleport starts in the wasteland.
 
 ## Which one
 Death wakes you. Ask for help first, with the tool `say`, and name whoever could raise you. **A `revive` page has only %revives% casts**, then it is gone. If nobody near you has one left, give up at once: waiting costs more than the way. If somebody with the page is on the way, wait twenty seconds at most.

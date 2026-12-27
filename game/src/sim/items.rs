@@ -430,7 +430,7 @@ impl Item {
             "K10" => "Webs and poison have no effect.",
             "M06" => "Mobs take longer to notice you.",
             "M07" => "Climb rock ledges.",
-            "N04" => "Rise once without help.",
+            "N04" => "Rise once without help. Return from your grave to use it again.",
             "O05" => "Hits cannot push you.",
             "O06" => "Roll through bodies.",
             "O07" => "Fly as bats instead of rolling.",
