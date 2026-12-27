@@ -325,6 +325,7 @@ impl Host {
                 || play
                     .touches
                     .iter()
+                    .chain(&play.shocks)
                     .any(|t| t.amount > 0. && (t.id == seat.id || t.by == seat.id))
             {
                 seat.combat = Some(s.tick);

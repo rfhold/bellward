@@ -93,6 +93,7 @@ impl Server {
         play.graves.retain(|g| g.owner != id);
         play.cues.retain(|c| c.owner != id);
         play.touches.retain(|t| t.id != id && t.by != id);
+        play.shocks.retain(|t| t.id != id && t.by != id);
         play.blows.retain(|b| b.owner != id);
         play.webs.retain(|w| w.owner != id);
         play.embers.retain(|e| e.by != id);
@@ -180,6 +181,7 @@ mod tests {
             .chain(play.cues.iter().map(|c| c.owner))
             .chain(play.blows.iter().map(|b| b.owner))
             .chain(play.touches.iter().flat_map(|t| [t.id, t.by]))
+            .chain(play.shocks.iter().flat_map(|t| [t.id, t.by]))
             .chain(tethers.map(|t| t.target))
             .chain(leaders)
             .collect()

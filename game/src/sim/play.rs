@@ -410,6 +410,8 @@ pub struct Play {
     pub(crate) lives: u32,
     /// Damage and healing of the last tick, for whoever wants to know who did it.
     pub touches: Vec<Touch>,
+    /// Damage through water counts as combat, but never as a direct hit.
+    pub(crate) shocks: Vec<Touch>,
     pub(crate) trace: trace::Trace,
     /// Hits that shields stopped in this tick.
     pub(crate) blows: Vec<Blow>,
@@ -1161,6 +1163,7 @@ impl Server {
         let n = play.balance.clone();
         play.blows.clear();
         play.touches.clear();
+        play.shocks.clear();
         play.trace.clear();
         play.memory.sources.clear();
         for (id, (f, a)) in play.fighters.iter_mut().zip(&mut s.actors).enumerate() {
@@ -2194,15 +2197,12 @@ impl Server {
                 p.hurt(hurt);
                 play.trace
                     .health(id, old, p.hp, by, trace::Via::Water(spell));
-                if p.hp < old {
-                    f.hurt = true;
-                    play.touches.push(Touch {
-                        id,
-                        by,
-                        with: Action::Cast(spell),
-                        amount: hurt,
-                    });
-                }
+                play.shocks.push(Touch {
+                    id,
+                    by,
+                    with: Action::Cast(spell),
+                    amount: hurt,
+                });
                 p.shock = 0.34;
                 p.flinch = 0.15;
                 f.conduct = 26;
@@ -2282,6 +2282,13 @@ impl Server {
                 f.ice_pose = None;
                 f.recovery = 0;
                 f.cancel();
+            }
+        }
+        for hit in &play.shocks {
+            if hit.by != hit.id
+                && let Some(f) = play.fighters.get_mut(hit.by)
+            {
+                f.learn(Skill::Arcana, hit.amount, &n);
             }
         }
         for id in fallen {

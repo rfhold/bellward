@@ -3,7 +3,8 @@ use crate::{
     bots::{Bond, Bonds},
     link::sheet::{Folder, Ground, Sheet},
     sim::{
-        Action, BENCHES, Beast, Body, Deed, Kind, Make, Part, Skill, Spell, Station, Touch, food,
+        Action, BENCHES, Balance, Beast, Body, Deed, Kind, Make, Part, Skill, Spell, Station,
+        Touch, food,
         items::{self, Pick, Shelf, Thing},
         mounts::{Mount, Order},
         start::START,
@@ -503,6 +504,9 @@ fn movement(way: Vec2) -> Pad {
 
 fn conducted_damage(island: &mut Island, mut a: Visitor, b: Visitor) {
     let (i, j) = (a.id(), b.id());
+    // The fixed fight fixture gives no Arcana experience.
+    let live = Balance::read(include_str!("../../assets/balance.txt")).unwrap();
+    island.s.rebalance(live.into());
     let pond = crate::sim::land::POND;
     let (actors, _) = island.s.stage();
     (actors[i].at, actors[i].lift) = (pond + Vec2::X * 7., 0.);
@@ -510,6 +514,12 @@ fn conducted_damage(island: &mut Island, mut a: Visitor, b: Visitor) {
     assert!(actors[j].depth() > 0.);
     let hp = actors[j].hp;
     island.s.endless(i, true);
+    let arcana = |s: &Snapshot| {
+        s.play.as_ref().unwrap().fighters[i]
+            .skills
+            .experience(Skill::Arcana)
+    };
+    let before = arcana(island.s.snapshot());
     let strike = Pad {
         aim: pond,
         ground: pond,
@@ -530,9 +540,19 @@ fn conducted_damage(island: &mut Island, mut a: Visitor, b: Visitor) {
     });
     let s = island.s.snapshot();
     assert!(s.actors[j].hp < hp);
-    assert!(s.play.as_ref().unwrap().touches.iter().any(|t| {
+    let play = s.play.as_ref().unwrap();
+    assert!(play.shocks.iter().any(|t| {
         t.by == i && t.id == j && t.with == Action::Cast(Spell::Strike) && t.amount > 0.
     }));
+    assert!(!play.touches.iter().any(|t| t.by == i && t.id == j));
+    let earned: f64 = play
+        .shocks
+        .iter()
+        .filter(|t| t.by == i && t.id != i)
+        .map(|t| f64::from(t.amount * play.balance.lessons.arcana))
+        .sum();
+    assert!(earned > 0.);
+    assert_eq!(arcana(s), before + earned);
     for id in [i, j] {
         assert_eq!(island.seat(id).unwrap().combat, Some(s.tick));
     }
