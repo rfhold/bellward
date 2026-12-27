@@ -1,0 +1,36 @@
+{
+ "id": "Z43",
+ "name": "Coconut",
+ "triangles": 482,
+ "size_m": [
+  0.25,
+  0.1868,
+  0.1374
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Coconut",
+  "Coconut 2"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 16,
+  "elevation": 38
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Coconut 2",
+   "Coconut",
+   126
+  ]
+ ],
+ "deviations": []
+}

@@ -1,0 +1,25 @@
+{
+ "id": "S08",
+ "name": "Desert teleport tablet",
+ "triangles": 344,
+ "size_m": [
+  0.1968,
+  0.0527,
+  0.2
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Binding",
+ "attach": null,
+ "attach_note": "No bone offset: the game lays it between both palms (dress.rs) while its owner teleports.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "fit": {
+  "body": "none",
+  "result": "Not fitted; size and axes as S01 to S05."
+ },
+ "picture": "A yellow sun, row of _groups/magic/isle_circles.txt, cut into the stone in its color."
+}

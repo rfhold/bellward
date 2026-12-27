@@ -1,0 +1,141 @@
+{
+ "id": "Z44",
+ "name": "Dates",
+ "triangles": 776,
+ "size_m": [
+  0.31,
+  0.2169,
+  0.0703
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Dates",
+  "Dates 2",
+  "Dates 3",
+  "Dates 4",
+  "Dates 5",
+  "Dates 6",
+  "Dates 7"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Dates 2",
+   "Dates",
+   238
+  ],
+  [
+   "Dates 3",
+   "Dates",
+   46
+  ],
+  [
+   "Dates 3",
+   "Dates 2",
+   25
+  ],
+  [
+   "Dates 4",
+   "Dates",
+   53
+  ],
+  [
+   "Dates 4",
+   "Dates 2",
+   23
+  ],
+  [
+   "Dates 4",
+   "Dates 3",
+   9
+  ],
+  [
+   "Dates 5",
+   "Dates",
+   31
+  ],
+  [
+   "Dates 5",
+   "Dates 2",
+   35
+  ],
+  [
+   "Dates 5",
+   "Dates 3",
+   9
+  ],
+  [
+   "Dates 5",
+   "Dates 4",
+   22
+  ],
+  [
+   "Dates 6",
+   "Dates",
+   30
+  ],
+  [
+   "Dates 6",
+   "Dates 2",
+   31
+  ],
+  [
+   "Dates 6",
+   "Dates 3",
+   9
+  ],
+  [
+   "Dates 6",
+   "Dates 4",
+   22
+  ],
+  [
+   "Dates 6",
+   "Dates 5",
+   9
+  ],
+  [
+   "Dates 7",
+   "Dates",
+   39
+  ],
+  [
+   "Dates 7",
+   "Dates 2",
+   9
+  ],
+  [
+   "Dates 7",
+   "Dates 3",
+   9
+  ],
+  [
+   "Dates 7",
+   "Dates 4",
+   20
+  ],
+  [
+   "Dates 7",
+   "Dates 5",
+   7
+  ],
+  [
+   "Dates 7",
+   "Dates 6",
+   14
+  ]
+ ],
+ "deviations": []
+}

@@ -1,0 +1,63 @@
+{
+ "id": "Z45",
+ "name": "Cactus",
+ "triangles": 640,
+ "size_m": [
+  0.3,
+  0.2771,
+  0.0765
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Cactus",
+  "Cactus 2",
+  "Cactus 3",
+  "Cactus 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Cactus 2",
+   "Cactus",
+   114
+  ],
+  [
+   "Cactus 3",
+   "Cactus",
+   39
+  ],
+  [
+   "Cactus 3",
+   "Cactus 2",
+   119
+  ],
+  [
+   "Cactus 4",
+   "Cactus",
+   41
+  ],
+  [
+   "Cactus 4",
+   "Cactus 2",
+   138
+  ],
+  [
+   "Cactus 4",
+   "Cactus 3",
+   114
+  ]
+ ],
+ "deviations": []
+}

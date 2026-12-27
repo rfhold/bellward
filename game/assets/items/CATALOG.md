@@ -157,11 +157,27 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | S03 | Lighthouse teleport tablet | Binding |
 | S04 | Mine teleport tablet | Binding |
 | S05 | Abbey teleport tablet | Binding |
+| S06 | Meadows teleport tablet | Binding |
+| S07 | Beach teleport tablet | Binding |
+| S08 | Desert teleport tablet | Binding |
+| S09 | Swamp teleport tablet | Binding |
+| S10 | Tundra teleport tablet | Binding |
+| S11 | Forest edge teleport tablet | Binding |
 | S90 | Possession tablet | Binding |
 | S91 | Wisp lantern | Binding |
 | T01 | Health potion | Consumable |
 | T02 | Stamina potion | Consumable |
 | T03 | Endurance potion | Consumable |
+| T04 | Antidote | Consumable |
+| T10 | Tough meat | Consumable |
+| T11 | Venison | Consumable |
+| T12 | Beef | Consumable |
+| T13 | Goat meat | Consumable |
+| T14 | Bear meat | Consumable |
+| T15 | Crab meat | Consumable |
+| T16 | Crocodile meat | Consumable |
+| T17 | Dragon meat | Consumable |
+| T25 | Mussels | Consumable |
 | U01 | Hemp rope | Material |
 | U02 | Hide rope | Material |
 | U03 | Dragonhide | Material |
@@ -203,6 +219,9 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | Y13 | Rough ruby | Material |
 | Y14 | Rough diamond | Material |
 | Y15 | Jade | Material |
+| Y16 | Quartz | Material |
+| Y17 | Slate | Material |
+| Y18 | Sandstone | Material |
 | Z01 | Ancient log | Material |
 | Z02 | Hemp | Material |
 | Z03 | Reeds | Material |
@@ -224,3 +243,28 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | Z19 | Adamant arrowheads | Material |
 | Z20 | Linen | Material |
 | Z21 | Parchment | Material |
+| Z22 | Hide | Material |
+| Z23 | Thick hide | Material |
+| Z24 | Pelt | Material |
+| Z25 | Horn | Material |
+| Z26 | Silver hair | Material |
+| Z27 | Black feather | Material |
+| Z28 | Silk | Material |
+| Z29 | Venom | Material |
+| Z30 | Shell plates | Material |
+| Z31 | Shell | Material |
+| Z32 | Bones | Material |
+| Z33 | Skull | Material |
+| Z34 | Pale cloth | Material |
+| Z35 | Blood vial | Material |
+| Z36 | Ice | Material |
+| Z37 | Boulder | Material |
+| Z38 | Wheat | Material |
+| Z40 | Honey | Material |
+| Z42 | Mushrooms | Material |
+| Z43 | Coconut | Material |
+| Z44 | Dates | Material |
+| Z45 | Cactus | Material |
+| Z46 | Swamp herbs | Material |
+| Z47 | Lichen | Material |
+| Z48 | Nightshade | Material |

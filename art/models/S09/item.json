@@ -1,0 +1,25 @@
+{
+ "id": "S09",
+ "name": "Swamp teleport tablet",
+ "triangles": 326,
+ "size_m": [
+  0.1887,
+  0.0525,
+  0.2
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Binding",
+ "attach": null,
+ "attach_note": "No bone offset: the game lays it between both palms (dress.rs) while its owner teleports.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "fit": {
+  "body": "none",
+  "result": "Not fitted; size and axes as S01 to S05."
+ },
+ "picture": "A moss green reed, row of _groups/magic/isle_circles.txt, cut into the stone in its color."
+}

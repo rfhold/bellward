@@ -1,0 +1,84 @@
+{
+ "id": "Z46",
+ "name": "Swamp herbs",
+ "triangles": 762,
+ "size_m": [
+  0.33,
+  0.2161,
+  0.092
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Swamp herbs",
+  "Swamp herbs 2",
+  "Swamp herbs 3",
+  "Swamp herbs 4",
+  "Swamp herbs 5"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Swamp herbs 2",
+   "Swamp herbs",
+   271
+  ],
+  [
+   "Swamp herbs 3",
+   "Swamp herbs",
+   48
+  ],
+  [
+   "Swamp herbs 3",
+   "Swamp herbs 2",
+   55
+  ],
+  [
+   "Swamp herbs 4",
+   "Swamp herbs",
+   59
+  ],
+  [
+   "Swamp herbs 4",
+   "Swamp herbs 2",
+   39
+  ],
+  [
+   "Swamp herbs 4",
+   "Swamp herbs 3",
+   33
+  ],
+  [
+   "Swamp herbs 5",
+   "Swamp herbs",
+   23
+  ],
+  [
+   "Swamp herbs 5",
+   "Swamp herbs 2",
+   21
+  ],
+  [
+   "Swamp herbs 5",
+   "Swamp herbs 3",
+   40
+  ],
+  [
+   "Swamp herbs 5",
+   "Swamp herbs 4",
+   18
+  ]
+ ],
+ "deviations": []
+}
