@@ -1,5 +1,5 @@
 //! Random input for both casters, repeatable by its seed, and what must hold after every tick.
-//! The long version, 24 minutes of play:
+//! The long version, two hours of play:
 //! `cargo test --release --test long -- --ignored --nocapture`
 mod fixed;
 use bellward_effects::{
@@ -575,9 +575,9 @@ fn the_same_seed_ends_the_same() {
     assert_eq!(end(), end());
 }
 #[test]
-#[ignore = "24 minutes of play"]
+#[ignore = "two hours of play"]
 fn long_random_play_keeps_every_rule() {
-    let all = play(100..108, 180);
+    let all = play(100..140, 180);
     assert_eq!(all.casts.len(), 63);
     let wearable = ITEMS.iter().filter(|i| i.slot != Slot::Pack).count();
     assert_eq!(all.worn.len(), wearable);

@@ -1100,8 +1100,13 @@ fn hours_of_random_life_and_death() {
         return;
     }
     let text = include_str!("../../mind/guide/examples.md");
-    let text = text.split("```lua").nth(1).unwrap();
-    let fighter = text.split("```").next().unwrap();
+    // The handbook's fighter, for whom everybody is a foe.
+    let fighter = &(text.split("```lua").skip(1))
+        .filter_map(|p| p.split("```").next())
+        .find(|t| t.contains("state.fight"))
+        .unwrap()
+        .replace("[\"THEIR NAME\"] = true", "")
+        .replace("p == sparring()", "not p.friend");
     found(&[
         ("Ash", fighter),
         ("Birk", fighter),
