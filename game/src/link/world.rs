@@ -380,6 +380,12 @@ impl World {
         world.count(&server);
         Ok((world, server))
     }
+    pub(crate) fn awaits_ore_news(&self, name: &str) -> bool {
+        self.ground
+            .ore_news
+            .as_ref()
+            .is_some_and(|waiting| waiting.contains(name))
+    }
     pub fn take_ore_news(&mut self, name: &str) -> bool {
         self.ground
             .ore_news

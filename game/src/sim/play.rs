@@ -720,6 +720,14 @@ impl Fighter {
     pub fn bursting(&self) -> bool {
         self.roll != 0 || self.dash != 0
     }
+    pub(super) fn advance_burst(&mut self) {
+        if self.roll != 0 {
+            self.roll = (self.roll + 1) % (ROLL_TICKS + 1);
+        }
+        if self.dash != 0 {
+            self.dash = (self.dash + 1) % (DASH_TICKS + 1);
+        }
+    }
     /// Velocity of a roll or a dash.
     pub(super) fn burst(&self) -> Option<Vec2> {
         let speed = if let Some(b) = self.clips() {
@@ -1253,12 +1261,7 @@ impl Server {
             }
             f.cooldown = f.cooldown.saturating_sub(1);
             let p = s.actors[id];
-            if f.roll != 0 {
-                f.roll = (f.roll + 1) % (ROLL_TICKS + 1);
-            }
-            if f.dash != 0 {
-                f.dash = (f.dash + 1) % (DASH_TICKS + 1);
-            }
+            f.advance_burst();
             let tapped = !pad.sprint && (1..=DASH_TAP).contains(&f.shift) && f.beast.is_none();
             f.shift = if pad.sprint { f.shift + 1 } else { 0 };
             for (soon, pressed) in f.soon.iter_mut().zip([pad.roll, tapped]) {

@@ -524,7 +524,7 @@ fn render(
         aspect,
         session.human,
     );
-    if !g.playing && *previous == Some(key) {
+    if !g.playing && session.remote.is_none() && *previous == Some(key) {
         return;
     }
     *previous = Some(key);

@@ -36,6 +36,7 @@ impl Server {
             return;
         }
         let id = rider.saddle.unwrap_or(view);
+        play.fighters[id].advance_burst();
         let f = &play.fighters[id];
         let mut p = s.actors[id];
         if p.hp <= 0.
@@ -128,11 +129,10 @@ impl Server {
         let f = &mut play.fighters[id];
         f.depth = land::depth_at(p.at, p.lift);
         f.sprinting = cmd.sprint;
-        f.roll = f.roll.saturating_sub(1);
-        f.dash = f.dash.saturating_sub(1);
         if view != id {
             let a = &mut s.actors[view];
             (a.at, a.lift, a.dir) = (p.at, p.lift, p.dir);
+            play.place_rider(&s.actors, view, id);
         }
     }
 }
@@ -159,7 +159,7 @@ impl Snapshot {
             if i == player {
                 continue;
             }
-            if i == view {
+            if i == view || play.fighters[view].saddle == Some(i) {
                 near.push((-1., i));
                 continue;
             }

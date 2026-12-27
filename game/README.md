@@ -6,6 +6,8 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
+To play with other people, [join a world server](#join-a-world-server).
+
 Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. Walk up to an item and press **F** to take it. Two wait beside you: the Herbal with four spell pages and the Amethyst signet that lets you blink. Look in the village buildings for supplies and in the woods and fields for things to gather.
 
 Press **1** to queue Arcane, aim at the knight up the road, then hold **left click**. Press **J** once to have them fire a beam back. Aim into their beam to see the two meet.
@@ -453,9 +455,41 @@ This gives each character level 45 and matching equipment. It runs 16 fights fro
 
 `bots::arena::fight` runs one fight and returns the winner, the length, the damage and healing of each character, the falls with their cause, and the casts by kind. The capture scenes `bots-1v1` and `bots-2v2/7` show fights without a player. The number after the slash is the seed.
 
-## Worlds with characters that authors lead
+## Saved worlds
 
-A saved world holds named characters. Each one is moved by a Luau script, and its author reads and changes the script over MCP while the game runs.
+A saved world holds up to 1,000 characters. Players and scripts use the same controls. Scripts see the same kind of character in either case.
+
+### Join a world server
+
+One `world` process runs the island. Each player joins with a separate native `range` window. The example below puts both players on one computer. Run these commands from `game/`:
+
+```sh
+cargo build --release --locked -j 3 --bin world --bin range
+target/release/world add-player lagoon Elm --human 1
+target/release/world add-player lagoon Fir --human 2 --at 40.4,-5.6
+target/release/world run lagoon --listen 127.0.0.1:4433 --port 0
+```
+
+Each `add-player` command prints the path to a private token file. The server prints its UDP address and the path to `world.der`. Keep the server open. Run this command in a second terminal:
+
+```sh
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/bellward/worlds/lagoon"
+target/release/range --connect 127.0.0.1:4433 --cert "$dir/world.der" --token "$dir/Elm.token"
+```
+
+For the second player, repeat the last two lines in another terminal with `Fir.token`. Only one window at a time can use a character. The server rejects a script token. A window token grants no access to MCP.
+
+For another computer, use the server's reachable IP address in both commands. Allow the UDP port on the server. Give each player a trusted copy of `world.der` and their own token file in private. Use the local paths to those copies in the window command. Keep `world.pk8` on the server. The window checks the server certificate and protocol version before it sends the token.
+
+`--listen` enables QUIC for players. `--port` sets the separate local MCP port for script authors. Zero lets the system choose a free port. Without `--listen`, the server accepts no windows.
+
+Close a window to leave. Run its command again to return. The world continues while a window shows a menu. After a disconnect in combat or the wasteland, the character stays in the world for 15 seconds. Poison and heat also keep the character there. The character can still take damage. A return within those 15 seconds resumes control of the same body.
+
+Press Ctrl+C in the server terminal to save the world and stop the server. The next run uses the same certificate and character files.
+
+### Characters with scripts
+
+`world add` creates a character with a Luau script. Its author reads and changes the script over MCP while the game runs.
 
 `world run NAME --facts PATH` records a trial in a new private file. Every line is a JSON object with a sequence number, a tick at 60 ticks per second and an event. Hits name the attacker and cause, including a spell carried by water. The file also contains names, places, skills, work and possessions. It leaves out conversation, scripts, tokens and who sits at a window. Keep the file private. Ctrl+C saves the world and ends the log with a count of unexplained health losses. A complete trial should have zero. See [Test A](../gate/README.md) for rosters, reports and the costs of paid sessions.
 
@@ -464,10 +498,21 @@ For an offline check, run `cargo test --release --test trial -- --ignored --noca
 ```sh
 cargo run --release --locked -j 3 --bin world -- add yard Ash
 cargo run --release --locked -j 3 --bin world -- run yard
+```
+
+`add` and `add-player` take `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the first position. Without `--at`, the character appears at the start. Both commands write the token to a file that only you can read.
+
+### One local window
+
+For a local game with the world's scripts, close the server first. The window itself runs the world:
+
+```sh
 cargo run --release --locked -j 3 --bin range -- --world yard
 ```
 
-`add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path.
+This window uses the name from `world player yard`. A window that joins a server uses the name from `add-player`.
+
+### Manage a world
 
 While the world is closed, `party yard Ash Birk Cole` makes a party of characters who are in none. `race yard Red Ash Birk` adds a team. `race yard` prints the last saved scores at any time. Each of the original fifteen skills contributes the highest level that any team member has in it. The first team with all points wins, and the world goes on. Teams and parties are independent. You can be in a team too. `src/link/race.rs` has the rules.
 
@@ -501,17 +546,17 @@ At zero health a human becomes a ghost. It stays within 3 m of its body, where a
 
 ## Scope
 
-`src/sim.rs` resolves the commands of any number of characters at 60 ticks per second. In the native game, `src/range/grounds.rs` supplies player and drill input to `Server::play_step` in `src/sim/play.rs`. The server owns movement, charge, projectile paths, collisions, damage and recovery. Renderers read snapshots and draw smoke, sparks and light locally. The client and server run in one process. Multiplayer transport is still future work. Only the earlier spell viewer keeps the player at one health point.
+`src/sim.rs` resolves commands at 60 ticks per second. In a local game, `src/range/grounds.rs` supplies input to `Server::play_step` in `src/sim/play.rs`. In a shared game, `world run` calls the same rules. The server decides movement, charge time, projectile paths, collisions, damage and recovery. Each window draws smoke, sparks and light locally.
 
 ### Multiple clients
 
-For a network match, run one `Server` for the match. Send each player's commands with a sequence number and tick. Preserve press and release order so a short tap survives a gap between packets. The server measures charge time and resolves hits.
+`src/net/transport.rs` carries controls in order on one QUIC stream per window. A control sample has a sequence number, a direction and buttons. The client cannot set its position or speed. `Host::before` applies at most one step per character per tick. A change of body invalidates old controls.
 
-Send each client the last accepted input number and the authoritative state. Include positions, velocities, active casts, projectile paths and contact events with their ticks. Each client can predict its own movement, replay inputs after a correction and interpolate the others between snapshots. Smoke, dust and sparks stay local.
+`Host::after` sends 20 pictures per second on separate streams. Each picture includes the window's character, up to 100 nearest visible bodies and the last input number that the server processed. The window predicts its own movement straight away. On each new picture it replays unacknowledged steps from the server's position. It draws the other bodies about 0.1 seconds behind the latest state. The server repeats notices until the window acknowledges them.
 
 People come and go while a world runs. `Server::open_to` in `src/sim/start.rs` begins it with more places than people, and `world run` gives it 1,000. `Server::join` in `src/sim/stay.rs` puts somebody into a free place. `Server::leave` takes them out, with all that they cast or shot. A place rests for two seconds before the next one gets it, and `Fighter::life` tells its owners apart. `World::join` and `World::leave` in `src/link/world.rs` do the same for a saved world and keep what the character owns, in a grave too.
 
-`tests/combat.rs` checks two views at 20 and 30 frames per second against a server without a renderer. It also compares Free cast at 30 and 120 frames per second. They do not simulate network delay or packet loss.
+`cargo test --release --locked --lib net::` checks two QUIC clients against a temporary world on this computer. `tests/combat.rs` compares two views at 20 and 30 frames per second with a server without a renderer. It also compares Free cast at 30 and 120 frames per second.
 
 ### Renderer
 

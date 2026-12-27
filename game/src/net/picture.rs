@@ -1,4 +1,5 @@
 //! A picture has public poses, the controls of one body, and the ground in view.
+use super::Report;
 use crate::{
     bots::{Bonds, Friends},
     link::{World, race::Standing},
@@ -71,6 +72,7 @@ pub(super) struct Person {
     worn: [Option<ItemIndex>; 12],
     spirit: Option<Spirit>,
     mount: Option<Box<mounts::Mount>>,
+    mount_stamina: Option<(f32, bool)>,
     personal: Option<Personal>,
 }
 
@@ -79,12 +81,14 @@ impl Person {
         let play = s.play.as_ref().unwrap();
         let f = &play.fighters[id];
         let mut mount = f.mount.clone();
-        if let Some(m) = &mut mount
-            && !m.belongs(view, &play.fighters[view])
-        {
+        let mount_stamina = mount.as_mut().and_then(|m| {
+            if m.belongs(view, &play.fighters[view]) {
+                return Some((f.stamina, f.tired));
+            }
             m.pack.clear();
             m.owner.clear();
-        }
+            None
+        });
         let spirit = f.ghost.as_ref().map(|g| Spirit {
             bound: g.bound,
             me: g.me,
@@ -99,6 +103,7 @@ impl Person {
             worn: f.gear.worn,
             spirit,
             mount,
+            mount_stamina,
             personal: (id == view || id == player).then(|| Personal::of(f)),
         }
     }
@@ -113,7 +118,11 @@ impl Person {
             || self.actor.at.distance_squared(later.actor.at) > 9.
             || (self.actor.lift - later.actor.lift).abs() > 1.5
         {
-            self.put(s);
+            if part >= 1. {
+                later.put(s);
+            } else {
+                self.put(s);
+            }
             return;
         }
         if part < 0.5 {
@@ -122,6 +131,11 @@ impl Person {
             later.put(s);
         }
         s.actors[self.id] = self.actor.between(&later.actor, part);
+        if self.pose.saddle == later.pose.saddle
+            && let (Some(a), Some(b)) = (self.pose.seat, later.pose.seat)
+        {
+            s.play.as_mut().unwrap().fighters[self.id].seat = Some(a.lerp(b, part));
+        }
         if let (Some(g), Some(a), Some(b)) = (
             &mut s.play.as_mut().unwrap().fighters[self.id].ghost,
             &self.spirit,
@@ -139,6 +153,9 @@ impl Person {
         f.previous_at = self.actor.at;
         f.gear.worn = self.worn;
         f.mount.clone_from(&self.mount);
+        if let Some((stamina, tired)) = self.mount_stamina {
+            (f.stamina, f.tired) = (stamina, tired);
+        }
         if let Some(p) = &self.personal {
             p.put(f);
         }
@@ -199,8 +216,8 @@ pub(super) struct Picture {
     pub turn: u32,
     pub ack: u64,
     pub people: Vec<Person>,
-    pub events: Vec<Event>,
-    pub message: Option<String>,
+    pub reports: Vec<Report>,
+    pub ore_news: bool,
     pub race: Option<Standing>,
     company: Company,
     roots: Vec<(usize, Actor, land::Damage)>,
@@ -234,8 +251,7 @@ impl Picture {
         player: usize,
         turn: u32,
         ack: u64,
-        events: Vec<Event>,
-        message: Option<String>,
+        reports: Vec<Report>,
     ) -> Self {
         let p = s.play.as_ref().unwrap();
         let view = s.leads(player);
@@ -278,8 +294,8 @@ impl Picture {
             turn,
             ack,
             people,
-            events,
-            message,
+            reports,
+            ore_news: world.awaits_ore_news(&p.fighters[player].name),
             race: world.standing().cloned(),
             company: Company::of(&world.bots.bonds, &f.name),
             roots,
@@ -395,7 +411,6 @@ impl Picture {
             person.put(s);
         }
         let p = s.play.as_mut().unwrap();
-        p.fighters[self.view].events.clone_from(&self.events);
         self.company.put(bonds, self.tick);
         p.land.damage.resize(s.actors.len(), Default::default());
         for &(i, a, d) in &self.roots {

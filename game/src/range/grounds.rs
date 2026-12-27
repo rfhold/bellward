@@ -727,11 +727,21 @@ impl Session {
             };
             self.tell(&text);
         }
+        if self.remote.is_some() {
+            return;
+        }
         let last = self.noted;
         self.noted = f.notice.map(|n| n.age);
         let Some(n) = f.notice.filter(|n| last.is_none_or(|age| n.age <= age)) else {
             return;
         };
+        self.item_notice(f, n);
+    }
+    fn item_notice(
+        &mut self,
+        f: &bellward_effects::sim::Fighter,
+        n: bellward_effects::sim::Notice,
+    ) {
         let name = ITEMS[usize::from(n.item)].name;
         let ring = (0..2).find(|&i| f.gear.worn[RINGS[i]] == Some(n.item));
         let text = match (n.deed, ring) {
@@ -1495,8 +1505,15 @@ impl Session {
                 Pad::still(&state.actors[state.you()])
             };
             match remote.step(&mut g.server, &mut self.bots.bonds, pad) {
-                Ok(Some(message)) => self.tell(&message),
-                Ok(None) => {}
+                Ok(lines) => {
+                    use bellward_effects::net::Line;
+                    for line in lines {
+                        match line {
+                            Line::Text(message) => self.tell(&message),
+                            Line::Item(n) => self.item_notice(g.server.snapshot().controlled(), n),
+                        }
+                    }
+                }
                 Err(e) => {
                     warn!("Disconnected: {e}");
                     self.hud = true;

@@ -1,11 +1,12 @@
 //! A running world accepts controls at the beginning of a tick. Only the world advances the game.
 use crate::{
-    link::{World, world::ORE_NEWS},
-    sim::{Pad, Server, Snapshot, ails::Ail, rules::Event},
+    bots::Bond,
+    link::World,
+    sim::{Notice, Pad, Server, Snapshot, ails::Ail, rules::Event},
 };
 use input::Keys;
 use picture::Picture;
-use std::{io, net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{collections::VecDeque, io, net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::sync::{mpsc, watch};
 
 mod block;
@@ -19,6 +20,21 @@ pub use window::Remote;
 
 const GRACE: u32 = 15 * 60;
 const INTERVAL: u32 = 3;
+const HOLD: u32 = 6;
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Line {
+    Item(Notice),
+    Text(String),
+}
+
+/// The window may skip late pictures. Keep their news until the next input acknowledges it.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Report {
+    tick: u32,
+    events: Vec<Event>,
+    lines: Vec<Line>,
+}
 
 pub struct Host {
     service: transport::Service,
@@ -31,9 +47,32 @@ struct Connection {
     pictures: watch::Sender<Option<Arc<Picture>>>,
     ack: u64,
     previous: Option<(u32, Pad)>,
-    message: Option<String>,
-    events: Vec<Event>,
+    gaps: u32,
+    reply: Option<String>,
+    reports: VecDeque<Report>,
     first: bool,
+}
+
+impl Connection {
+    fn sample(&mut self, turn: u32) -> Option<Keys> {
+        let mut keys = self.keys.try_recv().ok()?;
+        // Preserve every change of action and every tap. Never advance the world twice.
+        while self.gaps > 0
+            && keys.turn == turn
+            && self.previous.is_some_and(|(_, p)| keys.repeats(p))
+        {
+            let Ok(next) = self.keys.try_recv() else {
+                break;
+            };
+            self.gaps -= 1;
+            keys = next;
+        }
+        self.ack = keys.seq;
+        while self.reports.front().is_some_and(|r| r.tick <= keys.seen) {
+            self.reports.pop_front();
+        }
+        Some(keys)
+    }
 }
 
 struct Seat {
@@ -60,7 +99,7 @@ impl Seat {
             self.turn = self.turn.wrapping_add(1);
             if let Some(c) = &mut self.connection {
                 c.previous = None;
-                c.events.clear();
+                c.gaps = 0;
                 c.first = true;
             }
         }
@@ -92,25 +131,38 @@ impl Seat {
         };
         let resting = s.play.as_ref().unwrap().fighters[self.id].unaware();
         // The number of packets received never changes the number of steps.
-        if let Ok(keys) = c.keys.try_recv() {
-            c.ack = keys.seq;
+        if let Some(keys) = c.sample(self.turn) {
+            world.take_ore_news(&self.name);
             if keys.turn != self.turn || resting {
                 c.previous = None;
                 return idle;
             }
             let pad = keys.checked(s, self.id);
-            if let Some(wish) = keys.bond
-                && let Err(why) = world.bots.bond(s, self.body.0, wish)
-            {
-                c.message = Some(why.into());
+            if let Some(wish) = keys.bond {
+                let reply = match world.bots.bond(s, self.body.0, wish.clone()) {
+                    Err(why) => why.into(),
+                    Ok(()) => match wish {
+                        Bond::Befriend(n) => format!("{n} is your friend now"),
+                        Bond::Unfriend(n) => format!("{n} is no longer your friend"),
+                        Bond::Invite(n) => format!("You invite {n} into your party"),
+                        Bond::Join(n) => format!("You are in a party with {n}"),
+                        Bond::Leave => "You left the party".into(),
+                    },
+                };
+                c.reply = Some(reply);
             }
             c.previous = Some((s.tick, input::held(pad)));
             return pad;
         }
-        match c.previous {
-            Some((t, pad)) if !resting && s.tick.wrapping_sub(t) <= 6 => pad,
-            _ => idle,
+        if let Some((t, pad)) = c.previous
+            && !resting
+        {
+            c.gaps = (c.gaps + 1).min(32);
+            if s.tick.wrapping_sub(t) <= HOLD {
+                return pad;
+            }
         }
+        idle
     }
 }
 
@@ -167,8 +219,9 @@ impl Host {
             pictures,
             ack: 0,
             previous: None,
-            message: world.take_ore_news(&seat.name).then(|| ORE_NEWS.into()),
-            events: Vec::new(),
+            gaps: 0,
+            reply: None,
+            reports: VecDeque::new(),
             first: true,
         });
         let _ = answer.send(Ok(()));
@@ -222,18 +275,35 @@ impl Host {
             let Some(c) = seat.connection.as_mut() else {
                 continue;
             };
-            c.events
-                .extend_from_slice(&play.fighters[seat.body.0].events);
+            let f = &play.fighters[seat.body.0];
+            let mut events = f.events.clone();
             if seat.id != seat.body.0 {
-                c.events.extend(
+                events.extend(
                     play.fighters[seat.id]
                         .events
                         .iter()
                         .filter(|e| matches!(e, Event::Possessed(_))),
                 );
             }
-            if let Some((note, 150)) = play.fighters[seat.body.0].mount_note {
-                c.message = Some(note.into());
+            let mut lines = Vec::new();
+            if let Some(reply) = c.reply.take() {
+                lines.push(Line::Text(reply));
+            }
+            if let Some((note, 150)) = f.mount_note {
+                lines.push(Line::Text(note.into()));
+            }
+            if let Some(n) = f.notice.filter(|n| n.age == 0) {
+                lines.push(Line::Item(n));
+            }
+            if !events.is_empty() || !lines.is_empty() {
+                c.reports.push_back(Report {
+                    tick: s.tick,
+                    events,
+                    lines,
+                });
+                if c.reports.len() > 300 {
+                    c.reports.pop_front();
+                }
             }
             if c.first || s.tick.is_multiple_of(INTERVAL) {
                 c.first = false;
@@ -243,8 +313,7 @@ impl Host {
                     seat.id,
                     seat.turn,
                     c.ack,
-                    std::mem::take(&mut c.events),
-                    c.message.take(),
+                    c.reports.iter().cloned().collect(),
                 );
                 c.pictures.send_replace(Some(Arc::new(frame)));
             }

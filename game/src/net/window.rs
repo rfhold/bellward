@@ -1,4 +1,4 @@
-use super::{Keys, Picture, transport::Window};
+use super::{Keys, Line, Picture, transport::Window};
 use crate::{
     bots::{Bond, Bonds},
     link::race::Standing,
@@ -17,7 +17,8 @@ pub struct Remote {
     pending: VecDeque<Keys>,
     wish: Option<Bond>,
     lasso: Option<u64>,
-    message: Option<String>,
+    seen: Option<u32>,
+    shown: u32,
 }
 
 impl Remote {
@@ -38,7 +39,8 @@ impl Remote {
             pending: VecDeque::new(),
             wish: None,
             lasso: None,
-            message: first.message.clone(),
+            seen: None,
+            shown: first.tick,
             pictures: VecDeque::from([first]),
         })
     }
@@ -57,21 +59,22 @@ impl Remote {
 
     fn accept(&mut self, server: &mut Server, bonds: &mut Bonds, next: Arc<Picture>) {
         let last = self.pictures.back().unwrap();
-        if last.turn != next.turn || last.slots != next.slots {
+        let changed = last.turn != next.turn || last.slots != next.slots;
+        if changed {
             self.wish = None;
             self.pending.clear();
             self.lasso = None;
+            self.shown = next.tick;
         }
         if last.slots == next.slots {
             last.clear(server.screen());
         } else {
             *server = Server::display(next.slots);
+        }
+        if changed {
             self.pictures.clear();
         }
         next.put(server.screen(), bonds);
-        if next.message.is_some() {
-            self.message.clone_from(&next.message);
-        }
         if self.lasso.is_some_and(|seq| seq <= next.ack) {
             self.lasso = None;
         }
@@ -93,7 +96,7 @@ impl Remote {
         server: &mut Server,
         bonds: &mut Bonds,
         mut pad: Pad,
-    ) -> io::Result<Option<String>> {
+    ) -> io::Result<Vec<Line>> {
         if let Some(error) = self.window.errors.borrow().as_ref() {
             return Err(io::Error::other(error.clone()));
         }
@@ -115,8 +118,29 @@ impl Remote {
             return Err(io::Error::other("The world has stopped answering"));
         }
         self.seq += 1;
-        let turn = self.pictures.back().unwrap().turn;
-        let keys = Keys::new(self.seq, turn, server.snapshot(), pad, self.wish.take());
+        let last = self.pictures.back().unwrap();
+        let mut lines = Vec::new();
+        if self.seen.is_none() && last.ore_news {
+            lines.push(Line::Text(crate::link::world::ORE_NEWS.into()));
+        }
+        if self.seen != Some(last.tick) {
+            let f = &mut server.screen().play.as_mut().unwrap().fighters[last.view];
+            for report in &last.reports {
+                if self.seen.is_none_or(|tick| tick < report.tick) {
+                    lines.extend_from_slice(&report.lines);
+                    f.events.extend_from_slice(&report.events);
+                }
+            }
+            self.seen = Some(last.tick);
+        }
+        let keys = Keys::new(
+            self.seq,
+            last.turn,
+            last.tick,
+            server.snapshot(),
+            pad,
+            self.wish.take(),
+        );
         if matches!(pad.pick, Some(Pick::Mount(Order::Lasso(_)))) {
             self.lasso.get_or_insert(keys.seq);
         }
@@ -128,14 +152,14 @@ impl Remote {
             server.predict(keys.pad);
         }
         self.pending.push_back(keys);
-        draw_others(&self.pictures, server.screen());
-        Ok(self.message.take())
+        self.shown = draw_others(&self.pictures, self.shown, server.screen());
+        Ok(lines)
     }
 }
 
-fn draw_others(history: &VecDeque<Arc<Picture>>, s: &mut Snapshot) {
+pub(super) fn draw_others(history: &VecDeque<Arc<Picture>>, shown: u32, s: &mut Snapshot) -> u32 {
     let latest = history.back().unwrap();
-    let at = s.tick.saturating_sub(DELAY).min(latest.tick);
+    let at = shown.max(s.tick.saturating_sub(DELAY).min(latest.tick));
     let i = history
         .partition_point(|p| p.tick < at)
         .min(history.len() - 1);
@@ -159,4 +183,5 @@ fn draw_others(history: &VecDeque<Arc<Picture>>, s: &mut Snapshot) {
         }
     }
     s.play.as_mut().unwrap().land.note(&s.actors);
+    at
 }

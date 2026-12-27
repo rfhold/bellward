@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 pub(super) struct Keys {
     pub seq: u64,
     pub turn: u32,
+    pub seen: u32,
     pub pad: Pad,
     pub target_life: Option<u32>,
     pub bond: Option<Bond>,
@@ -61,16 +62,48 @@ fn target(pad: Pad) -> Option<usize> {
 }
 
 impl Keys {
-    pub fn new(seq: u64, turn: u32, s: &Snapshot, mut pad: Pad, bond: Option<Bond>) -> Self {
+    pub fn new(
+        seq: u64,
+        turn: u32,
+        seen: u32,
+        s: &Snapshot,
+        mut pad: Pad,
+        bond: Option<Bond>,
+    ) -> Self {
         pad.movement = pad.movement.clamp_length_max(1.);
         let target_life = target(pad).and_then(|j| Some(s.play.as_ref()?.fighters.get(j)?.life));
         Self {
             seq,
             turn,
+            seen,
             pad,
             target_life,
             bond,
         }
+    }
+
+    /// A held sample already applied while the stream was catching up.
+    pub fn repeats(&self, previous: Pad) -> bool {
+        let p = self.pad;
+        self.bond.is_none()
+            && !p.roll
+            && p.ring.is_none()
+            && !p.pickup
+            && !p.drop
+            && !p.quaff
+            && p.own.is_none()
+            && p.pick.is_none()
+            && previous.pick.is_none()
+            && p.work.is_none()
+            && p.make.is_none()
+            && p.check_recipe.is_none()
+            && p.movement == previous.movement
+            && p.sprint == previous.sprint
+            && p.hold == previous.hold
+            && p.action == previous.action
+            && p.press == previous.press
+            && p.off == previous.off
+            && p.power == previous.power
     }
 
     pub fn valid(&self) -> bool {

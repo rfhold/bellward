@@ -477,15 +477,17 @@ impl Play {
     }
     pub(super) fn seats(&mut self, actors: &[Actor]) {
         for i in 0..self.fighters.len() {
-            let Some(j) = self.fighters[i].saddle else {
-                continue;
-            };
-            let f = &self.fighters[j];
-            let model = f.beast.as_ref().unwrap().model();
-            let (bone, offset) = model.seat.unwrap();
-            let seat = f.limbs(&actors[j])[bone].point(offset);
-            self.fighters[i].seat = Some(seat + Vec3::Y * (model.pad + 0.11));
+            if let Some(j) = self.fighters[i].saddle {
+                self.place_rider(actors, i, j);
+            }
         }
+    }
+    pub(super) fn place_rider(&mut self, actors: &[Actor], i: usize, j: usize) {
+        let f = &self.fighters[j];
+        let model = f.beast.as_ref().unwrap().model();
+        let (bone, offset) = model.seat.unwrap();
+        let seat = f.limbs(&actors[j])[bone].point(offset);
+        self.fighters[i].seat = Some(seat + Vec3::Y * (model.pad + 0.11));
     }
     pub(super) fn tend_mount(&mut self, j: usize, a: &mut [Actor]) -> Option<Vec<Thing>> {
         let f = &mut self.fighters[j];
