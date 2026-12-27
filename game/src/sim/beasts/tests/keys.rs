@@ -284,6 +284,7 @@ pub(super) fn try_it(kind: Beast, number: usize) {
             assert!((t.me().hp - hurt - might.damage).abs() < 0.05);
         }
         What::Wing(which) => super::wings::exercise(t, which, m.button),
+        What::Boss(skill) => super::boss::try_skill(t, m.button, skill),
         What::Leap => {
             t.tap(m.button);
             assert!(t.body().leaping(), "{name}");

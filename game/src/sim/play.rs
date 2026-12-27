@@ -395,6 +395,7 @@ pub struct Play {
     pub(crate) heat: Vec<u16>,
     pub messes: Vec<Mess>,
     pub webs: Vec<Web>,
+    pub(crate) summons: Vec<beasts::boss::Summon>,
     /// Cries of mobs that can still be heard.
     pub cries: Vec<Shout>,
     /// Where the wild mobs live.
@@ -510,7 +511,7 @@ impl Play {
         let f = &mut self.fighters[id];
         let stops = f.gear.protection(n);
         f.learn(Skill::Defense, damage.min(p.hp) * stops, n);
-        p.hp = (p.hp - damage * (1. - stops) * f.suffers(n)).max(0.);
+        p.hp = (p.hp - damage * (1. - stops) * f.suffers(n) * f.stone_skin()).max(0.);
         if !f.firm() {
             p.velocity += push * beasts::yields(p.kind);
         }
@@ -646,7 +647,7 @@ impl Fighter {
         true
     }
     pub fn evading(&self) -> bool {
-        (3..=19).contains(&self.roll)
+        (3..=19).contains(&self.roll) || self.in_mist()
     }
     /// All mobs except the skeleton bring their own clips.
     pub(crate) fn clips(&self) -> Option<&Animal> {
@@ -1065,7 +1066,7 @@ impl Server {
     }
     fn step_pads(&mut self, mut pads: Vec<Pad>) {
         let s = &mut self.state;
-        beasts::think_all(s, &mut pads);
+        beasts::think_all(s, &mut pads, &self.controllers);
         let play = s
             .play
             .as_mut()

@@ -421,6 +421,13 @@ impl Animal {
                 act.time -= to - from;
                 act.rounds += 1;
             }
+            if self.kind == Beast::Troll
+                && act.clip == Clip::ChargeStart
+                && act.time >= m.length(act.clip)
+            {
+                act.clip = Clip::Charge;
+                act.time = 0.;
+            }
             over = (act.time >= m.length(act.clip)).then_some(act.clip);
         }
         if let Some(clip) = over {

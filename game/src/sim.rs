@@ -729,6 +729,7 @@ struct Trigger {
     contacts: [Option<(Contact, u32)>; 2],
 }
 pub struct Server {
+    controllers: beasts::boss::Controllers,
     state: Snapshot,
     physics: Option<Box<doll::Physics>>,
     met: Met,
@@ -996,6 +997,7 @@ impl Server {
             physics: None,
             met: Met::default(),
             last_reaction: 0,
+            controllers: Default::default(),
             plasma: flow::PLASMA_FLIGHT,
         }
     }
@@ -2483,7 +2485,8 @@ impl Server {
                             play.parry(j, p, damage * stop);
                             damage *= 1. - stop;
                         }
-                        damage *= play.suffered(j);
+                        damage *=
+                            play.suffered(j) * play.fighters.get(j).map_or(1., |f| f.stone_skin());
                         play.fighters[j].hurt |= damage > 0.;
                         if damage > 0. {
                             play.memory.sources.push((j, v.a));

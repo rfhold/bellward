@@ -56,7 +56,11 @@ pub(super) fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Act
                 && (land.solid.is_none()
                     || open(p.at) && crate::terrain::TERRAIN.soil(p.at).sand > 0.5)
         }
-        Place::Thread => depth == 0. && bough(p.at, 0., land, actors),
+        Place::Thread => {
+            depth == 0.
+                && (p.kind == Body::Beast(super::Beast::SpiderQueen)
+                    || bough(p.at, 0., land, actors))
+        }
     }
 }
 /// Reads a pad for a mob and keeps only what its body can do. It has no hands, so everything about
@@ -134,6 +138,7 @@ pub(crate) fn drive(
         let jumps = match what {
             What::Leap
             | What::Go(_)
+            | What::Boss(super::Boss::Charge | super::Boss::Mist)
             | What::Wing(Wing::Step)
             | What::Hoof(super::Hoof::Climb | super::Hoof::Charge | super::Hoof::Burst) => true,
             What::Blow(blow) => blow.far > 0.,
@@ -246,6 +251,15 @@ pub(crate) fn drive(
                 let len = m.length(act.clip);
                 let phase = std::f32::consts::PI * act.time / len;
                 f.enter = if held { 0. } else { 3. * phase.sin() / len };
+            }
+            What::Boss(_) if b.boss_rush() => {
+                f.enter = if held {
+                    0.
+                } else if act.clip == Clip::Charge {
+                    7.066
+                } else {
+                    10.
+                };
             }
             What::Blow(blow) if blow.far > 0. => {
                 let hit = m.hits(act.clip)[0].min(down);

@@ -19,7 +19,7 @@ SIM = GAME_DIR / 'src' / 'sim'
 RARE = set(re.findall(r'"([A-Z]\d\d)" => "', ITEMS.read_text().split('pub fn ability(')[1].split('_ => return None')[0]))
 RARE.add(re.search(r'BREATH_PAGE: &str = "(\w+)"', ITEMS.read_text())[1])
 # The moves of each animal, by the names that its row in the code gives them.
-MOVES = {m[1]: re.findall(r'(?:head|blow|Move::new)\(\s*(?:Button::\w+,\s*)?"([^"]+)"', m[2]) + ['leap'] * ('LEAP' in m[2]) + ['bite'] * ('snap(' in m[2])
+MOVES = {m[1]: re.findall(r'(?:head|blow|Move::new|boss::skill)\(\s*(?:Button::\w+,\s*)?"([^"]+)"', m[2]) + ['leap'] * ('LEAP' in m[2]) + ['bite'] * ('snap(' in m[2])
          for m in re.finditer(r'^    ([A-Z]\w+) "\w+" \{(.*?)^    \}', (SIM / 'beasts.rs').read_text(), re.M | re.S)}
 AILS = re.findall(r'Self::\w+ => "(\w+)"', (SIM / 'ails.rs').read_text())
 

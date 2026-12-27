@@ -1,6 +1,10 @@
 use crate::{
     draw::*,
-    sim::{Actor, BEAM_WINDUP, Body, Kind, Snapshot, Spell::*, beasts::Clip},
+    sim::{
+        Actor, BEAM_WINDUP, Body, Kind, Snapshot,
+        Spell::*,
+        beasts::{Animal, Boss, Clip, What},
+    },
 };
 use glam::{Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
@@ -46,6 +50,12 @@ impl Frame {
                 self.circles(state, play);
             }
             self.settle(first);
+            for h in &play.summons {
+                if !self.covered(h.at, h.lift) && self.shows(h.at, 1., 2.) {
+                    self.level(h.lift);
+                    self.helper(h);
+                }
+            }
             for w in &play.webs {
                 self.level(w.lift);
                 if self.covered(w.at, w.lift) || !self.shows(w.at, 1., 3.) {
@@ -98,6 +108,11 @@ impl Frame {
                     continue;
                 }
                 if let Some(b) = &f.beast {
+                    if a.hp > 0.
+                        && let Some(What::Boss(skill)) = b.current().map(|m| m.what)
+                    {
+                        self.boss_effect(a, b, skill);
+                    }
                     if b.buried() {
                         continue;
                     }
@@ -347,6 +362,101 @@ impl Frame {
                     self.mannequin(actor, i, recoil)
                 }
             }
+        }
+    }
+    fn helper(&mut self, h: &crate::sim::beasts::boss::Summon) {
+        let wave = (h.age as f32 * 0.55).sin();
+        match h.kind {
+            Boss::Bats => {
+                let p = pos(h.at, 1.5 + 0.13 * wave);
+                self.mote(p, 0.12, rgb(0x271530), 1.);
+                for side in [-1., 1.] {
+                    self.line(
+                        p,
+                        p + vec3(side * 0.31, wave * 0.22, 0.),
+                        0.07,
+                        rgb(0x46214c).extend(0.95),
+                    );
+                }
+            }
+            Boss::Dead => {
+                self.line(
+                    pos(h.at, 0.1),
+                    pos(h.at, 1.1),
+                    0.17,
+                    rgb(0x59796e).extend(0.7),
+                );
+                self.mote(pos(h.at, 1.28 + 0.04 * wave), 0.21, rgb(0xc6eada), 0.85);
+            }
+            Boss::Eggs if h.age < 90 => self.mote(pos(h.at, 0.2), 0.22, rgb(0xffeed1), 1.),
+            _ => {
+                let p = pos(h.at, 0.16);
+                self.mote(p, 0.15, rgb(0x432637), 1.);
+                for i in 0..8 {
+                    let at = h.at + circle(i as f32 * TAU / 8. + wave * 0.12) * 0.33;
+                    self.line(p, pos(at, 0.04), 0.024, rgb(0x432637).extend(1.));
+                }
+            }
+        }
+    }
+    fn boss_effect(&mut self, p: &Actor, b: &Animal, skill: Boss) {
+        let Some(a) = b.act else { return };
+        let model = b.model();
+        let signal = model
+            .hits(a.clip)
+            .first()
+            .copied()
+            .or_else(|| model.hold(a.clip).map(|h| h[0]))
+            .unwrap_or(0.);
+        let age = a.time - signal;
+        let (color, radius) = match skill {
+            Boss::Ice => (0x8ae5ff, 14.),
+            Boss::Spray => (0x98d347, 7.),
+            Boss::Drink => (0x990219, 2.4),
+            Boss::Gaze => (0xe72756, 11.),
+            Boss::Roar => (0xffdfb8, 8.),
+            Boss::Slam => (0xbba391, 5.),
+            Boss::Mist => (0xbcbcd2, 0.6),
+            Boss::Stone | Boss::Charge => (0x89867e, 0.85),
+            _ => return,
+        };
+        let c = rgb(color);
+        let held = b.boss_hold(a.clip);
+        if age < 0. {
+            if skill == Boss::Ice {
+                self.mote(
+                    pos(p.at + p.dir * 0.6, 2.),
+                    0.35 * (a.time / signal),
+                    c,
+                    0.95,
+                );
+            }
+            return;
+        }
+        if age > 0.5 && !held && skill != Boss::Charge {
+            return;
+        }
+        for i in 0..30 {
+            let t = i as f32 / 30.;
+            let u = (t + age * 2.).fract();
+            let (off, y) = match skill {
+                Boss::Slam | Boss::Roar => (circle(t * TAU) * radius * (age * 3.).min(1.), 0.1),
+                Boss::Mist | Boss::Stone | Boss::Charge => {
+                    (circle(t * TAU + age) * radius, rand(i) * 2.)
+                }
+                Boss::Spray => (
+                    Vec2::from_angle(1.6 * (rand(i) - 0.5)).rotate(p.dir) * u * radius,
+                    1.6 - u,
+                ),
+                Boss::Drink => (p.dir * (1. - u) * radius, 1.4),
+                _ => (p.dir * t * radius, 1.4),
+            };
+            self.mote(
+                pos(p.at + off, y),
+                if skill == Boss::Gaze { 0.04 } else { 0.12 },
+                c,
+                0.76,
+            );
         }
     }
     fn web(&mut self, w: &crate::sim::webs::Web, solid: Option<&crate::sim::Solid>) {

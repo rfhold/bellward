@@ -149,7 +149,7 @@ impl Wild {
     }
 }
 /// Takes the things, rocks and trees off the small field, all but this tree.
-fn bare(s: &mut Server, tree: Option<Vec2>) {
+pub(super) fn bare(s: &mut Server, tree: Option<Vec2>) {
     let (actors, play) = s.stage();
     play.items.clear();
     let goes = |a: &&mut Actor| a.kind.rooted() && Some(a.at) != tree;

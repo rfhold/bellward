@@ -124,6 +124,7 @@ pub(super) struct Hunter {
 }
 /// What everybody can see and hear in this tick.
 pub(crate) struct Scene<'a> {
+    pub(super) controllers: Option<&'a super::boss::Controllers>,
     pub(super) s: &'a Snapshot,
     pub(super) play: &'a Play,
     pub(super) people: Vec<Seen>,
@@ -212,6 +213,7 @@ impl<'a> Scene<'a> {
             by: Some(c.kind),
         });
         Self {
+            controllers: None,
             s,
             play,
             people,
