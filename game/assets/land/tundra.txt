@@ -1,0 +1,138 @@
+# North of the old river source.
+model tundra-hut 4.1 5 975C38
+box tundra-hut -2.4,-2.22 2.4,2.28 0 3.7
+box tundra-hut -2.95,-2.6 2.95,2.6 2 4.4
+box tundra-hut 0.94,-1.4 1.74,-0.5 3 4.98
+box tundra-hut -2.2,2.2 -1.15,2.64 0 0.77
+box tundra-hut -0.9,2.27 0.46,2.7 0 0.15
+model tundra-sledge 1.35 0.8 -
+box tundra-sledge -0.44,-0.94 0.44,1.15 0 0.75
+model tundra-rack 1.6 2 -
+box tundra-rack -1.25,-0.39 1.25,0.39 0 1.88
+model tundra-crag 2.5 2.35 -
+box tundra-crag -2.03,-1.27 0.95,1.09 0 2.05
+post tundra-crag 1.35,0.26 0.86 0 1.03
+box tundra-crag -1.13,1 0.12,1.46 0 0.48
+model tundra-ice 1.4 0.5 -
+box tundra-ice -1.04,-0.38 1,0.45 0 0.36
+model tundra-sinter 1.35 1 -
+post tundra-sinter -0.44,-0.12 0.69 0 0.95
+post tundra-sinter 0.63,-0.07 0.56 0 0.6
+box tundra-sinter -1,0.3 0.42,0.75 0 0.34
+model tundra-den 7.6 5.7 574E47
+box tundra-den -4.6,-4.78 4.6,-2.5 0 4.65
+box tundra-den -4.82,-2.6 -1.88,1.52 0 4.2
+box tundra-den 1.88,-2.6 4.82,1.52 0 4.2
+box tundra-den -6.55,-3.94 -4.28,0.65 0 2.51
+box tundra-den 4.28,-3.94 6.55,0.65 0 2.51
+post tundra-den -4.86,1 1.21 0 1.62
+post tundra-den 4.86,1 1.21 0 1.62
+post tundra-den -3.15,1.66 0.84 0 1
+post tundra-den 3.15,1.66 0.84 0 1
+box tundra-den -3.5,-3 3.5,0.73 3.56 5.3
+model tundra-troll 7.6 8.2 42677C
+box tundra-troll -4.6,-4.78 4.6,-2.5 0 4.65
+box tundra-troll -4.82,-2.6 -1.88,2.1 0 4.2
+box tundra-troll 1.88,-2.6 4.82,2.1 0 4.2
+box tundra-troll -6.55,-3.94 -4.28,0.65 0 3.38
+box tundra-troll 4.28,-3.94 6.55,0.65 0 3.38
+post tundra-troll -4.86,1 1.21 0 1.62
+post tundra-troll 4.86,1 1.21 0 1.62
+post tundra-troll -3.15,1.66 0.84 0 1
+post tundra-troll 3.15,1.66 0.84 0 1
+box tundra-troll -3.5,-3 3.5,0.73 3.56 5.3
+box tundra-troll -4.3,-4.24 4.9,-0.59 4 6.35
+box tundra-troll -1.45,-4 2.25,-0.8 6 7.74
+box tundra-troll -4,-0.8 -2.65,1.5 4 5.84
+box tundra-troll 2.65,-0.8 4,1.5 4 5.84
+
+# Great cave and bear den.
+trail 1.48 -250,-345 -245,-357 -247,-370 -251,-381 -250,-391
+trail 1.16 -150,-341 -150,-347 -150,-351
+landmark tundra-troll -250,-392 0 1
+landmark tundra-crag -259,-393 12 1.38
+landmark tundra-crag -242,-394 153 1.16
+landmark tundra-crag -257,-388 -36 0.71
+landmark tundra-ice -254.2,-388.6 22 1.16
+landmark tundra-ice -244.8,-389 -18 0.94
+landmark tundra-ice -243,-387 56 0.72
+landmark tundra-crag -240,-368 -97 1.19
+landmark tundra-crag -241,-364 -81 0.61
+landmark tundra-den -150,-352 0 1
+landmark tundra-crag -158.2,-353 -16 0.98
+landmark tundra-crag -142,-352 -139 0.88
+landmark tundra-crag -140,-354 23 0.59
+
+# The pools and the winter camp.
+trail 1.32 -85,-337 -86,-347 -83,-353 -80,-355.6
+trail 1.07 -84,-351 -90,-354 -95,-357 -96,-360
+trail 1.13 -80,-355.6 -77,-355.1 -71,-356 -64,-359 -56,-363 -49,-365 -45,-368
+landmark tundra-hut -79,-359 -11 1
+landmark tundra-rack -74.4,-358 -21 1
+landmark tundra-sledge -76.3,-352 39 1
+landmark tundra-crag -83.6,-361.4 37 1.07
+landmark tundra-crag -78,-364.3 -17 0.76
+pool -102,-365 -101,-368 -98,-370 -94,-369.5 -92,-367 -89,-365.2 -90,-362.5 -94,-361 -98,-361.6 -100,-363.2
+landmark tundra-sinter -102.6,-364 76 0.84
+landmark tundra-sinter -101.9,-367.3 51 1.29
+landmark tundra-sinter -99.7,-370.2 28 1.14
+landmark tundra-sinter -96.6,-370.8 -5 1.32
+landmark tundra-sinter -93.2,-369.6 -33 0.89
+landmark tundra-sinter -91.8,-368.1 -47 0.7
+landmark tundra-sinter -88.5,-365.2 94 0.92
+landmark tundra-sinter -90.5,-361.4 21 0.91
+landmark tundra-sinter -98.7,-361.3 -31 0.82
+landmark tundra-crag -100.3,-372.6 1 1.26
+landmark tundra-crag -91,-371 -41 0.94
+pool -58,-367 -56,-369 -53,-368.4 -52,-366 -55,-365 -57,-365.5
+pool -46,-372 -44.8,-374 -42,-373.4 -41.7,-371 -44,-370 -45.6,-370.4
+landmark tundra-ice -57.5,-368.5 26 0.83
+landmark tundra-ice -54.7,-369.4 -8 1.08
+landmark tundra-ice -52,-367.9 -54 0.84
+landmark tundra-ice -57.9,-365.3 -42 0.68
+landmark tundra-ice -46.3,-372 75 1.13
+landmark tundra-ice -43.2,-374.3 -15 0.97
+landmark tundra-ice -41.5,-370.5 36 0.76
+landmark tundra-rack -49.6,-371 16 0.95
+landmark tundra-sledge -50,-367.7 -29 0.89
+
+# A more remote fishing hole.
+trail 0.95 -196,-343 -194,-333 -196,-326 -199,-321
+pool -206,-320 -203,-322 -200,-320 -199,-317 -202,-316 -205,-317
+landmark tundra-ice -205,-321.5 30 1.17
+landmark tundra-ice -206.3,-318.5 106 0.89
+landmark tundra-ice -203,-315.8 8 0.74
+landmark tundra-ice -200,-316 32 0.86
+landmark tundra-ice -202,-322.2 -24 0.92
+landmark tundra-crag -207,-324.5 -16 1.52
+landmark tundra-crag -212,-322 29 0.94
+
+# Ledges and exposed seams.
+landmark tundra-crag -370,-345 -21 1.24
+landmark tundra-crag -365,-344 70 0.71
+landmark tundra-crag -327,-361 26 1.53
+landmark tundra-crag -323,-364 68 0.95
+landmark tundra-crag -301,-321 -127 1.1
+landmark tundra-crag -276,-349 -12 1.34
+landmark tundra-crag -229,-383 79 1.45
+landmark tundra-crag -215,-352 29 1.1
+landmark tundra-crag -170,-375 -39 1.41
+landmark tundra-crag -126,-314 172 1.25
+landmark tundra-crag -113,-383 15 0.9
+landmark tundra-crag -110,-385 38 1.54
+landmark tundra-crag -40,-340 -86 0.8
+landmark tundra-crag -12,-350 35 1.18
+landmark tundra-crag 11,-362 -28 1.49
+landmark tundra-crag 45,-327 66 0.93
+landmark tundra-crag 78,-322 135 1.34
+landmark tundra-crag 104,-292 26 1.17
+spots quartz -329,-356 -325,-357 -327,-353
+spots quartz -278,-354 -275,-356 -272,-353
+spots quartz -234,-382 -233,-386 -230,-388 -236,-385
+spots quartz -173,-371 -169,-370 -165,-372
+spots quartz -123,-318 -126,-320 -123,-322
+spots quartz -111,-378 -108,-381 -107,-377
+spots quartz 7,-358 11,-357 10,-353
+spots quartz 76,-317 80,-317 81,-314
+spots lichen -374,-340 -360,-336 -350,-342 -305,-315 -296,-322 -271,-338 -257,-379 -244,-382 -238,-357 -212,-347 -201,-327 -192,-319 -175,-349 -162,-346 -144,-346
+spots lichen -136,-347 -112,-368 -105,-362 -101,-358 -90,-358 -82,-367 -72,-363 -64,-352 -53,-373 -42,-365 -31,-343 -16,-357 -4,-336 20,-333 53,-319 71,-312 98,-288

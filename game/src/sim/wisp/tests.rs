@@ -34,6 +34,39 @@ fn a_hidden_light_leaves_no_trace_for_the_other_window() {
 
 #[cfg(feature = "minds")]
 #[test]
+fn a_wisp_lands_and_reopens_under_the_surface_crowd() {
+    use crate::{link::moment::Moment, terrain::cave};
+    let first = part(start::START, &["A01"]);
+    let mut other = part(start::START + Vec2::X * 3., &[]);
+    other.name = "Two".into();
+    let parts = vec![first, other];
+    let mut w = Scene::river(&parts);
+    let at = cave::HALL;
+    for (id, height) in [cave::FLOOR, 0.].into_iter().enumerate() {
+        let (a, f) = w.body(id);
+        (a.at, a.lift, f.previous_at) = (at, height, at);
+    }
+    w.wish(0, LIGHT);
+    assert!(w.f(0).wisp.is_some());
+    let save = Moment::of(w.s.snapshot(), &Default::default(), &Default::default());
+    let body = &save.people["One"];
+    assert_eq!((body.at, body.height), (at, cave::FLOOR));
+    let (s, ..) = save.wake(parts, 2);
+    let restored = s.snapshot().actors[0];
+    assert_eq!((restored.at, restored.lift), (at, cave::FLOOR));
+    w.wish(0, LIGHT);
+    assert_eq!((w.p(0).at, w.p(0).lift), (at, cave::FLOOR));
+    w.wish(0, LIGHT);
+    let p = w.body(1).0;
+    (p.at, p.lift) = (at, cave::FLOOR);
+    w.tick();
+    w.wish(0, LIGHT);
+    assert_eq!(w.p(0).lift, cave::FLOOR);
+    assert!(w.p(0).at.distance(w.p(1).at) >= 1.2);
+}
+
+#[cfg(feature = "minds")]
+#[test]
 fn saving_a_wisp_keeps_the_body_that_would_land_here() {
     use crate::link::moment::Moment;
     let mut w = Scene::river(&[part(start::START, &["A01"])]);

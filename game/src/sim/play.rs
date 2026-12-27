@@ -502,13 +502,10 @@ impl Play {
     }
     /// Something falls out of the air or off a body, to where somebody can get it.
     pub(crate) fn shed(&mut self, thing: Thing, at: Vec2, lift: f32, actors: &[Actor]) {
-        let (mut at, mut lift) = (at, lift);
-        if let Some(solid) = self.land.solid {
-            lift = solid.stand(at, lift);
-            if !foot::reached(at, foot::storey(lift)) || depth_at(at, lift) > 0. {
-                (at, lift) = foot::nearest(at, |_| true).unwrap_or((at, lift));
-            }
-        }
+        let (at, lift) = self
+            .land
+            .solid
+            .map_or((at, lift), |s| foot::landing(s, at, lift));
         self.lay(thing, at, lift, actors);
     }
     /// A carried shield stopped this much damage.
@@ -1519,6 +1516,7 @@ impl Server {
         self.equipment();
         self.suffer();
         self.aftermath(&before);
+        let fallen = self.waterfall();
         self.settle_blows(&before);
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
@@ -1545,6 +1543,9 @@ impl Server {
             f.settle(was, old, a, s.tick);
         }
         self.state.play.as_mut().unwrap().teach();
+        for id in fallen {
+            self.bury(id);
+        }
         self.ghosts(&wishes);
         self.wisps(&wishes);
         self.tend();
@@ -2243,12 +2244,13 @@ impl Server {
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
             if let Some(doll) = &mut f.doll {
+                let old_lift = p.lift;
                 p.at = doll.joints[0].xz();
                 if let Some(solid) = play.land.solid {
                     p.at =
                         p.at.clamp(crate::terrain::TERRAIN.low, crate::terrain::TERRAIN.high);
                     // The limbs count from the floor under the hips.
-                    let under = solid.floor(p.at, p.lift + doll.joints[0].y + 0.1);
+                    let under = solid.fallen(p.at, p.lift, p.lift + doll.joints[0].y + 0.1);
                     for q in &mut doll.joints {
                         q.y += p.lift - under;
                     }
@@ -2281,7 +2283,9 @@ impl Server {
                         // Wedged into a wall, one gets up where one fell.
                         let (at, lift) = solid
                             .beside(p.at, p.lift)
-                            .map_or(f.fell, |at| (at, solid.stand(at, p.lift)));
+                            .map(|at| (at, solid.stand(at, p.lift)))
+                            .filter(|&(at, lift)| solid.clear(before[id].0, at, old_lift.max(lift)))
+                            .unwrap_or(f.fell);
                         for q in &mut from {
                             // The rising pose brings the body over to its feet.
                             q.y += p.lift - lift;

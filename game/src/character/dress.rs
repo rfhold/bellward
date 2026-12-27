@@ -74,7 +74,11 @@ impl Figures {
         if play.fighters.len() <= VISIBLE {
             return;
         }
-        let eye = state.self_of(view).at;
+        let me = state.self_of(view);
+        let eye = me.at;
+        let below = crate::terrain::cave::below;
+        let level = below(me.at, me.lift);
+        let same = |a: &Actor| state.solid().is_none() || below(a.at, a.lift) == level;
         let mut near = Vec::with_capacity(play.fighters.len());
         for (i, (f, a)) in play.fighters.iter().zip(&state.actors).enumerate() {
             if i == player
@@ -92,10 +96,12 @@ impl Figures {
             let mut distance = f
                 .ghost
                 .as_ref()
+                .filter(|g| same(&g.me))
                 .map_or(f32::INFINITY, |g| g.me.at.distance_squared(eye));
-            if a.kind != Body::Gone
-                || f.beast.as_ref().is_some_and(|b| b.left > 0.)
-                || f.wisp.is_some_and(|w| !w.dark)
+            if same(a)
+                && (a.kind != Body::Gone
+                    || f.beast.as_ref().is_some_and(|b| b.left > 0.)
+                    || f.wisp.is_some_and(|w| !w.dark))
             {
                 distance = distance.min(a.at.distance_squared(eye));
             }

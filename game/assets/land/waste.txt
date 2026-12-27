@@ -1,0 +1,182 @@
+# The old tapping yard
+model waste-smelter 5.35 6.4 ad6545
+post waste-smelter 0,0 2.05 0 2.1
+post waste-smelter 0,0 1.65 2.1 4
+post waste-smelter 0,0 1.18 4 6.4
+box waste-smelter -1.22,1.4 1.22,2.57 0 1.83
+box waste-smelter -0.52,2.55 0.52,4.53 0 0.31
+box waste-smelter -3.42,-1.27 -1.46,0.16 0 1.73
+box waste-smelter -5.18,-1.24 -3.42,0.08 0 0.68
+box waste-smelter 1.49,-1.26 2.7,0.23 0 1.27
+box waste-smelter 2.7,-1.26 3.75,0.1 0 0.47
+model waste-winch 1.72 2.54 -
+box waste-winch -1.13,-0.42 1.34,0.46 0 1.56
+box waste-winch 1.25,0.18 1.59,0.34 0.47 0.69
+box waste-winch -1.11,-0.15 -0.81,0.15 1.56 2.54
+model waste-cart 1.3 1.12 -
+box waste-cart -0.95,-0.75 0.95,0.75 0 1.1
+
+# The southern adit
+model waste-cave 6.7 6.45 241d27
+box waste-cave -2.14,-4.65 2.14,-2.5 0 5.7
+post waste-cave 0.43,-3.7 1.04 0 6.25
+post waste-cave -2.54,-3.22 1.18 0 5.08
+post waste-cave 2.54,-3.22 1.18 0 5.08
+post waste-cave -5.31,-1.9 0.99 0 2.62
+post waste-cave 5.31,-1.9 0.99 0 2.62
+box waste-cave -2.15,-2.5 2.15,0.72 3.32 5.35
+box waste-cave -3.85,-3.76 -1.83,0.78 0 4.62
+box waste-cave 1.83,-3.76 3.85,0.78 0 4.62
+box waste-cave -5.94,-2.56 -3.85,0.62 0 2.84
+box waste-cave 3.85,-2.56 5.94,0.62 0 2.84
+post waste-cave -3.68,1.07 0.98 0 1.55
+post waste-cave 3.68,1.07 0.98 0 1.55
+post waste-cave -2.81,1.8 0.25 0 0.29
+post waste-cave 2.81,1.8 0.25 0 0.29
+post waste-cave -5.46,1.01 0.67 0 0.61
+post waste-cave 5.46,1.01 0.67 0 0.61
+post waste-cave -4.35,0.73 0.77 0 2.15
+post waste-cave 4.35,0.73 0.77 0 2.15
+post waste-cave -5.79,0 0.77 0 1.93
+post waste-cave 5.79,0 0.77 0 1.93
+
+# Cooling lava
+model waste-crag 3.25 4.57 38313d
+box waste-crag -1.98,-1.05 1.29,0.96 0 3.16
+post waste-crag -0.84,-0.18 0.73 3.16 4.36
+post waste-crag -2.47,-0.15 0.65 0 1.49
+post waste-crag -2.2,0.6 0.57 0 0.66
+post waste-crag 1.77,-0.25 0.74 0 1.92
+post waste-crag 2.53,0.2 0.54 0 0.89
+post waste-crag 0,0.86 0.61 0 2.15
+post waste-crag 1.48,0.81 0.45 0 0.49
+model waste-clinker 1.28 0.86 -
+post waste-clinker -0.23,0 0.67 0 0.78
+post waste-clinker 0.56,-0.08 0.47 0 0.53
+model waste-vent 1.75 1.05 de632f
+post waste-vent 0,0 1.27 0 0.74
+post waste-vent -1.28,0.12 0.37 0 0.42
+post waste-vent 1.21,-0.23 0.28 0 0.36
+
+trail 1.5 -165,-80 -174,-83 -184,-82 -198,-77 -211,-80 -215,-84 -215,-86 -215,-88
+trail 1.15 -184,-82 -187,-90 -181,-102 -177,-113 -169,-126 -167,-140 -171,-153
+trail 1.25 -211,-80 -229,-79 -248,-87 -266,-94 -279,-109 -292,-129 -294,-147
+trail 0.9 -294,-147 -287,-162 -282,-179 -270,-195 -253,-209 -233,-214 -216,-211
+
+landmark waste-smelter -177,-90 -8 1
+landmark waste-winch -183,-88 22 1
+landmark waste-cart -172,-86 -31 1
+landmark waste-cart -181.5,-86 9 0.92
+landmark waste-clinker -181,-92 84 1.25
+landmark waste-crag -174,-95 10 0.86
+landmark waste-clinker -171,-93 127 0.69
+landmark waste-vent -168,-91 28 0.92
+landmark waste-clinker -167,-89 79 0.64
+landmark waste-crag -161,-84 -54 0.65
+landmark waste-clinker -163,-85 62 0.71
+landmark waste-cart -156,-74 70 0.89
+landmark waste-crag -168,-68 54 1.16
+landmark waste-clinker -166,-70 22 0.93
+landmark waste-clinker -181,-77 2 1.18
+landmark waste-clinker -179,-76 34 0.71
+landmark waste-vent -191,-88 166 1.07
+landmark waste-clinker -193,-87 47 0.74
+landmark waste-clinker -190,-85 -36 1.2
+landmark waste-crag -198,-82 -17 0.81
+landmark waste-cart -202,-80 -4 0.96
+landmark waste-cave -215,-88 0 1
+landmark waste-crag -224,-89 -16 1.2
+landmark waste-clinker -225,-86 101 1.12
+landmark waste-winch -221,-85 -17 0.92
+landmark waste-cart -209,-84 -56 1.02
+landmark waste-clinker -207,-87 38 0.95
+landmark waste-crag -205,-91 34 0.68
+landmark waste-clinker -205,-89 77 1.21
+landmark waste-vent -228,-84 9 0.75
+landmark waste-clinker -230,-85 28 0.78
+
+# Crater rim and the split at the lava outlet
+landmark waste-crag -247,-99 -27 1.37
+landmark waste-crag -253,-103 -51 0.78
+landmark waste-clinker -250,-101 35 1
+landmark waste-clinker -245,-96 -88 1.6
+landmark waste-vent -256,-100 -23 1.12
+landmark waste-vent -262,-105 75 0.72
+landmark waste-clinker -263,-107 113 0.95
+landmark waste-crag -276,-116 -58 1.24
+landmark waste-crag -280,-123 -74 1.48
+landmark waste-clinker -278,-120 122 1.14
+landmark waste-clinker -283,-125 88 1.32
+landmark waste-winch -295,-126 50 1.04
+landmark waste-cart -297,-124 25 0.94
+landmark waste-vent -288,-139 39 1.25
+landmark waste-clinker -286,-141 64 0.8
+landmark waste-crag -280,-157 83 1.12
+landmark waste-clinker -282,-160 38 1.33
+landmark waste-crag -278,-166 72 0.82
+landmark waste-vent -273,-175 146 0.89
+landmark waste-crag -270,-186 60 1.48
+landmark waste-clinker -266,-188 -38 1.47
+landmark waste-clinker -268,-183 68 1.06
+landmark waste-crag -247,-201 21 1.24
+landmark waste-crag -241,-202 -8 0.69
+landmark waste-clinker -239,-201 -25 1.08
+landmark waste-vent -234,-206 -71 0.98
+landmark waste-cart -224,-217 41 0.96
+landmark waste-crag -215,-205 -34 1.54
+landmark waste-clinker -219,-204 17 1.34
+landmark waste-vent -206,-199 45 1.12
+landmark waste-crag -195,-189 -23 0.87
+landmark waste-clinker -192,-187 51 0.91
+landmark waste-crag -183,-193 33 1.15
+landmark waste-vent -174,-196 -46 0.76
+landmark waste-clinker -171,-197 51 1.25
+landmark waste-crag -160,-211 56 1.1
+landmark waste-clinker -162,-207 62 0.75
+landmark waste-crag -147,-201 58 0.88
+landmark waste-vent -154,-189 88 1.19
+landmark waste-clinker -154,-186 114 0.92
+landmark waste-crag -172,-177 -11 1.47
+landmark waste-clinker -176,-176 84 1.26
+landmark waste-vent -183,-171 111 1.22
+landmark waste-clinker -186,-170 164 1.12
+landmark waste-crag -163,-162 110 1.24
+landmark waste-crag -162,-155 85 0.92
+landmark waste-clinker -165,-158 83 0.94
+landmark waste-vent -175,-145 -14 1.36
+landmark waste-clinker -177,-143 92 0.92
+landmark waste-crag -176,-127 53 1.35
+landmark waste-vent -181,-121 64 0.88
+landmark waste-clinker -178,-122 32 1.15
+landmark waste-crag -186,-107 -35 0.91
+landmark waste-clinker -184,-109 17 0.98
+
+# Isolated outcrops beyond the rim
+landmark waste-crag -201,-54 17 1.27
+landmark waste-vent -207,-51 83 0.84
+landmark waste-clinker -204,-53 -40 1.22
+landmark waste-crag -244,-59 -22 0.78
+landmark waste-clinker -242,-57 43 0.9
+landmark waste-crag -280,-72 41 1.22
+landmark waste-clinker -284,-71 94 1.43
+landmark waste-vent -289,-81 92 0.97
+landmark waste-crag -309,-112 -64 1.48
+landmark waste-clinker -310,-108 82 1.55
+landmark waste-crag -325,-153 84 0.95
+landmark waste-vent -321,-160 61 1.11
+landmark waste-clinker -322,-158 36 0.93
+landmark waste-crag -309,-201 44 1.33
+landmark waste-crag -303,-206 29 0.92
+landmark waste-clinker -305,-203 28 1.23
+landmark waste-vent -264,-231 37 0.87
+landmark waste-clinker -261,-232 72 1.06
+landmark waste-crag -228,-250 -9 1.18
+landmark waste-clinker -232,-250 122 1.22
+landmark waste-crag -191,-234 -34 1.42
+landmark waste-vent -185,-232 27 0.93
+landmark waste-crag -135,-176 88 1.19
+landmark waste-clinker -137,-173 97 1.27
+landmark waste-vent -128,-132 65 1.23
+landmark waste-clinker -128,-129 -25 1.13
+landmark waste-crag -149,-106 -46 0.76
+landmark waste-clinker -146,-105 19 1.21

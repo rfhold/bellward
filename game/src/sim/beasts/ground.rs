@@ -54,10 +54,17 @@ fn around(p: Vec2, reach: f32) -> impl Iterator<Item = Vec2> {
 }
 /// Water here or a step away: river, sea or pond.
 fn wet(p: Vec2) -> bool {
-    TERRAIN.shore(p) > -BANK || around(p, BANK).any(|q| land::depth(q) > 0.)
+    let shore = TERRAIN.shore(p);
+    shore > -BANK
+        || (shore > -BANK - 0.5 || p.distance_squared(POND) < 100.)
+            && around(p, BANK).any(|q| land::depth(q) > 0.)
 }
 /// In a house, or a step from going through its door.
 fn housed(p: Vec2) -> bool {
+    let [a, b] = TERRAIN.grove;
+    if p.cmplt(a - 8.).any() || p.cmpgt(b + 8.).any() {
+        return false;
+    }
     let mut houses = TOWN.iter().filter(|t| t.is_building());
     houses.any(|t| {
         let near = t.middle().distance(p) < t.reach + 1.;
@@ -71,7 +78,11 @@ static OPEN: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let mut open: Vec<_> = cells
         .map(|c| {
             let p = WORLD.low + (c.as_vec2() + 0.5) * PACE;
-            let (foot, deck) = (foot::walkable(p), TERRAIN.deck(p).is_some());
+            if TERRAIN.ocean(p) > BANKS {
+                return 0;
+            }
+            let foot = foot::walkable(p);
+            let deck = TERRAIN.shore(p) > -12. && TERRAIN.deck(p).is_some();
             let water = land::depth(p);
             let edge = p.cmplt(WORLD.low + 2.).any() || p.cmpgt(WORLD.high - 2.).any();
             let bank = !edge && TERRAIN.shore(p) > -BANKS && !deck && (foot || water > 0.);

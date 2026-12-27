@@ -50,8 +50,8 @@ fn world() -> String {
     out
 }
 
-/// The trees and boulders where a circle was built are gone. All others are the same ones, in the
-/// same order. Goods may be added, but none that lay there may be missing.
+/// River road keeps its trees apart from paths and circles. The old fringe beyond the
+/// playable bounds now belongs to the neighbouring districts.
 #[test]
 fn nothing_moved() {
     let now = world();
@@ -66,22 +66,19 @@ fn nothing_moved() {
         let mut number = || words.next().unwrap().parse().unwrap();
         grows && {
             let at = vec2(number(), number());
-            CIRCLES.iter().any(|c| c.at.distance(at) <= CLEAR)
+            let [low, high] = TERRAIN.grove;
+            at.cmplt(low).any()
+                || at.cmpgt(high).any()
+                || CIRCLES.iter().any(|c| c.at.distance(at) <= CLEAR)
+                || TERRAIN.trail(at) < 1.2
         }
     };
     let (gone, stay): (Vec<_>, Vec<_>) = old.lines().partition(cleared);
-    println!("gone: {gone:?}");
-    assert!(gone.len() <= CIRCLES.len(), "{gone:?}");
-
-    let is_good = |l: &&str| l.starts_with("good ");
-    let (old_goods, stay): (Vec<_>, Vec<_>) = stay.into_iter().partition(is_good);
-    let (goods, now): (Vec<_>, Vec<_>) = now.lines().partition(is_good);
-    for (i, (old, now)) in stay.iter().zip(&now).enumerate() {
-        assert_eq!(old, now, "line {i}");
-    }
-    assert_eq!(stay.len(), now.len());
-    let mut goods = goods.into_iter();
-    for old in old_goods {
-        assert!(goods.any(|g| g == old), "{old} is gone");
+    let present: std::collections::HashSet<_> = now.lines().collect();
+    let lost = gone.iter().filter(|l| !present.contains(**l)).count();
+    println!("{lost} outside River road or under a path or circle");
+    let mut current = now.lines();
+    for old in stay {
+        assert!(current.any(|l| l == old), "moved or missing: {old}");
     }
 }

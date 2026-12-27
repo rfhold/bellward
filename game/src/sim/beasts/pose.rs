@@ -299,8 +299,9 @@ impl Animal {
     /// How much higher the body is than its feet would be there.
     pub(crate) fn off(&self, lift: f32) -> f32 {
         match self.place {
-            Place::Thread => lift - self.base,
-            _ => lift.min(0.),
+            Place::Thread | Place::Under => lift - self.base,
+            _ if self.playing(Clip::Dive).is_some() => (lift - self.base).min(0.),
+            _ => 0.,
         }
     }
     /// It flies, or is about to. No wall and no fence is in its way.
@@ -517,7 +518,7 @@ impl Animal {
             return;
         }
         p.fall = 0.;
-        let floor = solid.map_or(0., |s| s.floor(p.at, p.lift.max(0.) + 0.1));
+        let floor = solid.map_or(0., |s| s.floor(p.at, self.base + 0.1));
         if self.place != Place::Thread {
             let step = FOLLOW * DT;
             self.base += (floor - self.base).clamp(-step, step);
@@ -530,7 +531,7 @@ impl Animal {
             Place::Ground | Place::Sand => {}
             Place::Air => self.fly(p, solid, floor),
             Place::Thread => {
-                let roofed = solid.is_some() && !sky(p.at);
+                let roofed = solid.is_some() && (self.base < 0. || !sky(p.at));
                 let hang = if roofed { STOREY - 0.9 } else { HANG };
                 let step = HOIST * DT;
                 let by = (self.base + hang - p.lift).clamp(-step, step);
@@ -539,10 +540,10 @@ impl Animal {
             }
             Place::Under => {
                 self.back |= depth < SHALLOW;
-                let goal = if self.back { 0. } else { DEEPEST };
+                let goal = self.base + if self.back { 0. } else { DEEPEST };
                 p.lift = towards(p.lift, goal, SINK * DT);
-                if self.back && p.lift >= 0. {
-                    (self.place, self.back, p.lift) = (Place::Ground, false, 0.);
+                if self.back && p.lift >= self.base {
+                    (self.place, self.back, p.lift) = (Place::Ground, false, self.base);
                 }
             }
         }

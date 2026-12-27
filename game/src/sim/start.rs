@@ -12,7 +12,7 @@ use crate::{
         plan::{border, covers, step},
     },
     draw::rand,
-    terrain::{TERRAIN, Tree, to_rim},
+    terrain::{TERRAIN, Tree, cave},
 };
 use glam::{Vec2, vec2};
 use std::sync::{Arc, LazyLock};
@@ -217,7 +217,7 @@ fn free(p: Vec2) -> bool {
         && trodden > 1.9
         && gravel.min(mulch) > 1.4
         && !hides
-        && TERRAIN.cliffs.iter().all(|c| to_rim(&c.rim, p) < -1.4)
+        && !TERRAIN.cliffs.iter().any(|c| c.near(p,1.4))
         && TERRAIN.fields.iter().all(|f| f.inside(p) < -1.2)
         && TERRAIN.decks.iter().all(|d| {
             let at = d.along(p);
@@ -243,42 +243,80 @@ fn growth() -> Vec<(Vec2, Body)> {
     // The seed grid of the original woods stays put as other districts open.
     let (low, high) = (t.grove[0] - BEYOND, t.grove[1] + BEYOND);
     let n = ((high - low) / PITCH).as_ivec2();
-    for j in 0..n.y {
-        for i in 0..n.x {
-            let key = (j * 977 + i) as usize * 5;
-            let r = |k: usize| rand(key + k);
-            let shift = vec2(r(0), r(1)) * 0.72 + vec2(0.5 * (j % 2) as f32, 0.);
-            let p = low + (vec2(i as f32, j as f32) + shift) * PITCH;
-            let Some(wood) = t.wood(p) else { continue };
-            // Woods come in groups with glades between them, and close the edge of the world.
-            let groups = 1. + 0.55 * crate::build::land::wave(p * 0.09, 11);
-            let edge = (p - t.grove[0]).min(t.grove[1] - p).min_element();
-            let share = (wood.share * groups).max(
-                0.9 * (1. - edge / 9.).clamp(0., 1.) * (1. + (edge + 12.) / 12.).clamp(0.45, 1.),
-            );
-            let taken = t.spots.iter().any(|(sort, q)| {
-                let room = match sort {
-                    Sort::Ancient => 3.6,
-                    _ if sort.rock() => 2.6,
-                    _ => 2.2,
+    let first = ((t.low - low) / PITCH).floor().as_ivec2();
+    let end = ((t.high - low) / PITCH).ceil().as_ivec2();
+    let slots = (end - first + 2).as_uvec2();
+    let mut grid = vec![None::<Vec2>; (slots.x * slots.y) as usize];
+    let cell = |i, j| ((j - first.y + 1) as usize) * slots.x as usize + (i - first.x + 1) as usize;
+    let fixed = out.len();
+    // Grow the old grid first, so new neighbours never move a tree in an existing world.
+    for old in [true, false] {
+        for j in first.y..end.y {
+            for i in first.x..end.x {
+                if ((0..n.y).contains(&j) && (0..n.x).contains(&i)) != old {
+                    continue;
+                }
+                let key = if old {
+                    j * 977 + i
+                } else {
+                    1_000_000 + (j - first.y) * 977 + i - first.x
+                } as usize
+                    * 5;
+                let r = |k: usize| rand(key + k);
+                let shift = vec2(r(0), r(1)) * 0.72 + vec2(0.5 * j.rem_euclid(2) as f32, 0.);
+                let p = low + (vec2(i as f32, j as f32) + shift) * PITCH;
+                let Some(wood) = t.wood(p) else { continue };
+                // Woods come in groups with glades between them, and close the edge of the world.
+                let groups = 1. + 0.55 * crate::build::land::wave(p * 0.09, 11);
+                let edge = (p - t.grove[0]).min(t.grove[1] - p).min_element();
+                let share = if old {
+                    (wood.share * groups).max(
+                        0.9 * (1. - edge / 9.).clamp(0., 1.)
+                            * (1. + (edge + 12.) / 12.).clamp(0.45, 1.),
+                    )
+                } else {
+                    wood.share * groups * 0.78
                 };
-                // Nor does a crown hide it, seen from the south. Plants are lower than rocks.
-                let plant = sort.body().is_none();
-                let (side, south) = if plant { (2.5, 6.) } else { (1.4, 4.4) };
-                let d = p - *q;
-                d.length() < room || d.x.abs() < side && (0. ..south).contains(&d.y)
-            });
-            if r(2) > share
-                || taken
-                || !free(p)
-                || t.trail(p) < 1.2
-                || out.iter().any(|(q, _)| q.distance(p) < 1.75)
-            {
-                continue;
+                if r(2) > share
+                    || t.shore(p) > -1.3
+                    || t.trail(p) < 1.2
+                    || t.soil(p).height > 0.001
+                    || t.landmarks.iter().any(|m| {
+                        let d = p - m.at;
+                        let r = m.radius();
+                        d.length_squared() < (r + 1.6).powi(2)
+                            || d.x.abs() < r + 1. && (0. ..r + 6.).contains(&d.y)
+                    })
+                {
+                    continue;
+                }
+                let taken = t.spots.iter().any(|(sort, q)| {
+                    let room = match sort {
+                        Sort::Ancient => 3.6,
+                        _ if sort.rock() => 2.6,
+                        _ => 2.2,
+                    };
+                    // Nor does a crown hide it, seen from the south. Plants are lower than rocks.
+                    let plant = sort.body().is_none();
+                    let (side, south) = if plant { (2.5, 6.) } else { (1.4, 4.4) };
+                    let d = p - *q;
+                    d.length() < room || d.x.abs() < side && (0. ..south).contains(&d.y)
+                });
+                if taken
+                    || !free(p)
+                    || out[..fixed].iter().any(|(q, _)| q.distance(p) < 1.75)
+                    || (j - 1..=j + 1).any(|y| {
+                        (i - 1..=i + 1)
+                            .any(|x| grid[cell(x, y)].is_some_and(|q| q.distance(p) < 1.75))
+                    })
+                {
+                    continue;
+                }
+                let stony = t.cliffs.iter().any(|c| c.near(p, 9.));
+                let rock = r(3) < if stony { 0.38 } else { 0.045 };
+                grid[cell(i, j)] = Some(p);
+                out.push((p, if rock { Body::Rock } else { Body::Post }));
             }
-            let stony = t.cliffs.iter().any(|c| to_rim(&c.rim, p) > -9.);
-            let rock = r(3) < if stony { 0.38 } else { 0.045 };
-            out.push((p, if rock { Body::Rock } else { Body::Post }));
         }
     }
     out
@@ -350,18 +388,36 @@ impl Server {
         let count = s.actors.len();
         s.actors
             .extend(GROWN.iter().map(|(at, kind)| untouched(*at, *kind)));
+        let mut special: std::collections::BTreeMap<_, _> =
+            (TERRAIN.spots.iter().filter(|(sort, _)| !sort.plant()))
+                .zip(count + TERRAIN.orchard.len()..)
+                .map(|((sort, _), id)| (id, *sort))
+                .collect();
+        for &(sort, at) in &TERRAIN.below {
+            if let Some(kind) = sort.body() {
+                special.insert(s.actors.len(), sort);
+                let mut root = untouched(at, kind);
+                root.lift = cave::FLOOR;
+                s.actors.push(root);
+            }
+        }
         play.items = goods(&play.balance).into();
         play.land.solid = Some(&WORLD);
         play.herds = beasts::HERDS.clone();
         play.land.grove = Some(Arc::new(Grove::new(&s.actors)));
-        play.land.special = Arc::new(
-            (TERRAIN.spots.iter().filter(|(sort, _)| !sort.plant()))
-                .zip(count + TERRAIN.orchard.len()..)
-                .map(|((sort, _), id)| (id, *sort))
-                .collect(),
-        );
+        play.land.special = Arc::new(special);
         let plants = TERRAIN.spots.iter().filter(|(sort, _)| sort.plant());
         play.plants = plants.map(|&(sort, at)| Plant::new(sort, at)).collect();
+        play.plants.extend(
+            TERRAIN
+                .below
+                .iter()
+                .filter(|(s, _)| s.plant())
+                .map(|&(s, p)| Plant {
+                    lift: cave::FLOOR,
+                    ..Plant::new(s, p)
+                }),
+        );
         for p in &mut s.actors[..count] {
             p.lift = WORLD.stand(p.at, p.lift);
         }
@@ -375,6 +431,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_goods_below_are_on_reachable_stone() {
+        let mut bad = vec![];
+        let mut all = std::collections::HashSet::new();
+        for &(sort, p) in &TERRAIN.below {
+            all.insert(sort);
+            let reached = (0..8).any(|i| {
+                foot::reached(
+                    p + Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4),
+                    8,
+                )
+            });
+            if !reached
+                || !WORLD.room(p, cave::FLOOR)
+                || !cave::PLAN.under(p)
+                || cave::depth(p) > 0.
+                || cave::ramp(p).is_some()
+            {
+                bad.push((sort, p));
+            }
+            assert!(
+                TERRAIN
+                    .below
+                    .iter()
+                    .all(|&(_, q)| q == p || p.distance(q) > 1.5)
+            );
+        }
+        assert_eq!(
+            all,
+            [Sort::Slate, Sort::Quartz, Sort::Mushrooms]
+                .into_iter()
+                .collect()
+        );
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+    #[test]
     fn the_world_is_grown_and_leaves_room() {
         let s = Server::world();
         let actors = &s.state.actors;
@@ -385,9 +476,9 @@ mod tests {
                 .all(|a| a.kind == Body::Person && depth(a.at) == 0.)
         );
         assert!(wild.iter().all(|a| a.kind != Body::Person));
-        assert!((1500..4000).contains(&wild.len()), "{}", wild.len());
+        assert!((7000..10000).contains(&wild.len()), "{}", wild.len());
         let rocks = wild.iter().filter(|a| a.kind == Body::Rock).count();
-        assert!((90..280).contains(&rocks), "{rocks}");
+        assert!((300..650).contains(&rocks), "{rocks}");
         for kind in [Tree::Pine, Tree::Oak, Tree::Gold, Tree::Fruit] {
             assert!(wild.iter().any(|a| species(a.at) == kind), "{kind:?}");
         }

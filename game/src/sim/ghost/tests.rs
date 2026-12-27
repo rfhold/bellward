@@ -69,6 +69,81 @@ fn things(g: &Gear) -> String {
 }
 
 #[test]
+fn the_current_takes_a_swimmer_and_the_grave_washes_ashore() {
+    let south = |d: f32| {
+        let mut at = vec2(-329., 193.);
+        for _ in 0..12 {
+            at.y += d - TERRAIN.ocean(at);
+        }
+        assert!((TERRAIN.ocean(at) - d).abs() < 0.01, "{at}");
+        at
+    };
+    let at = south(FALLS - 1.);
+    let mut s = Server::river(&[part("one", at, &FULL)]);
+    assert_eq!(TERRAIN.current(south(24.9)), Vec2::ZERO);
+    assert!(TERRAIN.current(south(35.)).y > 1.);
+    assert!(TERRAIN.current(at).y > 5.);
+    let had = things(&play(&s).fighters[ME].gear);
+    for _ in 0..30 {
+        s.play_step([Pad::default()]);
+        if s.state.actors[ME].hp == 0. {
+            break;
+        }
+    }
+    assert_eq!(s.state.actors[ME].kind, Body::Gone);
+    assert!(!ghost(&s).bound);
+    let grave = play(&s).grave_of(ME).unwrap();
+    assert_eq!(things(&grave.gear), had);
+    assert!(grave.at.distance(TERRAIN.beach(at)) < 7., "{:?}", grave.at);
+    assert_eq!(depth(grave.at), 0.);
+    assert!(foot::walkable(grave.at));
+    s.stage().1.fighters[ME].ghost.as_mut().unwrap().me.at = at;
+    walk(&mut s, south(FALLS + 2.), 60);
+    assert!(TERRAIN.ocean(ghost(&s).me.at) < FALLS);
+}
+
+#[test]
+fn a_ghost_keeps_to_the_cave_until_the_grave_is_dug() {
+    let mut at = cave::HALL;
+    while cave::PLAN.under(at + Vec2::X * 1.5) {
+        at.x += 0.25;
+    }
+    let mut s = Server::river(&[part("one", at, &FULL)]);
+    s.stage().0[ME].lift = cave::FLOOR;
+    kill(&mut s);
+    walk(&mut s, at + Vec2::X * 5., 120);
+    let me = ghost(&s).me;
+    assert!(
+        cave::PLAN.under(me.at) && me.lift == cave::FLOOR,
+        "{:?}",
+        me
+    );
+    give_up(&mut s);
+    assert!(!ghost(&s).bound);
+    assert!(ghost(&s).me.lift >= 0.);
+    let grave = play(&s).grave_of(ME).unwrap();
+    assert!(foot::walkable(grave.stand()));
+    assert!(WORLD.room(grave.stand(), 0.));
+}
+
+#[test]
+fn a_thing_lost_in_the_cave_pool_reaches_its_bank() {
+    let mut s = Server::river(&[part("one", start::START, &FULL)]);
+    let (actors, play) = s.stage();
+    play.shed(
+        items::Thing::new(items::index("A01").unwrap()),
+        cave::POOL,
+        cave::FLOOR,
+        actors,
+    );
+    let l = play.items.last().unwrap();
+    assert_eq!(l.lift, cave::FLOOR);
+    assert!(l.at.distance(cave::POOL) < 6.);
+    assert_eq!(cave::depth(l.at), 0.);
+    assert!(foot::reached(l.at, foot::storey(l.lift)));
+}
+
+#[test]
 fn a_bound_ghost_stays_near_its_body() {
     let mut s = pair(vec2(-3., 6.));
     kill(&mut s);
@@ -380,7 +455,7 @@ fn everywhere() -> Vec<(Vec2, f32, String)> {
         let rim = c.rim.iter().step_by(c.rim.len() / 12 + 1);
         all.extend(rim.map(|p| (*p, 0., "cliff".into())));
     }
-    for i in 0..60 {
+    for i in 0..100 {
         let part = vec2(i as f32 * 0.618, i as f32 * 0.755).fract();
         all.push((
             WORLD.low + (WORLD.high - WORLD.low) * part,
@@ -388,7 +463,9 @@ fn everywhere() -> Vec<(Vec2, f32, String)> {
             "land".into(),
         ));
     }
-    all.retain(|a| a.0.cmpge(WORLD.low).all() && a.0.cmple(WORLD.high).all());
+    all.retain(|a| {
+        a.0.cmpge(WORLD.low).all() && a.0.cmple(WORLD.high).all() && TERRAIN.ocean(a.0) < FALLS
+    });
     all
 }
 #[test]

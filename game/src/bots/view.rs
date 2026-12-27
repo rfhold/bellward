@@ -567,7 +567,7 @@ pub(super) struct Frame {
     spells: Vec<Flying>,
     wards: Vec<Ward>,
     items: std::sync::Arc<crate::sim::Places>,
-    solids: Vec<Solid>,
+    solids: Vec<(Solid, f32)>,
     spots: Vec<spots::Seen>,
     /// Who, by whom, with what and how much.
     touches: Vec<(usize, usize, Action, f32)>,
@@ -802,10 +802,15 @@ impl Frame {
         frame.spots = spots::around(s, play, &near, &places, far);
         frame.solids = (near.into_iter().map(|i| &s.actors[i]))
             .filter(|a| a.kind.rooted() && a.hp > 0.)
-            .map(|a| Solid {
-                at: a.at,
-                radius: a.radius(),
-                who: None,
+            .map(|a| {
+                (
+                    Solid {
+                        at: a.at,
+                        radius: a.radius(),
+                        who: None,
+                    },
+                    a.lift,
+                )
             })
             .collect();
         frame.touches = (play.touches.iter())
@@ -1048,8 +1053,7 @@ impl View {
         };
         let eyes = Eyes::new(then.walls.0.is_some(), p.at, p.lift);
         let solids: Vec<_> = (then.solids.iter())
-            .filter(|s| shown(p.at, s.at))
-            .copied()
+            .filter_map(|&(s, h)| eyes.see(s.at, h).then_some(s))
             .collect();
         let spells = then.spells.iter().filter_map(|v| {
             let end = match v.shape {
@@ -1102,7 +1106,7 @@ impl View {
                     height,
                 })
                 .collect(),
-            spots: spots::seen(&then.spots, p.at, f, n),
+            spots: spots::seen(&then.spots, p.at, f, n, eyes),
             stations: spots::stations(play, p.at, |at, height| eyes.see(at, height)),
             me,
             solids,

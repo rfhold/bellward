@@ -140,7 +140,9 @@ impl Frame {
             .iter()
             .filter(|f| f.spell == Spell::Beam && !f.turned)
         {
-            self.level(f.ray.lift);
+            if !self.show_cast(f.ray.a, f.ray.lift) {
+                continue;
+            }
             self.plasma_flow(state, f);
         }
         self.plasma_scraps(state);
@@ -268,7 +270,9 @@ impl Frame {
     fn plasma_scraps(&mut self, state: &Snapshot) {
         for g in state.grains.iter().filter(|g| g.spell == Spell::Beam) {
             let Some(loose) = g.loose else { continue };
-            self.level(g.lift);
+            if !self.show_cast(g.from, g.lift) {
+                continue;
+            }
             let since = self.ticks(state.tick - loose);
             let key = g.born as usize % 8192 * 13 + g.owner * 7;
             let at = |age: f32| {
@@ -320,8 +324,7 @@ impl Frame {
                 .iter()
                 .filter(|g| g.owner == owner && g.spell == Spell::Beam)
                 .max_by_key(|g| g.born);
-            if let Some(g) = last.filter(|_| !held) {
-                self.level(g.lift);
+            if let Some(g) = last.filter(|g| !held && self.show_cast(g.from, g.lift)) {
                 let left = 1. - smooth(self.ticks(state.tick - g.born) / 9.);
                 let grow = size(g.stack);
                 self.beam_star(
@@ -361,8 +364,10 @@ impl Frame {
             if v.power < 1. || v.owner != v.source || seen.iter().any(|s| same(s, v)) {
                 continue;
             }
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             seen.push(*v);
-            self.level(v.lift);
             if state
                 .flows
                 .iter()
@@ -400,7 +405,9 @@ impl Frame {
 
     pub(crate) fn breath(&mut self, state: &Snapshot) {
         for f in &state.frost {
-            self.level(f.lift);
+            if !self.show_cast(f.at, f.lift) {
+                continue;
+            }
             let old = self.ticks(state.tick - f.last) / flow::FROST_TICKS as f32;
             let grow = smooth(self.ticks(state.tick - f.born + 1) / 16.);
             let a = f.amount * grow * (1. - smooth((old - 0.35) / 0.65));
@@ -421,7 +428,9 @@ impl Frame {
             );
         }
         for f in state.flows.iter().filter(|f| f.spell == Spell::Ice) {
-            self.level(f.ray.lift);
+            if !self.show_cast(f.ray.a, f.ray.lift) {
+                continue;
+            }
             let v = f.ray;
             let path = airway(self, f, crate::spells::magic::stream_end(v));
             let left = if f.held {
@@ -438,8 +447,7 @@ impl Frame {
             }
         }
         for (i, g) in state.grains.iter().enumerate() {
-            if g.spell == Spell::Ice {
-                self.level(g.lift);
+            if g.spell == Spell::Ice && self.show_cast(g.from, g.lift) {
                 self.rime_trail(state, g);
                 // The breath between two grains fills the turn between them.
                 let older = state.grains[..i]

@@ -191,6 +191,15 @@ Berries     | Foraging | 12 | -      | 3  | 3 | 6
 Pearl       | Foraging | 15 | -      | 6  | 1 | 15
 Dates       | Foraging | 15 | -      | 4  | 3 | 8
 Cactus      | Foraging | 18 | sickle | 4  | 2 | 8
+Shell       | Foraging | 1  | -      | 2  | 1 | 5
+Mussels     | Foraging | 3  | -      | 3  | 2 | 6
+Coconut     | Foraging | 5  | -      | 4  | 2 | 8
+Wheat       | Foraging | 5  | sickle | 3  | 3 | 6
+Honey       | Foraging | 10 | -      | 4  | 1 | 8
+Mushrooms   | Foraging | 12 | -      | 3  | 2 | 6
+Swamp herbs | Foraging | 20 | sickle | 4  | 2 | 8
+Lichen      | Foraging | 22 | sickle | 4  | 2 | 8
+Nightshade  | Foraging | 25 | sickle | 5  | 2 | 10
 
 [animals]
 Camel     | 500   | 10
@@ -404,7 +413,12 @@ Adamant | Adamant bar | Adamant ore, 3 Coal  | spills: Adamant ore
 1 | 25 Arcane rune         | Stone
 3 | 25 Wind rune           | Stone
 6 | Castle teleport tablet | Stone, 10 Arcane rune
+26 | Meadows teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+28 | Beach teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 30 | Desert teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+33 | Swamp teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+36 | Tundra teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+40 | Forest edge teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 
 [make Alchemy at Cauldron]
 1 | Health potion | 2 Heartleaf | boils over: Heartleaf

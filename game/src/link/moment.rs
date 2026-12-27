@@ -13,7 +13,7 @@ use crate::{
         land::{BREAKUP, Damage, Drop, depth_at},
         play::Play,
         rules::START_RUNES,
-        start::{self, GROWN, START},
+        start::{self, START},
         stay::clear,
         teleport::{self, CIRCLES},
     },
@@ -95,6 +95,8 @@ pub struct Rooted {
     pub kind: Kind,
     #[serde(with = "point")]
     pub at: Vec2,
+    #[serde(default, skip_serializing_if = "none")]
+    pub height: f32,
     #[serde(with = "point")]
     pub facing: Vec2,
     pub health: f32,
@@ -124,6 +126,8 @@ pub struct Plant {
     pub kind: String,
     #[serde(with = "point")]
     pub at: Vec2,
+    #[serde(default, skip_serializing_if = "none")]
+    pub height: f32,
     /// Share of the work that is done.
     #[serde(default, skip_serializing_if = "none")]
     pub done: f32,
@@ -263,7 +267,11 @@ fn inside(at: Vec2) -> Vec2 {
 }
 /// No roof is higher.
 fn height(h: f32) -> f32 {
-    share(h, 90.)
+    if h.is_finite() {
+        h.clamp(crate::terrain::cave::FLOOR, 90.)
+    } else {
+        0.
+    }
 }
 fn unit(dir: Vec2) -> Vec2 {
     dir.normalize_or(Vec2::Y)
@@ -557,6 +565,7 @@ impl Moment {
             m.rooted.push(Rooted {
                 kind,
                 at: a.at,
+                height: a.lift,
                 facing: a.dir,
                 health: a.hp,
                 heat: d.heat,
@@ -610,6 +619,7 @@ impl Moment {
             .map(|p| Plant {
                 kind: p.sort.slug().into(),
                 at: p.at,
+                height: p.lift,
                 done: p.done,
                 gone: p.gone,
             })
@@ -693,8 +703,12 @@ impl Moment {
         };
         let (actors, play) = server.stage();
         let near = |at: Vec2| (at * 20.).round().as_ivec2();
-        let grown: HashMap<_, _> = (GROWN.iter().enumerate())
-            .map(|(i, (at, kind))| (near(*at), (play.fighters.len() + i, *kind)))
+        let site = |at: Vec2, lift: f32| (near(at), lift < -1.5);
+        let grown: HashMap<_, _> = actors
+            .iter()
+            .enumerate()
+            .skip(play.fighters.len())
+            .map(|(i, a)| (site(a.at, a.lift), (i, a.kind)))
             .collect();
         let mut damage = vec![Damage::default(); actors.len()];
         for r in this.rooted {
@@ -703,7 +717,7 @@ impl Moment {
                 Kind::Rock => Shape::Rock,
             };
             // One that does not grow there any more is forgotten.
-            let Some(&(id, _)) = grown.get(&near(r.at)).filter(|g| g.1 == shape) else {
+            let Some(&(id, _)) = grown.get(&site(r.at, r.height)).filter(|g| g.1 == shape) else {
                 continue;
             };
             let a = &mut actors[id];
@@ -728,7 +742,8 @@ impl Moment {
         play.dice = this.dice;
         for p in this.plants {
             let sort = Sort::named(&p.kind);
-            let same = |q: &&mut Spot| Some(q.sort) == sort && near(q.at) == near(p.at);
+            let same =
+                |q: &&mut Spot| Some(q.sort) == sort && site(q.at, q.lift) == site(p.at, p.height);
             if let Some(plant) = play.plants.iter_mut().find(same) {
                 (plant.done, plant.gone) = (share(p.done, 1.), p.gone);
             }
@@ -760,7 +775,10 @@ impl Moment {
             .map(|c| {
                 let at = inside(c.at);
                 let y = if c.height.is_finite() { c.height } else { 0. };
-                let mut d = Drop::resting(c.wood, vec3(at.x, y.clamp(-2.5, 90.), at.y));
+                let mut d = Drop::resting(
+                    c.wood,
+                    vec3(at.x, y.clamp(crate::terrain::cave::FLOOR - 2.5, 90.), at.y),
+                );
                 d.angle = if c.angle.is_finite() { c.angle } else { 0. };
                 d.age = c.age;
                 d
@@ -879,11 +897,11 @@ fn restore(
         });
     } else {
         // A body keeps its place, even against a rock.
-        let free = |p: Vec2| clear(p, &play.land, actors);
+        let free = |p: Vec2| crate::sim::stay::clear_at(p, a.lift, &play.land, actors);
         if body.pose.is_none() && !(WORLD.room(at, a.lift) && (a.lift > 1. || free(at))) {
             let beside = WORLD.beside(at, a.lift).filter(|p| free(*p));
             let beside = beside.map(|p| (p, WORLD.stand(p, a.lift)));
-            (a.at, a.lift) = (beside.or_else(|| foot::nearest(at, free)))
+            (a.at, a.lift) = (beside.or_else(|| foot::dry(at, a.lift, free)))
                 .unwrap_or((START, WORLD.stand(START, 0.)));
         }
         if health <= 0. {

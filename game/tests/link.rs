@@ -197,7 +197,8 @@ fn an_author_leads_a_character_through_a_restart() {
     );
     assert_eq!(look["script"]["version"], 0);
     assert_eq!(look["same_place_for"], 0);
-    assert_eq!(look["land"]["to"], json!({ "x": 120., "y": 124. }));
+    assert_eq!(look["land"]["from"], json!({ "x": -680., "y": -512. }));
+    assert_eq!(look["land"]["to"], json!({ "x": 332., "y": 268. }));
     let near = look["places"].as_array().unwrap();
     assert_eq!(near[0]["name"], "the start");
     assert!(near.iter().any(|p| p["name"] == "the inn"), "{near:?}");

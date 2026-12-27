@@ -191,7 +191,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
             Some(solid) => {
                 // What is in the way at the surface is so under water too, and what is in the way
                 // of the feet is so on a thread.
-                let off = mob(play, id).map_or(p.lift.min(0.), |b| b.off(p.lift));
+                let off = mob(play, id).map_or(0., |b| b.off(p.lift));
                 p.lift -= off;
                 stuck[id] = solid.walk(p).is_some();
                 p.lift += off;

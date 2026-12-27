@@ -28,7 +28,9 @@ impl Frame {
             if !self.posed(id) {
                 continue;
             }
-            self.level(p.lift);
+            if !self.show_cast(p.at, p.lift) {
+                continue;
+            }
             let foot = pos(p.at, 0.05);
             if body.doll.is_none() && p.hp > 0. {
                 self.gathering(body, foot, state.tick);
@@ -52,7 +54,9 @@ impl Frame {
             }
         }
         for &(cast, age) in &play.memory.broken {
-            self.level(cast.lift);
+            if !self.show_cast(flat(cast.at), cast.lift) {
+                continue;
+            }
             self.broken_cast(cast, age);
         }
         for &cue in &play.cues {
@@ -64,7 +68,12 @@ impl Frame {
                 continue;
             }
             let body = state.actors.get(cue.owner).filter(|_| follows);
-            self.level(body.map_or(cue.lift, |a| a.lift));
+            if !self.show_cast(
+                body.map_or(cue.at, |a| a.at),
+                body.map_or(cue.lift, |a| a.lift),
+            ) {
+                continue;
+            }
             let age = self.ticks(cue.age);
             let seed = cue.owner * 107 + cue.hand * 13;
             let at = pos(cue.at, 0.09);

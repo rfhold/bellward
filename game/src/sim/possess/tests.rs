@@ -244,7 +244,11 @@ fn a_distant_mob_in_water_does_not_go_home_while_somebody_leads_it() {
         .unwrap();
     let at = (0..1000)
         .map(|i| WORLD.low + (WORLD.high - WORLD.low) * vec2(rand(i), rand(i + 1321)))
-        .find(|&p| land::depth(p) > 1. && p.distance(start::START) > 60.)
+        .find(|&p| {
+            land::depth(p) > 1.
+                && p.distance(start::START) > 60.
+                && crate::terrain::TERRAIN.ocean(p) < crate::terrain::TIDE
+        })
         .unwrap();
     w.lead(0, mob);
     let check = |w: &mut Scene| {

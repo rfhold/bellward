@@ -40,7 +40,15 @@ fn model(sort: Sort) -> Option<&'static Model> {
         Sort::DatePalm => file!("date-palm"),
         Sort::Cactus => file!("cactus"),
         Sort::Moss => file!("mossy-stone"),
-        Sort::Mussels => file!("mussels"),
+        Sort::Mussels | Sort::SeaMussels => file!("mussels"),
+        Sort::CoconutPalm => file!("coconut-palm"),
+        Sort::Shell => file!("shell"),
+        Sort::Wheat => file!("wheat"),
+        Sort::Hive => file!("hive"),
+        Sort::Mushrooms => file!("mushrooms"),
+        Sort::SwampHerbs => file!("swamp-herbs"),
+        Sort::Lichen => file!("lichen"),
+        Sort::Nightshade => file!("nightshade"),
         Sort::Tree | Sort::Boulder | Sort::Reeds | Sort::Bush => return None,
     };
     Some(ALL[sort as usize].get_or_init(|| {
@@ -53,8 +61,20 @@ fn model(sort: Sort) -> Option<&'static Model> {
     }))
 }
 #[test]
-fn desert_plants_keep_their_stems_when_picked() {
-    for sort in [Sort::DatePalm, Sort::Cactus] {
+fn harvested_plants_have_distinct_full_and_picked_meshes() {
+    for sort in [
+        Sort::DatePalm,
+        Sort::Cactus,
+        Sort::CoconutPalm,
+        Sort::Shell,
+        Sort::SeaMussels,
+        Sort::Wheat,
+        Sort::Hive,
+        Sort::Mushrooms,
+        Sort::SwampHerbs,
+        Sort::Lichen,
+        Sort::Nightshade,
+    ] {
         let mesh = model(sort).unwrap();
         assert!(!mesh["picked"].is_empty());
         assert!(mesh["full"].len() > mesh["picked"].len());
@@ -160,13 +180,17 @@ impl Frame {
         self.put(&crown, &put, &tip);
         true
     }
+    pub(crate) fn plant_shows(&self, sort: Sort, at: Vec2, more: f32) -> bool {
+        let (radius, height) = match sort {
+            Sort::DatePalm => (3., 5.4),
+            Sort::CoconutPalm => (3.6, 6.),
+            _ => (1.6, 1.8),
+        };
+        self.shows(at, radius + more, height)
+    }
     pub(crate) fn plants(&mut self, state: &Snapshot, play: &Play) {
         for (i, p) in play.plants.iter().enumerate() {
-            let (radius, height) = match p.sort {
-                Sort::DatePalm => (3., 5.4),
-                _ => (1.6, 1.8),
-            };
-            if self.shows(p.at, radius, height) {
+            if !self.covered(p.at, p.lift) && self.plant_shows(p.sort, p.at, 0.) {
                 self.crop(state, play, i);
             }
         }
@@ -188,7 +212,19 @@ impl Frame {
         let mut key = [0.; 18];
         (key[0], key[1]) = (plant.at.x, plant.at.y);
         key[2] = 1. + f32::from(u8::from(plant.gone.is_some()));
-        self.piece(id, key, sway, true, &|f, sway| f.plant_of(&plant, id, sway));
+        key[3] = plant.lift;
+        self.piece(id, key, sway, true, &|f, sway| {
+            let first = f.solid.len();
+            f.plant_of(&plant, id, sway);
+            if plant.lift < 0. {
+                for v in &mut f.solid[first..] {
+                    v.position[1] += plant.lift;
+                    if v.ink[2] == 1. && v.position[1] > plant.lift + 0.12 {
+                        v.ink[2] = 182.;
+                    }
+                }
+            }
+        });
     }
     fn plant_of(&mut self, p: &Plant, key: usize, sway: Sway) {
         let picked = p.gone.is_some();

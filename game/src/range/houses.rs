@@ -345,6 +345,9 @@ pub fn update(
     let now = g.frame.time;
     let mut cut = vec![];
     for (i, b) in town.built.iter_mut().enumerate() {
+        if g.frame.underground {
+            break;
+        }
         if (now - b.until).abs() > 1. {
             b.until = f32::NEG_INFINITY;
         }
@@ -357,9 +360,9 @@ pub fn update(
         }
     }
     for (i, b) in town.built.iter_mut().enumerate() {
-        let seen = g
-            .frame
-            .shows(b.place.middle(), b.place.reach, b.place.tall.max(12.));
+        let seen = !g.frame.underground
+            && g.frame
+                .shows(b.place.middle(), b.place.reach, b.place.tall.max(12.));
         let storey = cut.iter().find(|o| o.0 == i).map(|o| o.1);
         let eye = b.place.site.turned(cam.eye.xz());
         let building = b.place.is_building();

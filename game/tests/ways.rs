@@ -209,8 +209,13 @@ fn a_bot_walks_to_every_person_of_the_world() {
     let people = world.snapshot().play.as_ref().unwrap().fighters.len();
     let wrong = each(people - 1, |i| {
         let p = world.snapshot().actors[i + 1];
-        let mut w = Trek::new(START, 0., move |o| o.go(p.at, 1., true));
-        let there = w.run(120).is_some() && !w.no_way() && w.me().0.distance(p.at) < 1.4;
+        let mut w = Trek::new(START, 0., move |o| o.go_up(p.at, p.lift, 1., true));
+        // Long journeys cross sand and water. Allow the same pace as a walk to the cursor.
+        let limit = 120.max((START.distance(p.at) / 1.5).ceil() as u32);
+        let there = w.run(limit).is_some()
+            && !w.no_way()
+            && w.me().0.distance(p.at) < 1.4
+            && (w.me().1 - p.lift).abs() < 0.6;
         (!there).then(|| format!("{} is not reached from {:?}", p.at, w.me()))
     });
     let wrong: Vec<_> = wrong.into_iter().flatten().collect();

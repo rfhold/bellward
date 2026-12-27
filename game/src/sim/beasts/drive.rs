@@ -48,7 +48,7 @@ pub(super) fn bough(at: Vec2, spare: f32, land: &Land, actors: &[Actor]) -> bool
 pub(super) fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Actor]) -> bool {
     match to {
         Place::Ground => true,
-        Place::Air => depth == 0. && !roofed(p.at, land),
+        Place::Air => p.lift >= 0. && depth == 0. && !roofed(p.at, land),
         Place::Under => depth > DEEP,
         Place::Sand => {
             depth == 0.
@@ -59,6 +59,7 @@ pub(super) fn leads(to: Place, p: &Actor, depth: f32, land: &Land, actors: &[Act
         Place::Thread => {
             depth == 0.
                 && (p.kind == Body::Beast(super::Beast::SpiderQueen)
+                    || p.lift < -1.75
                     || bough(p.at, 0., land, actors))
         }
     }

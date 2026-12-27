@@ -184,7 +184,7 @@ const BUILDINGS: [(&str, &str, &str); 37] = [
     ),
 ];
 /// Bridges and docks in the order of world.txt.
-const DECKS: [(Span, &str, &str); 5] = [
+const DECKS: [(Span, &str, &str); 10] = [
     (Span::Wood, "the west bridge", "A wooden bridge to the mine"),
     (
         Span::Stone,
@@ -201,6 +201,31 @@ const DECKS: [(Span, &str, &str); 5] = [
         Span::Dock,
         "the second dock",
         "Boats lie there, south of the first dock",
+    ),
+    (
+        Span::Wood,
+        "the snow bridge",
+        "At the head of the river in the Tundra",
+    ),
+    (
+        Span::Wood,
+        "the high bridge",
+        "A narrow crossing below the falls in the Hills",
+    ),
+    (
+        Span::Stone,
+        "the ash bridge",
+        "The road to the Volcanic waste",
+    ),
+    (
+        Span::Wood,
+        "the stilt bridge",
+        "The way through the Swamp village",
+    ),
+    (
+        Span::Wood,
+        "the west causeway",
+        "Over the western pool in the Swamp",
     ),
 ];
 const FIELDS: [(Crop, &str, &str); 4] = [
@@ -241,7 +266,12 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
         let field = TERRAIN.fields.iter().find(|f| f.crop == crop);
         all.extend(field.map(|f| spot(name, f.at, what)));
     }
-    let trees = &TERRAIN.orchard;
+    let trees: Vec<_> = TERRAIN
+        .orchard
+        .iter()
+        .copied()
+        .filter(|&at| TERRAIN.area(at) == crate::terrain::Area::Road)
+        .collect();
     let middle = trees.iter().sum::<Vec2>() / trees.len().max(1) as f32;
     all.push(spot(
         "the orchard",
@@ -265,6 +295,49 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
             Vec2::new(-276., 102.),
             "Stone steps leading under a gate in the Desert",
         ));
+        for (name, x, z, what) in [
+            ("the wreck", -51., 191., "A broken ship on the Beach"),
+            ("the smugglers' cave", -118., 158., "A cave on the Beach"),
+            ("the unicorn hollow", 206., -169., "A hollow in the Meadows"),
+            (
+                "the apiary",
+                98.,
+                -135.,
+                "Hives by the orchard in the Meadows",
+            ),
+            ("the goblin burrow", 62., -165., "A burrow in the Hills"),
+            ("the ogre den", -23., -208., "In the camp above the falls"),
+            ("the sinkhole", -452., -5., "A way down in the Swamp"),
+            ("the troll cave", -250., -389., "A cave in the frozen north"),
+            ("the bear den", -150., -349., "A den in the Tundra"),
+            (
+                "the hot spring",
+                -96.,
+                -361.,
+                "Steam rises from the pool in the snow",
+            ),
+            (
+                "the crypt",
+                -505.,
+                -247.,
+                "Beneath the graveyard in the Haunted forest",
+            ),
+            (
+                "the ruined chapel",
+                -466.,
+                -247.,
+                "An old chapel in the Haunted forest",
+            ),
+            (
+                "the old smelter",
+                -177.,
+                -84.,
+                "A furnace in the Volcanic waste",
+            ),
+            ("the lava cave", -215., -85., "A cave beneath the volcano"),
+        ] {
+            all.push(spot(name, Vec2::new(x, z), what));
+        }
     }
     for c in CIRCLES.iter() {
         // The list is made once and stays.

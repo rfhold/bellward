@@ -7,7 +7,7 @@ use crate::{
         land::depth,
         teleport::{CIRCLES, FLOOR},
     },
-    terrain::{Cliff, Deck, Field, Skin, TERRAIN, Tree, to_rim},
+    terrain::{Area, Cliff, Deck, FALLS, Field, Skin, TERRAIN, Tree, to_rim},
     world::ground::{PALETTE, Sprig, noise, outside_tarn, wear},
 };
 use glam::{Vec2, Vec3, vec2};
@@ -30,6 +30,7 @@ pub(crate) struct Lot {
 }
 static POSTS: LazyLock<Vec<(Vec2, f32)>> = LazyLock::new(|| {
     let mut all = TERRAIN.posts();
+    all.extend(TERRAIN.landmarks.iter().map(|m| (m.at, m.radius() * 0.83)));
     for c in CIRCLES.iter() {
         all.push((c.at, FLOOR));
         let middle = |foot: [Vec2; 8]| foot.iter().sum::<Vec2>() / 8.;
@@ -49,7 +50,7 @@ impl Lot {
                 .filter(|(p, r)| p.distance(at) < 3. + r)
                 .copied()
                 .collect(),
-            cliff: TERRAIN.cliffs.iter().find(|c| to_rim(&c.rim, at) > -3.),
+            cliff: TERRAIN.cliffs.iter().find(|c| c.near(at, 3.)),
         }
     }
     /// Zero or less where nothing may grow, then the distance to that open ground.
@@ -178,7 +179,20 @@ fn between_corners(corners: &[[f32; 5]; 4], p: Vec2) -> [f32; 6] {
 fn soil_of(p: Vec3, lay: [f32; 6], kind: f32, dirt: f32) -> Vertex {
     let [shore, salt, wood, till, grit, moss] = lay;
     let color = glam::vec4(shore.clamp(-12., 12.), salt, wood, till);
-    Vertex::new(p, color, kind, dirt, grit, moss)
+    let district = TERRAIN.area(flat(p));
+    let grit = if district == Area::Waste {
+        crate::terrain::lava(flat(p)).clamp(-6., 3.)
+    } else {
+        grit
+    };
+    Vertex::new(
+        p,
+        color,
+        kind,
+        2. * district as u8 as f32 + dirt,
+        grit,
+        moss,
+    )
 }
 
 impl Frame {
@@ -202,7 +216,7 @@ impl Frame {
     }
     /// Shadows on open land take on the ground they lie on.
     pub(crate) fn settle(&mut self, first: usize) {
-        if !self.world.wide {
+        if !self.world.wide || self.underground {
             return;
         }
         // A shadow has many corners on the same square metre, so each square is looked up once.
@@ -235,6 +249,9 @@ impl Frame {
 
     /// One square metre of the training field or the world.
     pub(crate) fn plot(&mut self, cell: Vec2) -> Plot {
+        if self.world.wide && TERRAIN.ocean(cell + 0.5) > FALLS + 4. {
+            return Plot::default();
+        }
         let mut plants = self.plant(cell);
         if !self.world.wide {
             return Plot {
@@ -279,6 +296,21 @@ impl Frame {
     }
     /// Ground and bed.
     fn floor(&mut self, cell: Vec2) {
+        use crate::terrain::cave;
+        if cave::mouths().any(|m| (cave::top(m) - cell).abs().max_element() < 5.) {
+            for i in 0..16 {
+                let low = cell + vec2((i % 4) as f32, (i / 4) as f32) * 0.25;
+                if cave::ramp(low + 0.125).is_some() {
+                    continue;
+                }
+                let quad = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|d| {
+                    let p = low + d * 0.25;
+                    self.soil(pos(p, TERRAIN.soil(p).height - TERRAIN.depth(p)), 149., 0.)
+                });
+                self.solid.extend([0, 1, 2, 0, 2, 3].map(|i| quad[i]));
+            }
+            return;
+        }
         let near = |c: &&crate::sim::teleport::Circle| c.at.distance(cell + 0.5) < FLOOR + 1.;
         if let Some(c) = CIRCLES.iter().find(near) {
             return self.paved(cell, c.at);
@@ -291,7 +323,8 @@ impl Frame {
         if high < -0.95 || low > 1.2 {
             let kind = if low > 0. { 148. } else { 149. };
             let quad = corners.map(|d| {
-                let y = TERRAIN.soil(cell + d).height - TERRAIN.depth(cell + d);
+                let drop = (TERRAIN.ocean(cell + d) - FALLS + 0.25).max(0.);
+                let y = TERRAIN.soil(cell + d).height - TERRAIN.depth(cell + d) - 5. * drop * drop;
                 self.soil(pos(cell + d, y), kind, 0.)
             });
             for i in [0, 1, 2, 0, 2, 3] {
@@ -363,7 +396,17 @@ impl Frame {
                     flow.x,
                     flow.y,
                 );
-                Vertex::new(pos(p, 0.012 * salt), color, 147., 0., 0., 0.)
+                let sea = TERRAIN.ocean(p);
+                let drop = (sea - FALLS).max(0.);
+                let top = 0.012 * salt - 4.5 * drop * drop;
+                Vertex::new(
+                    pos(p, top),
+                    color,
+                    147.,
+                    2. * TERRAIN.area(p) as u8 as f32,
+                    sea,
+                    0.,
+                )
             });
             for i in [0, 1, 2, 0, 2, 3] {
                 self.fx.push(quad[i]);
@@ -374,12 +417,41 @@ impl Frame {
     /// What grows and lies on this square metre besides turf: at the water, under trees and in
     /// the yards.
     fn wildlife(&mut self, cell: Vec2, out: &mut Vec<Sprig>) {
+        if crate::terrain::cave::ramp(cell + 0.5).is_some() {
+            return;
+        }
         let look = &PALETTE;
         let key = ((cell.x as i32 + 200) * 311 + cell.y as i32 + 200).unsigned_abs() as usize * 13;
         let at = |k: usize| cell + vec2(rand(key + k), rand(key + k + 700));
         let lot = Lot::new(cell + 0.5);
         let [_, salt, wood, till, grit, moss] = self.lay(cell + 0.5);
         let shore = TERRAIN.shore(cell + 0.5);
+        let district = TERRAIN.area(cell + 0.5);
+        if TERRAIN.ocean(cell + 0.5) > 10. {
+            return;
+        }
+        if matches!(district, Area::Tundra | Area::Waste) {
+            let p = at(125);
+            if rand(key) < 0.13 && moss > -0.33 && lot.open(p) > 0.34 {
+                let ash = district == Area::Waste;
+                let c = if ash { rgb(0x504043) } else { rgb(0x768494) };
+                let size = 0.05 + 0.28 * rand(key + 86).powi(3);
+                out.push(self.sprig(p, size, 0., |f| {
+                    for (i, scale) in [1., 0.48, 0.31].into_iter().enumerate() {
+                        let q = p + circle(rand(key + i + 30) * TAU) * (i as f32 * size);
+                        let s = size * scale;
+                        f.cobble(
+                            pos(q, TERRAIN.soil(q).height),
+                            s,
+                            s * 0.66,
+                            key + i,
+                            c * (0.55 + 0.52 * rand(key + i + 94)),
+                        );
+                    }
+                }));
+            }
+            return;
+        }
         if wood < -0.1 && shore < -2.2 {
             let p = at(111);
             if rand(key) < 0.06 && moss > -0.25 && lot.open(p) > 0.5 {

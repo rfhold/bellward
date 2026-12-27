@@ -211,11 +211,30 @@ fn two_hundred_walks_all_over_the_world_arrive() {
         (home, nodes.find(|(_, n)| n.area == a).unwrap().0)
     }));
     // Keep the long climb and swim when more land changes the random pairs.
-    for (from, to, height) in [
-        (Vec2::new(-434.25, 8.25), Vec2::new(71., 34.), 3.1),
-        (Vec2::new(-315.75, 84.), Vec2::new(118.75, 158.), 0.),
+    for (from, lift, to, height) in [
+        (Vec2::new(-434.25, 8.25), 0., Vec2::new(71., 34.), 3.1),
+        (Vec2::new(-315.75, 84.), 0., Vec2::new(102., 131.), 0.),
+        (
+            Vec2::new(-427., -338.75),
+            0.,
+            Vec2::new(43., 102.75),
+            1.8957675,
+        ),
+        (
+            Vec2::new(-120., 154.75),
+            6.1,
+            Vec2::new(-249.75, -368.75),
+            -3.,
+        ),
+        (Vec2::new(-121., 154.75), 6.1, Vec2::new(-353.5, -261.), 0.),
+        (
+            Vec2::new(-382.75, 143.25),
+            3.8628,
+            Vec2::new(-301.75, -246.5),
+            -3.,
+        ),
     ] {
-        let start = MAP.here(from, WORLD.stand(from, 0.)).unwrap();
+        let start = MAP.here(from, WORLD.stand(from, lift)).unwrap();
         all.push((start, MAP.here(to, height).unwrap()));
     }
     let (runs, _) = walked(&all);
@@ -233,6 +252,41 @@ fn two_hundred_walks_all_over_the_world_arrive() {
     };
     let (near, far) = (waited(45.), waited(f32::MAX));
     assert!(near <= TAP && far <= 60, "{near} and {far} ticks");
+}
+#[test]
+fn all_thirty_crossings_of_the_great_cave_are_walkable() {
+    use crate::terrain::cave::{FLOOR, GREAT, SMALL, foot};
+    let below = |door| MAP.here(foot(door) - Vec2::Y, FLOOR).unwrap();
+    let doors = GREAT.map(below);
+    let mut open = VecDeque::from([doors[0]]);
+    let mut reached = HashSet::from([doors[0]]);
+    while let Some(i) = open.pop_front() {
+        let next = (0..8).filter_map(|way| MAP.step(i, way));
+        open.extend(next.filter(|&j| MAP.nodes[j as usize].height == FLOOR && reached.insert(j)));
+    }
+    assert!(doors.iter().all(|i| reached.contains(i)));
+    assert!(SMALL.map(below).iter().all(|i| !reached.contains(i)));
+    let mut trips = vec![];
+    for i in doors {
+        trips.extend(doors.iter().filter(|&&j| j != i).map(|&j| (i, j)));
+    }
+    for door in SMALL {
+        let inside = MAP.here(door - Vec2::Y * 15., FLOOR).unwrap();
+        trips.extend([(below(door), inside), (inside, below(door))]);
+    }
+    let (runs, _) = walked(&trips);
+    let faults: Vec<_> = runs
+        .iter()
+        .zip(&trips)
+        .filter_map(|(r, &p)| fault(r, p, true))
+        .collect();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    for (run, pair) in runs.iter().zip(&trips) {
+        assert!(
+            run.waited <= if line(pair) < 45. { TAP } else { 60 },
+            "{run:?}"
+        );
+    }
 }
 /// The finder has one question at a time. A walk that has lost its own to another one asks again.
 #[test]

@@ -68,7 +68,9 @@ impl Frame {
             if matches!(v.kind, Shot(Lance) | Hit(Lance) | Wave(Flash)) {
                 continue;
             }
-            self.level(v.lift);
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             let extra = usize::from(v.stack) - 1;
             match v.kind {
                 // Lightning adds its own strands.
@@ -96,7 +98,9 @@ impl Frame {
             .filter(|f| f.stack > 1 && f.spell == Beam)
         {
             let Some(c) = tint(f.spell) else { continue };
-            self.level(f.ray.lift);
+            if !self.show_cast(f.ray.a, f.ray.lift) {
+                continue;
+            }
             let left = if f.held {
                 1.
             } else {

@@ -474,6 +474,127 @@ fn bow_draw_sets_speed_and_damage_and_arrows_hit_characters() {
     assert!(armored < last.1 && armored > last.1 * 0.66);
 }
 #[test]
+fn arrows_meet_wards_and_ground_on_their_own_floor() {
+    use crate::terrain::cave;
+    let shot = |at, floor| {
+        let mut s = duel(-9., &["C01", "D01"]);
+        let p = &mut s.state.actors[0];
+        (p.at, p.lift) = (at, floor);
+        let play = s.state.play.as_mut().unwrap();
+        play.land.solid = Some(&WORLD);
+        arrow::loose(play, 0, p, at + Vec2::X * 6., 1.3, 1.);
+        s
+    };
+    for floor in [0., cave::FLOOR] {
+        for ward in [0., cave::FLOOR] {
+            let mut s = shot(cave::HALL, floor);
+            s.state.effects.push(
+                Effect::new(Ward(Shield), 1, cave::HALL + Vec2::X * 3., -Vec2::X, 1.).on(ward),
+            );
+            for _ in 0..6 {
+                s.fly();
+            }
+            let play = s.state.play.as_ref().unwrap();
+            assert_eq!(play.arrows[0].spent, floor == ward, "{floor} {ward}");
+            assert_eq!(play.blows.len(), usize::from(floor == ward));
+        }
+    }
+    for at in [cave::HALL, cave::POOL] {
+        let mut s = shot(at, cave::FLOOR);
+        let arrow = &mut s.state.play.as_mut().unwrap().arrows[0];
+        arrow.velocity = -Vec3::Y * 12.;
+        for _ in 0..30 {
+            s.fly();
+        }
+        let play = s.state.play.as_ref().unwrap();
+        let wet = at == cave::POOL;
+        assert_eq!(play.arrows.is_empty(), wet);
+        let splashes: Vec<_> = play
+            .cues
+            .iter()
+            .filter(|c| matches!(c.kind, CueKind::Splash))
+            .map(|c| c.lift)
+            .collect();
+        if wet {
+            assert_eq!(splashes, [cave::FLOOR]);
+        } else {
+            assert!(splashes.is_empty());
+            assert_eq!(play.arrows[0].rest, Some(arrow::Rest::Ground));
+            assert_eq!(play.arrows[0].at.y, cave::FLOOR + 0.02);
+        }
+    }
+    let mut s = shot(cave::HALL, cave::FLOOR);
+    s.state.play.as_mut().unwrap().arrows[0].velocity = Vec3::Y * 24.;
+    for _ in 0..12 {
+        s.fly();
+    }
+    let arrow = s.state.play.as_ref().unwrap().arrows[0];
+    assert!(arrow.rest.is_some() && arrow.at.y < 0.);
+}
+
+#[test]
+fn a_high_cave_arrow_only_meets_the_ward_below() {
+    use crate::terrain::cave;
+    for ward in [0., cave::FLOOR] {
+        let mut s = duel(-9., &["C01", "D01"]);
+        let p = &mut s.state.actors[0];
+        (p.at, p.lift) = (cave::HALL, cave::FLOOR);
+        let play = s.state.play.as_mut().unwrap();
+        play.land.solid = Some(&WORLD);
+        arrow::loose(play, 0, p, cave::HALL + Vec2::X * 16., 1., 0.);
+        s.state
+            .effects
+            .push(Effect::new(Ward(Wall), 1, cave::HALL + Vec2::X * 5.3, Vec2::X, 1.).on(ward));
+        for _ in 0..23 {
+            s.fly();
+        }
+        let a = s.state.play.as_ref().unwrap().arrows[0];
+        assert!((-0.5..cave::CEILING).contains(&a.at.y) && !a.spent, "{a:?}");
+        s.fly();
+        let play = s.state.play.as_ref().unwrap();
+        assert_eq!(play.arrows[0].spent, ward == cave::FLOOR, "{ward}");
+        assert_eq!(play.blows.len(), usize::from(ward == cave::FLOOR));
+    }
+}
+
+#[test]
+fn wards_only_light_the_visible_floor() {
+    use crate::{draw::Frame, terrain::cave};
+    let mut s = duel(-9., &[]);
+    s.state.play.as_mut().unwrap().land.solid = Some(&WORLD);
+    s.state.actors[0].at = cave::HALL;
+    for floor in [cave::FLOOR, 0.] {
+        s.state.actors[0].lift = floor;
+        let mut paint = |cast: Effect, heights: &[f32]| {
+            s.state.effects = heights.iter().map(|&y| cast.on(y)).collect();
+            let mut frame = Frame::default();
+            frame.cam.follow(&s.state);
+            frame.cam.update(crate::LIVE, &s.state);
+            frame.world.wide = true;
+            frame.enter(&s.state);
+            frame.magic(&s.state);
+            frame.level(0.);
+            let (fx, lights) = frame.mark();
+            (fx, lights, frame.solid.len())
+        };
+        for cast in [
+            Effect::new(Ward(Wall), 1, cave::HALL, Vec2::X, 1.),
+            Effect::new(BeamTail, 1, cave::HALL, cave::HALL + Vec2::X * 3., 0.68),
+        ] {
+            let empty = paint(cast, &[]);
+            let seen = paint(cast, &[floor]);
+            assert!(seen.1 > empty.1);
+            if matches!(cast.kind, Ward(_)) {
+                assert!(seen.0 > empty.0);
+            }
+            assert_eq!(paint(cast, &[cave::FLOOR - floor]), empty, "{cast:?}");
+            assert_eq!(paint(cast, &[cave::FLOOR, 0.]), seen);
+            assert_eq!(paint(cast, &[0., cave::FLOOR]), seen);
+        }
+    }
+}
+
+#[test]
 fn arrows_fall_and_stick_in_ground_trees_and_rocks() {
     for (kind, x) in [(None, 0.), (Some(Body::Post), 5.), (Some(Body::Rock), 5.)] {
         let mut s = duel(-9., &["C01", "D02"]);

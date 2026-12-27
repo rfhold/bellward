@@ -6,7 +6,7 @@ Run the native Bevy playtest from `game/`:
 cargo run --release --locked -j 3 --bin range
 ```
 
-Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. 124 of the 189 items lie about the world, in the buildings they belong to: walk up to one and press **F** to take it. Ore, plants and the better tools have no place there yet. Hides, antlers, fleeces and feathers come from animals. Two wait beside you: the Herbal with four spell pages, and the Amethyst signet that lets you blink.
+Play starts at once. A line at the top names the main keys; click it to dismiss it, or press **H** for the full list. You begin with empty hands and a bag of 100 runes of each element. You stand on the road through the village. Walk up to an item and press **F** to take it. Two wait beside you: the Herbal with four spell pages and the Amethyst signet that lets you blink. Look in the village buildings for supplies and in the woods and fields for things to gather.
 
 Press **1** to queue Arcane, aim at the knight up the road, then hold **left click**. Press **J** once to have them fire a beam back. Aim into their beam to see the two meet.
 
@@ -112,11 +112,28 @@ The game saves your five slots, the choices at the top of the Help tab and the k
 * Taking an item drops whatever it replaces. Better metals hit harder, and armor softens weapon hits. Health potions restore 45 health. Stamina potions fill your stamina and double its return for 15 seconds. Endurance potions halve what a sprint, a roll and a dash take for 3 minutes. A teleport tablet takes you to its [circle](#teleport-circles). The sickle, hammer, needle and chisel hit no harder than a fist. Runes, potions, arrows, feathers and arrowheads of one sort share a place in the pack.
 * Wind and blasts knock characters over. A living one gets up again. A killed one stays down until Revive or a reset, and so do you. Use R to restart.
 
-The native playtest uses six humans in `assets/humans/` and 190 item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
+The native playtest uses six humans in `assets/humans/` and item models in `assets/items/`. `src/character/stance.rs` poses the characters each tick and `src/character/models.rs` maps the pose to their joints. `src/character/dress.rs` chooses which body regions show and where worn, held and slung items sit. `src/character/loose.rs` lays items on the ground. `src/range/figures.rs` uploads every mesh once and moves only matrices after that. Rapier simulates the falls. Loose wood and rock use a simpler model. Every body has a height: `src/sim/solid.rs` knows the walls, floors, stairs, bridges and docks, and `src/terrain.rs` the river, the sea and the cliffs. `src/sim/beasts.rs` holds the animals.
 
 ## The world
 
-260 by 162 m, five times the size of the old training grounds. One screen shows about 20 by 15 m, and 50 by 38 m zoomed all the way out; a walk from end to end takes about a minute.
+The island has over 420,000 square metres of dry land. You start on River road in the south-east. The old village, its roads and the surrounding farms have kept their coordinates. One screen shows about 20 by 15 m, and 50 by 38 m zoomed all the way out.
+
+| Area | What to look for |
+| --- | --- |
+| South beach | Tide pools, coconut palms, a wreck and Smugglers' cave |
+| Flower meadows | Beehives, the orchard, a flower ring and Unicorn hollow |
+| Hill woods | Pine and birch, rapids, Goblin burrow and the ogre camp |
+| Desert | The caravan camp, the oasis and the tomb. The tracks give firmer footing than the sand. Camels keep their speed on both. |
+| Swamp | Huts on stilts, the sinkhole and bridges over black water. Stay on the tracks to avoid the mud. |
+| Snowy tundra | A hot spring, holes in the ice, the trappers' hut, Bear den and the Troll cave. Footprints fade in the snow. |
+| Haunted forest | The graveyard, the crypt and the chapel ruin |
+| Volcanic wasteland | A crater, an old smelter, smoking vents and a stream of lava |
+
+The mine, Troll cave, crypt, sinkhole, tomb and volcanic shaft open into one cave. Walk down the steps for the underground map. More than a kilometre of passages lead past mushrooms, a pool and the hall of the Spider Queen. The other four caves each have one entrance. Things dropped underground stay below. A grave needs clear ground under the sky.
+
+**Keep near the shore.** Mist and a roar warn of the waterfall. Beyond 25 m the current pulls you out to sea and grows stronger. At 50 m you fall. Nobody can revive you there. Your grave washes ashore. The native window uses PipeWire's `pw-cat` for the roar. Set `BELL_SILENT=1` to turn it off.
+
+### River road
 
 | Area | Where | What stands there |
 | --- | --- | --- |
@@ -129,7 +146,7 @@ The native playtest uses six humans in `assets/humans/` and 190 item models in `
 | Harbor | south-east, across the stone bridge | Guildhall, warehouse, town houses, boathouse, docks |
 | Lighthouse | on the eastern headland | A wizard lives in it, from the hall up to the lamp |
 
-`assets/world.txt` describes the land: river, sea, cliffs, bridges, docks, boats, woods, fields and the orchard. `src/terrain.rs` reads it once for the rules, the drawing and the map, so they cannot disagree. Buildings, roads and yards are in `assets/buildings/town.txt`. `src/sim/start.rs` says who stands where, in which building each kind of item lies, and where trees and boulders grow. `tests/layout.rs` checks that buildings keep clear of each other, the water, the cliffs, the fields and the roads.
+`assets/world.txt` describes River road. `assets/land/` holds the coast, areas, tracks, gathering spots, herds and landmarks. `src/terrain.rs` reads the land once for the rules, the drawing and the map. `src/terrain/cave.rs` defines the cave floors, walls and stairs. Buildings, roads and yards are in `assets/buildings/town.txt`. `src/sim/start.rs` says who stands where, in which building each kind of item lies, and where trees and boulders grow. `tests/layout.rs` checks that buildings keep clear of each other, the water, the cliffs, the fields and the roads.
 
 The old field with its rows of items is still there for the rule tests and the capture scenes of spells (`Server::grounds`).
 
@@ -144,7 +161,12 @@ Seven rune stones stand in a ring round a flat stone with the sigil of the place
 | Lighthouse | Lamp, white | Between the path and the lighthouse |
 | Mine | Pickaxe, copper | Between the smelter and the slate rocks |
 | Abbey | Bell, violet | Where the abbey path meets the cart road |
+| Meadows | Flower, pink | At (150, -205) |
+| Beach | Shell, coral | At (-34, 148) |
 | Desert | Sun, yellow | At (-235, 60) |
+| Swamp | Reeds, moss green | At (-385, 30) |
+| Tundra | Crystal, ice blue | At (-20, -345) |
+| Forest edge | Bare tree, leaf green | At (-420, -122) |
 
 Stand in a circle once and you know it. From then on its tablet takes you there: click the tablet in your pack and choose **Teleport**. In a party the list also has **Take**, which brings the party along. You stand still for 3 seconds and hold the tablet, while a ring of light grows round you that everybody sees. A bar over your head shows how far the cast is and who would come along.
 
@@ -156,7 +178,7 @@ Stand in a circle once and you know it. From then on its tablet takes you there:
 
 The map shows a circle as a grey ring until you know it. A saved world keeps the names of the circles that a character knows.
 
-A circle is a row in `assets/circles.txt`, with its tablet, its color and the outlines of its sigil, and a line in `assets/world.txt`, such as `circle Castle 83,22.5 0`. No tree or boulder stands within 4.6 m of its middle. `src/sim/teleport.rs` has the rule. `src/world/teleport.rs` cuts the sigils into the stones of `assets/world/circle.glb`, and `src/world/teleport/light.rs` draws the light. The models of the tablets read the same row: build them again when a sigil changes.
+Each row in `assets/circles.txt` gives a circle’s name, tablet, color and sigil. `assets/world.txt` or a file in `assets/land/` gives its place. Use hyphens for spaces in the land file, as in `circle Forest-edge -420,-122 0`. No tree or boulder stands within 4.6 m of its middle. `src/sim/teleport.rs` has the rule. `src/world/teleport.rs` cuts the sigils into the stones of `assets/world/circle.glb`, and `src/world/teleport/light.rs` draws the light. The models of the tablets read the same row: build them again when a sigil changes.
 
 ## Gathering
 
@@ -168,12 +190,23 @@ Hold **F** at a tree, a rock or a plant until it is empty. A label names it, the
 | Boulders, sandstone, slate, quartz, greenstone, basalt | Mining | Pickaxe |
 | Hemp, flax, reeds, bushes, mossy stones | Foraging | Sickle |
 | Heartleaf, quickroot, berry bushes, mussels | Foraging | Bare hands |
+| Shells | Foraging 1 | Bare hands |
+| Sea mussels | Foraging 3 | Bare hands |
+| Coconut palms | Foraging 5 | Bare hands |
+| Wheat | Foraging 5 | Sickle |
+| Hives | Foraging 10 | Bare hands |
+| Mushrooms | Foraging 12 | Bare hands |
 | Date palms | Foraging 15 | Bare hands |
 | Cactus | Foraging 18 | Sickle |
+| Swamp herbs | Foraging 20 | Sickle |
+| Lichen | Foraging 22 | Sickle |
+| Nightshade | Foraging 25 | Sickle |
+
+The mussels on River road (`mussels`) give a pearl at Foraging 15. The beds on South beach (`sea-mussels`) give mussels.
 
 A tree or a plant always gives the same. A rock breaks into pieces, and luck decides what is in each; practice helps. What the kinds of rock hold is for everybody to find out: no label, tooltip or chapter tells it, and a test reads them all. Finds go in the pack, and what has no room lies on the ground. Everything grows back after some minutes. Better metal works faster, and harder spots need a higher level.
 
-`assets/world.txt` places the special spots with lines such as `spots slate -119.8,21.6 -121.3,24.7`. Common trees and boulders grow by themselves. `src/sim/spots.rs` knows the kinds and how they come back, `src/sim/work.rs` has the work, and `src/world/spots.rs` draws the models in `assets/world/`.
+`assets/world.txt` and `assets/land/*.txt` place the special spots with lines such as `spots slate -119.8,21.6 -121.3,24.7`. Use `below` in place of `spots` for the cave floor. Common trees and boulders grow by themselves. `src/sim/spots.rs` knows the kinds and how they come back, `src/sim/work.rs` has the work, and `src/world/spots.rs` draws the models in `assets/world/`.
 
 ## Making things
 
@@ -204,11 +237,12 @@ Stags live in the woods, sheep on the pastures by the farms, and hens in the far
 
 | | Health | Another comes after | Drops |
 | --- | --- | --- | --- |
-| Stag | 40 | 8 min | 2 stag hides, and an antler half of the time |
+| Stag | 40 | 8 min | 2 stag hides, sometimes an antler |
 | Sheep | 25 | 8 min | 2 fleeces |
 | Chicken | 8 | 4 min | 5 feathers |
 
-* An animal watches whoever comes near. It runs from hits, from spells and arrows close by, from anybody who comes too close, and with a neighbor that runs. Walking gets you closer than running.
+* On River road an animal watches whoever comes near. It runs from hits, from spells and arrows close by, from anybody who comes too close, and with a neighbor that runs. Walking gets you closer than running.
+* In the Desert a camel answers a blow with a kick or a spit that slows you. A scorpion waits under loose sand, then comes up to seize and sting.
 * A stag that you corner or hit from close by may turn and butt. A sheep seldom does, and a hen never.
 * A dead animal lies for 7 seconds. Then it fades and its drops lie on the ground. The next one appears at the herd only while nobody is near.
 * A saved world keeps which animals are dead and when the next ones come, in the list `herds` of `world.json`.
@@ -365,7 +399,7 @@ cargo run --release --locked -j 3 --bin range -- --world yard
 
 `add` takes `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the place where a character first appears. Without it that is the start. It writes the token to a file that only you can read and prints the path. `party yard Ash Birk Cole` makes a party of characters who are in none, while the world is closed. `race yard Red Ash Birk` gives the race of that world a team, also while it is closed, and `race yard` prints the standing at any time, from what was saved last. A team has the points of the highest level that any member has in each of the fifteen skills. The first team with all points wins, and the world goes on. Teams and parties do not know of each other. You can be in a team too. `src/link/race.rs` has the rules. A world holds 1,000 characters, including you when you play in the window. Scripts choose friends with `befriend` and form parties with `invite` and `join`. `src/bots/bonds.rs` keeps both by name. Only the teleport reads the parties, and no rule of the game reads who is a friend. `give yard Ash Threefold pendant` puts one item on a character, or into the pack if something is worn there already. It takes the ID or the name of an item. The world has to be closed, and the character must have been in it once. The Threefold pendant triples the damage of its wearer and comes into a world in no other way; `src/sim/necklace.rs` has the rule. You have a name in the world like everybody else, and nothing tells the characters who sits at the window. In a new world it is Bram. `player yard` prints it, and `player yard Edda` changes it while the world is closed, also in the notes, scripts and memories of the characters, or they would look for somebody who is gone. In worlds from before you were called `player`. `list` and `remove` do what they say. `run` has no window and ends with Ctrl+C. `range --world` puts you among the characters. K and J do nothing there, and R only lets go of the keys. Both listen on `127.0.0.1:46250`, or on the port after `--port`. Only one process can hold a world.
 
-A saved world is the River road. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
+A saved world includes the whole island. One from before form 4 of the files was a small field: its characters come over alive with all they own, and each is told so.
 
 A world lies in `$XDG_DATA_HOME/bellward/worlds/NAME`, usually `~/.local/share/bellward/worlds/NAME`. Form 5 keeps each character in three files:
 
@@ -405,4 +439,8 @@ The world is lit as lantern dusk. `src/world/ground.rs` holds the palette, turf,
 
 `src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. Bevy adds the bloom.
 
-Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests. `cargo test --release --test long -- --ignored` plays 24 minutes of random input and checks the rules after every tick. `cargo test --release --no-default-features --features minds --test scale -- --ignored --nocapture` measures the ticks of 1,000 people and 600 animals on a land as large as the island. It fails if one in a hundred takes 14 ms or more. `SCALE=12,250` chooses other numbers of people, and `MODES=wide,dense,crowd` how close they stand. A second test there runs a whole saved world with as many people, 100 of them led by scripts.
+Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests. `cargo test --release --test long -- --ignored` plays 24 minutes of random input and checks the rules after every tick.
+
+`WORLD_AREA=caves WORLD_SEEDS=240 cargo test --release --test world_play -- --ignored --nocapture` runs three minutes per seed in the caves. The other choices are `world` for River road and the coast, `beach`, `meadows`, `hills`, `desert`, `swamp`, `tundra`, `haunted` and `waste`. Set `WORLD_FIRST` to start from a particular seed.
+
+`cargo test --release --no-default-features --features minds --test scale -- --ignored --nocapture` measures the ticks of 1,000 people and 600 animals on a land as large as the island. It fails if one in a hundred takes 14 ms or more. `SCALE=12,250` chooses other numbers of people, and `MODES=wide,dense,crowd` how close they stand. A second test there runs a whole saved world with as many people, 100 of them led by scripts.

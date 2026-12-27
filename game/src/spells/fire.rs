@@ -135,7 +135,7 @@ impl Frame {
         state
             .fire_history
             .iter()
-            .filter(|f| f.ray.owner == owner && !f.quenched)
+            .filter(|f| f.ray.owner == owner && !f.quenched && !self.covered(f.ray.a, f.ray.lift))
             .filter(|f| f.stopped.is_none() || f.target.is_none() && f.surface.is_none())
             .map(|f| {
                 let v = f.ray;
@@ -296,7 +296,9 @@ impl Frame {
             if state.play.is_some() && (actor.charge <= 0. || !self.posed(i)) {
                 continue;
             }
-            self.level(actor.lift);
+            if !self.show_cast(actor.at, actor.lift) {
+                continue;
+            }
             if actor.charge > 0. {
                 self.charging(state, i);
             }
@@ -341,17 +343,29 @@ impl Frame {
                 self.coal(at, normal * 1.18 + UP * 3.35, t * 0.63, k);
             }
         }
-        let mut owners: Vec<_> = state.fire_history.iter().map(|f| f.ray.owner).collect();
-        owners.sort_unstable();
-        owners.dedup();
-        for owner in owners {
+        let mut owners: Vec<_> = state
+            .fire_history
+            .iter()
+            .filter(|f| !self.covered(f.ray.a, f.ray.lift))
+            .map(|f| (f.ray.owner, f.ray.lift))
+            .collect();
+        owners.sort_unstable_by_key(|f| f.0);
+        owners.dedup_by_key(|f| f.0);
+        for (owner, lift) in owners {
             // One stream may cross a few steps of a stair. All of it hangs on the height of its caster.
-            let base = state.actors.get(owner).map_or(0., |a| a.lift);
+            let base = state
+                .actors
+                .get(owner)
+                .filter(|a| !self.covered(a.at, a.lift))
+                .map_or(lift, |a| a.lift);
             self.level(base);
             let mut hot: Option<(Vec2, f32)> = None;
             let mut landings = vec![];
             // Oldest first, so fresh fire paints over the fading pieces.
             for f in state.fire_history.iter().filter(|f| f.ray.owner == owner) {
+                if self.covered(f.ray.a, f.ray.lift) {
+                    continue;
+                }
                 let landed = f.surface.is_some() || f.target.is_some();
                 let Some(stop) = f.stopped.filter(|_| !f.quenched && landed) else {
                     continue;
@@ -365,7 +379,7 @@ impl Frame {
                     // Fire clings to a character who walks on. A blink leaves it behind to fray.
                     let lag = a.at - f.ray.b;
                     let slack = lag.length() - a.radius() - girth(f.ray.stack, 0.) - 0.05;
-                    if slack > 2. {
+                    if slack > 2. || self.covered(a.at, a.lift) {
                         target = None;
                     } else if slack > 0. && a.kind.living() {
                         at += pos(lag.normalize() * slack, 0.);
@@ -406,7 +420,9 @@ impl Frame {
             self.blaze_stream(&flames);
         }
         for &v in &state.effects {
-            self.level(v.lift);
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             match v.kind {
                 Shot(s @ (Spark | Inferno)) => {
                     let heavy = s == Inferno;

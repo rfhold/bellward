@@ -195,7 +195,17 @@ impl Frame {
     pub(crate) fn arrows(&mut self, play: &Play) {
         for a in &play.arrows {
             let Arrow { mut at, dir, .. } = *a;
-            let low = play.land.solid.map_or(0., |s| s.floor(flat(at), at.y));
+            let low = play.land.solid.map_or(0., |s| {
+                let y = if a.below {
+                    crate::terrain::cave::FLOOR
+                } else {
+                    at.y.max(0.)
+                };
+                s.floor(flat(at), y)
+            });
+            if self.covered(flat(at), low) {
+                continue;
+            }
             self.level(low);
             at.y -= low;
             if !self.shows(flat(at), 1.1, at.y.max(0.) + 0.5) {

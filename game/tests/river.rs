@@ -434,6 +434,7 @@ fn a_file_of_the_fourth_form_opens_without_loss_and_learns_circles() {
         .unwrap();
     assert_eq!(*known, ["Castle", "Abbey"]);
     known.insert(1, "Swamp".into());
+    known.push("Far harbour".into());
     std::fs::write(&file, world.to_string()).unwrap();
     // It goes on knowing them, whoever plays, and beyond its death.
     for round in 0..3 {
@@ -444,15 +445,19 @@ fn a_file_of_the_fourth_form_opens_without_loss_and_learns_circles() {
         }
         play(&mut w, &mut s, 30, |_| {});
         let f = &s.snapshot().play.as_ref().unwrap().fighters[ash];
-        assert_eq!(f.circles, 0b10001);
+        let swamp = CIRCLES.iter().position(|c| c.name == "Swamp").unwrap();
+        assert_eq!(f.circles, 0b10001 | (1 << swamp));
         assert_eq!(f.ghost.is_some(), round == 2);
         let now = moment(&s);
-        assert_eq!(now["people"]["Ash"]["circles"], json!(["Castle", "Abbey"]));
+        assert_eq!(
+            now["people"]["Ash"]["circles"],
+            json!(["Castle", "Abbey", "Swamp"])
+        );
         assert!(now["people"]["Cole"].get("circles").is_none());
         w.close(&s);
         let text = std::fs::read_to_string(&file).unwrap();
         let world: Value = serde_json::from_str(&text).unwrap();
         let known = &world["moment"]["people"]["Ash"]["circles"];
-        assert_eq!(*known, json!(["Castle", "Abbey", "Swamp"]));
+        assert_eq!(*known, json!(["Castle", "Abbey", "Swamp", "Far harbour"]));
     }
 }

@@ -112,7 +112,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 250] = [
+pub const ITEMS: [Item; 263] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -284,7 +284,24 @@ pub const ITEMS: [Item; 250] = [
     ),
     item("S04", "Mine teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S05", "Abbey teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item(
+        "S06",
+        "Meadows teleport tablet",
+        Slot::Pack,
+        Kind::Tablet,
+        1,
+    ),
+    item("S07", "Beach teleport tablet", Slot::Pack, Kind::Tablet, 1),
     item("S08", "Desert teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item("S09", "Swamp teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item("S10", "Tundra teleport tablet", Slot::Pack, Kind::Tablet, 1),
+    item(
+        "S11",
+        "Forest edge teleport tablet",
+        Slot::Pack,
+        Kind::Tablet,
+        1,
+    ),
     item(POSSESSION, "Possession tablet", Slot::Pack, Kind::Relic, 1),
     item(LANTERN, "Wisp lantern", Slot::Pack, Kind::Relic, 1),
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
@@ -298,6 +315,7 @@ pub const ITEMS: [Item; 250] = [
     item("T15", "Crab meat", Slot::Pack, Kind::Material, 1),
     item("T16", "Crocodile meat", Slot::Pack, Kind::Material, 1),
     item("T17", "Dragon meat", Slot::Pack, Kind::Material, 1),
+    item("T25", "Mussels", Slot::Pack, Kind::Material, 1),
     item("U01", "Hemp rope", Slot::Pack, Kind::Material, 1),
     item("U02", "Hide rope", Slot::Pack, Kind::Material, 1),
     item("U03", "Dragonhide", Slot::Pack, Kind::Material, 1),
@@ -379,8 +397,15 @@ pub const ITEMS: [Item; 250] = [
     item("Z35", "Blood vial", Slot::Pack, Kind::Material, 1),
     item("Z36", "Ice", Slot::Pack, Kind::Material, 1),
     item("Z37", "Boulder", Slot::Pack, Kind::Material, 1),
+    item("Z38", "Wheat", Slot::Pack, Kind::Material, 1),
+    item("Z40", "Honey", Slot::Pack, Kind::Material, 1),
+    item("Z42", "Mushrooms", Slot::Pack, Kind::Material, 1),
+    item("Z43", "Coconut", Slot::Pack, Kind::Material, 1),
     item("Z44", "Dates", Slot::Pack, Kind::Material, 1),
     item("Z45", "Cactus", Slot::Pack, Kind::Material, 1),
+    item("Z46", "Swamp herbs", Slot::Pack, Kind::Material, 1),
+    item("Z47", "Lichen", Slot::Pack, Kind::Material, 1),
+    item("Z48", "Nightshade", Slot::Pack, Kind::Material, 1),
 ];
 
 impl Item {
@@ -1138,7 +1163,7 @@ pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID, first position and spacing of each group. It ends where the ID of another begins.
-const ROWS: [(&str, Vec2, f32); 39] = [
+const ROWS: [(&str, Vec2, f32); 44] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -1164,6 +1189,11 @@ const ROWS: [(&str, Vec2, f32); 39] = [
     ("V", vec2(1.9, 8.7), 0.62),
     ("W", vec2(-6.3, 9.4), 0.62),
     ("X", vec2(-2.8, 9.4), 0.75),
+    ("T25", vec2(-6.3, 10.05), 0.85),
+    ("Z38", vec2(-5.45, 10.05), 0.83),
+    ("S06", vec2(-1.24, 10.05), 0.62),
+    ("S09", vec2(0., 10.05), 0.62),
+    ("Z46", vec2(2.1, 10.05), 0.85),
     ("I03", vec2(-6.3, 10.7), 0.85),
     ("I11", vec2(0.6, 10.7), 0.65),
     ("I16", vec2(3.9, 10.7), 0.65),
@@ -1246,7 +1276,7 @@ pub(crate) fn clear(at: Vec2, lift: f32, land: &Land, actors: &[Actor]) -> bool 
             .iter()
             .any(|&j| {
                 let a = &actors[j];
-                a.kind.rooted() && a.at.distance(at) < a.radius() + 0.3
+                a.kind.rooted() && level(a.lift, lift) && a.at.distance(at) < a.radius() + 0.3
             })
 }
 
@@ -1417,7 +1447,8 @@ mod tests {
         Moss, Berries, Pearl, Stag hide, Antler, Fleece, Feather, Bronze arrowheads, \
         Iron arrowheads, Steel arrowheads, Mithril arrowheads, Adamant arrowheads, Linen, \
         Parchment, Hide, Thick hide, Pelt, Horn, Silver hair, Black feather, Silk, Venom, \
-        Shell plates, Shell, Bones, Skull, Pale cloth, Blood vial, Ice, Boulder, Dates, Cactus";
+        Shell plates, Shell, Bones, Skull, Pale cloth, Blood vial, Ice, Boulder, Wheat, \
+        Honey, Mushrooms, Coconut, Dates, Cactus, Swamp herbs, Lichen, Nightshade";
 
     #[test]
     fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {

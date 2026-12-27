@@ -68,7 +68,7 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     let h = 25. + 15. * lines.len() as f32;
     let (wide, lift) = match spot {
         Spot::Rooted(id) => (s.actors[id].radius(), s.actors[id].lift),
-        Spot::Plant(_) => (0.4, 0.),
+        Spot::Plant(i) => (0.4, play.plants[i].lift),
     };
     let size = Vec2::new(o.w, o.h);
     let place = Vec3::new(at.x, lift + 0.5, at.y);
@@ -182,7 +182,7 @@ pub fn progress(o: &mut Page, g: &Range, f: &Fighter) {
     };
     let (done, lift) = match toil.spot {
         Spot::Rooted(id) => (1. - s.actors[id].hp * 0.01, s.actors[id].lift),
-        Spot::Plant(i) => (play.plants[i].done, 0.),
+        Spot::Plant(i) => (play.plants[i].done, play.plants[i].lift),
     };
     let place = Vec3::new(at.x, lift + high(sort), at.y);
     let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), place);

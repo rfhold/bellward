@@ -1,0 +1,131 @@
+# South beach
+model beach-cave 9 6.25 b19976
+box beach-cave -4.6,-5.9 4.6,-2.5 0 4.7
+box beach-cave -5.4,-3.3 -1.84,1.3 0 4.2
+box beach-cave 1.84,-3.3 5.4,1.3 0 4.2
+box beach-cave -4.2,-3.6 4.2,0.7 3.4 5.4
+box beach-cave -4.1,-4.1 0.6,-1.2 5.3 6.1
+box beach-cave -2.6,0.75 2.6,1.26 3.16 3.58
+box beach-cave -7.1,-3.2 -5.2,0.65 0 2.9
+box beach-cave 5.2,-3.2 7.1,0.65 0 3.1
+post beach-cave -7.43,-0.64 1.27 0 1.62
+post beach-cave 7.43,-0.64 1.27 0 1.56
+post beach-cave -4.7,1.18 1.06 0 1.42
+post beach-cave 4.7,1.18 1.06 0 1.51
+model beach-wreck 6.6 4.95 97644c
+box beach-wreck -5,-1.19 -3.86,1.21 0 2.45
+box beach-wreck -4.18,-1.63 -2.57,1.53 0 2.1
+box beach-wreck -2.75,-1.81 2.39,1.56 0 1.04
+box beach-wreck -2.8,-2 2.39,-1.41 0 2.2
+box beach-wreck 2.21,-1.38 3.53,1.21 0 2.07
+box beach-wreck 3.4,-0.9 4.44,0.86 0 2.38
+box beach-wreck 4.38,-0.41 5.18,0.41 0 2.83
+post beach-wreck -1.22,-0.33 0.32 1 3.1
+post beach-wreck -1.66,-0.63 0.23 3.1 4.7
+model beach-cask 0.4 0.89 -
+post beach-cask 0,0 0.38 0 0.86
+model beach-rock 2 1.02 -
+box beach-rock -1.03,-0.69 1,0.69 0 0.94
+post beach-rock 1.13,0.34 0.48 0 0.51
+post beach-rock -1.2,-0.2 0.41 0 0.39
+model beach-coral 0.72 0.58 -
+post beach-coral 0,0 0.31 0 0.43
+model beach-drift 1.82 0.41 -
+box beach-drift -1.48,-0.26 -0.49,0.23 0 0.32
+box beach-drift -0.5,-0.18 1.53,0.18 0 0.24
+
+# Tracks around the headland, then down to the wreck and pools.
+trail 1.25 -40.6,149 -54,146 -71,149 -85,146 -102,151 -106,159 -110,162.7 -116,162.7 -118,161 -118,158
+trail 1 -71,149 -65,158 -55,166 -49,176 -51,184
+trail 0.95 -34,154.5 -36,164 -32,174 -28,179 -28,188 -23,193
+trail 0.85 -32,174 -21,169 -13,165 -4,166 10,159 23,149 36,146 49,151 56,150
+trail 1.15 -24,138 -12,142 2,141 12,146 23,149
+pool -21,179 -18,178 -14,181 -14,185 -17,186 -21,189 -25,187 -24,182
+pool -12,176 -7,170 -2,171 3,169 8,171 9,176 6,180 2,180 -3,185 -8,184
+pool 28,156 32,151 38,152 43,155 41,158 36,158 32,161 29,160
+
+landmark beach-cave -118,158 0 1
+landmark beach-rock -127,158.8 -42 1.22
+landmark beach-rock -129.4,159.9 19 0.7
+landmark beach-rock -126,161.4 -18 0.53
+landmark beach-rock -110,159.3 -21 0.76
+landmark beach-rock -113,152 157 1.51
+landmark beach-rock -121,151 134 1.24
+landmark beach-cask -115.1,160.1 12 1
+landmark beach-cask -114,160.5 -17 0.84
+landmark beach-cask -121,159.7 104 0.93
+landmark beach-drift -124,163 18 0.93
+landmark beach-coral -128,161.3 -52 0.86
+landmark beach-coral -108,164.5 100 1.1
+landmark beach-wreck -51,188 -12 1
+landmark beach-cask -55,184.3 52 0.95
+landmark beach-cask -56.1,184.1 128 1.12
+landmark beach-cask -46,191.7 26 0.79
+landmark beach-drift -50,192.2 -17 1.15
+landmark beach-drift -43.7,189 61 0.74
+landmark beach-rock -57,189.6 -23 0.78
+landmark beach-coral -55.4,190.6 54 1.09
+landmark beach-coral -44.3,193 81 0.68
+landmark beach-rock -45,185.8 36 0.87
+landmark beach-rock -43.7,184.1 97 0.48
+
+# Low reefs and sea wrack at the high water line.
+landmark beach-rock -24,180 49 0.92
+landmark beach-rock -20,177 -25 0.72
+landmark beach-rock -13,183 75 0.83
+landmark beach-rock -15,187 -37 0.59
+landmark beach-rock -23,189 -11 0.91
+landmark beach-rock -9,171.2 49 1.04
+landmark beach-rock -6.8,169.8 5 0.62
+landmark beach-rock 2,168.6 -16 0.89
+landmark beach-rock 9,171.3 116 1.35
+landmark beach-rock 11,173 75 0.74
+landmark beach-rock 2,181 -35 1.07
+landmark beach-rock -5,185.3 175 0.72
+landmark beach-coral -25,185 80 1.05
+landmark beach-coral -17,177.1 16 0.87
+landmark beach-coral -21,189.7 66 1.18
+landmark beach-coral -20.2,190.1 132 0.67
+landmark beach-coral -10,182.9 12 0.74
+landmark beach-coral -8.9,184.5 -60 1.03
+landmark beach-coral -5.5,170.4 179 0.88
+landmark beach-coral 7.6,179 -15 1.23
+landmark beach-coral 8.5,178.4 32 0.67
+landmark beach-drift -15,191.5 -21 0.8
+landmark beach-drift 4.6,185 25 1.1
+landmark beach-rock 29,154 51 1.23
+landmark beach-rock 31.4,151.5 21 0.6
+landmark beach-rock 41,152.9 -32 1.05
+landmark beach-rock 43.6,154.7 -62 0.69
+landmark beach-rock 36,159.2 37 0.85
+landmark beach-coral 38.2,158.8 -51 1.1
+landmark beach-coral 31,161 30 0.8
+landmark beach-drift 24,164 -36 0.95
+landmark beach-drift 49,159 -18 0.86
+landmark beach-rock 58,153 32 1.17
+landmark beach-rock 62,147 76 0.68
+landmark beach-rock 14,139 -48 1.34
+landmark beach-rock -4,145 64 0.91
+landmark beach-drift -23,155 19 0.84
+landmark beach-rock -42,144 128 0.87
+landmark beach-rock -46,151 -33 0.66
+landmark beach-rock -62,170 67 1.35
+landmark beach-coral -63,172 31 1.16
+landmark beach-drift -71,170 -24 1.12
+landmark beach-rock -83,161 43 0.79
+landmark beach-rock -85,163 -8 1.25
+landmark beach-coral -87,162 19 0.94
+landmark beach-drift -97,162 6 0.91
+landmark beach-rock -97,143 124 1.42
+landmark beach-rock -141,159 -36 1.34
+landmark beach-drift -149,164 -21 0.98
+landmark beach-rock -32,199 24 0.76
+landmark beach-coral -30.5,198.5 37 0.94
+landmark beach-drift -10,197 29 1.2
+
+spots coconut-palm -144,153 -138,151 -133,156 -127,151 -109,152 -101,156 -101,144 -91,141
+spots coconut-palm -75,155 -69,143 -51,141 -44,139 -44,155 -48,159 -56,180 -60,176
+spots coconut-palm -17,147 -12,150 -10,160 -5,161 5,164 18,143 26,145 37,141 46,145 53,142
+spots sea-mussels -132,162 -104,164 -80,164 -54,190 -26,183 -18,188 -12,173 -6,187 5,182 10,177 27,159 40,159
+spots shell -146,162 -122,161 -100,163 -89,162 -74,168 -57,186 -48,194 -38,198 -28,200 -17,198
+spots shell -13,188 -4,193 0,190 12,184 18,176 24,168 33,164 48,161 56,155

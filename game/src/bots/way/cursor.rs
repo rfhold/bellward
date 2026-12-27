@@ -10,7 +10,7 @@ use crate::{
     },
     draw::{Frame, rand},
     sim::{Actor, Body, Snapshot, Solid},
-    terrain::{Cliff, TERRAIN, Tree, to_rim},
+    terrain::{Cliff, TERRAIN, Tree, cave, to_rim},
 };
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2};
 
@@ -209,13 +209,19 @@ pub(super) fn under(
     // Metres from a place to the shadow of the line.
     let aside = |p: Vec2| {
         let along = (p - foot).dot(lean) / lean.length_squared().max(1e-6);
-        p.distance(on(along.clamp(0., 30.)))
+        p.distance(on(along.clamp(cave::FLOOR, 30.)))
     };
     let mut around: Vec<(&Actor, [f32; 4])> = vec![];
     if bodies {
-        let there = |(_, a): &(usize, &Actor)| {
+        let there = |(i, a): &(usize, &Actor)| {
             let near = aside(a.at) < 3. && a.hp > 0. && a.kind != Body::Gone;
             near && !frame.covered(a.at, a.lift)
+                && !state
+                    .play
+                    .as_ref()
+                    .and_then(|p| p.fighters.get(*i))
+                    .and_then(|f| f.beast.as_ref())
+                    .is_some_and(|b| b.buried())
         };
         let all = state
             .actors
@@ -235,6 +241,19 @@ pub(super) fn under(
         let hit = steps.map(|k| k as f32 * PACE).find_map(somebody);
         return hit.unwrap_or(Spot::ground(foot, 0.));
     };
+    if cave::below(me.at, me.lift) {
+        for k in ((cave::FLOOR / PACE) as i32..=(2. / PACE) as i32).rev() {
+            let h = k as f32 * PACE;
+            if let Some(hit) = somebody(h) {
+                return hit;
+            }
+            let at = on(h);
+            if let Some(y) = cave::ramp(at).filter(|y| h <= *y) {
+                return Spot::ground(at, y);
+            }
+        }
+        return Spot::ground(on(cave::FLOOR), cave::FLOOR);
+    }
     // The storey that open houses show.
     let shown = usize::from(frame.open.map_or(storey_at(me.lift), |o| o.1));
     let mut near: Vec<House> = vec![];
@@ -329,6 +348,19 @@ pub(super) fn under(
             let behind = low && (me.at - hit).dot(out) < 0.;
             return beside(&near, hit, h, if behind { -out } else { out });
         }
+    }
+    if let Some(y) = cave::ramp(foot) {
+        let mut seen = Spot::ground(foot, y);
+        for k in 1..=(-cave::FLOOR / PACE) as i32 {
+            let h = -PACE * k as f32;
+            let p = on(h);
+            let Some(y) = cave::ramp(p) else { break };
+            seen = Spot::ground(p, y);
+            if h <= y {
+                break;
+            }
+        }
+        return seen;
     }
     Spot::ground(foot, 0.)
 }

@@ -228,6 +228,15 @@ Berries        | Foraging | 12      | -       | 3   | 3 | 6  | berry bush
 Pearl          | Foraging | 15      | -       | 6   | 1 | 15 | mussels in shallow water
 Dates          | Foraging | 15      | -       | 4   | 3 | 8  | date palm
 Cactus         | Foraging | 18      | sickle  | 4   | 2 | 8  | cactus
+Shell          | Foraging | 1       | -       | 2   | 1 | 5  | shell
+Mussels        | Foraging | 3       | -       | 3   | 2 | 6  | sea mussels
+Coconut        | Foraging | 5       | -       | 4   | 2 | 8  | coconut palm
+Wheat          | Foraging | 5       | sickle  | 3   | 3 | 6  | wheat
+Honey          | Foraging | 10      | -       | 4   | 1 | 8  | hive
+Mushrooms      | Foraging | 12      | -       | 3   | 2 | 6  | mushrooms
+Swamp herbs    | Foraging | 20      | sickle  | 4   | 2 | 8  | swamp herbs
+Lichen         | Foraging | 22      | sickle  | 4   | 2 | 8  | lichen
+Nightshade     | Foraging | 25      | sickle  | 5   | 2 | 10 | nightshade
 
 # animal | health | minutes until another comes
 [animals]
@@ -612,7 +621,12 @@ Mithril+4 | Folded ring     | Mithril bar                          | spills: Mit
 14 | Lighthouse teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 18 | Mine teleport tablet   | Stone, 10 Arcane rune, 10 Wind rune
 22 | Abbey teleport tablet  | Stone, 10 Arcane rune, 10 Wind rune
+26 | Meadows teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+28 | Beach teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 30 | Desert teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+33 | Swamp teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+36 | Tundra teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
+40 | Forest edge teleport tablet | Stone, 10 Arcane rune, 10 Wind rune
 16 | Lance page             | Parchment, Sapphire, 25 Ice rune
 20 | Vortex page            | Parchment, Amethyst, 25 Wind rune
 24 | Strike page            | Parchment, Sapphire, 25 Storm rune

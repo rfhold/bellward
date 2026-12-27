@@ -223,6 +223,7 @@ impl Body {
             Via::Arrow(bow, _) => (json!("bow"), "arrow", Some(bow), Some(Archery)),
             Via::Magic(spell) => (json!(spell), "spell", None, Some(Skill::of(spell))),
             Via::Water(spell) => (json!(spell), "water", None, Some(Skill::of(spell))),
+            Via::Falls(_) => (json!("waterfall"), "water", None, None),
             Via::SelfCast => (json!("mend"), "self", None, Some(Devotion)),
             Via::Roll => (json!("roll"), "grip", None, None),
             Via::Equipment(name) => (json!(name), "equipment", Some(name), None),
@@ -365,7 +366,10 @@ impl Facts {
                             "missing recipient of health change: {id}"
                         )));
                     };
-                    let at = s.actors[id].at;
+                    let at = match via {
+                        Via::Falls(at) => at,
+                        _ => s.actors[id].at,
+                    };
                     body.reconcile(&mut self.log, before, at)?;
                     body.health(&mut self.log, after, at, source)?;
                 }

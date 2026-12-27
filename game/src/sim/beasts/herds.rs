@@ -370,7 +370,7 @@ impl Server {
 /// Settle what is still in a bill as in Play::shed, without touching the running world.
 #[cfg(feature = "minds")]
 pub(crate) fn carried(s: &Snapshot) -> Vec<items::Loose> {
-    use crate::sim::{foot, land::depth_at};
+    use crate::sim::foot;
 
     let play = s.play.as_ref().unwrap();
     let mut loose = None;
@@ -378,13 +378,10 @@ pub(crate) fn carried(s: &Snapshot) -> Vec<items::Loose> {
         let Some(thing) = f.beast.as_ref().and_then(|b| b.holds.as_ref()) else {
             continue;
         };
-        let (mut at, mut lift) = (p.at, 0.);
-        if let Some(solid) = play.land.solid {
-            lift = solid.stand(at, p.lift);
-            if !foot::reached(at, foot::storey(lift)) || depth_at(at, lift) > 0. {
-                (at, lift) = foot::nearest(at, |_| true).unwrap_or((at, lift));
-            }
-        }
+        let (at, lift) = play
+            .land
+            .solid
+            .map_or((p.at, 0.), |s| foot::landing(s, p.at, p.lift));
         let all = loose.get_or_insert_with(|| play.items.clone());
         items::settle(all, thing.clone(), at, lift, &play.land, &s.actors);
     }

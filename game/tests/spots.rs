@@ -3,8 +3,9 @@ mod fixed;
 
 use bellward_effects::sim::{
     Action, Actor, Balance, Body, Event, Numbers, Pad, Play, Refusal, Server, Skill, Sort, Spot,
-    foot, items,
+    WORLD, foot, items,
 };
+use bellward_effects::terrain::cave;
 use glam::{Vec2, vec2};
 
 const HOLD: Pad = Pad {
@@ -68,6 +69,9 @@ fn find(s: &Server, sort: Sort) -> (Spot, Vec2) {
 }
 /// A free place on foot from which it can be worked.
 fn place_beside(s: &Server, sort: Sort, at: Vec2) -> Option<Vec2> {
+    place_beside_at(s, sort, at, 0.)
+}
+fn place_beside_at(s: &Server, sort: Sort, at: Vec2, lift: f32) -> Option<Vec2> {
     let far = match sort {
         Sort::Ancient => 1.5,
         _ if sort.rock() => 1.6,
@@ -75,15 +79,20 @@ fn place_beside(s: &Server, sort: Sort, at: Vec2) -> Option<Vec2> {
         _ => 0.95,
     };
     let free = |p: Vec2| {
-        s.snapshot()
-            .actors
-            .iter()
-            .skip(1)
-            .all(|a| !a.kind.rooted() || a.hp <= 0. || a.at.distance(p) > a.radius() + 0.42)
+        s.snapshot().actors.iter().skip(1).all(|a| {
+            !a.kind.rooted() || a.hp <= 0. || a.lift != lift || a.at.distance(p) > a.radius() + 0.42
+        })
     };
     (0..24)
         .map(|k| at + Vec2::from_angle(k as f32 * 0.2618) * far)
-        .find(|p| foot::walkable(*p) && free(*p))
+        .find(|&p| {
+            let reachable = if lift == cave::FLOOR {
+                WORLD.room(p, lift) && WORLD.stand(p, lift) == lift && cave::depth(p) < 0.5
+            } else {
+                foot::walkable(p)
+            };
+            reachable && free(p)
+        })
 }
 /// Somebody at a spot, alone in the world.
 struct Scene {
@@ -167,14 +176,32 @@ const TOOLS: [&str; 3] = ["Bronze axe", "Bronze pickaxe", "Bronze sickle"];
 fn every_spot_is_where_it_belongs() {
     let s = fixed::world();
     let actors = &s.snapshot().actors;
-    let mut spots: Vec<(Sort, Vec2)> = play(&s).plants.iter().map(|p| (p.sort, p.at)).collect();
+    let mut spots: Vec<_> = play(&s)
+        .plants
+        .iter()
+        .map(|p| (p.sort, p.at, p.lift))
+        .collect();
     for (id, a) in actors.iter().enumerate() {
         match play(&s).land.sort(id, a.kind) {
             Some(Sort::Tree | Sort::Boulder) | None => {}
-            Some(sort) => spots.push((sort, a.at)),
+            Some(sort) => spots.push((sort, a.at, a.lift)),
         }
     }
     let count = |sort| spots.iter().filter(|s| s.0 == sort).count();
+    let on_river_road = |sort: Sort| {
+        let prefix = format!("spots {} ", sort.slug());
+        include_str!("../assets/world.txt")
+            .lines()
+            .filter_map(|line| line.strip_prefix(&prefix))
+            .flat_map(str::split_whitespace)
+            .map(|place| {
+                let (x, z) = place.split_once(',').unwrap();
+                let at = vec2(x.parse().unwrap(), z.parse().unwrap());
+                assert!(spots.contains(&(sort, at, 0.)), "{sort:?} moved from {at}");
+                at
+            })
+            .count()
+    };
     for sort in [
         Sort::Hemp,
         Sort::Flax,
@@ -182,12 +209,13 @@ fn every_spot_is_where_it_belongs() {
         Sort::Reeds,
         Sort::Bush,
     ] {
-        assert_eq!(count(sort), 12, "{sort:?}");
+        assert_eq!(on_river_road(sort), 12, "{sort:?}");
     }
     for sort in [Sort::Quickroot, Sort::Moss, Sort::Berries, Sort::Mussels] {
-        assert_eq!(count(sort), 5, "{sort:?}");
+        assert_eq!(on_river_road(sort), 5, "{sort:?}");
     }
-    assert_eq!(count(Sort::Ancient), 6);
+    assert_eq!(count(Sort::Mussels), 5);
+    assert_eq!(on_river_road(Sort::Ancient), 6);
     assert!(count(Sort::Basalt) >= 8);
     for sort in [Sort::Sandstone, Sort::Slate, Sort::Quartz, Sort::Greenstone] {
         assert!(count(sort) >= 7, "{sort:?}");
@@ -196,17 +224,22 @@ fn every_spot_is_where_it_belongs() {
         // A tree to the south would hide it from the player.
         let hides = |a: &&Actor| {
             let d = a.at - p.at;
-            a.kind == Body::Post && d.x.abs() < 2.4 && (0. ..5.9).contains(&d.y)
+            a.kind == Body::Post && a.lift == p.lift && d.x.abs() < 2.4 && (0. ..5.9).contains(&d.y)
         };
         let tree = actors.iter().find(hides).map(|a| a.at);
         assert_eq!(tree, None, "{:?} at {}", p.sort, p.at);
     }
-    for &(sort, at) in &spots {
+    let mut places = std::collections::HashSet::new();
+    for &(sort, at, lift) in &spots {
         assert!(
-            place_beside(&s, sort, at).is_some(),
+            places.insert(((at * 20.).round().as_ivec2(), lift as i32)),
+            "duplicate: {at} {lift}"
+        );
+        assert!(
+            place_beside_at(&s, sort, at, lift).is_some(),
             "nobody gets to {sort:?} at {at}"
         );
-        let others = spots.iter().filter(|o| o.1 != at);
+        let others = spots.iter().filter(|o| o.1 != at && o.2 == lift);
         let near = others
             .clone()
             .map(|o| o.1.distance(at))
@@ -223,6 +256,105 @@ fn every_spot_is_where_it_belongs() {
             assert!((2..=8).contains(&group), "{sort:?} at {at}: {group}");
         }
     }
+}
+
+#[test]
+#[cfg(feature = "minds")]
+fn cave_harvest_and_spilled_goods_remain_below_through_a_save() {
+    use bellward_effects::{
+        link::moment::Moment,
+        sim::{Part, start::START},
+    };
+    let n = fixed::numbers();
+    let ash = Part {
+        name: "Ash".into(),
+        at: START,
+        dir: Vec2::X,
+        human: 0,
+        kit: vec![],
+        runes: 0,
+        skills: Default::default(),
+    };
+    let mut s = Server::river(std::slice::from_ref(&ash));
+    let sort = Sort::Mushrooms;
+    let (index, plant) = play(&s)
+        .plants
+        .iter()
+        .copied()
+        .enumerate()
+        .find(|(_, p)| p.lift == cave::FLOOR && p.sort == sort)
+        .unwrap();
+    let at = plant.at;
+    let by = place_beside_at(&s, sort, at, plant.lift).unwrap();
+    let (actors, state) = s.stage();
+    actors[0].at = by;
+    actors[0].dir = (at - by).normalize();
+    state.fighters[0]
+        .skills
+        .set(Skill::Foraging, n.levels.start(50));
+    for _ in 0..items::PACK_SLOTS {
+        state.fighters[0]
+            .gear
+            .stow(items::Thing::new(id("Stone")))
+            .unwrap();
+    }
+    let mut t = Scene {
+        s,
+        spot: Spot::Plant(index),
+        at,
+    };
+    t.step(
+        Pad {
+            work: Some(at),
+            ..HOLD
+        },
+        12,
+    );
+    assert!(t.me().toil.is_none());
+    assert_eq!(play(&t.s).plants[index].done, 0.);
+    t.s.stage().0[0].lift = cave::FLOOR;
+    t.step(LET_GO, 2);
+    let (events, _) = t.work(10.);
+    assert!(
+        events.contains(&Event::Refused(Refusal::PackFull)),
+        "{events:?}"
+    );
+    assert!(!t.ripe());
+    let p = t.s.snapshot().actors[0];
+    let (actors, state) = t.s.stage();
+    let rock = actors
+        .iter_mut()
+        .find(|a| a.kind == Body::Rock && a.lift == cave::FLOOR)
+        .unwrap();
+    rock.hp = 42.;
+    let there = rock.at;
+    state.plants[index].gone = Some(n.work(sort).back - 1);
+    let save = Moment::of(t.s.snapshot(), &Default::default(), &Default::default());
+    let saved: Moment = serde_json::from_slice(&serde_json::to_vec(&save).unwrap()).unwrap();
+    let (server, _, _, _) = saved.wake(vec![ash], 1);
+    t.s = server;
+    let restored = t.s.snapshot().actors[0];
+    assert_eq!((restored.at, restored.lift), (p.at, cave::FLOOR));
+    assert!(
+        t.s.snapshot()
+            .actors
+            .iter()
+            .any(|a| a.at == there && a.lift == cave::FLOOR && a.hp == 42.)
+    );
+    let item = items::index(sort.gives().unwrap()).unwrap();
+    let lying: Vec<_> = play(&t.s)
+        .items
+        .iter()
+        .filter(|l| l.item == item && l.at.distance(at) < 3.)
+        .collect();
+    assert_eq!(lying.len(), n.work(sort).pieces);
+    assert!(lying.iter().all(|l| l.lift == cave::FLOOR));
+    t.step(LET_GO, 130);
+    assert!(!t.ripe());
+    t.s.stage().0[0].lift = 0.;
+    t.step(LET_GO, 120);
+    assert!(t.ripe());
+    assert_eq!(play(&t.s).plants[index].lift, cave::FLOOR);
 }
 
 #[test]
@@ -688,8 +820,61 @@ fn spells_give_the_stones_of_a_boulder_and_nothing_else() {
 }
 
 #[test]
-fn desert_plants_stay_solid_and_grow_back_after_picking() {
-    for sort in [Sort::DatePalm, Sort::Cactus] {
+#[cfg(feature = "minds")]
+fn a_save_keeps_the_harvest_and_each_picked_plant() {
+    use bellward_effects::{
+        link::moment::Moment,
+        sim::{Part, start::START},
+    };
+
+    fixed::numbers();
+    let ash = Part {
+        name: "Ash".into(),
+        at: START,
+        dir: Vec2::X,
+        human: 0,
+        kit: vec![],
+        runes: 0,
+        skills: Default::default(),
+    };
+    let mut server = Server::river(std::slice::from_ref(&ash));
+    let (_, state) = server.stage();
+    let mut picked = vec![];
+    for sort in Sort::ALL.into_iter().filter(|s| s.plant()) {
+        let p = state.plants.iter_mut().find(|p| p.sort == sort).unwrap();
+        p.gone = Some(1 + sort as u32);
+        let item = items::index(sort.gives().unwrap()).unwrap();
+        state.fighters[0]
+            .gear
+            .stow(items::Thing::new(item))
+            .unwrap();
+        picked.push((sort, p.at, p.gone, item));
+    }
+    let save = Moment::of(server.snapshot(), &Default::default(), &Default::default());
+    let bytes = serde_json::to_vec(&save).unwrap();
+    let loaded: Moment = serde_json::from_slice(&bytes).unwrap();
+    let (server, _, _, _) = loaded.wake(vec![ash], 1);
+    let state = play(&server);
+    for (sort, at, gone, item) in picked {
+        let p = state
+            .plants
+            .iter()
+            .find(|p| p.sort == sort && p.at == at)
+            .unwrap();
+        assert_eq!(p.gone, gone, "{sort:?}");
+        assert_eq!(state.fighters[0].gear.count(item), 1, "{sort:?}");
+    }
+}
+
+#[test]
+fn solid_plants_stay_solid_and_grow_back_after_picking() {
+    for sort in [
+        Sort::DatePalm,
+        Sort::Cactus,
+        Sort::CoconutPalm,
+        Sort::Hive,
+        Sort::Lichen,
+    ] {
         let mut t = scene(sort, level_for(sort), &[], &TOOLS);
         let Spot::Plant(i) = t.spot else { panic!() };
         let world = &*bellward_effects::sim::WORLD;

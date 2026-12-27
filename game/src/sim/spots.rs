@@ -24,9 +24,18 @@ pub enum Sort {
     Bush,
     DatePalm,
     Cactus,
+    CoconutPalm,
+    Shell,
+    SeaMussels,
+    Wheat,
+    Hive,
+    Mushrooms,
+    SwampHerbs,
+    Lichen,
+    Nightshade,
 }
 impl Sort {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 28] = [
         Self::Tree,
         Self::Ancient,
         Self::Boulder,
@@ -46,6 +55,15 @@ impl Sort {
         Self::Bush,
         Self::DatePalm,
         Self::Cactus,
+        Self::CoconutPalm,
+        Self::Shell,
+        Self::SeaMussels,
+        Self::Wheat,
+        Self::Hive,
+        Self::Mushrooms,
+        Self::SwampHerbs,
+        Self::Lichen,
+        Self::Nightshade,
     ];
     /// As the label says it. Rocks have the same name in the balance.
     pub fn name(self) -> &'static str {
@@ -69,6 +87,15 @@ impl Sort {
             Self::Bush => "Bush",
             Self::DatePalm => "Date palm",
             Self::Cactus => "Cactus",
+            Self::CoconutPalm => "Coconut palm",
+            Self::Shell => "Shell",
+            Self::SeaMussels => "Sea mussels",
+            Self::Wheat => "Wheat",
+            Self::Hive => "Hive",
+            Self::Mushrooms => "Mushrooms",
+            Self::SwampHerbs => "Swamp herbs",
+            Self::Lichen => "Lichen",
+            Self::Nightshade => "Nightshade",
         }
     }
     /// Its name in `world.txt`, in saved worlds, for scripts and as a folder of models.
@@ -93,6 +120,15 @@ impl Sort {
             Self::Bush => "bush",
             Self::DatePalm => "date-palm",
             Self::Cactus => "cactus",
+            Self::CoconutPalm => "coconut-palm",
+            Self::Shell => "shell",
+            Self::SeaMussels => "sea-mussels",
+            Self::Wheat => "wheat",
+            Self::Hive => "hive",
+            Self::Mushrooms => "mushrooms",
+            Self::SwampHerbs => "swamp-herbs",
+            Self::Lichen => "lichen",
+            Self::Nightshade => "nightshade",
         }
     }
     pub fn named(slug: &str) -> Option<Self> {
@@ -123,8 +159,8 @@ impl Sort {
     /// Radius of the part on the ground that no body walks through, beyond that of an actor.
     pub fn foot(self) -> Option<f32> {
         match self {
-            Self::Moss => Some(0.36),
-            Self::DatePalm => Some(0.36),
+            Self::Moss | Self::DatePalm | Self::CoconutPalm | Self::Lichen => Some(0.36),
+            Self::Hive => Some(0.4),
             Self::Cactus => Some(0.19),
             Self::Ancient => Some(0.85),
             _ => None,
@@ -149,6 +185,15 @@ impl Sort {
             Self::Mussels => "Z10",
             Self::DatePalm => "Z44",
             Self::Cactus => "Z45",
+            Self::CoconutPalm => "Z43",
+            Self::Shell => "Z31",
+            Self::SeaMussels => "T25",
+            Self::Wheat => "Z38",
+            Self::Hive => "Z40",
+            Self::Mushrooms => "Z42",
+            Self::SwampHerbs => "Z46",
+            Self::Lichen => "Z47",
+            Self::Nightshade => "Z48",
             _ => return None,
         })
     }
@@ -167,6 +212,7 @@ pub enum Spot {
 pub struct Plant {
     pub sort: Sort,
     pub at: Vec2,
+    pub lift: f32,
     /// Share of the work that is done.
     pub done: f32,
     /// Seconds since it was picked.
@@ -177,6 +223,7 @@ impl Plant {
         Self {
             sort,
             at,
+            lift: 0.,
             done: 0.,
             gone: None,
         }
@@ -247,21 +294,24 @@ impl Server {
         let mut people = vec![];
         let all = play.fighters.iter().zip(actors.iter());
         for (f, a) in all.filter(|(f, _)| f.beast.is_none()) {
-            people.extend(f.ghost.as_ref().map(|g| g.me.at));
+            people.extend(f.ghost.as_ref().map(|g| (g.me.at, g.me.lift)));
             if a.kind != Body::Gone {
-                people.push(a.at);
+                people.push((a.at, a.lift));
             }
         }
         let graves: Vec<Vec2> = play.graves.iter().map(|g| g.at).collect();
-        let alone = |at: Vec2| {
-            people.iter().all(|p| p.distance(at) >= FAR)
-                && graves.iter().all(|g| g.distance(at) >= GRAVE)
+        let alone = |at: Vec2, lift: f32| {
+            let below = crate::terrain::cave::below(at, lift);
+            people
+                .iter()
+                .all(|&(p, y)| p.distance(at) >= FAR || below != crate::terrain::cave::below(p, y))
+                && (below || graves.iter().all(|g| g.distance(at) >= GRAVE))
         };
         for p in &mut play.plants {
             let Some(gone) = &mut p.gone else { continue };
             *gone = gone.saturating_add(1);
-            if *gone >= n.work(p.sort).back && alone(p.at) {
-                *p = Plant::new(p.sort, p.at);
+            if *gone >= n.work(p.sort).back && alone(p.at, p.lift) {
+                (p.done, p.gone) = (0., None);
             }
         }
         let mut back = vec![];
@@ -275,7 +325,7 @@ impl Server {
             };
             let gone = &mut play.land.damage[id].gone;
             *gone = gone.saturating_add(1);
-            if *gone >= n.work(sort).back && alone(a.at) {
+            if *gone >= n.work(sort).back && alone(a.at, a.lift) {
                 back.push(id);
             }
         }

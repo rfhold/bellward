@@ -1,5 +1,5 @@
 //! Local height and surface maps. Feet, cursor and triangles use the same metre grid.
-use super::{Terrain, to_segment, wave};
+use super::{Area, FALLS, Terrain, to_segment, wave};
 use glam::{Vec2, vec2};
 
 /// Positive inside, negative outside. Only the strip beside the rim needs exact distances.
@@ -53,6 +53,9 @@ pub(super) struct Relief {
     width: usize,
     height: usize,
     cells: Vec<Soil>,
+    areas: Vec<Area>,
+    sea: Vec<f32>,
+    paths: Vec<f32>,
 }
 
 fn smooth(v: f32) -> f32 {
@@ -62,20 +65,49 @@ fn smooth(v: f32) -> f32 {
 
 impl Relief {
     pub(super) fn bake(t: &Terrain) -> Self {
-        if t.desert.is_empty() {
+        if t.districts.is_empty() {
             return Self::default();
         }
-        let points = t
-            .desert
-            .iter()
-            .chain(t.trails.iter().flat_map(|(_, path)| path))
-            .copied();
-        let from = points.clone().reduce(Vec2::min).unwrap().floor() - 12.;
-        let to = points.reduce(Vec2::max).unwrap().ceil() + 12.;
+        let from = t.low.floor() - 2.;
+        let to = t.high.ceil() + 2.;
         let (width, height) = ((to.x - from.x) as usize + 1, (to.y - from.y) as usize + 1);
-        let rim = outline(&t.desert, from, (width, height), 1., 10.);
+        let sea = outline(&t.coast, from, (width, height), 1., FALLS + 6.);
+        let mut areas = vec![Area::Hills; width * height];
+        let mut rim = vec![-10.; width * height];
+        for (kind, border) in &t.districts {
+            let distance = outline(
+                border,
+                from,
+                (width, height),
+                1.,
+                if *kind == Area::Desert { 10. } else { 1. },
+            );
+            for (i, d) in distance.iter().enumerate() {
+                if *d >= 0. {
+                    areas[i] = *kind;
+                }
+            }
+            if *kind == Area::Desert {
+                rim = distance;
+            }
+        }
         let mut cells = vec![Soil::default(); width * height];
         let index = |p: Vec2| (p.y - from.y) as usize * width + (p.x - from.x) as usize;
+        let mut paths = vec![10f32; cells.len()];
+        for &(w, ref line) in &t.trails {
+            for pair in line.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                let low = (a.min(b) - w - 10.).floor().max(from).as_ivec2();
+                let high = (a.max(b) + w + 10.).ceil().min(to).as_ivec2();
+                for j in low.y..=high.y {
+                    for i in low.x..=high.x {
+                        let p = vec2(i as f32, j as f32);
+                        let v = &mut paths[index(p)];
+                        *v = v.min(to_segment(p, a, b).0 - w);
+                    }
+                }
+            }
+        }
         let mut pin = vec![1f32; cells.len()];
         // Flat ground at foundations and around things that can be gathered.
         let mut level = |at: Vec2, r: f32| {
@@ -100,20 +132,31 @@ impl Relief {
         }
         for (i, cell) in cells.iter_mut().enumerate() {
             let p = from + vec2((i % width) as f32, (i / width) as f32);
-            let path = t.trail(p);
-            if rim[i] <= -10. && path > 1.2 {
+            if p.cmpge(t.grove[0]).all() && p.cmple(t.grove[1]).all() {
+                areas[i] = Area::Road;
+            }
+            let path = paths[i];
+            let crater = areas[i] == Area::Waste;
+            if rim[i] <= -10. && path > 1.2 && !crater {
                 continue;
             }
-            let d = rim[i] + wave(p * 0.09, 41) * 2.8;
+            let d =
+                rim[i].min((t.grove[0].x - p.x).max(p.y - t.grove[1].y)) + wave(p * 0.09, 41) * 2.8;
             let sand = smooth(0.5 + d / 14.);
             let trail = 1. - smooth(0.5 + (path + wave(p * 0.31, 76) * 0.36) / 1.6);
             let foothold = pin[i]
                 .min(smooth(path / 7.))
+                .min(smooth((sea[i] - 7.) / 8.))
                 .min(smooth((-t.shore(p) - 2.) / 7.));
             let drift = 0.44 * p.y - 0.17 * p.x + 1.8 * wave(p * 0.03, 62);
             let rise = (0.5 + 0.5 * drift.sin()).powf(1.6);
             let swell = 0.5 + 0.5 * wave(p * 0.045, 133);
-            let height = sand * foothold * (0.4 * swell + (0.6 + 0.4 * swell) * rise);
+            let height = if crater {
+                let ring = (p.distance(super::CRATER) - 62. + wave(p * 0.06, 71) * 2.).abs();
+                foothold * smooth(1. - ring / 16.) * (0.92 + 0.4 * swell)
+            } else {
+                sand * foothold * (0.4 * swell + (0.6 + 0.4 * swell) * rise)
+            };
             *cell = Soil {
                 sand,
                 trail,
@@ -125,7 +168,37 @@ impl Relief {
             width,
             height,
             cells,
+            areas,
+            sea,
+            paths,
         }
+    }
+    pub(super) fn area(&self, p: Vec2) -> Area {
+        let q = (p - self.from).round().as_ivec2();
+        if q.min_element() < 0 || q.x >= self.width as i32 || q.y >= self.height as i32 {
+            return Area::Road;
+        }
+        self.areas[q.y as usize * self.width + q.x as usize]
+    }
+    fn value(&self, p: Vec2, grid: &[f32], outside: f32) -> f32 {
+        let q = p - self.from;
+        if q.min_element() < 0. || q.x + 1. >= self.width as f32 || q.y + 1. >= self.height as f32 {
+            return outside;
+        }
+        let i = q.x as usize + q.y as usize * self.width;
+        let f = q - q.floor();
+        let line = |i| grid[i] + f.x * (grid[i + 1] - grid[i]);
+        let a = line(i);
+        a + f.y * (line(i + self.width) - a)
+    }
+    pub(super) fn path(&self, p: Vec2) -> f32 {
+        self.value(p, &self.paths, 10.)
+    }
+    pub(super) fn ocean(&self, p: Vec2) -> f32 {
+        if self.sea.is_empty() {
+            return -FALLS;
+        }
+        -self.value(p, &self.sea, -FALLS - 6.)
     }
     pub(super) fn at(&self, p: Vec2) -> Soil {
         let q = p - self.from;

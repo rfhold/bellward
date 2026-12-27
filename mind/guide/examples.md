@@ -212,7 +212,7 @@ end
 ```
 
 ## Gather with tools
-Works whatever it can, goes on looking when nothing is left, and defends itself first.
+Gather near camp. Come back to camp when the pack fills up, and defend yourself if attacked.
 
 ```lua
 on("hurt", function(e)
@@ -227,14 +227,16 @@ end)
 for _, tool in { "I01", "I02", "I11" } do
   hang(tool)
 end
+local camp = me.at
 while true do
   local ok, why = gather()
   if ok and why then
-    print(why, "so I stop here")
+    print(why, "so I head back to camp")
+    go_to(camp, { near = 2 })
     wait(60)
   elseif not ok then
-    -- Nothing ripe here that I can work.
-    go_to(me.at + place(math.random(-15, 15), math.random(-15, 15)), { near = 2, within = 12 })
+    local next_spot = camp + place(math.random(-20, 20), math.random(-20, 20))
+    go_to(next_spot, { near = 2, within = 12 })
     wait(0.2)
   end
 end

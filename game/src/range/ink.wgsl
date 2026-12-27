@@ -9,6 +9,19 @@ struct Surface {
     @location(0) world: vec3f,
     @location(1) color: vec4f,
     @location(2) ink: vec4f,
+    @location(3) south: vec4f,
+    @location(4) north: vec4f,
+}
+// Separate the district from bare earth before the corners are interpolated.
+fn landscape_vertex(clip:vec4f, p:vec3f, c:vec4f, ink:vec4f) -> Surface {
+    var face=Surface(clip,p,c,ink,vec4f(0.),vec4f(0.));
+    if ink.z>=147. && ink.z<=151. {
+        let site=floor(0.5*ink.x);
+        face.ink.x-=site*2.;
+        face.south=select(vec4f(0.),vec4f(1.),vec4f(site)==vec4f(1.,2.,3.,4.));
+        face.north=select(vec4f(0.),vec4f(1.),vec4f(site)==vec4f(5.,6.,7.,8.));
+    }
+    return face;
 }
 @vertex
 fn vertex(@location(0) p: vec3f, @location(1) c: vec4f, @location(2) ink: vec4f) -> Surface {
@@ -17,7 +30,7 @@ fn vertex(@location(0) p: vec3f, @location(1) c: vec4f, @location(2) ink: vec4f)
     var color = c;
     if i32(ink.z+0.5)==106 { color = vec4f(lamplight(p), c.a); }
     if i32(ink.z+0.5)==114 { color = vec4f(c.rgb*(vec3f(0.33,0.40,0.52)+lamplight(p)*0.95), c.a); }
-    return Surface(clip, p, color, ink);
+    return landscape_vertex(clip, p, color, ink);
 }
 
 fn spill(p: vec3f) -> vec3f {
@@ -94,6 +107,9 @@ const STRAW=vec3f(0.112,0.100,0.060);
 var<private> lay: vec4f=vec4f(-12.,0.,0.,4.);
 // Stones (more than 0) or dry earth (less), then moss, then 1 in the world.
 var<private> skin: vec3f=vec3f(0.);
+// Beach, meadows, hills, desert. Swamp, tundra, haunted forest, waste.
+var<private> south: vec4f=vec4f(0.);
+var<private> north: vec4f=vec4f(0.);
 
 // Port of shore() and depth() in src/sim/land.rs.
 fn tarn(at:vec2f) -> f32 {
@@ -184,11 +200,12 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
     let weeds=0.62*smoothstep(0.56,0.74,brush(q*1.25+23.))*smoothstep(-0.25,0.45,by.x)*(1.-smoothstep(0.75,1.2,by.x));
     let k=by.x+rough+0.36*(brush(q*3.6+41.)-0.5)+weeds;
     var grass=mix(LOW,HIGH,0.55*smoothstep(0.42,0.50,rise+0.10*chip)+0.45*smoothstep(0.56,0.65,rise+0.10*chip));
-    if skin.z>0. {grass=cover_of(grass*vec3f(1.56,1.40,1.02),q,chip,rise);}
+    if skin.z>0. && north.w<0.5 {grass=cover_of(grass*vec3f(1.56,1.40,1.02),q,chip,rise);}
     let turf=smoothstep(0.78,1.00,k);
     let worn=1.-smoothstep(0.58,0.85,k);
     let heart=1.-smoothstep(0.14,0.46,k);
     var albedo=mix(mix(CLAY,HIGH,0.52)*0.94,grass,turf);
+    var fissure=vec3f(0.);
     // Grass that is walked on is dry and short.
     albedo*=mix(vec3f(1.),vec3f(1.32,1.14,0.86),turf*(1.-smoothstep(0.95,1.75,k+0.5*(rise-0.5))));
     albedo=mix(albedo,CLAY*(0.84+0.20*heart+0.16*smoothstep(0.45,0.52,rise)),worn);
@@ -227,6 +244,42 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
         albedo=mix(albedo,silt,0.86*mud);
         let sandy=smoothstep(0.35,0.62,lay.y*smoothstep(-5.4,-2.2,lay.x+2.6*(brush(q*0.55+5.)-0.5))+0.30*chip);
         albedo=mix(albedo,beach(q,lay.x),sandy);
+        let streak=smoothstep(0.36,0.66,rise+0.19*chip);
+        if south.x>0. {
+            albedo=mix(albedo,beach(q,lay.x)*vec3f(3.65,3.21,2.7),south.x);
+        }
+        albedo=mix(albedo,mix(vec3f(0.18,0.26,0.08),vec3f(0.37,0.43,0.145),streak)*(1.+0.21*chip),south.y*0.84*(1.-dug));
+        albedo=mix(albedo,albedo*vec3f(0.72,0.88,0.92),south.z);
+        let peat=mix(vec3f(0.080,0.060,0.040),vec3f(0.15,0.178,0.055),streak);
+        albedo=mix(albedo,peat*(0.96+chip*0.46)*(1.-0.56*mud),north.x);
+        if north.y>0. {
+            let plane=brush(q*vec2f(0.18,1.15)+2.);
+            let crust=0.80+0.11*streak+0.09*smoothstep(0.38,0.58,plane)+0.063*chip;
+            let snow=mix(vec3f(0.69,0.76,0.91),vec3f(1.0,0.99,0.98),streak);
+            albedo=mix(albedo,snow*crust*(1.-0.25*mud),north.y*(1.-0.48*max(0.,skin.x)));
+        }
+        albedo=mix(albedo,albedo*vec3f(0.46,0.39,0.87)+vec3f(0.012,0.016,0.037),north.z);
+        if north.w>0. {
+            let ash=mix(vec3f(0.064,0.043,0.048),vec3f(0.158,0.122,0.128),streak);
+            let crack=pebble(q*0.61+0.15*brush(q*1.3));
+            albedo=mix(albedo,ash*(0.56+0.42*crack.x+chip*0.35),north.w);
+            let hot=smoothstep(0.53,0.72,brush(q*0.21+5.)+0.13*chip);
+            let vein=1.-smoothstep(0.,0.26,crack.x);
+            fissure=vec3f(1.03,0.14,0.016)*north.w*hot*(0.09+vein*0.76)*(1.-dug);
+            let basin=distance(p.xz,vec2f(-225.,-150.));
+            let ring=1.-smoothstep(2.,16.,abs(basin-62.+4.*chip));
+            albedo*=1.-north.w*(0.37*ring+0.27*(1.-smoothstep(28.,53.,basin)));
+            if skin.x > -3. {
+                let current=p.xz*vec2f(0.65,1.55)-scene.row[3].x*vec2f(0.26,0.052);
+                let stone=pebble(current+0.28*brush(current*1.6));
+                let flame=brush(current*1.4)+0.24*chip;
+                let edge=skin.x+0.52*chip+0.18*flame;
+                let flow=mix(vec3f(0.82,0.07,0.008),vec3f(2.9,0.67,0.032),smoothstep(0.14,0.96,flame));
+                let crust=stone.x*smoothstep(0.19,0.33,stone.y)*smoothstep(0.21,0.30,stone.z);
+                let light=flow*(1.-0.94*crust)*smoothstep(-0.08,0.24,edge);
+                fissure+=north.w*(light+vec3f(0.48,0.054,0.006)*smoothstep(-2.6,1.5,edge));
+            }
+        }
         let path=smoothstep(0.07,0.89,-skin.y+0.35*chip);
         if lay.z<0. {
             let dune=smoothstep(0.,0.9,-lay.z+0.16*chip);
@@ -237,7 +290,11 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
             let dry=1.-smoothstep(-2.6,-0.28,lay.x+0.65*chip);
             albedo=mix(albedo,sand*wind,dune*dry);
         }
-        albedo=mix(albedo,mix(CLAY,vec3f(0.58,0.34,0.20),0.48)*(0.89+rise*0.21+0.13*chip),path);
+        var track=mix(CLAY,vec3f(0.58,0.34,0.20),0.48);
+        track=mix(track,vec3f(0.36,0.42,0.55),north.y);
+        track=mix(track,vec3f(0.155,0.115,0.103),north.x+north.z+north.w);
+        albedo=mix(albedo,track*(0.89+rise*0.21+0.13*chip),path);
+        fissure*=1.-path;
     }
     // Ground at a wall is damp and sees less of the sky.
     let near=1.-smoothstep(0.15,1.5,by.w);
@@ -250,9 +307,14 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
     let open=select(0.,0.74-0.34*max(lay.z,0.),skin.z>0.);
     let desert=smoothstep(0.,0.85,-lay.z);
     let bright=clamp(dot(normal,SUN)/SUN.y+desert*normal.z*0.92,0.,1.5);
-    let sun=mix(KEY,vec3f(0.53,0.42,0.50),desert);
+    var sun=mix(KEY,vec3f(0.53,0.42,0.50),desert);
+    sun=mix(sun,vec3f(0.46,0.405,0.48),south.y+south.x*0.82);
+    sun=mix(sun,vec3f(0.37,0.435,0.60),north.y);
+    sun=mix(sun,vec3f(0.21,0.32,0.40),north.x);
+    sun=mix(sun,vec3f(0.18,0.34,0.64),north.z);
+    sun=mix(sun,vec3f(0.48,0.28,0.34),north.w);
     let light=sun*bright*mix(0.42,1.,max(lit(p.xz),0.85*open))*shade;
-    return albedo*mix(1.,bank,lip)*(light+FILL*(1.+0.30*open-0.29*desert))+pool(ember)*(0.026+albedo*2.4)*mix(1.,0.88,damp);
+    return fissure+albedo*mix(1.,bank,lip)*(light+FILL*(1.+0.30*open-0.29*desert))+pool(ember)*(0.026+albedo*2.4)*mix(1.,0.88,damp);
 }
 
 fn floor_of(p:vec3f, shade:f32, ember:vec3f) -> vec3f {
@@ -348,7 +410,7 @@ fn vista(p:vec3f, base:vec3f, kind:i32, mat:f32, normal:vec3f) -> vec3f {
         else {col=earth(p,vec3f(0.,1.,0.),0.20,0.,ember,px);}
     } else if kind==0 {
         let slope=select(-normal,normal,normal.y>0.);
-        col=earth(p,select(vec3f(0.,1.,0.),slope,lay.z<0.),shade,0.,ember,px);
+        col=earth(p,select(vec3f(0.,1.,0.),slope,lay.z<0. || north.w>0.),shade,0.,ember,px);
     } else if kind==145 {
         col=earth(p,normal,shade,mat,ember,px)*mix(1.,0.84+0.26*max(normal.y,0.),mat);
     } else if kind==146 {
@@ -406,7 +468,7 @@ fn surface(p:vec3f, time:f32) -> vec4f {
     return vec4f(distance_of(col,p,vec3f(0.)),alpha);
 }
 // c: metres from shore, share of sea (-1 in a pool), metres down and across the river.
-fn water(p:vec3f, c:vec4f, time:f32) -> vec4f {
+fn water(p:vec3f, c:vec4f, time:f32, sea:f32) -> vec4f {
     let q=p.xz;
     let still=c.y<0.;
     let salt=max(0.,c.y);
@@ -465,12 +527,21 @@ fn water(p:vec3f, c:vec4f, time:f32) -> vec4f {
     let sheet=smoothstep(0.48,0.72,lace+0.14*(1.-d/0.6))*(1.-smoothstep(0.10,0.75,d));
     let rolling=fract(d*0.34+time*0.10+0.5*brush(q*0.30));
     let roll=band(rolling-0.5,0.012,0.035)*smoothstep(0.46,0.66,brush(q*1.3+vec2f(time*0.04,1.)))*smoothstep(0.5,1.,d)*(1.-smoothstep(1.8,3.4,d));
-    let foam=salt*max(0.22*sheet,0.30*roll);
+    let spray=smoothstep(29.,49.,sea);
+    let torrent=spray*smoothstep(0.4,0.69,brush(vec2f(sea*1.3-time*2.9,0.94*dot(q,vec2f(0.91,1.11))))+0.36*spray);
+    let ford=1.-smoothstep(1.2,4.,abs(q.y+202.+(q.x+74.)*0.36));
+    let rapid=ford*(1.-smoothstep(5.,8.,abs(q.x+74.)))*smoothstep(0.30,0.72,brush(run*1.24-time*0.32)+0.18*lace);
+    let foam=0.64*rapid+0.74*torrent+salt*(1.+south.x*1.6)*max(0.22*sheet,0.30*roll);
     let line=max(max(dash*0.60,max(first*0.52,second*0.24)),max(max(0.085*current,0.26*lift),foam));
     let glare=(0.17*sky+0.08*reach)*smoothstep(0.1,0.7,d);
-    let veil=0.05+0.07*deep+0.08*salt*smoothstep(2.,7.,d)+select(0.,0.21,still);
+    let peat=(north.x+north.z*0.74)*(1.-salt);
+    let frost=north.y*(1.-salt);
+    let veil=min(0.97,0.05+0.07*deep+0.08*salt*smoothstep(2.,7.,d)+select(0.,0.21,still)+0.52*peat+0.19*frost+0.65*spray);
     let light=FOAM*(0.56+0.34*reach)+ember*1.2;
-    let body=select(DEEP*(KEY+FILL),mix(vec3f(0.038,0.25,0.24),vec3f(0.009,0.11,0.17),deep),still)+ember*0.10;
+    var body=select(DEEP*(KEY+FILL),mix(vec3f(0.038,0.25,0.24),vec3f(0.009,0.11,0.17),deep),still)+ember*0.10;
+    body=mix(body,vec3f(0.004,0.012,0.015),peat);
+    body=mix(body,vec3f(0.07,0.19,0.29),frost);
+    body=mix(body,vec3f(0.09,0.19,0.36),spray);
     let skyward=AIR*1.7+KEY*0.22+ember*0.5;
     let alpha=1.-(1.-line)*(1.-glare)*(1.-veil);
     let col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);
@@ -1788,11 +1859,60 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     let texel=length(dpdx(p));
     let map=vec4f(dpdx(v.ink.xy),dpdy(v.ink.xy));
     let slip=mat2x3f(dpdx(p),dpdy(p));
+    south=v.south;
+    north=v.north;
+    if k>=179 && k<=182 {
+        let q=askew(p.xz);
+        let lamp=spill(p);
+        if k==182 {
+            let pale=mix(c.rgb,vec3f(0.16,0.84,0.68),0.58);
+            return vec4f(pale*(0.64+0.40*normal.y+0.09*sin(time*1.3+p.x)),1.);
+        }
+        if k==181 {
+            if x<0. {discard;}
+            let drift=brush(q*vec2f(1.2,4.3)+time*0.28);
+            let seam=band(x-0.18+0.19*drift,0.016,0.061);
+            let glint=smoothstep(0.71,0.91,0.62*drift+0.38*brush(q*vec2f(1.7,8.)-time*0.43));
+            let bottom=mix(vec3f(0.051,0.21,0.18),vec3f(0.006,0.021,0.066),smoothstep(0.,1.9,x));
+            let pool_light=bottom+vec3f(0.27,0.75,0.84)*(0.12*seam+0.59*glint+0.043*drift);
+            return vec4f(pool_light+lamp*0.08,1.);
+        }
+        if k==180 {
+            let rock=c.rgb*(0.28+0.43*max(normal.y,0.)+0.38*max(dot(normal,SUN),0.));
+            let shale=0.71+0.26*brush(q*2.+p.y*4.);
+            let shade=0.48+0.52*smoothstep(-3.,-1.65,p.y);
+            return vec4f(rock*(vec3f(0.52,0.57,0.83)+lamp*1.26)*shade*shale,1.);
+        }
+        let riven=pebble(q*0.94+brush(q*1.8)*0.23);
+        let scatter=pebble(q*7.5);
+        let wash=brush(q*0.58);
+        let fleck=brush(q*20.);
+        let vein=smoothstep(0.01,0.065,riven.x);
+        let ground=mix(vec3f(0.032,0.028,0.049),vec3f(0.11,0.094,0.119),0.42*wash+0.30*riven.y+0.28*fleck);
+        let grit=mix(1.,0.54+scatter.y,smoothstep(0.42,0.81,wash));
+        let dim=ground*(0.80+0.20*vein)*grit;
+        return vec4f(dim*(vec3f(0.24,0.23,0.39)+1.88*lamp)+0.025*lamp,1.);
+    }
+    if k==14 && p.y < -1.8 && scene.row[3].w>2.5 {
+        return vec4f(vec3f(0.008,0.007,0.014)+spill(p)*0.024,1.);
+    }
+    if k==177 {
+        let q=p.xz*vec2f(0.14,0.3)+vec2f(-time*0.085,x*16.+time*0.027);
+        let layers=brush(q)*0.56+0.26*brush(q*2.+3.)+0.18*brush(q*5.);
+        let cover=smoothstep(0.31,0.73,layers);
+        return vec4f(c.rgb,c.a*cover);
+    }
+    if k==178 {
+        let q=vec2f(x*2.-1.,y);
+        let billow=0.55*brush(q*2.+offset)+0.45*brush(q*4.+offset);
+        let smoke=1.-smoothstep(0.05,0.96,length(q)+0.69*(billow-0.5));
+        return vec4f(c.rgb*(0.54+billow),c.a*smoke);
+    }
     if k>=148 && k<=151 {
         lay=c;
         skin=vec3f(y,offset,1.);
         // The top of a cliff opens before the player, like its walls.
-        if p.y>1. && lay.z>=0. && parted(p,1.9) {discard;}
+        if p.y>1. && lay.z>=0. && north.w<=0. && parted(p,1.9) {discard;}
         if k==148 {k=140;} else if k==149 {k=0;} else if k==150 {k=14;} else {k=145;}
     }
     if k==105 || k==106 || k==107 { return rime(k,p,vec2f(x*2.-1.,y),c,offset,time); }
@@ -1814,7 +1934,7 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     if scene.row[3].w>1.5 && (k==0 || k==1 || k==14 || k>=140) {
         if k==141 {return surface(p,time);}
         if k==142 {return haze(p,x,c.a,time);}
-        if k==147 {return water(p,c,time);}
+        if k==147 {return water(p,c,time,y);}
         if k==152 {
             if parted(p,1.9) {discard;}
             return vec4f(vista(p,c.rgb,1,x,normal),1.);

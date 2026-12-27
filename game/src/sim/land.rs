@@ -42,7 +42,13 @@ pub fn depth(at: Vec2) -> f32 {
 
 /// The same for feet at a height. On a bridge or a floor the water below does not count.
 pub fn depth_at(at: Vec2, lift: f32) -> f32 {
-    if lift < 0.03 { depth(at) } else { 0. }
+    if lift < -1.75 {
+        crate::terrain::cave::depth(at)
+    } else if lift < 0.03 {
+        depth(at)
+    } else {
+        0.
+    }
 }
 
 /// The items a log and a stone become when taken.
@@ -201,7 +207,7 @@ impl Drop {
             }
         }
         let water = depth_at(bounded, ground);
-        let submerged = ((water.min(r - self.at.y)) / (2. * r)).clamp(0., 1.);
+        let submerged = ((water.min(ground + r - self.at.y)) / (2. * r)).clamp(0., 1.);
         self.heat = (self.heat - DT * (0.53 + 8. * submerged)).max(0.);
         self.velocity.y += DT
             * (if self.wood {
@@ -462,7 +468,11 @@ impl Land {
         };
         (
             super::items::index(id).unwrap(),
-            vec3(d.at.x, lift.max(0.), d.at.z),
+            vec3(
+                d.at.x,
+                if lift < -1.75 { lift } else { lift.max(0.) },
+                d.at.z,
+            ),
         )
     }
     pub(crate) fn pick(&mut self, i: usize) {
@@ -606,7 +616,7 @@ impl Land {
                 angle: out.to_angle(),
                 velocity: vec3(v.x, 2.4 + i as f32 * 0.23, v.y),
                 spin: 7. - 4. * i as f32,
-                ..Drop::resting(wood, vec3(at.x, 0.99 - 0.13 * i as f32, at.y))
+                ..Drop::resting(wood, vec3(at.x, a.lift + 0.99 - 0.13 * i as f32, at.y))
             });
         }
         if harvest { off } else { 0 }

@@ -84,7 +84,7 @@ impl Frame {
             Spider | SpiderQueen => {
                 let r = if kind == SpiderQueen { 2.35 } else { 0.85 };
                 self.egg(at, c.age > 0 || c.delayed && c.wait > 150, r * fade);
-                self.silk(at, r * 0.48, c.way, r * 1.24, fade);
+                self.egg_web(at, r * 0.48, c.way, r * 1.24, fade);
                 if kind == SpiderQueen {
                     for i in 0..6 {
                         let d = circle(i as f32 * 2.4);
@@ -264,7 +264,7 @@ impl Frame {
         }
     }
 
-    fn silk(&mut self, at: Vec2, y: f32, way: Vec2, radius: f32, alpha: f32) {
+    fn egg_web(&mut self, at: Vec2, y: f32, way: Vec2, radius: f32, alpha: f32) {
         let hub = pos(at, y);
         let silk = color(0xdaded2, alpha * 0.69);
         for j in 0..11 {

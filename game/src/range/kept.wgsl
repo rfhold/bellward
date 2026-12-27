@@ -30,6 +30,6 @@ fn vertex(@builtin(instance_index) instance: u32, @location(0) at: vec3f, @locat
     }
     let v = vec4f(p, 1.);
     let clip = vec4f(dot(scene.row[0], v), dot(scene.row[1], v), dot(scene.row[2], v), 1.);
-    return Surface(clip, p, c, ink);
+    return landscape_vertex(clip, p, c, ink);
 }
 
