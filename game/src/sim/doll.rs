@@ -716,6 +716,29 @@ impl Share {
                     doll.joints = kind.model().usual(&doll.limbs);
                 }
             }
+            // At a cave wall the hip marker can lean past the edge of the cut.
+            // Keep the whole rig on the same side, including its next physics step.
+            let hips = doll.joints[0].xz();
+            if let Some(solid) = land.solid
+                && lift < -0.2
+                && !cave::PLAN.under(hips)
+                && cave::PLAN.under(actors[i].at)
+            {
+                let from = actors[i].at;
+                let at = solid.slide(from, hips, lift).0;
+                let at = if cave::PLAN.under(at) { at } else { from };
+                let shift = vec3(at.x - hips.x, 0., at.y - hips.y);
+                for &h in &rig.handles {
+                    let body = &mut self.world.bodies[h];
+                    body.set_translation(body.translation() + shift, false);
+                }
+                for joint in &mut doll.joints {
+                    *joint += shift;
+                }
+                for limb in &mut doll.limbs {
+                    limb.at += shift;
+                }
+            }
             dolls.push((i, doll));
         }
         self.surround(land, actors, &dolls);

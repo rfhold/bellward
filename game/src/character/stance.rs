@@ -852,31 +852,10 @@ mod tests {
 
     fn actor() -> Actor {
         Actor {
-            at: Vec2::ZERO,
-            dir: Vec2::Y,
-            kind: Body::Person,
-            hp: 100.,
-            down: 0.,
-            pose: 0.,
             stride: 1.24,
             speed: 1.66,
-            lift: 0.,
-            fall: 0.,
             locomotion: Vec2::Y,
-            charge: 0.,
-            casting: Spell::Beam,
-            shock: 0.,
-            flinch: 0.,
-            chill: 0.,
-            grip: 0,
-            grip_start: 0,
-            heat: 0.,
-            heal: 0.,
-            heat_power: 0,
-            heal_power: 0,
-            heal_start: 0,
-            heal_soft: false,
-            velocity: Vec2::ZERO,
+            ..Actor::new(Vec2::ZERO, Vec2::Y, Body::Person)
         }
     }
 

@@ -135,7 +135,7 @@ impl Server {
                 if b.takes > 0. && b.next == PAUSE {
                     let amount = p.hp.min(b.takes * bite);
                     let old = p.hp;
-                    p.hp -= amount;
+                    p.hurt(amount);
                     play.trace
                         .health(id, old, p.hp, b.by, super::trace::Via::Poison(b.with));
                     play.touches.push(Touch {

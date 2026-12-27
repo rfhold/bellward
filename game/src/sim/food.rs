@@ -63,7 +63,7 @@ impl Fighter {
             return false;
         }
         if raw(item) {
-            p.hp = (p.hp - 4.).max(0.);
+            p.hurt(4.);
             p.flinch = 0.15;
             self.hurt = true;
         } else if let Some(&peak) = n.meals.get(&item) {

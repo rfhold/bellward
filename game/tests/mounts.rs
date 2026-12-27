@@ -64,6 +64,38 @@ fn run(s: &mut Server, n: u32) {
     }
 }
 #[test]
+fn a_mount_and_a_dead_herd_mate_keep_their_own_places_after_a_restart() {
+    let mut s = scene();
+    let first = own(&mut s, START + Vec2::Y * 2., "Elm");
+    let second = own(&mut s, START + Vec2::Y * 4., "Elm");
+    assert_eq!(second, first + 1);
+    let (actors, play) = s.stage();
+    play.fighters[first].mount = None;
+    actors[first].hp = 0.;
+    let cargo = Thing::new(items::index("T01").unwrap());
+    play.fighters[second]
+        .mount
+        .as_mut()
+        .unwrap()
+        .pack
+        .push(cargo.clone());
+    let save = Moment::of(s.snapshot(), &Default::default(), &Default::default());
+    assert_eq!(save.herds.len(), 1);
+    assert_eq!(save.herds[0].at, save.mounts[0].home);
+    assert_eq!(save.herds[0].member, Some(0));
+    assert_eq!(save.mounts[0].member, Some(1));
+    let save: Moment = serde_json::from_slice(&serde_json::to_vec(&save).unwrap()).unwrap();
+    let (mut s, ..) = save.wake(vec![part("Elm", Vec2::ZERO)], 4);
+    let (actors, play) = s.stage();
+    let (first, second) = (first + 2, second + 2);
+    assert_eq!(actors[first].kind, Body::Gone);
+    assert!(play.fighters[first].mount.is_none());
+    assert_eq!(actors[second].kind, Body::Beast(Beast::Donkey));
+    assert!(play.owns_mount(0, second));
+    assert_eq!(play.fighters[second].mount.as_ref().unwrap().pack, [cargo]);
+}
+
+#[test]
 fn pack_survives_a_restart_and_a_different_character_in_the_same_slot() {
     let mut s = scene();
     let j = own(&mut s, START + Vec2::Y * 1.4, "Elm");

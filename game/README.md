@@ -291,7 +291,7 @@ The island starts with 600 mobs of 33 kinds. Stags live in the woods, sheep on t
 * A stag that you corner or hit from close by may turn and butt. A sheep seldom does, and a hen never.
 * A dead animal lies for 7 seconds. Then it fades and its drops lie on the ground. Stags, sheep and chickens return when nobody is near. You can watch all 30 other kinds return. A cow walks out of a barn, an owl flies from a hollow tree, and the surf leaves a crab on the beach.
 * Break a spider's egg sac, block a goblin burrow with a rock or burn a zombie's grave to delay the next one. You can also take a skeleton's skull, drop a Ward rune on a vampire's coffin or freeze an imp's vent. Each delay adds half the usual wait, once per death.
-* A saved world keeps the place, time and delay of each return in `herds` in `world.json`.
+* In `world.json`, `herds` keeps the place, time and delay of each return. `lives` keeps the loot roll for later lives and records whether a zombie or skeleton can still rise. Reopening the world during a first collapse lets the animal finish getting up. It leaves nothing until its final death.
 
 A line in `assets/world.txt` or `assets/land/herds.txt` places a herd: `herd sheep 5 -46,62 11` puts five sheep within 11 m of that point. Each kind starts on suitable ground. The window draws you and the nearest 100 other characters and animals. Each ghost shares a place with its body.
 

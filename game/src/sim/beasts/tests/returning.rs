@@ -211,9 +211,150 @@ fn picking_up_the_skull_delays_only_its_own_skeleton() {
 }
 
 #[cfg(feature = "minds")]
+fn reopen(s: &Server) -> Server {
+    use crate::link::moment::Moment;
+    let m = Moment::of(s.snapshot(), &Default::default(), &Default::default());
+    let data = serde_json::to_vec(&m).unwrap();
+    let saved: Moment = serde_json::from_slice(&data).unwrap();
+    saved.wake(vec![part("One", START, &[])], 1).0
+}
+
+#[cfg(feature = "minds")]
+#[test]
+fn loot_belongs_to_one_world_herd_member_and_life() {
+    use crate::link::moment::Moment;
+    let open = |m: Moment, seed, room| m.wake_seeded(vec![part("One", START, &[])], room, seed).0;
+    let save = |s: &Server| {
+        let m = Moment::of(s.snapshot(), &Default::default(), &Default::default());
+        serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap()
+    };
+    let lots = |s: &Server| {
+        animals(s.snapshot())
+            .map(|(_, _, f)| f.beast.as_ref().unwrap().lot)
+            .collect::<Vec<_>>()
+    };
+    let mut s = open(Moment::new(), 17, 1);
+    let first = lots(&s);
+    assert_eq!(first, lots(&open(Moment::new(), 17, 6)));
+    let other = lots(&open(Moment::new(), 18, 1));
+    assert!(first.iter().zip(other).all(|(a, b)| *a != b));
+    let id = animals(s.snapshot())
+        .find(|(_, a, f)| {
+            a.kind == Body::Beast(Beast::Scorpion) && f.beast.as_ref().unwrap().member == 1
+        })
+        .unwrap()
+        .0;
+    s.stage().0[id].hp = 0.;
+    s.tend();
+    let mut s = open(save(&s), 17, 3);
+    let id = id + 2;
+    assert_eq!(s.snapshot().actors[id].kind, Body::Gone);
+    assert_eq!(lots(&s), first);
+    s.stage().1.fighters[id]
+        .beast
+        .as_mut()
+        .unwrap()
+        .coming
+        .as_mut()
+        .unwrap()
+        .wait = 1;
+    s.tend();
+    assert_eq!(s.snapshot().actors[id].kind, Body::Beast(Beast::Scorpion));
+    let second = lots(&s);
+    assert_eq!(first.iter().zip(&second).filter(|(a, b)| a != b).count(), 1);
+    assert_eq!(second, lots(&open(save(&s), 17, 8)));
+}
+
+#[cfg(feature = "minds")]
+#[test]
+fn undead_keep_their_first_collapse_and_second_life_across_saves() {
+    let mut s = world();
+    s.stage().1.balance = NUMBERS.clone();
+    let mut ids = vec![];
+    for kind in [Beast::Zombie, Beast::Skeleton] {
+        let id = animals(s.snapshot())
+            .find(|(_, a, _)| a.kind == Body::Beast(kind))
+            .unwrap()
+            .0;
+        ids.push((id, kind));
+        s.stage().0[id].hp = 0.;
+    }
+    for _ in 0..30 {
+        s.tend();
+    }
+    let items = |s: &Server| s.snapshot().play.as_ref().unwrap().items.len();
+    let count = items(&s);
+    let mut again = reopen(&s);
+    again.stage().1.balance = NUMBERS.clone();
+    assert_eq!(items(&again), count, "no loot for a first collapse");
+    for _ in 0..240 {
+        for &(id, kind) in &ids {
+            let (a, b) = (s.snapshot().actors[id], again.snapshot().actors[id]);
+            assert_eq!(b.kind, Body::Beast(kind));
+            assert_eq!((b.at, b.hp), (a.at, a.hp));
+        }
+        s.tend();
+        again.tend();
+    }
+    let mut again = reopen(&again);
+    again.stage().1.balance = NUMBERS.clone();
+    let mut given = 0;
+    for &(id, kind) in &ids {
+        let (a, play) = again.stage();
+        assert_eq!(a[id].hp, play.balance.animal(kind).health * 0.5);
+        let b = play.fighters[id].beast.as_ref().unwrap();
+        given += super::super::herds::leaves(b, a[id].at, &play.balance).len();
+        a[id].hp = 0.;
+    }
+    assert!(given >= 4);
+    again.tend();
+    let mut after = reopen(&again);
+    for _ in 0..450 {
+        after.tend();
+    }
+    assert!(
+        ids.iter()
+            .all(|&(id, _)| after.snapshot().actors[id].kind == Body::Gone)
+    );
+    assert_eq!(items(&after), count + given);
+    assert_eq!(items(&reopen(&after)), items(&after));
+}
+
+#[cfg(feature = "minds")]
+#[test]
+fn burned_or_scattered_undead_stay_down_after_a_save() {
+    let mut s = world();
+    let mut ids = vec![];
+    for (kind, bones) in [
+        (Beast::Zombie, Bones::Burned),
+        (Beast::Skeleton, Bones::Scattered),
+    ] {
+        let id = animals(s.snapshot())
+            .find(|(_, a, _)| a.kind == Body::Beast(kind))
+            .unwrap()
+            .0;
+        ids.push(id);
+        s.stage().1.fighters[id].beast.as_mut().unwrap().bones = bones;
+    }
+    let mut s = reopen(&s);
+    for &id in &ids {
+        assert!(!s.stage().1.fighters[id].beast.as_ref().unwrap().rises());
+        s.stage().0[id].hp = 0.;
+    }
+    s.tend();
+    let mut s = reopen(&s);
+    for _ in 0..450 {
+        s.tend();
+    }
+    assert!(
+        ids.iter()
+            .all(|&id| s.snapshot().actors[id].kind == Body::Gone)
+    );
+}
+
+#[cfg(feature = "minds")]
 #[test]
 fn a_delayed_return_keeps_its_place_and_tick_across_a_save() {
-    use crate::link::moment::Moment;
     let mut s = world();
     let id = s
         .snapshot()
@@ -235,10 +376,7 @@ fn a_delayed_return_keeps_its_place_and_tick_across_a_save() {
     c.wait = 39001;
     c.delayed = true;
     let want = *c;
-    let m = Moment::of(s.snapshot(), &Default::default(), &Default::default());
-    let data = serde_json::to_vec(&m).unwrap();
-    let saved: Moment = serde_json::from_slice(&data).unwrap();
-    let (mut again, _, _, _) = saved.wake(vec![part("One", START, &[])], 1);
+    let mut again = reopen(&s);
     let c = |s: &Server| {
         animals(s.snapshot())
             .find_map(|(_, _, f)| f.beast.as_ref()?.coming)

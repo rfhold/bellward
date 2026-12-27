@@ -597,7 +597,10 @@ impl Game {
             }
             let over = a.lift - WORLD.stand(a.at, a.lift);
             let still = (a.lift - was[id].lift).abs() < 1e-5;
-            let hangs = still && over > 0.02;
+            let hangs = still && over > 0.02 && {
+                let s = self.s.snapshot();
+                !s.play.as_ref().unwrap().fighters[id].on_ledge(&a, &s.actors, s.solid())
+            };
             self.who[id].hover = if hangs { self.who[id].hover + 1 } else { 0 };
             // Two seconds: for a moment one may balance on an edge.
             if self.who[id].hover == 120 {
