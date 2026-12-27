@@ -239,6 +239,27 @@ Spider    | 380   | 10
 Crocodile | 900   | 15
 Skeleton  | 150   | 10
 Dragon    | 22000 | 90
+Horse       | 380   | 10
+Ibex        | 300   | 10
+Cow         | 110   | 8
+Bull        | 420   | 10
+Goat        | 75    | 8
+Unicorn     | 1000  | 15
+Pigeon      | 10    | 6
+Parrot      | 12    | 6
+Owl         | 22    | 6
+Bear        | 950   | 15
+Crab        | 85    | 8
+Goblin      | 90    | 8
+Ogre        | 950   | 15
+Zombie      | 260   | 10
+Ghost       | 300   | 10
+Vampire     | 900   | 15
+Werewolf    | 950   | 15
+Imp         | 100   | 8
+SpiderQueen | 16500 | 60
+Dracula     | 15000 | 60
+Troll       | 12000 | 45
 
 # animal | move | damage | stamina | seconds from one to the next
 # What goes on while its key is down takes its stamina again with each round of the clip. The breath burns: its damage is health in a second.
@@ -286,6 +307,18 @@ Dragon    | land       | 42  | 0  | 0
 Dragon    | sweep      | 38  | 20 | 2
 Dragon    | gust       | 9   | 25 | 6
 Dragon    | dive       | 75  | 0  | 0
+Horse     | kick       | 32  | 16 | 0.5
+Ibex      | butt       | 26  | 12 | 0.5
+Cow       | butt       | 14  | 0  | 0
+Bull      | butt       | 28  | 12 | 0.5
+Goat      | butt       | 12  | 0  | 0
+Unicorn   | ram        | 38  | 15 | 0.5
+Pigeon    | take off   | 0   | 10 | 0
+Pigeon    | land       | 0   | 0  | 0
+Parrot    | take off   | 0   | 10 | 0
+Parrot    | land       | 0   | 0  | 0
+Owl       | take off   | 0   | 10 | 0
+Owl       | land       | 0   | 0  | 0
 
 # animal | move | what whoever it hits suffers from | seconds | health that it takes in a second
 [leaves]

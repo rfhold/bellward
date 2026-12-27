@@ -3,7 +3,7 @@
 use super::{
     Beast,
     ground::Ground,
-    model::{Build, Clip},
+    model::Clip,
     pose::{Animal, Place},
 };
 use crate::sim::{
@@ -203,23 +203,20 @@ impl Beast {
         if self.upright() {
             return Action::Sword.reach();
         }
-        let (clip, blow) = self
-            .row()
-            .moves
-            .iter()
-            .find_map(|mv| match mv.what {
-                What::Blow(b) => Some((mv.clip, b)),
-                _ => None,
-            })
-            .expect("a mob without a blow");
+        let Some((clip, blow)) = self.row().moves.iter().find_map(|mv| match mv.what {
+            What::Blow(b) => Some((mv.clip, b)),
+            _ => None,
+        }) else {
+            return 0.;
+        };
         let [rear, front] = m.reach;
         m.tip(clip)
             .unwrap_or(if blow.way == Way::Rear { -rear } else { front })
             + blow.reach
     }
-    /// Built like a person, and moved by the rules for people.
+    /// Uses the gait, equipment and attacks of a person.
     pub(crate) fn upright(self) -> bool {
-        self.model().build == Build::Upright
+        self == Beast::Skeleton
     }
     /// What a spell of its own takes by the table: at once, or in a second for a stream.
     pub(crate) fn own(self, spell: Spell, n: &Balance) -> Option<f32> {

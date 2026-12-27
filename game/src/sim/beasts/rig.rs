@@ -8,6 +8,7 @@ use glam::Vec3;
 
 /// A stiff part of the body. It takes along every joint from its first one on that has no part of
 /// its own.
+#[derive(Clone, Copy)]
 struct Part {
     /// Its first joint, where it hangs on the part `onto`.
     from: &'static str,
@@ -68,6 +69,32 @@ const MANY_LEGS: &[Part] = &[
     part("Coxa3.R", "Foot3.R", 0, [0.03, 0.8, 0.3, 0.8]),
     part("Coxa4.R", "Foot4.R", 0, [0.03, 0.8, 0.3, 0.8]),
 ];
+const UPRIGHT: &[Part] = &[
+    part("Hips", "Spine", 0, [0.18, 0.95, 0., 0.]),
+    part("Chest", "Neck", 0, [0.28, 0.95, 0.3, 0.5]),
+    part("Head", "Mouth", 1, [0.1, 0.9, 0.4, 0.6]),
+    part("UpperArm.L", "Forearm.L", 1, [0.035, 0.8, 0.5, 1.]),
+    part("Forearm.L", "Hand.L", 3, [0.025, 0.8, 0.9, 0.]),
+    part("Thigh.L", "Shin.L", 0, [0.1, 0.8, 0.4, 0.9]),
+    part("Shin.L", "Foot.L", 5, [0.06, 0.8, 0.9, 0.]),
+    part("UpperArm.R", "Forearm.R", 1, [0.035, 0.8, 0.5, 1.]),
+    part("Forearm.R", "Hand.R", 7, [0.025, 0.8, 0.9, 0.]),
+    part("Thigh.R", "Shin.R", 0, [0.1, 0.8, 0.4, 0.9]),
+    part("Shin.R", "Foot.R", 9, [0.06, 0.8, 0.9, 0.]),
+];
+const CRAB: &[Part] = &[
+    part("Hips", "Head", 0, [0.6, 0.95, 0., 0.]),
+    part("Arm.L", "Hand.L", 0, [0.08, 0.8, 0.4, 0.9]),
+    part("Arm.R", "Hand.R", 0, [0.08, 0.8, 0.4, 0.9]),
+    MANY_LEGS[2],
+    MANY_LEGS[3],
+    MANY_LEGS[4],
+    MANY_LEGS[5],
+    MANY_LEGS[6],
+    MANY_LEGS[7],
+    MANY_LEGS[8],
+    MANY_LEGS[9],
+];
 const LONG: &[Part] = &[
     part("Hips", "Spine", 0, [0.26, 0.95, 0., 0.]),
     part("Chest", "Neck2", 0, [0.3, 0.95, 0.25, 0.3]),
@@ -120,10 +147,11 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
     let plan = match m.build {
         Build::FourLegs => FOUR_LEGS,
         Build::Bird => BIRD,
+        Build::ManyLegs if kind == Beast::Crab => CRAB,
         Build::ManyLegs => MANY_LEGS,
         Build::Long => LONG,
         Build::Dragon => DRAGON,
-        Build::Upright => unreachable!("it falls like a person"),
+        Build::Upright => UPRIGHT,
     };
     let at = |name: &str| match name {
         "Head" if kind == Beast::Scorpion => limbs[m.mouth.0].point(m.mouth.1),
@@ -140,7 +168,7 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
             let r = (m.girth[m.joint(p.from)] * p.thick).max(0.008);
             let deep = (a.lerp(b, 0.5).y - limbs[0].at.y) / m.shoulder;
             let mut segments = vec![(a, b, r)];
-            if p.from.starts_with("Coxa") && kind != Beast::Scorpion {
+            if p.from.starts_with("Coxa") && !matches!(kind, Beast::Scorpion | Beast::Crab) {
                 let knee = at(&p.from.replace("Coxa", "Knee"));
                 segments = vec![(a, knee, r), (knee, b, r * 0.6)];
             }

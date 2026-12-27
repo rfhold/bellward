@@ -32,6 +32,9 @@ clips! {
     Web Climb Drop
     Roll Sweep Lunge Swimming Dive
     Breath Gust
+    Casting Rear Bound Charge ChargeStart Stomp Hop Flash Heal Talk Turn
+    Bite Roar Guard Dash Throw Grab RunLoaded Boulder Slam Unearth Wail Pass
+    Drink Mist ToBat Change Burst Blink Spray Lay Call Bats CallDead Gaze ThrowIce StoneSkin
 }
 /// How the body is made. The names of the joints tell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +47,7 @@ pub enum Build {
     Long,
     /// Four legs, wings, a long neck and a long tail.
     Dragon,
-    /// Like a person. It has no clips and moves by the rules for people.
+    /// The first eighteen joints match a person.
     Upright,
 }
 /// Where a joint is and how it is turned.
@@ -397,6 +400,25 @@ impl Model {
                 "Hand.L",
             ]
             .map(at),
+            Build::ManyLegs if !named("Abdomen") => [
+                at("Hips"),
+                at("Hips"),
+                at("Hips"),
+                at("Head"),
+                anchor("HeadTop"),
+                at("Coxa4.R"),
+                at("Foot4.R"),
+                at("Foot4.R"),
+                at("Arm.R"),
+                at("Hand.R"),
+                anchor("Claw.R"),
+                at("Coxa4.L"),
+                at("Foot4.L"),
+                at("Foot4.L"),
+                at("Arm.L"),
+                at("Hand.L"),
+                anchor("Claw.L"),
+            ],
             Build::ManyLegs if !named("Head") => [
                 at("Abdomen"),
                 at("Hips"),
@@ -446,7 +468,7 @@ impl Model {
             clips.iter().find(|a| a["name"].text() == name)
         };
         let gait = |c: Clip| {
-            if build == Build::Upright {
+            if build == Build::Upright && clips.is_empty() {
                 // It takes the steps of a person.
                 return Gait {
                     stride: 1.,
@@ -488,6 +510,7 @@ impl Model {
         };
         let ends = match build {
             Build::Bird => ["Hips", "Neck"],
+            Build::ManyLegs if !named("Abdomen") => ["Hips", "Head"],
             Build::ManyLegs if !named("Head") => ["Abdomen", "Hips"],
             Build::ManyLegs => ["Abdomen", "Head"],
             _ => ["Hips", "Chest"],

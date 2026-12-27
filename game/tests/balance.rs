@@ -313,8 +313,8 @@ const WRONG: [(&str, &str, &str, &str); 72] = [
     (
         "[animals]",
         "Stag",
-        "Goat | 40 | 8 | 14",
-        "the game has no animal Goat",
+        "Yak | 40 | 8 | 14",
+        "the game has no animal Yak",
     ),
     (
         "[animals]",
@@ -325,8 +325,8 @@ const WRONG: [(&str, &str, &str, &str); 72] = [
     (
         "[drops]",
         "Sheep",
-        "Goat | Fleece | 2 | 100",
-        "Goat is not in [animals]",
+        "Yak | Fleece | 2 | 100",
+        "Yak is not in [animals]",
     ),
     (
         "[stations]",
@@ -595,7 +595,7 @@ fn the_script_refuses_what_the_game_refuses_about_animals() {
         ),
         ("[leaves]", "Spider | web ", "Spider | net | hold | 2.5 | 0"),
         ("[leaves]", "Spider | web ", "Spider | web | hold | 0 | 0"),
-        ("[drops]", "Sheep   | Fleece ", "Goat | Fleece | 1 | 100"),
+        ("[drops]", "Sheep   | Fleece ", "Yak | Fleece | 1 | 100"),
     ];
     let run = |text: &str| {
         std::fs::write(&path, text).unwrap();

@@ -82,6 +82,75 @@ fn step(s: &mut Server, pad: Pad) {
 fn hp(s: &Server) -> f32 {
     s.snapshot().actors[1].hp
 }
+
+#[test]
+fn every_body_but_the_skeleton_has_its_own_gaits() {
+    assert_eq!(Beast::ALL.len(), 33);
+    for &kind in Beast::ALL {
+        let m = kind.model();
+        assert_eq!(kind.upright(), kind == Beast::Skeleton);
+        if kind.upright() {
+            continue;
+        }
+        let moves = |clip| {
+            let start = m.sample(clip, 0.);
+            let later = m.sample(clip, m.length(clip) * 0.31);
+            assert!(
+                start.hips != later.hips || start.turns != later.turns,
+                "{kind:?} {clip:?}"
+            );
+        };
+        for clip in [Clip::Walking, Clip::Running, Clip::Falling, Clip::Rising] {
+            moves(clip);
+        }
+        if kind.row().flies.is_some() {
+            for clip in [Clip::TakeOff, Clip::Flying, Clip::Landing] {
+                moves(clip);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_goblin_walks_falls_and_gets_up_with_its_own_joints() {
+    let mut s = led(Beast::Goblin);
+    let first = s.snapshot().actors[0];
+    let pad = Pad {
+        movement: Vec2::X,
+        ..Default::default()
+    };
+    for _ in 0..40 {
+        step(&mut s, pad);
+    }
+    let (actors, play) = s.stage();
+    let p = &actors[0];
+    assert!(p.at.x > first.at.x + 0.4);
+    let f = &mut play.fighters[0];
+    let m = Beast::Goblin.model();
+    assert_eq!(f.limbs(p).len(), m.joints.len());
+    f.impulse = Vec3::X * 2.;
+    for _ in 0..12 {
+        step(&mut s, Pad::default());
+    }
+    let (actors, play) = s.stage();
+    let (p, f) = (&actors[0], &play.fighters[0]);
+    let limbs = f.limbs(p);
+    let pose = m.sample(Clip::Falling, f.down_ticks as f32 * DT);
+    let expected = m.limbs(&pose, Vec3::ZERO, pose::yaw(p.dir));
+    assert!(f.doll.is_some());
+    for (limb, want) in limbs.iter().zip(expected) {
+        assert!(limb.turn.abs_diff_eq(want.turn, 0.0001));
+    }
+    for _ in 0..300 {
+        step(&mut s, Pad::default());
+        let f = &s.stage().1.fighters[0];
+        if f.doll.is_none() {
+            assert_eq!(f.clips().unwrap().act.unwrap().clip, Clip::Rising);
+            return;
+        }
+    }
+    panic!("the goblin never got up");
+}
 /// How much health the first takes from the second with this, in three seconds.
 fn harm(kind: Option<Beast>, act: Action, gap: f32, kit: &[&'static str]) -> f32 {
     let mut s = pair(kind, gap, kit);
@@ -259,6 +328,7 @@ fn soles(kind: Beast) -> Vec<(usize, Vec<Vec3>)> {
     let m = kind.model();
     let foot = |name: &str| match m.build {
         Build::Bird => name.starts_with("Toes"),
+        Build::Upright if matches!(kind, Beast::Werewolf | Beast::Imp) => name.starts_with("Toes"),
         _ => name.starts_with("ForeFoot") || name.starts_with("Foot"),
     };
     let glb = Glb::open(kind.file());
@@ -285,13 +355,16 @@ fn soles(kind: Beast) -> Vec<(usize, Vec<Vec3>)> {
 /// How far a hoof on the ground moves over it, at an even speed.
 #[test]
 fn feet_do_not_slide() {
-    // Whoever is built like a person takes the steps of a person.
-    for &kind in Beast::ALL.iter().filter(|k| !k.upright()) {
+    // The skeleton takes a person's steps and the ghost floats.
+    for &kind in Beast::ALL
+        .iter()
+        .filter(|k| !k.upright() && **k != Beast::Ghost)
+    {
         let row = kind.row();
         let m = kind.model();
         let soles = soles(kind);
         let feet = match m.build {
-            Build::Bird => 2,
+            Build::Bird | Build::Upright => 2,
             Build::ManyLegs => 8,
             _ => 4,
         };
@@ -310,7 +383,9 @@ fn feet_do_not_slide() {
             let mut slid = vec![0f32; soles.len()];
             let mut most = 0f32;
             let mut steps = 0;
-            for t in 0..150 {
+            // A running biped spends fewer ticks in contact with the ground.
+            let ticks = if m.build == Build::Upright { 300 } else { 150 };
+            for t in 0..ticks {
                 let a = s.snapshot().actors[0];
                 if t > 60 {
                     let f = &s.snapshot().play.as_ref().unwrap().fighters[0];
@@ -444,7 +519,9 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
             keys::arm(&mut s, &["A01", "H01"]);
         }
         let (at, dir) = (me(&s).at, me(&s).dir);
-        let rear = matches!(kind.row().moves[0].what, What::Blow(b) if b.way == Way::Rear);
+        let left = row.moves.iter().position(|m| m.button == Button::Left);
+        let rear =
+            left.is_some_and(|i| matches!(row.moves[i].what, What::Blow(b) if b.way == Way::Rear));
         let way = if rear { -dir } else { dir };
         s.stage().0[1].at = at + way * (kind.arm() + 0.1);
         (0..60).for_each(|_| step(&mut s, Pad::default()));
@@ -461,11 +538,8 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
                 took = 100. - hp(&s);
             }
         }
-        assert!(
-            (took - Numbers::default().animal(kind).moves[0].damage).abs() < 0.01,
-            "{} takes {took}",
-            kind.name()
-        );
+        let damage = left.map_or(0., |i| Numbers::default().animal(kind).moves[i].damage);
+        assert!((took - damage).abs() < 0.01, "{} takes {took}", kind.name());
     }
 }
 

@@ -641,7 +641,7 @@ impl Fighter {
     pub fn evading(&self) -> bool {
         (3..=19).contains(&self.roll)
     }
-    /// The body of a mob that moves by clips. One that is built like a person moves like a person.
+    /// All mobs except the skeleton bring their own clips.
     pub(crate) fn clips(&self) -> Option<&Animal> {
         self.beast.as_deref().filter(|b| !b.kind.upright())
     }
@@ -695,7 +695,7 @@ impl Fighter {
         let Some(b) = self.clips() else { return vec![] };
         match (&b.shown, &self.doll) {
             (Some(limbs), _) => limbs.clone(),
-            (_, Some(doll)) => doll.limbs.clone(),
+            (_, Some(doll)) => b.falling(p, self.down_ticks, &doll.limbs),
             _ => b.limbs(p, self.depth),
         }
     }
@@ -2188,7 +2188,11 @@ impl Server {
                         }
                         (p.at, p.lift) = (at, lift);
                     }
+                    let ticks = f.down_ticks;
                     if let Some(b) = f.clips_mut() {
+                        if b.model().build == beasts::Build::Upright {
+                            limbs = b.falling(p, ticks, &limbs);
+                        }
                         p.dir = b.rise(limbs, p.dir);
                     } else {
                         let bones = f.beast.as_ref().is_some_and(|b| b.dead > 0.);

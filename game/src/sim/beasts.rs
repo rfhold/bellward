@@ -125,8 +125,16 @@ const PLAIN: Row = Row {
 /// For blows that go all round.
 const ROUND: f32 = -1.1;
 
+macro_rules! animal_file {
+    ("spiderqueen") => {
+        include_bytes!("../../assets/animals/spider-queen.glb")
+    };
+    ($file:literal) => {
+        include_bytes!(concat!("../../assets/animals/", $file, ".glb"))
+    };
+}
 macro_rules! kinds {
-    ($($kind:ident $file:literal { $($row:tt)* })*) => {
+    ($($kind:ident $file:tt { $($row:tt)* })*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Beast {
             $($kind),*
@@ -136,7 +144,7 @@ macro_rules! kinds {
         }
         const ROWS: &[Row] = &[$(Row { name: $file, $($row)* }),*];
         const FILES: &[&[u8]] = &[
-            $(include_bytes!(concat!("../../assets/animals/", $file, ".glb"))),*
+            $(animal_file!($file)),*
         ];
     };
 }
@@ -455,6 +463,145 @@ kinds! {
             Move::new(Button::Space, "emerge", Clip::Emerge, What::Go(Place::Ground))
                 .when(Place::Sand),
         ],
+        ..PLAIN
+    }
+    Horse "horse" {
+        paces: [1.6, 3.8, 10.],
+        shy: 6.,
+        moves: &[blow(Button::Left, "kick", Clip::Kick, Blow {
+            with: Kick,
+            way: Way::Rear,
+            reach: 0.4,
+            push: 7.5,
+            ..BLOW
+        })],
+        ..PLAIN
+    }
+    Ibex "ibex" {
+        paces: [1., 2.5, 5.8],
+        shy: 6.,
+        moves: &[head("butt", Butt, 0.55, 6.)],
+        ..PLAIN
+    }
+    Cow "cow" {
+        paces: [1., 2., 3.5],
+        temper: Temper::Calm,
+        moves: &[head("butt", Butt, 0.4, 3.6)],
+        ..PLAIN
+    }
+    Bull "bull" {
+        paces: [1., 2.4, 4.5],
+        temper: Temper::Calm,
+        moves: &[head("butt", Butt, 0.5, 6.)],
+        ..PLAIN
+    }
+    Goat "goat" {
+        paces: [0.78, 1.8, 4.],
+        temper: Temper::Calm,
+        moves: &[head("butt", Butt, 0.4, 3.)],
+        ..PLAIN
+    }
+    Unicorn "unicorn" {
+        paces: [1.55, 3.6, 9.3],
+        moves: &[head("ram", Butt, 0.45, 7.)],
+        ..PLAIN
+    }
+    Pigeon "pigeon" {
+        paces: [0.34, 0.48, 0.85],
+        shy: 4.,
+        turn: 10.,
+        defends: [0.; 2],
+        flies: Some(Flight { height: 6., pace: 12., climb: 4., turn: 3. }),
+        moves: &[
+            Move::new(Button::Space, "take off", Clip::TakeOff, What::Go(Place::Air)),
+            Move::new(Button::Space, "land", Clip::Landing, What::Go(Place::Ground))
+                .when(Place::Air),
+        ],
+        ..PLAIN
+    }
+    Parrot "parrot" {
+        paces: [0.22, 0.32, 0.65],
+        shy: 4.,
+        turn: 10.,
+        defends: [0.; 2],
+        flies: Some(Flight { height: 6., pace: 9., climb: 3.6, turn: 3. }),
+        moves: &[
+            Move::new(Button::Space, "take off", Clip::TakeOff, What::Go(Place::Air)),
+            Move::new(Button::Space, "land", Clip::Landing, What::Go(Place::Ground))
+                .when(Place::Air),
+        ],
+        ..PLAIN
+    }
+    Owl "owl" {
+        paces: [0.28, 0.4, 1.],
+        shy: 5.,
+        turn: 9.,
+        defends: [0.; 2],
+        flies: Some(Flight { height: 6., pace: 7., climb: 3.6, turn: 2.8 }),
+        moves: &[
+            Move::new(Button::Space, "take off", Clip::TakeOff, What::Go(Place::Air)),
+            Move::new(Button::Space, "land", Clip::Landing, What::Go(Place::Ground))
+                .when(Place::Air),
+        ],
+        ..PLAIN
+    }
+    Bear "bear" {
+        paces: [1., 2.4, 5.],
+        ..PLAIN
+    }
+    Crab "crab" {
+        paces: [0.64, 0.95, 2.],
+        turn: 8.,
+        temper: Temper::Calm,
+        ..PLAIN
+    }
+    Goblin "goblin" {
+        paces: [0.85, 1.25, 2.9],
+        turn: 7.,
+        temper: Temper::Thief,
+        ..PLAIN
+    }
+    Ogre "ogre" {
+        paces: [0.92, 1.3, 2.5],
+        turn: 2.8,
+        ..PLAIN
+    }
+    Zombie "zombie" {
+        paces: [0.85, 1.1, 1.95],
+        turn: 3.,
+        ..PLAIN
+    }
+    Ghost "ghost" {
+        paces: [1.1, 1.6, 3.6],
+        ..PLAIN
+    }
+    Vampire "vampire" {
+        paces: [1.2, 1.8, 3.9],
+        turn: 6.,
+        ..PLAIN
+    }
+    Werewolf "werewolf" {
+        paces: [1.3, 1.9, 8.15],
+        turn: 6.,
+        ..PLAIN
+    }
+    Imp "imp" {
+        paces: [1.08, 1.5, 3.8],
+        turn: 8.,
+        ..PLAIN
+    }
+    SpiderQueen "spiderqueen" {
+        paces: [2.59, 3.8, 7.1],
+        turn: 2.6,
+        ..PLAIN
+    }
+    Dracula "dracula" {
+        paces: [1.1, 1.6, 3.2],
+        ..PLAIN
+    }
+    Troll "troll" {
+        paces: [1.1, 1.6, 3.1],
+        turn: 2.5,
         ..PLAIN
     }
 }

@@ -397,7 +397,12 @@ impl Animal {
         let limit = calm * if self.running > 0.5 { 1.5 } else { 1.8 };
         self.running = towards(self.running, share(speed > limit), DT / BLEND);
         let stride = m.walk.stride + (m.run.stride - m.walk.stride) * self.running;
-        self.cycle = (self.cycle + speed * DT / stride).fract();
+        let step = speed * DT / stride;
+        self.cycle = if self.kind == Beast::Crab && p.locomotion.dot(p.dir.perp()) > 0. {
+            (self.cycle - step).rem_euclid(1.)
+        } else {
+            (self.cycle + step).fract()
+        };
         let mut over = None;
         if let Some(act) = &mut self.act {
             act.time += DT * if act.clip == Clip::Rising { RISE } else { 1. };
@@ -645,6 +650,22 @@ impl Animal {
             let old = ice.into_iter().map(|l| Limb { at: l.at + at, ..l });
             self.from = Some((old.collect(), 0.3, 0.));
         }
+    }
+    /// Keep the hips on the ragdoll's path while the arms and legs fold.
+    pub(crate) fn falling(&self, p: &Actor, ticks: u32, doll: &[Limb]) -> Vec<Limb> {
+        let m = self.model();
+        if m.build == super::Build::Upright {
+            let time = ticks as f32 * DT;
+            let len = m.length(Clip::Falling);
+            if time < len {
+                let pose = m.sample(Clip::Falling, time);
+                let turn = yaw(p.dir);
+                let live = m.limbs(&pose, doll[0].at - turn * pose.hips, turn);
+                let blend = smooth((time / 0.1).min((len - time) / 0.2));
+                return middle(doll, &live, blend);
+            }
+        }
+        doll.to_vec()
     }
     /// The ragdoll has the body now.
     pub(crate) fn topple(&mut self) {

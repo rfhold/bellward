@@ -260,6 +260,14 @@ pub(crate) fn drive(
     if b.place == Place::Sand {
         pad.movement = Vec2::ZERO;
     }
+    // The crab's clips travel along local +X. On the other side they play backwards.
+    let mut travel = p.dir;
+    if b.kind == super::Beast::Crab {
+        let left = -p.dir.perp();
+        let side = if pad.movement.dot(left) < 0. { -1. } else { 1. };
+        travel = left * side;
+        pad.movement = pad.movement.perp() * side;
+    }
     let facing = pad.movement.normalize_or_zero().dot(p.dir);
     let slowest = if b.place == Place::Air { 0.35 } else { 0. };
     let mut share = pad.movement.length() * (facing * 1.5 - 0.5).clamp(slowest, 1.);
@@ -279,7 +287,7 @@ pub(crate) fn drive(
     }
     f.beast = Some(b);
     Command {
-        movement: p.dir * share * f.ails.pace(),
+        movement: travel * share * f.ails.pace(),
         aim: pad.aim,
         spell: Spell::Beam,
         pressed: false,
