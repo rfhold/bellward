@@ -147,6 +147,7 @@ Threefold pendant | 3
 [teleport]
 seconds of the cast                   | 3
 runes of each kind alone              | 1
+runes of each kind with mounts        | 3
 runes of each kind with the party     | 7
 metres round the caster for the party | 4
 

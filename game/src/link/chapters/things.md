@@ -75,7 +75,7 @@ Choose a potion by its id, as in `drink("T04")`. `me.poisoned` tells how many se
 ## Teleport tablets
 Each leads to its circle of rune stones: %circles%. Where they stand: `bellward://places`. A tablet works once you have stood in its circle, and `me.circles` lists those you know.
 
-`teleport("Castle")` takes %cast% s and %alone% Arcane and %alone% Wind rune. `teleport("Castle", "party")` takes %party% of each and brings along everybody of your party who stands within %reach% m of you at the end, without a wall between and on the same storey. They need no tablet, no runes and need not know the circle. You stand still for it. A blow, a push, a step or another action ends it, and then it costs nothing. The tablet stays with you.
+`teleport("Castle")` takes %cast% s and %alone% Arcane and %alone% Wind rune. Add `"mounts"` for %mounts% of each to take your mounts within %saddle_reach% m, or `"party"` for %party% of each to take your mounts and party within %reach% m. They must be on your floor with no wall between when you leave. They need no tablet, runes or knowledge of the circle. Mounts left behind walk to you. Stand still. A blow, push, step or other action ends the cast free of cost. You keep the tablet.
 
 ## Where from
 A few simple things lie in houses: `bellward:world`. All other gear is made: `bellward:crafting`. What a dead animal leaves and what grows: `bellward:gathering`.

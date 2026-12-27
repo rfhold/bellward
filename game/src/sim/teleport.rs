@@ -208,6 +208,7 @@ pub struct Travel {
     pub to: usize,
     /// With the party.
     pub party: bool,
+    pub mounts: bool,
     /// Ticks so far, and in all.
     pub age: u32,
     pub span: u32,
@@ -228,7 +229,7 @@ impl Fighter {
     }
     /// A ghost or a wisp cannot travel, and is told so.
     pub(super) fn stays(&mut self, pad: &Pad) {
-        if let Some(Pick::Travel { tablet, .. }) = pad.pick
+        if let Some(Pick::Travel { tablet, .. } | Pick::Caravan(tablet)) = pad.pick
             && let Some(to) = of(tablet)
         {
             let wisp = self.wisp.is_some();
@@ -241,14 +242,28 @@ impl Fighter {
 impl Play {
     /// Could this one travel there now, alone or with its party? Why not, in the order of the rule.
     pub fn can_travel(&self, id: usize, p: &Actor, to: usize, party: bool) -> Result<(), Why> {
+        self.can_depart(id, p, to, party, false)
+    }
+    pub fn can_depart(
+        &self,
+        id: usize,
+        p: &Actor,
+        to: usize,
+        party: bool,
+        mounts: bool,
+    ) -> Result<(), Why> {
         let f = &self.fighters[id];
-        let need = self.balance.teleport.runes(party);
+        let need = if mounts && !party {
+            self.balance.teleport.mounts
+        } else {
+            self.balance.teleport.runes(party)
+        };
         let runes = f.gear.runes();
         let helpless = f.doll.is_some() || f.frozen > 0. || f.stagger > 0 || f.recovery > 0;
         let reasons = [
             (p.hp <= 0. || f.ghost.is_some(), Why::Dead),
             (self.wasteland(p), Why::Waste),
-            (helpless, Why::Helpless),
+            (helpless || f.saddle.is_some(), Why::Helpless),
             (f.bursting(), Why::Walking),
             (f.depth > 0.1, Why::Water),
             (f.gear.count(CIRCLES[to].tablet) == 0, Why::Tablet),
@@ -292,9 +307,21 @@ impl Play {
     pub(crate) fn light(&self, t: &Travel) -> f32 {
         if t.party {
             self.balance.teleport.reach
+        } else if t.mounts {
+            super::mounts::TRAVEL
         } else {
             ALONE
         }
+    }
+    pub fn takes_mount(&self, id: usize, j: usize, a: &[Actor], t: &Travel) -> bool {
+        let (p, animal) = (&a[id], &a[j]);
+        t.mounts
+            && self.owns_mount(id, j)
+            && self.fighters[j].ridden.is_none()
+            && animal.hp > 0.
+            && !self.wasteland(animal)
+            && animal.at.distance(p.at) <= self.light(t)
+            && solid::reaches(self.land.solid, p.at, p.lift, animal.at, animal.lift)
     }
 
     /// Reads the wish to travel, and ends the cast of whoever moves or does something else. Says
@@ -304,7 +331,11 @@ impl Play {
         let wish = match pad.pick {
             Some(Pick::Travel { tablet, party }) => {
                 pad.pick = None;
-                of(tablet).map(|to| (to, party))
+                of(tablet).map(|to| (to, party, party))
+            }
+            Some(Pick::Caravan(tablet)) => {
+                pad.pick = None;
+                of(tablet).map(|to| (to, false, true))
             }
             _ => None,
         };
@@ -320,15 +351,17 @@ impl Play {
         if moves || acts {
             self.halt(id, p, if moves { Why::Moved } else { Why::Acted });
         }
-        let goes_on = |t: Travel| wish == Some((t.to, t.party));
-        if let Some((to, party)) = wish
+        let goes_on = |t: Travel| wish == Some((t.to, t.party, t.mounts));
+        if let Some((to, party, mounts)) = wish
             && !self.fighters[id].travel.is_some_and(goes_on)
         {
-            let ready = self.can_travel(id, p, to, party).and(match (moves, acts) {
-                (true, _) => Err(Why::Walking),
-                (_, true) => Err(Why::Busy),
-                _ => Ok(()),
-            });
+            let ready = self
+                .can_depart(id, p, to, party, mounts)
+                .and(match (moves, acts) {
+                    (true, _) => Err(Why::Walking),
+                    (_, true) => Err(Why::Busy),
+                    _ => Ok(()),
+                });
             let span = self.balance.teleport.cast;
             match ready {
                 Ok(()) => {
@@ -336,6 +369,7 @@ impl Play {
                     let f = &mut self.fighters[id];
                     f.cancel();
                     f.travel = Some(Travel {
+                        mounts,
                         to,
                         party,
                         age: 0,
@@ -488,7 +522,7 @@ pub(super) fn arrive(
         let Some(t) = play.fighters[id].travel.filter(|t| t.age >= t.span) else {
             continue;
         };
-        if let Err(why) = play.can_travel(id, &s.actors[id], t.to, t.party) {
+        if let Err(why) = play.can_depart(id, &s.actors[id], t.to, t.party, t.mounts) {
             play.halt(id, &s.actors[id], why);
             continue;
         }
@@ -497,7 +531,23 @@ pub(super) fn arrive(
         if t.party {
             who.extend(play.company(id, &s.actors));
         }
-        let need = play.balance.teleport.runes(t.party);
+        let people = who.len();
+        for j in 0..play.fighters.len() {
+            let f = &play.fighters[j];
+            if f.mount.is_none() || !who[..people].iter().any(|&i| play.owns_mount(i, j)) {
+                continue;
+            }
+            let comes = play.takes_mount(id, j, &s.actors, &t);
+            if comes {
+                who.push(j);
+            }
+            play.fighters[j].mount.as_mut().unwrap().following = !comes;
+        }
+        let need = if t.mounts && !t.party {
+            play.balance.teleport.mounts
+        } else {
+            play.balance.teleport.runes(t.party)
+        };
         let f = &mut play.fighters[id];
         for element in RUNES.into_iter().filter(|_| !f.endless) {
             f.gear.spend_runes(element, need);
@@ -561,6 +611,8 @@ impl Pad {
 impl Fighter {
     /// Ends everything that was tied to the old place. Work ends with the hands, in the same tick.
     fn uproot(&mut self, at: Vec2, lift: f32, held: Option<Action>) {
+        self.saddle = None;
+        self.seat = None;
         (self.previous_at, self.fell, self.depth) = (at, (at, lift), 0.);
         (self.roll, self.dash, self.soon, self.shift) = (0, 0, [0; 2], 0);
         (self.reaching, self.recovery, self.down_ticks) = (0, 0, 0);

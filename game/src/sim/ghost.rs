@@ -294,7 +294,16 @@ impl Server {
             }
             play.trace.health(id, p.hp, 0., id, trace::Via::Falls(p.at));
             p.hp = 0.;
-            if let Some(b) = &mut f.beast {
+            if f.mount.is_some() {
+                p.at = TERRAIN.beach(p.at);
+                (p.lift, p.fall, p.velocity, p.locomotion) = (0., 0., Vec2::ZERO, Vec2::ZERO);
+                f.previous_at = p.at;
+                f.doll = None;
+                if let Some(physics) = &mut self.physics {
+                    physics.remove(id);
+                }
+                play.land.stray(id);
+            } else if let Some(b) = &mut f.beast {
                 b.bones = beasts::Bones::Scattered;
                 b.left = 0.;
                 p.kind = Body::Gone;

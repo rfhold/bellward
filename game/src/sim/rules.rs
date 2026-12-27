@@ -285,7 +285,7 @@ impl Fighter {
         self.winded = (self.winded - DT).max(0.);
         if self.winded == 0. {
             let rate = if self.haste > 0 { 2. } else { 1. };
-            self.stamina = (self.stamina + n.stamina.back * rate * DT).min(n.stamina.all);
+            self.stamina = (self.stamina + n.stamina.back * rate * DT).min(self.stamina_limit(n));
         }
         if self.stamina >= n.stamina.again {
             self.broken = false;

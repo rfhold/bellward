@@ -131,8 +131,15 @@ local ok, why, done = make("Iron bar", "all")
 print(ok, why, done.made, "made", done.lost, "lost")
 ```
 
+## Mounts
+`lasso(a)` throws a Lasso at a wild mount within 9 m and holds against the pull. Each try teaches Taming. Start with a donkey on River road. A wary animal needs a minute alone.
+
+Within 2.5 m of your mount, `ride(a)` gets on. Walk and run as usual. `dismount()` gets off. Get off to fight or cast. `whistle()` calls your mounts within 60 m if you carry a Whistle.
+
+`care(a)` tends wounds. `feed(a)` spends Wheat for more healing. `revive_mount(a)` uses a Health potion. `load_mount(a, slot)` moves one stack from your pack. `unload_mount(a, slot)` takes one from `a.mount.pack`. Slots start at 1. Each verb returns true or false and a reason.
+
 ## Teleport
-`teleport(circle)` takes you into a teleport circle in which you have stood before, such as `teleport("Castle")`. With `teleport(circle, "party")` those of your party who stand near you at its end come along. You stand still until then. What it takes is in `bellward:things`.
+`teleport(circle)` takes you into a circle in which you have stood before, such as `teleport("Castle")`. Add `"mounts"` for your mounts within 2 m or `"party"` for your mounts and party within 4 m. Stand still until the end. Mounts left behind walk to you. Costs are in `bellward:things`.
 
 It returns `true` when you stand in the circle, or `false` and why. It does not begin: `needs a Castle teleport tablet`, `you have never stood in the Castle circle`, `needs 1 Arcane rune and 1 Wind rune`, `you are in no party`, `you stand in water`, `you have to stand still`, `your hands are busy`, `you cannot act now`, `helpless`, `did not start`. It ends too early and costs nothing: `you moved`, `you did something else`, `you were hit`, `you were pushed`, `you fell`, `you froze`, `interrupted`. Whoever takes you along elsewhere meanwhile ends it too.
 

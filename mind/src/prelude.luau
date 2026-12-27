@@ -113,11 +113,12 @@ local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
 	"belt", "working", "meal", "fortified", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
-	"talking", "teleporting", "circles", "indoors" })
+	"talking", "teleporting", "circles", "indoors", "saddle", "rope" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
 ANIMAL.move, ANIMAL.progress = true, true
+ANIMAL.mount, ANIMAL.wary = true, true
 local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "solids", "spots",
 	"shoals", "stations", "friends", "party", "invited_by", "invited" })
 
@@ -1147,20 +1148,59 @@ function api.make(thing, count, given)
 	return ok, why, done
 end
 
+local function manage(verb, animal, slot)
+	if me.ghost then return no(GHOST) end
+	local order = verb
+	if verb ~= "whistle" and verb ~= "dismount" then
+		if not is_animal(animal) then fail(verb .. " needs an animal.") end
+		if not animal.seen then return no("out of sight") end
+		if verb == "load" or verb == "unload" then
+			if type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > 28 then
+				fail(verb .. " needs a pack slot from 1 to 28.")
+			end
+			order = { [verb] = { animal.id, slot - 1 } }
+		else
+			order = { [verb] = animal.id }
+		end
+	end
+	local before = me[DATA].mount_reply
+	clear("walk")
+	change.walk, change.hands = "stay", { mount = order }
+	return work("hands", 5, function()
+		if me[DATA].mount_reply ~= before then
+			local why = me[DATA].mount_error
+			return why == nil, why
+		elseif me.ghost then
+			return false, GHOST
+		end
+		return nil
+	end, free)
+end
+function api.lasso(a) return manage("lasso", a) end
+function api.ride(a) return manage("ride", a) end
+function api.dismount() return manage("dismount") end
+function api.whistle() return manage("whistle") end
+function api.care(a) return manage("care", a) end
+function api.feed(a) return manage("feed", a) end
+function api.revive_mount(a) return manage("revive", a) end
+function api.load_mount(a, slot) return manage("load", a, slot) end
+function api.unload_mount(a, slot) return manage("unload", a, slot) end
+
 -- Every circle has a tablet that is called after it.
 local TABLET = " teleport tablet"
 function api.teleport(name, who)
 	local tablet = type(name) == "string" and kit.book(name .. TABLET)
 	if not tablet then
 		fail("teleport needs the name of a circle, such as \"Castle\", got " .. kit.show(name, 1) .. "." .. near(name, me.circles))
-	elseif who ~= nil and who ~= "party" then
-		fail("teleport takes \"party\" or nothing after the circle, got " .. kit.show(who, 1) .. ".")
+	elseif who ~= nil and who ~= "party" and who ~= "mounts" then
+		fail("teleport takes \"mounts\", \"party\" or nothing after the circle, got " .. kit.show(who, 1) .. ".")
 	elseif me.ghost then
 		return no(GHOST)
 	end
 	local to, party = string.sub(tablet.name, 1, -#TABLET - 1), who == "party"
 	clear("walk")
 	change.walk, change.hands = "stay", { teleport = { to = to, party = party } }
+	if who == "mounts" then change.hands = { caravan = to } end
 	local began, seen, ended = kit.now, false, nil
 	-- The game knows what it takes and what ends it.
 	return work("hands", 60, function()

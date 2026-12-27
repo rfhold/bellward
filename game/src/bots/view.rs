@@ -128,6 +128,13 @@ fn haunt(f: &crate::sim::Fighter) -> Option<Haunt> {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Me {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saddle: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rope: Option<usize>,
+    pub mount_reply: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mount_error: Option<String>,
     pub id: usize,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub animal: bool,
@@ -333,6 +340,10 @@ pub(super) struct Mob {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Animal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mount: Option<MountView>,
+    #[serde(default)]
+    pub wary: f32,
     pub id: usize,
     /// Such as "stag".
     pub kind: String,
@@ -358,10 +369,39 @@ pub struct Animal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<f32>,
 }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MountView {
+    pub mine: bool,
+    pub level: u8,
+    pub metres: f32,
+    pub capacity: usize,
+    pub stamina: f32,
+    pub pack: Vec<ItemId>,
+    pub remaining: f32,
+}
 impl Animal {
-    fn of(p: &Person, me: Vec2) -> Option<Self> {
+    fn of(p: &Person, me: Vec2, play: &crate::sim::play::Play, id: usize) -> Option<Self> {
         let mob = p.animal?;
+        let f = play.fighters.get(p.id)?;
+        let mount = f.mount.as_ref().map(|m| {
+            let mine = play.owns_mount(id, p.id);
+            MountView {
+                mine,
+                level: m.level(),
+                metres: m.metres,
+                capacity: m.capacity(mob.kind),
+                stamina: f.stamina,
+                pack: if mine {
+                    m.pack.iter().map(|t| ItemId(t.item)).collect()
+                } else {
+                    vec![]
+                },
+                remaining: crate::sim::mounts::LAST.saturating_sub(m.fallen) as f32 * DT,
+            }
+        });
         Some(Self {
+            mount,
+            wary: f.wary as f32 * DT,
             id: p.id,
             kind: mob.kind.name().into(),
             at: p.at,
@@ -1009,6 +1049,10 @@ impl View {
             .collect();
         let n = &play.balance;
         let me = Me {
+            saddle: f.saddle,
+            rope: f.rope.map(|r| r.target),
+            mount_reply: f.mount_reply.0,
+            mount_error: f.mount_reply.1.map(String::from),
             id,
             animal: f.beast.is_some(),
             name: f.name.clone(),
@@ -1110,7 +1154,7 @@ impl View {
             lag,
             others,
             animals: (bodies.iter())
-                .filter_map(|q| Animal::of(q, p.at))
+                .filter_map(|q| Animal::of(q, p.at, play, id))
                 .collect(),
             bodies,
             spells: spells.collect(),

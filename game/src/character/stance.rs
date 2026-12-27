@@ -715,6 +715,32 @@ pub fn pose(actor: &Actor, body: &Fighter, tick: u32) -> [Vec3; 17] {
     };
     let tuck = ease(0., 0.27, roll) * (1. - ease(0.73, 1., roll));
     let mut joints = [Vec3::ZERO; 17];
+    if let Some(seat) = body.seat {
+        joints[1] = Vec3::Y * 0.03;
+        joints[2] = vec3(0., 0.26, 0.03);
+        joints[3] = vec3(0., 0.55, 0.07);
+        joints[4] = vec3(0., 0.61, 0.09);
+        for (s, leg) in [(1., 11), (-1., 5)] {
+            joints[leg..leg + 3].copy_from_slice(&limb(
+                vec3(s * 0.08, 0., 0.),
+                vec3(s * 0.43, -0.59, 0.12),
+                vec3(s * 0.75, 0., 1.),
+                0.432,
+                0.376,
+            ));
+            joints[leg + 3..leg + 6].copy_from_slice(&limb(
+                vec3(s * 0.18, 0.45, 0.06),
+                vec3(s * 0.13, 0.24, 0.46),
+                vec3(s * 0.4, -1., 0.),
+                0.286,
+                0.245,
+            ));
+        }
+        return joints.map(|q| {
+            let xz = left * q.x + forward * q.z;
+            seat + vec3(xz.x, q.y, xz.y)
+        });
+    }
     joints[0] = hips;
     joints[2] = waist(&p);
     joints[1] = hips + (joints[2] - hips).normalize() * 0.03;
@@ -732,7 +758,22 @@ pub fn pose(actor: &Actor, body: &Fighter, tick: u32) -> [Vec3; 17] {
         let foot = p[FOOT + slot];
         joints[leg..leg + 3].copy_from_slice(&limb(thigh, foot, knee, 0.432, 0.376));
         let root = shoulder(&p, slot);
-        let hand = root + p[WRIST + slot];
+        let hand = if let Some(rope) = body.rope {
+            let cast = (rope.age as f32 / crate::sim::mounts::THROW as f32).min(1.);
+            let tug = (rope.age as f32 * 0.13).sin() * 0.05;
+            let brace = vec3(-s * 0.10, -0.17, 0.39 + tug);
+            let reach = if slot == 1 {
+                let from = vec3(s * 0.12, 0.38, -0.18);
+                let thrown = vec3(0., 0.09, 0.51);
+                from.lerp(thrown, ease(0., 0.32, cast))
+                    .lerp(brace, ease(0.32, 1., cast))
+            } else {
+                brace
+            };
+            root + reach
+        } else {
+            root + p[WRIST + slot]
+        };
         joints[arm..arm + 3].copy_from_slice(&limb(root, hand, p[POLE + slot], 0.286, 0.245));
     }
 

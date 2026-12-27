@@ -19,6 +19,7 @@ pub mod land;
 mod lull;
 pub(crate) mod memory;
 mod motion;
+pub mod mounts;
 mod near;
 mod necklace;
 pub mod possess;
@@ -732,6 +733,7 @@ struct Trigger {
     contacts: [Option<(Contact, u32)>; 2],
 }
 pub struct Server {
+    paths: mounts::Paths,
     controllers: beasts::boss::Controllers,
     state: Snapshot,
     physics: Option<Box<doll::Physics>>,
@@ -1000,6 +1002,7 @@ impl Server {
             physics: None,
             met: Met::default(),
             last_reaction: 0,
+            paths: Default::default(),
             controllers: Default::default(),
             plasma: flow::PLASMA_FLIGHT,
         }

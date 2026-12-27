@@ -23,6 +23,7 @@ use bellward_effects::sim::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
         Slot, book_limit, element,
     },
+    mounts::{self, Order as MountOrder},
     rules::BLINK_TICKS,
     teleport::{self, CIRCLES},
 };
@@ -345,6 +346,7 @@ pub struct Session {
     pub hover: Option<Spot>,
     /// The right-click list.
     pub menu: Option<Menu>,
+    lasso: Option<usize>,
     /// The open book or bag: its place in the pack and its item.
     pub open: Option<(usize, ItemIndex)>,
     /// The station whose panel is open, as a place in `BENCHES`, and what is picked on it.
@@ -435,6 +437,7 @@ impl Default for Session {
             screen: None,
             hover: None,
             menu: None,
+            lasso: None,
             open: None,
             bench: None,
             counter: default(),
@@ -660,6 +663,9 @@ impl Session {
     pub fn listen(&mut self, g: &Range) {
         let s = g.server.snapshot();
         let f = s.controlled();
+        if let Some((msg, 150)) = f.mount_note {
+            self.tell(msg);
+        }
         let leader = (s.you() != 0).then(|| &s.play.as_ref().unwrap().fighters[0]);
         let entry = leader
             .into_iter()
@@ -1122,6 +1128,19 @@ impl Session {
                 if info.kind == Kind::Potion {
                     add("Drink", name(), one(Choice::Drink(item)));
                 }
+                let s = state(g);
+                let play = s.play.as_ref().unwrap();
+                if let Some(j) = play.closest_mount(&s.actors, s.you(), mounts::REACH)
+                    && f.saddle.is_none()
+                    && s.actors[j].hp > 0.
+                {
+                    let kind = s.actors[j].kind.beast().unwrap();
+                    add(
+                        "Pack",
+                        format!("on your {}", kind.name()),
+                        one(Choice::Mount(MountOrder::Load(j, i))),
+                    );
+                }
                 if let Some(to) = teleport::of(item) {
                     let travel = |party| {
                         one(Choice::Travel {
@@ -1131,8 +1150,9 @@ impl Session {
                     };
                     let there = format!("to the {} circle", CIRCLES[to].name);
                     add("Teleport", there, travel(false));
+                    add("Mounts", "within 2 m".into(), one(Choice::Caravan(item)));
                     if f.party > 0 {
-                        add("Take", "your party along".into(), travel(true));
+                        add("Take", "party and mounts within 4 m".into(), travel(true));
                     }
                 }
                 if matches!(info.kind, Kind::Book | Kind::Bag) {
@@ -1264,7 +1284,10 @@ impl Session {
         {
             self.tell("Your health is already full");
         }
-        if matches!(first, Choice::Travel { .. }) {
+        if matches!(
+            first,
+            Choice::Travel { .. } | Choice::Caravan(_) | Choice::Mount(_)
+        ) {
             // A step would end the cast.
             self.walk.stop();
         }
@@ -1411,6 +1434,9 @@ impl Session {
     }
     fn draw_inputs(&mut self, g: &mut Range) {
         let mut pad = self.pad;
+        if let Some(id) = self.lasso {
+            pad.pick = Some(Choice::Mount(MountOrder::Lasso(id)));
+        }
         let making = &g.server.snapshot().controlled().making;
         if matches!(pad.make, Some(Make::Stop)) && making.is_none() {
             // Whoever only closes a panel does nothing with the hands, so a cast goes on.
@@ -1474,6 +1500,9 @@ impl Session {
         }
         let state = g.server.snapshot();
         let fighter = state.controlled();
+        if fighter.rope.is_none() {
+            self.lasso = None;
+        }
         if was != (state.you(), fighter.wisp.is_some()) {
             self.before = None;
             self.pad = default();
@@ -2076,7 +2105,67 @@ pub fn input(
     if !g.playing {
         return;
     }
-    if now.just(Act::Possess) {
+    if !now.held(Act::Lasso) {
+        p.lasso = None;
+    }
+    if now.just(Act::Lasso) && !animal && !taken {
+        p.lasso = pointed(&g.frame, g.cursor, state(g));
+        p.walk.stop();
+        if p.lasso.is_none() {
+            p.tell("Point at a wild mount and hold the lasso key.");
+        }
+    } else if now.just(Act::Mount) && !animal {
+        let s = state(g);
+        let play = s.play.as_ref().unwrap();
+        let id = s.you();
+        p.walk.stop();
+        p.menu = None;
+        if s.controlled().saddle.is_some() {
+            p.pad.pick = Some(Choice::Mount(MountOrder::Dismount));
+        } else {
+            let mut deeds = vec![];
+            let mut add =
+                |verb, what, order| deeds.push((verb, what, Plan::Do(vec![Choice::Mount(order)])));
+            let chosen = pointed(&g.frame, g.cursor, s).filter(|&j| {
+                play.owns_mount(id, j) && s.actors[j].at.distance(s.actors[id].at) <= mounts::REACH
+            });
+            if let Some(j) = chosen.or_else(|| play.closest_mount(&s.actors, id, mounts::REACH)) {
+                let mount = play.fighters[j].mount.as_ref().unwrap();
+                let kind = s.actors[j].kind.beast().unwrap();
+                if s.actors[j].hp > 0. {
+                    add(
+                        "Ride",
+                        format!("{}   level {}", kind.name(), mount.level()),
+                        MountOrder::Ride(j),
+                    );
+                    add(
+                        "Care",
+                        format!("{:.0}/{:.0} health", s.actors[j].hp, play.most_health(j)),
+                        MountOrder::Care(j),
+                    );
+                    add("Feed", "Wheat".into(), MountOrder::Feed(j));
+                    for (slot, item) in mount.pack.iter().enumerate() {
+                        add(
+                            "Unload",
+                            format!("{} x {}", item.count, item.info().name),
+                            MountOrder::Unload(j, slot),
+                        );
+                    }
+                } else {
+                    add(
+                        "Revive",
+                        format!(
+                            "Health potion   {} s",
+                            (mounts::LAST - mount.fallen).div_ceil(60)
+                        ),
+                        MountOrder::Revive(j),
+                    );
+                }
+            }
+            add("Whistle", "within 60 m".into(), MountOrder::Whistle);
+            p.menu = Some(Menu { at, deeds });
+        }
+    } else if now.just(Act::Possess) {
         let whom = (!taken && state(g).you() == 0)
             .then(|| pointed(&g.frame, g.cursor, state(g)))
             .flatten();
@@ -4916,6 +5005,41 @@ mod tests {
     fn verbs(app: &App) -> Vec<&'static str> {
         let menu = session(app).menu.as_ref().unwrap();
         menu.deeds.iter().map(|d| d.0).collect()
+    }
+    #[test]
+    fn mount_keys_throw_hold_ride_and_dismount() {
+        let mut app = ready(&["I32"], 0);
+        let g = game_mut(&mut app);
+        g.server.loose(Beast::Donkey, &[1]);
+        let (a, _) = g.server.stage();
+        let at = a[0].at + Vec2::X * 1.8;
+        a[1].at = at;
+        g.shown = None;
+        aim(&mut app, [at.x, at.y, 0.]);
+        for _ in 0..30 {
+            tick(&mut app, &[KeyCode::KeyN], &[]);
+        }
+        assert!(
+            me(&app)
+                .rope
+                .is_some_and(|r| r.target == 1 && r.age >= mounts::THROW),
+            "{:?}",
+            me(&app).mount_note
+        );
+        tick(&mut app, &[], &[]);
+        assert!(me(&app).rope.is_none());
+        let g = game_mut(&mut app);
+        let (a, p) = g.server.stage();
+        a[1].at = a[0].at + Vec2::X * 1.6;
+        p.fighters[1].mount = Some(Box::default());
+        p.fighters[1].mount.as_mut().unwrap().owner = p.fighters[0].name.clone();
+        g.shown = None;
+        tick(&mut app, &[KeyCode::KeyM], &[]);
+        assert_eq!(verbs(&app), ["Ride", "Care", "Feed", "Whistle"]);
+        click(&mut app, Spot::Deed(0), MouseButton::Left);
+        assert_eq!(me(&app).saddle, Some(1), "{:?}", me(&app).mount_note);
+        tick(&mut app, &[KeyCode::KeyM], &[]);
+        assert_eq!(me(&app).saddle, None);
     }
     /// Until the cast is over.
     #[track_caller]

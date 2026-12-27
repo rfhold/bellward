@@ -34,6 +34,7 @@ pub enum Shape {
         item: ItemIndex,
     },
     Beast(Beast),
+    Tack(Beast),
     Bat,
     Spiderling,
     Egg {
@@ -554,7 +555,11 @@ impl Frame {
             }
             // The hand that helps at a station puts away what it holds.
             let aside = |m: &crate::sim::Making| !m.wields(kind, side);
-            let away = f.slung() || f.travel.is_some() || f.crafts().is_some_and(aside);
+            let away = f.slung()
+                || f.travel.is_some()
+                || f.saddle.is_some()
+                || f.rope.is_some()
+                || f.crafts().is_some_and(aside);
             let how = if solid && !(own && away) {
                 hold(kind, side, f)
             } else {

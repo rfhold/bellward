@@ -12,6 +12,7 @@ mod walk;
 
 pub use cursor::pointed;
 pub(crate) use search::Ways;
+pub(crate) use trip::Trail;
 pub(super) use trip::{Goal, Guide, Leg, Trip};
 pub use walk::Walk;
 

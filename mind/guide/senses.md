@@ -26,7 +26,8 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `tools` | list of the kinds of tools that are ready, in your hands or at your belt, such as `"hammer"` |
 | `working` | true while your work at a tree, a rock or a plant goes on |
 | `making` | nil, or your work at a station: `{ item, count, made, lost, share }`. `share` is how far the piece in work is, 0 to 1 |
-| `teleporting` | nil, or the teleport you cast: `{ to, party, share }`. `party` is true or false, `share` is how much of it is done, 0 to 1 |
+| `teleporting` | nil, or the teleport you cast: `{ to, party, mounts, share }`. `party` and `mounts` are true or false, `share` is how much of it is done, 0 to 1 |
+| `saddle`, `rope` | id of the mount you ride or the animal on your lasso, otherwise nil |
 | `circles` | list of the teleport circles you know, such as `"Castle"` |
 | `talking` | nil, or the name of whoever talks with you near by. Your body stays for it, see `bellward:talking` |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
@@ -52,6 +53,8 @@ end
 ```
 
 ## Animals
+`a.wary` counts down in seconds. A tamed animal has `a.mount`: `mine`, `level`, `metres` ridden, `capacity`, `stamina`, `pack` (only you see the items on your mount), `remaining` (seconds left to revive it when down).
+
 Stags live in the woods, sheep on the pastures, chickens near houses. They are no persons: `others`, `person`, friends and parties leave them out. Verbs that take a `who` take an animal too.
 
 Fields: `id`, `kind` (such as `"stag"` or `"wolf"`), `at`, `height`, `speed`, `facing`, `distance`, `health` (a share, 1 is whole and 0 is dead), `down`, `seen`, and `doing`: `"standing"`, `"eating"`, `"walking"`, `"watching"`, `"fleeing"`, `"fighting"` or `"down"`. `animal` is true, and false for a person. `name` is empty.

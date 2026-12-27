@@ -623,6 +623,40 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
         let help = p.keys.name(Act::Help);
         parts.extend(help.map(|key| (Some(key), "Help")));
         plate(o, o.h * 0.3, &parts);
+    } else if let Some(r) = s.controlled().rope {
+        let progress = format!(
+            "Hold against the pull   {}%",
+            100 * r.age / bellward_effects::sim::mounts::HOLD
+        );
+        plate(o, 0., &[(p.keys.name(Act::Lasso), &progress)]);
+    } else if let Some(j) = s.controlled().saddle.or_else(|| {
+        s.play
+            .as_ref()?
+            .closest_mount(&s.actors, s.you(), bellward_effects::sim::mounts::REACH)
+    }) && let Some(m) = s.play.as_ref().unwrap().fighters[j].mount.as_ref()
+    {
+        let play = s.play.as_ref().unwrap();
+        let f = &play.fighters[j];
+        let a = &s.actors[j];
+        let kind = a.kind.beast().unwrap();
+        let word = if s.controlled().saddle.is_some() {
+            "Dismount"
+        } else {
+            "Mount"
+        };
+        let details = format!(
+            "{}   Lv {}   {:.0} m   Health {:.0}/{:.0}   Stamina {:.0}/{:.0}   Pack {}/{}",
+            kind.name(),
+            m.level(),
+            m.metres,
+            a.hp,
+            play.most_health(j),
+            f.stamina,
+            f.stamina_limit(&play.balance),
+            m.pack.len(),
+            m.capacity(kind)
+        );
+        plate(o, 0., &[(None, &details), (p.keys.name(Act::Mount), word)]);
     } else if s.you() != 0 {
         let who = format!("You lead {}", crate::grounds::title(s, s.you()));
         plate(

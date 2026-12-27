@@ -71,6 +71,7 @@ impl Server {
         if !(play.fighters.get(id)).is_some_and(|f| f.life > 0 && !wild(f)) {
             return;
         }
+        play.loose_rope(id);
         play.unbind(id);
         if let Some(physics) = &mut self.physics {
             physics.remove(id);

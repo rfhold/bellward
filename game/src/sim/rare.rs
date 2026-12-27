@@ -66,7 +66,8 @@ impl Fighter {
         self.roll != 0 && (self.wears(CAPE, "O06") || self.bats())
     }
     pub(super) fn climbs(&self, p: &Actor, rock: &Actor, solid: Option<&Solid>) -> bool {
-        self.wears(FEET, "M07")
+        (self.wears(FEET, "M07")
+            || self.mount.is_some() && p.kind.beast() == Some(super::Beast::Ibex))
             && self.doll.is_none()
             && self.frozen == 0.
             && !self.bursting()

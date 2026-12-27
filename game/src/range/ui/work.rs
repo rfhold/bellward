@@ -223,10 +223,17 @@ pub fn travel(o: &mut Page, g: &Range, t: &Travel) {
         let all = s.play.as_ref().unwrap().company(s.you(), &s.actors);
         let names: Vec<_> = all.iter().map(|&j| bonds::name(s, j)).collect();
         name += &match &names[..] {
-            [] => ", nobody is near you".into(),
+            [] => ", no party nearby".into(),
             [one] => format!(" with {one}"),
             [more @ .., last] => format!(" with {} and {last}", more.join(", ")),
         };
+    }
+    if t.mounts {
+        let play = s.play.as_ref().unwrap();
+        let n = (0..play.fighters.len())
+            .filter(|&j| play.takes_mount(s.you(), j, &s.actors, t))
+            .count();
+        name += &format!(", {n} mount{}", if n == 1 { "" } else { "s" });
     }
     let head = Vec3::new(me.at.x, me.lift + HEAD, me.at.y);
     let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), head);
