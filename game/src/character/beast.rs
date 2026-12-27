@@ -7,7 +7,10 @@ use crate::{
 use crate::{
     dress::Shape,
     models::{Corner, Mesh, outline},
-    sim::{Beast, beasts::Glb},
+    sim::{
+        Beast,
+        beasts::{BAT, BAT_FILE, Glb, Model},
+    },
 };
 #[cfg(feature = "native")]
 use glam::{Mat4, Vec3};
@@ -24,17 +27,23 @@ pub struct Look {
     shapes: Vec<Vec<Corner>>,
 }
 #[cfg(feature = "native")]
-static LOOKS: LazyLock<Vec<Look>> = LazyLock::new(|| Beast::ALL.iter().map(|b| look(*b)).collect());
+static LOOKS: LazyLock<Vec<Look>> = LazyLock::new(|| {
+    Beast::ALL
+        .iter()
+        .map(|b| look(b.file(), b.model(), false))
+        .collect()
+});
 
 #[cfg(feature = "native")]
-fn look(kind: Beast) -> Look {
-    skin_of(kind.file(), kind.model())
-}
-#[cfg(feature = "native")]
-fn skin_of(file: &[u8], model: &crate::sim::beasts::Model) -> Look {
+fn look(file: &[u8], model: &Model, bare: bool) -> Look {
     let glb = Glb::open(file);
     let mut mesh = Mesh::default();
-    for piece in glb.pieces() {
+    let pieces = glb.json["meshes"]
+        .list()
+        .iter()
+        .filter(|m| !bare || m["name"].text() != "Knife")
+        .flat_map(|m| m["primitives"].list());
+    for piece in pieces {
         let from = &piece["attributes"];
         let first = mesh.corners.len() as u32;
         let shape = glb.floats::<3>(&from["POSITION"]).into_iter();
@@ -113,10 +122,14 @@ fn parts(corners: &[Corner]) -> Vec<usize> {
 }
 #[cfg(feature = "native")]
 impl Beast {
-    pub fn bat_mesh() -> &'static Mesh {
-        use crate::sim::beasts::Model;
-        static BAT: LazyLock<Look> = LazyLock::new(|| skin_of(Model::BAT, Model::bat()));
-        &BAT.mesh
+    pub fn bat_look() -> &'static Look {
+        static LOOK: LazyLock<Look> = LazyLock::new(|| look(BAT_FILE, &BAT, false));
+        &LOOK
+    }
+    pub fn bare_goblin() -> &'static Look {
+        static LOOK: LazyLock<Look> =
+            LazyLock::new(|| look(Beast::Goblin.file(), Beast::Goblin.model(), true));
+        &LOOK
     }
     pub fn look(self) -> &'static Look {
         &LOOKS[self as usize]
@@ -133,11 +146,11 @@ impl Actor {
 impl Frame {
     #[cfg(feature = "native")]
     pub(crate) fn bats(&mut self, i: usize, f: &Fighter, a: &Actor) {
-        use crate::sim::beasts::{Clip, Model};
+        use crate::sim::beasts::Clip;
         let Some(owner) = self.figures.owner(i) else {
             return;
         };
-        let m = Model::bat();
+        let m = &*BAT;
         let way = f.roll_dir;
         let yaw = glam::Quat::from_rotation_y(way.x.atan2(way.y));
         let u = f.roll as f32 / crate::sim::ROLL_TICKS as f32;
@@ -164,7 +177,39 @@ impl Frame {
         let limbs = f.limbs(a);
         self.hands[i] = [limbs[b.model().mouth.0].point(b.model().mouth.1); 2];
         #[cfg(feature = "native")]
-        self.hide(i, b.kind, b.left, &limbs);
+        if b.human_shape() && f.doll.is_none() {
+            let joints = crate::stance::pose(a, f, (self.time * 60.) as u32);
+            let owner = self.figures.owners.len();
+            self.dress(i, &joints, f, a);
+            if self.figures.owners.get(owner) != Some(&i) {
+                return;
+            }
+            let wolf = crate::sim::beasts::Animal::new(Beast::Wolf, i);
+            let mats = matrices(wolf.model(), &wolf.limbs(a, 0.));
+            if self.moon_shadows {
+                self.figures.add([Shape::WolfShadow], owner as u8, &mats);
+            } else {
+                for shape in &Beast::Wolf.look().shapes {
+                    self.shade(shape, &mats);
+                }
+            }
+        } else if b.bat() {
+            self.other_skin(
+                i,
+                Shape::Bat,
+                Beast::bat_look(),
+                &matrices(&BAT, &b.bat_limbs(a)),
+            );
+        } else if b.knife_away() {
+            self.other_skin(
+                i,
+                Shape::BareGoblin,
+                Beast::bare_goblin(),
+                &matrices(b.model(), &limbs),
+            );
+        } else {
+            self.hide(i, b.kind, b.left, &limbs);
+        }
     }
     #[cfg(feature = "native")]
     fn hide(&mut self, i: usize, kind: Beast, left: f32, limbs: &[crate::sim::beasts::Limb]) {
@@ -172,15 +217,20 @@ impl Frame {
             return;
         };
         let m = kind.model();
-        // Wet, frost and glow know the heights of a person.
-        let rest = Mat4::from_scale(Vec3::splat(LIKE_US / m.shoulder));
-        let mats: Vec<_> = (limbs.iter().zip(&m.joints))
-            .map(|(l, j)| {
-                let place = Mat4::from_rotation_translation(l.turn, l.at);
-                [place * Mat4::from_translation(-j.rest), rest]
-            })
-            .collect();
+        let mats = matrices(m, limbs);
         self.skin(owner, kind, left, &mats);
+    }
+    #[cfg(feature = "native")]
+    fn other_skin(&mut self, i: usize, shape: Shape, look: &Look, mats: &[[Mat4; 2]]) {
+        let Some(owner) = self.figures.owner(i) else {
+            return;
+        };
+        self.figures.add([shape], owner, mats);
+        if !self.moon_shadows {
+            for part in &look.shapes {
+                self.shade(part, mats);
+            }
+        }
     }
     /// The mesh of a mob, and its shadow until it begins to go.
     #[cfg(feature = "native")]
@@ -192,4 +242,16 @@ impl Frame {
             }
         }
     }
+}
+
+#[cfg(feature = "native")]
+fn matrices(m: &Model, limbs: &[crate::sim::beasts::Limb]) -> Vec<[Mat4; 2]> {
+    // Wet, frost and glow know the heights of a person.
+    let rest = Mat4::from_scale(Vec3::splat(LIKE_US / m.shoulder));
+    (limbs.iter().zip(&m.joints))
+        .map(|(l, j)| {
+            let place = Mat4::from_rotation_translation(l.turn, l.at);
+            [place * Mat4::from_translation(-j.rest), rest]
+        })
+        .collect()
 }

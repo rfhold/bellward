@@ -35,6 +35,8 @@ pub enum Shape {
     },
     Beast(Beast),
     Bat,
+    BareGoblin,
+    WolfShadow,
 }
 /// The high bit distinguishes a ghost from its body in the list of actors.
 pub const GHOST: usize = 1 << (usize::BITS - 1);
@@ -425,7 +427,7 @@ impl Frame {
             return;
         }
         // A ghost casts no shadow and has its weapons put away.
-        let mob = f.beast.as_deref();
+        let mob = f.beast.as_deref().filter(|b| !b.human_shape());
         let solid = i & GHOST == 0;
         let shadow = solid && !self.moon_shadows;
         let Some(owner) = self.figures.owner(i) else {

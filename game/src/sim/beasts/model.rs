@@ -8,6 +8,9 @@ pub const MOST_JOINTS: usize = 32;
 /// Frames a second in the clips, once read.
 const RATE: f32 = 30.;
 
+pub const BAT_FILE: &[u8] = include_bytes!("../../../assets/animals/bat.glb");
+pub static BAT: LazyLock<Model> = LazyLock::new(|| Model::read(&Glb::open(BAT_FILE)));
+
 pub static MODELS: LazyLock<Vec<Model>> = LazyLock::new(|| {
     let all = Beast::ALL.iter();
     all.map(|b| Model::read(&Glb::open(b.file()))).collect()
@@ -177,13 +180,6 @@ pub struct Model {
     tracks: Vec<Option<Track>>,
 }
 impl Model {
-    #[cfg(feature = "native")]
-    pub(crate) fn bat() -> &'static Model {
-        static BAT: LazyLock<Model> = LazyLock::new(|| Model::read(&Glb::open(Model::BAT)));
-        &BAT
-    }
-    #[cfg(feature = "native")]
-    pub(crate) const BAT: &'static [u8] = include_bytes!("../../../assets/animals/bat.glb");
     pub fn joint(&self, name: &str) -> usize {
         let found = self.joints.iter().position(|j| j.name == name);
         found.unwrap_or_else(|| panic!("no joint {name}"))
@@ -353,10 +349,25 @@ impl Model {
             .map(at),
             Build::Bird => {
                 // The middle of the body stands for the spine.
+                let shin = |side, foot| if named(side) { side } else { foot };
                 let mut all = [
-                    "Hips", "Hips", "Chest", "Neck", "Head", "Thigh.R", "Shin.R", "Foot.R",
-                    "Wing.R", "Wing2.R", "Wing2.R", "Thigh.L", "Shin.L", "Foot.L", "Wing.L",
-                    "Wing2.L", "Wing2.L",
+                    "Hips",
+                    "Hips",
+                    "Chest",
+                    "Neck",
+                    "Head",
+                    "Thigh.R",
+                    shin("Shin.R", "Foot.R"),
+                    "Foot.R",
+                    "Wing.R",
+                    "Wing2.R",
+                    "Wing2.R",
+                    "Thigh.L",
+                    shin("Shin.L", "Foot.L"),
+                    "Foot.L",
+                    "Wing.L",
+                    "Wing2.L",
+                    "Wing2.L",
                 ]
                 .map(|joint| match joint {
                     "Shin.R" if !named(joint) => at("Thigh.R"),
@@ -499,7 +510,8 @@ impl Model {
         };
         let still = joints[0].offset;
         let read = |c: Clip| {
-            let clip = clip(c)?;
+            let reverse = c == Clip::Landing && clip(Clip::ToBat).is_some();
+            let clip = clip(if reverse { Clip::ToBat } else { c })?;
             let facts = &clip["extras"];
             let numbers = |name: &str| -> Vec<f32> {
                 let all = facts[name].list().iter();
@@ -507,7 +519,10 @@ impl Model {
             };
             let pair = |name: &str| <[f32; 2]>::try_from(numbers(name)).ok();
             let by = facts["by"].text();
-            let frames = frames(glb, clip, &bones, still);
+            let mut frames = frames(glb, clip, &bones, still);
+            if reverse {
+                frames.reverse();
+            }
             let ends = [frames[0].hips.y, frames[frames.len() - 1].hips.y];
             let over = ends.map(|y| (y - still.y).abs());
             // The roll goes round as a whole.
@@ -516,7 +531,9 @@ impl Model {
                 hits: numbers("hits"),
                 by: anchor(if by.is_empty() { "HeadTop" } else { by }),
                 hold: pair("hold").or((c == Clip::Roll).then_some(whole)),
-                air: pair("air").unwrap_or_default(),
+                air: pair("air")
+                    .map(|[a, b]| if reverse { [0., b - a] } else { [a, b] })
+                    .unwrap_or_default(),
                 rise: facts["rise"].number().unwrap_or(0.),
                 ground: ends[usize::from(over[1] < over[0])],
                 stride: facts["stride"].number().unwrap_or(0.),

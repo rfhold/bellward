@@ -1,7 +1,7 @@
 use crate::{
     draw::*,
     sim::{
-        Actor, BEAM_WINDUP, Body, Kind, Snapshot,
+        Actor, BEAM_WINDUP, Body, Kind, Natural, Snapshot,
         Spell::*,
         beasts::{Animal, Boss, Clip, What},
     },
@@ -128,6 +128,41 @@ impl Frame {
                 }
             }
             self.rare_effects(state, play);
+            for shot in &play.missiles {
+                self.level(shot.lift);
+                if self.covered(shot.at, shot.lift) || !self.shows(shot.at, 1., 4.) {
+                    continue;
+                }
+                let u = 1. - shot.left / shot.range;
+                let arc = if shot.with == Natural::Boulder {
+                    4.
+                } else {
+                    0.55
+                };
+                let y = shot.height + (0.85 - shot.height) * u + arc * u * (1. - u);
+                let p = pos(shot.at, y);
+                let way = pos(shot.way, 0.);
+                match shot.with {
+                    Natural::Boulder => self.flying_stone(p),
+                    Natural::ThrownKnife => {
+                        self.stick(p - way * 0.14, p + way * 0.18, 0.053, 0.002, rgb(0xe0e7ef));
+                        self.stick(p - way * 0.26, p - way * 0.14, 0.03, 0.03, rgb(0x654124));
+                    }
+                    Natural::FireDart => {
+                        for k in 0..8 {
+                            let tail = k as f32 / 8.;
+                            self.mote(
+                                p - way * tail * 0.6,
+                                0.12 * (1. - tail),
+                                rgb(0xffdd69).lerp(rgb(0xfa4914), tail),
+                                1. - tail,
+                            );
+                        }
+                        self.halo(p, 0.35, rgb(0xff7830).extend(0.5));
+                    }
+                    _ => {}
+                }
+            }
             for w in &play.webs {
                 self.level(w.lift);
                 if self.covered(w.at, w.lift) || !self.shows(w.at, 1., 3.) {
@@ -184,6 +219,54 @@ impl Frame {
                         && let Some(What::Boss(skill)) = b.current().map(|m| m.what)
                     {
                         self.boss_effect(a, b, skill);
+                    } else if let Some(act) = b.act {
+                        let m = b.model();
+                        match act.clip {
+                            Clip::Mist => {
+                                let strength = (act.time.min(m.length(act.clip) - act.time) * 3.)
+                                    .clamp(0., 1.);
+                                for k in 0..50 {
+                                    let at = a.at
+                                        + circle(2.4 * k as f32 + self.time * 2.)
+                                            * (rand(k) * 0.68);
+                                    self.mote(
+                                        pos(at, 0.1 + rand(k + 55) * 0.85),
+                                        0.31 * strength,
+                                        rgb(0xbac3da),
+                                        0.76 * strength,
+                                    );
+                                }
+                            }
+                            Clip::Boulder
+                                if act.time >= 0.6
+                                    && act.time + 0.5 * crate::sim::DT < m.hits(act.clip)[0] =>
+                            {
+                                let (joint, local) = m.by(act.clip);
+                                self.flying_stone(f.limbs(a)[joint].point(local));
+                            }
+                            Clip::Wail | Clip::Burst | Clip::Slam => {
+                                let age = act.time - m.hits(act.clip)[0];
+                                if (0. ..0.5).contains(&age) {
+                                    let (range, tone, y) = match act.clip {
+                                        Clip::Wail => (6., 0xb3e5fd, 1.),
+                                        Clip::Burst => (3., 0xff8e35, 0.5),
+                                        _ => (3.8, 0xb29571, 0.15),
+                                    };
+                                    for k in 0..48 {
+                                        let at = a.at
+                                            + circle(k as f32 * TAU / 48.) * (age * 2. * range);
+                                        self.mote(
+                                            pos(at, y + 0.25 * rand(k)),
+                                            0.17,
+                                            rgb(tone),
+                                            1. - age * 2.,
+                                        );
+                                    }
+                                }
+                            }
+                            Clip::Unearth => self.rock(a.at, 0.8, 71, rgb(0x765038)),
+                            _ => {}
+                        }
                     }
                     if b.buried() {
                         if state.controlled().reveals(
@@ -641,6 +724,10 @@ impl Frame {
                 self.halo(q, 0.045, flame.extend(0.75 * (f * TAU * 0.5).sin()));
             }
         }
+    }
+    fn flying_stone(&mut self, p: Vec3) {
+        self.stick(p - UP * 0.34, p, 0.18, 0.39, rgb(0x706964));
+        self.stick(p, p + UP * 0.31, 0.39, 0.19, rgb(0xa29682));
     }
     pub(crate) fn rock(&mut self, p: Vec2, r: f32, seed: usize, c: Vec3) {
         let point = |j: usize, row: usize| {

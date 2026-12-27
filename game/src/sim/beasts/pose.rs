@@ -116,11 +116,13 @@ pub(crate) enum Bones {
     Gathered,
     /// The wind took them away from each other.
     Scattered,
+    Burned,
 }
 
 #[derive(Clone, Debug)]
 pub struct Animal {
     pub kind: Beast,
+    pub stranger: bool,
     pub doing: Doing,
     /// Wants to eat, and how far the head is down.
     pub eating: bool,
@@ -200,7 +202,7 @@ pub(crate) fn yaw(dir: Vec2) -> Quat {
 fn leads(m: &Model, clip: Clip) -> Option<Place> {
     match clip {
         _ if m.rise(clip) == 0. => None,
-        Clip::TakeOff => Some(Place::Air),
+        Clip::TakeOff | Clip::ToBat => Some(Place::Air),
         Clip::Dig => Some(Place::Sand),
         Clip::Dive if m.rise(clip) < 0. => Some(Place::Under),
         _ => Some(Place::Ground),
@@ -216,6 +218,7 @@ impl Animal {
         let own = |k: usize| crate::draw::rand(salt * 7 + k);
         Self {
             kind,
+            stranger: kind == Beast::Werewolf,
             doing: Doing::Standing,
             eating: false,
             bowed: 0.,
@@ -300,7 +303,9 @@ impl Animal {
     }
     /// It flies, or is about to. No wall and no fence is in its way.
     pub(crate) fn soars(&self) -> bool {
-        self.place == Place::Air || self.playing(Clip::TakeOff).is_some()
+        self.place == Place::Air
+            || self.playing(Clip::TakeOff).is_some()
+            || self.playing(Clip::ToBat).is_some()
     }
     /// The water carries it, and it knows how to swim.
     pub(crate) fn floats(&self, depth: f32) -> bool {
@@ -355,7 +360,13 @@ impl Animal {
         if self.place != Place::Ground && rise > 0. {
             act.scale = (lift - self.base) / rise;
         }
-        if now.clip == Clip::TakeOff {
+        if matches!(now.what, super::What::Upright(_)) {
+            act.held = false;
+        }
+        if self.kind == Beast::Werewolf && now.clip != Clip::Change {
+            self.stranger = false;
+        }
+        if matches!(now.clip, Clip::TakeOff | Clip::ToBat) {
             self.beat = 0.;
         }
     }
@@ -404,7 +415,7 @@ impl Animal {
         self.going = towards(self.going, going, DT / BLEND);
         let limit = calm * if self.running > 0.5 { 1.5 } else { 1.8 };
         self.running = towards(self.running, share(speed > limit), DT / BLEND);
-        let stride = m.walk.stride + (m.run.stride - m.walk.stride) * self.running;
+        let stride = m.walk.stride + (m.stride(self.run_clip()) - m.walk.stride) * self.running;
         let step = speed * DT / stride;
         self.cycle = if self.kind == Beast::Crab && p.locomotion.dot(p.dir.perp()) > 0. {
             (self.cycle - step).rem_euclid(1.)
@@ -431,6 +442,9 @@ impl Animal {
             over = (act.time >= m.length(act.clip)).then_some(act.clip);
         }
         if let Some(clip) = over {
+            if clip == Clip::Change {
+                self.stranger = !self.stranger;
+            }
             if !self.next_stride() {
                 self.act = None;
                 self.rest = (REST / DT) as u32;
@@ -555,7 +569,12 @@ impl Animal {
         let climbs = (goal - p.lift).clamp(-step, step);
         p.lift += climbs;
         let speed = p.speed * WALK;
-        let beats = speed.max(flight.pace * 0.8) * DT / m.stride(Clip::Flying);
+        let wings = if self.kind == Beast::Vampire {
+            &*super::BAT
+        } else {
+            m
+        };
+        let beats = speed.max(flight.pace * 0.8) * DT / wings.stride(Clip::Flying);
         self.beat = (self.beat + beats).fract();
         // On an even way the wings rest now and then.
         let easy = climbs < step * 0.5 && speed > flight.pace * 0.6;
@@ -572,6 +591,22 @@ impl Animal {
     pub fn buried(&self) -> bool {
         self.place == Place::Sand && self.act.is_none()
     }
+    pub fn human_shape(&self) -> bool {
+        self.stranger && self.act.is_none()
+    }
+    pub(crate) fn bat_limbs(&self, p: &Actor) -> Vec<Limb> {
+        let m = &*super::BAT;
+        let flying = m.sample(Clip::Flying, self.beat * m.length(Clip::Flying));
+        let pose = flying.mix(&m.round(Clip::Gliding, self.idle), smooth(self.glides));
+        m.limbs(&pose, pos(p.at, 0.), yaw(p.dir))
+    }
+    fn run_clip(&self) -> Clip {
+        if self.kind == Beast::Goblin && self.holds.is_some() {
+            Clip::RunLoaded
+        } else {
+            Clip::Running
+        }
+    }
     fn pose(&self) -> Pose {
         let m = self.model();
         if self.buried() {
@@ -586,7 +621,7 @@ impl Animal {
             let steps = if self.running <= 0. {
                 step(Clip::Walking)
             } else {
-                step(Clip::Walking).mix(&step(Clip::Running), smooth(self.running))
+                step(Clip::Walking).mix(&step(self.run_clip()), smooth(self.running))
             };
             pose = pose.mix(&steps, smooth(self.going));
         }
@@ -597,7 +632,7 @@ impl Animal {
         if self.hung > 0. {
             pose = pose.mix(&round(Clip::Climb), smooth(self.hung));
         }
-        if self.airy > 0. {
+        if self.airy > 0. && m.has(Clip::Flying) {
             let glide = m.round(Clip::Gliding, self.idle);
             let wings = round(Clip::Flying).mix(&glide, smooth(self.glides));
             pose = pose.mix(&wings, smooth(self.airy));
@@ -615,7 +650,15 @@ impl Animal {
             pose = pose.plus(&rest, &m.sample(Clip::Hurt, t), fade);
         }
         if let Some(act) = self.act {
-            let mut now = m.sample(act.clip, act.time);
+            let reverse = act.clip == Clip::Change && !self.stranger;
+            let mut now = m.sample(
+                act.clip,
+                if reverse {
+                    m.length(act.clip) - act.time
+                } else {
+                    act.time
+                },
+            );
             // The height belongs to the place of the body, see `carry`.
             if !matches!(act.clip, Clip::Dig | Clip::Emerge) {
                 now.hips.y -= m.raise(act.clip, act.time);
@@ -627,12 +670,18 @@ impl Animal {
                 Clip::Charge if self.kind == Beast::Bull => 1.,
                 _ if act.rounds > 0 => 1.,
                 Clip::Rising | Clip::Emerge => 1.,
+                Clip::Change if !reverse => 1.,
+                Clip::Landing if self.kind == Beast::Vampire => 1.,
                 _ if self.place != Place::Ground => act.time / 0.2,
                 _ => act.time / 0.09,
             };
             let len = m.length(act.clip);
             let goes_on = act.held && m.hold(act.clip).is_some_and(|h| h[1] >= len);
-            let end = if goes_on || act.clip == Clip::Dig || self.more_strides() {
+            let end = if goes_on
+                || reverse
+                || self.more_strides()
+                || matches!(act.clip, Clip::Dig | Clip::ToBat)
+            {
                 1.
             } else {
                 (len - act.time) / 0.2

@@ -141,6 +141,7 @@ pub(crate) fn drive(
             | What::Boss(super::Boss::Charge | super::Boss::Mist)
             | What::Wing(Wing::Step)
             | What::Hoof(super::Hoof::Climb | super::Hoof::Charge | super::Hoof::Burst) => true,
+            What::Upright(u) => u.step(&b).is_some(),
             What::Blow(blow) => blow.far > 0.,
             _ => false,
         };

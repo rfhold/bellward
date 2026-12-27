@@ -9,6 +9,7 @@ use bellward_effects::{
     sim::{Beast, Snapshot},
 };
 use bevy::{
+    camera::visibility::RenderLayers,
     image::{CompressedImageFormats, ImageSampler, ImageSamplerDescriptor, ImageType},
     mesh::{Indices, MeshTag, VertexAttributeValues},
     render::{render_resource::CompareFunction, storage::ShaderBuffer},
@@ -296,7 +297,11 @@ pub fn setup(
         let mesh = upload(&kind.look().mesh);
         stock.insert(Shape::Beast(kind), meshes.add(mesh));
     }
-    stock.insert(Shape::Bat, meshes.add(upload(Beast::bat_mesh())));
+    stock.insert(Shape::Bat, meshes.add(upload(&Beast::bat_look().mesh)));
+    stock.insert(
+        Shape::BareGoblin,
+        meshes.add(upload(&Beast::bare_goblin().mesh)),
+    );
     let mut buffer = ShaderBuffer::from(vec![0u8; HEAD]);
     buffer.resize_buffer((HEAD + 128) as u64);
     let data = buffers.add(buffer);
@@ -364,9 +369,22 @@ fn appearance(frame: &Frame, s: &Snapshot, plain: &[f32; 6], view: usize) -> (Ow
         }
         let a = &s.actors[id];
         let burn = (a.heat / 0.7).min(1.);
-        let (cloth, share, tall) = match &body.beast {
+        let (cloth, share, tall) = match body
+            .beast
+            .as_deref()
+            .filter(|b| !b.human_shape() || body.doll.is_some())
+        {
             Some(b) => (
-                Vec4::new(-1., b.model().span, 0., 1.),
+                Vec4::new(
+                    -1.,
+                    if b.bat() {
+                        bellward_effects::sim::beasts::BAT.span
+                    } else {
+                        b.model().span
+                    },
+                    0.,
+                    1.,
+                ),
                 (b.left < 1.).then_some(-b.left.max(0.001)),
                 (b.model().height / 1.8).min(1.),
             ),
@@ -414,6 +432,7 @@ pub fn update(
         &mut Mesh3d,
         &mut MeshMaterial3d<Figure>,
         &mut MeshTag,
+        Option<&mut RenderLayers>,
         &mut Visibility,
     )>,
     mut last: Local<Option<(u32, [[f32; 4]; 28])>>,
@@ -447,11 +466,32 @@ pub fn update(
         let mine = figures.draws.iter().filter(|d| match kind {
             0 => !thin(d.owner),
             1 => thin(d.owner),
-            _ => Some(d.owner) == me,
+            _ => Some(d.owner) == me && d.shape != Shape::WolfShadow,
         });
         let mut n = 0;
         for (draw, &layer) in mine.flat_map(|d| layers.iter().map(move |l| (d, l))) {
-            let mesh = &stock.meshes[&draw.shape];
+            let shadow = draw.shape == Shape::WolfShadow;
+            let mesh = &stock.meshes[&if shadow {
+                Shape::Beast(Beast::Wolf)
+            } else {
+                draw.shape
+            }];
+            let visibility = || {
+                if shadow {
+                    sky::shadow_only()
+                } else if figures
+                    .owners
+                    .get(draw.owner as usize)
+                    .and_then(|&id| s.play.as_ref()?.fighters.get(id))
+                    .is_some_and(|f| {
+                        f.doll.is_none() && f.beast.as_ref().is_some_and(|b| b.human_shape())
+                    })
+                {
+                    RenderLayers::default()
+                } else {
+                    sky::casts()
+                }
+            };
             let material = match draw.shape {
                 _ if layer == Layer::Behind => 3 * MATERIALS,
                 Shape::Body { human, .. } => usize::from(human) + MATERIALS * layer as usize,
@@ -468,14 +508,17 @@ pub fn update(
                     NoFrustumCulling,
                 ));
                 if layer == Layer::Solid {
-                    one.insert(sky::casts());
+                    one.insert(visibility());
                 }
                 pool.push(one.id());
                 continue;
             };
-            let Ok((mut m, mut mat, mut t, mut v)) = shown.get_mut(entity) else {
+            let Ok((mut m, mut mat, mut t, layers, mut v)) = shown.get_mut(entity) else {
                 continue;
             };
+            if let Some(mut layers) = layers {
+                layers.set_if_neq(visibility());
+            }
             if m.0 != *mesh {
                 m.0 = mesh.clone();
             }

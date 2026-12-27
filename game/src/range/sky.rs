@@ -50,6 +50,9 @@ pub struct Moon;
 pub fn casts() -> RenderLayers {
     RenderLayers::from_layers(&[0, LAYER])
 }
+pub fn shadow_only() -> RenderLayers {
+    RenderLayers::layer(LAYER)
+}
 pub fn setup(
     mut commands: Commands,
     mut buffers: ResMut<Assets<ShaderBuffer>>,

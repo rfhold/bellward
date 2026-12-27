@@ -250,7 +250,8 @@ impl Me<'_> {
     /// Whether nothing stands between it and this one.
     pub fn sees(&self, q: &Actor) -> bool {
         let solid = self.scene.play.land.solid;
-        reaches(solid, self.p.at, self.floor(), q.at, q.lift) && !self.ground.shelters(q.at)
+        let clear = reaches(solid, self.p.at, self.floor(), q.at, q.lift);
+        clear && (self.b.kind == Beast::Ghost || !self.ground.shelters(q.at))
     }
     /// Whether its body can go there from here: into the air, up a thread, under water.
     pub fn leads(&self, to: Place) -> bool {
@@ -408,7 +409,8 @@ impl Mind {
         let calm = matches!(row.temper, Temper::Calm);
         if let Some(by) = hurt {
             let from = actors[by].at;
-            let spits = row.moves.iter().any(|m| matches!(m.what, What::Spit));
+            let spits = me.b.kind == Beast::Goblin
+                || row.moves.iter().any(|m| matches!(m.what, What::Spit));
             let close = from.distance(p.at)
                 < if me.b.kind == Beast::Bull {
                     row.sight
@@ -670,6 +672,17 @@ impl Mind {
             out.doing = Doing::Fighting;
             return;
         }
+        if b.kind == Beast::Werewolf && !b.stranger && b.free() && matches!(self.wish, Wish::Rest) {
+            out.pad.press = Some(Button::One);
+            return;
+        }
+        if b.bat() && !matches!(self.wish, Wish::Fight(_)) {
+            out.pad.movement = (me.herd.at - p.at).normalize_or(p.dir);
+            if b.next.is_none() && b.rest == 0 {
+                out.pad.press = me.key(Place::Ground);
+            }
+            return;
+        }
         if b.place == Place::Sand {
             if b.free() && b.rest == 0 && !matches!(self.wish, Wish::Rest | Wish::Lurk) {
                 out.pad.press = me.key(Place::Ground);
@@ -695,6 +708,10 @@ impl Mind {
                 out.pad.movement = self.way * ease;
                 out.doing = Doing::Walking;
                 self.wing(me, goal, out);
+                if b.kind == Beast::Goblin && b.holds.is_some() {
+                    out.pad.movement = self.way;
+                    out.pad.sprint = true;
+                }
                 self.lays_down(me, goal, out);
             }
             Wish::Fetch(at) => {
@@ -753,10 +770,10 @@ impl Mind {
             // It slows down on the last metres, or it would fly around the place for ever.
             out.pad.movement = self.way * (far / 6.).clamp(0.3, 1.);
             if far < LANDS && me.b.next.is_none() {
-                out.pad.press = Some(Button::Space);
+                out.pad.press = me.key(Place::Ground);
             }
         } else if far > WINGS && self.rises(me) {
-            out.pad.press = Some(Button::Space);
+            out.pad.press = me.key(Place::Air);
         }
     }
 }

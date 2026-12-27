@@ -19,6 +19,7 @@ mod model;
 mod moves;
 mod pose;
 mod rig;
+mod upright;
 mod wings;
 pub(crate) use drive::{drive, wield};
 pub use glb::{Glb, Json};
@@ -29,13 +30,14 @@ pub use herds::{HERDS, Herd};
 pub(crate) use herds::{carried, lose, lost};
 pub(crate) use herds::{settle, think_all};
 pub use hooves::Hoof;
-pub use model::{Build, Clip, MOST_JOINTS, Model};
+pub use model::{BAT, BAT_FILE, Build, Clip, MOST_JOINTS, Model};
 pub(crate) use model::{Limb, middle};
 pub(crate) use moves::yields;
 pub use moves::{Blow, Button, Cry, Move, Shout, Way, What};
 pub(crate) use pose::Bones;
 pub use pose::{Animal, Doing, Place};
 pub(crate) use rig::rigged;
+pub use upright::{Missile, Upright};
 pub use wings::Wing;
 
 use super::play::Action;
@@ -624,35 +626,75 @@ kinds! {
         paces: [0.85, 1.25, 2.9],
         turn: 7.,
         temper: Temper::Thief,
+        shy: 3.,
+        moves: &[
+            head("stab", Stab, 0.4, 1.),
+            Move::new(Button::Right, "throw knife", Clip::Throw, What::Upright(Upright::Knife)),
+            Move::new(Button::Space, "grab", Clip::Grab, What::Take),
+        ],
         ..PLAIN
     }
     Ogre "ogre" {
-        paces: [0.92, 1.3, 2.5],
-        turn: 2.8,
+        paces: [0.92, 1.3, 2.5], turn: 2.8,
+        temper: upright::hunter(16., 32., false), haunt: Haunt::Prowl,
+        moves: &[
+            head("club", Club, 0.55, 7.),
+            Move::new(Button::Right, "throw boulder", Clip::Boulder, What::Upright(Upright::Boulder)),
+            blow(Button::Space, "ground slam", Clip::Slam, Blow { with: Slam, way: Way::Round, reach: 3.8, cos: ROUND, push: 8., sweep: true, ..BLOW }),
+        ],
         ..PLAIN
     }
     Zombie "zombie" {
-        paces: [0.85, 1.1, 1.95],
-        turn: 3.,
+        paces: [0.85, 1.1, 1.95], turn: 3., gathers: 3.,
+        temper: upright::hunter(16., 28., false), haunt: Haunt::Prowl,
+        moves: &[
+            head("claw", Claw, 0.45, 1.),
+            blow(Button::Right, "grab", Clip::Grab, Blow { with: Grab, reach: 0.45, push: 0., ..BLOW }),
+        ],
         ..PLAIN
     }
     Ghost "ghost" {
         paces: [1.1, 1.6, 3.6],
+        temper: upright::hunter(8., 14., false), haunt: Haunt::Prowl,
+        moves: &[
+            head("cold touch", ColdTouch, 0.45, 0.),
+            Move::new(Button::Right, "wail", Clip::Wail, What::Upright(Upright::Wail)),
+            Move::new(Button::Space, "pass", Clip::Pass, What::Upright(Upright::Pass)),
+        ],
         ..PLAIN
     }
     Vampire "vampire" {
-        paces: [1.2, 1.8, 3.9],
-        turn: 6.,
+        paces: [1.2, 1.8, 3.9], turn: 6.,
+        temper: upright::hunter(14., 36., false), haunt: Haunt::Prowl,
+        flies: Some(Flight { height: 4., pace: 6., climb: 4., turn: 4. }),
+        moves: &[
+            head("claw", Claw, 0.5, 1.5),
+            blow(Button::Right, "drink", Clip::Drink, Blow { with: Drink, reach: 0.65, push: 0., ..BLOW }),
+            Move::new(Button::Space, "mist", Clip::Mist, What::Upright(Upright::Mist)),
+            Move::new(Button::One, "bat", Clip::ToBat, What::Go(Place::Air)),
+            Move::new(Button::One, "land", Clip::Landing, What::Go(Place::Ground)).when(Place::Air),
+        ],
         ..PLAIN
     }
     Werewolf "werewolf" {
-        paces: [1.3, 1.9, 8.15],
-        turn: 6.,
+        paces: [1.3, 1.9, 8.15], turn: 6.,
+        temper: upright::hunter(9., 38., true), haunt: Haunt::Prowl,
+        moves: &[
+            blow(Button::Left, "claws", Clip::Striking, Blow { with: Claw, reach: 0.5, push: 0.4, step: 0.5, ..BLOW }),
+            blow(Button::Right, "leap", Clip::Pounce, Blow { with: Claw, reach: 0.45, push: 4., far: 6., ..BLOW }),
+            Move::new(Button::Space, "howl", Clip::Howl, What::Cry(Cry::Call, 45.)),
+            Move::new(Button::One, "change", Clip::Change, What::Upright(Upright::Change)),
+        ],
         ..PLAIN
     }
     Imp "imp" {
-        paces: [1.08, 1.5, 3.8],
-        turn: 8.,
+        paces: [1.08, 1.5, 3.8], turn: 8.,
+        temper: upright::hunter(12., 24., true), haunt: Haunt::Prowl,
+        moves: &[
+            Move::new(Button::Left, "fire dart", Clip::Striking, What::Upright(Upright::Dart)),
+            blow(Button::Right, "burst", Clip::Burst, Blow { with: FireBurst, way: Way::Round, reach: 3., cos: ROUND, push: 3., sweep: true, ..BLOW }),
+            Move::new(Button::Space, "blink", Clip::Blink, What::Upright(Upright::Blink)),
+        ],
         ..PLAIN
     }
     SpiderQueen "spiderqueen" {

@@ -87,6 +87,7 @@ impl Server {
         play.webs.retain(|w| w.owner != id);
         play.embers.retain(|e| e.by != id);
         play.summons.retain(|s| s.owner != id);
+        play.missiles.retain(|m| m.owner != id);
         play.rest(id, None);
         play.cries.retain(|c| c.by != id);
         play.memory.forget(id);
@@ -164,6 +165,7 @@ mod tests {
             .chain(s.lulls.iter().map(|l| l.owner))
             .chain(play.arrows.iter().map(|a| a.owner))
             .chain(play.summons.iter().map(|a| a.owner))
+            .chain(play.missiles.iter().map(|a| a.owner))
             .chain(play.graves.iter().map(|g| g.owner))
             .chain(play.cues.iter().map(|c| c.owner))
             .chain(play.blows.iter().map(|b| b.owner))

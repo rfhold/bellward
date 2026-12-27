@@ -95,6 +95,7 @@ pub enum What {
     Cast(Spell),
     /// What it holds does this, as in the hands of a person. Only for those built like one.
     Arm(Action),
+    Upright(super::Upright),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cry {
@@ -206,6 +207,9 @@ impl Beast {
     /// Metres from the middle of the body that its main blow reaches.
     pub(crate) fn arm(self) -> f32 {
         let m = self.model();
+        if self == Beast::Imp {
+            return 10.;
+        }
         if self.upright() {
             return Action::Sword.reach();
         }
@@ -277,6 +281,7 @@ impl Animal {
             What::Blow(blow) => Action::Natural(blow.with),
             What::Web => Action::Natural(Natural::Web),
             What::Spit => Action::Natural(Natural::Spit),
+            What::Upright(u) => Action::Natural(u.strike()?),
             What::Breath(spell) | What::Cast(spell) => Action::Cast(spell),
             _ => return None,
         };
@@ -305,6 +310,7 @@ impl Animal {
             | What::Take
             | What::Web
             | What::Spit
+            | What::Upright(_)
             | What::Breath(_)
             | What::Cast(_) => 1.,
             _ => return None,
@@ -331,7 +337,8 @@ impl Animal {
         // The clip goes on by a tick after this.
         let now = |hit: &f32| (act.time..act.time + DT).contains(&(hit - DT / 2.));
         let mut hits = self.model().hits(act.clip).iter();
-        act.number.filter(|_| hits.any(now) || self.boss_signal())
+        act.number
+            .filter(|_| hits.any(now) || self.boss_signal() || self.step_due())
     }
     /// What streams out of its mouth in this tick.
     fn breathes(&self) -> Option<Spell> {
@@ -388,6 +395,7 @@ impl Server {
                 What::Wing(super::Wing::Roar) => self.bear_roar(id, number),
                 What::Cry(what, reach) => self.cry(id, kind, what, reach),
                 What::Take => self.snatch(id),
+                What::Upright(u) => self.upright_move(id, number, u),
                 What::Web | What::Spit => self.throw_glob(id, number),
                 What::Cast(spell) => {
                     let p = &self.state.actors[id];
@@ -457,6 +465,7 @@ impl Server {
         if kind == Beast::Unicorn && blow.way == Way::Rear {
             self.throw_kick(p, &met);
         }
+        self.upright_blow(id, blow.with, &met);
         if let Some((ail, left, takes)) = might.leaves {
             let fighters = &mut self.state.play.as_mut().unwrap().fighters;
             for &j in &met {

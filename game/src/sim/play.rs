@@ -56,6 +56,17 @@ pub enum Natural {
     Paw,
     Roar,
     Sting,
+    Stab,
+    Club,
+    Claw,
+    Grab,
+    ColdTouch,
+    Drink,
+    FireBurst,
+    ThrownKnife,
+    Boulder,
+    FireDart,
+    Wail,
 }
 /// Reach, facing cosine and push of one melee hit.
 pub(super) struct Melee {
@@ -399,6 +410,7 @@ pub struct Play {
     pub messes: Vec<Mess>,
     pub webs: Vec<Web>,
     pub(crate) summons: Vec<beasts::boss::Summon>,
+    pub missiles: Vec<beasts::Missile>,
     /// Cries of mobs that can still be heard.
     pub cries: Vec<Shout>,
     /// Where the wild mobs live.
@@ -840,7 +852,10 @@ impl Play {
             f.impulse += pos(dir * force, up);
             p.velocity = Vec2::ZERO;
             // Wind takes dead bones away from each other.
-            let bones = f.beast.as_mut().filter(|b| b.kind.row().gathers > 0.);
+            let bones = f
+                .beast
+                .as_mut()
+                .filter(|b| b.kind == beasts::Beast::Skeleton);
             if let Some(b) = bones
                 && matches!(spell, Push | Gust | Nova)
                 && p.hp <= damage * might
@@ -1496,6 +1511,7 @@ impl Server {
         self.rare_moves();
         self.fly();
         self.webs();
+        self.missiles();
         self.grips();
         self.equipment();
         self.suffer();
@@ -1947,6 +1963,11 @@ impl Server {
                 break;
             }
             let old = s.actors[j].hp;
+            let damage = if a == Action::Natural(Natural::FireBurst) {
+                damage * play.fighters[j].fire_share()
+            } else {
+                damage
+            };
             play.wound(j, &mut s.actors[j], damage, d * hit.push);
             let weapon = match a {
                 Action::Natural(Natural::Butt) if play.fighters[id].wears(items::HEAD, "J09") => {

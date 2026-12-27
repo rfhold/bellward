@@ -200,6 +200,13 @@ impl Server {
                 let most = f.most_health(&play.balance);
                 let hp = &mut self.state.actors[id].hp;
                 *hp = (*hp + might.damage * DT / (to - from)).min(most);
+                self.state.play.as_mut().unwrap().trace.health(
+                    id,
+                    p.hp,
+                    *hp,
+                    id,
+                    crate::sim::trace::Via::SelfCast,
+                );
                 if elapsed % 0.6 < DT {
                     let cue = Cue::new(CueKind::Own(4, 2), id, p.at, p.at).on(p.lift);
                     self.state.play.as_mut().unwrap().cues.push(cue);

@@ -285,6 +285,7 @@ pub(super) fn try_it(kind: Beast, number: usize) {
         }
         What::Wing(which) => super::wings::exercise(t, which, m.button),
         What::Boss(skill) => super::boss::try_skill(t, m.button, skill),
+        What::Upright(u) => upright::try_it(&mut t, m, u, might.damage),
         What::Leap => {
             t.tap(m.button);
             assert!(t.body().leaping(), "{name}");
@@ -848,7 +849,7 @@ fn a_blow_all_round_goes_past_a_tree_and_a_shield() {
         names.push(name);
     }
     assert!(names.contains(&"stomp of a bull".to_string()));
-    assert_eq!(names.len(), 6, "{names:?}");
+    assert_eq!(names.len(), 8, "{names:?}");
 }
 #[test]
 fn no_breath_begins_behind_a_ward() {

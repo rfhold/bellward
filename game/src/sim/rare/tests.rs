@@ -277,7 +277,7 @@ fn shroud_roll_and_bats_pass_people_but_not_trees() {
 #[test]
 fn counts_cape_replaces_every_roll_frame_with_flying_bats() {
     use crate::dress::Shape;
-    assert!(!Beast::bat_mesh().indices.is_empty());
+    assert!(!Beast::bat_look().mesh.indices.is_empty());
     for cape in ["O06", "O07"] {
         let mut s = duel(9., &[cape]);
         let mut frame = crate::Frame::default();
@@ -357,16 +357,16 @@ fn croc_hide_keeps_walking_speed_in_the_pond() {
 
 #[test]
 fn scales_halve_fire_not_other_spells() {
-    for spell in [Spark, Orb] {
+    for spell in [Spark, Orb, Fire, Breath] {
         let damage = |chest| {
             let mut s = duel(4., &[]);
             s.equip(1, chest);
-            swing(&mut s, Action::Cast(spell));
+            go(&mut s, attack(Action::Cast(spell)), 45);
             100. - hp(&s, 1)
         };
         let plain = damage("K01");
         assert!(plain > 0.);
-        assert!((damage("K09") - plain * if spell == Spark { 0.5 } else { 1. }).abs() < 0.01);
+        assert!((damage("K09") - plain * if spell == Orb { 1. } else { 0.5 }).abs() < 0.01);
     }
 }
 

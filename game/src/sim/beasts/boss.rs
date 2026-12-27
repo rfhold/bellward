@@ -119,9 +119,9 @@ impl Animal {
 
 impl Fighter {
     pub(in crate::sim) fn in_mist(&self) -> bool {
-        self.beast
-            .as_ref()
-            .is_some_and(|b| b.kind == Beast::Dracula && b.boss_hold(Clip::Mist))
+        self.beast.as_ref().is_some_and(|b| {
+            matches!(b.kind, Beast::Dracula | Beast::Vampire) && b.boss_hold(Clip::Mist)
+        })
     }
     pub(in crate::sim) fn stone_skin(&self) -> f32 {
         if self
