@@ -12,6 +12,9 @@ use crate::sim::{
 };
 use std::collections::BTreeSet;
 
+#[path = "hooves.rs"]
+mod hooves;
+
 /// People who do as they are told, and behind them in the list wild mobs of one kind.
 struct Wild {
     s: Server,

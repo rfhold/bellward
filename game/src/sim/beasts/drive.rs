@@ -124,7 +124,9 @@ pub(crate) fn drive(
     {
         let what = row.moves[number].what;
         let jumps = match what {
-            What::Leap | What::Go(_) => true,
+            What::Leap
+            | What::Go(_)
+            | What::Hoof(super::Hoof::Climb | super::Hoof::Charge | super::Hoof::Burst) => true,
             What::Blow(blow) => blow.far > 0.,
             _ => false,
         };
@@ -208,6 +210,11 @@ pub(crate) fn drive(
     if let (Some(act), Some(now)) = (b.act, b.current()) {
         let [up, down] = m.air(act.clip);
         match now.what {
+            What::Hoof(_) => {
+                if let Some(speed) = b.hoof_speed(p, pad.aim, land.solid) {
+                    (f.roll_dir, f.enter) = (p.dir, if held { 0. } else { speed * f.ails.pace() });
+                }
+            }
             What::Blow(blow) if blow.far > 0. => {
                 let hit = m.hits(act.clip)[0].min(down);
                 if act.time <= up {

@@ -344,6 +344,10 @@ impl Animal {
         (act.number, act.key, act.held) = (Some(number), Some(now.button), true);
         // The pincers close once. The hold on the victim has its own duration.
         act.held &= !matches!(now.what, super::What::Blow(blow) if !blow.grips);
+        if matches!(now.what, super::What::Hoof(_)) {
+            act.held = false;
+            self.base = lift;
+        }
         if self.place != Place::Ground && rise > 0. {
             act.scale = (lift - self.base) / rise;
         }
@@ -404,8 +408,9 @@ impl Animal {
             (self.cycle + step).fract()
         };
         let mut over = None;
+        let rate = self.stride_rate();
         if let Some(act) = &mut self.act {
-            act.time += DT * if act.clip == Clip::Rising { RISE } else { 1. };
+            act.time += DT * if act.clip == Clip::Rising { RISE } else { rate };
             if let Some([from, to]) = m.hold(act.clip).filter(|_| act.held)
                 && act.time >= to
             {
@@ -415,8 +420,10 @@ impl Animal {
             over = (act.time >= m.length(act.clip)).then_some(act.clip);
         }
         if let Some(clip) = over {
-            self.act = None;
-            self.rest = (REST / DT) as u32;
+            if !self.next_stride() {
+                self.act = None;
+                self.rest = (REST / DT) as u32;
+            }
             if clip == Clip::Dig {
                 self.rest = 0;
             }
@@ -475,6 +482,13 @@ impl Animal {
             return;
         }
         let m = self.model();
+        if let Some(a) = self.act
+            && matches!(self.kind, Beast::Ibex | Beast::Goat)
+            && matches!(a.clip, Clip::Bound | Clip::Hop)
+        {
+            self.climb(p, solid, a);
+            return;
+        }
         p.fall = 0.;
         let floor = solid.map_or(0., |s| s.floor(p.at, p.lift.max(0.) + 0.1));
         if self.place != Place::Thread {
@@ -598,6 +612,7 @@ impl Animal {
                 now = m.mirror(&now);
             }
             let start = match act.clip {
+                Clip::Charge if self.kind == Beast::Bull => 1.,
                 _ if act.rounds > 0 => 1.,
                 Clip::Rising | Clip::Emerge => 1.,
                 _ if self.place != Place::Ground => act.time / 0.2,
@@ -605,7 +620,7 @@ impl Animal {
             };
             let len = m.length(act.clip);
             let goes_on = act.held && m.hold(act.clip).is_some_and(|h| h[1] >= len);
-            let end = if goes_on || act.clip == Clip::Dig {
+            let end = if goes_on || act.clip == Clip::Dig || self.more_strides() {
                 1.
             } else {
                 (len - act.time) / 0.2

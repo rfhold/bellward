@@ -18,6 +18,10 @@ use bevy::math::{Vec2, Vec3};
 pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let s = super::state(g);
     let f = s.controlled();
+    if let Some(blind) = f.ails.get(bellward_effects::sim::ails::Ail::Blind) {
+        let glare = (blind.left as f32 / 35.).min(1.);
+        o.fill(Rect::new(0., 0., o.w, o.h), 0., CREAM, 0.94 * glare);
+    }
     if !p.damage_only {
         graves(o, p, g);
         others(o, p, g);

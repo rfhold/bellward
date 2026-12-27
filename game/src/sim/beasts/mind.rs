@@ -396,12 +396,17 @@ impl Mind {
     /// What those want who leave others alone.
     fn graze(&mut self, me: &Me, hurt: Option<usize>) {
         let (p, row, actors) = (me.p, me.row, &me.scene.s.actors);
+        if me.b.kind == Beast::Goat && hurt.is_none() && self.sneak(me) {
+            return;
+        }
         let calm = matches!(row.temper, Temper::Calm);
         if let Some(by) = hurt {
             let from = actors[by].at;
             let spits = row.moves.iter().any(|m| matches!(m.what, What::Spit));
             let close = from.distance(p.at)
-                < if spits {
+                < if me.b.kind == Beast::Bull {
+                    row.sight
+                } else if spits {
                     crate::sim::webs::RANGE
                 } else {
                     me.b.kind.arm() + 2.5
@@ -415,7 +420,12 @@ impl Mind {
         }
         if let Wish::Fight(foe) = self.wish {
             let q = &actors[foe];
-            let far = q.at.distance(p.at) > 9.;
+            let far = q.at.distance(p.at)
+                > if me.b.kind == Beast::Bull {
+                    row.sight
+                } else {
+                    9.
+                };
             let done = self.fight.over() && me.b.free();
             if q.hp > 0. && !far && self.left > 0 && !done {
                 let to = (q.at - p.at).normalize_or(p.dir);
@@ -711,6 +721,9 @@ impl Mind {
                 }
             }
             Wish::Fight(foe) => return self.strike(me, foe, out),
+        }
+        if matches!(b.kind, Beast::Goat | Beast::Ibex | Beast::Horse) {
+            self.hoof_escape(me, out);
         }
         if b.kind.upright() && out.pad.movement != Vec2::ZERO {
             // It has a face like a person, and that goes first.

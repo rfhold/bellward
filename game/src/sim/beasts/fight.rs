@@ -48,7 +48,7 @@ pub(super) struct Fight {
     /// Ticks until the next attack.
     wait: u32,
     /// Attacks that it still makes, in this turn or at all.
-    blows: u32,
+    pub(super) blows: u32,
     /// The move that it made last.
     last: Option<usize>,
     /// Ticks since it saw the foe, and of all its turns since its last attack.
@@ -214,6 +214,7 @@ impl Me<'_> {
         let gap = to.length() - q.radius() * 0.6;
         let ahead = to.normalize_or(p.dir).dot(p.dir);
         match m.what {
+            What::Hoof(hoof) => hoof.fits(self, q, gap, ahead),
             What::Blow(blow) => {
                 let past = |usual: f32| model.tip(m.clip).unwrap_or(usual) + blow.reach;
                 match blow.way {

@@ -11,6 +11,7 @@ mod glb;
 mod ground;
 mod habits;
 mod herds;
+mod hooves;
 mod mind;
 mod model;
 mod moves;
@@ -24,6 +25,7 @@ pub use herds::{HERDS, Herd};
 #[cfg(feature = "minds")]
 pub(crate) use herds::{carried, lose, lost};
 pub(crate) use herds::{settle, think_all};
+pub use hooves::Hoof;
 pub use model::{Build, Clip, MOST_JOINTS, Model};
 pub(crate) use model::{Limb, middle};
 pub(crate) use moves::yields;
@@ -468,19 +470,24 @@ kinds! {
     Horse "horse" {
         paces: [1.6, 3.8, 10.],
         shy: 6.,
-        moves: &[blow(Button::Left, "kick", Clip::Kick, Blow {
-            with: Kick,
-            way: Way::Rear,
-            reach: 0.4,
-            push: 7.5,
-            ..BLOW
-        })],
+        moves: &[
+            blow(Button::Left, "kick", Clip::Kick, Blow {
+                with: Kick, way: Way::Rear, reach: 0.4, push: 7.5, ..BLOW
+            }),
+            blow(Button::Right, "rear", Clip::Rear, Blow {
+                with: Kick, reach: 0.55, push: 5., ..BLOW
+            }),
+            Move::new(Button::Space, "burst", Clip::Running, What::Hoof(Hoof::Burst)),
+        ],
         ..PLAIN
     }
     Ibex "ibex" {
         paces: [1., 2.5, 5.8],
         shy: 6.,
-        moves: &[head("butt", Butt, 0.55, 6.)],
+        moves: &[
+            head("butt", Butt, 0.55, 6.),
+            Move::new(Button::Space, "leap", Clip::Bound, What::Hoof(Hoof::Climb)),
+        ],
         ..PLAIN
     }
     Cow "cow" {
@@ -492,18 +499,38 @@ kinds! {
     Bull "bull" {
         paces: [1., 2.4, 4.5],
         temper: Temper::Calm,
-        moves: &[head("butt", Butt, 0.5, 6.)],
+        moves: &[
+            head("butt", Butt, 0.5, 6.),
+            Move::new(Button::Right, "charge", Clip::ChargeStart, What::Hoof(Hoof::Charge)),
+            blow(Button::Space, "stomp", Clip::Stomp, Blow {
+                with: Slam, way: Way::Round, reach: 2.6, cos: ROUND, push: 5., sweep: true, ..BLOW
+            }),
+        ],
         ..PLAIN
     }
     Goat "goat" {
         paces: [0.78, 1.8, 4.],
         temper: Temper::Calm,
-        moves: &[head("butt", Butt, 0.4, 3.)],
+        moves: &[
+            head("butt", Butt, 0.4, 3.),
+            Move::new(Button::Space, "hop", Clip::Hop, What::Hoof(Hoof::Climb)),
+        ],
         ..PLAIN
     }
     Unicorn "unicorn" {
         paces: [1.55, 3.6, 9.3],
-        moves: &[head("ram", Butt, 0.45, 7.)],
+        temper: Temper::Fierce(Fierce {
+            near: 9., far: 32., turns: 1, ring: 4., pause: [0.3, 0.7],
+            darts: false, roams: 0.1, later: [&[], &[]],
+        }),
+        moves: &[
+            head("ram", Butt, 0.45, 7.),
+            Move::new(Button::Right, "flash", Clip::Flash, What::Hoof(Hoof::Flash)),
+            Move::new(Button::Space, "heal", Clip::Heal, What::Hoof(Hoof::Heal)),
+            blow(Button::One, "kick", Clip::Kick, Blow {
+                with: Kick, way: Way::Rear, reach: 0.55, push: 10., ..BLOW
+            }),
+        ],
         ..PLAIN
     }
     Pigeon "pigeon" {
