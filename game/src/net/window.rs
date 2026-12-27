@@ -2,8 +2,8 @@ use super::{Keys, Line, Picture, transport::Window};
 use crate::{
     bots::{Bond, Bonds},
     link::race::Standing,
-    sim::replay::{Moment, Sights},
-    sim::{Pad, Server, Snapshot, items::Pick, mounts::Order},
+    sim::replay::{self, Moment},
+    sim::{Action, Pad, Server, Snapshot, items::Pick, mounts::Order},
 };
 use bellward_gate::Token;
 use std::{collections::VecDeque, io, net::SocketAddr, sync::Arc};
@@ -120,6 +120,13 @@ impl Remote {
     pub fn hand(&self) -> (u64, u64) {
         let last = self.pictures.back().unwrap();
         (last.ack, last.stopped)
+    }
+
+    /// Whether the world has this action in the player's hand. The arm on screen comes later.
+    pub fn holds(&self, action: Action) -> bool {
+        let last = self.pictures.back().unwrap();
+        let mut me = last.people.iter().filter(|p| p.id == last.view);
+        me.any(|p| p.holds(action))
     }
 
     fn accept(&mut self, server: &mut Server, bonds: &mut Bonds, next: Arc<Picture>) {
@@ -277,23 +284,11 @@ pub(super) fn draw_others(history: &VecDeque<Arc<Picture>>, shown: u32, s: &mut 
 pub(super) fn draw_sights(history: &VecDeque<Arc<Picture>>, s: &mut Snapshot) {
     let latest = history.back().unwrap();
     let own = |id: usize| id == latest.player || id == latest.view;
-    let around = |delay: u32| {
-        let at = s.tick.saturating_sub(delay);
-        let i = history
-            .partition_point(|p| p.tick < at)
-            .min(history.len() - 1);
-        let (a, b) = (&history[i.saturating_sub(1)], &history[i]);
-        (a, b, Moment::new(a.tick, b.tick, at))
-    };
-    let shown = |delay: u32, mine: &dyn Fn(Option<usize>) -> bool| {
-        let (a, b, m) = around(delay);
-        let mut all = Sights::between(&a.sights.only(mine), &b.sights.only(mine), m);
-        all.delay(delay);
-        all
-    };
-    let mut all = shown(DELAY, &|id| !id.is_some_and(own));
-    all.join(shown(OWN, &|id| id.is_some_and(own)));
-    let (a, b, m) = around(OWN);
+    let all: Vec<_> = history.iter().map(|p| (p.tick, &p.sights)).collect();
+    let all = replay::sights(&all, s.tick, own, (OWN, DELAY));
+    let ticks: Vec<u32> = history.iter().map(|p| p.tick).collect();
+    let (a, b, m) = replay::around(&ticks, s.tick, OWN);
+    let (a, b) = (&history[a], &history[b]);
     for id in [latest.player, latest.view] {
         let of = |p: &'_ Arc<Picture>| p.people.iter().position(|q| q.id == id);
         if let (Some(i), Some(j)) = (of(a), of(b))

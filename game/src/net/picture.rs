@@ -168,6 +168,9 @@ impl Person {
             now.time = m.mix(a.time, b.time);
         }
     }
+    pub fn holds(&self, action: Action) -> bool {
+        self.pose.gesture.action == Some(action) && self.pose.gesture.release == 0
+    }
     /// The world decides by this one, not by the one on screen.
     pub fn grip(&self, s: &mut Snapshot) {
         let f = &mut s.play.as_mut().unwrap().fighters[self.id];

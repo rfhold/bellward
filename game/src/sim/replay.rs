@@ -70,6 +70,15 @@ impl Moment {
         blend::JUMP * self.span().max(1) as f32
     }
 
+    /// The last tick of what goes on. After the later picture it still does.
+    fn last(self, tick: u32) -> u32 {
+        if tick as i32 >= self.tick + self.back {
+            self.tick.max(0) as u32
+        } else {
+            tick.min(self.tick.max(0) as u32)
+        }
+    }
+
     /// The pose of an arm keeps its own time.
     pub fn hand(self, a: Hand, b: Hand) -> Hand {
         let counts = |n: u32| n as i32 - self.back;
@@ -98,6 +107,46 @@ impl Moment {
             _ => Hand::default(),
         }
     }
+}
+
+/// The two pictures around a tick that lies `delay` ticks back, but never before the first one.
+pub(crate) fn around(ticks: &[u32], tick: u32, delay: u32) -> (usize, usize, Moment) {
+    let at = tick.saturating_sub(delay).max(ticks[0]);
+    let later = ticks.partition_point(|&t| t < at).min(ticks.len() - 1);
+    let earlier = later.saturating_sub(1);
+    (
+        earlier,
+        later,
+        Moment::new(ticks[earlier], ticks[later], at),
+    )
+}
+
+/// All that a window shows at a tick. Everybody's things keep to the time of their body.
+pub(crate) fn sights(
+    history: &[(u32, &Sights)],
+    tick: u32,
+    own: impl Fn(usize) -> bool,
+    (mine, others): (u32, u32),
+) -> Sights {
+    let ticks: Vec<u32> = history.iter().map(|h| h.0).collect();
+    let around = |delay| around(&ticks, tick, delay);
+    let behind = |delay| tick.saturating_sub(around(delay).2.tick as u32);
+    let (near, far) = (behind(mine), behind(others));
+    let of = |id: usize| if own(id) { near } else { far };
+    let shown = |delay: u32, keep: &dyn Fn(Option<usize>) -> bool| {
+        let (a, b, m) = around(delay);
+        let mut all = Sights::between(&history[a].1.only(keep), &history[b].1.only(keep), m);
+        all.delay(behind(delay), of);
+        all
+    };
+    let mut all = shown(others, &|id| !id.is_some_and(&own));
+    all.join(shown(mine, &|id| id.is_some_and(&own)));
+    all
+}
+
+/// It comes out of another effect and keeps the tick at which that one began.
+fn heir(e: &Effect) -> bool {
+    matches!(e.kind, WardFade | Hit(Lance))
 }
 
 /// Drawn anew every tick, so its age says nothing.
@@ -145,7 +194,7 @@ fn effects(old: &[Effect], new: &[Effect], m: Moment) -> Vec<Effect> {
             }
         } else if m.back > 0 {
             let age = e.age - m.back as f32 * DT;
-            if m.later(e.born) || e.born == 0 && age < -0.5 * DT {
+            if m.later(e.born) || (e.born == 0 || heir(&e)) && age < -0.5 * DT {
                 continue;
             }
             if matches!(e.kind, Shot(_)) {
@@ -169,7 +218,14 @@ fn effects(old: &[Effect], new: &[Effect], m: Moment) -> Vec<Effect> {
             e.age + m.since as f32 * DT,
             e.age + m.span() as f32 * DT + 0.5 * DT,
         );
-        if renewed(&e) || age >= e.life || m.back <= 0 || end < e.life && m.part >= 0.5 {
+        let heir = new.iter().find(|n| {
+            heir(n) && (n.owner, n.hand, n.stack, n.born) == (e.owner, e.hand, e.stack, e.born)
+        });
+        let gone = match heir {
+            Some(n) => n.age - m.back as f32 * DT >= -0.5 * DT,
+            None => end < e.life && m.part >= 0.5,
+        };
+        if renewed(&e) || age >= e.life || m.back <= 0 || gone {
             continue;
         }
         let mut e = e;
@@ -387,6 +443,8 @@ fn flow(old: &[Flow], new: &Flow, m: Moment) -> Option<Flow> {
     if new.turned || short {
         // Whatever flew then has struck since. The line itself stays much the same.
         let Some(old) = from.filter(|f| new.turned || f.held && new.held) else {
+            f.points.iter_mut().for_each(|p| p.born -= m.back as f32);
+            f.ray.born = m.tick.max(0) as u32;
             return (m.part >= 0.5).then_some(f);
         };
         let (far, end) = (old.points.len() - 1, new.points.len() - 1);
@@ -558,7 +616,7 @@ impl Sights {
                 .iter()
                 .filter(|d| !m.later(d.start))
                 .map(|d| Discharge {
-                    last: d.last.min(m.tick.max(0) as u32),
+                    last: m.last(d.last),
                     ..*d
                 })
                 .collect(),
@@ -570,25 +628,28 @@ impl Sights {
                 .iter()
                 .filter(|f| !m.later(f.born))
                 .map(|f| Frost {
-                    last: f.last.min(m.tick.max(0) as u32),
+                    last: m.last(f.last),
                     ..*f
                 })
                 .collect(),
             lulls: lulls(&old.lulls, &new.lulls, m),
-            cover: new.cover.clone(),
+            cover: (new.cover.iter().filter(|c| !m.later(c.wave.born)))
+                .copied()
+                .collect(),
         }
     }
 
-    /// Move it to a clock that runs ahead, so that every age stays right.
-    pub fn delay(&mut self, ticks: u32) {
+    /// Move it to a clock that runs ahead, so that every age stays right. A ward keeps to the time
+    /// of its owner, also where somebody else's spell names it.
+    fn delay(&mut self, ticks: u32, of: impl Fn(usize) -> u32) {
         let shift = |e: &mut Effect| {
             if e.born != 0 {
-                e.born += ticks;
+                e.born += of(e.owner);
             }
-            if let Some((_, born)) = &mut e.struck
+            if let Some((owner, born)) = &mut e.struck
                 && *born != 0
             {
-                *born += ticks;
+                *born += of(*owner);
             }
         };
         self.effects.iter_mut().for_each(shift);
@@ -845,5 +906,121 @@ mod tests {
             // Lightning strikes anew every tick.
             assert!(far < 0.7 || action == Cast(Chain), "{action:?} {far}");
         }
+    }
+
+    /// Two bodies, each in its own time, from the first picture on.
+    #[test]
+    fn a_ward_and_what_strikes_it_belong_together() {
+        use Action::*;
+        let mut cuts = 0;
+        // At 6 every second picture is lost.
+        for (spell, step) in [Fire, Beam, Ice, Orb, Spark, Lance, Nova, Chain]
+            .into_iter()
+            .flat_map(|s| [(s, 3), (s, 6)])
+        {
+            let mut s = Server::grounds(35);
+            let (actors, play) = s.stage();
+            play.items.clear();
+            play.fighters[0].endless = true;
+            play.fighters[1].endless = true;
+            for (i, a) in actors.iter_mut().enumerate().take(6).skip(2) {
+                a.at = vec2(-26., 10. + i as f32);
+            }
+            let (from, foe) = (vec2(-0.6, 0.6), vec2(1.8, 0.6));
+            (actors[0].at, actors[1].at) = (from, foe);
+            let pad = |aim, action| Pad {
+                aim,
+                ground: aim,
+                action,
+                power: 3,
+                ..Pad::default()
+            };
+            let mut world = vec![s.snapshot().clone()];
+            for t in 0..150u32 {
+                let (cast, ward) = (t % 50 < 40, t % 47 < 37);
+                s.play_step([
+                    pad(foe, cast.then_some(Cast(spell))),
+                    pad(from, ward.then_some(Cast(Shield))),
+                ]);
+                world.push(s.snapshot().clone());
+            }
+            let first = world[0].tick;
+            let all: Vec<_> = world
+                .iter()
+                .step_by(step)
+                .map(|s| (s.tick, seen(s)))
+                .collect();
+            let names = |s: &Sights, by: usize, w: &Effect| {
+                let hits = |e: &Effect| e.owner == by && e.struck == Some((w.owner, w.born));
+                s.effects.iter().any(hits) || s.fire.iter().any(|f| hits(&f.ray))
+            };
+            let is_ward = |e: &&Effect| matches!(e.kind, Ward(_));
+            let mut met = 0;
+            for (end, len, me) in (0..all.len())
+                .flat_map(|e| [1, 2, 8].map(|n| (e, n)))
+                .flat_map(|(e, n)| [0, 1].map(|me| (e, n, me)))
+            {
+                let history: Vec<_> = all[(end + 1usize).saturating_sub(len)..=end]
+                    .iter()
+                    .map(|(t, s)| (*t, s))
+                    .collect();
+                let latest = history[history.len() - 1].0;
+                for tick in latest..=latest + 6 {
+                    let shown = sights(&history, tick, |id| id == me, (3, 6));
+                    let place = format!("{spell:?} {step} {len} {me} {latest} {tick}");
+                    let born = (shown.effects.iter().map(|e| e.born))
+                        .chain(shown.cover.iter().map(|c| c.wave.born))
+                        .chain(shown.fire.iter().map(|f| f.ray.born))
+                        .chain(shown.fire.iter().filter_map(|f| f.stopped))
+                        .chain(shown.discharges.iter().map(|d| d.last))
+                        .chain(shown.grains.iter().map(|g| g.born))
+                        .chain(shown.beams.iter().map(|b| b.0))
+                        .max();
+                    assert!(born.is_none_or(|t| t <= tick), "{place}: {born:?}");
+                    for e in shown.effects.iter().filter(|e| heir(e)) {
+                        let twice = |o: &&Effect| {
+                            matches!(o.kind, Ward(_) | Shot(Lance))
+                                && (o.owner, o.born) == (e.owner, e.born)
+                        };
+                        assert!(!shown.effects.iter().any(|o| twice(&o)), "{place}");
+                    }
+                    let then = |id: usize| {
+                        let back = if id == me { 3 } else { 6 };
+                        (tick - back.min(tick)).max(history[0].0).min(latest)
+                    };
+                    let at = |tick: u32| seen(&world[(tick - first) as usize]);
+                    let (wards, spells) = (at(then(1)), at(then(0)));
+                    let truth = wards.effects.iter().find(is_ward);
+                    let mine = shown.effects.iter().find(is_ward);
+                    if let (Some(truth), Some(mine)) = (truth, mine) {
+                        // When it starts or ends between two pictures, the tick is a guess.
+                        for by in [0, 1] {
+                            let before = history.iter().rfind(|h| h.0 <= then(by));
+                            let after = history.iter().find(|h| h.0 >= then(by));
+                            if [before, after]
+                                .iter()
+                                .all(|h| names(h.unwrap().1, by, truth))
+                            {
+                                met += 1;
+                                assert!(names(&shown, by, mine), "{place}");
+                            }
+                        }
+                        for _ in (spells.cover.iter()).filter(|c| c.ward.born == truth.born) {
+                            cuts += 1;
+                            assert!(
+                                shown.cover.iter().any(|c| c.ward.born == mine.born),
+                                "{place}"
+                            );
+                        }
+                    }
+                    let live = |s: &Sights, t: u32| s.discharges.iter().any(|d| d.last == t);
+                    if spell == Chain && live(&spells, then(0)) && then(0) == latest {
+                        assert!(live(&shown, tick), "{place}");
+                    }
+                }
+            }
+            assert!(met > 50 || spell == Nova, "{spell:?} {step} {met}");
+        }
+        assert!(cuts > 100);
     }
 }

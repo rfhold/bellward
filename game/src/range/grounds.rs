@@ -1546,9 +1546,13 @@ impl Session {
         // The cursor points at things on the storey of the player.
         let lift = g.server.snapshot().self_of(g.server.snapshot().you()).lift;
         pad.aim = cam.mouse(g.cursor, lift + 1.);
-        let gesture = g.server.snapshot().controlled().gesture;
-        let strike = pad.action == Some(Cast(Strike))
-            || gesture.action == Some(Cast(Strike)) && gesture.release == 0;
+        let held = if let Some(remote) = &self.remote {
+            remote.holds(Cast(Strike))
+        } else {
+            let gesture = g.server.snapshot().controlled().gesture;
+            gesture.action == Some(Cast(Strike)) && gesture.release == 0
+        };
+        let strike = pad.action == Some(Cast(Strike)) || held;
         pad.ground = if strike && pad.ring.is_none() {
             cam.strike_aim(g.cursor, g.server.snapshot())
         } else {
