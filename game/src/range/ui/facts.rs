@@ -104,14 +104,19 @@ fn damage_of(item: &Item, ammo: Option<&Item>) -> Option<[f32; 2]> {
     let action = match item.kind {
         Kind::Sword => Action::Sword,
         Kind::Knife => Action::Knife,
-        Kind::Axe => Action::Axe,
+        Kind::Axe | Kind::Maul => Action::Axe,
         Kind::Pick => Action::Pick,
         Kind::Staff => Action::Staff,
         Kind::Wand => Action::Wand,
-        Kind::Bow => return Some(arrow::damage(item.tier, ammo.map_or(1, |a| a.tier), &n)),
+        Kind::Bow => {
+            return Some(
+                arrow::damage(item.tier, ammo.map_or(1, |a| a.tier), &n)
+                    .map(|d| d * item.quality(&n)),
+            );
+        }
         _ => return None,
     };
-    Some([n.strike(action)? * n.tier_damage(item.tier); 2])
+    Some([n.strike(action)? * item.weapon_factor(&n); 2])
 }
 fn range([low, high]: [f32; 2]) -> String {
     if low == high {
@@ -151,6 +156,26 @@ pub fn job(kind: Kind) -> &'static str {
 pub fn about(gear: &Gear, index: ItemIndex) -> String {
     let n = Numbers::default();
     let item = &ITEMS[usize::from(index)];
+    if let Some(power) = item.ability() {
+        let stats = if let Some(d) = damage_of(item, gear.item(AMMO)) {
+            format!("{} damage. ", range(d))
+        } else if let Some(stops) = armor(item) {
+            format!("Stops {stops:.1}% of weapon damage. ")
+        } else if item.kind == Kind::Shield {
+            format!(
+                "Blocks weapons and {:.0}% of spell damage. ",
+                (n.weapons.shield * item.quality(&n)).min(1.) * 100.
+            )
+        } else if item.kind == Kind::Book {
+            format!("Room for {} pages. ", book_limit(index))
+        } else {
+            String::new()
+        };
+        return format!("{stats}{power}");
+    }
+    if item.id == BREATH_PAGE {
+        return "A page for the Dragon book.".into();
+    }
     if let Some(d) = damage_of(item, gear.item(AMMO)) {
         let what = match item.kind {
             Kind::Bow => "Hold to draw, release to shoot.",
@@ -255,7 +280,7 @@ fn armor(item: &Item) -> Option<f32> {
         Slot::Hands => 4,
         _ => return None,
     };
-    Some(Numbers::default().armor[slot] * f32::from(item.tier))
+    Some(item.protection(&Numbers::default(), slot + HEAD))
 }
 
 /// What taking an item would do.

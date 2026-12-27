@@ -24,12 +24,12 @@ for n in draw.args() or base.HUMANS:
         return r
     for i in place.ALL:
         t = aim.family(i); o = out[i] = {}
-        if t in 'ABCEFGHI':
-            both = t in 'CEI'; s = 'L' if t in 'CGH' else 'R'; o['carry'] = test(i, 'carry', MOVE + CLIPS, s)
-            if t in 'ABCEFI': o['carry, bone only'] = test(i, 'carry', MOVE + CLIPS, s, False)
+        if t in 'ABCEFGHIM':
+            both = t in 'CEIM'; s = 'L' if t in 'CGH' else 'R'; o['carry'] = test(i, 'carry', MOVE + CLIPS, s)
+            if t in 'ABCEFIM': o['carry, bone only'] = test(i, 'carry', MOVE + CLIPS, s, False)
             st, ps = ACT[t]; o[st if t != 'H' else 'block'] = test(i, st, ps, 'LR' if both else s)
             if i[0] == 'B': o['left carry'] = test(i, 'left carry', MOVE + CLIPS, 'L'); o['left strike'] = test(i, 'left strike', ['left stab', 'left slash', 'left slash end'], 'L')
-            if t in 'ABCEHI' and not place.tool(i): o['back'] = test(i, 'back', ['rest'] + CASTS, '')
+            if t in 'ABCEHIM' and not place.tool(i): o['back'] = test(i, 'back', ['rest'] + CASTS, '')
         if t == 'D': o['back'] = test(i, 'carry', MOVE + CLIPS + CASTS, ''); o['nocked'] = test(i, 'nocked', ['bow half', 'bow draw'], 'LR')
         if t == 'O':
             g = base.Glb(base.item_file(i))

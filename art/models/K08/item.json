@@ -1,0 +1,326 @@
+{
+ "id": "K08",
+ "name": "Croc-hide jerkin",
+ "triangles": 2696,
+ "size_m": [
+  0.7161,
+  0.4247,
+  0.7652
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Chest",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter, first rig, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "starts_from": "K07",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/K08/K08.glb",
+  "bytes": 179892,
+  "tris": 2696,
+  "size_xyz_m": [
+   0.7161,
+   0.4247,
+   0.7652
+  ],
+  "min_xyz": [
+   -0.3581,
+   -0.2548,
+   -0.42
+  ],
+  "max_xyz": [
+   0.3581,
+   0.17,
+   0.3452
+  ],
+  "materials": {
+   "Leather hem": [
+    0.072,
+    0.056,
+    0.028
+   ],
+   "Leather seam": [
+    0.034,
+    0.032,
+    0.018
+   ],
+   "Hide plate root": [
+    0.04,
+    0.04,
+    0.021
+   ],
+   "Hide plate light": [
+    0.138,
+    0.117,
+    0.054
+   ],
+   "Hide plate": [
+    0.084,
+    0.074,
+    0.034
+   ],
+   "Hide plate dark": [
+    0.051,
+    0.047,
+    0.023
+   ],
+   "Leather": [
+    0.102,
+    0.08,
+    0.04
+   ],
+   "Leather edge": [
+    0.195,
+    0.127,
+    0.061
+   ],
+   "Leather lining": [
+    0.037,
+    0.027,
+    0.016
+   ],
+   "Thong": [
+    0.084,
+    0.042,
+    0.023
+   ],
+   "Tooth shade": [
+    0.392,
+    0.305,
+    0.175
+   ],
+   "Tooth": [
+    0.552,
+    0.468,
+    0.305
+   ],
+   "Under-sleeve": [
+    0.107,
+    0.068,
+    0.037
+   ],
+   "Under-sleeve fold": [
+    0.076,
+    0.048,
+    0.027
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Armpit gusset.L",
+    "tris": 24,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Armpit gusset.R",
+    "tris": 24,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Front facing",
+    "tris": 36,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hide plates back",
+    "tris": 960,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hide plates shoulder",
+    "tris": 384,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Jerkin",
+    "tris": 652,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong loops 1",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong loops 2",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong loops 3",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Tooth toggle 1",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Tooth toggle 2",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Tooth toggle 3",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Under-sleeve.L",
+    "tris": 140,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Under-sleeve.R",
+    "tris": 140,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Jerkin",
+    "Armpit gusset.L",
+    48
+   ],
+   [
+    "Jerkin",
+    "Armpit gusset.R",
+    52
+   ],
+   [
+    "Jerkin",
+    "Front facing",
+    17
+   ],
+   [
+    "Jerkin",
+    "Hide plates back",
+    560
+   ],
+   [
+    "Jerkin",
+    "Hide plates shoulder",
+    240
+   ],
+   [
+    "Thong loops 1",
+    "Jerkin",
+    30
+   ],
+   [
+    "Thong loops 2",
+    "Jerkin",
+    30
+   ],
+   [
+    "Thong loops 3",
+    "Jerkin",
+    26
+   ],
+   [
+    "Tooth toggle 1",
+    "Thong loops 1",
+    17
+   ],
+   [
+    "Tooth toggle 2",
+    "Thong loops 2",
+    17
+   ],
+   [
+    "Tooth toggle 3",
+    "Thong loops 3",
+    17
+   ],
+   [
+    "Under-sleeve.L",
+    "Armpit gusset.L",
+    62
+   ],
+   [
+    "Under-sleeve.L",
+    "Jerkin",
+    69
+   ],
+   [
+    "Under-sleeve.R",
+    "Armpit gusset.R",
+    62
+   ],
+   [
+    "Under-sleeve.R",
+    "Jerkin",
+    69
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [
+  "The shirt shows at the front armpit with raised arms and in a crouch, exactly as on K07"
+ ],
+ "deviations": [
+  "Tooth toggles in place of brass; rows of hide plates on back and shoulders"
+ ]
+}

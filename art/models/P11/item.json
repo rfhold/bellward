@@ -1,0 +1,52 @@
+{
+ "id": "P11",
+ "name": "Cinder ring",
+ "triangles": 664,
+ "size_m": [
+  0.0257,
+  0.0121,
+  0.0306
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "parts": [
+  "Band",
+  "Crust",
+  "Ember"
+ ],
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "attach_from": "copied from P06; no placement row yet",
+ "bore_clear_diameter_mm": 19.9,
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Band",
+    "Crust"
+   ],
+   "triangle_pairs": 55
+  },
+  {
+   "parts": [
+    "Crust",
+    "Ember"
+   ],
+   "triangle_pairs": 100
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "The ember is matte and does not emit light."
+ ]
+}

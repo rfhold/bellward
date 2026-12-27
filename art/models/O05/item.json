@@ -1,0 +1,402 @@
+{
+ "id": "O05",
+ "name": "Bearskin cape",
+ "triangles": 3452,
+ "size_m": [
+  0.8841,
+  0.6421,
+  0.8951
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Cape",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter, first rig, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "starts_from": "O04",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/O05/O05.glb",
+  "bytes": 238056,
+  "tris": 3452,
+  "size_xyz_m": [
+   0.8841,
+   0.6421,
+   0.8951
+  ],
+  "min_xyz": [
+   -0.4387,
+   -0.3145,
+   -0.4985
+  ],
+  "max_xyz": [
+   0.4454,
+   0.3276,
+   0.3966
+  ],
+  "materials": {
+   "Claw": [
+    0.068,
+    0.051,
+    0.037
+   ],
+   "Claw tip": [
+    0.202,
+    0.156,
+    0.102
+   ],
+   "Bear fur": [
+    0.15,
+    0.07,
+    0.032
+   ],
+   "Bear fur light": [
+    0.262,
+    0.13,
+    0.056
+   ],
+   "Bear fur under": [
+    0.048,
+    0.025,
+    0.015
+   ],
+   "Bear fur dark": [
+    0.08,
+    0.04,
+    0.021
+   ],
+   "Raw hide lining": [
+    0.305,
+    0.175,
+    0.084
+   ],
+   "Hide edge": [
+    0.181,
+    0.098,
+    0.045
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Claw 1.L",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 1.R",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 2.L",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 2.R",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 3.L",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 3.R",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 4.L",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 4.R",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 5.L",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Claw 5.R",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foreleg.L",
+    "tris": 124,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foreleg.R",
+    "tris": 124,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur ruff",
+    "tris": 556,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur tier 1",
+    "tris": 464,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur tier 2",
+    "tris": 464,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur tier 3",
+    "tris": 440,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur tier 4",
+    "tris": 392,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pelt",
+    "tris": 608,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Foreleg.L",
+    "Claw 1.L",
+    18
+   ],
+   [
+    "Foreleg.L",
+    "Claw 2.L",
+    19
+   ],
+   [
+    "Foreleg.L",
+    "Claw 3.L",
+    16
+   ],
+   [
+    "Foreleg.L",
+    "Claw 4.L",
+    18
+   ],
+   [
+    "Foreleg.L",
+    "Claw 5.L",
+    13
+   ],
+   [
+    "Foreleg.R",
+    "Claw 1.R",
+    17
+   ],
+   [
+    "Foreleg.R",
+    "Claw 2.R",
+    19
+   ],
+   [
+    "Foreleg.R",
+    "Claw 3.R",
+    16
+   ],
+   [
+    "Foreleg.R",
+    "Claw 4.R",
+    19
+   ],
+   [
+    "Foreleg.R",
+    "Claw 5.R",
+    14
+   ],
+   [
+    "Foreleg.R",
+    "Foreleg.L",
+    42
+   ],
+   [
+    "Fur ruff",
+    "Foreleg.L",
+    50
+   ],
+   [
+    "Fur ruff",
+    "Foreleg.R",
+    58
+   ],
+   [
+    "Fur tier 1",
+    "Claw 2.R",
+    24
+   ],
+   [
+    "Fur tier 1",
+    "Foreleg.L",
+    80
+   ],
+   [
+    "Fur tier 1",
+    "Foreleg.R",
+    134
+   ],
+   [
+    "Fur tier 1",
+    "Fur ruff",
+    432
+   ],
+   [
+    "Fur tier 2",
+    "Claw 2.R",
+    9
+   ],
+   [
+    "Fur tier 2",
+    "Claw 3.R",
+    11
+   ],
+   [
+    "Fur tier 2",
+    "Foreleg.R",
+    35
+   ],
+   [
+    "Fur tier 2",
+    "Fur tier 1",
+    23
+   ],
+   [
+    "Fur tier 3",
+    "Fur tier 2",
+    136
+   ],
+   [
+    "Fur tier 4",
+    "Fur tier 3",
+    124
+   ],
+   [
+    "Pelt",
+    "Foreleg.L",
+    46
+   ],
+   [
+    "Pelt",
+    "Foreleg.R",
+    62
+   ],
+   [
+    "Pelt",
+    "Fur ruff",
+    316
+   ],
+   [
+    "Pelt",
+    "Fur tier 1",
+    379
+   ],
+   [
+    "Pelt",
+    "Fur tier 2",
+    240
+   ],
+   [
+    "Pelt",
+    "Fur tier 3",
+    213
+   ],
+   [
+    "Pelt",
+    "Fur tier 4",
+    231
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "Pelt over a plain hide lining; the crossed forelegs stand in for the clasp.",
+  "Fur is built as closed bands of locks, so it has more triangles than O04."
+ ]
+}

@@ -1,0 +1,263 @@
+{
+ "id": "J09",
+ "name": "Bull-horn helmet",
+ "triangles": 2540,
+ "size_m": [
+  0.581,
+  0.3483,
+  0.3064
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter, first rig, rest pose",
+  "position_blender_world": [
+   0.002,
+   -0.062,
+   1.7
+  ],
+  "position_gltf_world": [
+   0.002,
+   1.7,
+   0.062
+  ],
+  "rotation_blender_xyz_deg": [
+   0.0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "starts_from": "J02",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/J09/J09.glb",
+  "bytes": 140184,
+  "tris": 2540,
+  "size_xyz_m": [
+   0.581,
+   0.3483,
+   0.3064
+  ],
+  "min_xyz": [
+   -0.2905,
+   -0.1924,
+   -0.0763
+  ],
+  "max_xyz": [
+   0.2905,
+   0.1559,
+   0.2301
+  ],
+  "materials": {
+   "Horn root": [
+    0.202,
+    0.138,
+    0.08
+   ],
+   "Horn": [
+    0.479,
+    0.381,
+    0.246
+   ],
+   "Horn shade": [
+    0.352,
+    0.262,
+    0.156
+   ],
+   "Horn tip": [
+    0.048,
+    0.034,
+    0.027
+   ],
+   "Bull hair": [
+    0.216,
+    0.138,
+    0.08
+   ],
+   "Bull hair shade": [
+    0.144,
+    0.089,
+    0.051
+   ],
+   "Hide dark": [
+    0.04,
+    0.023,
+    0.015
+   ],
+   "Hide": [
+    0.138,
+    0.068,
+    0.037
+   ],
+   "Hide edge": [
+    0.216,
+    0.114,
+    0.061
+   ],
+   "Dark iron band": [
+    0.072,
+    0.068,
+    0.067
+   ],
+   "Dark iron": [
+    0.051,
+    0.05,
+    0.051
+   ],
+   "Dark iron edge": [
+    0.156,
+    0.144,
+    0.133
+   ],
+   "Dark iron shade": [
+    0.027,
+    0.025,
+    0.025
+   ],
+   "Hide shade": [
+    0.089,
+    0.044,
+    0.025
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Bull horn",
+    "tris": 248,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hide fringe",
+    "tris": 920,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hide lining",
+    "tris": 432,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Horn socket",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Horn wrap",
+    "tris": 120,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Iron cap",
+    "tris": 420,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Iron strap",
+    "tris": 152,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Nose guard",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Hide lining",
+    "Hide fringe",
+    394
+   ],
+   [
+    "Horn socket",
+    "Bull horn",
+    115
+   ],
+   [
+    "Horn socket",
+    "Hide lining",
+    24
+   ],
+   [
+    "Horn wrap",
+    "Bull horn",
+    120
+   ],
+   [
+    "Iron cap",
+    "Bull horn",
+    122
+   ],
+   [
+    "Iron cap",
+    "Hide fringe",
+    354
+   ],
+   [
+    "Iron cap",
+    "Hide lining",
+    148
+   ],
+   [
+    "Iron cap",
+    "Horn socket",
+    139
+   ],
+   [
+    "Iron strap",
+    "Iron cap",
+    136
+   ],
+   [
+    "Nose guard",
+    "Hide lining",
+    4
+   ],
+   [
+    "Nose guard",
+    "Iron cap",
+    18
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "Cap of J02 without bars, jaw band and rear skirt; the face is open",
+  "Horns widen the outline to 0.58 m",
+  "More triangles than J02 because of horns and hide"
+ ]
+}

@@ -1,4 +1,4 @@
-"""Write items/K06 K07 L06 L07 .glb: the original plus JOINTS_0, WEIGHTS_0 and a skin. The outside is untouched. The lining follows its outer twin (cloth.py)."""
+"""Write items/K06 K07 K08 K10 L06 L07 .glb: the original plus JOINTS_0, WEIGHTS_0 and a skin. The outside is untouched. The lining follows its outer twin (cloth.py)."""
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from cloth import *
 import sleeve, rows
@@ -9,10 +9,17 @@ def chest(tag, name, p):
     """Arms by distance from the side, trunk by height: Chest, Spine, Hips, then half-follow the legs at the hem."""
     x, y = p[:, 0], p[:, 1]; w = np.zeros((len(p), len(WRAP))); s = abs(x)
     if name.startswith('Under-sleeve'): a = np.ones(len(p))
-    elif tag == 'K07': a = .9 * smooth(.17, .30, s) * smooth(-.12, -.02, y)
+    elif tag in ('K07', 'K08'): a = .9 * smooth(.17, .30, s) * smooth(-.12, -.02, y)
     else: a = .95 * smooth(.19, .31, s) * smooth(-.24, -.17, y)
     sp = smooth(-.02, -.14, y); hp = smooth(-.13, -.25, y); sk = .85 * smooth(-.24, -.42, y); lf = smooth(-.07, .07, x)
+    if tag == 'K10':
+        lf = smooth(-.09, .09, x)
+        fr = smooth(-.02, .1, p[:, 2]) * (.86 + .14 * smooth(.0, .12, abs(x)))
+        sk = sk + (smooth(-.2, -.33, y) - sk) * fr
     w[:, 0] = 1 - sp; w[:, 1] = sp * (1 - hp); w[:, 2] = hp * (1 - sk); w[:, 3] = hp * sk * lf; w[:, 4] = hp * sk * (1 - lf); w *= (1 - a)[:, None]; w[:, 5] = a * (x > 0); w[:, 6] = a * (x <= 0)
+    if tag == 'K10':
+        w[:, 9] = w[:, 3] * fr; w[:, 10] = w[:, 4] * fr
+        w[:, 3] *= 1 - fr; w[:, 4] *= 1 - fr
     if name.startswith('Under-sleeve'):   # it reaches past the elbow and bends there
         for s, i in ((1, 5), (-1, 6)):
             e, h = R.head['Forearm.' + 'LR'[i - 5]], R.head['Hand.' + 'LR'[i - 5]]; t = (p + R.head['Chest'] - e) @ ((h - e) / np.linalg.norm(h - e)); f = smooth(-.05, .05, t) * (x * s > 0); w[:, i + 2] = w[:, i] * f; w[:, i] *= 1 - f
@@ -34,9 +41,28 @@ def wrap(P, F, w):
             if j != 'Chest': W[m, WRAP.index(j)] = X[m, J.index(j)]
         print('SLEEVE', sd, 'opening centre', end.round(3), 'off the goal mm, mean and worst point', round(er.mean() * 1000), round(er.max() * 1000), {j: round(float(X[cuff, J.index(j)].mean()), 2) for j in J})
     return W
-STIFF = ('Brass toggle', 'Toggle studs', 'Buckle', 'Square buckle', 'Sash knot')   # one weight for the whole part
-for tag in ('K06', 'K07', 'L06', 'L07'):
+ON = {'K08': ('Hide plates', 'Tooth toggle', 'Thong loops')}; ON['K10'] = ('Sash tail',); BODY = {'K08': 'Jerkin', 'K10': 'Tunic'}
+def surface(g, new, tag, fn):
+    """Weights at points on the outside of the garment, from the three corners of the nearest triangle."""
+    import numpy as np
+    n = next(n for n in g.j['nodes'] if n['name'] == BODY[new]); V, F, k = [], [], 0
+    for p in g.j['meshes'][n['mesh']]['primitives']:
+        v = g.get(p['attributes']['POSITION']).astype(float)
+        if 'lining' not in g.j['materials'][p['material']]['name']: F.append(g.get(p['indices']).reshape(-1, 3).astype(int) + k); V.append(v); k += len(v)
+    V, F = np.concatenate(V), np.concatenate(F); W = fn(tag, BODY[new], V); a, b, c = (V[F[:, i]] for i in range(3)); e, f = b - a, c - a
+    def at(P):
+        r = []
+        for p in P:
+            d = p - a; ee, ff, ef, de, df = (e*e).sum(1), (f*f).sum(1), (e*f).sum(1), (d*e).sum(1), (d*f).sum(1); q = np.maximum(ee * ff - ef * ef, 1e-12); u = np.clip((ff * de - ef * df) / q, 0, 1); v = np.clip((ee * df - ef * de) / q, 0, 1); s = np.maximum(u + v, 1); u, v = u / s, v / s
+            i = int(np.argmin(((a + e * u[:, None] + f * v[:, None] - p) ** 2).sum(1))); r.append(W[F[i]].T @ [1 - u[i] - v[i], u[i], v[i]])
+        return np.array(r)
+    return at
+
+STIFF = ('Brass toggle', 'Toggle studs', 'Buckle', 'Square buckle', 'Sash knot', 'Tooth toggle', 'Sash band knot')   # one weight for the whole part
+for tag in ('K06', 'K07', 'L06', 'L07', 'K08', 'K10'):
+    if tag == 'K10': WRAP = [*WRAP, 'Thigh.L', 'Thigh.R']
     f = G / f'models/{tag}/{tag}.glb'; g = Glb(f); j = g.j; JN = WRAP if tag[0] == 'K' else LEGS; fn = chest if tag[0] == 'K' else legs; org = R.head['Chest' if tag[0] == 'K' else 'Hips']; blob = bytearray(g.b); made = {}; g2 = lambda i: made[i] if i in made else g.get(i)
+    if tag in ON: near = surface(g, tag, tag, chest)
     def add(a, ct, ty, extra={}):
         while len(blob) % 4: blob.append(0)
         made[len(j['accessors'])] = a
@@ -54,17 +80,19 @@ for tag in ('K06', 'K07', 'L06', 'L07'):
                 m = len(Fs[n_]); t = L[k:k + m]; k += m; c = Q[t]; nn = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-12); v = W0[lead[t.ravel()]]; c = c.reshape(-1, 3).astype(np.float32)
                 p['attributes']['POSITION'] = add(c, 5126, 'VEC3', dict(min=c.min(0).tolist(), max=c.max(0).tolist())); p['attributes']['NORMAL'] = add(np.repeat(nn, 3, 0).astype(np.float32), 5126, 'VEC3'); p['indices'] = add(np.arange(3 * m, dtype=np.uint16), 5123, 'SCALAR')
             q = np.repeat(np.concatenate(vs).mean(0)[None], len(v), 0) if nd['name'].startswith(STIFF) else v
-            w = fn(tag, nd['name'], q)
-            if tag == 'K06' and nd['name'] == 'Tunic':
+            w = near(q) if nd['name'].startswith(ON.get(tag, ())) else fn(tag, nd['name'], q)
+            if tag in ('K06','K10') and nd['name'] == 'Tunic':
                 if n_ == 0: ww_ = wrap(W0, cp[np.concatenate(Fs)][~inner], fn(tag, nd['name'], W0))
                 w = ww_[[int(np.argmin(((W0 - r) ** 2).sum(1))) for r in q]]
             w[w < .01] = 0; o = np.argsort(-w, 1)[:, :4]; ww = np.take_along_axis(w, o, 1); ww /= ww.sum(1, keepdims=True); o[ww == 0] = 0
             p['attributes']['JOINTS_0'] = add(o.astype(np.uint8), 5121, 'VEC4'); p['attributes']['WEIGHTS_0'] = add(ww.astype(np.float32), 5126, 'VEC4')
-        if tag == 'K06' and nd['name'] == 'Tunic':
+        if tag in ('K06','K10') and nd['name'] == 'Tunic':
             # sleeve inside: each lining face takes the tone of the cloth outside it, one shade down for linen
             nm = [m['name'] for m in j['materials']]; C = [(nm[p['material']][0] == 'S', g2(p['attributes']['POSITION'])[g2(p['indices']).reshape(-1, 3)].mean(1)) for p in P if 'lining' not in nm[p['material']]]
             oc = np.concatenate([c for _, c in C]); ok = np.concatenate([np.full(len(c), s) for s, c in C])
-            for s in (False, True): j['materials'].append({**json.loads(json.dumps(j['materials'][nm.index('Slate cloth' if s else 'Linen hem')])), 'name': ('Slate' if s else 'Linen') + ' lining sleeve'})
+            colors = ('Hem silk', 'Shaded silk') if tag == 'K10' else ('Linen hem', 'Slate cloth')
+            tones = ('Pale', 'Shaded') if tag == 'K10' else ('Linen', 'Slate')
+            for s in (False, True): j['materials'].append({**json.loads(json.dumps(j['materials'][nm.index(colors[s])])), 'name': tones[s] + ' lining sleeve'})
             for p in [p for p in P if 'lining' in nm[p['material']]]:
                 v = g2(p['attributes']['POSITION']).reshape(-1, 3, 3); c = v.mean(1); arm = (np.abs(c[:, 0]) > .17) & (c[:, 1] > -.2); slate = np.array([ok[np.argmin(((oc - q) ** 2).sum(1))] for q in c]); ids = np.arange(3 * len(v), dtype=np.uint16).reshape(-1, 3)
                 for s in (False, True):

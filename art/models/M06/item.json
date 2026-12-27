@@ -1,0 +1,560 @@
+{
+ "id": "M06",
+ "name": "Burglar's boots",
+ "triangles": 3472,
+ "size_m": [
+  0.3625,
+  0.3238,
+  0.3747
+ ],
+ "origin": "each boot part: ankle joint, 0.10 m above the ground; the file origin is midway between the pair",
+ "slot": "Shoes",
+ "attach": {
+  "L": {
+   "bone": "Foot.L",
+   "world_position_blender": [
+    0.1459,
+    0.1072,
+    0.1
+   ],
+   "world_yaw_deg": 8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    -0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    0.0493,
+    0.0493
+   ]
+  },
+  "R": {
+   "bone": "Foot.R",
+   "world_position_blender": [
+    -0.1095,
+    0.1371,
+    0.1
+   ],
+   "world_yaw_deg": -8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    -0.0493,
+    -0.0493
+   ]
+  }
+ },
+ "starts_from": "M01",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/M06/M06.glb",
+  "bytes": 190868,
+  "tris": 3472,
+  "size_xyz_m": [
+   0.3625,
+   0.3238,
+   0.3747
+  ],
+  "min_xyz": [
+   -0.1812,
+   -0.2544,
+   -0.1004
+  ],
+  "max_xyz": [
+   0.1812,
+   0.0694,
+   0.2743
+  ],
+  "materials": {
+   "Wrap cloth light": [
+    0.162,
+    0.133,
+    0.112
+   ],
+   "Wrap cloth": [
+    0.107,
+    0.089,
+    0.08
+   ],
+   "Wrap cloth shade": [
+    0.054,
+    0.045,
+    0.045
+   ],
+   "Burglar leather": [
+    0.048,
+    0.042,
+    0.048
+   ],
+   "Burglar edge": [
+    0.098,
+    0.084,
+    0.089
+   ],
+   "Burglar band": [
+    0.061,
+    0.051,
+    0.054
+   ],
+   "Burglar seam": [
+    0.019,
+    0.016,
+    0.018
+   ],
+   "Burglar heel": [
+    0.065,
+    0.041,
+    0.03
+   ],
+   "Burglar toe": [
+    0.072,
+    0.045,
+    0.032
+   ],
+   "Burglar lining": [
+    0.025,
+    0.021,
+    0.023
+   ],
+   "Burglar cuff": [
+    0.061,
+    0.054,
+    0.061
+   ],
+   "Sole rag": [
+    0.202,
+    0.156,
+    0.102
+   ],
+   "Sole rag shade": [
+    0.122,
+    0.093,
+    0.063
+   ],
+   "Burglar sole edge": [
+    0.195,
+    0.15,
+    0.098
+   ],
+   "Burglar sole": [
+    0.138,
+    0.105,
+    0.07
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Ankle wrap 1 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Ankle wrap 1 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Ankle wrap 2 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Ankle wrap 2 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Ankle wrap 3 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Ankle wrap 3 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Boot L",
+    "tris": 620,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Boot R",
+    "tris": 620,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Cuff L",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Cuff R",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foot wrap 1 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foot wrap 1 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foot wrap 2 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foot wrap 2 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foot wrap 3 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Foot wrap 3 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Heel wrap L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Heel wrap R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sole L",
+    "tris": 196,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sole R",
+    "tris": 196,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrap knot L",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrap knot R",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Ankle wrap 2 L",
+    "Ankle wrap 1 L",
+    124
+   ],
+   [
+    "Ankle wrap 2 R",
+    "Ankle wrap 1 R",
+    124
+   ],
+   [
+    "Ankle wrap 3 L",
+    "Ankle wrap 2 L",
+    146
+   ],
+   [
+    "Ankle wrap 3 R",
+    "Ankle wrap 2 R",
+    146
+   ],
+   [
+    "Boot L",
+    "Ankle wrap 1 L",
+    185
+   ],
+   [
+    "Boot L",
+    "Ankle wrap 2 L",
+    184
+   ],
+   [
+    "Boot L",
+    "Ankle wrap 3 L",
+    178
+   ],
+   [
+    "Boot R",
+    "Ankle wrap 1 R",
+    185
+   ],
+   [
+    "Boot R",
+    "Ankle wrap 2 R",
+    184
+   ],
+   [
+    "Boot R",
+    "Ankle wrap 3 R",
+    178
+   ],
+   [
+    "Cuff L",
+    "Boot L",
+    100
+   ],
+   [
+    "Cuff R",
+    "Boot R",
+    100
+   ],
+   [
+    "Foot wrap 1 L",
+    "Boot L",
+    268
+   ],
+   [
+    "Foot wrap 1 R",
+    "Boot R",
+    268
+   ],
+   [
+    "Foot wrap 2 L",
+    "Boot L",
+    220
+   ],
+   [
+    "Foot wrap 2 L",
+    "Foot wrap 1 L",
+    106
+   ],
+   [
+    "Foot wrap 2 R",
+    "Boot R",
+    220
+   ],
+   [
+    "Foot wrap 2 R",
+    "Foot wrap 1 R",
+    106
+   ],
+   [
+    "Foot wrap 3 L",
+    "Boot L",
+    158
+   ],
+   [
+    "Foot wrap 3 L",
+    "Foot wrap 2 L",
+    168
+   ],
+   [
+    "Foot wrap 3 R",
+    "Boot R",
+    158
+   ],
+   [
+    "Foot wrap 3 R",
+    "Foot wrap 2 R",
+    169
+   ],
+   [
+    "Heel wrap L",
+    "Boot L",
+    134
+   ],
+   [
+    "Heel wrap L",
+    "Foot wrap 1 L",
+    84
+   ],
+   [
+    "Heel wrap L",
+    "Foot wrap 2 L",
+    36
+   ],
+   [
+    "Heel wrap R",
+    "Boot R",
+    134
+   ],
+   [
+    "Heel wrap R",
+    "Foot wrap 1 R",
+    84
+   ],
+   [
+    "Heel wrap R",
+    "Foot wrap 2 R",
+    36
+   ],
+   [
+    "Sole L",
+    "Boot L",
+    148
+   ],
+   [
+    "Sole L",
+    "Foot wrap 1 L",
+    82
+   ],
+   [
+    "Sole L",
+    "Foot wrap 2 L",
+    80
+   ],
+   [
+    "Sole L",
+    "Foot wrap 3 L",
+    66
+   ],
+   [
+    "Sole L",
+    "Heel wrap L",
+    176
+   ],
+   [
+    "Sole R",
+    "Boot R",
+    148
+   ],
+   [
+    "Sole R",
+    "Foot wrap 1 R",
+    82
+   ],
+   [
+    "Sole R",
+    "Foot wrap 2 R",
+    80
+   ],
+   [
+    "Sole R",
+    "Foot wrap 3 R",
+    66
+   ],
+   [
+    "Sole R",
+    "Heel wrap R",
+    176
+   ],
+   [
+    "Wrap knot L",
+    "Ankle wrap 2 L",
+    21
+   ],
+   [
+    "Wrap knot L",
+    "Ankle wrap 3 L",
+    30
+   ],
+   [
+    "Wrap knot L",
+    "Boot L",
+    13
+   ],
+   [
+    "Wrap knot R",
+    "Ankle wrap 2 R",
+    21
+   ],
+   [
+    "Wrap knot R",
+    "Ankle wrap 3 R",
+    30
+   ],
+   [
+    "Wrap knot R",
+    "Boot R",
+    13
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "Shape of M01 in dark cloth; wraps run under the sole",
+  "More triangles than M01 because of the wraps"
+ ]
+}

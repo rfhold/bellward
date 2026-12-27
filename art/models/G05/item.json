@@ -1,0 +1,165 @@
+{
+ "id": "G05",
+ "name": "Dragon book",
+ "triangles": 1344,
+ "size_m": [
+  0.3524,
+  0.1568,
+  0.3724
+ ],
+ "origin": "palm on the back cover, on its centre line, 28% up from the bottom edge",
+ "slot": "Off",
+ "parts": [
+  "Back cover",
+  "Back scales a",
+  "Back scales b",
+  "Clasp claw",
+  "Clasp strap",
+  "Claw binding",
+  "Front cover",
+  "Front scales a",
+  "Front scales b",
+  "Page block",
+  "Spine",
+  "Spine cords"
+ ],
+ "attach": {
+  "bone": "Hand.L",
+  "pose": "left elbow bent 100 deg in memory",
+  "world_position": [
+   0.0815,
+   -0.2764,
+   1.2195
+  ],
+  "world_yaw_deg": 8,
+  "bone_local_position": [
+   -0.0025,
+   -0.1115,
+   0.0057
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.9419,
+   0.0824,
+   -0.0284,
+   0.3243
+  ]
+ },
+ "attach_from": "copied from G03; no placement row yet",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Back cover",
+    "Back scales a"
+   ],
+   "triangle_pairs": 99
+  },
+  {
+   "parts": [
+    "Back cover",
+    "Back scales b"
+   ],
+   "triangle_pairs": 56
+  },
+  {
+   "parts": [
+    "Back scales a",
+    "Back scales b"
+   ],
+   "triangle_pairs": 108
+  },
+  {
+   "parts": [
+    "Clasp claw",
+    "Clasp strap"
+   ],
+   "triangle_pairs": 27
+  },
+  {
+   "parts": [
+    "Clasp claw",
+    "Claw binding"
+   ],
+   "triangle_pairs": 84
+  },
+  {
+   "parts": [
+    "Clasp claw",
+    "Front scales a"
+   ],
+   "triangle_pairs": 24
+  },
+  {
+   "parts": [
+    "Clasp strap",
+    "Claw binding"
+   ],
+   "triangle_pairs": 50
+  },
+  {
+   "parts": [
+    "Clasp strap",
+    "Front cover"
+   ],
+   "triangle_pairs": 8
+  },
+  {
+   "parts": [
+    "Clasp strap",
+    "Front scales a"
+   ],
+   "triangle_pairs": 30
+  },
+  {
+   "parts": [
+    "Claw binding",
+    "Front scales a"
+   ],
+   "triangle_pairs": 28
+  },
+  {
+   "parts": [
+    "Front cover",
+    "Front scales a"
+   ],
+   "triangle_pairs": 179
+  },
+  {
+   "parts": [
+    "Front cover",
+    "Front scales b"
+   ],
+   "triangle_pairs": 78
+  },
+  {
+   "parts": [
+    "Front scales a",
+    "Front scales b"
+   ],
+   "triangle_pairs": 234
+  },
+  {
+   "parts": [
+    "Page block",
+    "Spine"
+   ],
+   "triangle_pairs": 24
+  },
+  {
+   "parts": [
+    "Spine",
+    "Spine cords"
+   ],
+   "triangle_pairs": 155
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "Scales are in two meshes per cover, so that no mesh cuts itself."
+ ]
+}

@@ -64,8 +64,38 @@ fn every_model_loads_whole() {
         }
     }
     // Plate ends under gloves and boots are apart, so that they can be hidden.
-    for id in ["K03", "L03"] {
+    for id in ["K03", "K09", "L03"] {
         assert!(!all.items[index(id)].under.indices.is_empty());
+    }
+}
+
+#[test]
+fn rare_attachments_follow_their_joints_on_all_six_humans() {
+    let all = models();
+    for id in ["A07", "A08"] {
+        assert!(all.aim(index(id), "").unwrap().reach.is_some());
+        assert!(all.aim(index(id), "strike").unwrap().bit);
+        for states in &all.items[index(id)].fits {
+            for state in ["", "strike"] {
+                assert!(states[state].grip.is_some());
+            }
+        }
+    }
+    for h in 0..6 {
+        let bones = |id: &str| {
+            all.items[index(id)].fits[h][""].copies[0]
+                .iter()
+                .map(|f| f.bone)
+                .collect::<BTreeSet<_>>()
+        };
+        assert_eq!(bones("J08"), bones("J07"));
+        assert_eq!(bones("J09"), bones("J02"));
+        assert_eq!(bones("K08"), bones("K07"));
+        assert_eq!(bones("K09"), bones("K04"));
+        assert_eq!(bones("K10").difference(&bones("K06")).count(), 2);
+        for id in ["O05", "O06", "O07"] {
+            assert_eq!(bones(id), bones("O01"));
+        }
     }
 }
 
@@ -203,6 +233,8 @@ fn regions_follow_what_is_worn() {
         ("J01", Loose),
         ("J06", Loose),
         ("J07", Fitted),
+        ("J08", Fitted),
+        ("J09", Fitted),
         ("J05", Fitted),
     ] {
         let mut g = Gear::default();

@@ -6,6 +6,7 @@ CLIPS = ["Standing@0.3", "Walking@0.0", "Walking@0.25", "Walking@0.5", "Walking@
 CASTS = ["cast forward", "cast beam", "cast raised", "cast vortex", "cast shield", "cast inferno"]
 ACT = {"A": ("strike", ["sword windup", "sword reach", "sword follow"]), "B": ("strike", ["knife stab", "knife slash", "knife slash end"]), "C": ("draw", ["bow nock", "bow half", "bow draw"]), "D": ("nocked", ["bow half", "bow draw"]), "E": ("strike", ["staff load", "staff cut", "staff follow"]),
        "F": ("strike", ["wand load", "wand reach"]), "H": ("carry", ["block"]), "G": ("use", ["cast beam", "cast forward"]), "I": ("strike", ["axe load", "axe hit", "axe follow"])}
+ACT["M"] = ACT["I"]
 
 
 def palms(k, D):

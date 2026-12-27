@@ -9,14 +9,20 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | A03 | Steel side sword | Main |
 | A04 | Mithril scimitar | Main |
 | A05 | Adamant estoc | Main |
+| A06 | Thirsting blade | Main |
+| A07 | Ogre's maul | Both hands |
+| A08 | Frost maul | Both hands |
 | B01 | Bronze knife | Main or off |
 | B02 | Iron knife | Main or off |
 | B03 | Steel knife | Main or off |
 | B04 | Mithril knife | Main or off |
 | B05 | Adamant knife | Main or off |
+| B06 | Packfang knife | Main or off |
+| B07 | Stinger dagger | Main or off |
 | C01 | Yew bow | Both hands |
 | C02 | Bone bow | Both hands |
 | C03 | Ancient bow | Both hands |
+| C04 | Marrow bow | Both hands |
 | D01 | Bronze arrow | Ammo |
 | D02 | Iron arrow | Ammo |
 | D03 | Steel arrow | Ammo |
@@ -26,18 +32,22 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | E02 | Pearl staff | Both hands |
 | E03 | Sun staff | Both hands |
 | E04 | Jade staff | Both hands |
+| E05 | Brood staff | Both hands |
 | F01 | Rowan wand | Main |
 | F02 | Ivory wand | Main |
 | F03 | Amethyst wand | Main |
+| F04 | Unicorn wand | Main |
 | G01 | Quill book | Off |
 | G02 | Herbal | Off |
 | G03 | Clasped book | Off |
 | G04 | Travel book | Pack |
+| G05 | Dragon book | Off |
 | H01 | Oak buckler | Off |
 | H02 | Ironbound shield | Off |
 | H03 | Steel shield | Off |
 | H04 | Mithril shield | Off |
 | H05 | Adamant shield | Off |
+| H06 | Shell shield | Off |
 | I01 | Bronze axe | Both hands |
 | I02 | Bronze pickaxe | Both hands |
 | I03 | Iron axe | Both hands |
@@ -75,6 +85,8 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | J05 | Adamant helm | Head |
 | J06 | Wizard hat | Head |
 | J07 | Leather coif | Head |
+| J08 | Owl-eye hood | Head |
+| J09 | Bull-horn helmet | Head |
 | K01 | Bronze cuirass | Chest |
 | K02 | Iron cuirass | Chest |
 | K03 | Steel cuirass | Chest |
@@ -82,6 +94,9 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | K05 | Adamant cuirass | Chest |
 | K06 | Linen wrap | Chest |
 | K07 | Leather jerkin | Chest |
+| K08 | Croc-hide jerkin | Chest |
+| K09 | Dragonscale cuirass | Chest |
+| K10 | Silk robe | Chest |
 | L01 | Bronze greaves | Pants |
 | L02 | Iron greaves | Pants |
 | L03 | Steel greaves | Pants |
@@ -94,13 +109,19 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | M03 | Fleece boots | Shoes |
 | M04 | Steel boots | Shoes |
 | M05 | Moss boots | Shoes |
+| M06 | Burglar's boots | Shoes |
+| M07 | Ibex-horn boots | Shoes |
 | N01 | Leather gloves | Gloves |
 | N02 | Iron gloves | Gloves |
 | N03 | Moss gloves | Gloves |
+| N04 | Gravedigger's gloves | Gloves |
 | O01 | Reed cape | Cape |
 | O02 | Leaf cape | Cape |
 | O03 | Plum cape | Cape |
 | O04 | Lined cape | Cape |
+| O05 | Bearskin cape | Cape |
+| O06 | Shroud cape | Cape |
+| O07 | Count's cape | Cape |
 | P01 | Sun signet | Ring 1 or 2 |
 | P02 | Iron band | Ring 1 or 2 |
 | P03 | Leaf band | Ring 1 or 2 |
@@ -109,6 +130,10 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | P06 | Pearl ring | Ring 1 or 2 |
 | P07 | Folded ring | Ring 1 or 2 |
 | P08 | Amethyst signet | Ring 1 or 2 |
+| P09 | Widow's ring | Ring 1 or 2 |
+| P10 | Moonclaw ring | Ring 1 or 2 |
+| P11 | Cinder ring | Ring 1 or 2 |
+| P12 | Blood signet | Ring 1 or 2 |
 | Q01 | Twin seeds | Necklace |
 | Q02 | Three leaves | Necklace |
 | Q03 | Twin bells | Necklace |
@@ -117,6 +142,8 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | Q06 | Moon pendant | Necklace |
 | Q07 | Sapphire drop | Necklace |
 | Q08 | Threefold pendant | Necklace |
+| Q09 | Magpie charm | Necklace |
+| Q10 | Troll heart necklace | Necklace |
 | R01 | Arcane rune | Binding |
 | R02 | Fire rune | Binding |
 | R03 | Ice rune | Binding |
@@ -160,6 +187,7 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | X04 | Revive page | Pack |
 | X05 | Vortex page | Pack |
 | X06 | Lance page | Pack |
+| X07 | Breath page | Pack |
 | Y01 | Copper ore | Material |
 | Y02 | Tin ore | Material |
 | Y03 | Iron ore | Material |

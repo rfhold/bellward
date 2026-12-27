@@ -342,13 +342,13 @@ fn carry(f: &Fighter, slot: usize) -> Vec3 {
         return Vec3::ZERO;
     };
     // Coats, robes and the plain tunic stand out over the thighs. Plates do not.
-    let wide = worn(CHEST).is_none_or(|i| matches!(i.id, "K06" | "K07"));
+    let wide = worn(CHEST).is_none_or(|i| matches!(i.id, "K06" | "K07" | "K08" | "K10"));
     let room = if wide { 0.075 } else { 0.035 };
     match item.kind {
         Kind::Axe | Kind::Pick => vec3(room, 0.02, 0.09),
         Kind::Wand | Kind::Knife => vec3(room, 0.02, 0.05),
         kind if kind.small_tool() => vec3(room, 0.02, 0.05),
-        Kind::Staff | Kind::Sword => vec3(room, 0., 0.03),
+        Kind::Staff | Kind::Maul | Kind::Sword => vec3(room, 0., 0.03),
         _ => Vec3::ZERO,
     }
 }

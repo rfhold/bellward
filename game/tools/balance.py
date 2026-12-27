@@ -15,6 +15,9 @@ GATHERING = ['Mining', 'Forestry', 'Foraging']
 GAME = {m[2]: (m[1], m[3]) for m in re.finditer(r'item\(\s*"([A-Z]\d\d)",\s*"([^"]+)",\s*Slot::\w+,\s*Kind::(\w+),\s*\d,?\s*\)', ITEMS.read_text())}
 
 SIM = GAME_DIR / 'src' / 'sim'
+# Rare powers have no recipes or ordinary placements. Breath goes with the Dragon book.
+RARE = set(re.findall(r'"([A-Z]\d\d)" => "', ITEMS.read_text().split('pub fn ability(')[1].split('_ => return None')[0]))
+RARE.add(re.search(r'BREATH_PAGE: &str = "(\w+)"', ITEMS.read_text())[1])
 # The moves of each animal, by the names that its row in the code gives them.
 MOVES = {m[1]: re.findall(r'(?:head|blow|Move::new)\(\s*(?:Button::\w+,\s*)?"([^"]+)"', m[2]) + ['leap'] * ('LEAP' in m[2]) + ['bite'] * ('snap(' in m[2])
          for m in re.finditer(r'^    ([A-Z]\w+) "\w+" \{(.*?)^    \}', (SIM / 'beasts.rs').read_text(), re.M | re.S)}
@@ -165,6 +168,9 @@ class Balance:
         bad += [f'line {r.line}: no rock holds {n}, see [finds]' for n, r in self.raw.items() if r.get('rock') and not r.at]
         # An older file may not know every item of the game yet.
         for n in () if old else GAME:
+            if GAME[n][0] in RARE:
+                if n in self.made or n in self.raw or n in self.goods: bad.append(f'{n} must stay rare')
+                continue
             if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n not in ('Dragonhide', 'Threefold pendant') and GAME[n][1] != 'Relic': bad.append(f'{n} is in the game, but nothing gives it')
         def loop(n, seen):
             if n in seen: raise Wrong('made from itself: ' + ' from '.join([*seen[seen.index(n):], n]))

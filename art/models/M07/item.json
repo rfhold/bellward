@@ -1,0 +1,541 @@
+{
+ "id": "M07",
+ "name": "Ibex-horn boots",
+ "triangles": 4272,
+ "size_m": [
+  0.393,
+  0.3209,
+  0.3681
+ ],
+ "origin": "each boot part: ankle joint, 0.10 m above the ground; the file origin is midway between the pair",
+ "slot": "Shoes",
+ "attach": {
+  "L": {
+   "bone": "Foot.L",
+   "world_position_blender": [
+    0.1459,
+    0.1072,
+    0.1
+   ],
+   "world_yaw_deg": 8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    -0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    0.0493,
+    0.0493
+   ]
+  },
+  "R": {
+   "bone": "Foot.R",
+   "world_position_blender": [
+    -0.1095,
+    0.1371,
+    0.1
+   ],
+   "world_yaw_deg": -8,
+   "bone_local_position": [
+    0.0,
+    -0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.7054,
+    -0.7054,
+    -0.0493,
+    -0.0493
+   ]
+  }
+ },
+ "starts_from": "M02",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/M07/M07.glb",
+  "bytes": 294412,
+  "tris": 4272,
+  "size_xyz_m": [
+   0.393,
+   0.3209,
+   0.3681
+  ],
+  "min_xyz": [
+   -0.1965,
+   -0.2334,
+   -0.1001
+  ],
+  "max_xyz": [
+   0.1965,
+   0.0875,
+   0.268
+  ],
+  "materials": {
+   "Ibex leather": [
+    0.181,
+    0.107,
+    0.054
+   ],
+   "Ibex edge": [
+    0.402,
+    0.292,
+    0.168
+   ],
+   "Ibex band": [
+    0.107,
+    0.058,
+    0.031
+   ],
+   "Ibex seam": [
+    0.048,
+    0.027,
+    0.017
+   ],
+   "Ibex heel": [
+    0.127,
+    0.072,
+    0.038
+   ],
+   "Ibex toe": [
+    0.138,
+    0.078,
+    0.041
+   ],
+   "Ibex lining": [
+    0.084,
+    0.05,
+    0.03
+   ],
+   "Ibex cuff": [
+    0.305,
+    0.209,
+    0.117
+   ],
+   "Ibex cuff low": [
+    0.209,
+    0.136,
+    0.074
+   ],
+   "horn": [
+    0.238,
+    0.168,
+    0.098
+   ],
+   "horn dark": [
+    0.098,
+    0.065,
+    0.04
+   ],
+   "horn tip": [
+    0.352,
+    0.262,
+    0.156
+   ],
+   "Ibex sole edge": [
+    0.102,
+    0.061,
+    0.036
+   ],
+   "Ibex sole": [
+    0.065,
+    0.038,
+    0.024
+   ],
+   "Thong light": [
+    0.089,
+    0.048,
+    0.027
+   ],
+   "Thong": [
+    0.048,
+    0.026,
+    0.016
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Boot L",
+    "tris": 620,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Boot R",
+    "tris": 620,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Cuff L",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Cuff R",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur edge L",
+    "tris": 240,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur edge low L",
+    "tris": 216,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur edge low R",
+    "tris": 216,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Fur edge R",
+    "tris": 240,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Heel peg in L",
+    "tris": 36,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Heel peg in R",
+    "tris": 36,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Heel peg out L",
+    "tris": 36,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Heel peg out R",
+    "tris": 36,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Horn rail in L",
+    "tris": 146,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Horn rail in R",
+    "tris": 146,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Horn rail out L",
+    "tris": 146,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Horn rail out R",
+    "tris": 146,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sole L",
+    "tris": 216,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sole R",
+    "tris": 216,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong 1 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong 1 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong 2 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong 2 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong 3 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thong 3 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Cuff L",
+    "Boot L",
+    104
+   ],
+   [
+    "Cuff R",
+    "Boot R",
+    104
+   ],
+   [
+    "Fur edge L",
+    "Cuff L",
+    135
+   ],
+   [
+    "Fur edge low L",
+    "Cuff L",
+    164
+   ],
+   [
+    "Fur edge low L",
+    "Fur edge L",
+    92
+   ],
+   [
+    "Fur edge low R",
+    "Cuff R",
+    164
+   ],
+   [
+    "Fur edge R",
+    "Cuff R",
+    135
+   ],
+   [
+    "Fur edge R",
+    "Fur edge low R",
+    92
+   ],
+   [
+    "Heel peg in L",
+    "Boot L",
+    4
+   ],
+   [
+    "Heel peg in R",
+    "Boot R",
+    4
+   ],
+   [
+    "Heel peg out L",
+    "Boot L",
+    4
+   ],
+   [
+    "Heel peg out R",
+    "Boot R",
+    4
+   ],
+   [
+    "Horn rail in L",
+    "Boot L",
+    94
+   ],
+   [
+    "Horn rail in L",
+    "Heel peg in L",
+    10
+   ],
+   [
+    "Horn rail in R",
+    "Boot R",
+    94
+   ],
+   [
+    "Horn rail in R",
+    "Heel peg in R",
+    10
+   ],
+   [
+    "Horn rail out L",
+    "Boot L",
+    94
+   ],
+   [
+    "Horn rail out L",
+    "Heel peg out L",
+    8
+   ],
+   [
+    "Horn rail out R",
+    "Boot R",
+    94
+   ],
+   [
+    "Horn rail out R",
+    "Heel peg out R",
+    8
+   ],
+   [
+    "Sole L",
+    "Boot L",
+    186
+   ],
+   [
+    "Sole L",
+    "Heel peg in L",
+    37
+   ],
+   [
+    "Sole L",
+    "Heel peg out L",
+    42
+   ],
+   [
+    "Sole L",
+    "Horn rail in L",
+    106
+   ],
+   [
+    "Sole L",
+    "Horn rail out L",
+    106
+   ],
+   [
+    "Sole R",
+    "Boot R",
+    186
+   ],
+   [
+    "Sole R",
+    "Heel peg in R",
+    37
+   ],
+   [
+    "Sole R",
+    "Heel peg out R",
+    42
+   ],
+   [
+    "Sole R",
+    "Horn rail in R",
+    106
+   ],
+   [
+    "Sole R",
+    "Horn rail out R",
+    106
+   ],
+   [
+    "Thong 1 L",
+    "Boot L",
+    81
+   ],
+   [
+    "Thong 1 R",
+    "Boot R",
+    81
+   ],
+   [
+    "Thong 2 L",
+    "Boot L",
+    120
+   ],
+   [
+    "Thong 2 R",
+    "Boot R",
+    121
+   ],
+   [
+    "Thong 3 L",
+    "Boot L",
+    164
+   ],
+   [
+    "Thong 3 R",
+    "Boot R",
+    164
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "Horn rails along the sole with hooked tips instead of single cleats, because many cleats looked like a paw",
+  "More triangles than M02 because of fur and horn"
+ ]
+}

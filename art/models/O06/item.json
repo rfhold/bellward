@@ -1,0 +1,195 @@
+{
+ "id": "O06",
+ "name": "Shroud cape",
+ "triangles": 1984,
+ "size_m": [
+  0.8365,
+  0.5924,
+  0.9354
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Cape",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter, first rig, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "starts_from": "O01",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/O06/O06.glb",
+  "bytes": 130772,
+  "tris": 1984,
+  "size_xyz_m": [
+   0.8365,
+   0.5924,
+   0.9354
+  ],
+  "min_xyz": [
+   -0.4146,
+   -0.2842,
+   -0.5408
+  ],
+  "max_xyz": [
+   0.4218,
+   0.3082,
+   0.3946
+  ],
+  "materials": {
+   "Shroud shade": [
+    0.305,
+    0.275,
+    0.209
+   ],
+   "Shroud linen light": [
+    0.565,
+    0.515,
+    0.402
+   ],
+   "Shroud linen": [
+    0.456,
+    0.413,
+    0.314
+   ],
+   "Shroud inside": [
+    0.195,
+    0.171,
+    0.13
+   ],
+   "Earth stain": [
+    0.287,
+    0.227,
+    0.147
+   ],
+   "Earth stain light": [
+    0.381,
+    0.323,
+    0.227
+   ],
+   "Earth stain dark": [
+    0.168,
+    0.125,
+    0.078
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Bunched cowl",
+    "tris": 364,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Knot band",
+    "tris": 68,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Knot loop",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Knot tail long",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Knot tail short",
+    "tris": 44,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Shroud",
+    "tris": 1396,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Knot band",
+    "Bunched cowl",
+    35
+   ],
+   [
+    "Knot loop",
+    "Knot band",
+    56
+   ],
+   [
+    "Knot tail long",
+    "Knot band",
+    16
+   ],
+   [
+    "Knot tail long",
+    "Knot loop",
+    27
+   ],
+   [
+    "Knot tail short",
+    "Knot band",
+    12
+   ],
+   [
+    "Knot tail short",
+    "Knot loop",
+    19
+   ],
+   [
+    "Knot tail short",
+    "Knot tail long",
+    17
+   ],
+   [
+    "Shroud",
+    "Bunched cowl",
+    242
+   ],
+   [
+    "Shroud",
+    "Knot band",
+    76
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "One thin cloth instead of tiers of reed; a cloth knot stands in for the ring clasp."
+ ]
+}

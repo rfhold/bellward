@@ -1,0 +1,70 @@
+{
+ "id": "A06",
+ "name": "Thirsting blade",
+ "triangles": 1134,
+ "size_m": [
+  0.2794,
+  0.0461,
+  1.0565
+ ],
+ "origin": "grip centre; blade along +Z, front toward -Y (Blender)",
+ "slot": "Main",
+ "parts": [
+  "A06 Blade",
+  "A06 Grip",
+  "A06 Guard",
+  "A06 Pommel"
+ ],
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   -0.0011,
+   -0.0707,
+   0.0001
+  ],
+  "rotation_wxyz": [
+   0.5401,
+   0.4564,
+   0.1228,
+   -0.6964
+  ],
+  "frame": "relative to the Hand.R rest matrix in Blender axes",
+  "note": "Tested in the right hand, as the fit crop shows."
+ },
+ "attach_from": "copied from A02; no placement row yet",
+ "lowest_below_grip_m": 0.142,
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "A06 Blade",
+    "A06 Guard"
+   ],
+   "triangle_pairs": 46
+  },
+  {
+   "parts": [
+    "A06 Grip",
+    "A06 Guard"
+   ],
+   "triangle_pairs": 30
+  },
+  {
+   "parts": [
+    "A06 Grip",
+    "A06 Pommel"
+   ],
+   "triangle_pairs": 26
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "The groove has a dark red floor.",
+  "One guard arm is a little shorter and the edge has two nicks, as wear."
+ ]
+}

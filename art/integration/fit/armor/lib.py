@@ -5,7 +5,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent; G = HERE.parents[2]; SC = Path.home() / '.cache/bellward-art/fit-armor'
 HUMANS = ['reed-cutter', 'potter', 'drover', 'ferryman', 'ratcatcher', 'hearth-tender']
 ITEMS = [f'{s}0{i}' for s, n in (('J', 7), ('K', 7), ('L', 7), ('M', 5), ('N', 3)) for i in range(1, n + 1)]
-OWN = {'K06', 'K07', 'L06', 'L07'}   # skinned copies in items/
+OWN = {'K06', 'K07', 'K08', 'K10', 'L06', 'L07'}   # skinned copies in items/
 CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; NC = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4, MAT4=16)
 
 class Glb:

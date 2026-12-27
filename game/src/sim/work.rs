@@ -334,6 +334,9 @@ impl Play {
         };
         let work = n.work(sort);
         let f = &mut self.fighters[id];
+        if f.held(items::MAIN).is_some_and(|i| i.kind == Kind::Maul) {
+            return;
+        }
         let level = f.level(work.skill, &n);
         if level < work.level {
             // Once is enough, however long somebody hammers at it.

@@ -96,7 +96,7 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
     let own = (f.beast.as_ref()).and_then(|b| b.kind.wields(super::play::Action::Bow, n));
     let damage = match own {
         Some(most) => most * drawn / n.weapons.bow[1] * f.harm(n),
-        None => drawn * strength(bow.tier, ammo.tier, n) * gain,
+        None => drawn * strength(bow.tier, ammo.tier, n) * bow.quality(n) * gain,
     };
     play.arrows.push(Arrow {
         item,

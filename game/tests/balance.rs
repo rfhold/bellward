@@ -649,6 +649,30 @@ fn everything_in_the_game_can_be_made_or_found() {
         );
         have[item] = true;
     }
+    // These have no ordinary sources. The rare drops come with the new beasts.
+    let rare: Vec<_> = ITEMS
+        .iter()
+        .filter(|item| item.rare())
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(
+        rare,
+        [
+            "A06", "A07", "A08", "B06", "B07", "C04", "E05", "F04", "G05", "H06", "J08", "J09",
+            "K08", "K09", "K10", "M06", "M07", "N04", "O05", "O06", "O07", "P09", "P10", "P11",
+            "P12", "Q09", "Q10", "X07",
+        ]
+    );
+    for id in rare {
+        let i = usize::from(items::index(id).unwrap());
+        assert!(!have[i] && !made(i), "{id} has an ordinary source");
+        assert!(
+            b.recipes
+                .iter()
+                .all(|r| r.needs.iter().all(|&(item, _)| usize::from(item) != i))
+        );
+        have[i] = true;
+    }
     for name in nowhere {
         let item = items::named(name).unwrap();
         assert!(have[usize::from(item)], "{name} has to be among the goods");

@@ -1,0 +1,52 @@
+{
+ "id": "P12",
+ "name": "Blood signet",
+ "triangles": 600,
+ "size_m": [
+  0.0263,
+  0.015,
+  0.0302
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "parts": [
+  "Band",
+  "Head",
+  "Seal"
+ ],
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "attach_from": "copied from P06; no placement row yet",
+ "bore_clear_diameter_mm": 19.9,
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Band",
+    "Head"
+   ],
+   "triangle_pairs": 48
+  },
+  {
+   "parts": [
+    "Head",
+    "Seal"
+   ],
+   "triangle_pairs": 24
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "The seal has no sign."
+ ]
+}

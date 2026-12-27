@@ -14,7 +14,7 @@ KID = dict(UpperArm='Forearm', Forearm='Hand', Thigh='Shin', Shin='Foot')
 def get(row, grp, sd=''):
     r = dict(scale=1, offset=[0, 0, 0]); r.update(row.get(grp, {})); r.update(row.get(grp + sd, {})); return r
 def S(r): return np.diag(np.ones(3) * np.array(r['scale'], float))
-def parts(tag, k, row, nodes, at):
+def parts(tag, k, row, nodes, at, actual=None):
     """Placement parts for one item. k: human; row: its tune entry; nodes, at: node names and node matrices."""
     N, out, a = k.head, [], ATT[tag]
     def put(nodes, bone, M, **e): out.append(dict(nodes=nodes, bone=bone, matrix=M, **e))
@@ -49,7 +49,7 @@ def parts(tag, k, row, nodes, at):
     elif tag[0] == 'J':
         r = get(row, 'Head'); p = np.array(a['position_gltf_world'], float); mk = lambda r: mat(pitch(r.get('pitch', 0)) @ rot(a['rotation_blender_xyz_deg']) @ S(r), N['Head'] + p - OLD['Head'] + r['offset'])
         if tag == 'J07':
-            h = ['Leather hood']; put(h, 'Head', mk(r)); m = get(row, 'Mantle') if 'Mantle' in row else r; put([n for n in nodes if n not in h], 'Chest', mk(m))
+            h = [n for n in nodes if n.startswith('Hood')] if actual == 'J08' else ['Leather hood']; put(h, 'Head', mk(r)); m = get(row, 'Mantle') if 'Mantle' in row else r; put([n for n in nodes if n not in h], 'Chest', mk(m))
         else: put('all', 'Head', mk(r))
     else:
         for sd in 'LR':
@@ -59,10 +59,20 @@ def parts(tag, k, row, nodes, at):
             M = mat(yaw(r.get('yaw', 0) * s) @ rot(q.get('rotation_blender_xyz_deg') or [0, 0, q['world_yaw_deg']]) @ S(r), N[b] + d + np.array(r['offset'], float) * [s, 1, 1])   # each side is modelled about its own joint, so the file's side by side node offset is dropped
             if cf: c = get(row, 'Cuff', '.' + sd); put(cf, b, mat(yaw(c.get('yaw', 0) * s) @ rot([0, 0, q['world_yaw_deg']]) @ S(c), N[b] + d + np.array(c['offset'], float) * [s, 1, 1]))
             put(nd, b, M, **({'flex': {'other': 'Shin.' + sd, 'from': .07, 'to': .17}} if tag[0] == 'M' else {}))
+    if actual == 'K10':
+        out += [{**p, 'bone': p['bone'].replace('Skirt', 'Thigh')} for p in out if 'Skirt' in p['bone']]
     for p in out: p['matrix'] = [round(float(v), 6) for v in np.asarray(p['matrix']).T.ravel()]
     return [p for p in out if p['nodes']]
 def load(): return json.loads((HERE / 'tune.json').read_text())
+NEIGHBOR = dict(N04='N01', M06='M01', M07='M02', J08='J07', J09='J02', K08='K07', K10='K06', K09='K04')
+
+
+def fitted(tag, k, tune, item):
+    base = NEIGHBOR.get(tag, tag)
+    return dict(parts=parts(base, k, tune[base], item.nodes, item.at, tag))
+
+
 if __name__ == '__main__':
-    T = load(); fit = {}; I = {t: Item(t) for t in ITEMS}
-    for kn in HUMANS: k = Human(kn); fit[kn] = {t: dict(parts=parts(t, k, T[kn][t], I[t].nodes, I[t].at)) for t in ITEMS}
+    T = load(); fit = {}; I = {t: Item(t) for t in [*ITEMS, *NEIGHBOR]}
+    for kn in HUMANS: k = Human(kn); fit[kn] = {t: fitted(t, k, T[kn], i) for t, i in I.items()}
     (HERE / 'fit.json').write_text('{\n' + ',\n'.join(f' "{k}": {{\n' + ',\n'.join(f'  "{t}": {json.dumps(v)}' for t, v in d.items()) + '\n }' for k, d in fit.items()) + '\n}\n'); print('WROTE fit.json', sum(len(d) for d in fit.values()), 'rows')
