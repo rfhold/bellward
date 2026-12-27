@@ -92,6 +92,7 @@ pub enum What {
     Cast(Spell),
     /// What it holds does this, as in the hands of a person. Only for those built like one.
     Arm(Action),
+    Upright(super::Upright),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cry {
@@ -200,6 +201,9 @@ impl Beast {
     /// Metres from the middle of the body that its main blow reaches.
     pub(crate) fn arm(self) -> f32 {
         let m = self.model();
+        if self == Beast::Imp {
+            return 10.;
+        }
         if self.upright() {
             return Action::Sword.reach();
         }
@@ -266,6 +270,7 @@ impl Animal {
             What::Blow(blow) => Action::Natural(blow.with),
             What::Web => Action::Natural(Natural::Web),
             What::Spit => Action::Natural(Natural::Spit),
+            What::Upright(u) => Action::Natural(u.strike()?),
             What::Breath(spell) | What::Cast(spell) => Action::Cast(spell),
             _ => return None,
         };
@@ -289,6 +294,7 @@ impl Animal {
             | What::Take
             | What::Web
             | What::Spit
+            | What::Upright(_)
             | What::Breath(_)
             | What::Cast(_) => 1.,
             _ => return None,
@@ -315,7 +321,7 @@ impl Animal {
         // The clip goes on by a tick after this.
         let now = |hit: &f32| (act.time..act.time + DT).contains(&(hit - DT / 2.));
         let mut hits = self.model().hits(act.clip).iter();
-        act.number.filter(|_| hits.any(now))
+        act.number.filter(|_| hits.any(now) || self.step_due())
     }
     /// What streams out of its mouth in this tick.
     fn breathes(&self) -> Option<Spell> {
@@ -357,6 +363,7 @@ impl Server {
                 What::Blow(blow) => self.mob_blow(id, number, blow),
                 What::Cry(what, reach) => self.cry(id, kind, what, reach),
                 What::Take => self.snatch(id),
+                What::Upright(u) => self.upright_move(id, number, u),
                 What::Web | What::Spit => self.throw_glob(id, number),
                 What::Cast(spell) => {
                     let p = &self.state.actors[id];
@@ -377,7 +384,7 @@ impl Server {
         }
     }
     /// The part of the body that does the move: where it is over the floor, and where it points.
-    fn tip(&self, id: usize) -> (Vec3, Vec2) {
+    pub(super) fn tip(&self, id: usize) -> (Vec3, Vec2) {
         let p = &self.state.actors[id];
         let f = &self.state.play.as_ref().unwrap().fighters[id];
         let b = f.beast.as_ref().unwrap();
@@ -420,6 +427,7 @@ impl Server {
         let with = Action::Natural(blow.with);
         let cue = Cue::new(CueKind::Slash(with), id, p.at, p.at + p.dir * hit.range);
         let met = self.land_blow(id, &p, with, &hit, damage, cue.on(p.lift));
+        self.upright_blow(id, blow.with, &met);
         if let Some((ail, left, takes)) = might.leaves {
             let fighters = &mut self.state.play.as_mut().unwrap().fighters;
             for &j in &met {

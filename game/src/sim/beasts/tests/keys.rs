@@ -69,7 +69,7 @@ impl Led {
         out.seat(2, out.me().at + vec2(8., -8.), 0.);
         out
     }
-    fn possessed(kind: Beast, kit: &[&'static str]) -> Self {
+    pub(super) fn possessed(kind: Beast, kit: &[&'static str]) -> Self {
         let mut t = Self::new(kind, kit);
         t.seat(2, vec2(-18., -18.), 0.);
         assert!(t.s.stage().1.mark(2, true));
@@ -242,6 +242,7 @@ fn try_it(kind: Beast, number: usize) {
     t.bring(m.from);
     let from = t.me().at;
     match m.what {
+        What::Upright(u) => upright::try_it(&mut t, m, u, might.damage),
         What::Leap => {
             t.tap(m.button);
             assert!(t.body().leaping(), "{name}");
@@ -804,7 +805,7 @@ fn a_blow_all_round_goes_past_a_tree_and_a_shield() {
         }
         names.push(name);
     }
-    assert_eq!(names.len(), 5, "{names:?}");
+    assert_eq!(names.len(), 7, "{names:?}");
 }
 #[test]
 fn no_breath_begins_behind_a_ward() {

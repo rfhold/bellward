@@ -322,9 +322,34 @@ Parrot    | take off   | 0   | 10 | 0
 Parrot    | land       | 0   | 0  | 0
 Owl       | take off   | 0   | 10 | 0
 Owl       | land       | 0   | 0  | 0
+Goblin    | stab | 12 | 0 | 0
+Goblin    | throw knife | 14 | 12 | 3
+Goblin    | grab | 0 | 0 | 0
+Ogre      | club | 42 | 0 | 0
+Ogre      | throw boulder | 48 | 25 | 6
+Ogre      | ground slam | 34 | 20 | 5
+Zombie    | claw | 19 | 0 | 0
+Zombie    | grab | 12 | 16 | 5
+Ghost     | cold touch | 20 | 0 | 0
+Ghost     | wail | 0 | 18 | 6
+Ghost     | pass | 0 | 15 | 4
+Vampire   | claw | 28 | 0 | 0
+Vampire   | drink | 32 | 20 | 5
+Vampire   | mist | 0 | 18 | 4
+Vampire   | bat | 0 | 15 | 8
+Vampire   | land | 0 | 0 | 0
+Werewolf  | claws | 19 | 0 | 0
+Werewolf  | leap | 32 | 20 | 3
+Werewolf  | howl | 0 | 12 | 12
+Werewolf  | change | 0 | 0 | 3
+Imp       | fire dart | 12 | 0 | 0
+Imp       | burst | 16 | 18 | 4
+Imp       | blink | 0 | 12 | 4
 
 # animal | move | what whoever it hits suffers from | seconds | health that it takes in a second
 [leaves]
+Zombie | grab | hold | 1.4 | 0
+Ghost | cold touch | slow | 3 | 0
 Camel     | spit    | slow   | 3   | 0
 Scorpion  | pincers | hold   | 1.1 | 0
 Scorpion  | sting   | poison | 4   | 2.5

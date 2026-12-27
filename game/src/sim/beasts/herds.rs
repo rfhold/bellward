@@ -185,6 +185,9 @@ impl Server {
                 continue;
             };
             let p = s.actors[id];
+            if b.kind == Beast::Zombie && p.heat > 0. {
+                b.bones = Bones::Burned;
+            }
             if p.hp > 0. {
                 b.dead = 0.;
                 let home = b.mind.as_ref().map(|m| m.home);

@@ -48,7 +48,14 @@ impl Me<'_> {
     }
     /// Metres from the middle of its body to the bill as that closes.
     fn bill(&self) -> f32 {
-        self.b.model().tip(Clip::Snatch).unwrap_or(0.4)
+        self.b
+            .model()
+            .tip(if self.b.kind == super::Beast::Goblin {
+                Clip::Grab
+            } else {
+                Clip::Snatch
+            })
+            .unwrap_or(0.4)
     }
 }
 impl Mind {
@@ -176,7 +183,9 @@ impl Mind {
         out.pad.movement = to.normalize_or(me.p.dir) * 0.05;
         out.pad.aim = at;
         if to.normalize_or(me.p.dir).dot(me.p.dir) > 0.9 && me.b.free() && me.b.rest == 0 {
-            out.pad.press = Some(Button::Right);
+            out.pad.press = me
+                .number(|w| matches!(w, What::Take))
+                .map(|i| me.row.moves[i].button);
         }
     }
     /// Opens its bill at home.
@@ -185,7 +194,9 @@ impl Mind {
         if me.b.holds.is_some() && home && me.b.place == Place::Ground && me.b.free() {
             out.pad.movement = Vec2::ZERO;
             if me.b.rest == 0 {
-                out.pad.press = Some(Button::Right);
+                out.pad.press = me
+                    .number(|w| matches!(w, What::Take))
+                    .map(|i| me.row.moves[i].button);
             }
         }
     }

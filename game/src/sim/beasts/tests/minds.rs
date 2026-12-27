@@ -445,6 +445,58 @@ fn a_skeleton_saves_its_arrow_until_it_can_use_its_hands() {
     }
 }
 #[test]
+fn upright_hunters_use_their_whole_table() {
+    for kind in [
+        Beast::Ogre,
+        Beast::Zombie,
+        Beast::Ghost,
+        Beast::Vampire,
+        Beast::Werewolf,
+        Beast::Imp,
+    ] {
+        let mut left: BTreeSet<_> = kind.row().moves.iter().map(|m| m.name).collect();
+        for gap in [1., 5., 11.] {
+            let at = vec2(-5., 12.);
+            let mut w = Wild::new(&[at + Vec2::X * gap], kind, &[at]);
+            for _ in 0..1800 {
+                w.tick();
+                if let Some(name) = w.act(1) {
+                    left.remove(name);
+                }
+                if left.is_empty() {
+                    break;
+                }
+            }
+            if left.is_empty() {
+                break;
+            }
+        }
+        assert!(left.is_empty(), "{kind:?} did not use {left:?}");
+    }
+}
+
+#[test]
+fn upright_thief_takes_loot_home_and_fights_back() {
+    let home = vec2(-12., 12.);
+    let mut w = Wild::new(&[vec2(15., 12.)], Beast::Goblin, &[home]);
+    w.stage().1.items.push(Loose {
+        thing: Thing::new(items::index("A02").unwrap()),
+        at: home + Vec2::X * 8.,
+        lift: 0.,
+    });
+    assert!(w.until(8000, |w| w.mob(1).holds.is_some()
+        && w.play().fighters[1].sprinting));
+    assert!(w.until(1200, |w| {
+        w.play().items.iter().any(|l| l.at.distance(home) < 3.)
+    }));
+    for (gap, name) in [(1., "stab"), (5., "throw knife")] {
+        let mut w = Wild::new(&[home + Vec2::X * gap], Beast::Goblin, &[home]);
+        w.hurt(0, 1);
+        assert!(w.until(180, |w| w.act(1) == Some(name)), "{name}");
+    }
+}
+
+#[test]
 fn a_raven_carries_off_what_nobody_watches() {
     let (home, lone, watched) = (vec2(-12., 12.), vec2(-2., 12.), vec2(11., 12.));
     let mut w = Wild::new(&[vec2(13., 12.)], Beast::Raven, &[home]);

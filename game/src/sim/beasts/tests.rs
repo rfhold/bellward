@@ -15,6 +15,7 @@ use glam::{Vec2, Vec3, vec2};
 mod keys;
 mod minds;
 mod places;
+mod upright;
 mod watch;
 
 const AT: Vec2 = Vec2::new(-1., 1.2);
@@ -103,7 +104,13 @@ fn every_body_but_the_skeleton_has_its_own_gaits() {
         for clip in [Clip::Walking, Clip::Running, Clip::Falling, Clip::Rising] {
             moves(clip);
         }
-        if kind.row().flies.is_some() {
+        if kind == Beast::Vampire {
+            moves(Clip::ToBat);
+            moves(Clip::Landing);
+            for clip in [Clip::Flying, Clip::Gliding] {
+                assert_ne!(BAT.sample(clip, 0.).turns, BAT.sample(clip, 0.3).turns);
+            }
+        } else if kind.row().flies.is_some() {
             for clip in [Clip::TakeOff, Clip::Flying, Clip::Landing] {
                 moves(clip);
             }

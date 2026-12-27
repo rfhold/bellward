@@ -254,6 +254,12 @@ impl Me<'_> {
             }
             What::Breath(_) => (front..front + FLAMES).contains(&gap) && ahead > 0.85,
             What::Cast(_) => gap < AROUND && ahead > 0.5,
+            What::Upright(u) => {
+                u.fits(gap, ahead)
+                    && (u.strike().is_none() || self.sees(q) && !self.between(to, 0.97))
+            }
+            What::Cry(Cry::Call, _) if self.b.kind == Beast::Werewolf => gap > 4.,
+            What::Go(Place::Air) if self.b.kind == Beast::Vampire => gap > 8.,
             What::Go(Place::Air) => self.fierce().is_some(),
             What::Arm(Action::Bow) => {
                 let far = SHOT[0] * 0.5..SHOT[1] + 2.;
@@ -402,18 +408,18 @@ impl Mind {
     }
     /// The foe of one of its kind who fights close by or calls.
     fn joins(&self, me: &Me, how: &Fierce) -> Option<usize> {
-        if me.b.kind != Beast::Wolf {
+        if !matches!(me.b.kind, Beast::Wolf | Beast::Werewolf) {
             return None;
         }
         let calls = me.scene.play.cries.iter().filter(|c| {
             c.by != me.id
-                && c.kind == Beast::Wolf
+                && c.kind == me.b.kind
                 && c.what == Cry::Call
                 && c.at.distance(me.p.at) < c.reach
         });
         let beside =
             me.scene.hunters.iter().filter(|m| {
-                m.id != me.id && m.kind == Beast::Wolf && m.at.distance(me.p.at) < BESIDE
+                m.id != me.id && m.kind == me.b.kind && m.at.distance(me.p.at) < BESIDE
             });
         calls
             .filter_map(|c| c.foe)
@@ -543,6 +549,17 @@ impl Mind {
         out.doing = Doing::Fighting;
         out.pad.aim = self.aim(me, q);
         out.glance = -p.dir.angle_to(to.normalize_or(p.dir));
+        if b.kind == Beast::Vampire && b.place == Place::Air {
+            out.pad.movement = to.normalize_or(p.dir) * (to.length() / 5.).clamp(0.15, 1.);
+            if me.free() && to.length() < 4. && me.leads(Place::Ground) {
+                out.pad.press = me.key(Place::Ground);
+            }
+            return;
+        }
+        if b.human_shape() {
+            out.pad.press = Some(Button::One);
+            return;
+        }
         let free = me.free();
         let fierce = me.fierce().is_some();
         self.fight.turn = self.fight.turn.saturating_sub(1);
@@ -577,6 +594,9 @@ impl Mind {
         for (i, m) in might.iter().enumerate() {
             if me.keeps_back(i) || !me.ready(i, q.at) || !me.fits(i, q, held) {
                 continue;
+            }
+            if me.b.kind == Beast::Imp && me.row.moves[i].clip == super::Clip::Burst {
+                return Some(i);
             }
             let again = strong && m.rest > 0 && self.fight.last == Some(i);
             if again && self.roll() > AGAIN {
@@ -662,6 +682,10 @@ impl Mind {
             let hit = me.b.model().hits(now.clip).first().copied();
             let time = match now.what {
                 What::Web | What::Spit => far / webs::PACE,
+                What::Upright(super::Upright::Blink) => {
+                    return me.p.at + (me.p.at - q.at).normalize_or(me.p.dir) * 4.;
+                }
+                What::Upright(_) => far / super::upright::SPEED,
                 What::Blow(_) => (hit.unwrap_or(0.) - act.time).max(0.),
                 _ => 0.,
             };

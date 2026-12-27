@@ -53,6 +53,17 @@ pub enum Natural {
     Spit,
     Pincers,
     Sting,
+    Stab,
+    Club,
+    Claw,
+    Grab,
+    ColdTouch,
+    Drink,
+    FireBurst,
+    ThrownKnife,
+    Boulder,
+    FireDart,
+    Wail,
 }
 /// Reach, facing cosine and push of one melee hit.
 pub(super) struct Melee {
@@ -391,6 +402,7 @@ pub struct Play {
     pub(crate) heat: Vec<u16>,
     pub messes: Vec<Mess>,
     pub webs: Vec<Web>,
+    pub missiles: Vec<beasts::Missile>,
     /// Cries of mobs that can still be heard.
     pub cries: Vec<Shout>,
     /// Where the wild mobs live.
@@ -825,7 +837,10 @@ impl Play {
             f.impulse += pos(dir * force, up);
             p.velocity = Vec2::ZERO;
             // Wind takes dead bones away from each other.
-            let bones = f.beast.as_mut().filter(|b| b.kind.row().gathers > 0.);
+            let bones = f
+                .beast
+                .as_mut()
+                .filter(|b| b.kind == beasts::Beast::Skeleton);
             if let Some(b) = bones
                 && matches!(spell, Push | Gust | Nova)
                 && p.hp <= damage * might
@@ -1465,6 +1480,7 @@ impl Server {
         self.tick_range(commands, true, Some(&pads));
         self.fly();
         self.webs();
+        self.missiles();
         self.grips();
         self.suffer();
         self.aftermath(&before);

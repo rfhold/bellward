@@ -125,6 +125,7 @@ pub(crate) fn drive(
         let what = row.moves[number].what;
         let jumps = match what {
             What::Leap | What::Go(_) => true,
+            What::Upright(u) => u.step(&b).is_some(),
             What::Blow(blow) => blow.far > 0.,
             _ => false,
         };

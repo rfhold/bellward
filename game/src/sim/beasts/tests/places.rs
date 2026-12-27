@@ -210,7 +210,7 @@ fn a_landing_that_the_water_prevents_is_given_up_or_tried_again() {
 }
 /// Pairs of places on both sides of a wall that is this wide on either hand: the first is at least
 /// so far before its outer face, where there is room, the second so far behind its inner one.
-fn walls(before: f32, behind: f32, wide: f32) -> Vec<(Vec2, Vec2)> {
+pub(super) fn walls(before: f32, behind: f32, wide: f32) -> Vec<(Vec2, Vec2)> {
     let mut out = vec![];
     for at in rooms(0) {
         for k in 0..16 {
