@@ -508,6 +508,31 @@ fn arrows_meet_wards_and_ground_on_their_own_floor() {
 }
 
 #[test]
+fn a_high_cave_arrow_only_meets_the_ward_below() {
+    use crate::terrain::cave;
+    for ward in [0., cave::FLOOR] {
+        let mut s = duel(-9., &["C01", "D01"]);
+        let p = &mut s.state.actors[0];
+        (p.at, p.lift) = (cave::HALL, cave::FLOOR);
+        let play = s.state.play.as_mut().unwrap();
+        play.land.solid = Some(&WORLD);
+        arrow::loose(play, 0, p, cave::HALL + Vec2::X * 16., 1., 0.);
+        s.state
+            .effects
+            .push(Effect::new(Ward(Wall), 1, cave::HALL + Vec2::X * 5.3, Vec2::X, 1.).on(ward));
+        for _ in 0..23 {
+            s.fly();
+        }
+        let a = s.state.play.as_ref().unwrap().arrows[0];
+        assert!((-0.5..cave::CEILING).contains(&a.at.y) && !a.spent, "{a:?}");
+        s.fly();
+        let play = s.state.play.as_ref().unwrap();
+        assert_eq!(play.arrows[0].spent, ward == cave::FLOOR, "{ward}");
+        assert_eq!(play.blows.len(), usize::from(ward == cave::FLOOR));
+    }
+}
+
+#[test]
 fn wards_only_light_the_visible_floor() {
     use crate::{draw::Frame, terrain::cave};
     let mut s = duel(-9., &[]);
@@ -515,9 +540,8 @@ fn wards_only_light_the_visible_floor() {
     s.state.actors[0].at = cave::HALL;
     for floor in [cave::FLOOR, 0.] {
         s.state.actors[0].lift = floor;
-        let mut paint = |heights: &[f32]| {
-            let wall = Effect::new(Ward(Wall), 1, cave::HALL, Vec2::X, 1.);
-            s.state.effects = heights.iter().map(|&y| wall.on(y)).collect();
+        let mut paint = |cast: Effect, heights: &[f32]| {
+            s.state.effects = heights.iter().map(|&y| cast.on(y)).collect();
             let mut frame = Frame::default();
             frame.cam.follow(&s.state);
             frame.cam.update(crate::LIVE, &s.state);
@@ -528,12 +552,20 @@ fn wards_only_light_the_visible_floor() {
             let (fx, lights) = frame.mark();
             (fx, lights, frame.solid.len())
         };
-        let empty = paint(&[]);
-        let seen = paint(&[floor]);
-        assert!(seen.0 > empty.0 && seen.1 > empty.1);
-        assert_eq!(paint(&[cave::FLOOR - floor]), empty);
-        assert_eq!(paint(&[cave::FLOOR, 0.]), seen);
-        assert_eq!(paint(&[0., cave::FLOOR]), seen);
+        for cast in [
+            Effect::new(Ward(Wall), 1, cave::HALL, Vec2::X, 1.),
+            Effect::new(BeamTail, 1, cave::HALL, cave::HALL + Vec2::X * 3., 0.68),
+        ] {
+            let empty = paint(cast, &[]);
+            let seen = paint(cast, &[floor]);
+            assert!(seen.1 > empty.1);
+            if matches!(cast.kind, Ward(_)) {
+                assert!(seen.0 > empty.0);
+            }
+            assert_eq!(paint(cast, &[cave::FLOOR - floor]), empty, "{cast:?}");
+            assert_eq!(paint(cast, &[cave::FLOOR, 0.]), seen);
+            assert_eq!(paint(cast, &[0., cave::FLOOR]), seen);
+        }
     }
 }
 

@@ -136,9 +136,8 @@ impl Server {
             let run = step.xz().length();
             let flat = step.xz().normalize_or(Vec2::X);
             let from = a.at.xz();
-            if play.land.solid.is_some()
-                && let Some(ramp) = cave::ramp(from)
-            {
+            let stair = play.land.solid.and_then(|_| cave::ramp(from));
+            if let Some(ramp) = stair {
                 a.below = cave::below(from, ramp);
             }
             let mut near = 1.;
@@ -189,7 +188,7 @@ impl Server {
                     }
                 }
                 let height = if a.below {
-                    a.at.y - 1.
+                    stair.unwrap_or(cave::FLOOR)
                 } else {
                     (a.at.y - 1.).max(0.)
                 };

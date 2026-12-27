@@ -28,6 +28,6 @@ storey
   sack 2.55,0.75 40
   lantern 3.4,2.7
   lantern 5.7,3.3
-  planks -0.6,1.4 90
+  planks 1.45,-0.5
   bush 6.4,0.2
   grass -0.3,2.7

@@ -390,6 +390,9 @@ impl Frame {
             .rev()
             .filter(|v| matches!(v.kind, Kind::BeamTail))
         {
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             let release = v.age * BEAM_COOLING;
             let light = (1. - smooth(release * 7.)) * 0.82 + (1. - smooth(release * 2.05)) * 0.18;
             if light > 0. {

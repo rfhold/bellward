@@ -270,6 +270,30 @@ fn four_steps_lead_under_the_desert_arch() {
 }
 
 #[test]
+fn the_mine_stair_is_clear_across_its_width() {
+    let top = cave::top(cave::MINE);
+    for side in [1., 0., -1.] {
+        let mut last = top + Vec2::X * (side * (cave::HALF - GIRTH));
+        for k in 0..=80 {
+            let p = vec2(last.x, top.y - k as f32 * 0.05);
+            let lift = cave::ramp(p).unwrap();
+            let obstacles = || {
+                WORLD
+                    .columns(p)
+                    .filter(|c| c.stops(body(p, lift), true) && c.gap(p).0 < GIRTH - 0.001)
+                    .collect::<Vec<_>>()
+            };
+            assert!(
+                WORLD.room(p, lift) && WORLD.clear(last, p, lift),
+                "{p} {lift} {:?}",
+                obstacles()
+            );
+            last = p;
+        }
+    }
+}
+
+#[test]
 fn every_cave_stair_carries_a_walker_down_and_back_up() {
     let mut w = Walker::new();
     let mut failed = vec![];
