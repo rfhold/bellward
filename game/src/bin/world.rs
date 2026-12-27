@@ -293,7 +293,7 @@ fn standing(name: &str) -> io::Result<()> {
     for t in &s.teams {
         let who = t.team.members.join(", ");
         tell!("{}. {}  {} points  {who}", t.place, t.team.name, t.points);
-        for (skill, (level, by)) in Skill::ALL.iter().zip(&t.best) {
+        for (skill, (level, by)) in Skill::RACE.iter().zip(&t.best) {
             tell!("   {:<13}{level:>3}  {by}", skill.name());
         }
     }

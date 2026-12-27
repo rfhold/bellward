@@ -541,6 +541,8 @@ Adamant | Adamant bar  | Adamant ore, 3 Coal | spills: Adamant ore
 [make Fletching at Workbench]
 Bronze  | 15 Bronze arrow  | Log, 15 Bronze arrowheads, 5 Feather
 1       | Yew bow          | 2 Log, Hemp rope
+1       | Fishing rod      | Log, Hemp rope
+1       | Whistle          | Log
 3       | Rowan wand       | Log, Stag leather
 4       | Oak buckler      | 3 Log, Bronze bar
 6       | Knotwood staff   | 2 Log, Stag leather
@@ -558,6 +560,7 @@ Adamant | 15 Adamant arrow | Log, 15 Adamant arrowheads, 5 Feather
 
 [make Tailoring at Workbench]
 1  | Hemp rope        | 2 Hemp
+1  | Lasso            | Hemp rope
 1  | Stag leather     | Stag hide
 1  | Reed cape        | 4 Reeds, Hemp rope
 2  | Linen            | 2 Flax

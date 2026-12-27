@@ -3,7 +3,7 @@
 Teams race to the highest levels. `look` has the standing under `race`: your team, its points, its place and the points of the others. `bellward://race` has all of it. Without `race` in `look` no race runs now, but all the rules below hold.
 
 ## How points count
-For each of the %count% skills only the **best level that any member of the team has** counts. These levels added up are the team's points. If you have Mining at seven and a teammate has it at four, seven count, not eleven.
+Your team scores its **best level in each of the original %count% skills**. If you have Mining at seven and a teammate has it at four, Mining gives your team seven points. Taming, Cooking and Fishing give no race points.
 
 The top level is %top%, so the most is %count% x %top% = %most%. Everybody begins at the lowest level, so a team begins with %count% points. The first team that has them all has won. All are told and woken then, and the world goes on.
 

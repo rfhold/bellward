@@ -109,8 +109,8 @@ fn facts(n: &Balance) -> Facts {
     let work = |level: u8| to_next(level) / l.worth(level);
     f.insert("top", l.top.to_string());
     f.insert("low", l.of(0.).to_string());
-    f.insert("count", Skill::ALL.len().to_string());
-    f.insert("most", (Skill::ALL.len() * usize::from(l.top)).to_string());
+    f.insert("count", Skill::RACE.len().to_string());
+    f.insert("most", (Skill::RACE.len() * usize::from(l.top)).to_string());
     f.insert("first", num(work(1).round()));
     f.insert("last", num((work(l.top - 1) / 60.).round()));
     f.insert(
@@ -282,6 +282,9 @@ fn teaches(skill: Skill) -> &'static str {
         Skill::Goldsmithing => "cutting stones and making jewelry",
         Skill::Enchanting => "carving runes, tablets and pages",
         Skill::Alchemy => "brewing potions",
+        Skill::Taming => "catching, riding and tending mounts",
+        Skill::Cooking => "making meals",
+        Skill::Fishing => "catching fish",
     }
 }
 fn skills(n: &Balance) -> String {
@@ -307,6 +310,8 @@ fn skills(n: &Balance) -> String {
             Skill::Mining => format!("{}, better finds", kinds(skill, "rocks")),
             Skill::Forestry => kinds(skill, "trees"),
             Skill::Foraging => kinds(skill, "plants"),
+            Skill::Taming => "camel at 10, horse at 20, ibex at 30".into(),
+            Skill::Fishing => "more kinds of fish".into(),
             _ => "more things to make".into(),
         };
         format!("| `{}` | {} | {brings} |", word(skill), teaches(skill))

@@ -1,0 +1,36 @@
+{
+ "id": "T32",
+ "name": "Smoked venison",
+ "triangles": 648,
+ "size_m": [
+  0.34,
+  0.2962,
+  0.0512
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Smoked venison",
+  "Smoked venison 2"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Smoked venison 2",
+   "Smoked venison",
+   201
+  ]
+ ],
+ "deviations": []
+}

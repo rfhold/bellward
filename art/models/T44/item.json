@@ -1,0 +1,84 @@
+{
+ "id": "T44",
+ "name": "Herb broth",
+ "triangles": 678,
+ "size_m": [
+  0.15,
+  0.0951,
+  0.1756
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Herb broth",
+  "Herb broth 2",
+  "Herb broth 3",
+  "Herb broth 4",
+  "Herb broth 5"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 14,
+  "elevation": 30
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Herb broth 2",
+   "Herb broth",
+   302
+  ],
+  [
+   "Herb broth 3",
+   "Herb broth",
+   34
+  ],
+  [
+   "Herb broth 3",
+   "Herb broth 2",
+   19
+  ],
+  [
+   "Herb broth 4",
+   "Herb broth",
+   8
+  ],
+  [
+   "Herb broth 4",
+   "Herb broth 2",
+   14
+  ],
+  [
+   "Herb broth 4",
+   "Herb broth 3",
+   7
+  ],
+  [
+   "Herb broth 5",
+   "Herb broth",
+   16
+  ],
+  [
+   "Herb broth 5",
+   "Herb broth 2",
+   24
+  ],
+  [
+   "Herb broth 5",
+   "Herb broth 3",
+   18
+  ],
+  [
+   "Herb broth 5",
+   "Herb broth 4",
+   16
+  ]
+ ],
+ "deviations": []
+}

@@ -1,0 +1,84 @@
+{
+ "id": "T46",
+ "name": "Burnt meal",
+ "triangles": 634,
+ "size_m": [
+  0.225,
+  0.1704,
+  0.0685
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Burnt meal",
+  "Burnt meal 2",
+  "Burnt meal 3",
+  "Burnt meal 4",
+  "Burnt meal 5"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Burnt meal 2",
+   "Burnt meal",
+   76
+  ],
+  [
+   "Burnt meal 3",
+   "Burnt meal",
+   85
+  ],
+  [
+   "Burnt meal 3",
+   "Burnt meal 2",
+   138
+  ],
+  [
+   "Burnt meal 4",
+   "Burnt meal",
+   83
+  ],
+  [
+   "Burnt meal 4",
+   "Burnt meal 2",
+   96
+  ],
+  [
+   "Burnt meal 4",
+   "Burnt meal 3",
+   56
+  ],
+  [
+   "Burnt meal 5",
+   "Burnt meal",
+   22
+  ],
+  [
+   "Burnt meal 5",
+   "Burnt meal 2",
+   38
+  ],
+  [
+   "Burnt meal 5",
+   "Burnt meal 3",
+   29
+  ],
+  [
+   "Burnt meal 5",
+   "Burnt meal 4",
+   22
+  ]
+ ],
+ "deviations": []
+}

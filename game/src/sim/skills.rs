@@ -1,4 +1,4 @@
-//! Fifteen skills that grow with use. Only experience is kept; levels follow from the balance.
+//! Skills that grow with use. Only experience is kept; levels follow from the balance.
 use super::{
     Server, Spell,
     balance::{Balance, Numbers},
@@ -23,9 +23,12 @@ pub enum Skill {
     Goldsmithing,
     Enchanting,
     Alchemy,
+    Taming,
+    Cooking,
+    Fishing,
 }
 impl Skill {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::Health,
         Self::Strength,
         Self::Defense,
@@ -41,7 +44,12 @@ impl Skill {
         Self::Goldsmithing,
         Self::Enchanting,
         Self::Alchemy,
+        Self::Taming,
+        Self::Cooking,
+        Self::Fishing,
     ];
+    /// The race keeps the fifteen skills it started with.
+    pub const RACE: [Self; 15] = *Self::ALL.first_chunk().unwrap();
     pub fn name(self) -> &'static str {
         match self {
             Self::Health => "Health",
@@ -59,6 +67,9 @@ impl Skill {
             Self::Goldsmithing => "Goldsmithing",
             Self::Enchanting => "Enchanting",
             Self::Alchemy => "Alchemy",
+            Self::Taming => "Taming",
+            Self::Cooking => "Cooking",
+            Self::Fishing => "Fishing",
         }
     }
     pub fn named(name: &str) -> Option<Self> {
@@ -78,7 +89,7 @@ impl Skill {
 
 /// Experience in each skill, in the order of `Skill::ALL`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Skills([f64; 15]);
+pub struct Skills([f64; Skill::ALL.len()]);
 impl Skills {
     pub fn experience(&self, skill: Skill) -> f64 {
         self.0[skill as usize]

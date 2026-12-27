@@ -78,6 +78,9 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | I28 | Steel chisel | Main |
 | I29 | Mithril chisel | Main |
 | I30 | Adamant chisel | Main |
+| I31 | Fishing rod | Main |
+| I32 | Lasso | Main |
+| I33 | Whistle | Main |
 | J01 | Bronze kettle helm | Head |
 | J02 | Iron barred helm | Head |
 | J03 | Steel helm | Head |
@@ -177,7 +180,31 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | T15 | Crab meat | Consumable |
 | T16 | Crocodile meat | Consumable |
 | T17 | Dragon meat | Consumable |
+| T18 | Perch | Consumable |
+| T19 | Trout | Consumable |
+| T20 | Eel | Consumable |
+| T21 | Sea bass | Consumable |
+| T22 | Ice fish | Consumable |
+| T23 | Blind cave fish | Consumable |
+| T24 | Lava eel | Consumable |
 | T25 | Mussels | Consumable |
+| T30 | Skewer | Consumable |
+| T31 | Roast | Consumable |
+| T32 | Smoked venison | Consumable |
+| T33 | Bear stew | Consumable |
+| T34 | Crocodile steak | Consumable |
+| T35 | Fried perch | Consumable |
+| T36 | Smoked eel | Consumable |
+| T37 | Trout with herbs | Consumable |
+| T38 | Crab soup | Consumable |
+| T39 | Grilled lava eel | Consumable |
+| T40 | Bread | Consumable |
+| T41 | Honey cake | Consumable |
+| T42 | Meat pie | Consumable |
+| T43 | Milk soup | Consumable |
+| T44 | Herb broth | Consumable |
+| T45 | Hunter's stew | Consumable |
+| T46 | Burnt meal | Consumable |
 | U01 | Hemp rope | Material |
 | U02 | Hide rope | Material |
 | U03 | Dragonhide | Material |
@@ -260,7 +287,9 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | Z36 | Ice | Material |
 | Z37 | Boulder | Material |
 | Z38 | Wheat | Material |
+| Z39 | Flour | Material |
 | Z40 | Honey | Material |
+| Z41 | Milk | Material |
 | Z42 | Mushrooms | Material |
 | Z43 | Coconut | Material |
 | Z44 | Dates | Material |

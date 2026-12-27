@@ -969,7 +969,7 @@ impl World {
 const GATHER: f64 = 0.35;
 const BALL: f64 = 21.;
 const COSTS: [i64; 3] = [1, 3, 7];
-const SKILLS: [&str; 15] = [
+const SKILLS: [&str; 18] = [
     "health",
     "strength",
     "defense",
@@ -985,6 +985,9 @@ const SKILLS: [&str; 15] = [
     "goldsmithing",
     "enchanting",
     "alchemy",
+    "taming",
+    "cooking",
+    "fishing",
 ];
 
 /// A world and the mind of `ME`.

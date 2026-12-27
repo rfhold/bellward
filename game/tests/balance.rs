@@ -571,7 +571,7 @@ fn the_file_of_the_game_makes_sense() {
     let hour = 3600. * b.levels.worth(1);
     assert!((5..b.levels.top).contains(&b.levels.of(hour)));
     // What is made is in the game, and a beginner can start each craft early.
-    for skill in Skill::ALL.into_iter().skip(9) {
+    for skill in Skill::RACE.into_iter().skip(9) {
         let first = b
             .recipes
             .iter()

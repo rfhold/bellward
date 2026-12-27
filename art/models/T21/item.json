@@ -1,0 +1,47 @@
+{
+ "id": "T21",
+ "name": "Sea bass",
+ "triangles": 522,
+ "size_m": [
+  0.44,
+  0.1906,
+  0.0802
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Sea bass",
+  "Sea bass 2",
+  "Sea bass 3"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Sea bass 2",
+   "Sea bass",
+   288
+  ],
+  [
+   "Sea bass 3",
+   "Sea bass",
+   8
+  ],
+  [
+   "Sea bass 3",
+   "Sea bass 2",
+   18
+  ]
+ ],
+ "deviations": []
+}

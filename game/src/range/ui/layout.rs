@@ -224,7 +224,7 @@ pub fn panel(size: Vec2, screen: Screen) -> Rect {
     let (w, h) = match screen {
         Screen::Pack => (SIDE, TITLE + (PACK_PLACES / COLUMNS) as f32 * 37. + 7.),
         Screen::Worn => (SIDE, 236.),
-        Screen::Skills => (SIDE, 277.),
+        Screen::Skills => (SIDE, 342.),
         Screen::Elements => (SIDE, 236.),
         Screen::Keys => (410., TITLE + 462.),
         Screen::Help => (410., 434. + 2. * ROW),
@@ -236,7 +236,12 @@ pub const BELT_ROW: f32 = 114.;
 /// Height of a line of skills, and of the name over a group.
 pub const SKILL: Vec2 = Vec2::new(17., 24.);
 /// The groups of the Skills tab. `Skill::ALL` has the same order.
-pub const GROUPS: [(&str, usize); 3] = [("Fighting", 6), ("Gathering", 3), ("Making", 6)];
+pub const GROUPS: [(&str, usize); 4] = [
+    ("Fighting", 6),
+    ("Gathering", 3),
+    ("Making", 6),
+    ("Island", 3),
+];
 /// The heading of each group, and each skill.
 pub fn skills(b: Rect) -> (Vec<(&'static str, f32)>, Vec<(Skill, Rect)>) {
     let (mut heads, mut all) = (vec![], vec![]);

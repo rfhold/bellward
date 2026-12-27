@@ -41,8 +41,8 @@ pub struct Score {
     pub points: u32,
     /// Teams with the same points share a place.
     pub place: usize,
-    /// The best level in each skill and who has it, in the order of `Skill::ALL`.
-    pub best: [(u8, String); 15],
+    /// The best level in each skill and who has it, in the order of `Skill::RACE`.
+    pub best: [(u8, String); Skill::RACE.len()],
 }
 
 impl Race {
@@ -84,7 +84,7 @@ impl Race {
                 let all: Vec<_> = (team.members.iter())
                     .filter_map(|m| Some((m, skills(m)?)))
                     .collect();
-                let best = Skill::ALL.map(|skill| {
+                let best = Skill::RACE.map(|skill| {
                     let mut best = (1, String::new());
                     for (who, skills) in &all {
                         let level = skills.level(skill, b);
@@ -108,7 +108,7 @@ impl Race {
             t.place += points.iter().filter(|p| **p > t.points).count();
         }
         Standing {
-            top: u32::from(b.levels.top) * Skill::ALL.len() as u32,
+            top: u32::from(b.levels.top) * Skill::RACE.len() as u32,
             began: self.began,
             won: self.won.clone(),
             teams,
@@ -141,7 +141,7 @@ impl Standing {
     }
     /// One team for the shelf.
     pub(super) fn tell(&self, score: &Score) -> Value {
-        let best: Map<_, _> = (Skill::ALL.iter().zip(&score.best))
+        let best: Map<_, _> = (Skill::RACE.iter().zip(&score.best))
             .map(|(skill, (level, by))| {
                 let by = Some(by).filter(|b| !b.is_empty());
                 let word = spots::word(*skill).to_string();
@@ -215,6 +215,19 @@ mod tests {
         assert_eq!(s.brief("player")["team"], Value::Null);
     }
     #[test]
+    fn island_skills_do_not_change_an_existing_race() {
+        let b = balance();
+        let mut race = Race::default();
+        race.set("Blue", &["Cole"]).unwrap();
+        let mut skills = Skills::default();
+        for skill in [Skill::Taming, Skill::Fishing, Skill::Cooking] {
+            skills.set(skill, b.levels.start(b.levels.top));
+        }
+        let s = race.standing(&b, |_| Some(skills));
+        assert_eq!(s.of("Cole").unwrap().points, 15);
+        assert_eq!(skills.total(&b), 3 * u32::from(b.levels.top) + 15);
+    }
+    #[test]
     fn the_first_with_all_points_wins_one_time() {
         let b = balance();
         let mut race = Race::default();
@@ -222,7 +235,7 @@ mod tests {
         race.set("Blue", &["Cole"]).unwrap();
         let top = |all: bool| {
             let mut s = Skills::default();
-            for skill in Skill::ALL {
+            for skill in Skill::RACE {
                 s.set(skill, b.levels.start(b.levels.top));
             }
             if !all {

@@ -66,6 +66,9 @@ pub enum Kind {
     Hammer,
     Needle,
     Chisel,
+    Rod,
+    Lasso,
+    Whistle,
     /// What a boulder holds: metal ore, coal and uncut stones.
     Ore,
     /// Arrowheads and feathers, which go into arrows by the handful.
@@ -76,7 +79,13 @@ impl Kind {
     pub fn small_tool(self) -> bool {
         matches!(
             self,
-            Self::Sickle | Self::Hammer | Self::Needle | Self::Chisel
+            Self::Sickle
+                | Self::Hammer
+                | Self::Needle
+                | Self::Chisel
+                | Self::Rod
+                | Self::Lasso
+                | Self::Whistle
         )
     }
     /// Shares one place of the pack, however many there are.
@@ -112,7 +121,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 264] = [
+pub const ITEMS: [Item; 293] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -187,6 +196,9 @@ pub const ITEMS: [Item; 264] = [
     item("I28", "Steel chisel", Slot::Main, Kind::Chisel, 3),
     item("I29", "Mithril chisel", Slot::Main, Kind::Chisel, 4),
     item("I30", "Adamant chisel", Slot::Main, Kind::Chisel, 5),
+    item("I31", "Fishing rod", Slot::Main, Kind::Rod, 1),
+    item("I32", "Lasso", Slot::Main, Kind::Lasso, 1),
+    item("I33", "Whistle", Slot::Main, Kind::Whistle, 1),
     item("J01", "Bronze kettle helm", Slot::Head, Kind::Helm, 1),
     item("J02", "Iron barred helm", Slot::Head, Kind::Helm, 2),
     item("J03", "Steel helm", Slot::Head, Kind::Helm, 3),
@@ -316,7 +328,31 @@ pub const ITEMS: [Item; 264] = [
     item("T15", "Crab meat", Slot::Pack, Kind::Material, 1),
     item("T16", "Crocodile meat", Slot::Pack, Kind::Material, 1),
     item("T17", "Dragon meat", Slot::Pack, Kind::Material, 1),
+    item("T18", "Perch", Slot::Pack, Kind::Material, 1),
+    item("T19", "Trout", Slot::Pack, Kind::Material, 1),
+    item("T20", "Eel", Slot::Pack, Kind::Material, 1),
+    item("T21", "Sea bass", Slot::Pack, Kind::Material, 1),
+    item("T22", "Ice fish", Slot::Pack, Kind::Material, 1),
+    item("T23", "Blind cave fish", Slot::Pack, Kind::Material, 1),
+    item("T24", "Lava eel", Slot::Pack, Kind::Material, 1),
     item("T25", "Mussels", Slot::Pack, Kind::Material, 1),
+    item("T30", "Skewer", Slot::Pack, Kind::Material, 1),
+    item("T31", "Roast", Slot::Pack, Kind::Material, 1),
+    item("T32", "Smoked venison", Slot::Pack, Kind::Material, 1),
+    item("T33", "Bear stew", Slot::Pack, Kind::Material, 1),
+    item("T34", "Crocodile steak", Slot::Pack, Kind::Material, 1),
+    item("T35", "Fried perch", Slot::Pack, Kind::Material, 1),
+    item("T36", "Smoked eel", Slot::Pack, Kind::Material, 1),
+    item("T37", "Trout with herbs", Slot::Pack, Kind::Material, 1),
+    item("T38", "Crab soup", Slot::Pack, Kind::Material, 1),
+    item("T39", "Grilled lava eel", Slot::Pack, Kind::Material, 1),
+    item("T40", "Bread", Slot::Pack, Kind::Material, 1),
+    item("T41", "Honey cake", Slot::Pack, Kind::Material, 1),
+    item("T42", "Meat pie", Slot::Pack, Kind::Material, 1),
+    item("T43", "Milk soup", Slot::Pack, Kind::Material, 1),
+    item("T44", "Herb broth", Slot::Pack, Kind::Material, 1),
+    item("T45", "Hunter's stew", Slot::Pack, Kind::Material, 1),
+    item("T46", "Burnt meal", Slot::Pack, Kind::Material, 1),
     item("U01", "Hemp rope", Slot::Pack, Kind::Material, 1),
     item("U02", "Hide rope", Slot::Pack, Kind::Material, 1),
     item("U03", "Dragonhide", Slot::Pack, Kind::Material, 1),
@@ -399,7 +435,9 @@ pub const ITEMS: [Item; 264] = [
     item("Z36", "Ice", Slot::Pack, Kind::Material, 1),
     item("Z37", "Boulder", Slot::Pack, Kind::Material, 1),
     item("Z38", "Wheat", Slot::Pack, Kind::Material, 1),
+    item("Z39", "Flour", Slot::Pack, Kind::Material, 1),
     item("Z40", "Honey", Slot::Pack, Kind::Material, 1),
+    item("Z41", "Milk", Slot::Pack, Kind::Material, 1),
     item("Z42", "Mushrooms", Slot::Pack, Kind::Material, 1),
     item("Z43", "Coconut", Slot::Pack, Kind::Material, 1),
     item("Z44", "Dates", Slot::Pack, Kind::Material, 1),
@@ -1164,7 +1202,7 @@ pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID, first position and spacing of each group. It ends where the ID of another begins.
-const ROWS: [(&str, Vec2, f32); 45] = [
+const ROWS: [(&str, Vec2, f32); 49] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -1209,7 +1247,11 @@ const ROWS: [(&str, Vec2, f32); 45] = [
     ("T10", vec2(-6.1, 14.05), 0.75),
     ("Y16", vec2(0., 14.05), 0.85),
     ("T04", vec2(3., 14.05), 0.75),
+    ("I31", vec2(4., 14.05), 0.75),
     ("Z22", vec2(-6.1, 14.7), 0.8),
+    ("T18", vec2(-6.1, 15.35), 0.7),
+    ("Z42", vec2(0., 15.35), 0.8),
+    ("T30", vec2(-6.1, 16.), 0.7),
 ];
 
 /// South of this lie the better tools and all raw things.
@@ -1443,6 +1485,7 @@ mod tests {
         Bronze hammer, Iron hammer, Steel hammer, Mithril hammer, Adamant hammer, \
         Bronze needle, Iron needle, Steel needle, Mithril needle, Adamant needle, \
         Bronze chisel, Iron chisel, Steel chisel, Mithril chisel, Adamant chisel, \
+        Fishing rod, Lasso, Whistle, \
         Copper ore, Tin ore, Iron ore, Silver ore, Gold ore, Mithril ore, Platinum ore, \
         Adamant ore, Coal, Rough amethyst, Rough sapphire, Rough emerald, Rough ruby, \
         Rough diamond, Jade, Quartz, Slate, Sandstone, Ancient log, Hemp, Reeds, Leaves, Heartleaf, Flax, Quickroot, \
@@ -1450,7 +1493,7 @@ mod tests {
         Iron arrowheads, Steel arrowheads, Mithril arrowheads, Adamant arrowheads, Linen, \
         Parchment, Hide, Thick hide, Pelt, Horn, Silver hair, Black feather, Silk, Venom, \
         Shell plates, Shell, Bones, Skull, Pale cloth, Blood vial, Ice, Boulder, Wheat, \
-        Honey, Mushrooms, Coconut, Dates, Cactus, Swamp herbs, Lichen, Nightshade";
+        Flour, Honey, Milk, Mushrooms, Coconut, Dates, Cactus, Swamp herbs, Lichen, Nightshade";
 
     #[test]
     fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {
@@ -1492,7 +1535,7 @@ mod tests {
     }
     #[test]
     fn a_small_tool_leaves_the_off_hand_free_and_hits_like_a_fist() {
-        for id in ["I11", "I20", "I23", "I30"] {
+        for id in ["I11", "I20", "I23", "I30", "I31", "I32", "I33"] {
             let mut g = gear(&["B01", id]);
             assert_eq!(hands(&g), [Some(id), None], "{id}");
             assert_eq!(g.action(MAIN), Some(Action::Punch));

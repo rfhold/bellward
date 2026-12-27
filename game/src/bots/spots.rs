@@ -146,7 +146,7 @@ impl Teleporting {
 
 /// A skill as scripts write it.
 pub fn word(skill: Skill) -> &'static str {
-    const WORDS: [&str; 15] = [
+    const WORDS: [&str; Skill::ALL.len()] = [
         "health",
         "strength",
         "defense",
@@ -162,6 +162,9 @@ pub fn word(skill: Skill) -> &'static str {
         "goldsmithing",
         "enchanting",
         "alchemy",
+        "taming",
+        "cooking",
+        "fishing",
     ];
     WORDS[skill as usize]
 }
@@ -185,7 +188,7 @@ impl Default for Grade {
 }
 /// In the order of `Skill::ALL`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Practice([Grade; 15]);
+pub struct Practice([Grade; Skill::ALL.len()]);
 impl Practice {
     pub(super) fn of(f: &Fighter, n: &Balance) -> Self {
         Self(Skill::ALL.map(|s| {
