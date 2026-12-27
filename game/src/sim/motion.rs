@@ -100,7 +100,7 @@ pub(super) fn pace(c: Command) -> f32 {
         match c.spell {
             Shield | Inferno => return 0.,
             Beam => return 1.86,
-            Fire => return 2.24,
+            Fire | Breath => return 2.24,
             Chain | Ice | Link => return 2.54,
             Orb => return 3.02,
             _ => {}

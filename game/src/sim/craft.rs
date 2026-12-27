@@ -504,7 +504,7 @@ impl Play {
             _ => None,
         });
         for (fx, wide) in streams.chain(bursts) {
-            let at = if fx.kind == Kind::Ray(Fire) {
+            let at = if matches!(fx.kind, Kind::Ray(Fire | Breath)) {
                 fx.b
             } else {
                 fx.a

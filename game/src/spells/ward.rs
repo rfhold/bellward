@@ -78,7 +78,7 @@ fn contact(v: Effect, state: &Snapshot) -> Option<Impact> {
             Ray(s) | Tail(s) if hit.arrived() => (
                 hit.b,
                 shown(hit.contact_ticks, state) * DT,
-                matches!(s, Beam | Fire | Chain),
+                matches!(s, Beam | Fire | Breath | Chain),
             ),
             OrbWard | Ricochet | Hit(Spark | Inferno) => (hit.a, hit.age, false),
             Hit(Strike) if hit.age < 0.39 => (hit.a, hit.age, false),
@@ -93,7 +93,10 @@ fn contact(v: Effect, state: &Snapshot) -> Option<Impact> {
             sustained,
             nova: false,
             sky: matches!(hit.kind, Hit(Strike)),
-            fire: matches!(hit.kind, Ray(Fire) | Tail(Fire) | Hit(Spark | Inferno)),
+            fire: matches!(
+                hit.kind,
+                Ray(Fire | Breath) | Tail(Fire | Breath) | Hit(Spark | Inferno)
+            ),
         });
     }
     for cut in state.cover.iter().rev() {

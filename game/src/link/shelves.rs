@@ -18,9 +18,10 @@ pub(super) fn word<T: serde::Serialize>(v: T) -> String {
         _ => String::new(),
     }
 }
-/// All 21 spells.
+/// Ordinary spells and those that need a page.
 pub fn spells() -> impl Iterator<Item = Spell> {
-    BOOK.into_iter().chain([Spell::Lance, Spell::Vortex])
+    BOOK.into_iter()
+        .chain([Spell::Lance, Spell::Vortex, Spell::Breath])
 }
 pub(super) fn does(spell: Spell) -> &'static str {
     use Spell::*;
@@ -31,6 +32,7 @@ pub(super) fn does(spell: Spell) -> &'static str {
         Orb => "Quick small balls, one after the other while it is held.",
         Nova => "A ring around you that hits everybody near.",
         Fire => "A held stream of flames that sets a body on fire.",
+        Breath => "A hotter stream of flames that spreads wider on impact.",
         Spark => "A ball of fire. More runes make it slower to cast and stronger.",
         Inferno => {
             "A great ball that bursts. It is gathered while you stand, flies slowly and pushes you back."
@@ -431,7 +433,10 @@ mod tests {
             race: None,
         };
         let all = |shelf| look_up(shelf, None, &eyes).unwrap();
-        assert_eq!(all("spells").as_array().unwrap().len(), 21);
+        assert_eq!(all("spells").as_array().unwrap().len(), 22);
+        let breath = look_up("spells", Some("breath"), &eyes).unwrap();
+        assert_eq!(breath["element"], "fire");
+        assert_eq!(breath["page"], crate::sim::items::BREATH_PAGE);
         assert_eq!(all("items").as_array().unwrap().len(), ITEMS.len());
         let strike = look_up("spells", Some("strike"), &eyes).unwrap();
         assert_eq!(

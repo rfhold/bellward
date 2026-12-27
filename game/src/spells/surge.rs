@@ -13,7 +13,7 @@ use std::f32::consts::{PI, TAU};
 fn tint(s: Spell) -> Option<Vec3> {
     Some(match s {
         Beam | Orb | Nova => PINK * 1.7 + vec3(0., 0.12, 0.2),
-        Fire | Spark | Inferno | Link | Revive | Mend => return None,
+        Fire | Breath | Spark | Inferno | Link | Revive | Mend => return None,
         Chain | Strike | Burst => vec3(0.25, 1.05, 2.4),
         Shield | Wall | Dome => GOLD * 1.5,
         Push | Vortex | Gust => vec3(0.72, 0.95, 0.8),

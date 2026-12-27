@@ -12,7 +12,7 @@ pub(super) fn capture(
     let (origin, lift) = (state.actors[owner].at, state.actors[owner].lift);
     let dir = (cmd.aim - origin).normalize_or_zero();
     let reach = match cmd.spell {
-        Fire => REACH + 0.85,
+        Fire | Breath => REACH + 0.85,
         Spark => 29.,
         _ => 15.,
     };
@@ -33,7 +33,7 @@ pub(super) fn capture(
             continue;
         }
         let held = lock == Some(j);
-        let pad = if cmd.spell != Fire {
+        let pad = if !matches!(cmd.spell, Fire | Breath) {
             0.18
         } else if held {
             0.98
@@ -278,7 +278,7 @@ impl Server {
         for (i, tr) in self.triggers.iter_mut().enumerate() {
             let (mine, more) = rest.split_at(rest.iter().take_while(|f| f.0 == i).count());
             rest = more;
-            let held = tr.active == Some(Fire);
+            let held = matches!(tr.active, Some(Fire | Breath));
             let mut first = None;
             let mut steam = None;
             let mut wind: Option<(Vec2, f32)> = None;
@@ -335,8 +335,8 @@ impl Server {
             }
             if playing {
                 for (_, ray) in &mut burned {
-                    if !held {
-                        ray.kind = Tail(Fire);
+                    if !held && let Ray(spell) = ray.kind {
+                        ray.kind = Tail(spell);
                     }
                     s.effects.push(*ray);
                 }
@@ -378,8 +378,8 @@ impl Server {
                 .or(steam)
                 .or(first.filter(|_| barrier.is_none()))
             {
-                if !held {
-                    ray.kind = Tail(Fire);
+                if !held && let Ray(spell) = ray.kind {
+                    ray.kind = Tail(spell);
                 }
                 s.effects.push(ray);
             }

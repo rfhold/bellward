@@ -68,6 +68,7 @@ needed again after it ran out            | 25
 [spells]
 Beam    | 22
 Fire    | 16
+Breath  | 24
 Chain   | 12
 Orb     | 9
 Bolt    | 17

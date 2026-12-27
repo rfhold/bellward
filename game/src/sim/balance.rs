@@ -189,6 +189,7 @@ pub struct Stamina {
 pub struct Spells {
     beam: f32,
     fire: f32,
+    breath: f32,
     chain: f32,
     orb: f32,
     spark: f32,
@@ -409,6 +410,7 @@ impl Balance {
         match spell {
             Beam => s.beam * super::DT,
             Fire => s.fire * super::DT,
+            Breath => s.breath * super::DT,
             Chain => s.chain * super::DT,
             Orb => s.orb,
             Inferno => s.inferno[0] + (s.inferno[1] - s.inferno[0]) * charge,
@@ -1022,15 +1024,27 @@ impl<'a> Reader<'a> {
     }
     fn spells(&mut self) -> Option<Spells> {
         let names = [
-            "Beam", "Fire", "Chain", "Orb", "Bolt", "Lance", "Strike", "Nova", "Burst",
+            "Beam", "Fire", "Breath", "Chain", "Orb", "Bolt", "Lance", "Strike", "Nova", "Burst",
         ];
         let single = names.map(|name| self.one("spells", name));
         let least = |r: &mut Self, line, text: &str| r.at_least(line, text, 0.);
         let inferno = self.named("spells", "Inferno", least);
-        let [beam, fire, chain, orb, spark, lance, strike, nova, burst] = all(single)?;
+        let [
+            beam,
+            fire,
+            breath,
+            chain,
+            orb,
+            spark,
+            lance,
+            strike,
+            nova,
+            burst,
+        ] = all(single)?;
         Some(Spells {
             beam,
             fire,
+            breath,
             chain,
             orb,
             spark,

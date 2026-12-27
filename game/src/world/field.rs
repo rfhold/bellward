@@ -319,7 +319,7 @@ impl Frame {
                     let recoil = if state.beam_study {
                         let dt = (self.time - (BEAM_WINDUP + 3) as f32 / 60.).max(0.);
                         (dt * 24.).sin() * (-dt * 9.).exp() * 0.21
-                    } else if matches!(p.casting, Spark | Inferno | Fire) {
+                    } else if matches!(p.casting, Spark | Inferno | Fire | Breath) {
                         state
                             .effects
                             .iter()
@@ -329,7 +329,7 @@ impl Frame {
                                     && matches!(v.kind,Kind::Shot(s)|Kind::Ray(s) if s==p.casting)
                             })
                             .map_or(0., |v| {
-                                if p.casting == Fire {
+                                if matches!(p.casting, Fire | Breath) {
                                     0.063 + 0.018 * (self.time * 17.).sin()
                                 } else {
                                     (v.age * 22.).sin()
@@ -569,7 +569,7 @@ impl Frame {
             let shoulder = shoulders + axis * 0.233 - up * 0.028;
             let both = matches!(
                 p.casting,
-                Fire | Shield | Mend | Revive | Dome | Nova | Burst | Inferno
+                Fire | Breath | Shield | Mend | Revive | Dome | Nova | Burst | Inferno
             );
             let reach = if side > 0. || both { pose } else { 0. };
             let target = if p.charge > 0. {
@@ -592,7 +592,7 @@ impl Frame {
                     + up * 1.34
                     + f * 0.766
                     + axis
-                        * if p.casting == Fire {
+                        * if matches!(p.casting, Fire | Breath) {
                             0.095
                         } else if both {
                             0.21

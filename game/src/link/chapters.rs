@@ -7,7 +7,7 @@ use crate::{
     build::TOWN,
     sim::{
         Action, Balance, Beast, DT, Skill, Sort, Spell, foot, ghost,
-        items::{self, BELT, ITEMS, Kind, PACK_SLOTS, PAGES},
+        items::{self, ALL_PAGES, BELT, ITEMS, Kind, PACK_SLOTS},
         start,
         teleport::{CIRCLES, Circle},
     },
@@ -169,7 +169,7 @@ fn facts(n: &Balance) -> Facts {
     f.insert("spells", spells(n));
     f.insert(
         "pages",
-        list(PAGES.iter().zip(n.pages), "\n", |(id, casts)| {
+        list(ALL_PAGES.iter().zip(n.pages), "\n", |(id, casts)| {
             format!("| {} `{id}` | {casts} |", shelves::name_of(id))
         }),
     );

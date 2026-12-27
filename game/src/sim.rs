@@ -151,6 +151,7 @@ pub enum Spell {
     Flash,
     Lance,
     Vortex,
+    Breath,
 }
 // The staged range retains its original scene and spell indices.
 pub const BOOK: [Spell; 19] = [
@@ -177,7 +178,7 @@ fn ward_duel(scene: usize) -> Option<(Spell, Spell)> {
 }
 impl Spell {
     pub fn held(self) -> bool {
-        matches!(self, Beam | Orb | Fire | Chain | Shield)
+        matches!(self, Beam | Orb | Fire | Breath | Chain | Shield)
     }
     pub fn radial(self) -> bool {
         matches!(self, Nova | Burst | Mend | Revive | Gust | Flash | Dome)
@@ -1296,12 +1297,12 @@ impl Server {
             state.actors.len()
         }) {
             let tr = &mut self.triggers[i];
-            tr.flame_lock = if cmd.pressed && matches!(cmd.spell, Fire | Spark) {
+            tr.flame_lock = if cmd.pressed && matches!(cmd.spell, Fire | Breath | Spark) {
                 flame::capture(
                     state,
                     i,
                     cmd,
-                    if tr.active == Some(Fire) && cmd.spell == Fire {
+                    if tr.active == Some(cmd.spell) && matches!(cmd.spell, Fire | Breath) {
                         tr.flame_lock
                     } else {
                         None
@@ -1457,8 +1458,9 @@ impl Server {
         let n = self.state.balance();
         let fx = &mut self.state.effects;
         match s {
-            Fire => {
+            Fire | Breath => {
                 let mut parcel = Parcel::launch(i, a, d, self.state.tick);
+                parcel.ray.kind = Ray(s);
                 parcel.ray.hand = hand;
                 parcel.ray.stack = stack;
                 parcel.ray.lift = p.lift;
@@ -2115,7 +2117,7 @@ impl Server {
         let wards = Wards::of(&self.state.effects);
         // Who burns whom with a flame of its own.
         let flames = (self.state.effects.iter())
-            .filter(|w| matches!(w.kind, Ray(Fire) | Tail(Fire)))
+            .filter(|w| matches!(w.kind, Ray(Fire | Breath) | Tail(Fire | Breath)))
             .filter_map(|w| Some((w.owner, w.direct?)));
         let mut burning: Vec<_> = flames.collect();
         burning.sort_unstable();
@@ -2143,7 +2145,7 @@ impl Server {
                     continue;
                 }
                 Ray(Beam) | Tail(Beam) if v.power < 1. => continue,
-                Ray(Fire) | Tail(Fire) if v.contact_ticks == 0 => continue,
+                Ray(Fire | Breath) | Tail(Fire | Breath) if v.contact_ticks == 0 => continue,
                 Ray(Push) if self.state.play.is_some() => {
                     let distance = v.a.distance(v.b);
                     if distance <= v.flight {
@@ -2159,7 +2161,11 @@ impl Server {
                     }
                     (
                         s,
-                        if s == Fire || s == Ice { 1.2 } else { 0.5 } * v.size(),
+                        match s {
+                            Breath => 1.8,
+                            Fire | Ice => 1.2,
+                            _ => 0.5,
+                        } * v.size(),
                         v.b,
                     )
                 }
@@ -2258,7 +2264,7 @@ impl Server {
                     continue;
                 }
                 // The splash of one flame adds nothing to a body another flame already burns.
-                if spell == Fire
+                if matches!(spell, Fire | Breath)
                     && v.direct != Some(j)
                     && burning.binary_search(&(v.owner, j)).is_ok()
                 {
@@ -2269,6 +2275,7 @@ impl Server {
                     Strike
                         | Burst
                         | Fire
+                        | Breath
                         | Spark
                         | Inferno
                         | Orb
@@ -2440,7 +2447,7 @@ impl Server {
                     };
                     let damage = match spell {
                         Beam => power.blow * v.share,
-                        Fire => power.blow * v.power * falloff,
+                        Fire | Breath => power.blow * v.power * falloff,
                         Orb | Inferno | Spark | Strike => power.blow * falloff,
                         _ => power.blow,
                     } * power.might
@@ -2519,12 +2526,12 @@ impl Server {
                             result = "Conductive frost";
                         }
                     }
-                    Fire | Spark | Inferno if p.chill > 0. => {
+                    Fire | Breath | Spark | Inferno if p.chill > 0. => {
                         p.chill = 0.;
                         extra.push(Effect::new(Steam, j, p.at, v.b, 0.65).on(p.lift));
                         result = "Thaw";
                     }
-                    Fire | Spark | Inferno => {
+                    Fire | Breath | Spark | Inferno => {
                         p.heat = 0.7;
                         p.heat_power = v.stack;
                     }

@@ -13,6 +13,7 @@ end
 local SPELLS = {
 	beam = spell("arcane", 12), orb = spell("arcane", 30), nova = spell("arcane", 4.25, false, true),
 	fire = spell("fire", 8.85), bolt = spell("fire", 30), inferno = spell("fire", 12, true),
+	breath = spell("fire", 8.85, true),
 	ice = spell("ice", 8.85), frost = spell("ice", 4.25, false, true), lance = spell("ice", 12, true),
 	heal = spell("life", 12), mend = spell("life", 4.1), revive = spell("life", 4.1, true),
 	push = spell("wind", 8.85), gust = spell("wind", 4.25, false, true), vortex = spell("wind", 8, true),
@@ -789,7 +790,7 @@ function api.safe(name, thing)
 	end
 	local x, y = to.x - from.x, to.y - from.y
 	local long = x * x + y * y
-	local splash = if s.round then s.reach + 0.4 elseif name == "strike" then 2.4 elseif name == "inferno" then 2.6 else 1.3
+	local splash = if s.round then s.reach + 0.4 elseif name == "strike" then 2.4 elseif name == "inferno" then 2.6 elseif name == "breath" then 1.9 else 1.3
 	for _, p in sight.others do
 		if (p.party or p.friend) and p ~= thing and not p.down and not p.ghost then
 			local at = p.at

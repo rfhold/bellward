@@ -11,7 +11,7 @@ use crate::sim::{
     Skill, Snapshot,
     Spell::{self, *},
     beasts,
-    items::{self, OFF, PAGES},
+    items::{self, ALL_PAGES, OFF},
     land::{self, depth_at},
     size,
     solid::{level, reaches},
@@ -580,7 +580,7 @@ const MARGIN: f32 = 4.;
 pub(crate) fn reach(spell: Spell) -> f32 {
     match spell {
         Beam | Chain | Link | Inferno | Lance => 12.,
-        Fire | Ice | Push => 8.85,
+        Fire | Breath | Ice | Push => 8.85,
         Strike => 10.,
         Vortex => 8.,
         Spark | Orb => 30.,
@@ -599,7 +599,7 @@ pub(super) fn pace(what: Action) -> f32 {
         Action::Cast(Inferno) => 14.,
         Action::Cast(Lance) => 24.,
         Action::Cast(Beam) => 55.,
-        Action::Cast(Fire | Ice | Push) => 24.,
+        Action::Cast(Fire | Breath | Ice | Push) => 24.,
         Action::Bow => 32.,
         _ => 0.,
     }
@@ -977,9 +977,9 @@ impl View {
         let pages = (f.gear.book.iter())
             .filter_map(|page| {
                 let id = items::ITEMS[usize::from(page.item)].id;
-                let i = PAGES.iter().position(|p| *p == id)?;
+                let i = ALL_PAGES.iter().position(|p| *p == id)?;
                 Some(Page {
-                    spell: [Inferno, Strike, Dome, Revive, Vortex, Lance][i],
+                    spell: Spell::BY_PAGE[i],
                     uses: page.uses,
                 })
             })

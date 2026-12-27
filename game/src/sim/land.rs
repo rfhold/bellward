@@ -544,7 +544,7 @@ impl Land {
             self.damage.resize(id + 1, Damage::default());
         }
         let damage = &mut self.damage[id];
-        if wood && matches!(tool, Action::Cast(Fire | Inferno | Spark)) {
+        if wood && matches!(tool, Action::Cast(Fire | Breath | Inferno | Spark)) {
             if damage.heat == 0. {
                 a.dir = dir.normalize_or(Vec2::X);
             }
@@ -557,7 +557,7 @@ impl Land {
             (Body::Post, Action::Axe) | (Body::Rock, Action::Pick)
         );
         // Fire makes stone glow but never wears it down.
-        if !wood && matches!(tool, Action::Cast(Fire | Inferno | Spark | Beam)) {
+        if !wood && matches!(tool, Action::Cast(Fire | Breath | Inferno | Spark | Beam)) {
             damage.heat = (damage.heat + amount * ROCK_HEATING).min(1.);
             a.heat = damage.heat;
         }
@@ -621,7 +621,7 @@ impl Land {
             .copied()
             .filter(|fx| fx.struck.is_none() && fx.power > 0. && !fx.quenched)
             .filter(|fx| match fx.kind {
-                Ray(Beam | Fire | Ice) | Tail(Beam | Fire | Ice) => {
+                Ray(Beam | Fire | Breath | Ice) | Tail(Beam | Fire | Breath | Ice) => {
                     fx.direct.is_some_and(|j| !actors[j].kind.living())
                 }
                 Hit(Spark | Inferno | Orb) => fx.age == 0.,
@@ -713,7 +713,11 @@ impl Land {
                     {
                         (Beam, n.wear.beam[stone])
                     }
-                    Ray(Fire) | Tail(Fire) if fx.direct == Some(id) => (Fire, 1.65 * fx.power),
+                    Ray(s @ (Fire | Breath)) | Tail(s @ (Fire | Breath))
+                        if fx.direct == Some(id) =>
+                    {
+                        (s, 1.65 * fx.power)
+                    }
                     Ray(Ice) | Tail(Ice) if fx.direct == Some(id) && fx.arrived() => {
                         self.damage[id].heat = 0.;
                         actors[id].heat = 0.;

@@ -8,7 +8,7 @@ use super::{
     skills, station,
 };
 use crate::{
-    grounds::{BASES, FORMS, Session, label},
+    grounds::{BASES, Session, forms, label},
     keys::{ACTS, Act, CASTS, ELEMENTS, LEADS, Table, WALK},
 };
 use bellward_effects::sim::items::ItemIndex;
@@ -51,7 +51,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
             }
             Screen::Elements => elements(o, p, g, all),
             Screen::Keys => acts(o, p, b, all),
-            Screen::Help => help(o, p, b),
+            Screen::Help => help(o, p, b, gear),
         }
     }
     o.panel(strip(size));
@@ -301,7 +301,15 @@ fn inputs(o: &mut Page, keys: &Table, x: f32, y: f32) {
     }
 }
 /// What each input casts with one element, on a line around `y`.
-fn spells(o: &mut Page, keys: &Table, x: f32, y: f32, base: usize, key: Option<usize>) {
+fn spells(
+    o: &mut Page,
+    keys: &Table,
+    x: f32,
+    y: f32,
+    base: usize,
+    key: Option<usize>,
+    gear: &Gear,
+) {
     let all = columns(keys);
     o.sharp(Icon::rune(base), Vec2::new(x + 15., y), 20., 1.25);
     let tone = if key.is_some() { CREAM } else { MUTED };
@@ -310,7 +318,7 @@ fn spells(o: &mut Page, keys: &Table, x: f32, y: f32, base: usize, key: Option<u
         let t = Page::fit(&name, all[2] - all[1] - 2.);
         o.text(x + all[1], y + 4.5, &name, t, MUTED);
     }
-    for (spell, at) in FORMS[base].into_iter().zip(&all[2..]) {
+    for (spell, at) in forms(base, gear).into_iter().zip(&all[2..]) {
         o.text(x + at, y + 4.5, label(Cast(spell)), SMALL, tone);
     }
 }
@@ -342,7 +350,7 @@ fn elements(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
         if key == Some(p.slot) {
             o.fill(Rect { w: 2., ..r }, 0., BRASS, 1.);
         }
-        spells(o, &p.keys, r.x, r.y + r.h * 0.5, base, key);
+        spells(o, &p.keys, r.x, r.y + r.h * 0.5, base, key, &f.gear);
     }
     defaults(o, p, all);
 }
@@ -467,7 +475,7 @@ impl By {
         (names.into_iter().flatten().find(fits)).unwrap_or("See Keys".into())
     }
 }
-fn help(o: &mut Page, p: &Session, b: Rect) {
+fn help(o: &mut Page, p: &Session, b: Rect, gear: &Gear) {
     let change = "The tab Keys changes them";
     o.right(b.x + b.w - 7., b.y + 15.5, change, SMALL, MUTED);
     let mut choice = |r: Rect, name: &str, on: bool, spot: Spot| {
@@ -513,10 +521,10 @@ fn help(o: &mut Page, p: &Session, b: Rect) {
     inputs(o, &p.keys, b.x, y + 17.);
     for (key, &base) in p.slots.iter().enumerate() {
         let y = y + 30. + key as f32 * 19.;
-        spells(o, &p.keys, b.x, y, base, Some(key));
+        spells(o, &p.keys, b.x, y, base, Some(key), gear);
     }
     // Beside the spells, in what is left of the width.
-    let ring = "Only the Amethyst signet has a power so far. It blinks, and lies beside the start.";
+    let ring = "Read a ring in your pack to see its power. Some work as you move or strike.";
     for (n, line) in Page::lines(122., ring, SMALL).iter().enumerate() {
         o.text(b.x + 281., y + 17. + 16. * n as f32, line, SMALL, MUTED);
     }
@@ -600,7 +608,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
     let f = &play.fighters[s.you()];
     let gear = &f.gear;
     let spells = |base: usize| {
-        let forms = FORMS[base].into_iter().zip(CASTS);
+        let forms = forms(base, gear).into_iter().zip(CASTS);
         forms.fold(Note::new(BASES[base]), |n, (spell, act)| {
             let spell = label(Cast(spell));
             n.say(match p.keys.name(act) {
@@ -778,11 +786,12 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 let (have, costs) = (gear.runes()[base], costs(", "));
                 note = note.say(format!("{have} runes. Levels cost {costs}"));
             }
-            if let Some(item) = FORMS[base][2].page().filter(|_| !f.endless) {
-                note = match gear.page_for(FORMS[base][2]) {
+            let last = forms(base, gear)[2];
+            if let Some(item) = last.page().filter(|_| !f.endless) {
+                note = match gear.page_for(last) {
                     Some(page) => note.say(format!("Page: {}", uses(item, page.uses))),
                     None => {
-                        let why = format!("{} needs its page", label(Cast(FORMS[base][2])));
+                        let why = format!("{} needs its page", label(Cast(last)));
                         note.lines.push((why, BAD));
                         note
                     }

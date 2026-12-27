@@ -42,7 +42,7 @@ Options of `cast`: `runes` is the level 1, 2 or 3. It costs `me.costs[1]`, `[2]`
 | Element | Spells with their reach in metres |
 |---|---|
 | arcane | `beam` 12, `orb` 30, `nova` 4 around you |
-| fire | `fire` 9, `bolt` 30, `inferno` 12 (page) |
+| fire | `fire` 9, `bolt` 30, `inferno` 12 (page), `breath` 9 (page) |
 | ice | `ice` 9, `frost` 4 around you, `lance` 12 (page) |
 | life | `heal` 12, `mend` 4, `revive` 4 (page) |
 | wind | `push` 9, `gust` 4 around you, `vortex` 8 (page) |

@@ -80,6 +80,7 @@ pub fn label(action: Action) -> &'static str {
             Orb => "Orb",
             Nova => "Nova",
             Fire => "Fire",
+            Breath => "Breath",
             Spark => "Bolt",
             Inferno => "Inferno",
             Chain => "Chain",
@@ -110,6 +111,13 @@ pub const FORMS: [[Spell; 3]; BASES.len()] = [
     [Push, Gust, Vortex],
     [Ice, Flash, Lance],
 ];
+pub fn forms(base: usize, gear: &Gear) -> [Spell; 3] {
+    let mut forms = FORMS[base];
+    if forms[2] == Inferno && gear.page_for(Breath).is_some() {
+        forms[2] = Breath;
+    }
+    forms
+}
 const DEFAULT: [usize; 5] = [0, 1, 6, 4, 5];
 /// Seconds the line of keys stays after the start.
 const TIP: f32 = 30.;
@@ -597,7 +605,7 @@ impl Session {
     /// What Left, Right or Space does now.
     fn binding(&self, input: usize, gear: &Gear) -> Option<Action> {
         match self.queued {
-            Some(slot) => Some(Cast(FORMS[self.slots[slot]][input])),
+            Some(slot) => Some(Cast(forms(self.slots[slot], gear)[input])),
             None if input < 2 => gear.action(input),
             None => None,
         }
@@ -643,7 +651,7 @@ impl Session {
             .filter(|e| matches!(e, Event::Possessed(_)));
         for &event in entry.chain(&f.events) {
             if let Event::Refused(Refusal::Page(spell)) = event {
-                let slot = self.slots.iter().position(|&b| FORMS[b][2] == spell);
+                let slot = self.slots.iter().position(|&b| b == spell.element());
                 self.denied = slot.map(|slot| (slot, self.power, 0.));
             }
             let text = match event {
@@ -2667,6 +2675,42 @@ mod tests {
     }
     fn logged(app: &App, text: &str) -> bool {
         session(app).log.iter().any(|(line, _)| line == text)
+    }
+    #[test]
+    fn the_breath_page_changes_fire_on_space_until_it_crumbles() {
+        let mut app = paying(DEFAULT);
+        let mut page = items::Page::new(items::BREATH_PAGE);
+        page.uses = 1;
+        let gear = &mut app
+            .world_mut()
+            .resource_mut::<Game>()
+            .into_inner()
+            .0
+            .server
+            .stage()
+            .1
+            .fighters[0]
+            .gear;
+        gear.book.push(page);
+        assert_eq!(forms(1, gear), [Fire, Spark, Breath]);
+        tick(&mut app, &[KeyCode::Digit2], &[]);
+        let mut flames = 0;
+        for _ in 0..50 {
+            tick(&mut app, &[KeyCode::Space], &[]);
+            if game(&app)
+                .server
+                .snapshot()
+                .effects
+                .iter()
+                .any(|e| e.owner == 0 && e.kind == Ray(Breath))
+            {
+                flames += 1;
+            }
+        }
+        assert!(flames > 10);
+        assert_eq!(me(&app).gear.runes()[1], 99);
+        assert_eq!(forms(1, &me(&app).gear), FORMS[1]);
+        assert!(logged(&app, "Your Breath page crumbles"));
     }
     #[test]
     fn every_form_plays_at_every_level_through_the_keys_and_pays() {

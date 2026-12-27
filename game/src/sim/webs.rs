@@ -36,7 +36,7 @@ pub struct Web {
 /// Fire that touches it.
 fn burns(e: &Effect, w: &Web) -> bool {
     let wide = match e.kind {
-        Ray(Fire) => WIDE,
+        Ray(Fire | Breath) => WIDE,
         Hit(Inferno) => WIDE + e.radius(),
         _ => return false,
     };

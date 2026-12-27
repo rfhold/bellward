@@ -286,8 +286,33 @@ fn raising_a_ward_leaves_trees_standing() {
     }
 }
 #[test]
+fn breath_burns_beyond_an_ordinary_flame() {
+    let burn = |spell| {
+        let mut s = Server::sandbox(35);
+        let aim = s.state.actors[1].at;
+        let dir = (aim - s.state.actors[0].at).normalize();
+        s.state.actors[2].at = aim + dir.perp() * 1.5 - dir * 0.4;
+        let start = [1, 2].map(|i| s.state.actors[i].hp);
+        run(
+            &mut s,
+            Pad {
+                aim,
+                ground: aim,
+                action: Some(Action::Cast(spell)),
+                ..Default::default()
+            },
+            66,
+        );
+        [0, 1].map(|i| start[i] - s.state.actors[i + 1].hp)
+    };
+    let fire = burn(Fire);
+    let breath = burn(Breath);
+    assert!(fire[0] > 0. && breath[0] > fire[0], "{fire:?} {breath:?}");
+    assert!(fire[1] == 0. && breath[1] > 0., "{fire:?} {breath:?}");
+}
+#[test]
 fn a_burning_body_remembers_the_power_of_its_fire() {
-    for spell in [Fire, Spark, Inferno] {
+    for spell in [Fire, Breath, Spark, Inferno] {
         for power in 1..=3 {
             let mut s = Server::sandbox(35);
             let aim = s.state.actors[1].at;

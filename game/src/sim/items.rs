@@ -395,7 +395,7 @@ impl Item {
             "C04" => "Arrows pass through the first target.",
             "E05" => "Calls two spiderlings to fight for you.",
             "F04" => "Strengthens Life and clears poison.",
-            "G05" => "Holds the Breath page.",
+            "G05" => "Holds the Breath page. Its flames spread farther on impact.",
             "H06" => "Blocking reflects part of the hit.",
             "J08" => "Reveals hidden things nearby.",
             "J09" => "Ram while sprinting.",
@@ -481,7 +481,7 @@ pub const RUNES: [&str; 7] = ["R01", "R02", "R06", "R07", "R04", "R05", "R03"];
 pub const RUNE_BAG: &str = "R08";
 pub const DRAGON_BOOK: &str = "G05";
 pub const BREATH_PAGE: &str = "X07";
-/// Pages with a cast action, in spell order.
+/// Ordinary pages, in spell order.
 pub const PAGES: [&str; 6] = ["X01", "X02", "X03", "X04", "X05", "X06"];
 /// All pages with a use count, including Breath.
 pub const ALL_PAGES: [&str; 7] = ["X01", "X02", "X03", "X04", "X05", "X06", BREATH_PAGE];

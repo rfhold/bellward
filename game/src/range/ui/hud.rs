@@ -1,7 +1,7 @@
 //! The console, the runes by the player, the log and marks over other people.
 use super::{Motion, atlas::Icon, facts, fading, layout::*, map, page::*, panel};
 use crate::{
-    grounds::{DRILLS, FORMS, HUMANS, Session},
+    grounds::{DRILLS, HUMANS, Session, forms},
     keys::{Act, CASTS, ELEMENTS, Press, Table, WALK},
 };
 use bellward_effects::{
@@ -214,7 +214,7 @@ fn level(o: &mut Page, slot: Rect, f: &Fighter, base: usize, stack: u8, denied: 
         1 => "1 rune".into(),
         _ => format!("{cost} runes"),
     };
-    let spell = FORMS[base][2];
+    let spell = forms(base, &f.gear)[2];
     let page = spell.page().filter(|_| !f.endless).map(|item| {
         let page = f.gear.page_for(spell);
         let text = page.map_or("No page".into(), |p| p.uses.to_string());

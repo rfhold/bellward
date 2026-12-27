@@ -13,7 +13,7 @@
 //! - `teleport` lists what there is about the circles
 use super::{
     balance::Mishap,
-    items::{self, Gear, PAGES, RUNES},
+    items::{self, ALL_PAGES, Gear, RUNES},
     play::{Action, Hand},
     *,
 };
@@ -145,7 +145,7 @@ impl Spell {
     pub fn element(self) -> usize {
         match self {
             Beam | Orb | Nova => 0,
-            Fire | Spark | Inferno => 1,
+            Fire | Breath | Spark | Inferno => 1,
             Chain | Burst | Strike => 2,
             Shield | Wall | Dome => 3,
             Link | Mend | Revive => 4,
@@ -153,15 +153,15 @@ impl Spell {
             Ice | Flash | Lance => 6,
         }
     }
+    pub const BY_PAGE: [Self; ALL_PAGES.len()] =
+        [Inferno, Strike, Dome, Revive, Vortex, Lance, Breath];
     /// Catalog index of the page it needs.
     pub fn page(self) -> Option<ItemIndex> {
-        let i = [Inferno, Strike, Dome, Revive, Vortex, Lance]
-            .iter()
-            .position(|s| *s == self)?;
-        items::index(PAGES[i])
+        let i = Self::BY_PAGE.iter().position(|s| *s == self)?;
+        items::index(ALL_PAGES[i])
     }
     pub fn stream(self) -> bool {
-        matches!(self, Beam | Fire | Chain | Link | Ice)
+        matches!(self, Beam | Fire | Breath | Chain | Link | Ice)
     }
     pub fn area(self) -> bool {
         matches!(self, Nova | Burst | Flash | Mend | Gust | Vortex | Revive)

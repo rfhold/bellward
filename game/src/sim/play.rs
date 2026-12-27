@@ -75,6 +75,7 @@ impl Spell {
         matches!(
             self,
             Beam | Fire
+                | Breath
                 | Ice
                 | Link
                 | Inferno
@@ -769,14 +770,14 @@ impl Play {
     ) {
         let f = &mut self.fighters[j];
         match spell {
-            Fire | Spark | Inferno | Push | Gust | Vortex => {
+            Fire | Breath | Spark | Inferno | Push | Gust | Vortex => {
                 if f.wet > 0. && f.dry == 0 {
                     self.cues
                         .push(Cue::new(CueKind::Dry, j, p.at, p.at).on(p.lift));
                 }
                 f.wet = 0.;
                 f.dry = 30;
-                if matches!(spell, Fire | Spark | Inferno) && f.frozen > 0. {
+                if matches!(spell, Fire | Breath | Spark | Inferno) && f.frozen > 0. {
                     self.cues
                         .push(Cue::new(CueKind::Thaw, j, p.at, p.at).on(p.lift));
                     f.frozen = 0.;
@@ -2270,7 +2271,7 @@ impl Action {
     pub fn channel(self) -> bool {
         matches!(
             self,
-            Self::Cast(Beam | Chain | Link | Ice | Fire | Shield | Inferno) | Self::Block
+            Self::Cast(Beam | Chain | Link | Ice | Fire | Breath | Shield | Inferno) | Self::Block
         )
     }
     fn interval(self) -> u32 {
