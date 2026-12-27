@@ -7,6 +7,7 @@ pub mod arena;
 pub mod bonds;
 pub mod brains;
 mod orders;
+mod parrots;
 mod sight;
 pub mod spots;
 mod view;
@@ -358,6 +359,12 @@ struct Said {
     event: Event,
     to: Vec<usize>,
 }
+#[derive(Clone, Copy, PartialEq)]
+enum Voice {
+    Public,
+    Signal,
+    Repeat,
+}
 /// Letters in one text.
 pub const TEXT_MOST: usize = 200;
 /// Nobody says more texts than this within as many seconds.
@@ -426,6 +433,7 @@ pub struct Bots {
     said: Vec<Said>,
     /// The texts of the last seconds, oldest first.
     pub spoken: VecDeque<Spoken>,
+    parrots: std::collections::BTreeMap<usize, parrots::Line>,
     pub bonds: Bonds,
     /// The parties that the rules know, and how many had come into the world by then.
     banded: (Vec<Vec<String>>, u32),
@@ -473,6 +481,8 @@ impl Bots {
     }
     /// The number belongs to somebody else from now on.
     pub fn forget(&mut self, id: usize) {
+        self.parrots
+            .retain(|&bird, line| bird != id && line.by != id);
         self.said.iter_mut().for_each(|w| w.to.retain(|i| *i != id));
         self.spoken.retain(|w| w.by != id && w.leader != Some(id));
         self.spoken
@@ -505,9 +515,19 @@ impl Bots {
         text: &str,
         to: To,
     ) -> Result<Vec<usize>, &'static str> {
+        self.say(s, by, text, to, Voice::Public)
+    }
+    fn say(
+        &mut self,
+        s: &Snapshot,
+        by: usize,
+        text: &str,
+        to: To,
+        voice: Voice,
+    ) -> Result<Vec<usize>, &'static str> {
         let me = bonds::name(s, by);
         let parties = &self.bonds.parties;
-        if s.actors.get(by).is_some_and(|a| a.kind.beast().is_some()) {
+        if voice != Voice::Repeat && s.actors.get(by).is_some_and(|a| a.kind.beast().is_some()) {
             return Err(NO_WORDS);
         }
         if s.leads(by) != by || to == To::Near && light(s, by) {
@@ -562,6 +582,9 @@ impl Bots {
         heard.retain(|i| *i != mind(by));
         heard.sort_unstable();
         heard.dedup();
+        if voice == Voice::Public && to == To::Near {
+            self.listen(s, by, &text);
+        }
         self.said.push(Said {
             tick: s.tick,
             event: Event::Said { by, word },
@@ -572,7 +595,7 @@ impl Bots {
             by,
             text,
             party: to != To::Near,
-            signal: false,
+            signal: voice == Voice::Signal,
             leader: leader(s, by),
             place,
             heard,
@@ -693,17 +716,13 @@ impl Bots {
         }
         for (by, text, to) in texts {
             // Too much is not spoken, and the handbook says so.
-            if self.speak(s, by, &text, to).is_ok()
-                && let Some(last) = self.spoken.back_mut()
-                && (last.by, last.tick) == (by, s.tick)
-            {
-                last.signal = true;
-            }
+            let _ = self.say(s, by, &text, to, Voice::Signal);
         }
         for (by, wish) in wishes {
             // A script was told already, from what it could see.
             let _ = self.bond(s, by, wish);
         }
+        self.parrots(s, &mut pads);
         pads
     }
 }

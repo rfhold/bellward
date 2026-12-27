@@ -52,6 +52,9 @@ pub enum Natural {
     Web,
     Spit,
     Pincers,
+    Talons,
+    Paw,
+    Roar,
     Sting,
 }
 /// Reach, facing cosine and push of one melee hit.
@@ -597,6 +600,9 @@ impl Fighter {
         ((1.25 - self.frozen) * 5.5).clamp(0., 1.) * (self.frozen * 12.).min(1.)
     }
     pub fn blocking(&self) -> bool {
+        if self.beast.as_ref().is_some_and(|b| b.claw_up()) {
+            return !self.broken && self.stagger == 0 && self.doll.is_none() && self.frozen == 0.;
+        }
         let h = self.gesture;
         h.action == Some(Action::Block) && h.release == 0 && h.age >= 3 && self.doll.is_none()
     }

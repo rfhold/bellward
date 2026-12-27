@@ -320,11 +320,20 @@ Pigeon    | take off   | 0   | 10 | 0
 Pigeon    | land       | 0   | 0  | 0
 Parrot    | take off   | 0   | 10 | 0
 Parrot    | land       | 0   | 0  | 0
+Parrot    | repeat     | 0   | 0  | 4
 Owl       | take off   | 0   | 10 | 0
 Owl       | land       | 0   | 0  | 0
+Owl       | silent dive | 12 | 14 | 2
+Bear      | swipe      | 32  | 14 | 1
+Bear      | bite       | 26  | 0  | 0
+Bear      | roar       | 0   | 20 | 10
+Crab      | pinch      | 9   | 0  | 0
+Crab      | guard      | 0   | 8  | 0
+Crab      | side step  | 0   | 18 | 2
 
 # animal | move | what whoever it hits suffers from | seconds | health that it takes in a second
 [leaves]
+Bear      | roar    | falter | 1.4 | 0
 Camel     | spit    | slow   | 3   | 0
 Scorpion  | pincers | hold   | 1.1 | 0
 Scorpion  | sting   | poison | 4   | 2.5

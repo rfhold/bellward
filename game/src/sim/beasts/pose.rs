@@ -344,6 +344,7 @@ impl Animal {
         (act.number, act.key, act.held) = (Some(number), Some(now.button), true);
         // The pincers close once. The hold on the victim has its own duration.
         act.held &= !matches!(now.what, super::What::Blow(blow) if !blow.grips);
+        act.held &= !matches!(now.what, super::What::Wing(super::Wing::Roar));
         if self.place != Place::Ground && rise > 0. {
             act.scale = (lift - self.base) / rise;
         }
@@ -538,6 +539,7 @@ impl Animal {
         self.glides = towards(self.glides, share(rests), DT / 0.5);
         if let Some(i) = next
             && p.lift <= goal + 0.05
+            && (!self.silent() || p.lift >= goal - 0.05)
         {
             (self.next, self.base) = (None, floor);
             self.start(i, p.lift);

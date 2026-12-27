@@ -69,7 +69,7 @@ impl Led {
         out.seat(2, out.me().at + vec2(8., -8.), 0.);
         out
     }
-    fn possessed(kind: Beast, kit: &[&'static str]) -> Self {
+    pub(super) fn possessed(kind: Beast, kit: &[&'static str]) -> Self {
         let mut t = Self::new(kind, kit);
         t.seat(2, vec2(-18., -18.), 0.);
         assert!(t.s.stage().1.mark(2, true));
@@ -231,7 +231,7 @@ fn mark(kind: Beast, clip: Clip, blow: Blow) -> Vec2 {
     }
 }
 /// Does this one, and looks at what comes of it.
-fn try_it(kind: Beast, number: usize) {
+pub(super) fn try_it(kind: Beast, number: usize) {
     let row = kind.row();
     let m = &row.moves[number];
     let might = Numbers::default().animal(kind).moves[number];
@@ -242,6 +242,7 @@ fn try_it(kind: Beast, number: usize) {
     t.bring(m.from);
     let from = t.me().at;
     match m.what {
+        What::Wing(which) => super::wings::exercise(t, which, m.button),
         What::Leap => {
             t.tap(m.button);
             assert!(t.body().leaping(), "{name}");
