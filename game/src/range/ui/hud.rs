@@ -629,6 +629,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
             100 * r.age / bellward_effects::sim::mounts::HOLD
         );
         plate(o, 0., &[(p.keys.name(Act::Lasso), &progress)]);
+        return;
     } else if let Some(j) = s.controlled().saddle.or_else(|| {
         s.play
             .as_ref()?
@@ -657,6 +658,7 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
             m.capacity(kind)
         );
         plate(o, 0., &[(None, &details), (p.keys.name(Act::Mount), word)]);
+        return;
     } else if s.you() != 0 {
         let who = format!("You lead {}", crate::grounds::title(s, s.you()));
         plate(
