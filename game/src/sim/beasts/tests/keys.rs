@@ -69,7 +69,7 @@ impl Led {
         out.seat(2, out.me().at + vec2(8., -8.), 0.);
         out
     }
-    fn possessed(kind: Beast, kit: &[&'static str]) -> Self {
+    pub(super) fn possessed(kind: Beast, kit: &[&'static str]) -> Self {
         let mut t = Self::new(kind, kit);
         t.seat(2, vec2(-18., -18.), 0.);
         assert!(t.s.stage().1.mark(2, true));
@@ -242,6 +242,47 @@ fn try_it(kind: Beast, number: usize) {
     t.bring(m.from);
     let from = t.me().at;
     match m.what {
+        What::Hoof(Hoof::Burst) => {
+            t.tap(m.button);
+            t.wait(25);
+            assert!(t.me().at.distance(from) > row.paces[2] * 26. * DT);
+            assert!(t.until(45, |t| t.body().free()));
+        }
+        What::Hoof(Hoof::Climb) => {
+            t.tap(m.button);
+            assert!(t.until(80, |t| t.me().lift > kind.model().rise(m.clip) * 0.85));
+            assert!(t.until(120, |t| t.body().free() && t.me().lift == 0.));
+            assert!(t.me().at.distance(from) > 1.);
+        }
+        What::Hoof(Hoof::Charge) => {
+            t.put(from + Vec2::X * 7.);
+            t.aim = t.other().at;
+            t.tap(m.button);
+            t.wait(80);
+            assert_eq!(t.me().at, from);
+            assert!(t.until(80, |t| t.other().hp < 100.));
+            assert!(t.me().at.distance(from) > 4.);
+            t.wait(60);
+            assert_eq!(100. - t.other().hp, might.damage);
+        }
+        What::Hoof(Hoof::Flash) => {
+            t.put(from + Vec2::X * 5.);
+            t.tap(m.button);
+            let blind = |t: &Led| t.play().fighters[1].ails.has(Ail::Blind);
+            assert!(!t.until(40, blind));
+            assert!(t.until(10, blind));
+            assert!(!t.play().fighters[0].ails.has(Ail::Blind));
+            assert!(t.until(130, |t| !blind(t)));
+        }
+        What::Hoof(Hoof::Heal) => {
+            let hurt = whole(kind) * 0.5;
+            t.s.stage().0[0].hp = hurt;
+            t.key = Some(m.button);
+            t.wait(40);
+            assert_eq!(t.me().hp, hurt);
+            t.wait(200);
+            assert!((t.me().hp - hurt - might.damage).abs() < 0.05);
+        }
         What::Leap => {
             t.tap(m.button);
             assert!(t.body().leaping(), "{name}");
@@ -804,7 +845,8 @@ fn a_blow_all_round_goes_past_a_tree_and_a_shield() {
         }
         names.push(name);
     }
-    assert_eq!(names.len(), 5, "{names:?}");
+    assert!(names.contains(&"stomp of a bull".to_string()));
+    assert_eq!(names.len(), 6, "{names:?}");
 }
 #[test]
 fn no_breath_begins_behind_a_ward() {

@@ -1135,6 +1135,12 @@ impl Server {
             if empty(&s.actors[id], &play.fighters[id]) {
                 continue;
             }
+            if let Some(blind) = play.fighters[id].ails.get(Ail::Blind) {
+                let at = s.actors[id].at;
+                let turn = Vec2::from_angle((blind.left as f32 * 0.11).sin() * 1.35);
+                pad.aim = at + turn.rotate(pad.aim - at);
+                pad.ground = at + turn.rotate(pad.ground - at);
+            }
             if play.fighters[id].clips().is_some() {
                 if !Beast::asleep(&play.fighters[id]) {
                     let mut p = s.actors[id];

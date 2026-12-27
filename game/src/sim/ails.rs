@@ -12,15 +12,17 @@ pub enum Ail {
     /// No step, no roll and no leap. Whoever pulls at it is free sooner, and fire frees at once.
     Hold,
     Slow,
+    Blind,
 }
 impl Ail {
-    pub const ALL: [Self; 3] = [Self::Poison, Self::Hold, Self::Slow];
+    pub const ALL: [Self; 4] = [Self::Poison, Self::Hold, Self::Slow, Self::Blind];
     /// In `assets/balance.txt`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Poison => "poison",
             Self::Hold => "hold",
             Self::Slow => "slow",
+            Self::Blind => "blind",
         }
     }
 }

@@ -68,6 +68,7 @@ impl Move {
 }
 #[derive(Clone, Copy, Debug)]
 pub enum What {
+    Hoof(super::Hoof),
     /// A jump the way it goes.
     Leap,
     /// Strikes in the ticks that the clip names.
@@ -255,6 +256,7 @@ impl Animal {
     pub(crate) fn thrown(&self) -> bool {
         let time = self.act.map_or(0., |a| a.time);
         self.aloft()
+            || self.galloping()
             || self
                 .snaps()
                 .is_some_and(|[from, to]| (from..to).contains(&time))
@@ -263,6 +265,8 @@ impl Animal {
     pub(crate) fn stroke(&self) -> Option<(Action, f32, f32)> {
         let (act, m) = (self.act?, self.current()?);
         let with = match m.what {
+            What::Hoof(super::Hoof::Charge) => Action::Natural(Natural::Butt),
+            What::Hoof(super::Hoof::Flash) => Action::Cast(Spell::Spark),
             What::Blow(blow) => Action::Natural(blow.with),
             What::Web => Action::Natural(Natural::Web),
             What::Spit => Action::Natural(Natural::Spit),
@@ -274,6 +278,9 @@ impl Animal {
     }
     /// While a move can still be aimed: 1 if the front turns there, -1 if the rear does.
     pub(crate) fn aims(&self) -> Option<f32> {
+        if self.kind == Beast::Bull && self.act?.clip == Clip::ChargeStart {
+            return Some(1.);
+        }
         let side = match self.current()?.what {
             What::Blow(Blow {
                 way: Way::Rear,
@@ -345,7 +352,11 @@ impl Server {
             if p.hp <= 0. || f.doll.is_some() || f.frozen > 0. {
                 continue;
             }
-            due.extend(b.due().map(|number| (id, b.kind, number)));
+            due.extend(
+                b.due()
+                    .or_else(|| b.hoof_tick())
+                    .map(|number| (id, b.kind, number)),
+            );
             breaths.extend(b.breathes().map(|spell| (id, spell)));
         }
         for id in lost {
@@ -354,6 +365,7 @@ impl Server {
         }
         for (id, kind, number) in due {
             match kind.row().moves[number].what {
+                What::Hoof(hoof) => self.hoof_move(id, kind, number, hoof),
                 What::Blow(blow) => self.mob_blow(id, number, blow),
                 What::Cry(what, reach) => self.cry(id, kind, what, reach),
                 What::Take => self.snatch(id),
@@ -377,7 +389,7 @@ impl Server {
         }
     }
     /// The part of the body that does the move: where it is over the floor, and where it points.
-    fn tip(&self, id: usize) -> (Vec3, Vec2) {
+    pub(super) fn tip(&self, id: usize) -> (Vec3, Vec2) {
         let p = &self.state.actors[id];
         let f = &self.state.play.as_ref().unwrap().fighters[id];
         let b = f.beast.as_ref().unwrap();
@@ -420,6 +432,9 @@ impl Server {
         let with = Action::Natural(blow.with);
         let cue = Cue::new(CueKind::Slash(with), id, p.at, p.at + p.dir * hit.range);
         let met = self.land_blow(id, &p, with, &hit, damage, cue.on(p.lift));
+        if kind == Beast::Unicorn && blow.way == Way::Rear {
+            self.throw_kick(p, &met);
+        }
         if let Some((ail, left, takes)) = might.leaves {
             let fighters = &mut self.state.play.as_mut().unwrap().fighters;
             for &j in &met {
