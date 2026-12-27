@@ -110,6 +110,8 @@ end
 ## view
 `view.time`, `view.lag`, `view.others` (persons), `view.animals`, `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`), `view.spots`, `view.stations`. Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
 
+While you wear the Magpie charm, `view.marks` shows where loose things glint on your floor. Each mark has only `at`. Come closer to see what lies there in `view.items`.
+
 ```lua
 for _, item in view.items do
   print(item.id, distance(item))

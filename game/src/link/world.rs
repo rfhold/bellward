@@ -232,7 +232,8 @@ impl World {
         parts.extend(sheets.iter().map(newcomer));
         let moment = ground_file.moment.take().unwrap_or_else(Moment::new);
         let room = room.unwrap_or(parts.len());
-        let (mut server, ages, strange, unknown) = moment.wake(parts, room);
+        let (mut server, ages, strange, unknown) =
+            moment.wake_seeded(parts, room, ground_file.seed);
         news.extend(unknown);
         way::prepare();
         let play = server.snapshot().play.as_ref();

@@ -238,6 +238,8 @@ pub struct Actor {
     pub dir: Vec2,
     pub kind: Body,
     pub hp: f32,
+    /// A raise later in this tick cannot undo a death in the wasteland.
+    pub(crate) deaths: u16,
     pub down: f32,
     pub pose: f32,
     pub stride: f32,
@@ -266,6 +268,13 @@ pub struct Actor {
     pub velocity: Vec2,
 }
 impl Actor {
+    pub(crate) fn hurt(&mut self, damage: f32) {
+        let was = self.hp;
+        self.hp = (was - damage).max(0.);
+        if self.kind == Body::Person && was > 0. && self.hp == 0. {
+            self.deaths = self.deaths.saturating_add(1);
+        }
+    }
     pub(crate) fn new(at: Vec2, dir: Vec2, kind: Body) -> Self {
         Self {
             at,
@@ -274,6 +283,7 @@ impl Actor {
             dir,
             kind,
             hp: 100.,
+            deaths: 0,
             down: 0.,
             pose: 0.,
             stride: 0.,
@@ -2523,11 +2533,11 @@ impl Server {
                         }
                         play.contact(j, p, spell, v, damage, power.might * power.sting);
                     }
-                    p.hp = (p.hp - damage).max(if j == 0 && self.state.play.is_none() {
-                        1.
+                    if j == 0 && self.state.play.is_none() {
+                        p.hp = (p.hp - damage).max(1.);
                     } else {
-                        0.
-                    });
+                        p.hurt(damage);
+                    }
                 }
                 match spell {
                     Chain | Burst | Strike => {

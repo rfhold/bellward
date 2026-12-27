@@ -64,6 +64,9 @@ pub struct Moment {
     /// Animals that are dead. All others are at home when the world opens.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub herds: Vec<Lost>,
+    /// Later lives and undead who have fallen or lost their power to rise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lives: Vec<Life>,
     /// By name, also those who are not here now.
     pub people: BTreeMap<String, Body>,
 }
@@ -73,9 +76,30 @@ pub struct Lost {
     pub kind: String,
     #[serde(with = "point")]
     pub at: Vec2,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<usize>,
     pub back: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coming: Option<beasts::Coming>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Life {
+    kind: String,
+    #[serde(with = "point")]
+    home: Vec2,
+    member: usize,
+    lot: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    undead: Option<Undead>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Undead {
+    bones: beasts::Bones,
+    #[serde(with = "point")]
+    at: Vec2,
+    height: f32,
+    health: f32,
+    dead: f32,
 }
 /// A hot furnace by its place, and for how many pieces the heat lasts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -598,10 +622,32 @@ impl Moment {
             thing: Item::of(&l.thing),
         };
         m.things.extend(beasts::carried(s).into_iter().map(dropped));
-        for (herd, back, coming, given) in beasts::lost(s) {
+        for (f, p) in play.fighters.iter().zip(&s.actors) {
+            let Some(b) = &f.beast else { continue };
+            let Some(mind) = &b.mind else { continue };
+            let pending = p.kind != Shape::Gone && p.hp <= 0. && b.rises();
+            let spent = p.hp > 0. && b.kind.row().gathers > 0. && !b.rises();
+            if b.renewed || pending || spent {
+                m.lives.push(Life {
+                    kind: b.kind.name().into(),
+                    home: play.herds[mind.home].at,
+                    member: b.member,
+                    lot: b.lot as u32,
+                    undead: (pending || spent).then_some(Undead {
+                        bones: b.bones,
+                        at: p.at,
+                        height: p.lift,
+                        health: p.hp,
+                        dead: if pending { b.dead } else { 0. },
+                    }),
+                });
+            }
+        }
+        for (herd, member, back, coming, given) in beasts::lost(s) {
             m.herds.push(Lost {
                 kind: herd.kind.name().into(),
                 at: herd.at,
+                member: Some(member),
                 back: back.round() as u32,
                 coming,
             });
@@ -691,6 +737,14 @@ impl Moment {
     /// Put everybody where they were. `parts` who are not in it are new and begin at the start.
     /// The world has `room` places for people, or as many as there are parts.
     pub fn wake(self, parts: Vec<Part>, room: usize) -> (Server, Ages, Strange, Vec<String>) {
+        self.wake_seeded(parts, room, 0)
+    }
+    pub(crate) fn wake_seeded(
+        self,
+        parts: Vec<Part>,
+        room: usize,
+        seed: u32,
+    ) -> (Server, Ages, Strange, Vec<String>) {
         let this = self.moved();
         let mut strange = Strange {
             away: this.people,
@@ -758,6 +812,35 @@ impl Moment {
                 play.warm(bench, h.pieces);
             }
         }
+        let lives: HashMap<_, _> = this
+            .lives
+            .iter()
+            .map(|l| ((l.kind.as_str(), near(l.home), l.member), l))
+            .collect();
+        for (id, f) in play.fighters.iter_mut().enumerate() {
+            let Some(b) = &mut f.beast else { continue };
+            let Some(mind) = &b.mind else { continue };
+            let key = (b.kind.name(), near(play.herds[mind.home].at), b.member);
+            let Some(saved) = lives.get(&key) else {
+                b.lot ^= seed.wrapping_mul(0x85eb_ca6b) as usize;
+                continue;
+            };
+            b.renewed = true;
+            b.lot = saved.lot as usize;
+            if let Some(u) = &saved.undead
+                && b.kind.row().gathers > 0.
+            {
+                let p = &mut actors[id];
+                p.at = inside(u.at);
+                p.lift = height(u.height);
+                p.hp = share(u.health, play.balance.animal(b.kind).health);
+                b.bones = u.bones;
+                b.dead = share(u.dead, b.kind.row().gathers);
+                f.previous_at = p.at;
+                f.depth = depth_at(p.at, p.lift);
+                play.land.stray(id);
+            }
+        }
         for lost in &this.herds {
             if let Some(kind) = Beast::named(&lost.kind) {
                 let (n, back) = (&play.balance, lost.back as f32);
@@ -769,6 +852,7 @@ impl Moment {
                     n,
                     kind,
                     lost.at,
+                    lost.member,
                     back,
                     lost.coming,
                 );

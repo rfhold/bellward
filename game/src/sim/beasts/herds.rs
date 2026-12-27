@@ -196,7 +196,9 @@ pub(crate) fn settle() -> Vec<(Actor, Fighter)> {
                 })
             };
             let at = spot(herd, salt, taken).expect("room for another mob");
-            out.push(wild(herd.kind, home, salt, at, herd.lift, &n));
+            let (p, mut f) = wild(herd.kind, home, salt, at, herd.lift, &n);
+            f.beast.as_mut().unwrap().member = k;
+            out.push((p, f));
         }
     }
     out
@@ -379,6 +381,11 @@ impl Server {
                 Some((a, fighter(next, b.born)))
             };
             if let Some((a, mut f)) = next {
+                let animal = f.beast.as_mut().unwrap();
+                animal.member = b.member;
+                animal.renewed = true;
+                // Advance once per life, irrespective of how long the world has been open.
+                animal.lot = (b.lot as u32).wrapping_add(0x9e37_79b9) as usize;
                 play.lives += 1;
                 f.life = play.lives;
                 (s.actors[id], play.fighters[id]) = (a, f);
@@ -407,9 +414,10 @@ impl Server {
             radius: LOOSE,
             spots,
         });
-        for &id in ids {
+        for (member, &id) in ids.iter().enumerate() {
             let p = s.actors[id];
             let mut beast = Animal::new(kind, id * 131 + home);
+            beast.member = member;
             beast.born_lift = p.lift;
             beast.mind = Some(Mind::new(home, id * 131 + home));
             s.actors[id] = body(kind, p.at, p.dir, p.lift, &n);
@@ -457,11 +465,14 @@ pub(crate) fn carried(s: &Snapshot) -> Vec<items::Loose> {
 /// Every dead wild animal for a saved world: its herd, the seconds until another one comes, and
 /// what it has still to give.
 #[cfg(feature = "minds")]
-pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Option<Coming>, Vec<items::Loose>)> {
+pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, usize, f32, Option<Coming>, Vec<items::Loose>)> {
     let play = s.play.as_ref().unwrap();
     let all = play.fighters.iter().zip(&s.actors);
     all.filter_map(|(f, p)| {
         let b = f.beast.as_ref().filter(|_| p.hp <= 0.)?;
+        if p.kind != Body::Gone && b.rises() {
+            return None;
+        }
         let mut given = vec![];
         if p.kind != Body::Gone {
             let all = leaves(b, p.at, &play.balance).into_iter();
@@ -488,6 +499,7 @@ pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Option<Coming>, Vec<items::
         });
         Some((
             home,
+            b.member,
             coming.map_or(wait.max(0.), |c| c.wait as f32 * DT),
             coming,
             given,
@@ -504,6 +516,7 @@ pub(crate) fn lose(
     n: &Balance,
     kind: Beast,
     at: Vec2,
+    member: Option<usize>,
     back: f32,
     coming: Option<Coming>,
 ) {
@@ -511,8 +524,11 @@ pub(crate) fn lose(
         return;
     };
     let mut alive = fighters.iter_mut().zip(actors).filter(|(f, p)| {
-        let mind = f.beast.as_ref().and_then(|b| b.mind.as_ref());
-        p.hp > 0. && mind.is_some_and(|m| m.home == home)
+        p.hp > 0.
+            && f.beast.as_ref().is_some_and(|b| {
+                member.is_none_or(|i| b.member == i)
+                    && b.mind.as_ref().is_some_and(|m| m.home == home)
+            })
     });
     if let Some((f, p)) = alive.next() {
         let b = f.beast.as_mut().unwrap();

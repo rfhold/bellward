@@ -1013,6 +1013,30 @@ fn a_blast_cannot_throw_a_body_through_the_cave_ceiling() {
     }
 }
 #[test]
+fn a_hip_over_the_edge_of_a_passage_keeps_the_body_below() {
+    for (inside, outside) in [
+        (vec2(-127.03, -6.25), vec2(-126.99, -6.25)),
+        (vec2(-245.03, -398.49), vec2(-244.97, -398.49)),
+    ] {
+        assert!(cave::PLAN.under(inside) && !cave::PLAN.under(outside));
+        let mut w = Walker::new();
+        w.put(inside, cave::FLOOR);
+        let s = w.0.snapshot();
+        let mut joints = s.controlled().joints(&s.actors[0], s.tick);
+        let shift = crate::draw::pos(outside - joints[0].xz(), 0.);
+        joints.iter_mut().for_each(|p| *p += shift);
+        assert!(w.0.lay(0, joints, glam::Quat::IDENTITY, true));
+        for _ in 0..3 {
+            w.pad(Pad::default());
+            let a = w.me();
+            assert!(cave::PLAN.under(a.at) && a.lift == cave::FLOOR, "{a:?}");
+            let d = w.0.snapshot().controlled().doll.as_ref().unwrap();
+            assert!(d.joints[0].xz().distance(a.at) < 1e-4);
+        }
+    }
+}
+
+#[test]
 fn a_fall_in_a_cave_leaves_everything_underground() {
     for at in [
         vec2(-252.51, -394.98),

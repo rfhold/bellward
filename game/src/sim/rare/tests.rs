@@ -426,6 +426,34 @@ fn burglar_shortens_a_wild_wolfs_notice_distance() {
 }
 
 #[test]
+fn a_ledge_needs_the_boots_and_a_live_rock_at_the_right_height() {
+    let mut s = duel(0.55, &["M07"]);
+    let [p, rock, ..] = s.state.actors.as_mut_slice() else {
+        unreachable!()
+    };
+    rock.kind = Body::Rock;
+    let f = &s.state.play.as_ref().unwrap().fighters[0];
+    for base in [0., -3.] {
+        rock.lift = base;
+        p.lift = base + LEDGE;
+        assert!(f.on_ledge(p, &[*rock], None));
+        assert!(!f.on_ledge(p, &[], None));
+        assert!(!f.on_ledge(p, &[Actor { hp: 0., ..*rock }], None));
+        assert!(!f.on_ledge(
+            p,
+            &[Actor {
+                at: p.at + Vec2::Y * 3.,
+                ..*rock
+            }],
+            None
+        ));
+        assert!(!Fighter::default().on_ledge(p, &[*rock], None));
+        p.lift += 0.01;
+        assert!(!f.on_ledge(p, &[*rock], None));
+    }
+}
+
+#[test]
 fn ibex_climbs_rock_but_not_a_post() {
     for boots in ["M01", "M07"] {
         for kind in [Body::Rock, Body::Post] {

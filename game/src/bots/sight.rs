@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 /// A building by its place in `TOWN`, and a storey.
 type Room = (usize, usize);
+pub(super) const MAGPIE: f32 = 44.;
 
 /// Which buildings may be at a place, in cells of this many metres.
 const CELL: f32 = 8.;
@@ -69,6 +70,12 @@ impl Eyes {
     pub fn see(&self, at: Vec2, lift: f32) -> bool {
         shown(self.at, at) && self.uncovered(at, lift)
     }
+    pub fn marked(&self, lift: f32, at: Vec2, height: f32, far: f32) -> bool {
+        let distance = self.at.distance(at);
+        distance < far
+            && (height - lift).abs() < 1.5
+            && (distance < 3. || self.uncovered(at, height))
+    }
     fn uncovered(&self, at: Vec2, lift: f32) -> bool {
         let Some(mine) = self.room else { return true };
         if self.underground != crate::terrain::cave::below(at, lift) {
@@ -96,16 +103,12 @@ impl crate::sim::Snapshot {
         let play = self.play.as_ref().unwrap();
         let eyes = Eyes::new(play.land.solid.is_some(), p.at, p.lift);
         let far = if self.actors[id].hp > 0. && play.fighters[id].magpie() {
-            reach.min(44.)
+            reach.min(MAGPIE)
         } else {
             3.
         };
-        play.items.nearby(p.at, far).filter_map(move |(_, l)| {
-            let distance = p.at.distance(l.at);
-            (distance < far
-                && (l.lift - p.lift).abs() < 1.5
-                && (distance < 3. || eyes.uncovered(l.at, l.lift)))
-            .then_some(l.at)
-        })
+        play.items
+            .nearby(p.at, far)
+            .filter_map(move |(_, l)| eyes.marked(p.lift, l.at, l.lift, far).then_some(l.at))
     }
 }

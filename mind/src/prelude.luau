@@ -118,7 +118,7 @@ local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
 ANIMAL.move, ANIMAL.progress = true, true
-local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "solids", "spots",
+local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "marks", "solids", "spots",
 	"stations", "friends", "party", "invited_by", "invited" })
 
 local function unknown(what, key, fields)
@@ -289,7 +289,7 @@ local view_meta = field("view", VIEW, function(self, key)
 		end
 	elseif key == "spells" or key == "wards" then
 		made = owned(placed(raw[key] or {}))
-	elseif key == "items" or key == "solids" or key == "spots" or key == "stations" then
+	elseif key == "items" or key == "marks" or key == "solids" or key == "spots" or key == "stations" then
 		made = placed(raw[key] or {})
 	elseif VIEW[key] then
 		made = table.clone(raw[key] or {})

@@ -3,7 +3,7 @@
 use super::{
     Bonds, Brain, Element, ItemId,
     orders::Word,
-    sight::Eyes,
+    sight::{Eyes, MAGPIE},
     spots::{self, Belt, Circle, Craft, Practice, Spot, Stand, Teleporting, Tool},
 };
 use crate::sim::{
@@ -30,6 +30,12 @@ pub fn shown(me: Vec2, at: Vec2) -> bool {
 }
 pub(super) const BODY: f32 = 0.38;
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    #[serde(with = "super::point")]
+    pub at: Vec2,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct View {
@@ -45,6 +51,8 @@ pub struct View {
     pub wards: Vec<Ward>,
     /// Items on the ground.
     pub items: Vec<Lying>,
+    /// Glints on the map from the Magpie charm.
+    pub marks: Vec<Mark>,
     /// Trees and rocks.
     pub solids: Vec<Solid>,
     /// Where something can be gathered, the nearest first.
@@ -1155,6 +1163,15 @@ impl View {
                     height,
                 })
                 .collect(),
+            marks: if now.actors[id].hp > 0. && f.magpie() {
+                then.items
+                    .nearby(p.at, MAGPIE)
+                    .filter(|&(_, at, height)| eyes.marked(p.lift, at, height, MAGPIE))
+                    .map(|(_, at, _)| Mark { at })
+                    .collect()
+            } else {
+                vec![]
+            },
             spots: spots::seen(
                 nearby(&then.spots, &then.spots_by_place, p.at),
                 p.at,
@@ -1322,6 +1339,63 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
     }
     let mine = new.told.iter().filter(|t| t.0 == id);
     events.extend(mine.map(|t| t.1.clone()));
+}
+
+#[test]
+fn magpie_glints_use_the_last_picture_and_give_no_item_names() {
+    use crate::sim::{
+        Part, Server,
+        items::{Loose, Thing},
+    };
+    for charm in ["Q01", "Q09"] {
+        let mut server = Server::crowd(
+            5,
+            &[Part {
+                name: "Ash".into(),
+                at: Vec2::ZERO,
+                dir: Vec2::X,
+                human: 0,
+                kit: vec![charm],
+                runes: 0,
+                skills: Default::default(),
+            }],
+        );
+        let (a, p) = server.stage();
+        let at = a[0].at;
+        p.items.clear();
+        for (x, lift) in [(1., 0.), (24., 0.), (15., 4.), (60., 0.)] {
+            p.items.push(Loose {
+                at: at + Vec2::X * x,
+                lift,
+                thing: Thing::new(0),
+            });
+        }
+        let frame = Frame::of(server.snapshot(), &[0]);
+        let expected: Vec<_> = server.snapshot().item_marks(0, MAGPIE).collect();
+        server.stage().1.items.clear();
+        let view = View::of(
+            0,
+            &frame,
+            server.snapshot(),
+            &super::brains::Careful::default(),
+        );
+        assert_eq!(view.items.len(), 1);
+        if charm == "Q09" {
+            assert_eq!(view.marks.len(), 2);
+            assert_eq!(
+                view.marks.iter().map(|m| m.at).collect::<Vec<_>>(),
+                expected
+            );
+            #[cfg(feature = "minds")]
+            {
+                let mark = serde_json::to_value(view.marks[1]).unwrap();
+                assert_eq!(mark.as_object().unwrap().len(), 1);
+                assert!(mark.get("at").is_some());
+            }
+        } else {
+            assert!(view.marks.is_empty());
+        }
+    }
 }
 
 #[test]
