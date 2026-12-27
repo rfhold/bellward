@@ -108,7 +108,8 @@ const AHEAD: f32 = 0.9;
 const OVER: f32 = 1.5;
 
 /// What becomes of the bones of one that stands again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Bones {
     #[default]
     Whole,
@@ -180,7 +181,10 @@ pub struct Animal {
     pub(crate) born: Vec2,
     pub(super) born_lift: f32,
     /// A fixed roll for this life, independent of the body's index.
-    pub(super) lot: usize,
+    pub(crate) lot: usize,
+    /// Place within the herd, independent of the number of people in the world.
+    pub(crate) member: usize,
+    pub(crate) renewed: bool,
     /// The brain of a wild one. Without it somebody presses the keys.
     pub(crate) mind: Option<Mind>,
     /// See `Beast::asleep`.
@@ -257,6 +261,8 @@ impl Animal {
             born: Vec2::ZERO,
             born_lift: 0.,
             lot: salt,
+            member: 0,
+            renewed: false,
             mind: None,
             asleep: false,
             bones: Bones::Whole,

@@ -76,6 +76,19 @@ impl Fighter {
     pub(super) fn passes(&self) -> bool {
         self.roll != 0 && (self.wears(CAPE, "O06") || self.bats())
     }
+    /// A rock can hold the wearer of Ibex boots above the terrain.
+    pub fn on_ledge(&self, p: &Actor, actors: &[Actor], solid: Option<&Solid>) -> bool {
+        p.kind == Body::Person
+            && p.hp > 0.
+            && self.wears(FEET, "M07")
+            && actors.iter().any(|rock| {
+                rock.kind == Body::Rock
+                    && rock.hp > 0.
+                    && p.lift == rock.lift + LEDGE
+                    && p.at.distance(rock.at) < p.radius() + rock.radius()
+                    && self.climbs(p, rock, solid)
+            })
+    }
     pub(super) fn climbs(&self, p: &Actor, rock: &Actor, solid: Option<&Solid>) -> bool {
         (self.wears(FEET, "M07")
             || self.mount.is_some() && p.kind.beast() == Some(super::Beast::Ibex))
@@ -231,7 +244,7 @@ impl Play {
         }
         let damage = amount * self.suffered(id);
         let p = &mut actors[id];
-        p.hp = (old - damage).max(0.);
+        p.hurt(damage);
         p.flinch = 0.15;
         self.fighters[id].hurt = true;
         self.trace.health(id, old, p.hp, by, Via::Equipment(item));

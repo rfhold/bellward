@@ -537,7 +537,7 @@ impl Play {
         let f = &mut self.fighters[id];
         let stops = f.gear.protection(n);
         f.learn(Skill::Defense, damage.min(p.hp) * stops, n);
-        p.hp = (p.hp - damage * (1. - stops) * f.suffers(n) * f.stone_skin()).max(0.);
+        p.hurt(damage * (1. - stops) * f.suffers(n) * f.stone_skin());
         if !f.firm() {
             p.velocity += push * beasts::yields(p.kind);
         }
@@ -2179,7 +2179,7 @@ impl Server {
                 let harm = if by == id { 1. } else { harm };
                 let hurt = p.hp.min(n.healing.water * might * f.suffers(&n) * harm);
                 let old = p.hp;
-                p.hp = (p.hp - hurt).max(0.);
+                p.hurt(hurt);
                 play.trace
                     .health(id, old, p.hp, by, trace::Via::Water(spell));
                 if by != id {
@@ -2191,8 +2191,9 @@ impl Server {
                 play.cues
                     .push(Cue::new(CueKind::Shock, id, p.at, at).on(p.lift));
             }
-            if hp > 0. && p.hp <= 0. && p.kind == Body::Person && play.land.solid.is_some() {
-                fallen.push(id);
+            let deaths = std::mem::take(&mut p.deaths);
+            if deaths > 0 && play.land.solid.is_some() {
+                fallen.extend(std::iter::repeat_n(id, deaths as usize));
             }
             let delta = hp - p.hp;
             if delta > 0.0001 {

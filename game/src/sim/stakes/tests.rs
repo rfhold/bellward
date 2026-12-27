@@ -54,18 +54,84 @@ fn pair(at: Vec2) -> Server {
     s
 }
 
+fn clearing(distance: f32) -> Vec2 {
+    (0..64)
+        .map(|j| CRATER + Vec2::from_angle(j as f32 * 2.4) * distance)
+        .find(|&p| {
+            (0..16).all(|k| {
+                let q = p + Vec2::from_angle(k as f32 * 2.4) * 2.;
+                WORLD.room(q, WORLD.stand(q, 0.)) && WORLD.clear(p, q, WORLD.stand(p, 0.))
+            })
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_fatal_raw_meal_drops_the_stakes_but_not_the_food_already_eaten() {
+    let mut s = pair(clearing(18.));
+    let (actors, play) = s.stage();
+    actors[0].hp = 4.;
+    let mut kept = play.fighters[0].gear.clone();
+    let lost = play.stakes(0, &actors[0]).take(&mut kept);
+    play.fighters[0]
+        .gear
+        .stow(Thing::new(index("T10").unwrap()))
+        .unwrap();
+    s.play_step([Pad {
+        pick: Some(Pick::Drink(index("T10").unwrap())),
+        ..Default::default()
+    }]);
+    let (actors, play) = s.stage();
+    assert_eq!(actors[0].hp, 0.);
+    assert_eq!(play.fighters[0].gear, kept);
+    assert_eq!(play.items.len(), lost.len());
+}
+
+#[test]
+fn a_revive_on_the_fatal_tick_still_costs_exactly_one_set_of_stakes() {
+    use crate::sim::{Command, REVIVE_TICKS, Spell::Revive};
+    for distance in [86., 18.] {
+        let at = clearing(distance);
+        let mut s = pair(at);
+        let (actors, play) = s.stage();
+        actors[0].hp = 0.1;
+        actors[1].at = at + Vec2::X;
+        actors[1].lift = actors[0].lift;
+        actors[1].dir = Vec2::NEG_X;
+        let mut kept = play.fighters[0].gear.clone();
+        let lost = play.stakes(0, &actors[0]).take(&mut kept);
+        s.cast(1, Command::idle(Revive, at), 0., 0, 1);
+        for t in 0..REVIVE_TICKS {
+            let punch = Pad {
+                aim: at,
+                action: (t >= REVIVE_TICKS - Action::Punch.delay()).then_some(Action::Punch),
+                ..Pad::default()
+            };
+            s.play_step([Pad::default(), punch]);
+        }
+        let (actors, play) = s.stage();
+        assert!(
+            play.touches
+                .iter()
+                .any(|t| t.id == 0 && t.with == Action::Punch)
+        );
+        assert!(
+            play.touches
+                .iter()
+                .any(|t| t.id == 0 && t.with == Action::Cast(Revive))
+        );
+        assert_eq!(actors[0].hp, play.balance.healing.risen);
+        assert_eq!(play.items.len(), lost.len());
+        assert_eq!(play.fighters[0].gear, kept);
+        s.play_step([Pad::default(); 2]);
+        assert_eq!(s.stage().1.items.len(), lost.len());
+    }
+}
+
 #[test]
 fn death_in_each_ring_loses_exactly_the_marked_things_to_the_ground() {
     for (i, distance) in [109., 86., 70., 44., 18.].into_iter().enumerate() {
-        let at = (0..64)
-            .map(|j| CRATER + Vec2::from_angle(j as f32 * 2.4) * distance)
-            .find(|&p| {
-                (0..16).all(|k| {
-                    let q = p + Vec2::from_angle(k as f32 * 2.4) * 2.;
-                    WORLD.room(q, WORLD.stand(q, 0.)) && WORLD.clear(p, q, WORLD.stand(p, 0.))
-                })
-            })
-            .unwrap();
+        let at = clearing(distance);
         let mut s = pair(at);
         let (actors, play) = s.stage();
         assert_eq!(ring(at, actors[0].lift), Some(i));
