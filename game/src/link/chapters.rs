@@ -35,7 +35,7 @@ const CHAPTERS: [(&str, &str, &str); 9] = [
     ),
     (
         "mobs",
-        "The animals of the land: their health, their blows, how to come close to them, and a whole hunt. Load it before you hunt, or when one attacks you.",
+        "Animals and monsters: where they live, health, attacks and how they return. Load it before you hunt or when one attacks you.",
         include_str!("chapters/mobs.md"),
     ),
     (
@@ -55,7 +55,7 @@ const CHAPTERS: [(&str, &str, &str); 9] = [
     ),
     (
         "world",
-        "The land: places with coordinates, houses and storeys, water, which gear lies where, and where each rock, plant and animal is. Load it to go somewhere or to look for something.",
+        "The land: coordinates, houses, storeys, water, gear, rocks and plants. For animals and monsters, see mobs.",
         include_str!("chapters/world.md"),
     ),
     (
@@ -521,11 +521,15 @@ fn land(f: &mut Facts, n: &Balance) {
     let mut round: Vec<_> = TERRAIN
         .herds
         .iter()
-        .filter(|h| h.4 == 0.)
+        .filter(|h| h.4 == 0. && !h.0.door())
         .map(|h| h.2)
         .filter(|at| at.cmpge(from).all() && at.cmple(to).all())
         .collect();
-    round.extend(&spots[Sort::Heartleaf.slug()]);
+    round.extend(
+        spots[Sort::Heartleaf.slug()]
+            .iter()
+            .filter(|at| at.cmpge(from).all() && at.cmple(to).all()),
+    );
     f.insert("round", stops(&round));
     let mut herds: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for (kind, count, p, _, lift) in &TERRAIN.herds {

@@ -1,6 +1,6 @@
 # Skills and levels
 
-You get better at what you do. `me.skills` has your levels, the event `level` tells a new one. No level is ever lost, not by death either. All begin at level %low%, and %top% is the highest.
+`me.skills` lists your levels. The `level` event tells you of each rise. Death costs no levels. All start at %low% and stop at %top%.
 
 ## What teaches what
 | Skill | What teaches it | What a level brings |
@@ -10,7 +10,7 @@ You get better at what you do. `me.skills` has your levels, the event `level` te
 Bare fists, practice fights (`spar`), hurting yourself and healing yourself teach nothing.
 
 ## How much
-**Work** teaches by its time: a second with a bronze tool gives %pay% experience at a thing of level %low% and %richer% percent more for each level that the thing needs. Better metal does the same work in less time, so it teaches faster. An empty piece of rock teaches as well. A full pack does not stop the lesson: what has no room falls down.
+**Work** pays %pay% experience per second with bronze at level %low%. Each level the work needs adds %richer% percent. Better metal speeds up the work. Even empty rocks teach you. If your pack is full, the goods fall at your feet.
 
 **Fighting** teaches by what really happened, %lesson% experience for each point:
 - `strength`, `archery`, `arcana`: health that you took from a person **or an animal**. What a shield stops, or what goes beyond their last health, does not count.

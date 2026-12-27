@@ -24,10 +24,7 @@ Find trees, boulders and bushes in the woods. Other kinds grow or stand near the
 |---|---|
 %spots%
 
-## Animals
-| `kind` | Around |
-|---|---|
-%herds%
+See `bellward:mobs` for herds and their coordinates.
 
 ```lua
 -- Goes round between places where slate stands, and works each of them.

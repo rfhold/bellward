@@ -10,6 +10,18 @@
 - Every blow shows itself before it lands. A roll in that moment goes through it, and most of them only reach what is in front.
 - Hurting them teaches as a fight does. What a dead one leaves lies there some seconds later.
 
+## Where they live
+Each pair gives `x,y`. The count follows in parentheses.
+
+| `kind` | Around |
+|---|---|
+%herds%
+
+## When they return
+Watch for a sign where the next one will appear. To delay it, break the spider's egg sac, block a goblin burrow with a rock, or burn a zombie's grave. You can also take a skeleton's skull, leave a Ward rune on a vampire's coffin, or freeze an imp's vent.
+
+In a cave, watch for new webs or loose stones. They warn you of the Spider Queen or the Troll. Bats gather before Dracula returns. A shadow crosses the land ahead of the Black dragon.
+
 ## Hunting
 Go slowly, or shoot from `distance` `8`.
 

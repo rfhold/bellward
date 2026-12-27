@@ -310,7 +310,7 @@ fn the_hunter_learns_and_takes_what_an_animal_leaves() {
             Skill::Arcana => text.clone(),
             _ => text.replace("can_cast(\"bolt\")", "false"),
         };
-        let (_, _, at, _) = TERRAIN
+        let (_, _, at, _, _) = TERRAIN
             .herds
             .iter()
             .find(|h| h.0.name() == "chicken")
