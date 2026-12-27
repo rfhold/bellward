@@ -35,12 +35,13 @@ pub(crate) fn clear_at(at: Vec2, lift: f32, land: &Land, actors: &[Actor]) -> bo
 }
 
 /// Whether somebody who comes has room here: no tree, no body and no grave near by.
-pub(super) fn room(p: Vec2, play: &Play, actors: &[Actor]) -> bool {
+pub(super) fn room(p: Vec2, lift: f32, play: &Play, actors: &[Actor]) -> bool {
     let near = around(Some(&play.land), actors.len(), p, p, APART);
     let far = |at: Vec2| at.distance(p) >= APART;
-    clear(p, &play.land, actors)
-        && (near.into_iter().map(|i| &actors[i])).all(|a| !a.kind.living() || far(a.at))
-        && play.graves.iter().all(|g| far(g.at))
+    clear_at(p, lift, &play.land, actors)
+        && (near.into_iter().map(|i| &actors[i]))
+            .all(|a| !a.kind.living() || !solid::level(a.lift, lift) || far(a.at))
+        && (!solid::level(lift, 0.) || play.graves.iter().all(|g| far(g.at)))
 }
 
 impl Server {
@@ -50,7 +51,7 @@ impl Server {
         let s = &mut self.state;
         let play = s.play.as_mut()?;
         let id = play.free.front().filter(|f| f.1 <= s.tick)?.0;
-        let (at, lift) = foot::nearest(part.at, |p| room(p, play, &s.actors))?;
+        let (at, lift) = foot::nearest(part.at, |p| room(p, 0., play, &s.actors))?;
         let (mut a, mut f) = part.begin();
         (a.at, a.lift) = (at, lift);
         (f.previous_at, f.depth) = (at, depth_at(at, lift));

@@ -4,6 +4,7 @@ use super::{
     play::Action, skills::Skill, ward_hit,
 };
 use crate::sim::items::ItemIndex;
+use crate::terrain::cave;
 use glam::{Vec2, Vec3, Vec3Swizzles, vec3};
 
 /// Ticks to nock before the string starts to move, then ticks to full draw.
@@ -41,6 +42,7 @@ pub struct Arrow {
     pub rest: Option<Rest>,
     /// Turned aside by a ward or shield; it can no longer hurt.
     pub spent: bool,
+    pub(crate) below: bool,
 }
 
 /// Fraction of full draw after holding for `age` ticks.
@@ -110,6 +112,7 @@ pub(super) fn loose(play: &mut Play, id: usize, p: &Actor, aim: Vec2, high: f32,
         age: 0,
         rest: None,
         spent: false,
+        below: play.land.solid.is_some() && cave::below(p.at, p.lift),
     });
 }
 
@@ -133,14 +136,27 @@ impl Server {
             let run = step.xz().length();
             let flat = step.xz().normalize_or(Vec2::X);
             let from = a.at.xz();
+            if play.land.solid.is_some()
+                && let Some(ramp) = cave::ramp(from)
+            {
+                a.below = cave::below(from, ramp);
+            }
             let mut near = 1.;
             let mut struck = None;
+            let roof = cave::CEILING;
+            let ceiling =
+                a.below && a.at.y + step.y >= roof && cave::ramp(from + step.xz()).is_none();
+            if ceiling {
+                near = ((roof - a.at.y) / step.y.max(0.0001)).clamp(0., 1.);
+            }
             if run > 0.0001 && !a.spent {
                 let end = from + step.xz();
                 for j in land::around(Some(&play.land), s.actors.len(), from, end, 1.5) {
                     let p = &s.actors[j];
                     let f = play.fighters.get(j);
-                    if a.at.y + step.y < p.lift - 0.4 {
+                    if a.at.y + step.y < p.lift - 0.4
+                        || a.below != cave::below(p.at, p.lift) && cave::ramp(p.at).is_none()
+                    {
                         continue;
                     }
                     if j == a.owner || p.hp <= 0. || f.is_some_and(super::Fighter::evading) {
@@ -172,10 +188,15 @@ impl Server {
                         struck = Some(j);
                     }
                 }
+                let height = if a.below {
+                    a.at.y - 1.
+                } else {
+                    (a.at.y - 1.).max(0.)
+                };
                 for w in &s.effects {
                     if matches!(w.kind, Ward(_))
                         && w.owner != a.owner
-                        && let Some((t, normal)) = ward_hit(from, flat, (a.at.y - 1.).max(0.), *w)
+                        && let Some((t, normal)) = ward_hit(from, flat, height, *w)
                         && t / run < near
                     {
                         // Wards turn arrows aside; only a guard throws them back hard.
@@ -200,7 +221,7 @@ impl Server {
                     }
                 }
             }
-            let mut wall = false;
+            let mut wall = ceiling && struck.is_none();
             if let Some(solid) = play.land.solid
                 && run > 0.0001
                 && let Some((t, _)) = solid.ray(from, flat, run * near, a.at.y + step.y * 0.5)
@@ -208,23 +229,26 @@ impl Server {
                 (near, struck, wall) = (t / run, None, true);
             }
             let tip = (a.at + step * near).xz();
-            let floor = match play.land.solid {
-                Some(solid) => {
-                    let ground = solid.floor(tip, a.at.y + 0.05);
-                    ground - land::depth_at(tip, ground)
-                }
-                None => -land::depth(tip),
-            };
+            let ground = play.land.solid.map_or(0., |solid| {
+                let y = if a.below {
+                    cave::FLOOR
+                } else {
+                    (a.at.y + 0.05).max(0.)
+                };
+                solid.floor(tip, y)
+            });
+            let depth = land::depth_at(tip, ground);
+            let floor = ground - depth;
             if a.at.y + step.y * near <= floor + 0.02 {
                 let t = ((a.at.y - floor) / -step.y.min(-0.0001)).clamp(0., near);
                 a.at += step * t;
                 a.at.y = floor + 0.02;
                 a.rest = Some(Rest::Ground);
                 a.age = 0;
-                if floor < -0.001 {
+                if depth > 0.001 {
                     let at = a.at.xz();
                     play.cues
-                        .push(Cue::new(CueKind::Splash, a.owner, at, at - flat * 0.3));
+                        .push(Cue::new(CueKind::Splash, a.owner, at, at - flat * 0.3).on(ground));
                     return false;
                 }
                 return true;

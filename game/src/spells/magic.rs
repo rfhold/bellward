@@ -4,7 +4,7 @@ use crate::{
     spells::beam::{PINK, smooth},
     spells::held,
 };
-use glam::{Vec3, vec3, vec4};
+use glam::{Vec2, Vec3, vec3, vec4};
 use std::f32::consts::{PI, TAU};
 
 pub(crate) const MINT: Vec3 = vec3(0.048, 1.14, 0.43);
@@ -30,11 +30,19 @@ pub(crate) fn stream_end(v: Effect) -> Vec3 {
 }
 
 impl Frame {
+    /// Check the source before emitting any triangles or lights, even on the current level.
+    pub(super) fn show_cast(&mut self, at: Vec2, lift: f32) -> bool {
+        if self.covered(at, lift) {
+            return false;
+        }
+        self.level(lift);
+        true
+    }
+
     pub fn magic(&mut self, state: &Snapshot) {
         if state.play.is_some() {
             for &v in &state.stream_history {
-                self.level(v.lift);
-                if v.kind == Ray(Link) {
+                if v.kind == Ray(Link) && self.show_cast(v.a, v.lift) {
                     self.heal_drift(v, state);
                 }
             }
@@ -42,7 +50,9 @@ impl Frame {
             self.lulls(state);
         }
         for &v in &state.effects {
-            self.level(v.lift);
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             match v.kind {
                 Shot(Orb) => self.along(v, |f| f.orb_wake(v, 0.)),
                 OrbWard | Hit(Orb) if v.power > 0. => self.along(v, |f| f.orb_wake(v, v.age)),
@@ -51,7 +61,9 @@ impl Frame {
         }
         self.fields(state);
         for &v in &state.effects {
-            self.level(v.lift);
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             match v.kind {
                 // A held spell shows its weaker waves in its field.
                 Wave(Nova | Burst | Flash | Mend | Revive) if v.wane > 0. => {}
@@ -74,7 +86,9 @@ impl Frame {
             if j < self.posed.len() && !self.posed(j) {
                 continue;
             }
-            self.level(p.lift);
+            if !self.show_cast(p.at, p.lift) {
+                continue;
+            }
             let center = pos(p.at, 0.03);
             if p.chill > 0. && (state.play.is_none() || !p.kind.living()) {
                 if p.grip > 0 {
@@ -121,7 +135,9 @@ impl Frame {
             }
         }
         for &v in &state.effects {
-            self.level(v.lift);
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             match v.kind {
                 Ward(Dome) if v.born == 0 => continue,
                 Ward(s) => self.shield(v, s, state),
@@ -132,12 +148,16 @@ impl Frame {
         self.arcane(state);
         self.fire(state);
         for &arc in &state.discharges {
-            self.level(arc.ray.lift);
+            if !self.show_cast(arc.ray.a, arc.ray.lift) {
+                continue;
+            }
             self.lightning_chain(arc, state);
         }
         self.bulk = 1.;
         for &v in &state.effects {
-            self.level(v.lift);
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
             match v.kind {
                 Hit(Strike) => self.lightning_strike(v),
                 Hit(Burst) => self.burst_target(v, state),
@@ -176,8 +196,7 @@ impl Frame {
             }
         }
         for &v in &state.effects {
-            if matches!(v.kind, Ward(Dome)) && v.born == 0 {
-                self.level(v.lift);
+            if matches!(v.kind, Ward(Dome)) && v.born == 0 && self.show_cast(v.a, v.lift) {
                 self.shield(v, Dome, state);
             }
         }

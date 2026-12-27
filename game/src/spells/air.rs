@@ -218,7 +218,9 @@ impl Frame {
                 l.dir = state.play.as_ref().unwrap().fighters[l.owner].aim;
             }
             let (t, gone) = clock(self, &l, state.tick);
-            self.level(l.lift);
+            if !self.show_cast(l.at, l.lift) {
+                continue;
+            }
             match (l.stage, l.spell) {
                 (Stage::Gather, Push | Gust) => self.draw_in(&l, t, gone),
                 (Stage::Hold, _) => self.steady(&l, t, gone),

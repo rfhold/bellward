@@ -755,7 +755,7 @@ fn ceiling(tile: IVec2) -> Option<ColliderBuilder> {
         let middle = (lo + hi) / 2.;
         (size.min_element() > 0.).then(|| {
             (
-                Pose::translation(middle.x, -0.14, middle.y),
+                Pose::translation(middle.x, cave::CEILING + 0.12, middle.y),
                 SharedShape::cuboid(size.x, 0.12, size.y),
             )
         })

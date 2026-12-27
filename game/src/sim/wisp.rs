@@ -129,16 +129,28 @@ impl Play {
     /// that it had.
     pub(crate) fn landing(&self, id: usize, actors: &[Actor]) -> Option<Actor> {
         let (w, p) = (self.fighters[id].wisp?, actors[id]);
-        let free = |at: Vec2| stay::room(at, self, actors);
         let (at, lift) = if let Some(solid) = self.land.solid {
             let start = (start::START, solid.stand(start::START, 0.));
-            foot::nearest(p.at, free).unwrap_or(start)
+            let floor = if crate::terrain::cave::below(p.at, p.lift) {
+                crate::terrain::cave::FLOOR
+            } else {
+                0.
+            };
+            foot::dry(p.at, p.lift, |at| {
+                stay::room(at, solid.stand(at, floor), self, actors)
+            })
+            .unwrap_or(start)
         } else {
             let edge = motion::EDGE - 0.5;
             let dry = |at: &Vec2| at.abs().max_element() < edge && depth_at(*at, 0.) == 0.;
             let mut round = (0..20_000)
                 .map(|i| p.at + Vec2::from_angle(i as f32 * 2.4) * (0.1 * (i as f32).sqrt()));
-            (round.find(|at| dry(at) && free(*at)).unwrap_or(p.at), 0.)
+            (
+                round
+                    .find(|at| dry(at) && stay::room(*at, 0., self, actors))
+                    .unwrap_or(p.at),
+                0.,
+            )
         };
         Some(Actor {
             hp: w.health,

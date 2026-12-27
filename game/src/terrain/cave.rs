@@ -5,6 +5,7 @@ use glam::{IVec2, Vec2, ivec2, vec2};
 use std::sync::LazyLock;
 
 pub const FLOOR: f32 = -STOREY;
+pub const CEILING: f32 = -0.26;
 pub const PITCH: f32 = 0.5;
 pub const HALF: f32 = 1.5;
 pub const LENGTH: f32 = 4.;
