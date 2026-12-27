@@ -299,6 +299,16 @@ pub fn setup(
     }
     stock.insert(Shape::Bat, meshes.add(upload(&Beast::bat_look().mesh)));
     stock.insert(
+        Shape::Spiderling,
+        meshes.add(upload(&Beast::spiderling_look().mesh)),
+    );
+    for broken in [false, true] {
+        stock.insert(
+            Shape::Egg { broken },
+            meshes.add(upload(&Beast::egg_look(broken).mesh)),
+        );
+    }
+    stock.insert(
         Shape::BareGoblin,
         meshes.add(upload(&Beast::bare_goblin().mesh)),
     );

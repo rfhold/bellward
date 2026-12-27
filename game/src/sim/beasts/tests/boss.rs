@@ -2,6 +2,90 @@ use super::minds::bare;
 use super::{keys::Led, *};
 use crate::sim::ails::Ail;
 
+#[cfg(feature = "native")]
+#[test]
+fn summoned_models_hatch_and_move_on_their_floor() {
+    use crate::{
+        draw::Frame,
+        dress::{NOBODY, Shape},
+        models::skin,
+    };
+
+    let mut s = Server::grounds(35);
+    let paint = |s: &Server| {
+        let mut frame = Frame::default();
+        frame.cam.update(crate::LIVE, s.snapshot());
+        frame.paint(s.snapshot());
+        frame.figures
+    };
+    let baseline = paint(&s);
+    let (actors, play) = s.stage();
+    play.brood_staff(0, &actors[0]);
+    let staff = paint(&s);
+    assert_eq!(staff.owners, baseline.owners);
+    assert_eq!(
+        staff
+            .draws
+            .iter()
+            .filter(|d| d.shape == Shape::Spiderling && d.owner == NOBODY)
+            .count(),
+        2
+    );
+    let mut draw = |kind, age, shape, mesh: &crate::models::Mesh, triangles: usize| {
+        let (_, play) = s.stage();
+        play.summons.truncate(1);
+        let h = &mut play.summons[0];
+        h.kind = kind;
+        h.age = age;
+        h.lift = 2.;
+        let at = crate::draw::pos(h.at, h.lift);
+        let figs = paint(&s);
+        assert_eq!(figs.owners, baseline.owners);
+        let d = figs
+            .draws
+            .iter()
+            .find(|d| d.shape == shape && d.owner == NOBODY)
+            .unwrap();
+        assert_eq!(figs.draws.len(), baseline.draws.len() + 1);
+        assert_eq!(mesh.indices.len(), triangles * 3);
+        mesh.indices
+            .iter()
+            .map(|&i| {
+                let p = skin(&mesh.corners[i as usize], &figs.mats[d.first as usize..]) - at;
+                let y = if kind == Boss::Bats { 1.5 } else { 0. };
+                assert!(p.distance(Vec3::Y * y) < 0.6, "{shape:?} {p}");
+                p
+            })
+            .collect::<Vec<_>>()
+    };
+    for (age, broken, triangles) in [(89, false, 210), (90, true, 288)] {
+        draw(
+            Boss::Eggs,
+            age,
+            Shape::Egg { broken },
+            &Beast::egg_look(broken).mesh,
+            triangles,
+        );
+    }
+    for (kind, shape, mesh, triangles) in [
+        (
+            Boss::Eggs,
+            Shape::Spiderling,
+            &Beast::spiderling_look().mesh,
+            636,
+        ),
+        (Boss::Bats, Shape::Bat, &Beast::bat_look().mesh, 456),
+    ] {
+        let a = draw(kind, 96, shape, mesh, triangles);
+        let b = draw(kind, 100, shape, mesh, triangles);
+        assert!(
+            a.iter()
+                .zip(&b)
+                .any(|(x, y)| (*x - a[0]).distance(*y - b[0]) > 0.01)
+        );
+    }
+}
+
 #[test]
 fn wild_bosses_reveal_two_buttons_at_a_time() {
     for kind in [Beast::SpiderQueen, Beast::Dracula, Beast::Troll] {

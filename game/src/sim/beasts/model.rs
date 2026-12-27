@@ -280,7 +280,7 @@ impl Model {
             turns,
         }
     }
-    fn read(glb: &Glb) -> Self {
+    pub(crate) fn read(glb: &Glb) -> Self {
         let nodes = glb.json["nodes"].list();
         let skin = glb.json["skins"][0]["joints"].list();
         let bones: Vec<usize> = skin.iter().map(|j| j.count().unwrap()).collect();

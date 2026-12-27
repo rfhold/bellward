@@ -35,6 +35,10 @@ pub enum Shape {
     },
     Beast(Beast),
     Bat,
+    Spiderling,
+    Egg {
+        broken: bool,
+    },
     BareGoblin,
     WolfShadow,
 }

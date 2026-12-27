@@ -5,15 +5,15 @@ use crate::{
 };
 #[cfg(feature = "native")]
 use crate::{
-    dress::Shape,
+    dress::{NOBODY, Shape},
     models::{Corner, Mesh, outline},
     sim::{
         Beast,
-        beasts::{BAT, BAT_FILE, Glb, Model},
+        beasts::{BAT, BAT_FILE, Clip, Glb, Model},
     },
 };
 #[cfg(feature = "native")]
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 #[cfg(feature = "native")]
 use std::{collections::BTreeMap, sync::LazyLock};
 
@@ -35,13 +35,13 @@ static LOOKS: LazyLock<Vec<Look>> = LazyLock::new(|| {
 });
 
 #[cfg(feature = "native")]
-fn look(file: &[u8], model: &Model, bare: bool) -> Look {
+fn mesh(file: &[u8], keep: impl Fn(&str) -> bool) -> Mesh {
     let glb = Glb::open(file);
     let mut mesh = Mesh::default();
     let pieces = glb.json["meshes"]
         .list()
         .iter()
-        .filter(|m| !bare || m["name"].text() != "Knife")
+        .filter(|m| keep(m["name"].text()))
         .flat_map(|m| m["primitives"].list());
     for piece in pieces {
         let from = &piece["attributes"];
@@ -49,8 +49,12 @@ fn look(file: &[u8], model: &Model, bare: bool) -> Look {
         let shape = glb.floats::<3>(&from["POSITION"]).into_iter();
         let normals = glb.floats::<3>(&from["NORMAL"]);
         let colors = glb.floats::<4>(&from["COLOR_0"]);
-        let slots = glb.slots(&from["JOINTS_0"]);
-        let weights = glb.floats::<4>(&from["WEIGHTS_0"]);
+        let skin = from["JOINTS_0"].count().map(|_| {
+            (
+                glb.slots(&from["JOINTS_0"]),
+                glb.floats::<4>(&from["WEIGHTS_0"]),
+            )
+        });
         mesh.corners.extend(shape.enumerate().map(|(i, position)| {
             let [r, g, b, _] = colors[i];
             Corner {
@@ -58,13 +62,20 @@ fn look(file: &[u8], model: &Model, bare: bool) -> Look {
                 normal: normals[i],
                 color: [r, g, b, 0.],
                 uv: [0.; 2],
-                slots: slots[i],
-                weights: weights[i],
+                slots: skin.as_ref().map_or([0; 4], |(slots, _)| slots[i]),
+                weights: skin
+                    .as_ref()
+                    .map_or([1., 0., 0., 0.], |(_, weights)| weights[i]),
             }
         }));
         let faces = glb.indices(&piece["indices"]).into_iter();
         mesh.indices.extend(faces.map(|i| i + first));
     }
+    mesh
+}
+#[cfg(feature = "native")]
+fn look(file: &[u8], model: &Model, bare: bool) -> Look {
+    let mesh = mesh(file, |name| !bare || name != "Knife");
     let head = model.top.0;
     let far =
         |c: &Corner| model.joints[head].rest.distance(c.position.into()) > 0.34 * model.shoulder;
@@ -121,7 +132,29 @@ fn parts(corners: &[Corner]) -> Vec<usize> {
     (0..parts.len()).map(|i| root(&parts, i)).collect()
 }
 #[cfg(feature = "native")]
+const SPIDERLING_FILE: &[u8] = include_bytes!("../../assets/animals/spiderling.glb");
+#[cfg(feature = "native")]
+static SPIDERLING: LazyLock<Model> = LazyLock::new(|| Model::read(&Glb::open(SPIDERLING_FILE)));
+
+#[cfg(feature = "native")]
 impl Beast {
+    pub fn spiderling_look() -> &'static Look {
+        static LOOK: LazyLock<Look> = LazyLock::new(|| look(SPIDERLING_FILE, &SPIDERLING, false));
+        &LOOK
+    }
+    pub fn egg_look(broken: bool) -> &'static Look {
+        static EGGS: LazyLock<[Look; 2]> = LazyLock::new(|| {
+            let file = include_bytes!("../../assets/animals/egg.glb");
+            ["Egg", "Broken"].map(|name| {
+                let mesh = mesh(file, |part| part == name);
+                Look {
+                    shapes: vec![outline(&mesh.corners)],
+                    mesh,
+                }
+            })
+        });
+        &EGGS[usize::from(broken)]
+    }
     pub fn bat_look() -> &'static Look {
         static LOOK: LazyLock<Look> = LazyLock::new(|| look(BAT_FILE, &BAT, false));
         &LOOK
@@ -145,8 +178,39 @@ impl Actor {
 
 impl Frame {
     #[cfg(feature = "native")]
+    pub(crate) fn egg(&mut self, at: Vec2, broken: bool, size: f32) {
+        let place = Mat4::from_translation(pos(at, 0.)) * Mat4::from_scale(Vec3::splat(size));
+        self.draw_skin(
+            NOBODY,
+            Shape::Egg { broken },
+            Beast::egg_look(broken),
+            &[[place, Mat4::IDENTITY]],
+        );
+    }
+    #[cfg(feature = "native")]
+    pub(crate) fn flying_bat(&mut self, at: Vec3, yaw: f32, time: f32) {
+        let pose = BAT.round(Clip::Flying, time);
+        let limbs = BAT.limbs(&pose, at, Quat::from_rotation_y(yaw));
+        self.draw_skin(
+            NOBODY,
+            Shape::Bat,
+            Beast::bat_look(),
+            &matrices(&BAT, &limbs),
+        );
+    }
+    #[cfg(feature = "native")]
+    pub(crate) fn spiderling(&mut self, at: Vec2, yaw: f32, time: f32) {
+        let pose = SPIDERLING.round(Clip::Running, time);
+        let limbs = SPIDERLING.limbs(&pose, pos(at, 0.), Quat::from_rotation_y(yaw));
+        self.draw_skin(
+            NOBODY,
+            Shape::Spiderling,
+            Beast::spiderling_look(),
+            &matrices(&SPIDERLING, &limbs),
+        );
+    }
+    #[cfg(feature = "native")]
     pub(crate) fn bats(&mut self, i: usize, f: &Fighter, a: &Actor) {
-        use crate::sim::beasts::Clip;
         let Some(owner) = self.figures.owner(i) else {
             return;
         };
@@ -225,6 +289,10 @@ impl Frame {
         let Some(owner) = self.figures.owner(i) else {
             return;
         };
+        self.draw_skin(owner, shape, look, mats);
+    }
+    #[cfg(feature = "native")]
+    fn draw_skin(&mut self, owner: u8, shape: Shape, look: &Look, mats: &[[Mat4; 2]]) {
         self.figures.add([shape], owner, mats);
         if !self.moon_shadows {
             for part in &look.shapes {

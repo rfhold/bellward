@@ -122,9 +122,9 @@ impl Frame {
             }
             self.settle(first);
             for h in &play.summons {
+                self.level(h.lift);
                 if !self.covered(h.at, h.lift) && self.shows(h.at, 1., 2.) {
-                    self.level(h.lift);
-                    self.helper(h);
+                    self.helper(h, &state.actors[h.owner]);
                 }
             }
             self.rare_effects(state, play);
@@ -549,9 +549,21 @@ impl Frame {
             }
         }
     }
-    fn helper(&mut self, h: &crate::sim::beasts::boss::Summon) {
+    fn helper(&mut self, h: &crate::sim::beasts::boss::Summon, _owner: &Actor) {
         let wave = (h.age as f32 * 0.55).sin();
+        #[cfg(feature = "native")]
+        let (yaw, time) = {
+            let dir = h.at - _owner.at;
+            (dir.x.atan2(dir.y), self.ticks(h.age) / 60.)
+        };
         match h.kind {
+            #[cfg(feature = "native")]
+            Boss::Bats => self.flying_bat(pos(h.at, 1.5 + 0.13 * wave), yaw, time),
+            #[cfg(feature = "native")]
+            Boss::Eggs if h.age < 96 => self.egg(h.at, h.age >= 90, 1.),
+            #[cfg(feature = "native")]
+            Boss::Eggs | Boss::Brood => self.spiderling(h.at, yaw, time),
+            #[cfg(not(feature = "native"))]
             Boss::Bats => {
                 let p = pos(h.at, 1.5 + 0.13 * wave);
                 self.mote(p, 0.12, rgb(0x271530), 1.);
@@ -573,8 +585,10 @@ impl Frame {
                 );
                 self.mote(pos(h.at, 1.28 + 0.04 * wave), 0.21, rgb(0xc6eada), 0.85);
             }
+            #[cfg(not(feature = "native"))]
             Boss::Eggs if h.age < 90 => self.mote(pos(h.at, 0.2), 0.22, rgb(0xffeed1), 1.),
-            _ => {
+            #[cfg(not(feature = "native"))]
+            Boss::Eggs | Boss::Brood => {
                 let p = pos(h.at, 0.16);
                 self.mote(p, 0.15, rgb(0x432637), 1.);
                 for i in 0..8 {
@@ -582,6 +596,7 @@ impl Frame {
                     self.line(p, pos(at, 0.04), 0.024, rgb(0x432637).extend(1.));
                 }
             }
+            _ => {}
         }
     }
     fn boss_effect(&mut self, p: &Actor, b: &Animal, skill: Boss) {
