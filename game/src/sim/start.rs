@@ -342,6 +342,13 @@ pub fn species(at: Vec2) -> Tree {
 impl Server {
     /// The world, with its people, woods and stones.
     pub fn world() -> Self {
+        Self::settled(Self::villagers())
+    }
+    /// The same places and villagers, without herds, for testing routes in peace.
+    pub fn village() -> Self {
+        Self::populate(Self::villagers())
+    }
+    fn villagers() -> Vec<(Actor, Fighter)> {
         let mut people = vec![];
         let me = [(START, vec2(0.8, 0.5))];
         for (i, (at, dir)) in me.into_iter().chain(PEOPLE).enumerate() {
@@ -359,7 +366,7 @@ impl Server {
         }
         people[0].1.gear.pack.push(rules::rune_bag());
         people[0].1.gear.belt = items::first_belt();
-        Self::settled(people)
+        people
     }
     /// The same world with these people, on foot level.
     pub fn river(people: &[Part]) -> Self {
@@ -374,6 +381,17 @@ impl Server {
     }
     fn settled(mut people: Vec<(Actor, Fighter)>) -> Self {
         people.extend(beasts::settle());
+        Self::populate(people)
+    }
+    #[cfg(test)]
+    pub(crate) fn river_with(people: &[Part], include: impl Fn(beasts::Beast) -> bool) -> Self {
+        foot::prepare();
+        let mobs = beasts::settle()
+            .into_iter()
+            .filter(|(_, f)| include(f.beast.as_ref().unwrap().kind));
+        Self::populate(people.iter().map(Part::begin).chain(mobs).collect())
+    }
+    fn populate(people: Vec<(Actor, Fighter)>) -> Self {
         let mut server = Self::new(super::LIVE);
         let s = &mut server.state;
         s.effects.clear();

@@ -487,7 +487,11 @@ mod tests {
                 skills: Default::default(),
             };
             // The picture follows the first, who travels or is the aim of the second and stays.
-            let mut s = Server::river(&[part(-1.2, &["S04"]), part(0., &[]), part(1.4, &["S04"])]);
+            // Only the spells of these three, without distant fights or wing shadows.
+            let mut s = Server::river_with(
+                &[part(-1.2, &["S04"]), part(0., &[]), part(1.4, &["S04"])],
+                |_| false,
+            );
             let (caster, aim) = if stays { (2, 0) } else { (0, 2) };
             let (actors, play) = s.stage();
             actors[aim].hp = 60.;

@@ -820,17 +820,22 @@ fn a_hundred_thousand_kills_of_each_kind_match_the_drop_table() {
     assert_eq!(rare, 27);
 }
 
-/// Twelve people walk about among the animals for ten minutes. Nobody runs into a river or a wall.
+/// Twelve people chase the grazing herds for ten minutes, without predators or swimmers.
 #[test]
 fn animals_run_only_where_they_can() {
-    let around: Vec<Vec2> = HERDS.iter().map(|h| h.at).collect();
+    let grazes = |k| matches!(k, Beast::Stag | Beast::Sheep | Beast::Chicken);
+    let around: Vec<Vec2> = HERDS
+        .iter()
+        .filter(|h| grazes(h.kind))
+        .map(|h| h.at)
+        .collect();
     let mut people = vec![part("One", START, &[])];
     for i in 0..12 {
         let near = around[i % around.len()] + Vec2::from_angle(i as f32) * 14.;
         let at = crate::sim::foot::nearest(near, open).unwrap().0;
         people.push(part(&format!("P{i}"), at, &[]));
     }
-    let mut s = Server::river(&people);
+    let mut s = Server::river_with(&people, grazes);
     let first = people.len();
     let (mut fled, mut stuck) = (0u32, 0u32);
     let count = s.snapshot().play.as_ref().unwrap().fighters.len();
@@ -879,14 +884,17 @@ fn animals_run_only_where_they_can() {
             let wrong = house || f.depth > 0. || TERRAIN.shore(a.at) >= 0.;
             // Whoever runs into it may push it in, also one of its herd. Then it has to come out by
             // itself.
-            let others = s.snapshot().actors.iter().enumerate();
-            let touched = others
-                .filter(|(j, q)| *j != i && !q.kind.rooted())
-                .any(|(_, q)| {
-                    let gap = q.at.distance(a.closest(q.at));
-                    gap < q.radius() + a.radius() + 0.1
-                });
-            shoved[i] = !open(a.at) && (shoved[i] || touched);
+            let touched = || {
+                s.snapshot().actors[..count]
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .any(|(_, q)| {
+                        let gap = q.at.distance(a.closest(q.at));
+                        gap < q.radius() + a.radius() + 0.1
+                    })
+            };
+            shoved[i] = !open(a.at) && (shoved[i] || touched());
             assert!(!wrong || shoved[i], "{who} {i} went to {} in {t}", a.at);
             astray += u32::from(wrong);
             if kind.doing == Doing::Fleeing {

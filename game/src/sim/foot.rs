@@ -119,7 +119,7 @@ pub(crate) fn dry(at: Vec2, lift: f32, free: impl Fn(Vec2) -> bool) -> Option<(V
 
 pub(super) fn landing(solid: &super::Solid, at: Vec2, lift: f32) -> (Vec2, f32) {
     let ground = solid.stand(at, lift);
-    if reached(at, storey(ground)) && depth_at(at, ground) == 0. {
+    if reached(at, storey(ground)) && depth_at(at, ground) == 0. && solid.room(at, ground) {
         (at, ground)
     } else {
         dry(at, lift, |_| true).unwrap_or((at, ground))

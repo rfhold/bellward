@@ -46,7 +46,8 @@ struct News {
 }
 impl Trek {
     fn new(at: Vec2, lift: f32, tell: impl Fn(&mut Orders) + Send + Sync + 'static) -> Self {
-        let mut s = fixed::world();
+        fixed::numbers();
+        let mut s = Server::village();
         put(&mut s, 0, at, lift);
         let mut bots = Bots::default();
         let news = Arc::new(Mutex::new(News::default()));
@@ -205,6 +206,7 @@ fn a_bot_fetches_every_thing_in_the_world() {
 
 #[test]
 fn a_bot_walks_to_every_person_of_the_world() {
+    // Include every wild starting place. Combat on the way is a separate test.
     let world = fixed::world();
     let people = world.snapshot().play.as_ref().unwrap().fighters.len();
     let wrong = each(people - 1, |i| {
