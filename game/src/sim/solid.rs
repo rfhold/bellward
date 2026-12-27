@@ -1012,8 +1012,13 @@ impl Solid {
                 let mut back = last;
                 let (_, before) = self.free(&mut back, GIRTH, body(last, lift), true);
                 // The way back must not lead through a wall either.
-                if before < inside || far && before < 0.01 && back.distance(last) < PUSH {
+                if (before < inside || far && before < 0.01)
+                    && back.distance(last) < PUSH
+                    && self.clear(last, back, lift)
+                {
                     p = back;
+                } else if far {
+                    p = last;
                 }
                 break;
             }
@@ -1289,10 +1294,14 @@ impl Solid {
             .map(|i| p.at + Vec2::from_angle(i as f32 * 2.4) * (0.08 * (i as f32).sqrt()))
             .find(|&q| {
                 let ground = self.stand(q, p.lift);
-                self.fits(q, p.lift) && self.fits(q, ground) && self.clear(p.at, q, p.lift)
+                ground <= p.lift
+                    && self.fits(q, p.lift)
+                    && self.fits(q, ground)
+                    && self.clear(p.at, q, p.lift)
             });
         if let Some(to) = to {
-            let way = (to - p.at).clamp_length_max(SLIP);
+            // Clear the lip before the next stride can put the body back over the gap.
+            let way = (to - p.at).clamp_length_max(PUSH);
             p.at = self.slide(p.at, p.at + way, p.lift).0;
         }
     }
@@ -1304,7 +1313,13 @@ impl Solid {
             p.fall = 0.;
         } else if drop < 0. {
             // Someone who is knocked up a stair is faster than feet are.
-            p.lift += (-drop).min(FOLLOW * DT).max(-drop - 0.25);
+            let up = p.lift + (-drop).min(FOLLOW * DT).max(-drop - 0.25);
+            // A tabletop can be less than a body's height below the next storey.
+            if self.fits(p.at, up) {
+                p.lift = up;
+            } else {
+                self.slip(p);
+            }
             p.fall = 0.;
         } else if p.fall == 0. && drop <= STEP {
             // Lower down a wall may be thicker, or a gap too narrow.
