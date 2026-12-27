@@ -1,0 +1,63 @@
+{
+ "id": "Z28",
+ "name": "Silk",
+ "triangles": 696,
+ "size_m": [
+  0.36,
+  0.0912,
+  0.1079
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Silk",
+  "Silk 2",
+  "Silk 3",
+  "Silk 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 48
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Silk 2",
+   "Silk",
+   128
+  ],
+  [
+   "Silk 3",
+   "Silk",
+   49
+  ],
+  [
+   "Silk 3",
+   "Silk 2",
+   48
+  ],
+  [
+   "Silk 4",
+   "Silk",
+   22
+  ],
+  [
+   "Silk 4",
+   "Silk 2",
+   17
+  ],
+  [
+   "Silk 4",
+   "Silk 3",
+   58
+  ]
+ ],
+ "deviations": []
+}

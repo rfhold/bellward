@@ -175,6 +175,8 @@ pub struct Animal {
     pub(crate) dead: f32,
     /// Where it first stood.
     pub(crate) born: Vec2,
+    /// A fixed roll for this life, independent of the body's index.
+    pub(super) lot: usize,
     /// The brain of a wild one. Without it somebody presses the keys.
     pub(crate) mind: Option<Mind>,
     /// See `Beast::asleep`.
@@ -247,6 +249,7 @@ impl Animal {
             shown: None,
             dead: 0.,
             born: Vec2::ZERO,
+            lot: salt,
             mind: None,
             asleep: false,
             bones: Bones::Whole,

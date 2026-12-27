@@ -112,7 +112,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 223] = [
+pub const ITEMS: [Item; 250] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -290,6 +290,14 @@ pub const ITEMS: [Item; 223] = [
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
     item("T02", "Stamina potion", Slot::Pack, Kind::Potion, 1),
     item("T03", "Endurance potion", Slot::Pack, Kind::Potion, 1),
+    item("T10", "Tough meat", Slot::Pack, Kind::Material, 1),
+    item("T11", "Venison", Slot::Pack, Kind::Material, 1),
+    item("T12", "Beef", Slot::Pack, Kind::Material, 1),
+    item("T13", "Goat meat", Slot::Pack, Kind::Material, 1),
+    item("T14", "Bear meat", Slot::Pack, Kind::Material, 1),
+    item("T15", "Crab meat", Slot::Pack, Kind::Material, 1),
+    item("T16", "Crocodile meat", Slot::Pack, Kind::Material, 1),
+    item("T17", "Dragon meat", Slot::Pack, Kind::Material, 1),
     item("U01", "Hemp rope", Slot::Pack, Kind::Material, 1),
     item("U02", "Hide rope", Slot::Pack, Kind::Material, 1),
     item("U03", "Dragonhide", Slot::Pack, Kind::Material, 1),
@@ -331,6 +339,9 @@ pub const ITEMS: [Item; 223] = [
     item("Y13", "Rough ruby", Slot::Pack, Kind::Ore, 1),
     item("Y14", "Rough diamond", Slot::Pack, Kind::Ore, 1),
     item("Y15", "Jade", Slot::Pack, Kind::Ore, 1),
+    item("Y16", "Quartz", Slot::Pack, Kind::Material, 1),
+    item("Y17", "Slate", Slot::Pack, Kind::Material, 1),
+    item("Y18", "Sandstone", Slot::Pack, Kind::Material, 1),
     item("Z01", "Ancient log", Slot::Pack, Kind::Material, 1),
     item("Z02", "Hemp", Slot::Pack, Kind::Material, 1),
     item("Z03", "Reeds", Slot::Pack, Kind::Material, 1),
@@ -352,6 +363,22 @@ pub const ITEMS: [Item; 223] = [
     item("Z19", "Adamant arrowheads", Slot::Pack, Kind::Fletching, 5),
     item("Z20", "Linen", Slot::Pack, Kind::Material, 1),
     item("Z21", "Parchment", Slot::Pack, Kind::Material, 1),
+    item("Z22", "Hide", Slot::Pack, Kind::Material, 1),
+    item("Z23", "Thick hide", Slot::Pack, Kind::Material, 1),
+    item("Z24", "Pelt", Slot::Pack, Kind::Material, 1),
+    item("Z25", "Horn", Slot::Pack, Kind::Material, 1),
+    item("Z26", "Silver hair", Slot::Pack, Kind::Material, 1),
+    item("Z27", "Black feather", Slot::Pack, Kind::Fletching, 1),
+    item("Z28", "Silk", Slot::Pack, Kind::Material, 1),
+    item("Z29", "Venom", Slot::Pack, Kind::Material, 1),
+    item("Z30", "Shell plates", Slot::Pack, Kind::Material, 1),
+    item("Z31", "Shell", Slot::Pack, Kind::Material, 1),
+    item("Z32", "Bones", Slot::Pack, Kind::Material, 1),
+    item("Z33", "Skull", Slot::Pack, Kind::Material, 1),
+    item("Z34", "Pale cloth", Slot::Pack, Kind::Material, 1),
+    item("Z35", "Blood vial", Slot::Pack, Kind::Material, 1),
+    item("Z36", "Ice", Slot::Pack, Kind::Material, 1),
+    item("Z37", "Boulder", Slot::Pack, Kind::Material, 1),
     item("Z44", "Dates", Slot::Pack, Kind::Material, 1),
     item("Z45", "Cactus", Slot::Pack, Kind::Material, 1),
 ];
@@ -1111,7 +1138,7 @@ pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID, first position and spacing of each group. It ends where the ID of another begins.
-const ROWS: [(&str, Vec2, f32); 35] = [
+const ROWS: [(&str, Vec2, f32); 39] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -1144,13 +1171,19 @@ const ROWS: [(&str, Vec2, f32); 35] = [
     ("I26", vec2(-3., 11.6), 0.62),
     ("Z15", vec2(0.3, 11.6), 0.62),
     ("Z20", vec2(3.7, 11.6), 0.85),
+    ("Z44", vec2(5.4, 11.6), 0.85),
     ("Y", vec2(-6.3, 12.4), 0.85),
     ("Z", vec2(-6.3, 13.4), 0.95),
     ("Z14", vec2(6.05, 13.4), 0.62),
+    ("T10", vec2(-6.1, 14.05), 0.75),
+    ("Y16", vec2(0., 14.05), 0.85),
+    ("Z22", vec2(-6.1, 14.7), 0.8),
 ];
 
 /// South of this lie the better tools and all raw things.
 pub(super) const LATER_ROWS: f32 = 10.;
+/// The last row that reserves a view to the south. Further goods fit in that clearing.
+pub(super) const LAST_CLEARING: f32 = 13.4;
 
 /// Where the blink ring lies: by itself, a few steps from the start.
 pub(crate) const BLINK_RING_AT: Vec2 = vec2(0.9, 1.7);
@@ -1380,10 +1413,11 @@ mod tests {
         Bronze chisel, Iron chisel, Steel chisel, Mithril chisel, Adamant chisel, \
         Copper ore, Tin ore, Iron ore, Silver ore, Gold ore, Mithril ore, Platinum ore, \
         Adamant ore, Coal, Rough amethyst, Rough sapphire, Rough emerald, Rough ruby, \
-        Rough diamond, Jade, Ancient log, Hemp, Reeds, Leaves, Heartleaf, Flax, Quickroot, \
+        Rough diamond, Jade, Quartz, Slate, Sandstone, Ancient log, Hemp, Reeds, Leaves, Heartleaf, Flax, Quickroot, \
         Moss, Berries, Pearl, Stag hide, Antler, Fleece, Feather, Bronze arrowheads, \
         Iron arrowheads, Steel arrowheads, Mithril arrowheads, Adamant arrowheads, Linen, \
-        Parchment, Dates, Cactus";
+        Parchment, Hide, Thick hide, Pelt, Horn, Silver hair, Black feather, Silk, Venom, \
+        Shell plates, Shell, Bones, Skull, Pale cloth, Blood vial, Ice, Boulder, Dates, Cactus";
 
     #[test]
     fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {

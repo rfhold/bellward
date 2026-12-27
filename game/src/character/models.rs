@@ -44,12 +44,15 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "N01" "N02" "N03" "N04" "O01" "O02" "O03" "O04" "O05" "O06" "O07"
     "P01" "P02" "P03" "P04" "P05" "P06" "P07" "P08" "P09" "P10" "P11" "P12" "Q01" "Q02" "Q03" "Q04" "Q05" "Q06" "Q07" "Q08" "Q09" "Q10"
     "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08" "S01" "S02" "S03" "S04" "S05" "S08" "S90" "S91" "T01" "T02" "T03"
+    "T10" "T11" "T12" "T13" "T14" "T15" "T16" "T17"
     "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
     "W01" "W02" "W03" "W04" "W05"
     "X01" "X02" "X03" "X04" "X05" "X06" "X07"
     "Y01" "Y02" "Y03" "Y04" "Y05" "Y06" "Y07" "Y08" "Y09" "Y10" "Y11" "Y12" "Y13" "Y14" "Y15"
+    "Y16" "Y17" "Y18"
     "Z01" "Z02" "Z03" "Z04" "Z05" "Z06" "Z07" "Z08" "Z09" "Z10" "Z11" "Z12" "Z13"
-    "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z44" "Z45"
+    "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z22" "Z23" "Z24" "Z25" "Z26" "Z27" "Z28"
+    "Z29" "Z30" "Z31" "Z32" "Z33" "Z34" "Z35" "Z36" "Z37" "Z44" "Z45"
 );
 const PLACEMENTS: &str = include_str!("../../assets/placements.json");
 
@@ -440,7 +443,11 @@ fn item(id: &str, data: &'static [u8], v: &Value) -> Item {
     let g = Glb::new(data);
     // Loose items with no worn pose share one rigid slot across all their parts.
     let loose;
-    let v = if v.is_null() && matches!(id, "S08" | "Z44" | "Z45") {
+    let rigid = || {
+        use crate::sim::items::{Slot, index};
+        index(id).is_some_and(|i| ITEMS[usize::from(i)].slot == Slot::Pack)
+    };
+    let v = if v.is_null() && rigid() {
         let covers: Vec<_> = g.json["nodes"]
             .as_array()
             .unwrap()

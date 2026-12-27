@@ -391,8 +391,8 @@ const WRONG: [(&str, &str, &str, &str); 72] = [
     (
         "[make Smithing at Furnace]",
         "Iron ",
-        "Iron | Iron bar | Dragonhide",
-        "nothing gives Dragonhide",
+        "Iron | Iron bar | Threefold pendant",
+        "nothing gives Threefold pendant",
     ),
     (
         "[make Smithing at Furnace]",
@@ -596,6 +596,9 @@ fn the_script_refuses_what_the_game_refuses_about_animals() {
         ("[leaves]", "Spider | web ", "Spider | net | hold | 2.5 | 0"),
         ("[leaves]", "Spider | web ", "Spider | web | hold | 0 | 0"),
         ("[drops]", "Sheep   | Fleece ", "Yak | Fleece | 1 | 100"),
+        ("[drops]", "Sheep   | Fleece ", "Sheep | Fleece | 2 | 101"),
+        ("[drops]", "Sheep   | Fleece ", "Stag | Antler | 1 | 80"),
+        ("[drops]", "Sheep   | Fleece ", "Ogre | Breath page | 1 | 1"),
     ];
     let run = |text: &str| {
         std::fs::write(&path, text).unwrap();
@@ -625,9 +628,16 @@ fn everything_in_the_game_can_be_made_or_found() {
             }
         }
     }
+    let mut sources = vec![vec![]; ITEMS.len()];
     for kind in Beast::ALL {
-        let drops = b.animal(*kind).drops.iter();
-        drops.for_each(|d| have[usize::from(d.item)] = true);
+        for d in &b.animal(*kind).drops {
+            let i = usize::from(d.item);
+            assert!(d.percent > 0.);
+            sources[i].push(*kind);
+            if !ITEMS[i].rare() {
+                have[i] = true;
+            }
+        }
     }
     let names = |miss: &dyn Fn(usize) -> bool| -> Vec<&str> {
         let all = (0..ITEMS.len()).filter(|i| miss(*i));
@@ -649,20 +659,49 @@ fn everything_in_the_game_can_be_made_or_found() {
         );
         have[item] = true;
     }
-    // These have no ordinary sources. The rare drops come with the new beasts.
+    // Each has a single source. Breath comes inside the book.
     let rare: Vec<_> = ITEMS
         .iter()
         .filter(|item| item.rare())
         .map(|item| item.id)
         .collect();
-    assert_eq!(
-        rare,
-        [
-            "A06", "A07", "A08", "B06", "B07", "C04", "E05", "F04", "G05", "H06", "J08", "J09",
-            "K08", "K09", "K10", "M06", "M07", "N04", "O05", "O06", "O07", "P09", "P10", "P11",
-            "P12", "Q09", "Q10", "X07",
-        ]
-    );
+    use Beast::*;
+    let expected = [
+        ("A06", Vampire),
+        ("A07", Ogre),
+        ("A08", Troll),
+        ("B06", Wolf),
+        ("B07", Scorpion),
+        ("C04", Skeleton),
+        ("E05", SpiderQueen),
+        ("F04", Unicorn),
+        ("G05", Dragon),
+        ("H06", Crab),
+        ("J08", Owl),
+        ("J09", Bull),
+        ("K08", Crocodile),
+        ("K09", Dragon),
+        ("K10", SpiderQueen),
+        ("M06", Goblin),
+        ("M07", Ibex),
+        ("N04", Zombie),
+        ("O05", Bear),
+        ("O06", Ghost),
+        ("O07", Dracula),
+        ("P09", Spider),
+        ("P10", Werewolf),
+        ("P11", Imp),
+        ("P12", Dracula),
+        ("Q09", Raven),
+        ("Q10", Troll),
+    ];
+    assert_eq!(rare.len(), expected.len() + 1);
+    for (id, source) in expected {
+        let i = usize::from(items::index(id).unwrap());
+        assert!(ITEMS[i].rare());
+        assert_eq!(sources[i], [source], "{id}");
+    }
+    assert!(sources[usize::from(items::index(items::BREATH_PAGE).unwrap())].is_empty());
     for id in rare {
         let i = usize::from(items::index(id).unwrap());
         assert!(!have[i] && !made(i), "{id} has an ordinary source");

@@ -1,0 +1,29 @@
+{
+ "id": "Z31",
+ "name": "Shell",
+ "triangles": 244,
+ "size_m": [
+  0.26,
+  0.1539,
+  0.0784
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Shell"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 8,
+  "elevation": 50
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "deviations": []
+}

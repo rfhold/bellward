@@ -66,14 +66,31 @@ pub fn gathering(n: &Balance) -> String {
         let (w, start, back) = row(sort);
         let _ = writeln!(o, "{start} {} | {back} min |", w.pieces);
     }
-    o += "\n## Animals\nA dead animal leaves this on the ground. No tool is needed.\n\n| `kind` | Health | Leaves | Another one after |\n|---|---|---|---|\n";
-    for &kind in Beast::ALL {
+    o += "\n## Animals and monsters\nLook on the ground after a fight. No tool is needed.\n";
+    let mut kinds = Beast::ALL.to_vec();
+    kinds.sort_by_key(|k| k.name());
+    let mut section = "";
+    for kind in kinds {
+        let heading = if kind.name() < "m" {
+            "A to L"
+        } else if kind.name() < "s" {
+            "M to R"
+        } else {
+            "S to Z"
+        };
+        if heading != section {
+            section = heading;
+            let _ = writeln!(
+                o,
+                "\n### {section}\n\n| `kind` | Health | May leave | Another one after |\n|---|---|---|---|"
+            );
+        }
         let a = n.animal(kind);
-        let leaves: Vec<_> = (a.drops.iter())
-            .map(|d| {
-                let seldom = if d.percent < 100. { ", at times" } else { "" };
-                format!("{} {}{seldom}", d.pieces, item(d.item))
-            })
+        let leaves: Vec<_> = a
+            .drops
+            .iter()
+            .filter(|d| !ITEMS[usize::from(d.item)].rare())
+            .map(|d| format!("{} {}", d.pieces, item(d.item)))
             .collect();
         let (name, back) = (kind.name(), a.back / 60);
         let leaves = leaves.join("; ");
@@ -88,11 +105,10 @@ const GATHER_WITH: [usize; 3] = [0, 1, 2];
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sim::Numbers;
 
     #[test]
     fn it_names_every_spot_but_no_luck() {
-        let n = Numbers::default();
+        let n = Balance::read(include_str!("../../assets/balance.txt")).unwrap();
         let text = gathering(&n);
         for sort in Sort::ALL {
             assert!(text.contains(&format!("| `{}` |", sort.slug())), "{sort:?}");
@@ -100,7 +116,10 @@ mod tests {
         for &kind in Beast::ALL {
             assert!(text.contains(&format!("| `{}` |", kind.name())));
             for d in &n.animal(kind).drops {
-                assert!(text.contains(&item(d.item)));
+                assert_eq!(
+                    text.contains(&item(d.item)),
+                    !ITEMS[usize::from(d.item)].rare()
+                );
             }
         }
         let rocks = text.split("## Rocks").nth(1).unwrap();

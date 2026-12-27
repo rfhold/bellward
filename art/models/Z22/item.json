@@ -1,0 +1,29 @@
+{
+ "id": "Z22",
+ "name": "Hide",
+ "triangles": 412,
+ "size_m": [
+  0.38,
+  0.2242,
+  0.0738
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Hide"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 14,
+  "elevation": 40
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "deviations": []
+}

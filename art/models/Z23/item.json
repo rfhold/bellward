@@ -1,0 +1,47 @@
+{
+ "id": "Z23",
+ "name": "Thick hide",
+ "triangles": 716,
+ "size_m": [
+  0.4,
+  0.2865,
+  0.1331
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Thick hide",
+  "Thick hide 2",
+  "Thick hide 3"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 22,
+  "elevation": 42
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Thick hide 2",
+   "Thick hide",
+   520
+  ],
+  [
+   "Thick hide 3",
+   "Thick hide",
+   24
+  ],
+  [
+   "Thick hide 3",
+   "Thick hide 2",
+   4
+  ]
+ ],
+ "deviations": []
+}

@@ -1,0 +1,29 @@
+{
+ "id": "Y18",
+ "name": "Sandstone",
+ "triangles": 154,
+ "size_m": [
+  0.22,
+  0.159,
+  0.1346
+ ],
+ "size_basis": "As the finished ores, 0.22 m wide.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Sandstone"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "deviations": []
+}

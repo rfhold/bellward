@@ -1,0 +1,36 @@
+{
+ "id": "Z30",
+ "name": "Shell plates",
+ "triangles": 620,
+ "size_m": [
+  0.34,
+  0.312,
+  0.0801
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Shell plates",
+  "Shell plates 2"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 24,
+  "elevation": 46
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Shell plates 2",
+   "Shell plates",
+   144
+  ]
+ ],
+ "deviations": []
+}

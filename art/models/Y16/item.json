@@ -1,0 +1,110 @@
+{
+ "id": "Y16",
+ "name": "Quartz",
+ "triangles": 550,
+ "size_m": [
+  0.22,
+  0.1665,
+  0.1244
+ ],
+ "size_basis": "As the finished ores, 0.22 m wide.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Quartz",
+  "Quartz 2",
+  "Quartz 3",
+  "Quartz 4",
+  "Quartz 5",
+  "Quartz 6"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 24
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Quartz 2",
+   "Quartz",
+   103
+  ],
+  [
+   "Quartz 3",
+   "Quartz",
+   46
+  ],
+  [
+   "Quartz 3",
+   "Quartz 2",
+   45
+  ],
+  [
+   "Quartz 4",
+   "Quartz",
+   76
+  ],
+  [
+   "Quartz 4",
+   "Quartz 2",
+   97
+  ],
+  [
+   "Quartz 4",
+   "Quartz 3",
+   30
+  ],
+  [
+   "Quartz 5",
+   "Quartz",
+   39
+  ],
+  [
+   "Quartz 5",
+   "Quartz 2",
+   29
+  ],
+  [
+   "Quartz 5",
+   "Quartz 3",
+   8
+  ],
+  [
+   "Quartz 5",
+   "Quartz 4",
+   20
+  ],
+  [
+   "Quartz 6",
+   "Quartz",
+   35
+  ],
+  [
+   "Quartz 6",
+   "Quartz 2",
+   44
+  ],
+  [
+   "Quartz 6",
+   "Quartz 3",
+   11
+  ],
+  [
+   "Quartz 6",
+   "Quartz 4",
+   10
+  ],
+  [
+   "Quartz 6",
+   "Quartz 5",
+   12
+  ]
+ ],
+ "deviations": []
+}

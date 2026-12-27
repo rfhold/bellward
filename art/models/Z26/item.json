@@ -1,0 +1,84 @@
+{
+ "id": "Z26",
+ "name": "Silver hair",
+ "triangles": 768,
+ "size_m": [
+  0.36,
+  0.1509,
+  0.0527
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Silver hair",
+  "Silver hair 2",
+  "Silver hair 3",
+  "Silver hair 4",
+  "Silver hair 5"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 14,
+  "elevation": 62
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Silver hair 2",
+   "Silver hair",
+   258
+  ],
+  [
+   "Silver hair 3",
+   "Silver hair",
+   93
+  ],
+  [
+   "Silver hair 3",
+   "Silver hair 2",
+   46
+  ],
+  [
+   "Silver hair 4",
+   "Silver hair",
+   187
+  ],
+  [
+   "Silver hair 4",
+   "Silver hair 2",
+   136
+  ],
+  [
+   "Silver hair 4",
+   "Silver hair 3",
+   51
+  ],
+  [
+   "Silver hair 5",
+   "Silver hair",
+   74
+  ],
+  [
+   "Silver hair 5",
+   "Silver hair 2",
+   69
+  ],
+  [
+   "Silver hair 5",
+   "Silver hair 3",
+   15
+  ],
+  [
+   "Silver hair 5",
+   "Silver hair 4",
+   28
+  ]
+ ],
+ "deviations": []
+}

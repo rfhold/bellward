@@ -220,7 +220,7 @@ impl Server {
             if p.kind != Body::Gone && b.dead >= LIES {
                 // From now on nothing touches it.
                 s.actors[id].kind = Body::Gone;
-                for (thing, at) in leaves(b, id, p.at, &n) {
+                for (thing, at) in leaves(b, p.at, &n) {
                     play.shed(thing, at, p.lift, &s.actors);
                 }
                 continue;
@@ -336,12 +336,12 @@ pub(crate) fn carried(s: &Snapshot) -> Vec<items::Loose> {
 #[cfg(feature = "minds")]
 pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Vec<items::Loose>)> {
     let play = s.play.as_ref().unwrap();
-    let all = play.fighters.iter().zip(&s.actors).enumerate();
-    all.filter_map(|(id, (f, p))| {
+    let all = play.fighters.iter().zip(&s.actors);
+    all.filter_map(|(f, p)| {
         let b = f.beast.as_ref().filter(|_| p.hp <= 0.)?;
         let mut given = vec![];
         if p.kind != Body::Gone {
-            let all = leaves(b, id, p.at, &play.balance).into_iter();
+            let all = leaves(b, p.at, &play.balance).into_iter();
             given.extend(all.map(|(thing, at)| items::Loose {
                 thing,
                 at,
@@ -378,16 +378,22 @@ pub(crate) fn lose(
     }
 }
 /// What a dead animal gives, and where that lies around it. Asked twice, it gives the same.
-pub(super) fn leaves(b: &Animal, id: usize, at: Vec2, n: &Balance) -> Vec<(Thing, Vec2)> {
+pub(super) fn leaves(b: &Animal, at: Vec2, n: &Balance) -> Vec<(Thing, Vec2)> {
     let kind = b.kind;
-    let salt =
-        id * 31 + (b.born.x * 100.) as i32 as u16 as usize + (b.born.y * 9.) as i32 as u16 as usize;
+    let salt = b.lot.wrapping_mul(7919) ^ (kind as usize * 15485863);
     let mut out = vec![];
-    for (k, y) in n.animal(kind).drops.iter().enumerate() {
-        if rand(salt * 5 + k) * 100. >= y.percent {
+    for y in &n.animal(kind).drops {
+        let key = salt ^ (usize::from(y.item) * 131);
+        if y.percent < 100. && rand(key) * 100. >= y.percent {
             continue;
         }
         let mut thing = Thing::new(y.item);
+        if thing.info().id == items::DRAGON_BOOK {
+            thing.pages.push(items::Page {
+                item: items::index(items::BREATH_PAGE).unwrap(),
+                uses: n.page_uses(items::BREATH_PAGE),
+            });
+        }
         // Only what shares a place in the pack lies in one pile.
         let piles = if thing.info().kind.counted() {
             thing.count = y.pieces;
@@ -396,7 +402,7 @@ pub(super) fn leaves(b: &Animal, id: usize, at: Vec2, n: &Balance) -> Vec<(Thing
             y.pieces
         };
         for _ in 0..piles {
-            let angle = rand(salt * 5 + k + 90) * 3. + out.len() as f32 * 2.1;
+            let angle = rand(key ^ 0x51f7) * 3. + out.len() as f32 * 2.1;
             let way = Vec2::from_angle(angle) * (kind.model().radius + 0.35);
             out.push((thing.clone(), at + way));
         }

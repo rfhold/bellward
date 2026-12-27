@@ -1,0 +1,65 @@
+{
+ "id": "Z24",
+ "name": "Pelt",
+ "triangles": 1000,
+ "size_m": [
+  0.36,
+  0.1525,
+  0.1413
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Pelt",
+  "Pelt 2",
+  "Pelt 3",
+  "Pelt 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 32
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Pelt 2",
+   "Pelt",
+   506
+  ],
+  [
+   "Pelt 3",
+   "Pelt",
+   211
+  ],
+  [
+   "Pelt 3",
+   "Pelt 2",
+   166
+  ],
+  [
+   "Pelt 4",
+   "Pelt",
+   25
+  ],
+  [
+   "Pelt 4",
+   "Pelt 2",
+   124
+  ],
+  [
+   "Pelt 4",
+   "Pelt 3",
+   23
+  ]
+ ],
+ "deviations": [
+  "1,000 triangles: overlapping locks of fur."
+ ]
+}

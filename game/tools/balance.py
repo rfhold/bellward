@@ -77,7 +77,7 @@ class Balance:
         for n, (level, i) in [*((r.miss, (r.level, r.line)) for r in self.rocks.values() if r.miss), *ores.items()]:
             if n in self.raw: raise Wrong(f'line {i}: {n} is already on line {self.raw[n].line}')
             self.raw[n] = Row(skill='Mining', level=level, tool='pickaxe', at=', '.join(k for k, r in self.rocks.items() if n in r.finds or n == r.miss), rock=True, line=i)
-        self.drops = {c[1]: Row(animal=c[0], gives=number(c[2], i) * number(c[3], i) / 100, line=i) for i, c in self.sections['drops']}
+        self.drops = {}
         self.animals(old)
         self.stations = {(c[0], c[1]): Row(tool=c[2], seconds=number(c[3], i)) for i, c in self.sections['stations']}
         self.goods = {}
@@ -123,7 +123,16 @@ class Balance:
             if c[1] not in have[kind(c[0], i)]: raise Wrong(f'line {i}: {c[1]} of {c[0]} is not in [moves]')
             if c[2] not in AILS: raise Wrong(f'line {i}: nobody suffers from {c[2]}')
             least(c[3], i, True); least(c[4], i)
-        for i, c in self.sections['drops']: kind(c[0], i)
+        for i, (animal, name, pieces, percent, *_) in self.sections['drops']:
+            k = kind(animal, i)
+            count, rate = number(pieces, i), number(percent, i)
+            if not 1 <= count <= 60000 or not count.is_integer(): raise Wrong(f'line {i}: invalid count {pieces}')
+            if not 0 <= rate <= 100: raise Wrong(f'line {i}: invalid drop rate {percent}')
+            if name not in GAME or GAME[name][0] == 'X07' or GAME[name][1] == 'Relic':
+                raise Wrong(f'line {i}: invalid drop {name}')
+            sources = self.drops.setdefault(name, {})
+            if k in sources: raise Wrong(f'line {i}: {k} drops {name} twice')
+            sources[k] = Row(gives=count * rate / 100, line=i)
         # An older file may not know all of them yet.
         lost = [] if old else [f'[animals] has no {k}' for k in MOVES if k not in have] + [f'[moves] has no {m} of a {k}' for k, all in have.items() for m in MOVES[k] if m not in all]
         if lost: raise Wrong('\n'.join(lost))
@@ -171,7 +180,7 @@ class Balance:
             if GAME[n][0] in RARE:
                 if n in self.made or n in self.raw or n in self.goods: bad.append(f'{n} must stay rare')
                 continue
-            if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n not in ('Dragonhide', 'Threefold pendant') and GAME[n][1] != 'Relic': bad.append(f'{n} is in the game, but nothing gives it')
+            if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n != 'Threefold pendant' and GAME[n][1] != 'Relic': bad.append(f'{n} is in the game, but nothing gives it')
         def loop(n, seen):
             if n in seen: raise Wrong('made from itself: ' + ' from '.join([*seen[seen.index(n):], n]))
             for m in self.made[n].needs if n in self.made else (): loop(m, (*seen, n))
@@ -262,7 +271,8 @@ def recipes(b):
         o.append(f"| {r.level} | {n}{'' if n in GAME else ' (new)'} | " + ' | '.join(f'{num(k.finds[n][0])} to {num(k.finds[n][1])}%' if n in k.finds else 'the rest' if n == k.miss else '' for k in b.rocks.values()) + ' |')
     o += ['', '| Rock | Level | Pieces | Bronze pickaxe | Back after | A miss gives | Looks |', '|---|---:|---:|---:|---:|---|---|'] + [f"| {n} | {r.level} | {r.pieces} | {num(r.seconds)} s | {num(r.back)} min | {r.miss or 'nothing'} | {r.look} |" for n, r in b.rocks.items()]
     o += ['', '## Lies about', '', '| Thing | How many | Back after |', '|---|---:|---:|'] + [f'| {n} | {r.count} | {num(r.back)} min |' for n, r in b.goods.items()]
-    o += ['', '## Drops', '', '| Animal | Drops | On average |', '|---|---|---:|'] + [f"| {r.animal} | {n}{'' if n in GAME else ' (new)'} | {num(r.gives)} |" for n, r in b.drops.items()]
+    o += ['', '## Drops', '', '| Animal | Drops | On average |', '|---|---|---:|']
+    o += [f"| {k} | {n} | {num(r.gives)} |" for n, rows in b.drops.items() for k, r in rows.items()]
     return '\n'.join(o) + '\n'
 
 def report(b):
@@ -311,7 +321,7 @@ def moved(a, b):
         x, y = ({k: v for k, v in (s.raw.get(n) or {}).items() if k != 'line'} for s in (a, b))
         if x != y: o.append(f'{n}: ' + ('; '.join(f'{k} {x.get(k)} -> {y.get(k)}' for k in y if k in x and x[k] != y[k]) if x and y else 'new' if y else 'gone'))
     for n in sorted({*a.drops, *b.drops}):
-        x, y = (f'{num(r.gives)} from a {r.animal}' if (r := s.drops.get(n)) else 'no animal' for s in (a, b))
+        x, y = (', '.join(f'{num(r.gives)} from a {k}' for k, r in sorted(s.drops.get(n, {}).items())) or 'no animal' for s in (a, b))
         if x != y: o.append(f'{n}: {x} -> {y}')
     for n in sorted({*a.rocks, *b.rocks}):
         x, y = a.rocks.get(n), b.rocks.get(n)
@@ -337,4 +347,4 @@ if __name__ == '__main__':
     if '--dry' not in sys.argv:
         OUT.mkdir(parents=True, exist_ok=True)
         (OUT / 'recipes.md').write_text(recipes(b)); (OUT / 'report.md').write_text(report(b))
-        print(f'ok: {len(b.made)} recipes, {len(b.raw)} things to gather, {len(b.rocks)} kinds of rock, {len(b.drops)} drops, {sum(bool(r.risk) for r in b.made.values())} can fail'); print(report(b))
+        print(f'ok: {len(b.made)} recipes, {len(b.raw)} things to gather, {len(b.rocks)} kinds of rock, {sum(map(len, b.drops.values()))} drops, {sum(bool(r.risk) for r in b.made.values())} can fail'); print(report(b))

@@ -1,0 +1,47 @@
+{
+ "id": "Y17",
+ "name": "Slate",
+ "triangles": 158,
+ "size_m": [
+  0.22,
+  0.2086,
+  0.0888
+ ],
+ "size_basis": "As the finished ores, 0.22 m wide.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Slate",
+  "Slate 2",
+  "Slate 3"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 26
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Slate 2",
+   "Slate",
+   48
+  ],
+  [
+   "Slate 3",
+   "Slate",
+   15
+  ],
+  [
+   "Slate 3",
+   "Slate 2",
+   15
+  ]
+ ],
+ "deviations": []
+}

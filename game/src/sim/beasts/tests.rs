@@ -744,10 +744,63 @@ fn half_of_the_stags_give_an_antler() {
     let given = |k: usize| {
         let mut b = Animal::new(Beast::Stag, k);
         b.born = vec2(k as f32 * 0.37, 3.);
-        leaves(&b, 7 + k % 5, Vec2::ZERO, &n).len() - 2
+        leaves(&b, Vec2::ZERO, &n).len() - 2
     };
     let antlers: usize = (0..2000).map(given).sum();
     assert!((900..1100).contains(&antlers), "{antlers}");
+}
+
+#[test]
+fn a_hundred_thousand_kills_of_each_kind_match_the_drop_table() {
+    const KILLS: usize = 100_000;
+    let n = crate::sim::Balance::read(include_str!("../../../assets/balance.txt")).unwrap();
+    let mut rare = 0;
+    for &kind in Beast::ALL {
+        let drops = &n.animal(kind).drops;
+        assert!(!drops.is_empty(), "{kind:?}");
+        let mut totals = vec![0usize; items::ITEMS.len()];
+        for k in 0..KILLS {
+            let b = Animal::new(kind, k);
+            let given = leaves(&b, AT, &n);
+            if k < 10 {
+                assert_eq!(given, leaves(&b, AT, &n));
+            }
+            for (thing, at) in given {
+                assert!(at.is_finite());
+                if thing.info().id == items::DRAGON_BOOK {
+                    assert_eq!(kind, Beast::Dragon);
+                    assert_eq!(
+                        thing.pages,
+                        [items::Page {
+                            item: items::index(items::BREATH_PAGE).unwrap(),
+                            uses: n.page_uses(items::BREATH_PAGE),
+                        }]
+                    );
+                }
+                totals[usize::from(thing.item)] += usize::from(thing.count);
+            }
+        }
+        for d in drops {
+            let i = usize::from(d.item);
+            let info = &items::ITEMS[i];
+            rare += usize::from(info.rare());
+            let pieces = usize::from(d.pieces);
+            let actual = std::mem::take(&mut totals[i]);
+            assert_eq!(actual % pieces, 0);
+            let rate = f64::from(d.percent) / 100.;
+            let mean = KILLS as f64 * rate;
+            let sigma = (mean * (1. - rate)).sqrt();
+            let count = actual / pieces;
+            assert!(
+                count > 0 && (count as f64 - mean).abs() <= 6. * sigma,
+                "{kind:?}: {} in {count} kills, expected {mean}",
+                info.name
+            );
+            println!("{kind:?} {}: {count} of {KILLS}", info.id);
+        }
+        assert!(totals.iter().all(|&n| n == 0));
+    }
+    assert_eq!(rare, 27);
 }
 
 /// Twelve people walk about among the animals for ten minutes. Nobody runs into a river or a wall.

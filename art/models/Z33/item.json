@@ -1,0 +1,38 @@
+{
+ "id": "Z33",
+ "name": "Skull",
+ "triangles": 470,
+ "size_m": [
+  0.1421,
+  0.23,
+  0.2275
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Skull",
+  "Skull 2"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 24,
+  "elevation": 14
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Skull 2",
+   "Skull",
+   172
+  ]
+ ],
+ "deviations": [
+  "Rings, teeth and jaw are read from art/animals/skeleton/build.py."
+ ]
+}

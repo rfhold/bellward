@@ -1,0 +1,65 @@
+{
+ "id": "Z32",
+ "name": "Bones",
+ "triangles": 808,
+ "size_m": [
+  0.38,
+  0.1843,
+  0.1079
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Bones",
+  "Bones 2",
+  "Bones 3",
+  "Bones 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 20,
+  "elevation": 42
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Bones 2",
+   "Bones",
+   62
+  ],
+  [
+   "Bones 3",
+   "Bones",
+   41
+  ],
+  [
+   "Bones 3",
+   "Bones 2",
+   124
+  ],
+  [
+   "Bones 4",
+   "Bones",
+   34
+  ],
+  [
+   "Bones 4",
+   "Bones 2",
+   28
+  ],
+  [
+   "Bones 4",
+   "Bones 3",
+   22
+  ]
+ ],
+ "deviations": [
+  "808 triangles."
+ ]
+}

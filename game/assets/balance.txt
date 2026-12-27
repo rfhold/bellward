@@ -161,9 +161,9 @@ Adamant | 40 | 1.8
 # rock | Mining level to break it | seconds for all of it with a bronze pickaxe | pieces | minutes until it is back | a piece without ore is, - for nothing | how it looks
 [rocks]
 Boulder    | 1  | 3.5 | 4 | 5 | Stone | gray, lies everywhere
-Sandstone  | 1  | 4   | 4 | 3 | -     | red-brown, in bands
-Slate      | 10 | 5   | 4 | 4 | -     | dark blue-gray, in thin plates
-Quartz     | 15 | 7   | 4 | 6 | -     | white, in blunt points
+Sandstone  | 1  | 4   | 4 | 3 | Sandstone | red-brown, in bands
+Slate      | 10 | 5   | 4 | 4 | Slate     | dark blue-gray, in thin plates
+Quartz     | 15 | 7   | 4 | 6 | Quartz    | white, in blunt points
 Greenstone | 25 | 8   | 4 | 6 | -     | green, round and smooth
 Basalt     | 25 | 10  | 4 | 8 | -     | black, in six-sided columns
 
@@ -337,6 +337,92 @@ Stag    | Stag hide | 2 | 100
 Stag    | Antler    | 1 | 50
 Sheep   | Fleece    | 2 | 100
 Chicken | Feather   | 5 | 100
+Donkey      | Tough meat          | 2 | 100
+Donkey      | Hide                | 1 | 100
+Horse       | Tough meat          | 2 | 100
+Horse       | Hide                | 1 | 100
+Camel       | Tough meat          | 2 | 100
+Camel       | Hide                | 1 | 100
+Ibex        | Venison             | 2 | 100
+Ibex        | Horn                | 1 | 70
+Ibex        | Ibex-horn boots     | 1 | 1
+Cow         | Beef                | 2 | 100
+Cow         | Hide                | 1 | 100
+Bull        | Beef                | 3 | 100
+Bull        | Hide                | 1 | 100
+Bull        | Horn                | 1 | 75
+Bull        | Bull-horn helmet    | 1 | 1
+Goat        | Goat meat           | 1 | 100
+Goat        | Horn                | 1 | 60
+Unicorn     | Silver hair         | 2 | 100
+Unicorn     | Unicorn wand        | 1 | 2
+Pigeon      | Feather             | 3 | 100
+Parrot      | Feather             | 4 | 100
+Owl         | Feather             | 4 | 100
+Owl         | Owl-eye hood        | 1 | 0.5
+Raven       | Black feather       | 3 | 100
+Raven       | Magpie charm        | 1 | 0.5
+Wolf        | Pelt                | 1 | 100
+Wolf        | Tough meat          | 1 | 100
+Wolf        | Packfang knife      | 1 | 1
+Bear        | Pelt                | 2 | 100
+Bear        | Bear meat           | 2 | 100
+Bear        | Bearskin cape       | 1 | 2
+Spider      | Silk                | 1 | 100
+Spider      | Venom               | 1 | 50
+Spider      | Widow's ring        | 1 | 1
+Scorpion    | Venom               | 1 | 100
+Scorpion    | Shell plates        | 1 | 75
+Scorpion    | Stinger dagger      | 1 | 1
+Crab        | Crab meat           | 1 | 100
+Crab        | Shell               | 1 | 100
+Crab        | Shell shield        | 1 | 0.5
+Crocodile   | Crocodile meat      | 2 | 100
+Crocodile   | Thick hide          | 1 | 100
+Crocodile   | Croc-hide jerkin    | 1 | 2
+Goblin      | Bronze arrow        | 5 | 100
+Goblin      | Arcane rune         | 3 | 70
+Goblin      | Burglar's boots     | 1 | 0.5
+Ogre        | Bones               | 2 | 100
+Ogre        | Boulder             | 1 | 100
+Ogre        | Tough meat          | 2 | 100
+Ogre        | Ogre's maul         | 1 | 2
+Zombie      | Linen               | 1 | 70
+Zombie      | Bones               | 1 | 100
+Zombie      | Gravedigger's gloves | 1 | 1
+Skeleton    | Bones               | 2 | 100
+Skeleton    | Skull               | 1 | 100
+Skeleton    | Iron arrow          | 8 | 100
+Skeleton    | Marrow bow          | 1 | 1
+Ghost       | Pale cloth          | 1 | 100
+Ghost       | Shroud cape         | 1 | 1
+Vampire     | Silk                | 2 | 100
+Vampire     | Blood vial          | 1 | 100
+Vampire     | Thirsting blade     | 1 | 2
+Werewolf    | Pelt                | 1 | 100
+Werewolf    | Linen wrap          | 1 | 50
+Werewolf    | Linen trousers      | 1 | 50
+Werewolf    | Moonclaw ring       | 1 | 2
+Imp         | Fire rune           | 6 | 100
+Imp         | Coal                | 1 | 80
+Imp         | Cinder ring         | 1 | 0.5
+Dragon      | Dragonhide          | 3 | 100
+Dragon      | Dragon meat         | 5 | 100
+Dragon      | Dragonscale cuirass | 1 | 10
+Dragon      | Dragon book         | 1 | 10
+SpiderQueen | Silk                | 8 | 100
+SpiderQueen | Venom               | 3 | 100
+SpiderQueen | Brood staff         | 1 | 10
+SpiderQueen | Silk robe           | 1 | 10
+Dracula     | Gold bar            | 4 | 100
+Dracula     | Blood vial          | 4 | 100
+Dracula     | Count's cape        | 1 | 10
+Dracula     | Blood signet        | 1 | 10
+Troll       | Ice                 | 4 | 100
+Troll       | Sapphire            | 2 | 100
+Troll       | Diamond             | 1 | 50
+Troll       | Troll heart necklace | 1 | 10
+Troll       | Frost maul          | 1 | 10
 
 # station | skill | tool | seconds for each piece of the main material (the first one named)
 [stations]

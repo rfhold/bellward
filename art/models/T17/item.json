@@ -1,0 +1,63 @@
+{
+ "id": "T17",
+ "name": "Dragon meat",
+ "triangles": 674,
+ "size_m": [
+  0.44,
+  0.2829,
+  0.2109
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Dragon meat",
+  "Dragon meat 2",
+  "Dragon meat 3",
+  "Dragon meat 4"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Dragon meat 2",
+   "Dragon meat",
+   87
+  ],
+  [
+   "Dragon meat 3",
+   "Dragon meat",
+   58
+  ],
+  [
+   "Dragon meat 3",
+   "Dragon meat 2",
+   73
+  ],
+  [
+   "Dragon meat 4",
+   "Dragon meat",
+   24
+  ],
+  [
+   "Dragon meat 4",
+   "Dragon meat 2",
+   26
+  ],
+  [
+   "Dragon meat 4",
+   "Dragon meat 3",
+   21
+  ]
+ ],
+ "deviations": []
+}

@@ -1,0 +1,29 @@
+{
+ "id": "Z34",
+ "name": "Pale cloth",
+ "triangles": 324,
+ "size_m": [
+  0.38,
+  0.3319,
+  0.0675
+ ],
+ "size_basis": "Chosen: beside the raw materials, 0.2 to 0.6 m.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Pale cloth"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 24,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "deviations": []
+}

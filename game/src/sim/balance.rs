@@ -1337,6 +1337,16 @@ impl<'a> Reader<'a> {
                 (kind, item, pieces, percent)
                 && let Some(animal) = &mut out[kind as usize]
             {
+                if percent > 100. {
+                    self.say(line, "a drop cannot exceed 100 percent");
+                }
+                if animal.drops.iter().any(|d| d.item == item) {
+                    self.say(line, format!("{} drops {} twice", c[0], c[1]));
+                }
+                let info = &ITEMS[usize::from(item)];
+                if info.id == items::BREATH_PAGE || info.kind == items::Kind::Relic {
+                    self.say(line, format!("{} cannot drop on its own", c[1]));
+                }
                 animal.drops.push(Remains {
                     item,
                     pieces,

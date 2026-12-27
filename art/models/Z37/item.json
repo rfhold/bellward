@@ -1,0 +1,31 @@
+{
+ "id": "Z37",
+ "name": "Boulder",
+ "triangles": 212,
+ "size_m": [
+  0.55,
+  0.4628,
+  0.4217
+ ],
+ "size_basis": "0.55 m, from the brief.",
+ "origin": "bottom centre",
+ "slot": "Material",
+ "parts": [
+  "Boulder"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 0,
+  "elevation": 20
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [],
+ "deviations": [
+  "0.55 m, thrown by an ogre."
+ ]
+}

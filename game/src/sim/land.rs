@@ -493,8 +493,10 @@ impl Land {
         };
         place(vec2(-3., 1.), Body::Post, 1.6);
         place(vec2(3., 2.), Body::Rock, 1.7);
-        let (first, later): (Vec<_>, Vec<_>) =
-            (super::items::layout().into_iter()).partition(|l| l.at.y < super::items::LATER_ROWS);
+        let (first, later): (Vec<_>, Vec<_>) = super::items::layout()
+            .into_iter()
+            .filter(|l| l.at.y <= super::items::LAST_CLEARING)
+            .partition(|l| l.at.y < super::items::LATER_ROWS);
         // Keep canopies and boulders off the laid-out items, and out of the view of them from the south.
         let covers = |p: Vec2, at: Vec2| {
             let d = p - at;
