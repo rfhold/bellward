@@ -377,6 +377,45 @@ fn rules_of_height_and_walls() {
 }
 
 #[test]
+fn a_low_ceiling_never_pushes_a_walker_through_a_wall() {
+    let mut p = crate::sim::Actor::new(vec2(74.35451, 36.96821), Vec2::X, crate::sim::Body::Person);
+    p.lift = 1.085;
+    for _ in 0..30 {
+        let before = p;
+        p.locomotion = vec2(-6.485905, -3.0092425);
+        WORLD.walk(&mut p);
+        WORLD.settle(&mut p);
+        assert!(WORLD.room(p.at, p.lift));
+        assert!(WORLD.clear(before.at, p.at, before.lift.max(p.lift)));
+        assert!(p.at.distance(before.at) < FURTHEST);
+    }
+}
+
+#[test]
+fn a_walker_slips_clear_of_the_inn_furniture() {
+    let mut p = crate::sim::Actor::new(
+        vec2(29.993212, -12.909368),
+        Vec2::X,
+        crate::sim::Body::Person,
+    );
+    p.lift = 3.5299997;
+    p.fall = 3.6;
+    for _ in 0..90 {
+        let before = p;
+        p.locomotion = vec2(0.86482227, 0.5020781) * 7.15;
+        WORLD.walk(&mut p);
+        WORLD.settle(&mut p);
+        assert!(WORLD.room(p.at, p.lift));
+        assert!(WORLD.clear(before.at, p.at, before.lift.max(p.lift)));
+        assert!(p.at.distance(before.at) < FURTHEST);
+        if (p.lift - WORLD.stand(p.at, p.lift)).abs() < 0.01 {
+            return;
+        }
+    }
+    panic!("still above the floor at {}, {}", p.at, p.lift);
+}
+
+#[test]
 fn every_door_opens_a_way_at_every_angle() {
     let (mut w, mut faults, mut n) = (Walker::new(), Faults::default(), 0);
     for o in WORLD.openings.iter().filter(|o| o.door) {
