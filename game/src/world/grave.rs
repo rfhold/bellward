@@ -94,7 +94,7 @@ impl Frame {
         }
     }
     /// The foot is on the side of +Z.
-    fn grave(&mut self, at: Vec2, up: f32) {
+    pub(super) fn grave(&mut self, at: Vec2, up: f32) {
         static MODEL: OnceLock<Vec<Facet>> = OnceLock::new();
         if up <= 0. || !self.shows(at, 1.2, 1.) {
             return;

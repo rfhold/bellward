@@ -1,6 +1,6 @@
 //! Where animals live, what is left of a dead one, and when the next one comes.
 use super::{
-    Beast,
+    Beast, Coming,
     ground::{Ground, pasture},
     mind::{Mind, Scene, think, watched},
     pose::{Animal, Bones, Doing, Place},
@@ -203,6 +203,12 @@ impl Server {
             }
             if p.hp > 0. {
                 b.dead = 0.;
+                if let Some(c) = &mut b.coming {
+                    c.age += 1;
+                    if c.age > 240 && (b.place != Place::Air || c.age > 3600) {
+                        b.coming = None;
+                    }
+                }
                 let home = b.mind.as_ref().map(|m| m.home);
                 // One that was thrown into a house or a river goes home once nobody looks. Whoever
                 // leads it does.
@@ -225,19 +231,42 @@ impl Server {
                 play.shed(thing, p.at, p.lift, &s.actors);
             }
             let b = play.fighters[id].beast.as_mut().unwrap();
+            if b.dead == 0. {
+                b.coming = None;
+            }
             b.dead += DT;
             let (kind, led) = (b.kind, b.mind.is_none());
             let gathers = kind.row().gathers;
-            if gathers > 0. && b.dead >= gathers && b.bones == Bones::Whole {
+            if p.kind != Body::Gone && gathers > 0. && b.dead >= gathers && b.bones == Bones::Whole
+            {
                 b.bones = Bones::Gathered;
                 s.actors[id].hp = n.animal(kind).health * AGAIN;
                 continue;
+            }
+            if kind.door()
+                && let Some(mind) = &b.mind
+                && (b.dead >= LIES || p.kind == Body::Gone)
+                && b.coming.is_none()
+            {
+                let remain = (n.animal(kind).back as f32 - (b.dead - LIES).max(0.)).max(0.);
+                b.coming = Some(Coming::new(
+                    b,
+                    &p,
+                    &herds[mind.home],
+                    play.land.solid.is_some(),
+                    (remain * 60.).round() as u32,
+                ));
             }
             if p.kind != Body::Gone && b.dead >= LIES {
                 // From now on nothing touches it.
                 s.actors[id].kind = Body::Gone;
                 for (thing, at) in leaves(b, p.at, &n) {
+                    let skull = thing.info().id == "Z33";
                     play.shed(thing, at, p.lift, &s.actors);
+                    if skull && let Some(c) = &mut play.fighters[id].beast.as_mut().unwrap().coming
+                    {
+                        c.skull = play.items.last().map(|l| l.at);
+                    }
                 }
                 continue;
             }
@@ -245,7 +274,12 @@ impl Server {
                 continue;
             }
             b.left = b.left.min((1. - (b.dead - LIES) / FADES).max(0.));
-            if b.left > 0. {
+            let fading = b.left > 0.;
+            if let Some(mut c) = b.coming {
+                c.tick(kind, play, &s.effects, &s.fire_history, &s.frost);
+                play.fighters[id].beast.as_mut().unwrap().coming = Some(c);
+            }
+            if fading {
                 continue;
             }
             if play.fighters[id].doll.take().is_some()
@@ -254,13 +288,24 @@ impl Server {
                 physics.remove(id);
             }
             let b = play.fighters[id].beast.as_ref().unwrap();
-            let wait = if led { LED } else { n.animal(kind).back as f32 };
-            // Trying every second is enough.
-            if b.dead < LIES + wait || !(s.tick + id as u32).is_multiple_of(60) {
+            let ready = if let Some(c) = b.coming {
+                c.wait == 0
+            } else {
+                let wait = if led { LED } else { n.animal(kind).back as f32 };
+                b.dead >= LIES + wait && (s.tick + id as u32).is_multiple_of(60)
+            };
+            if !ready {
                 continue;
             }
-            let salt = id * 131 + s.tick as usize;
-            let next = if let Some(mind) = &b.mind {
+            let salt = b.lot.wrapping_mul(131).wrapping_add(s.tick as usize) & 0xffff_ffff;
+            let next = if let (Some(mind), Some(c)) = (&b.mind, b.coming) {
+                let Some(c) = c.space(kind, play, &s.actors) else {
+                    continue;
+                };
+                let (mut a, mut f) = wild(kind, mind.home, salt, c.at, &n);
+                c.enter(&mut a, f.beast.as_mut().unwrap());
+                Some((a, f))
+            } else if let Some(mind) = &b.mind {
                 let herd = &herds[mind.home];
                 let there = |at: Vec2| {
                     watched(&s.actors, &play.fighters, at, SEEN)
@@ -350,7 +395,7 @@ pub(crate) fn carried(s: &Snapshot) -> Vec<items::Loose> {
 /// Every dead wild animal for a saved world: its herd, the seconds until another one comes, and
 /// what it has still to give.
 #[cfg(feature = "minds")]
-pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Vec<items::Loose>)> {
+pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Option<Coming>, Vec<items::Loose>)> {
     let play = s.play.as_ref().unwrap();
     let all = play.fighters.iter().zip(&s.actors);
     all.filter_map(|(f, p)| {
@@ -365,7 +410,26 @@ pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Vec<items::Loose>)> {
             }));
         }
         let wait = play.balance.animal(b.kind).back as f32 - (b.dead - LIES).max(0.);
-        Some((&play.herds[b.mind.as_ref()?.home], wait.max(0.), given))
+        let home = &play.herds[b.mind.as_ref()?.home];
+        let coming = b.coming.filter(|c| c.age == 0).or_else(|| {
+            b.kind.door().then(|| {
+                let mut c = Coming::new(
+                    b,
+                    p,
+                    home,
+                    play.land.solid.is_some(),
+                    (wait.max(0.) * 60.) as u32,
+                );
+                c.skull = given.iter().find(|l| l.info().id == "Z33").map(|l| l.at);
+                c
+            })
+        });
+        Some((
+            home,
+            coming.map_or(wait.max(0.), |c| c.wait as f32 * DT),
+            coming,
+            given,
+        ))
     })
     .collect()
 }
@@ -379,6 +443,7 @@ pub(crate) fn lose(
     kind: Beast,
     at: Vec2,
     back: f32,
+    coming: Option<Coming>,
 ) {
     let Some(home) = (herds.iter()).position(|h| h.kind == kind && h.at.distance(at) < 1.) else {
         return;
@@ -391,6 +456,8 @@ pub(crate) fn lose(
         let b = f.beast.as_mut().unwrap();
         (p.hp, p.kind, b.left) = (0., Body::Gone, 0.);
         b.dead = LIES + (n.animal(kind).back as f32 - back).max(0.);
+        b.bones = Bones::Gathered;
+        b.coming = coming;
     }
 }
 /// What a dead animal gives, and where that lies around it. Asked twice, it gives the same.

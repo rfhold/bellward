@@ -175,6 +175,7 @@ pub struct Animal {
     pub(crate) shown: Option<Vec<Limb>>,
     /// Seconds since it died.
     pub(crate) dead: f32,
+    pub coming: Option<super::Coming>,
     /// Where it first stood.
     pub(crate) born: Vec2,
     /// A fixed roll for this life, independent of the body's index.
@@ -251,6 +252,7 @@ impl Animal {
             left: 1.,
             shown: None,
             dead: 0.,
+            coming: None,
             born: Vec2::ZERO,
             lot: salt,
             mind: None,

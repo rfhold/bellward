@@ -74,6 +74,8 @@ pub struct Lost {
     #[serde(with = "point")]
     pub at: Vec2,
     pub back: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coming: Option<beasts::Coming>,
 }
 /// A hot furnace by its place, and for how many pieces the heat lasts.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -584,11 +586,12 @@ impl Moment {
             thing: Item::of(&l.thing),
         };
         m.things.extend(beasts::carried(s).into_iter().map(dropped));
-        for (herd, back, given) in beasts::lost(s) {
+        for (herd, back, coming, given) in beasts::lost(s) {
             m.herds.push(Lost {
                 kind: herd.kind.name().into(),
                 at: herd.at,
                 back: back.round() as u32,
+                coming,
             });
             // Dropped just now. With 0 it would belong to the world and lie there for ever.
             m.things.extend(given.into_iter().map(dropped));
@@ -741,7 +744,16 @@ impl Moment {
             if let Some(kind) = Beast::named(&lost.kind) {
                 let (n, back) = (&play.balance, lost.back as f32);
                 let fighters = &mut play.fighters;
-                beasts::lose(actors, fighters, &play.herds, n, kind, lost.at, back);
+                beasts::lose(
+                    actors,
+                    fighters,
+                    &play.herds,
+                    n,
+                    kind,
+                    lost.at,
+                    back,
+                    lost.coming,
+                );
             }
         }
         play.land.drops = (this.drops.into_iter())

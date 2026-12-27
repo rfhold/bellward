@@ -927,7 +927,10 @@ impl Play {
                 f.reaching = 1;
                 busy = true;
                 match find {
-                    Find::Item(i) => drop(self.items.remove(i)),
+                    Find::Item(i) => {
+                        let taken = self.items.remove(i);
+                        self.took_skull(&taken);
+                    }
                     Find::Chunk(i) => self.land.pick(i),
                 }
                 for old in old {
@@ -1917,6 +1920,13 @@ impl Server {
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
         // What a body does with its whole weight goes past a tree and a shield to the next one.
         let on = hit.sweep && matches!(a, Action::Natural(_) | Action::Axe);
+        let nearest = targets
+            .first()
+            .filter(|_| !on)
+            .map_or(f32::INFINITY, |t| t.1);
+        if !works && damage > 0. && play.strike_sac(id, p, hit, &s.effects, nearest) && !on {
+            return met;
+        }
         for (j, dist) in targets {
             let d = (s.actors[j].at - p.at).normalize_or(p.dir);
             if let Some(w) = s.effects.iter().find(|w| {

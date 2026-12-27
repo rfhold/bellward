@@ -121,6 +121,8 @@ impl Frame {
                 self.circles(state, play);
             }
             self.settle(first);
+            #[cfg(feature = "native")]
+            self.returns(play);
             for h in &play.summons {
                 self.level(h.lift);
                 if !self.covered(h.at, h.lift) && self.shows(h.at, 1., 2.) {

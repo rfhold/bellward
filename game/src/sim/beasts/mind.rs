@@ -296,6 +296,17 @@ pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Tho
         asleep: false,
     };
     let beat = scene.s.tick + id as u32;
+    if let Some(c) = b.coming.filter(|c| c.age > 0)
+        && p.hp > 0.
+        && f.doll.is_none()
+        && f.frozen == 0.
+        && hurt.is_none()
+        && (c.age <= 130 || b.place == Place::Air)
+    {
+        let home = &scene.play.herds[out.mind.home];
+        c.walk(b, p, home, scene.play, &mut out);
+        return Some(out);
+    }
     let fights = matches!(out.mind.wish, Wish::Fight(_));
     let still = match b.place {
         Place::Ground => f.depth == 0. || b.model().has(Clip::Swimming),

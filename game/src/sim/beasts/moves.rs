@@ -640,7 +640,8 @@ impl Server {
             thing.count = 1;
             play.items[i].thing.count -= 1;
         } else {
-            play.items.remove(i);
+            let taken = play.items.remove(i);
+            play.took_skull(&taken);
         }
         play.fighters[id].beast.as_mut().unwrap().holds = Some(thing);
     }
