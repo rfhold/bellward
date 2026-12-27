@@ -1011,13 +1011,10 @@ impl Solid {
             if inside > 0.01 || far {
                 let mut back = last;
                 let (_, before) = self.free(&mut back, GIRTH, body(last, lift), true);
-                // The way back must not lead through a wall either.
-                if (before < inside || far && before < 0.01)
-                    && back.distance(last) < PUSH
-                    && self.clear(last, back, lift)
-                {
-                    p = back;
-                } else if far {
+                // If a body already overlaps furniture, ease it out a piece at a time.
+                if (before < inside || far && before < 0.01) && self.clear(last, back, lift) {
+                    p = last + (back - last).clamp_length_max(PUSH);
+                } else if far || !self.clear(last, p, feet) {
                     p = last;
                 }
                 break;
