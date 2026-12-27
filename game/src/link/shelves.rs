@@ -376,7 +376,7 @@ pub fn handbook() -> Handbook {
             "What a script can see: me, persons, friends, party, animals, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, gather, fish, milk, eat, make things, teleport, speak, friends and party. Load it to look up a verb, its options or why it returned false."
+            "Script verbs for movement, fights, gathering, cooking, fishing, mounts, travel, friends and parties. Look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."
@@ -433,6 +433,14 @@ pub fn tidy(v: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_handbook_descriptions_fit_on_one_short_line() {
+        for t in handbook().0 {
+            assert!((1..=200).contains(&t.about.chars().count()), "{}", t.name);
+            assert!(!t.about.chars().any(char::is_control), "{}", t.name);
+        }
+    }
 
     #[test]
     fn a_shelf_has_every_spell_and_item() {
