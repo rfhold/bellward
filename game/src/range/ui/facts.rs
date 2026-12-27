@@ -82,6 +82,8 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
 pub fn no_cast(s: &Snapshot, f: &Fighter) -> Option<&'static str> {
     if f.wisp.is_some() {
         Some("Not as a wisp")
+    } else if f.saddle.is_some() {
+        Some("Dismount first")
     } else if f.ghost.is_some() {
         Some("Not as a ghost")
     } else if s.actors[s.you()].hp <= 0. {
@@ -184,6 +186,12 @@ pub fn about(gear: &Gear, index: ItemIndex) -> String {
     if item.id == BREATH_PAGE {
         return "A page for the Dragon book.".into();
     }
+    if item.id == "I32" {
+        return "Aim at a wild mount within 9 m. Hold Lasso until it settles.".into();
+    }
+    if item.id == "I33" {
+        return "Choose Whistle from Mount to call your mounts within 60 m.".into();
+    }
     if let Some(d) = damage_of(item, gear.item(AMMO)) {
         let what = match item.kind {
             Kind::Bow => "Hold to draw, release to shoot.",
@@ -199,7 +207,8 @@ pub fn about(gear: &Gear, index: ItemIndex) -> String {
         let (there, party) = (CIRCLES[to].name, n.teleport.party);
         return format!(
             "Takes you to the {there} circle once you have stood in it. \
-             It {costs}, or {party} of each with your party."
+             It {costs}, {} of each with mounts, or {party} of each with your party.",
+            n.teleport.mounts
         );
     }
     match item.kind {

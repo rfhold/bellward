@@ -280,7 +280,7 @@ pub(super) fn loud(speed: f32) -> f32 {
 /// What a wild mob does in this tick. Nothing for one that sleeps on.
 pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Thought> {
     let (p, f) = (&scene.s.actors[id], &scene.play.fighters[id]);
-    if f.ridden.is_some() {
+    if f.ridden.is_some() || f.mount.is_some() {
         return None;
     }
     let b = f.beast.as_deref()?;

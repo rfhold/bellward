@@ -242,6 +242,8 @@ pub enum Act {
     Balance,
     Possess,
     Wisp,
+    Lasso,
+    Mount,
 }
 /// Up, left, down and right, as W A S D are read.
 pub const WALK: [Act; 4] = [Act::Up, Act::Left, Act::Down, Act::Right];
@@ -293,7 +295,7 @@ const fn two(a: KeyCode, b: KeyCode) -> Places {
 const fn click(b: MouseButton) -> Places {
     [Some(Press::Mouse(b)), None]
 }
-pub const COUNT: usize = 40;
+pub const COUNT: usize = 42;
 /// Every act, in the order of `Act`, with the keys that it has at first.
 pub static ACTS: [Row; COUNT] = [
     row(Act::Up, "up", "Up", ["Walk up", ""], one(KeyW)),
@@ -549,6 +551,26 @@ pub static ACTS: [Row; COUNT] = [
         ],
         one(KeyU),
     ),
+    row(
+        Act::Lasso,
+        "lasso",
+        "Lasso",
+        [
+            "Point at a wild mount and hold",
+            "Keep holding against the pull.",
+        ],
+        one(KeyN),
+    ),
+    row(
+        Act::Mount,
+        "mount",
+        "Mount",
+        [
+            "Ride, whistle, care or unload",
+            "Press again while riding to get off.",
+        ],
+        one(KeyM),
+    ),
 ];
 const QUEUE: &str = "Again for up to 3 runes. The tab Elements says which it is.";
 /// The groups on the page Keys and how many acts each has.
@@ -558,7 +580,7 @@ pub const GROUPS: [(&str, usize); 6] = [
     ("Hands", 3),
     ("People", 3),
     ("Tabs", 6),
-    ("Game", 7),
+    ("Game", 9),
 ];
 
 /// The key that a row of the file puts there, or that there is none. Nothing if it says nothing

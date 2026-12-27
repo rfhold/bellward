@@ -176,6 +176,13 @@ pub struct Notice {
 
 #[derive(Clone, Debug, Default)]
 pub struct Fighter {
+    pub mount: Option<Box<mounts::Mount>>,
+    pub wary: u32,
+    pub rope: Option<mounts::Rope>,
+    pub saddle: Option<usize>,
+    pub(crate) seat: Option<Vec3>,
+    pub mount_note: Option<(&'static str, u32)>,
+    pub(crate) mount_reply: (u32, Option<&'static str>),
     pub(crate) powers: rare::Powers,
     pub(crate) previous_at: Vec2,
     pub gesture: Hand,
@@ -1154,6 +1161,7 @@ impl Server {
             }
         }
         let arrived = teleport::arrive(s, &mut self.physics, &mut pads);
+        mounts::orders(s, &mut pads, &mut self.paths);
         let play = s.play.as_mut().unwrap();
         let before: Vec<_> = s.actors.iter().map(|a| (a.at, a.hp)).collect();
         let tick = s.tick;
@@ -1529,6 +1537,7 @@ impl Server {
         let play = s.play.as_mut().unwrap();
         play.circles(&s.actors, &before);
         play.trances(&s.actors, &before);
+        play.riders(&mut s.actors, &before);
         let solid = play.land.solid;
         let all = play.fighters.iter_mut().zip(&mut s.actors);
         for ((f, a), (was, old)) in all.zip(poses) {
@@ -1549,6 +1558,7 @@ impl Server {
             }
             f.settle(was, old, a, s.tick);
         }
+        play.seats(&s.actors);
         self.state.play.as_mut().unwrap().teach();
         for id in fallen {
             self.bury(id);

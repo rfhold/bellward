@@ -451,8 +451,8 @@ const HELP: [&[(By, &str)]; 4] = [
     ],
     &[
         (Of(&[Act::Use]), "Take, use a station"),
-        (Fixed(""), "Hold: gather, or"),
-        (Fixed(""), "as a ghost, rise"),
+        (Fixed(""), "Hold: gather, rise"),
+        (Of(&[Act::Lasso, Act::Mount]), "Lasso, mount"),
         (Of(&[Act::Drop]), "Drop held item"),
         (Of(&[Act::Drink]), "Drink a potion"),
         (Of(&[Act::Pack]), "Pack, book, runes"),

@@ -249,6 +249,8 @@ fn facts(n: &Balance) -> Facts {
     f.insert("cast", seconds(n.teleport.cast));
     f.insert("alone", n.teleport.alone.to_string());
     f.insert("party", n.teleport.party.to_string());
+    f.insert("mounts", n.teleport.mounts.to_string());
+    f.insert("saddle_reach", num(crate::sim::mounts::TRAVEL));
     f.insert("reach", num(n.teleport.reach));
     f.insert("vanish", (super::goods::VANISH / 60).to_string());
     f.insert("decay", (super::goods::DECAY / 60).to_string());

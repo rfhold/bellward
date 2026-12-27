@@ -34,6 +34,8 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | Ctrl | Roll in the movement direction, or toward the cursor when standing |
 | F / G | Take the nearest item, log or stone. Hold it at a tree, a rock or a plant to work there / drop the main hand item |
 | Q | Drink the potion that helps: Health if you are hurt, Stamina if less than half is left, else Endurance |
+| Hold N | Throw a lasso at the wild mount under the cursor and hold against its pull |
+| M | Ride, care, feed, unload, revive or whistle. Press again in the saddle to get off |
 | I / Tab / H | Open or close the Pack, Elements or Help tab. Click the shirt for the Worn tab, the bars for the Skills tab and the key caps for the Keys tab. |
 | Z and E, or left and right arrows / wheel | Rotate the camera / zoom at a fixed pitch. Over the map, the wheel zooms the map. |
 | P | With the mouse on a character: invite them into your party, or accept their invitation. Hold for a second with the mouse on nobody to leave the party. |
@@ -150,6 +152,21 @@ The mine, Troll cave, crypt, sinkhole, tomb and volcanic shaft open into one cav
 
 The old field with its rows of items is still there for the rule tests and the capture scenes of spells (`Server::grounds`).
 
+### Mounts
+
+Make a Lasso from Hemp rope at a workbench. Carry it or put it in your main hand. Aim at a donkey within 9 m on River road and hold **N** until it settles. Most animals break loose and stay wary for a minute. Every try teaches Taming.
+
+| Mount | Taming | Found in | Sprint | Pack |
+|---|---:|---|---|---:|
+| Donkey | 1 | River road | 5.5 m/s, keeps calm in a fight | 12 |
+| Camel | 10 | Desert | 6.5 m/s even on dunes | 16 |
+| Horse | 20 | Flower meadows | 10.5 m/s on turf and roads | 4 |
+| Ibex | 30 | Snowy tundra | 7 m/s, aim at a ledge and press Ctrl to climb | 0 |
+
+Press **M** beside your mount to ride. Move as usual and hold Shift to sprint. You both learn as you ride. Every 300 m up to level 20 your mount gets faster and gains stamina. Pack animals gain a slot at levels 5, 10, 15 and 20. Get off to fight, cast or handle items. Right-click a stack in your pack and choose **Pack** to put it on your nearest mount. Choose **Unload** from **M** to take it back.
+
+Make a Whistle from a Log and choose **Whistle** from **M** to call your mounts within 60 m. **Care** and **Feed** heal wounds and teach Taming. Feed uses Wheat. At zero health you have five minutes to cast Revive or use **M** and a Health potion. After that you lose the mount and its pack falls to the ground.
+
 ### Teleport circles
 
 Seven rune stones stand in a ring round a flat stone with the sigil of the place. The tablet and the map show the same sigil in the same color.
@@ -170,7 +187,7 @@ Seven rune stones stand in a ring round a flat stone with the sigil of the place
 
 Stand in a circle once and you know it. From then on its tablet takes you there: click the tablet in your pack and choose **Teleport**. In a party the list also has **Take**, which brings the party along. You stand still for 3 seconds and hold the tablet, while a ring of light grows round you that everybody sees. A bar over your head shows how far the cast is and who would come along.
 
-* Alone you pay 1 Arcane and 1 Wind rune. With the party you pay 7 of each, and the light reaches 4 m.
+* Alone you pay 1 Arcane and 1 Wind rune. **Mounts** takes your mounts within 2 m for 3 of each. **Take** brings your mounts and party within 4 m for 7 of each. Mounts left behind walk to you.
 * The living members of your party who stand in the light at the end come along, but not through a wall or from another floor. They need no tablet, no runes and no knowledge of the circle.
 * A hit, a push, a fall, a step or another action breaks the cast. You pay on arrival, so a broken cast costs nothing. The tablet stays with you.
 * The cast does not begin in water, or while you are frozen or knocked down.

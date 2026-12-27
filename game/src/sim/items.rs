@@ -1134,6 +1134,8 @@ impl Gear {
 /// One item chosen in the pack screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
+    Mount(super::mounts::Order),
+    Caravan(ItemIndex),
     /// Drop from a `Gear::worn` slot.
     DropWorn(usize),
     /// Drop one item from a place in the pack.
@@ -1141,21 +1143,35 @@ pub enum Pick {
     /// Drop the whole stack from a place in the pack.
     DropStack(usize),
     /// Drop up to so many from a place in the pack, as one stack.
-    DropSome { place: usize, count: u16 },
+    DropSome {
+        place: usize,
+        count: u16,
+    },
     /// Drop up to `RUNE_PILE` runes of one element, from bags or stacks.
     DropRunes(usize),
     /// Drop up to so many runes of one element, as one stack.
-    DropSomeRunes { element: usize, count: u16 },
+    DropSomeRunes {
+        element: usize,
+        count: u16,
+    },
     /// Drop a page out of a book.
-    DropPage { from: Shelf, page: usize },
+    DropPage {
+        from: Shelf,
+        page: usize,
+    },
     /// Drink one of a counted catalog item.
     Drink(ItemIndex),
     /// Cast a teleport with this tablet, alone or with the party. See `sim::teleport`.
-    Travel { tablet: ItemIndex, party: bool },
+    Travel {
+        tablet: ItemIndex,
+        party: bool,
+    },
     /// Lead this body with the Possession tablet, by number, or come back. See `sim::possess`.
     Possess(Option<usize>),
     /// Fly about as a light with the Wisp lantern, or come back. `dark`: others do not see it.
-    Wisp { dark: bool },
+    Wisp {
+        dark: bool,
+    },
     /// Put a worn item in the pack.
     Stow(usize),
     /// Put on an item from a place in the pack.
@@ -1167,9 +1183,15 @@ pub enum Pick {
     /// Drop from a place of the belt.
     DropBelt(usize),
     /// Put the page at a place in the pack into a book.
-    Shelve { place: usize, into: Shelf },
+    Shelve {
+        place: usize,
+        into: Shelf,
+    },
     /// Take a page out of a book into the pack.
-    Unshelve { from: Shelf, page: usize },
+    Unshelve {
+        from: Shelf,
+        page: usize,
+    },
     /// Move a page straight from one book to another.
     Rebind {
         from: Shelf,

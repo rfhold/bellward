@@ -260,7 +260,7 @@ pub fn skills(b: Rect) -> (Vec<(&'static str, f32)>, Vec<(Skill, Rect)>) {
     (heads, all)
 }
 /// Height of a line of the tab Keys, and of the name over a group.
-const BIND: Vec2 = Vec2::new(20., 18.);
+const BIND: Vec2 = Vec2::new(18., 18.);
 /// Where the second column of the tab Keys begins.
 pub const BINDS: f32 = 210.;
 /// The heading of each group on the tab Keys, and the line of each act. Two groups are on the left.

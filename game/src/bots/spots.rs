@@ -128,6 +128,8 @@ named!(
 /// How far the cast of a teleport is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Teleporting {
+    #[serde(default)]
+    pub mounts: bool,
     pub to: Circle,
     /// The party comes along, as far as it stands near.
     pub party: bool,
@@ -138,6 +140,7 @@ impl Teleporting {
     pub(super) fn of(t: &Travel) -> Self {
         Self {
             to: Circle(t.to),
+            mounts: t.mounts,
             party: t.party,
             share: t.done(),
         }
