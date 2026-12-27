@@ -38,6 +38,7 @@ macro_rules! complain {
 const USAGE: &str = "\
 world run NAME [--port N] [--facts PATH]
 world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
+world add-player NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
 world party NAME CHARACTER CHARACTER...
 world race NAME [TEAM CHARACTER...]
 world give NAME CHARACTER ITEM
@@ -76,7 +77,7 @@ fn act(args: &[String]) -> io::Result<()> {
     }
     let known: &[&str] = match plain.first() {
         Some(&"run") => &["port", "facts"],
-        Some(&"add") => &["human", "kit", "at"],
+        Some(&"add" | &"add-player") => &["human", "kit", "at"],
         _ => &[],
     };
     if let Some((name, _)) = options.iter().find(|o| !known.contains(&o.0)) {
@@ -98,7 +99,7 @@ fn act(args: &[String]) -> io::Result<()> {
             number("port", 0, u16::MAX)?.unwrap_or(PORT),
             option("facts"),
         ),
-        ["add", name, who] => {
+        [command @ ("add" | "add-player"), name, who] => {
             let human = number("human", 1, HUMANS as u16)?;
             add(
                 name,
@@ -106,6 +107,7 @@ fn act(args: &[String]) -> io::Result<()> {
                 human,
                 option("kit").unwrap_or("fighter"),
                 option("at"),
+                command == "add-player",
             )
         }
         ["party", name, ref who @ ..] => party(name, who),
@@ -166,7 +168,14 @@ fn run(name: &str, port: u16, path: Option<&str>) -> io::Result<()> {
     }
     Ok(())
 }
-fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -> io::Result<()> {
+fn add(
+    name: &str,
+    who: &str,
+    human: Option<u16>,
+    kit: &str,
+    at: Option<&str>,
+    window: bool,
+) -> io::Result<()> {
     if !sheet::good_name(who) {
         return Err(wrong(
             "A name is a letter, then letters, digits or -, at most 24",
@@ -197,6 +206,7 @@ fn add(name: &str, who: &str, human: Option<u16>, kit: &str, at: Option<&str>) -
     let kit = arena::kit(kit).into_iter().map(String::from).collect();
     let mut sheet = Sheet::new(who, human % HUMANS, kit);
     sheet.start = start;
+    sheet.window = window;
     let tokens = bellward_gate::Tokens::default();
     let token = tokens.make(who)?;
     sheet.token = tokens.rows().pop();
@@ -404,6 +414,10 @@ fn call(name: &str, new: &str) -> io::Result<()> {
 }
 fn list(name: &str) -> io::Result<()> {
     for s in sheet::peek(name)? {
+        if s.window {
+            tell!("{}  human {}  window", s.name, s.human + 1);
+            continue;
+        }
         let version = (s.script.as_ref())
             .and_then(|s| s.versions.last())
             .map_or("no script".into(), |v| format!("script {}", v.number));

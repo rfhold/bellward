@@ -144,7 +144,7 @@ enum Paper {
 }
 
 pub struct World {
-    _folder: Arc<Folder>,
+    folder: Arc<Folder>,
     ground: Ground,
     /// Seconds it had run before this start.
     since: f64,
@@ -152,6 +152,7 @@ pub struct World {
     pub bots: Bots,
     names: Vec<String>,
     souls: Vec<Soul>,
+    windows: Vec<Sheet>,
     /// Whose file was written last.
     saved: usize,
     gate: Option<Gate>,
@@ -200,12 +201,13 @@ impl World {
         room: Option<usize>,
     ) -> io::Result<(Self, Server)> {
         let folder = Arc::new(Folder::open(name, what, false)?);
-        let (mut ground_file, mut sheets, mut news) = folder.load()?;
+        let (mut ground_file, sheets, mut news) = folder.load()?;
         if let Some(g) = &mut ground_file
             && g.ore_news.is_none()
         {
             g.ore_news = Some(g.names(&sheets).cloned().collect());
         }
+        let (windows, mut sheets): (Vec<_>, Vec<_>) = sheets.into_iter().partition(|s| s.window);
         let most = room.unwrap_or(ROOM).saturating_sub(usize::from(player));
         if sheets.len() > most {
             for s in sheets.drain(most..) {
@@ -250,6 +252,9 @@ impl World {
         friends(&ground_file.player, ground_file.friends.clone());
         for s in &mut sheets {
             friends(&s.name, std::mem::take(&mut s.friends));
+        }
+        for s in &windows {
+            friends(&s.name, s.friends.clone());
         }
         bots.band(&mut server);
         let play = server.field().1;
@@ -341,13 +346,14 @@ impl World {
             .name("scribe".into())
             .spawn(move || write(papers, &desk, &history, &kept))?;
         let mut world = Self {
-            _folder: folder,
+            folder,
             ground: ground_file,
             since,
             tick: server.snapshot().tick,
             bots,
             names,
             souls,
+            windows,
             saved: 0,
             gate: Some(gate),
             door,
@@ -378,6 +384,22 @@ impl World {
             .ore_news
             .as_mut()
             .is_some_and(|waiting| waiting.remove(name))
+    }
+    pub(crate) fn directory(&self) -> &std::path::Path {
+        &self.folder.path
+    }
+    pub(crate) fn window_tokens(&self) -> Tokens {
+        let rows = self
+            .windows
+            .iter()
+            .filter_map(|s| s.token.as_ref().filter(|r| r.who == s.name).cloned());
+        Tokens::load(rows.collect())
+    }
+    pub(crate) fn admit(&mut self, server: &mut Server, name: &str) -> Option<usize> {
+        let part = newcomer(self.windows.iter().find(|s| s.name == name)?);
+        let id = self.join(server, &part)?;
+        self.bots.band(server);
+        Some(id)
     }
     /// Somebody comes in to play, as they left this world or as a newcomer.
     /// `None`: they are here already, or the world is full.
@@ -877,6 +899,19 @@ impl World {
                 paper.try_send(next).is_ok()
             };
             hand_over(&mut world, &mut souls, &mut last, |s| &mut s.urgent, send);
+            if s.tick.is_multiple_of(KEEP) {
+                for sheet in &mut self.windows {
+                    let friends = self.bots.bonds.friends.get(&sheet.name);
+                    if let Some(friends) = friends.filter(|f| **f != sheet.friends) {
+                        let mut changed = sheet.clone();
+                        changed.friends.clone_from(friends);
+                        if paper.try_send(Paper::Sheet(Box::new(changed))).is_err() {
+                            break;
+                        }
+                        sheet.friends.clone_from(friends);
+                    }
+                }
+            }
         }
         (self.souls, self.urgent, self.saved) = (souls, world, last);
         self.goods.tick(server);
@@ -922,6 +957,14 @@ impl World {
         }
         for soul in &mut self.souls {
             let sheet = soul.keep(now, &self.bots.bonds);
+            if paper.send(Paper::Sheet(Box::new(sheet))).is_err() {
+                break;
+            }
+        }
+        for mut sheet in std::mem::take(&mut self.windows) {
+            if let Some(friends) = self.bots.bonds.friends.get(&sheet.name) {
+                sheet.friends.clone_from(friends);
+            }
             if paper.send(Paper::Sheet(Box::new(sheet))).is_err() {
                 break;
             }
@@ -1149,7 +1192,9 @@ fn write(
                 folder.save_ground(&ground)
             }
             Paper::Sheet(mut sheet) => {
-                fill(&mut sheet, history, kept);
+                if !sheet.window {
+                    fill(&mut sheet, history, kept);
+                }
                 folder.save_owned(*sheet)
             }
         };

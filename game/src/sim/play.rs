@@ -535,7 +535,8 @@ impl Play {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Pad {
     pub aim: Vec2,
     pub ground: Vec2,

@@ -59,6 +59,9 @@ pub struct Sheet {
     pub form: u32,
     pub name: String,
     pub human: usize,
+    /// A window can join with this character. Its token never opens the script editor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub window: bool,
     #[serde(default)]
     pub friends: Friends,
     /// The land that its author knows of.

@@ -18,7 +18,9 @@ use crate::sim::{
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// The keys for whoever leads a mob.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum Button {
     Left,
     Right,

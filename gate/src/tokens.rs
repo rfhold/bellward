@@ -109,6 +109,10 @@ impl Tokens {
         gone
     }
 
+    /// The name that belongs to a presented token in this set.
+    pub fn authenticate(&self, token: &Token) -> Option<String> {
+        self.find(token.show()).map(|(name, _)| name)
+    }
     pub(crate) fn find(&self, token: &str) -> Option<(String, Hash)> {
         let hash = hash(token);
         self.owner(&hash).map(|who| (who, hash))

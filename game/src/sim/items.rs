@@ -1094,7 +1094,8 @@ impl Gear {
 }
 
 /// One item chosen in the pack screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Pick {
     /// Drop from a `Gear::worn` slot.
     DropWorn(usize),
@@ -1140,7 +1141,7 @@ pub enum Pick {
     },
 }
 /// A book: the one in the off hand, or one at a place in the pack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Shelf {
     Held,
     Packed(usize),

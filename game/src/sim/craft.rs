@@ -12,7 +12,8 @@ use crate::sim::items::ItemIndex;
 use glam::{Vec2, Vec3Swizzles};
 
 /// What a pad wants of a station.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Make {
     /// So many pieces of a thing, at the station whose grid point is nearest to `at`.
     Begin {
