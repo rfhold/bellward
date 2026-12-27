@@ -1,0 +1,219 @@
+{
+ "id": "K10",
+ "name": "Silk robe",
+ "triangles": 1944,
+ "size_m": [
+  0.8712,
+  0.5469,
+  1.012
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Chest",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter, first rig, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "starts_from": "K06",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/K10/K10.glb",
+  "bytes": 123616,
+  "tris": 1944,
+  "size_xyz_m": [
+   0.8712,
+   0.5469,
+   1.012
+  ],
+  "min_xyz": [
+   -0.4356,
+   -0.2907,
+   -0.6557
+  ],
+  "max_xyz": [
+   0.4356,
+   0.2562,
+   0.3563
+  ],
+  "materials": {
+   "Shaded silk": [
+    0.352,
+    0.328,
+    0.287
+   ],
+   "Shaded edge": [
+    0.238,
+    0.22,
+    0.191
+   ],
+   "Shaded lining": [
+    0.093,
+    0.084,
+    0.076
+   ],
+   "Sash dark": [
+    0.048,
+    0.04,
+    0.042
+   ],
+   "Sash fold": [
+    0.031,
+    0.025,
+    0.028
+   ],
+   "Pale silk": [
+    0.445,
+    0.423,
+    0.366
+   ],
+   "Hem silk": [
+    0.305,
+    0.283,
+    0.242
+   ],
+   "Pale lining": [
+    0.127,
+    0.117,
+    0.102
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Crossed collar",
+    "tris": 248,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sash",
+    "tris": 216,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sash knot",
+    "tris": 76,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sash tail long",
+    "tris": 56,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sash tail short",
+    "tris": 44,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Tunic",
+    "tris": 1304,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Sash",
+    "Crossed collar",
+    23
+   ],
+   [
+    "Sash knot",
+    "Sash",
+    67
+   ],
+   [
+    "Sash tail long",
+    "Sash",
+    16
+   ],
+   [
+    "Sash tail long",
+    "Sash knot",
+    27
+   ],
+   [
+    "Sash tail short",
+    "Sash",
+    18
+   ],
+   [
+    "Sash tail short",
+    "Sash knot",
+    23
+   ],
+   [
+    "Sash tail short",
+    "Sash tail long",
+    20
+   ],
+   [
+    "Tunic",
+    "Crossed collar",
+    78
+   ],
+   [
+    "Tunic",
+    "Sash",
+    165
+   ],
+   [
+    "Tunic",
+    "Sash knot",
+    65
+   ],
+   [
+    "Tunic",
+    "Sash tail long",
+    6
+   ],
+   [
+    "Tunic",
+    "Sash tail short",
+    4
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [
+  "The shirt sleeves show in the wide sleeves with raised arms and in a crouch, exactly as on K06",
+  "In a crouch the front lies over the thighs like a stiff cloth and covers most of the sash tails",
+  "Under a cape the tips of the collar and sleeves show in small spots, as with K06"
+ ],
+ "deviations": [
+  "Knee length; the front of the skirt also follows Thigh.L and Thigh.R, which K06 does not need"
+ ]
+}

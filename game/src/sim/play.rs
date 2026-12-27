@@ -1788,9 +1788,7 @@ impl Server {
         p.dir = play.fighters[id].aim;
         let hit = a.melee(hand.step);
         let range = hit.range;
-        let tier = play.fighters[id]
-            .held(if hand.off { OFF } else { MAIN })
-            .map_or(1, |item| item.tier);
+        let weapon = play.fighters[id].held(if hand.off { OFF } else { MAIN });
         let n = play.balance.clone();
         let f = &play.fighters[id];
         let own = f.beast.as_ref().and_then(|b| b.kind.wields(a, &n));
@@ -1798,7 +1796,7 @@ impl Server {
             let metal = if a == Action::Punch {
                 1.
             } else {
-                n.tier_damage(tier)
+                weapon.map_or(1., |item| item.weapon_factor(&n))
             };
             let level = f.skills.level(Skill::Strength, &n);
             n.strike(a).unwrap_or(0.) * metal * n.sharper(level)

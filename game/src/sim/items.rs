@@ -33,6 +33,7 @@ pub enum Slot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Sword,
+    Maul,
     Knife,
     Bow,
     Arrow,
@@ -111,20 +112,26 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 195] = [
+pub const ITEMS: [Item; 223] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
     item("A04", "Mithril scimitar", Slot::Main, Kind::Sword, 4),
     item("A05", "Adamant estoc", Slot::Main, Kind::Sword, 5),
+    item("A06", "Thirsting blade", Slot::Main, Kind::Sword, 5),
+    item("A07", "Ogre's maul", Slot::Both, Kind::Maul, 5),
+    item("A08", "Frost maul", Slot::Both, Kind::Maul, 5),
     item("B01", "Bronze knife", Slot::Either, Kind::Knife, 1),
     item("B02", "Iron knife", Slot::Either, Kind::Knife, 2),
     item("B03", "Steel knife", Slot::Either, Kind::Knife, 3),
     item("B04", "Mithril knife", Slot::Either, Kind::Knife, 4),
     item("B05", "Adamant knife", Slot::Either, Kind::Knife, 5),
+    item("B06", "Packfang knife", Slot::Either, Kind::Knife, 5),
+    item("B07", "Stinger dagger", Slot::Either, Kind::Knife, 5),
     item("C01", "Yew bow", Slot::Both, Kind::Bow, 1),
     item("C02", "Bone bow", Slot::Both, Kind::Bow, 3),
     item("C03", "Ancient bow", Slot::Both, Kind::Bow, 5),
+    item("C04", "Marrow bow", Slot::Both, Kind::Bow, 5),
     item("D01", "Bronze arrow", Slot::Ammo, Kind::Arrow, 1),
     item("D02", "Iron arrow", Slot::Ammo, Kind::Arrow, 2),
     item("D03", "Steel arrow", Slot::Ammo, Kind::Arrow, 3),
@@ -134,18 +141,22 @@ pub const ITEMS: [Item; 195] = [
     item("E02", "Pearl staff", Slot::Both, Kind::Staff, 2),
     item("E03", "Sun staff", Slot::Both, Kind::Staff, 3),
     item("E04", "Jade staff", Slot::Both, Kind::Staff, 4),
+    item("E05", "Brood staff", Slot::Both, Kind::Staff, 4),
     item("F01", "Rowan wand", Slot::Main, Kind::Wand, 1),
     item("F02", "Ivory wand", Slot::Main, Kind::Wand, 2),
     item("F03", "Amethyst wand", Slot::Main, Kind::Wand, 3),
+    item("F04", "Unicorn wand", Slot::Main, Kind::Wand, 3),
     item("G01", "Quill book", Slot::Off, Kind::Book, 1),
     item("G02", "Herbal", Slot::Off, Kind::Book, 1),
     item("G03", "Clasped book", Slot::Off, Kind::Book, 1),
     item("G04", "Travel book", Slot::Pack, Kind::Book, 1),
+    item("G05", "Dragon book", Slot::Off, Kind::Book, 1),
     item("H01", "Oak buckler", Slot::Off, Kind::Shield, 1),
     item("H02", "Ironbound shield", Slot::Off, Kind::Shield, 2),
     item("H03", "Steel shield", Slot::Off, Kind::Shield, 3),
     item("H04", "Mithril shield", Slot::Off, Kind::Shield, 4),
     item("H05", "Adamant shield", Slot::Off, Kind::Shield, 5),
+    item("H06", "Shell shield", Slot::Off, Kind::Shield, 5),
     item("I01", "Bronze axe", Slot::Both, Kind::Axe, 1),
     item("I02", "Bronze pickaxe", Slot::Both, Kind::Pick, 1),
     item("I03", "Iron axe", Slot::Both, Kind::Axe, 2),
@@ -183,6 +194,8 @@ pub const ITEMS: [Item; 195] = [
     item("J05", "Adamant helm", Slot::Head, Kind::Helm, 5),
     item("J06", "Wizard hat", Slot::Head, Kind::Helm, 1),
     item("J07", "Leather coif", Slot::Head, Kind::Helm, 1),
+    item("J08", "Owl-eye hood", Slot::Head, Kind::Helm, 5),
+    item("J09", "Bull-horn helmet", Slot::Head, Kind::Helm, 5),
     item("K01", "Bronze cuirass", Slot::Chest, Kind::Cuirass, 1),
     item("K02", "Iron cuirass", Slot::Chest, Kind::Cuirass, 2),
     item("K03", "Steel cuirass", Slot::Chest, Kind::Cuirass, 3),
@@ -190,6 +203,9 @@ pub const ITEMS: [Item; 195] = [
     item("K05", "Adamant cuirass", Slot::Chest, Kind::Cuirass, 5),
     item("K06", "Linen wrap", Slot::Chest, Kind::Cuirass, 1),
     item("K07", "Leather jerkin", Slot::Chest, Kind::Cuirass, 1),
+    item("K08", "Croc-hide jerkin", Slot::Chest, Kind::Cuirass, 5),
+    item("K09", "Dragonscale cuirass", Slot::Chest, Kind::Cuirass, 5),
+    item("K10", "Silk robe", Slot::Chest, Kind::Cuirass, 5),
     item("L01", "Bronze greaves", Slot::Legs, Kind::Greaves, 1),
     item("L02", "Iron greaves", Slot::Legs, Kind::Greaves, 2),
     item("L03", "Steel greaves", Slot::Legs, Kind::Greaves, 3),
@@ -202,13 +218,19 @@ pub const ITEMS: [Item; 195] = [
     item("M03", "Fleece boots", Slot::Feet, Kind::Boots, 1),
     item("M04", "Steel boots", Slot::Feet, Kind::Boots, 3),
     item("M05", "Moss boots", Slot::Feet, Kind::Boots, 1),
+    item("M06", "Burglar's boots", Slot::Feet, Kind::Boots, 3),
+    item("M07", "Ibex-horn boots", Slot::Feet, Kind::Boots, 3),
     item("N01", "Leather gloves", Slot::Hands, Kind::Gloves, 1),
     item("N02", "Iron gloves", Slot::Hands, Kind::Gloves, 2),
     item("N03", "Moss gloves", Slot::Hands, Kind::Gloves, 1),
+    item("N04", "Gravedigger's gloves", Slot::Hands, Kind::Gloves, 2),
     item("O01", "Reed cape", Slot::Cape, Kind::Cape, 1),
     item("O02", "Leaf cape", Slot::Cape, Kind::Cape, 1),
     item("O03", "Plum cape", Slot::Cape, Kind::Cape, 1),
     item("O04", "Lined cape", Slot::Cape, Kind::Cape, 1),
+    item("O05", "Bearskin cape", Slot::Cape, Kind::Cape, 1),
+    item("O06", "Shroud cape", Slot::Cape, Kind::Cape, 1),
+    item("O07", "Count's cape", Slot::Cape, Kind::Cape, 1),
     item("P01", "Sun signet", Slot::Ring, Kind::Ring, 1),
     item("P02", "Iron band", Slot::Ring, Kind::Ring, 2),
     item("P03", "Leaf band", Slot::Ring, Kind::Ring, 1),
@@ -217,6 +239,10 @@ pub const ITEMS: [Item; 195] = [
     item("P06", "Pearl ring", Slot::Ring, Kind::Ring, 1),
     item("P07", "Folded ring", Slot::Ring, Kind::Ring, 1),
     item("P08", "Amethyst signet", Slot::Ring, Kind::Ring, 1),
+    item("P09", "Widow's ring", Slot::Ring, Kind::Ring, 1),
+    item("P10", "Moonclaw ring", Slot::Ring, Kind::Ring, 1),
+    item("P11", "Cinder ring", Slot::Ring, Kind::Ring, 1),
+    item("P12", "Blood signet", Slot::Ring, Kind::Ring, 1),
     item("Q01", "Twin seeds", Slot::Necklace, Kind::Necklace, 1),
     item("Q02", "Three leaves", Slot::Necklace, Kind::Necklace, 1),
     item("Q03", "Twin bells", Slot::Necklace, Kind::Necklace, 1),
@@ -227,6 +253,14 @@ pub const ITEMS: [Item; 195] = [
     item(
         "Q08",
         "Threefold pendant",
+        Slot::Necklace,
+        Kind::Necklace,
+        1,
+    ),
+    item("Q09", "Magpie charm", Slot::Necklace, Kind::Necklace, 1),
+    item(
+        "Q10",
+        "Troll heart necklace",
         Slot::Necklace,
         Kind::Necklace,
         1,
@@ -281,6 +315,7 @@ pub const ITEMS: [Item; 195] = [
     item("X04", "Revive page", Slot::Pack, Kind::Page, 1),
     item("X05", "Vortex page", Slot::Pack, Kind::Page, 1),
     item("X06", "Lance page", Slot::Pack, Kind::Page, 1),
+    item("X07", "Breath page", Slot::Pack, Kind::Page, 1),
     item("Y01", "Copper ore", Slot::Pack, Kind::Ore, 1),
     item("Y02", "Tin ore", Slot::Pack, Kind::Ore, 1),
     item("Y03", "Iron ore", Slot::Pack, Kind::Ore, 2),
@@ -320,6 +355,54 @@ pub const ITEMS: [Item; 195] = [
     item("Z44", "Dates", Slot::Pack, Kind::Material, 1),
     item("Z45", "Cactus", Slot::Pack, Kind::Material, 1),
 ];
+
+impl Item {
+    /// The power shown in the pack for rare equipment.
+    pub fn ability(&self) -> Option<&'static str> {
+        Some(match self.id {
+            "A06" => "Restores part of the damage you deal as health.",
+            "A07" => "Slams the ground.",
+            "A08" => "Freezes on the third hit.",
+            "B06" => "Hits harder near your party.",
+            "B07" => "Poisons on a hit.",
+            "C04" => "Arrows pass through the first target.",
+            "E05" => "Calls two spiderlings to fight for you.",
+            "F04" => "Strengthens Life and clears poison.",
+            "G05" => "Holds the Breath page.",
+            "H06" => "Blocking reflects part of the hit.",
+            "J08" => "Reveals hidden things nearby.",
+            "J09" => "Ram while sprinting.",
+            "K08" => "Swim as fast as you walk.",
+            "K09" => "Halves fire damage.",
+            "K10" => "Webs and poison have no effect.",
+            "M06" => "Mobs take longer to notice you.",
+            "M07" => "Climb rock ledges.",
+            "N04" => "Rise once without help.",
+            "O05" => "Hits cannot push you.",
+            "O06" => "Roll through bodies.",
+            "O07" => "Fly as bats instead of rolling.",
+            "P09" => "Cast a web that holds its target.",
+            "P10" => "End a dash with a claw strike.",
+            "P11" => "Leave fire behind when you dash.",
+            "P12" => "Hits restore stamina.",
+            "Q09" => "Marks loose items on the map.",
+            "Q10" => "Restores health unless you are burning.",
+            _ => return None,
+        })
+    }
+    pub fn rare(&self) -> bool {
+        self.ability().is_some() || self.id == BREATH_PAGE
+    }
+    pub fn quality(&self, n: &Balance) -> f32 {
+        if self.rare() { n.rare } else { 1. }
+    }
+    pub fn weapon_factor(&self, n: &Balance) -> f32 {
+        n.tier_damage(self.tier) * self.quality(n)
+    }
+    pub fn protection(&self, n: &Balance, slot: usize) -> f32 {
+        n.armor[slot - HEAD] * f32::from(self.tier) * self.quality(n)
+    }
+}
 
 /// Catalog index of an item ID.
 pub fn index(id: &str) -> Option<ItemIndex> {
@@ -369,8 +452,12 @@ pub const RUNE_PILE: u16 = 25;
 /// Rune items in the order of the elements: Arcane, Fire, Storm, Ward, Life, Wind, Ice.
 pub const RUNES: [&str; 7] = ["R01", "R02", "R06", "R07", "R04", "R05", "R03"];
 pub const RUNE_BAG: &str = "R08";
-/// The balance says how many casts a fresh one lasts.
+pub const DRAGON_BOOK: &str = "G05";
+pub const BREATH_PAGE: &str = "X07";
+/// Pages with a cast action, in spell order.
 pub const PAGES: [&str; 6] = ["X01", "X02", "X03", "X04", "X05", "X06"];
+/// All pages with a use count, including Breath.
+pub const ALL_PAGES: [&str; 7] = ["X01", "X02", "X03", "X04", "X05", "X06", BREATH_PAGE];
 /// Places of the tool belt, as the balance calls its tools.
 pub const BELT: [(&str, Kind); 7] = [
     ("axe", Kind::Axe),
@@ -401,7 +488,13 @@ pub fn belt_place(item: ItemIndex) -> Option<usize> {
     BELT.iter().position(|b| b.1 == kind)
 }
 /// Pages a book has room for.
-pub const BOOKS: [(&str, usize); 4] = [("G01", 4), ("G02", 6), ("G03", 8), ("G04", 24)];
+pub const BOOKS: [(&str, usize); 5] = [
+    ("G01", 4),
+    ("G02", 6),
+    ("G03", 8),
+    ("G04", 24),
+    (DRAGON_BOOK, 9),
+];
 
 /// Element of a rune item, in the order of `RUNES`.
 pub fn element(item: ItemIndex) -> Option<usize> {
@@ -528,7 +621,7 @@ impl Gear {
         Some(match self.item(hand).map(|item| item.kind) {
             Some(Kind::Sword) => Action::Sword,
             Some(Kind::Knife) => Action::Knife,
-            Some(Kind::Axe) => Action::Axe,
+            Some(Kind::Axe | Kind::Maul) => Action::Axe,
             Some(Kind::Pick) => Action::Pick,
             Some(Kind::Staff) => Action::Staff,
             Some(Kind::Wand) => Action::Wand,
@@ -555,10 +648,10 @@ impl Gear {
             .and_then(|&slot| self.item(slot))
             .is_some_and(|item| item.id == BLINK_RING)
     }
-    /// Fraction of a weapon hit that armor stops, at most a third.
+    /// Fraction of a weapon hit that armor stops.
     pub fn protection(&self, n: &Balance) -> f32 {
         (HEAD..=HANDS)
-            .filter_map(|slot| Some(n.armor[slot - HEAD] * f32::from(self.item(slot)?.tier)))
+            .filter_map(|slot| Some(self.item(slot)?.protection(n, slot)))
             .sum::<f32>()
             * 0.01
     }
@@ -1090,7 +1183,7 @@ pub(super) fn first(start: Vec2) -> Vec<Loose> {
     book.thing.pages = FIRST_PAGES.map(Page::new).to_vec();
     vec![ring, book]
 }
-/// Every item but the Threefold pendant and the relics once, grouped by kind south of the start.
+/// Every ordinary item but the Threefold pendant and the relics once, grouped by kind south of the start.
 /// For the field of the rule tests.
 pub fn layout() -> super::Ground<Loose> {
     let first = first(Vec2::ZERO);
@@ -1101,7 +1194,7 @@ pub fn layout() -> super::Ground<Loose> {
             let n = n - ITEMS.partition_point(|i| i.id < id);
             pile(item.id, start + Vec2::X * (gap * n as f32))
         })
-        .filter(|l| l.info().id != THREEFOLD && l.info().kind != Kind::Relic)
+        .filter(|l| l.info().id != THREEFOLD && l.info().kind != Kind::Relic && !l.info().rare())
         .filter(|l| first.iter().all(|f| f.item != l.item))
         .collect();
     all.extend(first);
@@ -1175,7 +1268,7 @@ mod tests {
     fn catalog_is_sorted_and_the_layout_places_each_item_once() {
         assert!(ITEMS.windows(2).all(|w| w[0].id < w[1].id));
         let all = layout();
-        let lies = |i: &Item| i.id != THREEFOLD && i.kind != Kind::Relic;
+        let lies = |i: &Item| i.id != THREEFOLD && i.kind != Kind::Relic && !i.rare();
         let laid = (0u16..).zip(&ITEMS).filter(|(_, i)| lies(i));
         assert!(laid.map(|(n, _)| n).eq(all.iter().map(|l| l.item)));
         for (i, a) in all.iter().enumerate() {
@@ -1184,6 +1277,44 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn every_rare_piece_can_be_worn_and_packed_again() {
+        for i in ITEMS.iter().filter(|i| i.ability().is_some()) {
+            let item = index(i.id).unwrap();
+            let mut g = Gear::default();
+            g.stow(Thing::new(item)).unwrap();
+            g.arrange(Pick::Wear(0)).unwrap();
+            let slot = g.worn.iter().position(|s| *s == Some(item)).unwrap();
+            assert!(g.pack.is_empty());
+            g.arrange(Pick::Stow(slot)).unwrap();
+            assert_eq!(g.pack, [Thing::new(item)]);
+            assert!(g.worn.iter().all(Option::is_none));
+        }
+    }
+
+    #[test]
+    fn mauls_replace_both_hands_and_leave_the_book_intact() {
+        for id in ["A07", "A08"] {
+            let mut g = gear(&["F04", DRAGON_BOOK, BREATH_PAGE]);
+            let page = Page::new(BREATH_PAGE);
+            assert_eq!(page.uses, 5);
+            assert_eq!(g.held_limit(), 9);
+            assert_eq!(g.book, [page]);
+            let maul = index(id).unwrap();
+            assert_eq!(belt_place(maul), None);
+            let mut old = g.pick_up(Thing::new(maul)).unwrap();
+            assert_eq!(hands(&g), [Some(id); 2]);
+            assert_eq!(g.hand_for(Action::Axe, true), Some(MAIN));
+            assert_eq!(g.action(MAIN), Some(Action::Axe));
+            assert!(g.book.is_empty());
+            assert_eq!(old.len(), 2);
+            assert_eq!(old[0].info().id, "F04");
+            assert_eq!(g.take(old.pop().unwrap()).unwrap(), [Thing::new(maul)]);
+            assert_eq!(hands(&g), [None, Some(DRAGON_BOOK)]);
+            assert_eq!(g.book, [page]);
+        }
+    }
+
     #[test]
     fn knives_fill_main_then_off_and_two_handed_items_clear_both() {
         let mut g = gear(&["B01"]);
@@ -1233,7 +1364,7 @@ mod tests {
     #[test]
     fn the_blink_ring_lies_alone_near_the_start() {
         let all = layout();
-        let at = all[usize::from(index(BLINK_RING).unwrap())].at;
+        let at = all.iter().find(|l| l.info().id == BLINK_RING).unwrap().at;
         assert!(at.length() > PICKUP_REACH && at.length() < 2.5);
         assert!(
             all.iter()

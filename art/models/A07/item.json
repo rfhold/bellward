@@ -1,0 +1,166 @@
+{
+ "id": "A07",
+ "name": "Ogre's maul",
+ "triangles": 1362,
+ "size_m": [
+  0.4982,
+  0.2775,
+  1.4312
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "parts": [
+  "A07 Bone",
+  "A07 Burl",
+  "A07 Grip",
+  "A07 Haft",
+  "A07 Knuckle low",
+  "A07 Knuckle top",
+  "A07 Neck binding",
+  "A07 Strap left",
+  "A07 Strap right",
+  "A07 Stub high",
+  "A07 Stub low"
+ ],
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0415,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.7071,
+   0.0,
+   0.0,
+   -0.7071
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "attach_from": "copied from E01; no placement row yet",
+ "lowest_below_grip_m": 0.455,
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "A07 Bone",
+    "A07 Burl"
+   ],
+   "triangle_pairs": 26
+  },
+  {
+   "parts": [
+    "A07 Bone",
+    "A07 Knuckle low"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "A07 Bone",
+    "A07 Knuckle top"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "A07 Burl",
+    "A07 Haft"
+   ],
+   "triangle_pairs": 46
+  },
+  {
+   "parts": [
+    "A07 Burl",
+    "A07 Neck binding"
+   ],
+   "triangle_pairs": 20
+  },
+  {
+   "parts": [
+    "A07 Burl",
+    "A07 Strap left"
+   ],
+   "triangle_pairs": 122
+  },
+  {
+   "parts": [
+    "A07 Burl",
+    "A07 Strap right"
+   ],
+   "triangle_pairs": 98
+  },
+  {
+   "parts": [
+    "A07 Burl",
+    "A07 Stub high"
+   ],
+   "triangle_pairs": 22
+  },
+  {
+   "parts": [
+    "A07 Burl",
+    "A07 Stub low"
+   ],
+   "triangle_pairs": 20
+  },
+  {
+   "parts": [
+    "A07 Grip",
+    "A07 Haft"
+   ],
+   "triangle_pairs": 48
+  },
+  {
+   "parts": [
+    "A07 Haft",
+    "A07 Neck binding"
+   ],
+   "triangle_pairs": 70
+  },
+  {
+   "parts": [
+    "A07 Haft",
+    "A07 Strap right"
+   ],
+   "triangle_pairs": 22
+  },
+  {
+   "parts": [
+    "A07 Knuckle low",
+    "A07 Knuckle top"
+   ],
+   "triangle_pairs": 25
+  },
+  {
+   "parts": [
+    "A07 Neck binding",
+    "A07 Strap right"
+   ],
+   "triangle_pairs": 21
+  },
+  {
+   "parts": [
+    "A07 Strap left",
+    "A07 Stub high"
+   ],
+   "triangle_pairs": 28
+  },
+  {
+   "parts": [
+    "A07 Strap left",
+    "A07 Stub low"
+   ],
+   "triangle_pairs": 22
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "No rule for a two-handed hammer exists yet; attach is the one of the staves."
+ ]
+}

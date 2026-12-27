@@ -1,0 +1,237 @@
+{
+ "id": "O07",
+ "name": "Count's cape",
+ "triangles": 2272,
+ "size_m": [
+  0.864,
+  0.6236,
+  1.1827
+ ],
+ "origin": "Chest bone head, on the body centre line",
+ "slot": "Cape",
+ "attach": {
+  "bone": "Chest",
+  "parented": false,
+  "body": "Reed Cutter, first rig, rest pose",
+  "position_blender_world": [
+   0.0,
+   0.0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.17,
+   0.0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1
+ },
+ "starts_from": "O03",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/O07/O07.glb",
+  "bytes": 140348,
+  "tris": 2272,
+  "size_xyz_m": [
+   0.864,
+   0.6236,
+   1.1827
+  ],
+  "min_xyz": [
+   -0.432,
+   -0.249,
+   -0.7947
+  ],
+  "max_xyz": [
+   0.432,
+   0.3746,
+   0.388
+  ],
+  "materials": {
+   "Black wool": [
+    0.027,
+    0.024,
+    0.027
+   ],
+   "Black wool shade": [
+    0.019,
+    0.018,
+    0.021
+   ],
+   "Red lining": [
+    0.162,
+    0.025,
+    0.023
+   ],
+   "Red lining shade": [
+    0.098,
+    0.018,
+    0.018
+   ],
+   "Black wool light": [
+    0.045,
+    0.04,
+    0.044
+   ],
+   "Silver light": [
+    0.305,
+    0.296,
+    0.275
+   ],
+   "Silver": [
+    0.216,
+    0.212,
+    0.202
+   ],
+   "Silver shade": [
+    0.107,
+    0.105,
+    0.107
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Cloak",
+    "tris": 908,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Rolled collar",
+    "tris": 364,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Shoulder cape",
+    "tris": 452,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Silver bar",
+    "tris": 44,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Silver plate.L",
+    "tris": 76,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Silver plate.R",
+    "tris": 76,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Turned lining.L",
+    "tris": 176,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Turned lining.R",
+    "tris": 176,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Rolled collar",
+    "Cloak",
+    181
+   ],
+   [
+    "Shoulder cape",
+    "Cloak",
+    255
+   ],
+   [
+    "Shoulder cape",
+    "Rolled collar",
+    186
+   ],
+   [
+    "Silver plate.L",
+    "Cloak",
+    12
+   ],
+   [
+    "Silver plate.L",
+    "Shoulder cape",
+    36
+   ],
+   [
+    "Silver plate.L",
+    "Silver bar",
+    18
+   ],
+   [
+    "Silver plate.R",
+    "Cloak",
+    10
+   ],
+   [
+    "Silver plate.R",
+    "Shoulder cape",
+    32
+   ],
+   [
+    "Silver plate.R",
+    "Silver bar",
+    18
+   ],
+   [
+    "Turned lining.L",
+    "Cloak",
+    102
+   ],
+   [
+    "Turned lining.L",
+    "Shoulder cape",
+    35
+   ],
+   [
+    "Turned lining.R",
+    "Cloak",
+    102
+   ],
+   [
+    "Turned lining.R",
+    "Shoulder cape",
+    35
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "Hem below the knee and a second short shoulder cape, so that the outline differs from O03.",
+  "Silver clasp of two plates and a bar instead of the brass ring."
+ ]
+}

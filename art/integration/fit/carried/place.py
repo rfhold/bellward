@@ -6,16 +6,16 @@ import json, sys
 import numpy as np
 import aim, base, hold
 from hold import frame, put, rows, UP
-IDS = {"A": 5, "B": 5, "C": 3, "D": 5, "E": 4, "F": 3, "G": 3, "H": 5, "I": 30, "O": 4, "P": 8, "Q": 8}
-ALL = [f"{t}{n + 1:02}" for t, c in IDS.items() for n in range(c)]
+IDS = {"A": 8, "B": 7, "C": 4, "D": 5, "E": 5, "F": 4, "G": 5, "H": 6, "I": 30, "O": 7, "P": 12, "Q": 10}
+ALL = [f"{t}{n + 1:02}" for t, c in IDS.items() for n in range(c) if (t, n) != ("G", 3)]
 HELD = [i for i in ALL if i[0] in "ABCEFGHI"]
 # lowest point of each staff below its drawn grip, metres
-FOOT = {"E01": 1.187, "E02": 1.069, "E03": 1.069, "E04": 1.069}
-DISH = {"H01": .029, "H02": .045, "H03": .035, "H04": .045, "H05": .035}   # free depth behind each shield face at the grip
+FOOT = {"E01": 1.187, "E02": 1.069, "E03": 1.069, "E04": 1.069, "E05": 1.071, "A07": .455, "A08": .442}
+DISH = {"H01": .029, "H02": .045, "H03": .035, "H04": .045, "H05": .035, "H06": .055}   # free depth behind each shield face at the grip
 
 
 TOE = {"drover": 30, "hearth-tender": 30}   # degrees the book leans away from the skirt; 15 for the others
-OUT = dict(A=.022, B=.018, C=.022, E=.022, F=.018, G=.034, H=0., I=.022)   # metres the grip sits outside the hand's middle, to clear the skirt
+OUT = dict(A=.022, B=.018, C=.022, E=.022, M=.022, F=.018, G=.034, H=0., I=.022)   # metres the grip sits outside the hand's middle, to clear the skirt
 # Degrees a tool turns about its own length at rest: a hammer hangs head down, a sickle's bow shows from the front
 # and from the side. A strike has no turn, so that the edge or the face leads the knife's level cut.
 ROLL = {"sickle": 45, "hammer": 90}
@@ -24,7 +24,7 @@ BROAD = {"potter": .01, "ferryman": .01, "hearth-tender": .008}
 
 def tool(i):
     """Which of the one-handed tools an item is, or None."""
-    return None if aim.family(i) == i[0] else ("sickle", "hammer", "needle", "chisel")[(int(i[1:]) - 11) // 5]
+    return None if not "I11" <= i <= "I30" else ("sickle", "hammer", "needle", "chisel")[(int(i[1:]) - 11) // 5]
 
 
 def held(k, i, g):
@@ -49,6 +49,9 @@ def held(k, i, g):
         add("carry", "L", rest("L")); add("draw", "L", frame(np.array([.37, -.09, .92]), X=-np.array([.22, -.95, -.2])))
     elif t == "E":
         add("carry", "R", rest("R"), item=(0, -max(0, FOOT[i] - .7), 0)); add("strike", "R", frame(v("R", -.7, -.65, .32), Z=UP), item=(0, -.2, 0))
+    elif t == "M":
+        add("carry", "R", rest("R"), item=(0, .63 - FOOT[i], 0))
+        add("strike", "R", frame(v("R", -.7, -.6, .35), X=UP), item=(0, -.1, 0))
     elif t == "F":
         add("carry", "R", rest("R")); add("strike", "R", frame(v("R", 0, -.95, .25), Z=v("R", 0, 0, 1)))
     elif t == "I":
@@ -152,13 +155,13 @@ BACK = -np.array([0, 0, 1.])
 
 
 def sling(k, i, g, L):
-    t = i[0]; sh = k.at["Chest"][1] + .24; out = {}; sets = {"": []}
+    t = aim.family(i); sh = k.at["Chest"][1] + .24; out = {}; sets = {"": []}
     if t in "AB": sets = {"": [(frame([.6, -.8, 0], Z=BACK), [-.17, sh, 0], (0, 0, 0))]}
     if t == "B": sets["left "] = [(frame([-.6, -.8, 0], Z=BACK), [.17, sh, 0], (0, 0, 0))]
     if t == "C": sets[""] = [(frame([.5, .86, 0], Z=BACK), [-.04, 1.2, 0], (.1, 0, 0))]
     if t == "D": sets[""] = [(frame([.42 + a, -.9, 0], Z=BACK), [-.2 + b, sh + .13 + c, z], (0, 0, 0)) for a, b, c, z in ((0, 0, 0, 0), (.09, -.045, .015, -.012), (-.09, .045, .015, -.024))]
     if t == "E": sets[""] = [(frame([-.55, .83, 0], Z=BACK), [-.02, 1.27, 0], (0, 0, 0))]
-    if t == "I": sets[""] = [(frame([-.5, .86, 0], Z=BACK), [-.03, 1.14, 0], (0, 0, 0))]
+    if t in "IM": sets[""] = [(frame([-.5, .86, 0], Z=BACK), [-.03, 1.14, 0], (0, 0, 0))]
     if t == "H": sets[""] = [(frame(UP, Z=BACK), [0, 1.2, 0], (0, .08, 0))]
     for pre, S in sets.items():
         if not S: continue
@@ -183,7 +186,9 @@ def build(ids=ALL, humans=base.HUMANS):
             if t in "ABCEHI" and not tool(i): F[i]["states"].update(sling(k, i, g, L))
             if t == "D": st = sling(k, i, g, L); F[i] = dict(parts=st.pop("back")["parts"], states=dict(nocked=nocked(k, g), **{a[5:]: b for a, b in st.items()}))
             if t == "P": F[i] = dict(parts=rows(g, ring(k, "R"), "Hand.R"), states={"left": dict(parts=rows(g, ring(k, "L"), "Hand.L")), "gloved": dict(parts=rows(g, ring(k, "R", "N01"), "Hand.R")), "left gloved": dict(parts=rows(g, ring(k, "L", "N01"), "Hand.L"))})
-            if t == "Q" and N: F[i] = dict(parts=rows(g, neck(k, N[n][i]["clothes"]), "Chest"), states=dict(armor=dict(parts=rows(g, neck(k, N[n][i]["armor"]), "Chest"))))
+            if t == "Q" and N:
+                cord = N[n][{"Q09": "Q01", "Q10": "Q06"}.get(i, i)]
+                F[i] = dict(parts=rows(g, neck(k, cord["clothes"]), "Chest"), states=dict(armor=dict(parts=rows(g, neck(k, cord["armor"]), "Chest"))))
         fit[n] = {i: F[i] for i in ids if i in F}
     return fit
 

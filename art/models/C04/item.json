@@ -1,0 +1,206 @@
+{
+ "id": "C04",
+ "name": "Marrow bow",
+ "triangles": 2112,
+ "size_m": [
+  0.4166,
+  0.0542,
+  1.416
+ ],
+ "origin": "grip centre",
+ "slot": "Main + off",
+ "parts": [
+  "Grip",
+  "Lower claw",
+  "Lower fore bone",
+  "Lower joint sinew",
+  "Lower limb",
+  "Lower root sinew",
+  "Lower tip sinew",
+  "String",
+  "Upper claw",
+  "Upper fore bone",
+  "Upper joint sinew",
+  "Upper limb",
+  "Upper root sinew",
+  "Upper tip sinew"
+ ],
+ "rig": {
+  "limbs": "Upper limb and Lower limb origins sit on their grip joints; wraps, bands and inlays are children of their limb. Bend about the Blender Y axis.",
+  "string": "String origin and its middle ring sit at the nocking point, level with the grip centre; move that ring to draw. Rest gap from grip centre to string is 0.371 m.",
+  "axes": "Blender: string toward +X, target toward -X, up +Z. glTF: +X, -X, +Y."
+ },
+ "attach": {
+  "bone": "Hand.L",
+  "pose": "left elbow bent 90 deg in memory",
+  "world_position": [
+   0.2533,
+   -0.2803,
+   1.1565
+  ],
+  "bone_local_position": [
+   -0.003,
+   -0.0694,
+   0.0029
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   0.0,
+   -0.0,
+   0.7071
+  ]
+ },
+ "attach_from": "copied from C02; no placement row yet",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Grip",
+    "Lower limb"
+   ],
+   "triangle_pairs": 36
+  },
+  {
+   "parts": [
+    "Grip",
+    "Lower root sinew"
+   ],
+   "triangle_pairs": 28
+  },
+  {
+   "parts": [
+    "Grip",
+    "Upper limb"
+   ],
+   "triangle_pairs": 35
+  },
+  {
+   "parts": [
+    "Grip",
+    "Upper root sinew"
+   ],
+   "triangle_pairs": 26
+  },
+  {
+   "parts": [
+    "Lower claw",
+    "Lower fore bone"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "Lower claw",
+    "Lower tip sinew"
+   ],
+   "triangle_pairs": 48
+  },
+  {
+   "parts": [
+    "Lower claw",
+    "String"
+   ],
+   "triangle_pairs": 14
+  },
+  {
+   "parts": [
+    "Lower fore bone",
+    "Lower joint sinew"
+   ],
+   "triangle_pairs": 52
+  },
+  {
+   "parts": [
+    "Lower fore bone",
+    "Lower limb"
+   ],
+   "triangle_pairs": 39
+  },
+  {
+   "parts": [
+    "Lower fore bone",
+    "Lower tip sinew"
+   ],
+   "triangle_pairs": 59
+  },
+  {
+   "parts": [
+    "Lower joint sinew",
+    "Lower limb"
+   ],
+   "triangle_pairs": 94
+  },
+  {
+   "parts": [
+    "Lower limb",
+    "Lower root sinew"
+   ],
+   "triangle_pairs": 160
+  },
+  {
+   "parts": [
+    "String",
+    "Upper claw"
+   ],
+   "triangle_pairs": 14
+  },
+  {
+   "parts": [
+    "Upper claw",
+    "Upper fore bone"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "Upper claw",
+    "Upper tip sinew"
+   ],
+   "triangle_pairs": 48
+  },
+  {
+   "parts": [
+    "Upper fore bone",
+    "Upper joint sinew"
+   ],
+   "triangle_pairs": 24
+  },
+  {
+   "parts": [
+    "Upper fore bone",
+    "Upper limb"
+   ],
+   "triangle_pairs": 39
+  },
+  {
+   "parts": [
+    "Upper fore bone",
+    "Upper tip sinew"
+   ],
+   "triangle_pairs": 63
+  },
+  {
+   "parts": [
+    "Upper joint sinew",
+    "Upper limb"
+   ],
+   "triangle_pairs": 84
+  },
+  {
+   "parts": [
+    "Upper limb",
+    "Upper root sinew"
+   ],
+   "triangle_pairs": 136
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "Bones and lashings are children of their limb and bend with it as one piece."
+ ]
+}

@@ -1,0 +1,65 @@
+{
+ "id": "F04",
+ "name": "Unicorn wand",
+ "triangles": 1038,
+ "size_m": [
+  0.0599,
+  0.057,
+  0.446
+ ],
+ "origin": "main grip centre",
+ "slot": "Main",
+ "parts": [
+  "F04 Cap",
+  "F04 Ferrule",
+  "F04 Grip",
+  "F04 Horn"
+ ],
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0275,
+   -0.095,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.6409,
+   0.2988,
+   0.2988,
+   -0.6409
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "attach_from": "copied from F01; no placement row yet",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "F04 Cap",
+    "F04 Grip"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "F04 Ferrule",
+    "F04 Grip"
+   ],
+   "triangle_pairs": 33
+  },
+  {
+   "parts": [
+    "F04 Ferrule",
+    "F04 Horn"
+   ],
+   "triangle_pairs": 49
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": []
+}

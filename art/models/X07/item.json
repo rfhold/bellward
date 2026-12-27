@@ -1,0 +1,69 @@
+{
+ "id": "X07",
+ "name": "Breath page",
+ "triangles": 984,
+ "size_m": [
+  0.1383,
+  0.0178,
+  0.16
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "X07 Sheet",
+  "X07 Symbol breath",
+  "X07 Symbol ember",
+  "X07 Symbol heart",
+  "X07 Symbol spark"
+ ],
+ "attach_note": "Pack item, never worn or held. Its lying pose is in _groups/next/fit.json under \"ground\".",
+ "attach": null,
+ "attach_from": "copied from X06; no placement row yet",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "X07 Sheet",
+    "X07 Symbol breath"
+   ],
+   "triangle_pairs": 202
+  },
+  {
+   "parts": [
+    "X07 Sheet",
+    "X07 Symbol ember"
+   ],
+   "triangle_pairs": 10
+  },
+  {
+   "parts": [
+    "X07 Sheet",
+    "X07 Symbol heart"
+   ],
+   "triangle_pairs": 49
+  },
+  {
+   "parts": [
+    "X07 Sheet",
+    "X07 Symbol spark"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "X07 Symbol breath",
+    "X07 Symbol heart"
+   ],
+   "triangle_pairs": 138
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "Outline and symbol are new; there is no approved picture of this page."
+ ]
+}

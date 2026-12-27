@@ -24,7 +24,7 @@ FIT = SOURCE / "integration/fit"
 HUMANS = ["reed-cutter", "potter", "drover", "ferryman", "ratcatcher", "hearth-tender"]
 
 # Copies that the fit changed. They replace the item from models/.
-FITTED = {"armor": ["K06", "K07", "L06", "L07"], "carried": ["O01", "O02", "O03", "O04"]}
+FITTED = {"armor": ["K06", "K07", "K08", "K10", "L06", "L07"], "carried": ["O01", "O02", "O03", "O04", "O05", "O06", "O07"]}
 
 SLOTS = {"main_or_off_hand": "Main or off", "Main + off": "Both hands"}
 

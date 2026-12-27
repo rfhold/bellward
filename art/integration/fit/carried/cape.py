@@ -1,4 +1,4 @@
-"""Write items/O01-O04.glb: the original bytes plus joints, weights and a skin. Geometry, materials and node names stay as they are.
+"""Write items/O01-O07.glb: the original bytes plus joints, weights and a skin. Geometry, materials and node names stay as they are.
 Only faces hidden at rest change material (hidden()): leaves and slats slip over each other in motion, and their dark undersides looked like holes."""
 import json, struct
 import numpy as np
@@ -48,8 +48,16 @@ def write(i):
     def add(d, kind, comp, target=None):
         while len(b) % 4: b.append(0)
         v = dict(buffer=0, byteOffset=len(b), byteLength=d.nbytes); v.update({"target": target} if target else {}); b.extend(d.tobytes()); j["bufferViews"].append(v); j["accessors"].append(dict(bufferView=len(j["bufferViews"]) - 1, componentType=comp, count=len(d), type=kind)); return len(j["accessors"]) - 1
-    for m in j["meshes"]:
-        for p in m["primitives"]: J, w = weights(g.acc(p["attributes"]["POSITION"]).astype(float)); p["attributes"].update(JOINTS_0=add(J, "VEC4", 5121, 34962), WEIGHTS_0=add(w, "VEC4", 5126, 34962))
+    stiff = {"O05": "Claw", "O06": "Knot", "O07": "Silver"}.get(i)
+    rigid = {n["mesh"] for n in j["nodes"] if stiff and n["name"].startswith(stiff)}
+    for index, m in enumerate(j["meshes"]):
+        points = [g.acc(p["attributes"]["POSITION"]).astype(float) for p in m["primitives"]]
+        if index in rigid:
+            center = np.concatenate(points).mean(0)
+            points = [np.repeat(center[None], len(v), 0) for v in points]
+        for p, v in zip(m["primitives"], points):
+            J, w = weights(v)
+            p["attributes"].update(JOINTS_0=add(J, "VEC4", 5121, 34962), WEIGHTS_0=add(w, "VEC4", 5126, 34962))
     names = [m["name"] for m in j["materials"]]; turned = 0
     for n in j["nodes"]:
         P = j["meshes"][n["mesh"]]["primitives"] if "mesh" in n else []
@@ -73,4 +81,4 @@ def write(i):
 
 
 if __name__ == "__main__":
-    for i in ("O01", "O02", "O03", "O04"): write(i)
+    for i in ("O01", "O02", "O03", "O04", "O05", "O06", "O07"): write(i)

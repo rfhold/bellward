@@ -1,0 +1,522 @@
+{
+ "id": "N04",
+ "name": "Gravedigger's gloves",
+ "triangles": 3208,
+ "size_m": [
+  0.3086,
+  0.1005,
+  0.2842
+ ],
+ "origin": "each glove part: wrist joint; the file origin is midway between the pair",
+ "slot": "Gloves",
+ "attach": {
+  "L": {
+   "bone": "Hand.L",
+   "world_position_blender": [
+    0.2563,
+    -0.0145,
+    0.87
+   ],
+   "world_yaw_deg": 90,
+   "bone_local_position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.5,
+    -0.5,
+    0.5,
+    0.5
+   ]
+  },
+  "R": {
+   "bone": "Hand.R",
+   "world_position_blender": [
+    -0.2535,
+    -0.0146,
+    0.87
+   ],
+   "world_yaw_deg": -90,
+   "bone_local_position": [
+    -0.0,
+    0.0,
+    0.0
+   ],
+   "bone_local_quaternion_wxyz": [
+    0.5,
+    -0.5,
+    -0.5,
+    -0.5
+   ]
+  }
+ },
+ "starts_from": "N01",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/N04/N04.glb",
+  "bytes": 175596,
+  "tris": 3208,
+  "size_xyz_m": [
+   0.3086,
+   0.1005,
+   0.2842
+  ],
+  "min_xyz": [
+   -0.1543,
+   -0.0533,
+   -0.1687
+  ],
+  "max_xyz": [
+   0.1543,
+   0.0472,
+   0.1155
+  ],
+  "materials": {
+   "Grave glove lining": [
+    0.04,
+    0.023,
+    0.015
+   ],
+   "Grave glove edge": [
+    0.202,
+    0.122,
+    0.065
+   ],
+   "Grave glove cuff": [
+    0.156,
+    0.087,
+    0.042
+   ],
+   "Grave glove seam": [
+    0.03,
+    0.018,
+    0.012
+   ],
+   "Grave earth": [
+    0.054,
+    0.033,
+    0.019
+   ],
+   "Grave glove back": [
+    0.181,
+    0.102,
+    0.051
+   ],
+   "Grave glove side": [
+    0.133,
+    0.074,
+    0.038
+   ],
+   "Grave glove finger": [
+    0.168,
+    0.095,
+    0.048
+   ],
+   "Grave glove finger low": [
+    0.102,
+    0.06,
+    0.032
+   ],
+   "Grave linen light": [
+    0.491,
+    0.423,
+    0.296
+   ],
+   "Grave linen": [
+    0.392,
+    0.332,
+    0.223
+   ],
+   "Grave linen soiled": [
+    0.231,
+    0.175,
+    0.105
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Cuff L",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Cuff R",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hand L",
+    "tris": 380,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hand R",
+    "tris": 380,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Index finger L",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Index finger R",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Little finger L",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Little finger R",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Middle finger L",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Middle finger R",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Palm wrap L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Palm wrap R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Ring finger L",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Ring finger R",
+    "tris": 108,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thumb L",
+    "tris": 92,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Thumb R",
+    "tris": 92,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrap end L",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrap end R",
+    "tris": 28,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 1 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 1 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 2 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 2 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 3 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 3 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 4 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist wrap 4 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Hand L",
+    "Cuff L",
+    96
+   ],
+   [
+    "Hand R",
+    "Cuff R",
+    96
+   ],
+   [
+    "Index finger L",
+    "Hand L",
+    31
+   ],
+   [
+    "Index finger R",
+    "Hand R",
+    31
+   ],
+   [
+    "Little finger L",
+    "Hand L",
+    33
+   ],
+   [
+    "Little finger R",
+    "Hand R",
+    33
+   ],
+   [
+    "Middle finger L",
+    "Hand L",
+    20
+   ],
+   [
+    "Middle finger R",
+    "Hand R",
+    20
+   ],
+   [
+    "Palm wrap L",
+    "Hand L",
+    114
+   ],
+   [
+    "Palm wrap R",
+    "Hand R",
+    114
+   ],
+   [
+    "Ring finger L",
+    "Hand L",
+    20
+   ],
+   [
+    "Ring finger R",
+    "Hand R",
+    20
+   ],
+   [
+    "Thumb L",
+    "Hand L",
+    50
+   ],
+   [
+    "Thumb L",
+    "Index finger L",
+    9
+   ],
+   [
+    "Thumb L",
+    "Palm wrap L",
+    24
+   ],
+   [
+    "Thumb R",
+    "Hand R",
+    50
+   ],
+   [
+    "Thumb R",
+    "Index finger R",
+    9
+   ],
+   [
+    "Thumb R",
+    "Palm wrap R",
+    24
+   ],
+   [
+    "Thumb R",
+    "Thumb L",
+    17
+   ],
+   [
+    "Wrist wrap 1 L",
+    "Cuff L",
+    137
+   ],
+   [
+    "Wrist wrap 1 R",
+    "Cuff R",
+    137
+   ],
+   [
+    "Wrist wrap 2 L",
+    "Cuff L",
+    86
+   ],
+   [
+    "Wrist wrap 2 L",
+    "Wrist wrap 1 L",
+    58
+   ],
+   [
+    "Wrist wrap 2 R",
+    "Cuff R",
+    86
+   ],
+   [
+    "Wrist wrap 2 R",
+    "Wrist wrap 1 R",
+    58
+   ],
+   [
+    "Wrist wrap 3 L",
+    "Hand L",
+    69
+   ],
+   [
+    "Wrist wrap 3 L",
+    "Wrist wrap 2 L",
+    69
+   ],
+   [
+    "Wrist wrap 3 R",
+    "Hand R",
+    69
+   ],
+   [
+    "Wrist wrap 3 R",
+    "Wrist wrap 2 R",
+    67
+   ],
+   [
+    "Wrist wrap 4 L",
+    "Hand L",
+    136
+   ],
+   [
+    "Wrist wrap 4 L",
+    "Wrist wrap 3 L",
+    62
+   ],
+   [
+    "Wrist wrap 4 R",
+    "Hand R",
+    136
+   ],
+   [
+    "Wrist wrap 4 R",
+    "Wrist wrap 3 R",
+    62
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "Shape of N01 with a wider cuff; linen wraps, palm wrap and loose end are own parts",
+  "More triangles than N01 because of the wraps"
+ ]
+}

@@ -1,0 +1,52 @@
+{
+ "id": "P10",
+ "name": "Moonclaw ring",
+ "triangles": 606,
+ "size_m": [
+  0.0267,
+  0.0135,
+  0.0283
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "parts": [
+  "Claw",
+  "Growth ridge 1",
+  "Growth ridge 2"
+ ],
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "attach_from": "copied from P06; no placement row yet",
+ "bore_clear_diameter_mm": 19.9,
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Claw",
+    "Growth ridge 1"
+   ],
+   "triangle_pairs": 53
+  },
+  {
+   "parts": [
+    "Claw",
+    "Growth ridge 2"
+   ],
+   "triangle_pairs": 38
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "The claw passes itself at the top, so the ring is open."
+ ]
+}

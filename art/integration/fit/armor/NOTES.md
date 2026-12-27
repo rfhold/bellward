@@ -1,10 +1,12 @@
 # Armor fit, stage 2F part A
 
-29 items on six humans: 174 rows in `fit.json`. Skinned copies in `items/`: K06, K07, L06, L07.
-Load `items/ID.glb` for those four and `models/ID/ID.glb` for the rest.
+37 items on six humans: 222 rows in `fit.json`. Skinned copies in `items/`: K06, K07, K08, K10, L06, L07.
+Load `items/ID.glb` for those six and `models/ID/ID.glb` for the rest. K09 already has its skin.
+The eight newer pieces reuse the tuning of their neighbours in `rows.NEIGHBOR`. The contact counts below cover the original 29.
 
 ## Rerun
 
+    bash bl.sh mkitems.py  # regenerate the six skins from the source models
     bash rerun.sh          # fit.json, formula proof, fault counts: about 80 seconds
     bash rerun.sh --draw   # also redraws all eight sheets: about 10 more minutes
 

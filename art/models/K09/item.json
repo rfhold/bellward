@@ -1,0 +1,902 @@
+{
+ "id": "K09",
+ "name": "Dragonscale cuirass",
+ "triangles": 5546,
+ "size_m": [
+  0.6007,
+  0.3941,
+  0.689
+ ],
+ "origin": "Chest bone head for the whole item; glTF Y up",
+ "slot": "Chest",
+ "attach": {
+  "bone": "Chest",
+  "position_blender_world": [
+   0,
+   0,
+   1.17
+  ],
+  "position_gltf_world": [
+   0,
+   1.17,
+   0
+  ],
+  "rotation_blender_xyz_deg": [
+   0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "parented": false,
+  "body": "final Reed Cutter, humans/reed-cutter, rest pose"
+ },
+ "starts_from": "K04",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/K09/K09.glb",
+  "bytes": 591836,
+  "tris": 5546,
+  "size_xyz_m": [
+   0.6007,
+   0.3941,
+   0.689
+  ],
+  "min_xyz": [
+   -0.3039,
+   -0.2484,
+   -0.2746
+  ],
+  "max_xyz": [
+   0.2968,
+   0.1456,
+   0.4145
+  ],
+  "materials": {
+   "Belly umber": [
+    0.117,
+    0.058,
+    0.03
+   ],
+   "Scale shade": [
+    0.013,
+    0.014,
+    0.017
+   ],
+   "Belly side": [
+    0.08,
+    0.04,
+    0.021
+   ],
+   "Belly edge": [
+    0.195,
+    0.102,
+    0.051
+   ],
+   "Scale worn": [
+    0.054,
+    0.054,
+    0.061
+   ],
+   "Scale black": [
+    0.032,
+    0.033,
+    0.04
+   ],
+   "Scale rim": [
+    0.112,
+    0.102,
+    0.098
+   ],
+   "Hide lining": [
+    0.021,
+    0.014,
+    0.011
+   ],
+   "Scale edge": [
+    0.098,
+    0.093,
+    0.093
+   ],
+   "Scale side": [
+    0.021,
+    0.022,
+    0.027
+   ],
+   "Sleeve cloth": [
+    0.048,
+    0.032,
+    0.023
+   ],
+   "Sleeve cloth inside": [
+    0.019,
+    0.014,
+    0.011
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Belly plates 1",
+    "tris": 224,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Belly plates 2",
+    "tris": 168,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Belt plate",
+    "tris": 516,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Collar",
+    "tris": 178,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Elbow guard L",
+    "tris": 134,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Elbow guard R",
+    "tris": 134,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Forearm plate L",
+    "tris": 168,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Forearm plate R",
+    "tris": 168,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron cap L",
+    "tris": 188,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron cap R",
+    "tris": 188,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron scales 1 L",
+    "tris": 160,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron scales 1 R",
+    "tris": 160,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron scales 2 L",
+    "tris": 128,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron scales 2 R",
+    "tris": 128,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron scales 3 L",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Pauldron scales 3 R",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Scales 1",
+    "tris": 512,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Scales 2",
+    "tris": 352,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Scales 3",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Skirt plate",
+    "tris": 192,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sleeve L",
+    "tris": 156,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Sleeve R",
+    "tris": 156,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Torso",
+    "tris": 504,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Upper arm plate L",
+    "tris": 204,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Upper arm plate R",
+    "tris": 204,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Waist cloth",
+    "tris": 96,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist plate L",
+    "tris": 120,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Wrist plate R",
+    "tris": 120,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Belly plates 2",
+    "Belly plates 1",
+    135
+   ],
+   [
+    "Belt plate",
+    "Belly plates 1",
+    106
+   ],
+   [
+    "Belt plate",
+    "Belly plates 2",
+    60
+   ],
+   [
+    "Elbow guard L",
+    "Belt plate",
+    18
+   ],
+   [
+    "Elbow guard R",
+    "Belt plate",
+    12
+   ],
+   [
+    "Forearm plate L",
+    "Belt plate",
+    46
+   ],
+   [
+    "Forearm plate L",
+    "Elbow guard L",
+    77
+   ],
+   [
+    "Forearm plate R",
+    "Belt plate",
+    48
+   ],
+   [
+    "Forearm plate R",
+    "Elbow guard R",
+    77
+   ],
+   [
+    "Pauldron scales 1 L",
+    "Pauldron cap L",
+    167
+   ],
+   [
+    "Pauldron scales 1 R",
+    "Pauldron cap R",
+    167
+   ],
+   [
+    "Pauldron scales 2 L",
+    "Pauldron cap L",
+    216
+   ],
+   [
+    "Pauldron scales 2 L",
+    "Pauldron scales 1 L",
+    184
+   ],
+   [
+    "Pauldron scales 2 R",
+    "Pauldron cap R",
+    216
+   ],
+   [
+    "Pauldron scales 2 R",
+    "Pauldron scales 1 R",
+    184
+   ],
+   [
+    "Pauldron scales 3 L",
+    "Pauldron cap L",
+    126
+   ],
+   [
+    "Pauldron scales 3 L",
+    "Pauldron scales 1 L",
+    12
+   ],
+   [
+    "Pauldron scales 3 L",
+    "Pauldron scales 2 L",
+    143
+   ],
+   [
+    "Pauldron scales 3 R",
+    "Pauldron cap R",
+    126
+   ],
+   [
+    "Pauldron scales 3 R",
+    "Pauldron scales 1 R",
+    13
+   ],
+   [
+    "Pauldron scales 3 R",
+    "Pauldron scales 2 R",
+    143
+   ],
+   [
+    "Scales 1",
+    "Belly plates 2",
+    11
+   ],
+   [
+    "Scales 1",
+    "Belt plate",
+    431
+   ],
+   [
+    "Scales 1",
+    "Elbow guard L",
+    40
+   ],
+   [
+    "Scales 1",
+    "Elbow guard R",
+    36
+   ],
+   [
+    "Scales 1",
+    "Forearm plate L",
+    41
+   ],
+   [
+    "Scales 1",
+    "Forearm plate R",
+    46
+   ],
+   [
+    "Scales 1",
+    "Pauldron cap L",
+    28
+   ],
+   [
+    "Scales 1",
+    "Pauldron scales 1 L",
+    37
+   ],
+   [
+    "Scales 1",
+    "Pauldron scales 2 L",
+    15
+   ],
+   [
+    "Scales 2",
+    "Belly plates 1",
+    78
+   ],
+   [
+    "Scales 2",
+    "Belly plates 2",
+    90
+   ],
+   [
+    "Scales 2",
+    "Belt plate",
+    96
+   ],
+   [
+    "Scales 2",
+    "Elbow guard L",
+    28
+   ],
+   [
+    "Scales 2",
+    "Elbow guard R",
+    15
+   ],
+   [
+    "Scales 2",
+    "Pauldron cap R",
+    30
+   ],
+   [
+    "Scales 2",
+    "Pauldron scales 1 L",
+    13
+   ],
+   [
+    "Scales 2",
+    "Pauldron scales 1 R",
+    36
+   ],
+   [
+    "Scales 2",
+    "Pauldron scales 2 R",
+    17
+   ],
+   [
+    "Scales 2",
+    "Scales 1",
+    563
+   ],
+   [
+    "Scales 3",
+    "Pauldron scales 1 L",
+    26
+   ],
+   [
+    "Scales 3",
+    "Pauldron scales 1 R",
+    31
+   ],
+   [
+    "Scales 3",
+    "Scales 1",
+    97
+   ],
+   [
+    "Scales 3",
+    "Scales 2",
+    48
+   ],
+   [
+    "Skirt plate",
+    "Belly plates 1",
+    56
+   ],
+   [
+    "Skirt plate",
+    "Belt plate",
+    288
+   ],
+   [
+    "Skirt plate",
+    "Forearm plate L",
+    11
+   ],
+   [
+    "Skirt plate",
+    "Scales 1",
+    34
+   ],
+   [
+    "Sleeve L",
+    "Belt plate",
+    78
+   ],
+   [
+    "Sleeve L",
+    "Elbow guard L",
+    82
+   ],
+   [
+    "Sleeve L",
+    "Forearm plate L",
+    87
+   ],
+   [
+    "Sleeve L",
+    "Pauldron cap L",
+    62
+   ],
+   [
+    "Sleeve L",
+    "Pauldron scales 1 L",
+    42
+   ],
+   [
+    "Sleeve L",
+    "Pauldron scales 2 L",
+    6
+   ],
+   [
+    "Sleeve L",
+    "Scales 1",
+    113
+   ],
+   [
+    "Sleeve L",
+    "Scales 2",
+    41
+   ],
+   [
+    "Sleeve L",
+    "Scales 3",
+    17
+   ],
+   [
+    "Sleeve R",
+    "Belt plate",
+    67
+   ],
+   [
+    "Sleeve R",
+    "Elbow guard R",
+    86
+   ],
+   [
+    "Sleeve R",
+    "Forearm plate R",
+    87
+   ],
+   [
+    "Sleeve R",
+    "Pauldron cap R",
+    61
+   ],
+   [
+    "Sleeve R",
+    "Pauldron scales 1 R",
+    49
+   ],
+   [
+    "Sleeve R",
+    "Pauldron scales 2 R",
+    4
+   ],
+   [
+    "Sleeve R",
+    "Scales 1",
+    113
+   ],
+   [
+    "Sleeve R",
+    "Scales 2",
+    45
+   ],
+   [
+    "Torso",
+    "Belly plates 1",
+    94
+   ],
+   [
+    "Torso",
+    "Belly plates 2",
+    115
+   ],
+   [
+    "Torso",
+    "Belt plate",
+    122
+   ],
+   [
+    "Torso",
+    "Collar",
+    108
+   ],
+   [
+    "Torso",
+    "Pauldron cap L",
+    78
+   ],
+   [
+    "Torso",
+    "Pauldron cap R",
+    69
+   ],
+   [
+    "Torso",
+    "Pauldron scales 1 L",
+    31
+   ],
+   [
+    "Torso",
+    "Pauldron scales 1 R",
+    54
+   ],
+   [
+    "Torso",
+    "Pauldron scales 2 L",
+    29
+   ],
+   [
+    "Torso",
+    "Pauldron scales 2 R",
+    47
+   ],
+   [
+    "Torso",
+    "Pauldron scales 3 L",
+    28
+   ],
+   [
+    "Torso",
+    "Pauldron scales 3 R",
+    47
+   ],
+   [
+    "Torso",
+    "Scales 1",
+    443
+   ],
+   [
+    "Torso",
+    "Scales 2",
+    353
+   ],
+   [
+    "Torso",
+    "Scales 3",
+    84
+   ],
+   [
+    "Torso",
+    "Sleeve L",
+    78
+   ],
+   [
+    "Torso",
+    "Sleeve R",
+    73
+   ],
+   [
+    "Upper arm plate L",
+    "Scales 1",
+    83
+   ],
+   [
+    "Upper arm plate L",
+    "Scales 2",
+    18
+   ],
+   [
+    "Upper arm plate L",
+    "Scales 3",
+    23
+   ],
+   [
+    "Upper arm plate L",
+    "Sleeve L",
+    147
+   ],
+   [
+    "Upper arm plate L",
+    "Torso",
+    136
+   ],
+   [
+    "Upper arm plate R",
+    "Scales 1",
+    87
+   ],
+   [
+    "Upper arm plate R",
+    "Scales 2",
+    30
+   ],
+   [
+    "Upper arm plate R",
+    "Sleeve R",
+    147
+   ],
+   [
+    "Upper arm plate R",
+    "Torso",
+    137
+   ],
+   [
+    "Waist cloth",
+    "Scales 1",
+    20
+   ],
+   [
+    "Waist cloth",
+    "Torso",
+    94
+   ],
+   [
+    "Wrist plate L",
+    "Forearm plate L",
+    80
+   ],
+   [
+    "Wrist plate L",
+    "Sleeve L",
+    76
+   ],
+   [
+    "Wrist plate R",
+    "Forearm plate R",
+    80
+   ],
+   [
+    "Wrist plate R",
+    "Sleeve R",
+    76
+   ]
+  ],
+  "bones": [
+   "Chest",
+   "UpperArm.L",
+   "Forearm.L",
+   "UpperArm.R",
+   "Forearm.R"
+  ],
+  "clips": []
+ },
+ "defects": [
+  "The tunic hem shows below the skirt plate, exactly as on K04",
+  "The shoulder caps follow the upper arm and pass through the breastplate when an arm is raised high, as on K04"
+ ],
+ "deviations": [
+  "No horns on the shoulders; scales and belly plates are separate closed slabs over the shell of K04"
+ ],
+ "skin": {
+  "format": "glTF 2.0 skin; JOINTS_0 and WEIGHTS_0 on every primitive, up to 4 influences",
+  "joints": [
+   "Chest",
+   "UpperArm.L",
+   "Forearm.L",
+   "UpperArm.R",
+   "Forearm.R"
+  ],
+  "note": "Joint nodes and inverse binds are relative to the Chest head, not to the ground. Match bones by name."
+ },
+ "plate_bones": {
+  "Torso": "Chest",
+  "Collar": "Chest",
+  "Belt plate": "Chest",
+  "Belly plates 1": "Chest",
+  "Belly plates 2": "Chest",
+  "Scales 1": "Chest",
+  "Scales 2": "Chest",
+  "Scales 3": "Chest",
+  "Upper arm plate L": "UpperArm.L",
+  "Upper arm plate R": "UpperArm.R",
+  "Elbow guard L": "Forearm.L",
+  "Elbow guard R": "Forearm.R",
+  "Forearm plate L": "Forearm.L",
+  "Forearm plate R": "Forearm.R",
+  "Wrist plate L": "Forearm.L",
+  "Wrist plate R": "Forearm.R",
+  "Waist cloth": "Chest",
+  "Skirt plate": "Chest",
+  "Pauldron cap L": "UpperArm.L",
+  "Pauldron cap R": "UpperArm.R",
+  "Pauldron scales 1 L": "UpperArm.L",
+  "Pauldron scales 1 R": "UpperArm.R",
+  "Pauldron scales 2 L": "UpperArm.L",
+  "Pauldron scales 2 R": "UpperArm.R",
+  "Pauldron scales 3 L": "UpperArm.L",
+  "Pauldron scales 3 R": "UpperArm.R"
+ },
+ "padding": {
+  "Sleeve L": [
+   "Chest",
+   "Forearm.L",
+   "UpperArm.L"
+  ],
+  "Sleeve R": [
+   "Chest",
+   "Forearm.R",
+   "UpperArm.R"
+  ]
+ },
+ "under_gloves": "Primitive extras `under_gloves` = [first index, index count] on both wrist plates. Skip them while gloves are worn.",
+ "worn_states": {
+  "torso": "fitted, sleeves included",
+  "skirt": "fitted, or tucked with leg armor or trousers",
+  "hands": "own hands unless gloves are worn"
+ }
+}

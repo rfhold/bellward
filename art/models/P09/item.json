@@ -1,0 +1,164 @@
+{
+ "id": "P09",
+ "name": "Widow's ring",
+ "triangles": 912,
+ "size_m": [
+  0.024,
+  0.0138,
+  0.0293
+ ],
+ "origin": "finger-hole centre; the finger runs along Y",
+ "slot": "Ring 1 or 2",
+ "parts": [
+  "Band",
+  "Leg 1",
+  "Leg 2",
+  "Leg 3",
+  "Leg 4",
+  "Leg 5",
+  "Leg 6",
+  "Leg 7",
+  "Leg 8",
+  "Stone"
+ ],
+ "ground_drop": "Real finger size; about 25 mm wide. Ground drops may be scaled up.",
+ "attach": {
+  "bone": "Hand.L",
+  "position": null,
+  "rotation": null,
+  "note": "The Reed Cutter hand is a mitten with no separate fingers or finger bones, so there is no finger to fit. Choose the finger position on the remade hands."
+ },
+ "attach_from": "copied from P06; no placement row yet",
+ "bore_clear_diameter_mm": 19.9,
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Band",
+    "Leg 1"
+   ],
+   "triangle_pairs": 10
+  },
+  {
+   "parts": [
+    "Band",
+    "Leg 2"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "Band",
+    "Leg 3"
+   ],
+   "triangle_pairs": 11
+  },
+  {
+   "parts": [
+    "Band",
+    "Leg 4"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "Band",
+    "Leg 5"
+   ],
+   "triangle_pairs": 10
+  },
+  {
+   "parts": [
+    "Band",
+    "Leg 6"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "Band",
+    "Leg 7"
+   ],
+   "triangle_pairs": 11
+  },
+  {
+   "parts": [
+    "Band",
+    "Leg 8"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "Band",
+    "Stone"
+   ],
+   "triangle_pairs": 32
+  },
+  {
+   "parts": [
+    "Leg 1",
+    "Stone"
+   ],
+   "triangle_pairs": 8
+  },
+  {
+   "parts": [
+    "Leg 2",
+    "Stone"
+   ],
+   "triangle_pairs": 6
+  },
+  {
+   "parts": [
+    "Leg 3",
+    "Stone"
+   ],
+   "triangle_pairs": 6
+  },
+  {
+   "parts": [
+    "Leg 4",
+    "Stone"
+   ],
+   "triangle_pairs": 8
+  },
+  {
+   "parts": [
+    "Leg 5",
+    "Stone"
+   ],
+   "triangle_pairs": 8
+  },
+  {
+   "parts": [
+    "Leg 6",
+    "Stone"
+   ],
+   "triangle_pairs": 6
+  },
+  {
+   "parts": [
+    "Leg 7",
+    "Stone"
+   ],
+   "triangle_pairs": 6
+  },
+  {
+   "parts": [
+    "Leg 8",
+    "Stone"
+   ],
+   "triangle_pairs": 8
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "Eight legs, each its own part."
+ ]
+}

@@ -1,0 +1,90 @@
+{
+ "id": "H06",
+ "name": "Shell shield",
+ "triangles": 1154,
+ "size_m": [
+  0.6949,
+  0.1498,
+  0.5173
+ ],
+ "origin": "centre of the lower hand grip",
+ "slot": "Off",
+ "parts": [
+  "Barnacles",
+  "Forearm strap",
+  "Hand grip",
+  "Scratches",
+  "Shell",
+  "Strap mounts"
+ ],
+ "attach": {
+  "bone": "Hand.L",
+  "pose": "rest",
+  "world_position": [
+   0.2533,
+   -0.0174,
+   0.8056
+  ],
+  "world_yaw_deg": 80,
+  "bone_local_position": [
+   -0.003,
+   -0.0644,
+   0.0029
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.5417,
+   -0.5417,
+   0.4545,
+   0.4545
+  ]
+ },
+ "attach_from": "copied from H05; no placement row yet",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Barnacles",
+    "Shell"
+   ],
+   "triangle_pairs": 66
+  },
+  {
+   "parts": [
+    "Forearm strap",
+    "Strap mounts"
+   ],
+   "triangle_pairs": 42
+  },
+  {
+   "parts": [
+    "Hand grip",
+    "Strap mounts"
+   ],
+   "triangle_pairs": 30
+  },
+  {
+   "parts": [
+    "Scratches",
+    "Shell"
+   ],
+   "triangle_pairs": 48
+  },
+  {
+   "parts": [
+    "Shell",
+    "Strap mounts"
+   ],
+   "triangle_pairs": 88
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "Symmetric but for four barnacles and two scratches.",
+  "The dome is shaded smooth inside each plate, as the panel of H05."
+ ]
+}

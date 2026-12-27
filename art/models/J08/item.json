@@ -1,0 +1,363 @@
+{
+ "id": "J08",
+ "name": "Owl-eye hood",
+ "triangles": 4926,
+ "size_m": [
+  0.5575,
+  0.4734,
+  0.5801
+ ],
+ "origin": "head centre",
+ "slot": "Head",
+ "attach": {
+  "bone": "Head",
+  "parented": false,
+  "body": "Reed Cutter, first rig, rest pose",
+  "position_blender_world": [
+   0.0,
+   -0.038,
+   1.562
+  ],
+  "position_gltf_world": [
+   0.0,
+   1.562,
+   0.038
+  ],
+  "rotation_blender_xyz_deg": [
+   0.0,
+   0,
+   0
+  ],
+  "scale": 1,
+  "bone_head_blender": [
+   0,
+   -0.0225,
+   1.52
+  ]
+ },
+ "starts_from": "J07",
+ "mesh_check": {
+  "file": "/home/rfhold/repos/rfhold/bellward/.worktrees/island-models/art/models/J08/J08.glb",
+  "bytes": 326200,
+  "tris": 4926,
+  "size_xyz_m": [
+   0.5575,
+   0.4734,
+   0.5801
+  ],
+  "min_xyz": [
+   -0.2801,
+   -0.2295,
+   -0.2536
+  ],
+  "max_xyz": [
+   0.2775,
+   0.2439,
+   0.3265
+  ],
+  "materials": {
+   "Tawny feather": [
+    0.371,
+    0.195,
+    0.076
+   ],
+   "Brown feather": [
+    0.216,
+    0.107,
+    0.048
+   ],
+   "Feather under": [
+    0.107,
+    0.065,
+    0.037
+   ],
+   "Pale feather shade": [
+    0.381,
+    0.231,
+    0.107
+   ],
+   "Pale feather": [
+    0.479,
+    0.314,
+    0.156
+   ],
+   "Amber shade": [
+    0.238,
+    0.098,
+    0.023
+   ],
+   "Amber": [
+    0.352,
+    0.15,
+    0.032
+   ],
+   "Horn dark": [
+    0.034,
+    0.023,
+    0.018
+   ],
+   "Feather end": [
+    0.144,
+    0.072,
+    0.034
+   ],
+   "Tawny feather shade": [
+    0.27,
+    0.133,
+    0.051
+   ],
+   "Brown feather shade": [
+    0.156,
+    0.076,
+    0.034
+   ],
+   "Hide": [
+    0.138,
+    0.076,
+    0.04
+   ],
+   "Hide edge": [
+    0.246,
+    0.138,
+    0.068
+   ],
+   "Hide shade": [
+    0.058,
+    0.032,
+    0.019
+   ],
+   "Hood lining": [
+    0.03,
+    0.018,
+    0.012
+   ]
+  },
+  "images": 0,
+  "parts": [
+   {
+    "name": "Hood brow",
+    "tris": 344,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood eye amber",
+    "tris": 112,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood eye feathers",
+    "tris": 208,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood eye rim",
+    "tris": 112,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood feathers 1",
+    "tris": 440,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood feathers 2",
+    "tris": 584,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood feathers 3",
+    "tris": 584,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood feathers 4",
+    "tris": 344,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Hood hide",
+    "tris": 392,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Mantle feathers high",
+    "tris": 680,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Mantle feathers low",
+    "tris": 824,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Shoulder mantle",
+    "tris": 250,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   },
+   {
+    "name": "Toggle",
+    "tris": 52,
+    "nonmanifold": 0,
+    "selfhits": 0,
+    "inverted": false,
+    "degenerate": 0
+   }
+  ],
+  "part_overlaps": [
+   [
+    "Hood eye feathers",
+    "Hood eye amber",
+    66
+   ],
+   [
+    "Hood eye rim",
+    "Hood eye amber",
+    68
+   ],
+   [
+    "Hood eye rim",
+    "Hood eye feathers",
+    112
+   ],
+   [
+    "Hood feathers 1",
+    "Hood eye amber",
+    38
+   ],
+   [
+    "Hood feathers 1",
+    "Hood eye feathers",
+    82
+   ],
+   [
+    "Hood feathers 1",
+    "Hood eye rim",
+    47
+   ],
+   [
+    "Hood feathers 2",
+    "Hood eye feathers",
+    93
+   ],
+   [
+    "Hood feathers 3",
+    "Hood feathers 2",
+    4
+   ],
+   [
+    "Hood feathers 4",
+    "Hood feathers 3",
+    23
+   ],
+   [
+    "Hood hide",
+    "Hood brow",
+    134
+   ],
+   [
+    "Hood hide",
+    "Hood eye feathers",
+    100
+   ],
+   [
+    "Hood hide",
+    "Hood feathers 1",
+    270
+   ],
+   [
+    "Hood hide",
+    "Hood feathers 2",
+    350
+   ],
+   [
+    "Hood hide",
+    "Hood feathers 3",
+    459
+   ],
+   [
+    "Hood hide",
+    "Hood feathers 4",
+    206
+   ],
+   [
+    "Mantle feathers low",
+    "Mantle feathers high",
+    4
+   ],
+   [
+    "Shoulder mantle",
+    "Hood feathers 4",
+    10
+   ],
+   [
+    "Shoulder mantle",
+    "Hood hide",
+    86
+   ],
+   [
+    "Shoulder mantle",
+    "Mantle feathers high",
+    292
+   ],
+   [
+    "Shoulder mantle",
+    "Mantle feathers low",
+    580
+   ],
+   [
+    "Toggle",
+    "Mantle feathers high",
+    64
+   ],
+   [
+    "Toggle",
+    "Shoulder mantle",
+    42
+   ]
+  ],
+  "bones": [],
+  "clips": []
+ },
+ "defects": [],
+ "deviations": [
+  "Hood and mantle of J07 without tongue and clasp; the mantle closes at the front with a horn toggle",
+  "Head parts are all nodes that start with Hood, the rest follows the chest",
+  "More triangles than J07 because of the feathers"
+ ]
+}

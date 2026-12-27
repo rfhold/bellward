@@ -1,7 +1,8 @@
 # Carried and small item fit, stage 2F part B
 
-82 items on six humans. The counts and faults below are from the first 54; I03 to I30 came later. Skinned capes: `items/O01.glb` to `O04.glb`.
-Load those four from here and the rest from `models/ID/ID.glb`.
+102 items on six humans. The counts and faults below are from the first 54. Skinned capes: `items/O01.glb` to `O07.glb`.
+Load those seven from here and the rest from `models/ID/ID.glb`.
+Mauls A07 and A08 use aim family M: a staff carry tilted away from the head and an axe strike.
 
 ## Rerun
 

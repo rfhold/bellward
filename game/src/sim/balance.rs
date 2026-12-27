@@ -81,8 +81,10 @@ pub struct Balance {
     pub armor: [f32; 5],
     pub wear: Wear,
     pub potions: Potions,
-    /// Casts of a fresh page, in the order of `items::PAGES`.
-    pub pages: [u8; 6],
+    /// Casts of a fresh page, in the order of `items::ALL_PAGES`.
+    pub pages: [u8; items::ALL_PAGES.len()],
+    /// Multiplier over the crafted piece of the same tier.
+    pub rare: f32,
     /// How many times the damage of whoever wears the Threefold pendant.
     pub threefold: f32,
     pub teleport: Teleport,
@@ -477,7 +479,7 @@ impl Balance {
     }
     /// Casts of a fresh page. 0 for anything else.
     pub(crate) fn page_uses(&self, id: &str) -> u8 {
-        let page = items::PAGES.iter().position(|p| *p == id);
+        let page = items::ALL_PAGES.iter().position(|p| *p == id);
         page.map_or(0, |i| self.pages[i])
     }
 }
@@ -810,6 +812,7 @@ impl<'a> Reader<'a> {
         let effort = "percent a sprint or roll takes meanwhile";
         let effort = self.percent("potions", effort, 100.);
         let pages = self.pages();
+        let rare = self.percent("weapons", "rare equipment bonus", 100.);
         let threefold = ITEMS[usize::from(items::index(items::THREEFOLD).unwrap())].name;
         let threefold = self.full("necklaces", threefold);
         let teleport = self.teleport();
@@ -844,6 +847,7 @@ impl<'a> Reader<'a> {
                 effort: effort? / 100.,
             },
             pages: pages?,
+            rare: 1. + rare? * 0.01,
             threefold: threefold?,
             teleport: teleport?,
             metals: metals?,
@@ -1084,8 +1088,8 @@ impl<'a> Reader<'a> {
             logs: logs? as usize,
         })
     }
-    fn pages(&mut self) -> Option<[u8; 6]> {
-        let uses = items::PAGES.map(|id| {
+    fn pages(&mut self) -> Option<[u8; items::ALL_PAGES.len()]> {
+        let uses = items::ALL_PAGES.map(|id| {
             let name = ITEMS[usize::from(items::index(id).unwrap())].name;
             let read = |r: &mut Self, line, text: &str| {
                 let n = r.whole(line, text, 1)?;

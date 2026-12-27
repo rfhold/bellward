@@ -86,6 +86,8 @@ lightning through water takes            | 18
 
 # weapon | damage at tier 1. Bow: hardly drawn, and fully drawn
 [weapons]
+# Percent above the same tier for weapons, armor and shield protection.
+rare equipment bonus | 10
 Sword | 24
 Knife | 14
 Staff | 18
@@ -132,6 +134,7 @@ Dome page    | 6
 Revive page  | 3
 Vortex page  | 8
 Lance page   | 12
+Breath page  | 5
 
 # necklace | how many times the damage its wearer deals to people and animals: strikes, arrows and spells.
 # 1 changes nothing. Healing, pushes and the work on trees and rocks stay as they are.

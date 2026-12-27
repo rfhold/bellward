@@ -12,6 +12,7 @@ AIMS = json.loads((base.HERE / "aims.json").read_text())
 
 def family(i):
     """The letter whose rules an item follows. The one-handed tools, I11 to I30, are held like knives."""
+    if i in ("A07", "A08"): return "M"
     return "B" if "I11" <= i <= "I30" else i[0]
 
 

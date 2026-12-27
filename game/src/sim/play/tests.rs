@@ -586,6 +586,9 @@ fn melee_follows_the_equipped_item_and_its_tier() {
         (&[][..], Action::Punch, 5.),
         (&["A01"][..], Action::Sword, 24.),
         (&["A05"][..], Action::Sword, 24. * 1.6),
+        (&["A06"][..], Action::Sword, 24. * 1.6 * 1.1),
+        (&["A07"][..], Action::Axe, 19. * 1.6 * 1.1),
+        (&["A08"][..], Action::Axe, 19. * 1.6 * 1.1),
         (&["E01"][..], Action::Staff, 18.),
         (&["F01"][..], Action::Wand, 8.),
         (&["I01"][..], Action::Axe, 19.),
@@ -636,13 +639,13 @@ fn every_item_can_be_reached_and_taken_on_any_seed() {
     for seed in [0, 7, 35, 36, 99, 1234] {
         let s = Server::sandbox(seed);
         let play = s.state.play.as_ref().unwrap();
-        let placed = items::ITEMS.len() - 1 - items::RELICS.len();
+        let placed = items::ITEMS.len() - 1 - items::RELICS.len() - 28;
         assert_eq!(play.items.len(), placed);
-        assert!(
-            play.items.iter().all(|l| {
-                l.info().id != items::THREEFOLD && l.info().kind != items::Kind::Relic
-            })
-        );
+        assert!(play.items.iter().all(|l| {
+            l.info().id != items::THREEFOLD
+                && l.info().kind != items::Kind::Relic
+                && !l.info().rare()
+        }));
         assert!(fighter(&s).gear == Gear::default());
         for l in &play.items {
             assert!(

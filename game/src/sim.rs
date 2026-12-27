@@ -2470,8 +2470,11 @@ impl Server {
                     let mut damage = damage;
                     if let Some(play) = self.state.play.as_mut() {
                         if damage > 0. && play.fighters[j].guards(p, v.a) {
-                            play.parry(j, p, damage * n.weapons.shield);
-                            damage *= 1. - n.weapons.shield;
+                            let shield = play.fighters[j].gear.item(items::OFF);
+                            let stop =
+                                (n.weapons.shield * shield.map_or(1., |i| i.quality(&n))).min(1.);
+                            play.parry(j, p, damage * stop);
+                            damage *= 1. - stop;
                         }
                         damage *= play.suffered(j);
                         play.fighters[j].hurt |= damage > 0.;

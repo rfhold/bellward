@@ -1,0 +1,180 @@
+{
+ "id": "E05",
+ "name": "Brood staff",
+ "triangles": 1410,
+ "size_m": [
+  0.286,
+  0.2486,
+  1.9307
+ ],
+ "origin": "main grip centre",
+ "slot": "Main + off",
+ "parts": [
+  "E05 Grip",
+  "E05 Leg 1",
+  "E05 Leg 2",
+  "E05 Leg 3",
+  "E05 Leg 4",
+  "E05 Leg 5",
+  "E05 Leg 6",
+  "E05 Lower binding",
+  "E05 Shaft",
+  "E05 Silk binding",
+  "E05 Silk sac"
+ ],
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0415,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.7071,
+   0.0,
+   0.0,
+   -0.7071
+  ],
+  "space": "Blender bone-local, item in Blender axes"
+ },
+ "attach_from": "copied from E01; no placement row yet",
+ "lowest_below_grip_m": 1.071,
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "E05 Grip",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 38
+  },
+  {
+   "parts": [
+    "E05 Leg 1",
+    "E05 Leg 2"
+   ],
+   "triangle_pairs": 10
+  },
+  {
+   "parts": [
+    "E05 Leg 1",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 13
+  },
+  {
+   "parts": [
+    "E05 Leg 1",
+    "E05 Silk binding"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "E05 Leg 2",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "E05 Leg 2",
+    "E05 Silk binding"
+   ],
+   "triangle_pairs": 36
+  },
+  {
+   "parts": [
+    "E05 Leg 3",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "E05 Leg 3",
+    "E05 Silk binding"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "E05 Leg 4",
+    "E05 Leg 5"
+   ],
+   "triangle_pairs": 11
+  },
+  {
+   "parts": [
+    "E05 Leg 4",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 13
+  },
+  {
+   "parts": [
+    "E05 Leg 4",
+    "E05 Silk binding"
+   ],
+   "triangle_pairs": 32
+  },
+  {
+   "parts": [
+    "E05 Leg 5",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 13
+  },
+  {
+   "parts": [
+    "E05 Leg 5",
+    "E05 Silk binding"
+   ],
+   "triangle_pairs": 30
+  },
+  {
+   "parts": [
+    "E05 Leg 6",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "E05 Leg 6",
+    "E05 Silk binding"
+   ],
+   "triangle_pairs": 42
+  },
+  {
+   "parts": [
+    "E05 Leg 6",
+    "E05 Silk sac"
+   ],
+   "triangle_pairs": 9
+  },
+  {
+   "parts": [
+    "E05 Lower binding",
+    "E05 Shaft"
+   ],
+   "triangle_pairs": 50
+  },
+  {
+   "parts": [
+    "E05 Shaft",
+    "E05 Silk binding"
+   ],
+   "triangle_pairs": 68
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "The legs do not move."
+ ]
+}

@@ -1,0 +1,146 @@
+{
+ "id": "Q09",
+ "name": "Magpie charm",
+ "triangles": 1192,
+ "size_m": [
+  0.221,
+  0.2862,
+  0.2781
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "parts": [
+  "Blue bead",
+  "Bone button",
+  "Coin",
+  "Cord",
+  "Feather",
+  "Key bow",
+  "Key shank",
+  "Key tooth 1",
+  "Key tooth 2",
+  "Quill binding",
+  "Thread coin",
+  "Thread feather",
+  "Thread key"
+ ],
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.544
+  ],
+  "bone_local_position": [
+   0.0,
+   0.374,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 21
+ },
+ "attach_from": "copied from Q06; no placement row yet",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Blue bead",
+    "Cord"
+   ],
+   "triangle_pairs": 50
+  },
+  {
+   "parts": [
+    "Bone button",
+    "Cord"
+   ],
+   "triangle_pairs": 48
+  },
+  {
+   "parts": [
+    "Coin",
+    "Thread coin"
+   ],
+   "triangle_pairs": 24
+  },
+  {
+   "parts": [
+    "Cord",
+    "Thread coin"
+   ],
+   "triangle_pairs": 6
+  },
+  {
+   "parts": [
+    "Cord",
+    "Thread key"
+   ],
+   "triangle_pairs": 16
+  },
+  {
+   "parts": [
+    "Feather",
+    "Quill binding"
+   ],
+   "triangle_pairs": 34
+  },
+  {
+   "parts": [
+    "Feather",
+    "Thread feather"
+   ],
+   "triangle_pairs": 19
+  },
+  {
+   "parts": [
+    "Key bow",
+    "Key shank"
+   ],
+   "triangle_pairs": 32
+  },
+  {
+   "parts": [
+    "Key bow",
+    "Thread key"
+   ],
+   "triangle_pairs": 30
+  },
+  {
+   "parts": [
+    "Key shank",
+    "Key tooth 1"
+   ],
+   "triangle_pairs": 14
+  },
+  {
+   "parts": [
+    "Key shank",
+    "Key tooth 2"
+   ],
+   "triangle_pairs": 12
+  },
+  {
+   "parts": [
+    "Quill binding",
+    "Thread feather"
+   ],
+   "triangle_pairs": 28
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "Cord line of Q01.",
+  "Charms are larger than life, so they can be seen."
+ ]
+}

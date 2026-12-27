@@ -275,7 +275,7 @@ pub fn hold(kind: Kind, side: usize, f: &Fighter) -> Option<Hold> {
             "use",
             ramp(age, 4., 1e6, 1.) * (1. - (release / 8.).min(1.)),
         )),
-        (Kind::Axe | Kind::Pick, _) => Chop::current(f).map(|c| ("strike", c.weight)),
+        (Kind::Maul | Kind::Axe | Kind::Pick, _) => Chop::current(f).map(|c| ("strike", c.weight)),
         (Kind::Sickle, None) if !limp => {
             (f.picks()).map(|t| ("strike", strokes::ease(0., 12., t.age as f32)))
         }

@@ -1,0 +1,89 @@
+{
+ "id": "Q10",
+ "name": "Troll heart necklace",
+ "triangles": 788,
+ "size_m": [
+  0.2282,
+  0.2697,
+  0.2146
+ ],
+ "origin": "back-of-neck point on the cord centreline",
+ "slot": "Necklace",
+ "parts": [
+  "Cord",
+  "Core",
+  "Stone left",
+  "Stone right",
+  "Tie over cord",
+  "Tie round stone"
+ ],
+ "pendant_origin": "hanging point on the cord centreline; swing about local X",
+ "attach": {
+  "bone": "Chest",
+  "world_position": [
+   0.0,
+   0.045,
+   1.544
+  ],
+  "bone_local_position": [
+   0.0,
+   0.374,
+   -0.045
+  ],
+  "bone_local_quaternion_wxyz": [
+   0.7071,
+   -0.7071,
+   -0.0,
+   -0.0
+  ],
+  "pendant_rest_tilt_deg": 21
+ },
+ "attach_from": "copied from Q06; no placement row yet",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  {
+   "parts": [
+    "Core",
+    "Stone left"
+   ],
+   "triangle_pairs": 35
+  },
+  {
+   "parts": [
+    "Core",
+    "Stone right"
+   ],
+   "triangle_pairs": 32
+  },
+  {
+   "parts": [
+    "Core",
+    "Tie round stone"
+   ],
+   "triangle_pairs": 21
+  },
+  {
+   "parts": [
+    "Stone left",
+    "Tie round stone"
+   ],
+   "triangle_pairs": 69
+  },
+  {
+   "parts": [
+    "Stone right",
+    "Tie round stone"
+   ],
+   "triangle_pairs": 43
+  }
+ ],
+ "overlap_note": "Parts are pressed into each other on purpose; each part is a closed mesh.",
+ "deviations": [
+  "Cord line of Q06, 1.8 mm wider all round for the thicker cord."
+ ]
+}
