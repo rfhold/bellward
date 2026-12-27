@@ -32,6 +32,7 @@ impl Frame {
             self.landscape(state);
             if wide {
                 self.features(state);
+                self.weather(state);
                 #[cfg(feature = "native")]
                 self.foresee(state);
             } else {

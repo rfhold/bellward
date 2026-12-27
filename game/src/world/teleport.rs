@@ -17,7 +17,7 @@ const SMALL: (f32, f32) = (0.60, 0.022);
 /// How far a sigil keeps from the edge of its stone.
 const MARGIN: f32 = 0.045;
 /// How far the walls of a groove lean inward, and how far inside its light is full. Both are shares
-/// of a sigil, whose strokes are 0.08 wide or more.
+/// of a sigil. Thin strokes take a proportionately narrower cut.
 const WALL: f32 = 0.013;
 const CORE: f32 = 0.030;
 /// How far light spills over the stone round a sigil.
@@ -46,6 +46,22 @@ fn turned(p: &[Vec2], left: bool) -> Shape {
 /// An outline that turns left, with every side moved inward, or outward if `by` is less than 0.
 fn inset(p: &[Vec2], by: f32) -> Shape {
     let n = p.len();
+    let by = if by > 0. {
+        let gap = p
+            .iter()
+            .flat_map(|&q| {
+                sides(p)
+                    .filter(move |&(a, b)| a != q && b != q)
+                    .map(move |(a, b)| {
+                        let k = ((q - a).dot(b - a) / a.distance_squared(b)).clamp(0., 1.);
+                        q.distance(a.lerp(b, k))
+                    })
+            })
+            .fold(f32::MAX, f32::min);
+        by * (gap * 0.35 / CORE).min(1.)
+    } else {
+        by
+    };
     let least = if by < 0. { 0.5 } else { 0.15 };
     let corner = |i: usize| {
         let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]);

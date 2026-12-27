@@ -104,8 +104,9 @@ fn round(cam: Camera) -> impl Iterator<Item = ((i32, i32), f32)> {
 fn bound(state: &Snapshot) -> Option<Vec2> {
     let play = state.play.as_ref()?;
     let mut casts = (play.fighters.iter().enumerate()).filter_map(|(i, f)| Some((i, f.travel?)));
-    let (_, t) =
-        casts.find(|&(i, t)| i == 0 || t.party && play.company(i, &state.actors).contains(&0))?;
+    let (_, t) = casts.find(|&(i, t)| {
+        i == state.you() || t.party && play.company(i, &state.actors).contains(&state.you())
+    })?;
     Some(crate::sim::teleport::CIRCLES[t.to].at)
 }
 
@@ -262,7 +263,7 @@ impl Frame {
             self.stand(i, *a, damage(i), state);
         }
         let plant = (play.plants.iter().enumerate()).position(|(i, p)| {
-            !self.world.stands.contains_key(&(PLANTS + i)) && self.shows(p.at, 1.6 + INSIDE, 1.8)
+            !self.world.stands.contains_key(&(PLANTS + i)) && self.plant_shows(p.sort, p.at, INSIDE)
         });
         if let Some(i) = plant {
             self.crop(state, play, i);

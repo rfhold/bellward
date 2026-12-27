@@ -875,7 +875,7 @@ impl Frame {
 fn every_board_lies_on_the_rise_of_its_deck() {
     for (i, d) in TERRAIN.decks.iter().enumerate() {
         let all = boards(d, i);
-        assert!(all.len() > 60, "{d:?}");
+        assert!(all.len() as f32 >= (d.length() - 0.02) / 0.27, "{d:?}");
         let mut end = 0f32;
         for p in all.iter().flatten() {
             let at = d.along(flat(*p));

@@ -7,6 +7,7 @@ use crate::{
     draw::*,
     sim::{Body, Snapshot, items, land::depth, stay},
     spells::beam::smooth,
+    terrain::{Area, TERRAIN},
     world::water::{Lot, Plot},
 };
 use glam::{Vec2, Vec3, vec2, vec3};
@@ -29,6 +30,7 @@ pub(crate) struct World {
     pub(crate) pond: Option<crate::world::kept::Patch>,
     pub(crate) stands: HashMap<usize, crate::world::wild::Stand>,
     pub(crate) shapes: crate::world::wild::Shapes,
+    pub(crate) snow: crate::world::weather::Snow,
     /// Shadows of loose items by catalog index and place.
     #[cfg(feature = "native")]
     pub(crate) items: HashMap<(crate::sim::items::ItemIndex, [u32; 3]), Vec<Vertex>>,
@@ -302,11 +304,17 @@ impl Frame {
     }
     /// A loose group of pale flowers on thin stems.
     pub(crate) fn flowers(&mut self, at: Vec2, key: usize) {
-        let c = rgb(PALETTE.petal);
+        let meadow = self.world.wide && TERRAIN.area(at) == Area::Meadows;
+        let c = if meadow {
+            let hue = noise(at * 0.13 + 4.) * 0.79 + 0.21 * rand(key + 15);
+            rgb([0xffbd46, 0xe4923d, 0xfff1be, 0xdd628b, 0x9a80ff][(hue * 5.) as usize % 5]) * 1.55
+        } else {
+            rgb(PALETTE.petal)
+        };
         for n in 0..6 {
             let k = key + n * 9;
             let root = at + circle(n as f32 * 2.4) * 0.30 * rand(k).sqrt();
-            let tall = 0.14 + 0.14 * rand(k + 1);
+            let tall = (0.14 + 0.14 * rand(k + 1)) * if meadow { 1.85 } else { 1. };
             let head = pos(root, tall);
             let w = Vec3::X * 0.011;
             let bend = tall * 0.7;
@@ -466,7 +474,15 @@ impl Frame {
         } else {
             [0.; 6]
         };
-        if wood < -0.1 || moss < -0.25 {
+        let district = if self.world.wide {
+            TERRAIN.area(cell + 0.5)
+        } else {
+            Area::Road
+        };
+        if wood < -0.1
+            || moss < -0.25
+            || matches!(district, Area::Beach | Area::Tundra | Area::Waste)
+        {
             return out;
         }
         // Less turf under trees, on stones and by the sea.
@@ -478,6 +494,23 @@ impl Frame {
         let heart = cell + 0.25 + 0.5 * vec2(rand(key), rand(key + 1));
         let lush = noise(cell * 0.31 + 11.);
         let edge = smooth(wild(heart) / 1.4);
+        if district == Area::Meadows && edge > 0. {
+            let blooms = noise(cell * 0.19 + 25.);
+            for n in 0..6 {
+                let k = key + 51 * n;
+                let p = at(130 + n * 2);
+                if wild(p) < 0.27 || TERRAIN.trail(p) < 0.18 {
+                    continue;
+                }
+                if rand(k + 610) < (blooms - 0.29) * 0.75 {
+                    out.push(self.sprig(p, 0.34, 1., |f| f.flowers(p, k + 810)));
+                } else if rand(k + 611) < 0.20 + 0.52 * lush {
+                    let size = (0.37 + 0.47 * lush) * (0.7 + 0.46 * rand(k + 620));
+                    let c = rgb(0x8da440).lerp(rgb(0xddbd69), rand(k + 622) * 0.68);
+                    out.push(self.sprig(p, size * 0.65, 1., |f| f.blades(p, size, 6, k + 700, c)));
+                }
+            }
+        }
         if rand(key + 2) < (lush - 0.42) * 1.3 * edge * turf {
             let radius = 0.26 + 0.42 * lush;
             let count = 5 + (lush * 7.) as usize;

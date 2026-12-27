@@ -171,17 +171,18 @@ fn wings_are_told_that_they_cannot_come_down_there() {
 #[test]
 fn a_landing_that_the_water_prevents_is_given_up_or_tried_again() {
     let dry = |p: Vec2| open(p) && sky(p);
-    let size = WORLD.high - WORLD.low;
-    let all = (0..80).flat_map(|z| (0..80).map(move |x| vec2(x as f32, z as f32) / 80.));
+    let size = (WORLD.high - WORLD.low) / 2.;
+    let all = (0..size.y as i32)
+        .flat_map(|z| (0..size.x as i32).map(move |x| vec2(x as f32, z as f32) * 2.));
     let mut all = all.flat_map(|k| (0..8).map(move |w| (k, Vec2::from_angle(w as f32 * 0.785))));
     // Metres on the way to the water and through it, and the land behind it.
     let crossing = |&(k, way): &(Vec2, Vec2)| {
-        let at = |m: i32| WORLD.low + size * k + way * m as f32 * 0.5;
+        let at = |m: i32| WORLD.low + k + way * m as f32 * 0.5;
         let wet = |m: i32| !open(at(m)) && sky(at(m)) && TERRAIN.shore(at(m)) > 0.;
         (0..30).all(|m| dry(at(m))) && (31..42).all(wet) && (70..140).all(|m| dry(at(m)))
     };
     let (k, way) = all.find(crossing).expect("no such place");
-    let from = WORLD.low + size * k;
+    let from = WORLD.low + k;
     for holds in [false, true] {
         let mut t = Led::outside(Beast::Raven);
         set(

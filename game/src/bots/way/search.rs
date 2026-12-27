@@ -395,7 +395,7 @@ impl Ways {
             // Weight only the queue order, keeping the price limit in the original units.
             let left = match (run.long, land.swims) {
                 (true, true) => left + left / 2,
-                (true, false) => left + left / 8,
+                (true, false) => left + left / 4,
                 _ => left,
             };
             (self.mark[i], self.price[i], self.last[i]) = (self.round, more, way as u8);

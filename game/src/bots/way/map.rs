@@ -147,6 +147,9 @@ impl Map {
         let cell = |x: usize| {
             let cell = z * self.wide + x;
             let p = self.middle(cell);
+            if crate::terrain::TERRAIN.ocean(p) > crate::terrain::TIDE {
+                return vec![];
+            }
             let bare = solid.bare(p);
             let mut found: Vec<Node> = vec![];
             for h in solid.surfaces(p) {

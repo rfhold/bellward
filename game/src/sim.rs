@@ -652,7 +652,7 @@ impl Snapshot {
         own.unwrap_or_default()
     }
     /// The walls of the world. The small field for rule tests has none.
-    pub(crate) fn solid(&self) -> Option<&'static Solid> {
+    pub fn solid(&self) -> Option<&'static Solid> {
         self.land()?.solid
     }
     /// Where a spell from this floor meets a wall within `len`, and the way out of the wall.

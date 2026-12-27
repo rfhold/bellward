@@ -1468,6 +1468,7 @@ impl Server {
         self.grips();
         self.suffer();
         self.aftermath(&before);
+        let fallen = self.waterfall();
         self.settle_blows(&before);
         let s = &mut self.state;
         let play = s.play.as_mut().unwrap();
@@ -1494,6 +1495,9 @@ impl Server {
             f.settle(was, old, a, s.tick);
         }
         self.state.play.as_mut().unwrap().teach();
+        for id in fallen {
+            self.bury(id);
+        }
         self.ghosts(&wishes);
         self.wisps(&wishes);
         self.tend();

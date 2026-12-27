@@ -151,7 +151,31 @@ impl Frame {
         };
         let sort = (state.play.as_ref()).and_then(|play| play.land.sort(i, a.kind));
         self.piece(i, key, sway, rests, &|f, sway| {
+            let first = f.solid.len();
             f.stand_parts(i, a, damage, sway, sort);
+            if f.world.wide && a.kind == Body::Post {
+                use crate::terrain::{Area, TERRAIN};
+                let district = TERRAIN.area(a.at);
+                if !matches!(district, Area::Haunted | Area::Tundra) {
+                    return;
+                }
+                for v in &mut f.solid[first..] {
+                    if v.ink[2] != 1. {
+                        continue;
+                    }
+                    let [r, g, b, _] = v.color;
+                    let wood = Vec3::new(r, g, b);
+                    let shade = if district == Area::Haunted {
+                        wood * Vec3::new(0.22, 0.21, 0.34) + Vec3::new(0.005, 0.006, 0.012)
+                    } else if g > r && v.position[1] > 0.95 {
+                        let snow = 0.36 + 0.40 * rand(i * 13 + ((v.position[1] * 5.) as usize));
+                        wood.lerp(rgb(0xd5e7ed), snow)
+                    } else {
+                        wood
+                    };
+                    v.color = shade.extend(1.).to_array();
+                }
+            }
         });
         let mut kept = self.world.stands.remove(&i).unwrap();
         if let Some(footing) = footing {

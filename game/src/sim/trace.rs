@@ -7,6 +7,7 @@ pub(crate) enum Via {
     Arrow(&'static str, u8),
     Magic(Spell),
     Water(Spell),
+    Falls(glam::Vec2),
     SelfCast,
     Roll,
     Poison(Action),

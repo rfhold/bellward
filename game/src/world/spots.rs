@@ -180,14 +180,17 @@ impl Frame {
         self.put(&crown, &put, &tip);
         true
     }
+    pub(crate) fn plant_shows(&self, sort: Sort, at: Vec2, more: f32) -> bool {
+        let (radius, height) = match sort {
+            Sort::DatePalm => (3., 5.4),
+            Sort::CoconutPalm => (3.6, 6.),
+            _ => (1.6, 1.8),
+        };
+        self.shows(at, radius + more, height)
+    }
     pub(crate) fn plants(&mut self, state: &Snapshot, play: &Play) {
         for (i, p) in play.plants.iter().enumerate() {
-            let (radius, height) = match p.sort {
-                Sort::DatePalm => (3., 5.4),
-                Sort::CoconutPalm => (3.6, 6.),
-                _ => (1.6, 1.8),
-            };
-            if self.shows(p.at, radius, height) {
+            if self.plant_shows(p.sort, p.at, 0.) {
                 self.crop(state, play, i);
             }
         }

@@ -575,6 +575,23 @@ impl Solid {
                 .extend(Column::new(&points, (low * m.size, high * m.size), false));
         };
         match m.site {
+            Site::Local(id, _) => {
+                use crate::terrain::Footprint;
+                for &foot in &TERRAIN.models[id].feet {
+                    let column = match foot {
+                        Footprint::Box(a, b, low, high) => {
+                            let vertices = rectangle(a, b).map(|p| m.place(p));
+                            Column::new(&vertices, (low * m.size, high * m.size), false)
+                        }
+                        Footprint::Post(at, r, low, high) => Some(Column::disc(
+                            m.place(at),
+                            r * m.size,
+                            (low * m.size, high * m.size),
+                        )),
+                    };
+                    self.columns.extend(column);
+                }
+            }
             Site::Tomb => {
                 for side in [-1., 1.] {
                     let span = |a: f32, b: f32| if side < 0. { [-b, -a] } else { [a, b] };
@@ -1087,7 +1104,8 @@ impl Solid {
     }
     /// One tick of walking, rolling or being pushed. Gives the way out of what stopped it.
     pub(super) fn walk(&self, p: &mut Actor) -> Option<Vec2> {
-        let way = p.velocity + p.locomotion;
+        let flow = TERRAIN.current(p.at);
+        let way = p.velocity + p.locomotion + flow;
         if way.length_squared() < 1e-8 {
             // Something may have come to stand where the body is.
             let (at, out) = self.slide(p.at, p.at, p.lift);
@@ -1100,18 +1118,18 @@ impl Solid {
             CLIMBING
         } else {
             let soil = TERRAIN.soil(p.at);
-            if soil.sand == 0.
-                || p.kind == super::Body::Beast(super::Beast::Camel)
-                || p.lift > soil.height + 0.12
-                || TERRAIN.depth(p.at) > 0.
-            {
+            if p.lift > soil.height + 0.12 || TERRAIN.depth(p.at) > 0. {
+                1.
+            } else if TERRAIN.area(p.at) == crate::terrain::Area::Swamp {
+                1. - 0.28 * (1. - soil.trail)
+            } else if p.kind == super::Body::Beast(super::Beast::Camel) {
                 1.
             } else {
                 1. - 0.25 * soil.sand * (1. - soil.trail)
             }
         };
         p.locomotion *= slow;
-        let way = self.guided(p.at, p.lift, p.velocity + p.locomotion);
+        let way = self.guided(p.at, p.lift, p.velocity + p.locomotion + flow);
         let (mut at, out) = self.slide(p.at, p.at + way * DT, p.lift);
         if let Some(n) = out {
             p.velocity -= n * p.velocity.dot(n).min(0.);

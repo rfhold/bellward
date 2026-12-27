@@ -213,7 +213,8 @@ fn two_hundred_walks_all_over_the_world_arrive() {
     // Keep the long climb and swim when more land changes the random pairs.
     for (from, to, height) in [
         (Vec2::new(-434.25, 8.25), Vec2::new(71., 34.), 3.1),
-        (Vec2::new(-315.75, 84.), Vec2::new(118.75, 158.), 0.),
+        (Vec2::new(-315.75, 84.), Vec2::new(102., 131.), 0.),
+        (Vec2::new(-427., -338.75), Vec2::new(43., 102.75), 1.8957675),
     ] {
         let start = MAP.here(from, WORLD.stand(from, 0.)).unwrap();
         all.push((start, MAP.here(to, height).unwrap()));

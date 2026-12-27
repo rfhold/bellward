@@ -73,7 +73,11 @@ pub(crate) static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
     }
     #[cfg(feature = "native")]
     for (i, m) in TERRAIN.landmarks.iter().enumerate() {
-        add(What::Landmark(i), m.at, m.radius() + 2., 6. * m.size);
+        let tall = match m.site {
+            crate::terrain::Site::Local(id, _) => TERRAIN.models[id].height,
+            _ => 6.,
+        };
+        add(What::Landmark(i), m.at, m.radius() + 2., tall * m.size);
     }
     out
 });
@@ -146,11 +150,28 @@ impl Frame {
                 &*PARTS
             }};
         }
+        macro_rules! local {
+            ($id:expr; $($key:literal)*) => {
+                match TERRAIN.models[$id].name.as_str() {
+                    $($key => mesh!($key),)*
+                    other => panic!("unknown landscape model {other}"),
+                }
+            };
+        }
         let mesh = match m.site {
             Site::Caravan => mesh!("caravan"),
             Site::Tomb => mesh!("tomb"),
             Site::SunRock => mesh!("sun-rock"),
             Site::Urn => mesh!("desert-urn"),
+            Site::Local(id, _) => local!(id;
+                "beach-cave" "beach-wreck" "beach-cask" "beach-rock" "beach-coral" "beach-drift"
+                "meadows-hollow" "meadows-ring" "meadows-cart" "meadows-fence" "meadows-rick" "meadows-press"
+                "hills-burrow" "hills-den" "hills-ledge" "hills-talus" "hills-stakes" "hills-awning" "hills-spit"
+                "swamp-sinkhole" "swamp-hut" "swamp-snag" "swamp-weir" "swamp-knees"
+                "tundra-hut" "tundra-sledge" "tundra-rack" "tundra-crag" "tundra-ice" "tundra-sinter" "tundra-den" "tundra-troll"
+                "haunted-crypt" "haunted-chapel" "haunted-monument" "haunted-wall" "haunted-grave" "haunted-coffin" "haunted-hollow"
+                "waste-smelter" "waste-winch" "waste-cart" "waste-cave" "waste-crag" "waste-clinker" "waste-vent"
+            ),
         };
         let turn = glam::Quat::from_rotation_y(m.turn);
         for face in mesh {

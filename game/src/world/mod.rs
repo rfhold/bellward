@@ -20,4 +20,5 @@ pub(crate) mod stations;
 pub(crate) mod teleport;
 pub(crate) mod trees;
 pub(crate) mod water;
+pub(crate) mod weather;
 pub(crate) mod wild;

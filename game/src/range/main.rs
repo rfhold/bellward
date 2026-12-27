@@ -38,6 +38,7 @@ mod kept;
 mod keys;
 mod lineup;
 mod rebalance;
+mod roar;
 mod rules_demo;
 mod sky;
 mod ui;
@@ -508,7 +509,10 @@ fn render(
     mut session: ResMut<grounds::Session>,
     capture: Option<Res<Capture>>,
     mut plain: Local<Option<bool>>,
+    mut sea: Local<roar::Sea>,
 ) {
+    let audible = window.is_some() && capture.is_none() && state.0.playing;
+    sea.listen(audible, state.0.server.snapshot());
     let still = capture.map_or(1280. / 780., |c| c.size.x as f32 / c.size.y as f32);
     let aspect = window.map_or(still, |w| w.width() / w.height().max(1.));
     let g = &mut state.0;

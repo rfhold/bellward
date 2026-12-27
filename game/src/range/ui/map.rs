@@ -170,14 +170,20 @@ impl Chart {
             .map(|i| land::contour(i as f32 * std::f32::consts::TAU / 72., 1.))
             .collect();
         let mut features = vec![];
-        if !TERRAIN.desert().is_empty() {
-            let sand = TERRAIN
-                .desert()
-                .iter()
-                .step_by(4)
-                .copied()
-                .collect::<Vec<_>>();
-            features.push(plot(&sand, 0x8b6949, 0x836246));
+        if !TERRAIN.coast.is_empty() {
+            let color = bellward_effects::terrain::Area::Hills.color();
+            features.push(plot(&TERRAIN.coast, color, color));
+            for (kind, rim) in &TERRAIN.districts {
+                let border = rim.iter().step_by(5).copied().collect::<Vec<_>>();
+                features.push(plot(&border, kind.color(), kind.color()));
+            }
+            let [a, b] = TERRAIN.grove;
+            let color = bellward_effects::terrain::Area::Road.color();
+            features.push(plot(
+                &[a, Vec2::new(b.x, a.y), b, Vec2::new(a.x, b.y)],
+                color,
+                color,
+            ));
         }
         features.extend(open_water());
         features.push(water(&outline));
@@ -199,11 +205,22 @@ impl Chart {
         for (half, path) in &TERRAIN.trails {
             features.extend(road(path, *half, 0xb29064));
         }
+        features.extend(road(
+            &steps(&bellward_effects::terrain::LAVA),
+            1.65,
+            0xe16431,
+        ));
         for &m in &TERRAIN.landmarks {
             let (x, z, color) = match m.site {
                 Site::Tomb => (6., 2.4, 0xdec090),
                 Site::Caravan => (2., 1.5, 0xaf6141),
                 Site::SunRock => (2.3, 1.56, 0xa67854),
+                Site::Local(id, r) => {
+                    let Some(color) = TERRAIN.models[id].color else {
+                        continue;
+                    };
+                    (r * 0.74, r * 0.52, color)
+                }
                 Site::Urn => continue,
             };
             let corners = [(-x, -z), (x, -z), (x, z), (-x, z)].map(|p| m.place(Vec2::from(p)));
@@ -385,7 +402,14 @@ fn open_water() -> Vec<Feature> {
                         wetted.push(ring[k]);
                     }
                     if (deep[k] > 0.) != (deep[l] > 0.) {
-                        let p = ring[k].lerp(ring[l], deep[k] / (deep[k] - deep[l]));
+                        // The bank may bend in the middle of the metre. Use its half-metre sample.
+                        let mid = ring[k].lerp(ring[l], 0.5);
+                        let d = TERRAIN.shore(mid);
+                        let p = if (deep[k] > 0.) == (d > 0.) {
+                            mid.lerp(ring[l], d / (d - deep[l]))
+                        } else {
+                            ring[k].lerp(mid, deep[k] / (deep[k] - d))
+                        };
                         wetted.push(p);
                         cuts.push(p);
                     }

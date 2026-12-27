@@ -60,6 +60,7 @@ spots hive 140,-125 143,-123 145,-120
 trail 0.98 95,-132 108,-129 125,-130 139,-132 153,-143 162,-155
 
 # The hay fields between the bends in the road.
+spots wheat 191,-68 194,-69 198,-70 201,-68 205,-65 208,-63 210,-65 212,-63
 trail 1.04 165,-70 179,-67 191,-58 202,-56 211,-61
 landmark meadows-rick 195,-64 15 1.09
 landmark meadows-rick 199,-65 -57 0.81
