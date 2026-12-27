@@ -77,8 +77,8 @@ These need no walk and break off none: you can use them in an event while you wa
 | `put_on(id)` | puts on something from the pack | `not in the pack`, `it cannot be worn, or not while you swim` |
 | `take_off(id)` | from the body or the belt into the pack | `you do not wear that`, `the pack is full` |
 | `put_page(id)` | a page from the pack into the book in your hand | `not in the pack`, `that is no page`, `no book with room in your hand` |
-| `drink()` | the potion that helps now: health if you are hurt, stamina if less than half is left, else endurance | `you have none`, `you are not hurt`, `one is at work` |
-| `drink(id)` | exactly this potion: `T01` health, `T02` stamina, `T03` endurance | `you have none`, `you are not hurt`, `that is no drink` |
+| `drink()` | antidote for poison, health if hurt, stamina below half, else endurance | `you have none`, `you are not hurt`, `one is at work` |
+| `drink(id)` | exactly this potion: `T01` health, `T02` stamina, `T03` endurance, `T04` antidote | `you have none`, `you are not hurt`, `you are not poisoned`, `that is no drink` |
 
 `hang(id)` hangs a tool from the pack on your belt, where it is ready for work while your hands keep their weapon. The belt has one place for each kind of tool; the old one goes in the pack. It fails with `not in the pack` or `not a tool`.
 

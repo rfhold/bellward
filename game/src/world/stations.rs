@@ -33,6 +33,7 @@ fn brew(item: items::ItemIndex) -> u32 {
         "T01" => 0xb8433a,
         "T02" => 0x7fa84a,
         "T03" => 0xc98a32,
+        "T04" => 0x53a97b,
         _ => 0x7fd0a0,
     }
 }

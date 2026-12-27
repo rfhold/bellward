@@ -898,6 +898,36 @@ fn swaps_drops_and_potions() {
 }
 
 #[test]
+fn an_antidote_stops_poison_and_is_spared_when_well() {
+    use crate::sim::ails::Bout;
+    let mut s = duel(9., &["T01", "T04", "T04"]);
+    let item = items::index("T04").unwrap();
+    s.state.actors[0].hp = 70.;
+    s.stage().1.fighters[0]
+        .ails
+        .give(Ail::Poison, Bout::new(240, 1, Action::Knife, 8.));
+    run(
+        &mut s,
+        Pad {
+            quaff: true,
+            ..Default::default()
+        },
+        1,
+    );
+    assert!(!fighter(&s).ails.has(Ail::Poison));
+    run(
+        &mut s,
+        Pad {
+            pick: Some(items::Pick::Drink(item)),
+            ..Default::default()
+        },
+        1,
+    );
+    run(&mut s, Pad::default(), 120);
+    assert_eq!(fighter(&s).gear.count(item), 1);
+    assert_eq!(s.state.actors[0].hp, 70.);
+}
+#[test]
 fn the_drink_key_takes_the_potion_that_helps() {
     let s = duel(9., &[]);
     let n = s.snapshot().balance();

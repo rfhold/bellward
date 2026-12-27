@@ -112,7 +112,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 263] = [
+pub const ITEMS: [Item; 264] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -307,6 +307,7 @@ pub const ITEMS: [Item; 263] = [
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
     item("T02", "Stamina potion", Slot::Pack, Kind::Potion, 1),
     item("T03", "Endurance potion", Slot::Pack, Kind::Potion, 1),
+    item("T04", "Antidote", Slot::Pack, Kind::Potion, 1),
     item("T10", "Tough meat", Slot::Pack, Kind::Material, 1),
     item("T11", "Venison", Slot::Pack, Kind::Material, 1),
     item("T12", "Beef", Slot::Pack, Kind::Material, 1),
@@ -494,8 +495,8 @@ pub const THREEFOLD: &str = "Q08";
 pub const POSSESSION: &str = "S90";
 pub const LANTERN: &str = "S91";
 pub const RELICS: [&str; 2] = [POSSESSION, LANTERN];
-/// For health, for stamina and for a long way.
-pub const POTIONS: [&str; 3] = ["T01", "T02", "T03"];
+/// Health, stamina, endurance and antidote.
+pub const POTIONS: [&str; 4] = ["T01", "T02", "T03", "T04"];
 
 /// Places in the pack.
 pub const PACK_SLOTS: usize = 28;
@@ -1163,7 +1164,7 @@ pub const PICKUP_REACH: f32 = 1.25;
 pub const ITEM_GAP: f32 = 0.6;
 
 /// First ID, first position and spacing of each group. It ends where the ID of another begins.
-const ROWS: [(&str, Vec2, f32); 44] = [
+const ROWS: [(&str, Vec2, f32); 45] = [
     ("A", vec2(-6.3, 2.85), 0.7),
     ("B", vec2(-2.7, 3.05), 0.62),
     ("F", vec2(0.6, 3.05), 0.65),
@@ -1207,6 +1208,7 @@ const ROWS: [(&str, Vec2, f32); 44] = [
     ("Z14", vec2(6.05, 13.4), 0.62),
     ("T10", vec2(-6.1, 14.05), 0.75),
     ("Y16", vec2(0., 14.05), 0.85),
+    ("T04", vec2(3., 14.05), 0.75),
     ("Z22", vec2(-6.1, 14.7), 0.8),
 ];
 

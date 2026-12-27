@@ -247,6 +247,7 @@ pub fn look() -> Value {
         "indoors": { "type": "string", "description": "Whether you are in a house or outside, and who sees whom" },
         "health": num, "most_health": num, "stamina": num,
         "enduring": { "type": "number", "description": "Seconds left of an Endurance potion, 0 without one" },
+        "poisoned": { "type": "number", "description": "Seconds of poison left, 0 when well" },
         "runes": { "type": "object", "additionalProperties": int },
         "costs": { "type": "array", "items": int, "description": "Runes that a cast with runes = 1, 2 and 3 takes" },
         "most_runes": { "type": "object", "additionalProperties": int, "description": "The highest runes = that your practice allows, by element" },

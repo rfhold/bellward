@@ -11,6 +11,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `health`, `most_health` | what is left, and what it can be |
 | `stamina` | 0 to 100. A roll takes a part of it, see `can_roll` |
 | `enduring` | seconds for which an Endurance potion still works, 0 without one |
+| `poisoned` | seconds of poison left, 0 when well |
 | `runes` | `arcane fire ice life storm ward wind`. 999 never run out |
 | `costs` | list of the runes that a cast with `runes = 1`, `2` and `3` takes |
 | `most_runes` | by element like `runes`: the highest `runes` that your practice allows |

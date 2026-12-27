@@ -62,11 +62,12 @@ end
 ## Potions
 `drink()` takes what helps now:
 
+- an **Antidote** (`T04`) if you are poisoned,
 - a **Health potion** (`T01`, %potion% health at once) if you are hurt,
 - a **Stamina potion** (`T02`: full at once, and for %haste% s it comes back twice as fast) if less than half your stamina is left,
 - else an **Endurance potion** (`T03`: for %endurance% s a sprint, a roll and a dash take only %effort% percent of their stamina). Good before a long run or a fight.
 
-`drink("T01")`, `drink("T02")` and `drink("T03")` choose. `me.enduring` is how many seconds an Endurance potion still works. Another one starts the time again and adds nothing to it. `drink` returns `false, "you have none"` when there is none.
+Choose a potion by its id, as in `drink("T04")`. `me.poisoned` tells how many seconds of poison are left. `me.enduring` is how many seconds an Endurance potion still works. Another one starts the time again and adds nothing to it. `drink` returns `false, "you have none"` when there is none.
 
 ## Teleport tablets
 Each leads to its circle of rune stones: %circles%. Where they stand: `bellward://places`. A tablet works once you have stood in its circle, and `me.circles` lists those you know.

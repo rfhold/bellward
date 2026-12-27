@@ -637,6 +637,7 @@ Mithril+4 | Folded ring     | Mithril bar                          | spills: Mit
 [make Alchemy at Cauldron]
 1  | Health potion    | 2 Heartleaf         | boils over: Heartleaf
 6  | Stamina potion   | 2 Quickroot         | boils over: Quickroot
+12 | Antidote         | Heartleaf, Venom    | boils over: Heartleaf
 14 | Endurance potion | 2 Quickroot, 2 Moss | boils over: Quickroot
 
 # What lies about in the houses of the world: item | how many | minutes until the next one comes back after somebody took one.

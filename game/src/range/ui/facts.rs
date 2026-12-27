@@ -62,6 +62,12 @@ pub fn chips(s: &Snapshot, f: &Fighter) -> Vec<((&'static str, &'static str), Op
     } else if f.wet > 0. {
         all.push((("wet", "Wet"), None));
     }
+    if let Some(b) = f.ails.get(bellward_effects::sim::ails::Ail::Poison) {
+        all.push((
+            ("T04", "Poisoned: drink an Antidote"),
+            Some(b.left.div_ceil(60)),
+        ));
+    }
     if f.haste > 0 {
         let quick = "Quick: stamina returns twice as fast";
         all.push((("boots", quick), Some(f.haste.div_ceil(60))));
@@ -210,6 +216,7 @@ pub fn about(gear: &Gear, index: ItemIndex) -> String {
         Kind::Ring if item.id == BLINK_RING => "Blink toward the cursor.".into(),
         Kind::Ring => "This ring has no power yet.".into(),
         Kind::Potion if item.id == "T01" => format!("Restores {} health.", n.potions.health),
+        Kind::Potion if item.id == "T04" => "Stops poison at once.".into(),
         Kind::Potion if item.id == "T03" => format!(
             "Sprint, rolls and dashes take {:.0}% less stamina for {} s.",
             100. - n.potions.effort * 100.,

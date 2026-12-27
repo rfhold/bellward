@@ -258,6 +258,7 @@ pub struct World {
     pub stamina: f64,
     /// Seconds left of an Endurance potion.
     pub enduring: f64,
+    pub poisoned: f64,
     pub orders: Orders,
     /// `FOE` casts at me every so many seconds, 0 for never.
     pub fierce: f64,
@@ -344,6 +345,7 @@ impl World {
             pages: vec!["revive".into(), "dome".into()],
             stamina: 100.,
             enduring: 0.,
+            poisoned: 0.,
             orders: Orders::default(),
             fierce: 0.,
             events: vec![],
@@ -446,8 +448,7 @@ impl World {
         let teleporting = (self.teleporting.as_ref())
             .map(|(to, party, time)| json!({"to": to, "party": party, "share": time / 3.}));
         let tools: Vec<_> = self.belt.keys().collect();
-        json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
-            "me": {"id": ME, "name": "p0", "at": me.at, "height": 0., "indoors": false, "speed": me.speed, "facing": me.facing,
+        let mut myself = json!({"id": ME, "name": "p0", "at": me.at, "height": 0., "indoors": false, "speed": me.speed, "facing": me.facing,
                 "health": me.health, "most_health": 100., "stamina": self.stamina, "enduring": self.enduring,
                 "runes": self.runes, "costs": COSTS, "most_runes": same(json!(self.most_runes)),
                 "skills": skills, "belt": self.belt, "working": self.working, "pages": pages,
@@ -456,7 +457,10 @@ impl World {
                 "doing": doing(me), "weapons": {"main": "sword", "off": "block"},
                 "pack": self.pack, "worn": self.worn, "counts": counts, "can_roll": self.stamina >= 30. && self.roll == 0.,
                 "own_rest": 0., "broken": false, "rolling": self.roll > 0., "wet": false,
-                "helpless": false, "ghost": me.ghost, "body": me.body},
+                "helpless": false, "ghost": me.ghost, "body": me.body});
+        myself["poisoned"] = json!(self.poisoned);
+        json!({"time": self.now(), "lag": 0., "animals": animals, "known": self.known,
+            "me": myself,
             "others": others, "spells": spells,
             "wards": [{"spell": "wall", "owner": FOE, "at": p(8., 2.),
                 "facing": p(1., 0.), "size": 1.5}],
@@ -747,6 +751,8 @@ impl World {
                         self.pack.remove(i);
                         if id == "T03" {
                             self.enduring = 180.;
+                        } else if id == "T04" {
+                            self.poisoned = 0.;
                         }
                     }
                 }

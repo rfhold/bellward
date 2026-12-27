@@ -42,6 +42,17 @@ fn a_drink_is_one_potion_and_says_when_there_is_none() {
     assert_eq!(not, ["false that is no drink", "2 1"]);
 }
 #[test]
+fn drink_removes_poison_first() {
+    let mut w = world(&["T04", "T01", "T04"], &[]);
+    w.bodies[ME].health = 55.;
+    w.poisoned = 4.;
+    let result = lines(
+        w,
+        r#"print(drink()) print(me.poisoned, me.counts.T01, me.counts.T04) print(drink("T04"))"#,
+    );
+    assert_eq!(result, ["true", "0 1 1", "false you are not poisoned"]);
+}
+#[test]
 fn a_drink_for_a_long_way_is_taken_once_at_a_time() {
     let left = "print(me.counts.T02 or 0, me.counts.T03 or 0, me.enduring)";
     let text = |verbs: &str| format!("{verbs} {left}");

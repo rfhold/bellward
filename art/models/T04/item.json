@@ -1,0 +1,66 @@
+{
+ "id": "T04",
+ "name": "Antidote",
+ "triangles": 796,
+ "size_m": [
+  0.1291,
+  0.0859,
+  0.1614
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Consumable",
+ "attach": null,
+ "attach_note": "As T01 to T03: no bone offset.",
+ "defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "T04 Glass",
+    "T04 Collar",
+    30
+   ],
+   [
+    "T04 Hoop",
+    "T04 Belt",
+    54
+   ],
+   [
+    "T04 Hoop",
+    "T04 Collar",
+    46
+   ],
+   [
+    "T04 Hoop",
+    "T04 Glass",
+    118
+   ],
+   [
+    "T04 Liquid",
+    "T04 Belt",
+    88
+   ],
+   [
+    "T04 Liquid",
+    "T04 Glass",
+    48
+   ],
+   [
+    "T04 Liquid",
+    "T04 Hoop",
+    144
+   ],
+   [
+    "T04 Stopper",
+    "T04 Collar",
+    42
+   ]
+  ],
+  "reason": "bands, cork and liquid seat in the bottle wall, as in T01 to T03"
+ },
+ "deviations": []
+}

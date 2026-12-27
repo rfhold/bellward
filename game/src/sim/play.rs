@@ -634,19 +634,24 @@ impl Fighter {
     }
     /// The potion the drink key uses at this health: the one that helps now.
     pub fn next_potion(&self, hp: f32, n: &Balance) -> Option<ItemIndex> {
-        let [health, stamina, endurance] =
+        let [health, stamina, endurance, antidote] =
             items::POTIONS.map(|id| items::index(id).filter(|&i| self.gear.count(i) > 0));
         let hurt = hp < self.most_health(n);
         let fresh = self.stamina >= n.stamina.all / 2.;
-        (health.filter(|_| hurt))
+        antidote
+            .filter(|_| self.ails.has(Ail::Poison))
+            .or(health.filter(|_| hurt))
             .or(endurance.filter(|_| self.endurance == 0 && (fresh || stamina.is_none())))
             .or(stamina)
     }
     /// Drink one of a chosen potion. A health potion is kept at full health.
     fn drink(&mut self, p: &mut Actor, item: ItemIndex, tick: u32, n: &Balance) -> bool {
         let most = self.most_health(n);
-        let [health, stamina, endurance] = items::POTIONS.map(|id| items::index(id).unwrap());
-        let useful = [stamina, endurance].contains(&item) || item == health && p.hp < most;
+        let [health, stamina, endurance, antidote] =
+            items::POTIONS.map(|id| items::index(id).unwrap());
+        let useful = [stamina, endurance].contains(&item)
+            || item == health && p.hp < most
+            || item == antidote && self.ails.has(Ail::Poison);
         if !useful || !self.gear.spend(item) {
             return false;
         }
@@ -655,6 +660,8 @@ impl Fighter {
             p.heal_glow(1, tick);
         } else if item == endurance {
             self.endurance = n.potions.endurance;
+        } else if item == antidote {
+            self.ails.end(Ail::Poison);
         } else {
             self.haste = n.potions.haste;
             self.stamina = n.stamina.all;
