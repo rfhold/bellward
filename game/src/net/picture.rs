@@ -68,6 +68,7 @@ struct Spirit {
 pub(super) struct Person {
     pub id: usize,
     pub actor: Actor,
+    most: f32,
     pose: Pose,
     worn: [Option<ItemIndex>; 12],
     spirit: Option<Spirit>,
@@ -99,6 +100,7 @@ impl Person {
         Self {
             id,
             actor: s.actors[id],
+            most: play.most_health(id),
             pose: Pose::of(f),
             worn: f.gear.worn,
             spirit,
@@ -151,6 +153,7 @@ impl Person {
         *f = Fighter::default();
         self.pose.put(f);
         f.previous_at = self.actor.at;
+        f.shown_health = Some(self.most);
         f.gear.worn = self.worn;
         f.mount.clone_from(&self.mount);
         if let Some((stamina, tired)) = self.mount_stamina {

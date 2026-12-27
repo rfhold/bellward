@@ -16,6 +16,8 @@ pub struct Remote {
     seq: u64,
     pending: VecDeque<Keys>,
     wish: Option<Bond>,
+    cancel: bool,
+    fresh: bool,
     lasso: Option<u64>,
     seen: Option<u32>,
     shown: u32,
@@ -38,6 +40,8 @@ impl Remote {
             seq: 0,
             pending: VecDeque::new(),
             wish: None,
+            cancel: false,
+            fresh: false,
             lasso: None,
             seen: None,
             shown: first.tick,
@@ -55,6 +59,15 @@ impl Remote {
 
     pub fn throwing(&self) -> bool {
         self.lasso.is_some()
+    }
+
+    pub fn cancel_hand(&mut self) {
+        self.cancel = true;
+        self.fresh = false;
+    }
+
+    pub fn press(&mut self) {
+        self.fresh = true;
     }
 
     fn accept(&mut self, server: &mut Server, bonds: &mut Bonds, next: Arc<Picture>) {
@@ -95,17 +108,34 @@ impl Remote {
         &mut self,
         server: &mut Server,
         bonds: &mut Bonds,
-        mut pad: Pad,
+        pad: Pad,
     ) -> io::Result<Vec<Line>> {
         if let Some(error) = self.window.errors.borrow().as_ref() {
             return Err(io::Error::other(error.clone()));
         }
+        // Bind the click to the picture the player acted on, before accepting any correction.
+        self.seq += 1;
+        let prior = self.pictures.back().unwrap();
+        let mut keys = Keys::new(
+            self.seq,
+            prior.turn,
+            prior.tick,
+            server.snapshot(),
+            pad,
+            self.wish.take(),
+        );
+        keys.cancel = std::mem::take(&mut self.cancel);
+        keys.fresh = std::mem::take(&mut self.fresh);
         let next = self.window.pictures.borrow_and_update().clone();
         if let Some(next) = next
             && next.tick > self.pictures.back().unwrap().tick
         {
-            if next.turn != self.pictures.back().unwrap().turn {
-                pad = Pad::default();
+            if next.turn != keys.turn {
+                keys = Keys {
+                    seq: self.seq,
+                    turn: next.turn,
+                    ..Default::default()
+                };
             }
             self.accept(server, bonds, next);
         } else {
@@ -117,7 +147,6 @@ impl Remote {
         if self.pending.len() >= 300 {
             return Err(io::Error::other("The world has stopped answering"));
         }
-        self.seq += 1;
         let last = self.pictures.back().unwrap();
         let mut lines = Vec::new();
         if self.seen.is_none() && last.ore_news {
@@ -133,15 +162,8 @@ impl Remote {
             }
             self.seen = Some(last.tick);
         }
-        let keys = Keys::new(
-            self.seq,
-            last.turn,
-            last.tick,
-            server.snapshot(),
-            pad,
-            self.wish.take(),
-        );
-        if matches!(pad.pick, Some(Pick::Mount(Order::Lasso(_)))) {
+        keys.seen = last.tick;
+        if matches!(keys.pad.pick, Some(Pick::Mount(Order::Lasso(_)))) {
             self.lasso.get_or_insert(keys.seq);
         }
         self.window

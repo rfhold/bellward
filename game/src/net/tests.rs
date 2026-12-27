@@ -3,15 +3,15 @@ use crate::{
     bots::{Bond, Bonds},
     link::sheet::{Folder, Ground, Sheet},
     sim::{
-        Action, Beast, Body, Deed, Part, Skill, Touch,
-        items::{self, Pick},
+        Action, BENCHES, Beast, Body, Deed, Kind, Make, Part, Skill, Spell, Station, Touch, food,
+        items::{self, Pick, Shelf, Thing},
         mounts::{Mount, Order},
         start::START,
     },
     terrain::CRATER,
 };
 use bellward_gate::{Token, Tokens};
-use glam::{Vec2, vec2};
+use glam::{Vec2, Vec3Swizzles, vec2};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -191,6 +191,7 @@ fn a_gap_never_repeats_a_tap_or_eats_the_next_one() {
         pictures,
         ack: 4,
         previous: Some((20, input::held(walk))),
+        interrupted: None,
         gaps: 4,
         reply: None,
         reports: VecDeque::new(),
@@ -212,6 +213,7 @@ fn a_gap_never_repeats_a_tap_or_eats_the_next_one() {
             pad,
             target_life: None,
             bond: None,
+            ..Keys::default()
         })
         .unwrap();
     }
@@ -227,6 +229,13 @@ fn a_gap_never_repeats_a_tap_or_eats_the_next_one() {
 
 fn delayed_poses(world: &World) {
     let mut server = Server::river(&[person(0), person(1)]);
+    server.stage().1.fighters[1].meal = food::Meal {
+        peak: 50,
+        left: food::LASTS,
+    };
+    server.stage().0[1].hp = 120.;
+    let most = server.snapshot().play.as_ref().unwrap().most_health(1);
+    assert!(most > 120.);
     let mut display = Server::display(server.snapshot().play.as_ref().unwrap().fighters.len());
     let mut history = VecDeque::new();
     for tick in [30, 33, 36, 39] {
@@ -245,6 +254,10 @@ fn delayed_poses(world: &World) {
         assert_eq!(shown, expected);
         assert!((s.actors[1].at.x - START.x - expected as f32 / 10.).abs() < 0.001);
         assert_eq!(s.actors[0].at, local);
+        let play = s.play.as_ref().unwrap();
+        assert_eq!(s.actors[1].hp, 120.);
+        assert_eq!(play.most_health(1), most);
+        assert_eq!(play.fighters[1].meal.peak, 0);
     }
 }
 
@@ -290,6 +303,130 @@ fn saddle_and_cargo(world: &World) {
             );
         }
     }
+}
+
+fn pick(choice: Pick) -> Pad {
+    Pad {
+        pick: Some(choice),
+        ..Default::default()
+    }
+}
+
+fn thing(id: &str) -> Thing {
+    Thing::new(items::index(id).unwrap())
+}
+
+#[test]
+fn a_page_or_cargo_chosen_before_a_transfer_cannot_change_places() {
+    let mut s = Server::river(&[person(0), person(1)]);
+    s.loose(Beast::Donkey, &[1]);
+    let f = &mut s.stage().1.fighters;
+    let mut mount = Mount::default();
+    mount.owner = f[0].name.clone();
+    mount.pack = vec![thing("T01"), thing("U05")];
+    f[1].mount = Some(Box::new(mount));
+    let mut book = thing("G02");
+    book.pages = vec![items::Page::new("X01"), items::Page::new("X02")];
+    f[0].gear.pack = vec![book.clone(), book, thing("X03")];
+    let before = s.snapshot().clone();
+    let f = &mut s.stage().1.fighters;
+    f[0].gear.pack[0].pages.remove(0);
+    f[1].mount.as_mut().unwrap().pack.remove(0);
+    for choice in [
+        Pick::DropPage {
+            from: Shelf::Packed(0),
+            page: 0,
+        },
+        Pick::Shelve {
+            place: 2,
+            into: Shelf::Packed(0),
+        },
+        Pick::Rebind {
+            from: Shelf::Packed(1),
+            page: 1,
+            into: Shelf::Packed(0),
+        },
+        Pick::Mount(Order::Unload(1, 0)),
+        Pick::Mount(Order::Load(1, 0)),
+    ] {
+        assert!(!same_choice(&before, s.snapshot(), choice));
+        let keys = Keys::new(1, 0, 0, &before, pick(choice), None);
+        let mut reply = None;
+        assert_eq!(keys.checked(&before, 0, &mut reply).pick, Some(choice));
+        assert!(reply.is_none());
+        assert!(keys.checked(s.snapshot(), 0, &mut reply).pick.is_none());
+        assert!(reply.unwrap().contains("Choose it again"));
+    }
+}
+
+#[test]
+fn closing_a_station_before_the_first_picture_stops_work() {
+    let mut s = Server::river(&[person(0)]);
+    let bench = BENCHES
+        .iter()
+        .find(|b| b.station == Station::Furnace)
+        .unwrap();
+    let (actors, play) = s.stage();
+    (actors[0].at, actors[0].lift) = (bench.stands[0], bench.at.y);
+    let gear = &mut play.fighters[0].gear;
+    for name in ["Log", "Copper ore", "Tin ore"] {
+        gear.pack.push(Thing::new(items::named(name).unwrap()));
+    }
+    let order = |seq, make| {
+        Keys::new(
+            seq,
+            0,
+            0,
+            s.snapshot(),
+            Pad {
+                make: Some(make),
+                ..Default::default()
+            },
+            None,
+        )
+    };
+    let begin = order(
+        1,
+        Make::Begin {
+            at: bench.at.xz(),
+            item: items::named("Bronze bar").unwrap(),
+            count: 1,
+        },
+    );
+    let stop = order(2, Make::Stop);
+    assert!(stop.checked(s.snapshot(), 0, &mut None).make.is_none());
+    s.play_step([begin.checked(s.snapshot(), 0, &mut None)]);
+    assert!(s.snapshot().controlled().making.is_some());
+    s.play_step([stop.checked(s.snapshot(), 0, &mut None)]);
+    assert!(s.snapshot().controlled().making.is_none());
+    assert_eq!(
+        s.snapshot()
+            .controlled()
+            .gear
+            .count(items::named("Copper ore").unwrap()),
+        1
+    );
+}
+
+fn delayed_pack_change(island: &mut Island, a: &mut Visitor) {
+    let id = a.id();
+    let gear = &mut island.s.stage().1.fighters[id].gear;
+    let slot = gear.pack.len();
+    gear.pack.extend([thing("J01"), thing("T01"), thing("G05")]);
+    island.until(|_| {
+        a.send(Pad::default());
+        a.s.snapshot().controlled().gear.pack.len() == slot + 3
+    });
+    a.send(pick(Pick::Wear(slot)));
+    a.send(pick(Pick::DropPack(slot + 1)));
+    island.until(|_| {
+        a.send(Pad::default())
+            .iter()
+            .any(|line| matches!(line, Line::Text(text) if text.contains("Choose it again")))
+    });
+    let gear = &island.s.snapshot().play.as_ref().unwrap().fighters[id].gear;
+    assert!(gear.worn.contains(&items::index("J01")));
+    assert_eq!(&gear.pack[slot..], &[thing("T01"), thing("G05")]);
 }
 
 fn skipped_pictures(island: &mut Island, a: &mut Visitor) {
@@ -363,6 +500,52 @@ fn movement(way: Vec2) -> Pad {
     }
 }
 
+fn conducted_damage(island: &mut Island, mut a: Visitor, b: Visitor) {
+    let (i, j) = (a.id(), b.id());
+    let pond = crate::sim::land::POND;
+    let (actors, _) = island.s.stage();
+    (actors[i].at, actors[i].lift) = (pond + Vec2::X * 7., 0.);
+    (actors[j].at, actors[j].lift) = (pond - Vec2::X * 3., 0.);
+    assert!(actors[j].depth() > 0.);
+    let hp = actors[j].hp;
+    island.s.endless(i, true);
+    let strike = Pad {
+        aim: pond,
+        ground: pond,
+        action: Some(Action::Cast(Spell::Strike)),
+        power: 1,
+        ..Default::default()
+    };
+    a.send(strike);
+    let start = island.s.snapshot().tick;
+    island.until(|g| {
+        let s = g.s.snapshot();
+        assert!(s.tick - start < 180, "no conducted strike");
+        if s.play.as_ref().unwrap().fighters[j].conduct > 0 {
+            return true;
+        }
+        a.send(strike);
+        false
+    });
+    let s = island.s.snapshot();
+    assert!(s.actors[j].hp < hp);
+    assert!(s.play.as_ref().unwrap().touches.iter().any(|t| {
+        t.by == i && t.id == j && t.with == Action::Cast(Spell::Strike) && t.amount > 0.
+    }));
+    for id in [i, j] {
+        assert_eq!(island.seat(id).unwrap().combat, Some(s.tick));
+    }
+    drop((a, b));
+    island.until(|g| {
+        [i, j]
+            .iter()
+            .all(|&id| g.seat(id).unwrap().connection.is_none())
+    });
+    for id in [i, j] {
+        assert!(island.seat(id).unwrap().expires >= start + GRACE);
+    }
+}
+
 #[test]
 fn controls_do_not_include_a_position_or_a_speed() {
     let mut keys = Keys {
@@ -372,6 +555,7 @@ fn controls_do_not_include_a_position_or_a_speed() {
         pad: movement(Vec2::X),
         target_life: None,
         bond: None,
+        ..Keys::default()
     };
     assert!(keys.valid());
     for field in ["speed", "at", "lift", "actor", "id"] {
@@ -404,23 +588,149 @@ fn controls_do_not_include_a_position_or_a_speed() {
     }
 }
 
-#[test]
-fn two_windows_in_one_saved_world() {
+fn apart(test: &str) -> bool {
     if std::env::var_os("BELL_NET_TEST").is_none() {
-        let path = std::env::temp_dir().join(format!("bellward-quic-{}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("bellward-quic-{}-{test}", std::process::id()));
         fs::create_dir(&path).unwrap();
         let status = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "net::tests::two_windows_in_one_saved_world",
-                "--nocapture",
-            ])
+            .args(["--exact", &format!("net::tests::{test}"), "--nocapture"])
             .env("XDG_DATA_HOME", &path)
             .env("BELL_NET_TEST", "1")
             .status()
             .unwrap();
         fs::remove_dir_all(path).unwrap();
         assert!(status.success());
+        return false;
+    }
+    true
+}
+
+#[test]
+fn the_server_cancels_charges_when_a_window_misses_pictures() {
+    if !apart("the_server_cancels_charges_when_a_window_misses_pictures") {
+        return;
+    }
+    found();
+    let mut island = Island::open();
+    let (send, keys) = mpsc::channel(32);
+    let (pictures, _unread) = watch::channel(None);
+    let (answer, mut result) = tokio::sync::oneshot::channel();
+    island.host.admit(
+        &mut island.world,
+        &mut island.s,
+        transport::Arrival {
+            name: "Elm".into(),
+            answer,
+            keys,
+            pictures,
+        },
+    );
+    result.try_recv().unwrap().unwrap();
+    let id = island.host.seats[0].id;
+    let charge = Pad {
+        aim: START + Vec2::Y * 4.,
+        ground: START + Vec2::Y * 4.,
+        action: Some(Action::Cast(Spell::Inferno)),
+        power: 1,
+        ..Default::default()
+    };
+    let mut seq = 0;
+    let mut step = |island: &mut Island, pad, fresh, cancel| {
+        seq += 1;
+        send.try_send(Keys {
+            seq,
+            pad,
+            fresh,
+            cancel,
+            ..Keys::default()
+        })
+        .unwrap();
+        island.tick();
+        assert!(!island.s.snapshot().effects.iter().any(|v| {
+            v.owner == id
+                && matches!(
+                    v.kind,
+                    Kind::Shot(Spell::Inferno) | Kind::Hit(Spell::Inferno)
+                )
+        }));
+    };
+    let initial = island.s.snapshot().clone();
+    let reset = |island: &mut Island| {
+        *island.s.screen() = initial.clone();
+        island.s.endless(id, true);
+        for name in ["P08", "C01", "D01"] {
+            island.s.equip(id, name);
+        }
+    };
+    for action in [Action::Cast(Spell::Inferno), Action::Bow] {
+        reset(&mut island);
+        for i in 0..26 {
+            step(
+                &mut island,
+                Pad {
+                    action: Some(action),
+                    ..charge
+                },
+                i == 0,
+                false,
+            );
+        }
+        let f = &island.s.snapshot().play.as_ref().unwrap().fighters[id];
+        assert_eq!(f.gesture.action, Some(action));
+        assert!(f.gesture.age >= 20);
+        step(&mut island, Pad::default(), false, true);
+        let play = island.s.snapshot().play.as_ref().unwrap();
+        assert!(play.arrows.is_empty());
+        assert!(play.fighters[id].gesture.release > 0);
+    }
+    for phase in 0..INTERVAL {
+        for which in 0..3 {
+            reset(&mut island);
+            for t in 0..(12 + phase) {
+                step(
+                    &mut island,
+                    Pad {
+                        sprint: which == 1 && t == 11 + phase,
+                        ..charge
+                    },
+                    t == 0,
+                    false,
+                );
+            }
+            assert!(island.s.snapshot().actors[id].charge > 0.);
+            step(
+                &mut island,
+                Pad {
+                    roll: which == 0,
+                    ring: (which == 2).then_some(0),
+                    ..charge
+                },
+                false,
+                false,
+            );
+            let f = &island.s.snapshot().play.as_ref().unwrap().fighters[id];
+            assert!([f.roll == 1, f.dash == 1, f.blink_cd == BLINK_TICKS][which]);
+            for n in 0..36 {
+                step(&mut island, charge, phase == 1 && n == 1, false);
+                if phase != 1 {
+                    assert_eq!(island.s.snapshot().actors[id].charge, 0.);
+                }
+            }
+            if phase != 1 {
+                step(&mut island, Pad::default(), false, false);
+                step(&mut island, charge, true, false);
+            }
+            assert!(island.s.snapshot().actors[id].charge > 0.);
+            step(&mut island, Pad::default(), false, true);
+        }
+    }
+    island.close();
+}
+
+#[test]
+fn two_windows_in_one_saved_world() {
+    if !apart("two_windows_in_one_saved_world") {
         return;
     }
     let [ash, elm, fir] = found();
@@ -484,6 +794,7 @@ fn two_windows_in_one_saved_world() {
         "{delta}"
     );
     skipped_pictures(&mut island, &mut a);
+    delayed_pack_change(&mut island, &mut a);
     a.link.bond(Bond::Befriend("Fir".into()));
     a.send(Pad::default());
     a.send(Pad {
@@ -567,6 +878,7 @@ fn two_windows_in_one_saved_world() {
     assert!(island.world.bots.bonds.friend("Elm", "Fir"));
     let b = island.enter(&fir).unwrap();
     assert_eq!(b.s.snapshot().controlled().gear.count(item), 1);
-    drop(b);
+    let a = island.enter(&elm).unwrap();
+    conducted_damage(&mut island, a, b);
     island.close();
 }

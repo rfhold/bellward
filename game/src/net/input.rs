@@ -3,7 +3,9 @@ use crate::{
     link::sheet::good_name,
     sim::{
         Action, MAX_STACK, Make, Pad, Snapshot, craft,
-        items::{BELT, BOOKS, ITEMS, ItemIndex, PACK_SLOTS, Pick, RINGS, RUNES, Shelf},
+        items::{
+            BELT, BOOKS, ITEMS, ItemIndex, MAIN, OFF, PACK_SLOTS, Pick, RINGS, RUNES, Shelf, Thing,
+        },
         mounts::Order,
     },
 };
@@ -11,7 +13,7 @@ use glam::Vec2;
 use serde::{Deserialize, Serialize};
 
 /// Only controls cross this way. An old press can't be applied to a new body.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Keys {
     pub seq: u64,
@@ -20,6 +22,9 @@ pub(super) struct Keys {
     pub pad: Pad,
     pub target_life: Option<u32>,
     pub bond: Option<Bond>,
+    pub cancel: bool,
+    pub fresh: bool,
+    pub selected: Vec<Thing>,
 }
 
 fn item(i: ItemIndex) -> bool {
@@ -61,6 +66,63 @@ fn target(pad: Pad) -> Option<usize> {
     }
 }
 
+/// A place in a pack or a book can change between the click and its turn in the world.
+fn selected(s: &Snapshot, id: usize, pad: Pad) -> Option<Vec<Thing>> {
+    use Pick::*;
+    let play = s.play.as_ref()?;
+    let gear = &play.fighters[id].gear;
+    let worn = |i: usize| {
+        let mut thing = Thing::new(gear.worn.get(i).copied().flatten()?);
+        if i == OFF {
+            thing.pages.clone_from(&gear.book);
+        }
+        Some(thing)
+    };
+    let book = |place| match place {
+        Shelf::Held => worn(OFF),
+        Shelf::Packed(i) => gear.pack.get(i).cloned(),
+    };
+    let mut chosen = match pad.pick {
+        Some(
+            DropPack(i)
+            | DropStack(i)
+            | DropSome { place: i, .. }
+            | Wear(i)
+            | Hang(i)
+            | Mount(Order::Load(_, i)),
+        ) => vec![gear.pack.get(i)?.clone()],
+        Some(Mount(Order::Unload(j, i))) => {
+            vec![play.fighters.get(j)?.mount.as_ref()?.pack.get(i)?.clone()]
+        }
+        Some(DropWorn(i) | Stow(i)) => vec![worn(i)?],
+        Some(DropBelt(i) | Unhang(i)) => vec![Thing::new(gear.belt.get(i).copied().flatten()?)],
+        Some(Shelve { place, into }) => vec![gear.pack.get(place)?.clone(), book(into)?],
+        Some(DropPage { from, .. } | Unshelve { from, .. }) => vec![book(from)?],
+        Some(Rebind { from, into, .. }) => vec![book(from)?, book(into)?],
+        _ => Vec::new(),
+    };
+    if pad.drop
+        && let Some(thing) = worn(MAIN).or_else(|| worn(OFF))
+    {
+        chosen.push(thing);
+    }
+    for thing in &mut chosen {
+        thing.rest = 0;
+    }
+    Some(chosen)
+}
+
+pub fn same_choice(before: &Snapshot, now: &Snapshot, pick: Pick) -> bool {
+    let pad = Pad {
+        pick: Some(pick),
+        ..Default::default()
+    };
+    let life =
+        |s: &Snapshot| target(pad).and_then(|j| Some(s.play.as_ref()?.fighters.get(j)?.life));
+    life(before) == life(now)
+        && selected(before, before.you(), pad) == selected(now, now.you(), pad)
+}
+
 impl Keys {
     pub fn new(
         seq: u64,
@@ -79,6 +141,8 @@ impl Keys {
             pad,
             target_life,
             bond,
+            selected: selected(s, s.you(), pad).unwrap_or_default(),
+            ..Self::default()
         }
     }
 
@@ -86,6 +150,8 @@ impl Keys {
     pub fn repeats(&self, previous: Pad) -> bool {
         let p = self.pad;
         self.bond.is_none()
+            && !self.cancel
+            && !self.fresh
             && !p.roll
             && p.ring.is_none()
             && !p.pickup
@@ -131,9 +197,20 @@ impl Keys {
             })
     }
 
-    pub fn checked(&self, s: &Snapshot, player: usize) -> Pad {
+    pub fn checked(&self, s: &Snapshot, player: usize, reply: &mut Option<String>) -> Pad {
         let mut p = self.pad;
         p.movement = p.movement.clamp_length_max(1.);
+        let id = s.leads(player);
+        if (p.pick.is_some() || p.drop) && selected(s, id, p).as_ref() != Some(&self.selected) {
+            p.pick = None;
+            p.drop = false;
+            *reply = Some("That item changed. Choose it again.".into());
+        }
+        if matches!(p.make, Some(Make::Stop))
+            && s.play.as_ref().unwrap().fighters[id].making.is_none()
+        {
+            p.make = None;
+        }
         if let Some(j) = target(p) {
             let play = s.play.as_ref().unwrap();
             let matches = play

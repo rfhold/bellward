@@ -803,7 +803,9 @@ impl Session {
         self.walk.end();
         self.walks = false;
         self.lasso = None;
-        if self.remote.is_none() {
+        if let Some(remote) = &mut self.remote {
+            remote.cancel_hand();
+        } else {
             g.server.cancel_hand(g.server.snapshot().you());
         }
     }
@@ -1458,10 +1460,11 @@ impl Session {
             pad.pick = Some(Choice::Mount(MountOrder::Lasso(id)));
         }
         let making = &g.server.snapshot().controlled().making;
-        if matches!(pad.make, Some(Make::Stop)) && making.is_none() {
+        if self.remote.is_none() && matches!(pad.make, Some(Make::Stop)) && making.is_none() {
             // Whoever only closes a panel does nothing with the hands, so a cast goes on.
             pad.make = None;
         }
+        let fresh = self.tap.is_some();
         pad.action = self
             .tap
             .take()
@@ -1499,6 +1502,9 @@ impl Session {
         let was = (state.you(), state.controlled().wisp.is_some());
         self.before = Some(state.clone());
         if let Some(remote) = &mut self.remote {
+            if fresh {
+                remote.press();
+            }
             let pad = if g.playing {
                 pad
             } else {
@@ -1545,6 +1551,29 @@ impl Session {
         }
         let state = g.server.snapshot();
         let fighter = state.controlled();
+        if self.remote.is_some() && (self.menu.is_some() || self.drag.is_some()) {
+            let before = self.before.as_ref().unwrap();
+            let changed = |pick| !bellward_effects::net::same_choice(before, state, pick);
+            let menu = self.menu.as_ref().is_some_and(|menu| {
+                menu.deeds.iter().any(|(_, _, plan)| match plan {
+                    Plan::Do(steps) => steps.iter().copied().any(changed),
+                    Plan::Open(i) => changed(Choice::DropPack(*i)),
+                    Plan::WispLight => false,
+                })
+            });
+            let drag = self.drag.is_some_and(|d| match d.from {
+                Spot::Packed(i) => changed(Choice::DropPack(i)),
+                Spot::Leaf(from, page) => changed(Choice::DropPage { from, page }),
+                Spot::Worn(i) => changed(Choice::Stow(i)),
+                Spot::Belt(i) => changed(Choice::Unhang(i)),
+                _ => false,
+            });
+            if menu || drag {
+                self.menu = None;
+                self.drag = None;
+                self.tell("That item changed. Choose it again.");
+            }
+        }
         if fighter.rope.is_none() && !self.remote.as_ref().is_some_and(|r| r.throwing()) {
             self.lasso = None;
         }
@@ -1574,14 +1603,15 @@ impl Session {
             self.walk.stop();
         }
         // An action held before a roll or dash ends with it. One pressed during it goes on after.
-        if fighter.roll == 1
-            || fighter.dash == 1
-            || fighter.blink_cd == BLINK_TICKS
-            || travelled
-            || fighter.stagger > 0
-            || fighter.doll.is_some()
-            || fighter.frozen > 0.
-            || state.actors[state.you()].hp <= 0.
+        if self.remote.is_none()
+            && (fighter.roll == 1
+                || fighter.dash == 1
+                || fighter.blink_cd == BLINK_TICKS
+                || travelled
+                || fighter.stagger > 0
+                || fighter.doll.is_some()
+                || fighter.frozen > 0.
+                || state.actors[state.you()].hp <= 0.)
         {
             self.active = None;
         }

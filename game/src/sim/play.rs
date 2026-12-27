@@ -274,6 +274,8 @@ pub struct Fighter {
     pub(crate) spin: f32,
     /// Joints and pitch of the head between two ticks. Only in pictures.
     pub(crate) shown: Option<([Vec3; 17], f32)>,
+    /// A window knows a body's full health without knowing its skills or last meal.
+    pub(crate) shown_health: Option<f32>,
     /// Somebody plays this one, so it goes on as a ghost.
     pub led: bool,
     /// The number of this stay in the world. A place in the list goes to the next one some time
@@ -1085,7 +1087,9 @@ impl Server {
     }
     /// Stop what one fighter holds without letting it go off.
     pub fn cancel_hand(&mut self, id: usize) {
-        self.state.play.as_mut().unwrap().fighters[id].cancel();
+        let f = &mut self.state.play.as_mut().unwrap().fighters[id];
+        f.later = None;
+        f.cancel();
     }
     pub fn cancel_drill(&mut self) {
         self.state.play.as_mut().unwrap().fighters[1].cancel();
@@ -2082,7 +2086,6 @@ impl Server {
         });
         let harm = source.map_or(1., |(_, _, by, _)| play.harm(by));
         let wards = Wards::of(&s.effects);
-        let mut shocked = vec![];
         let mut fallen = vec![];
         for (id, f) in play.fighters.iter_mut().enumerate() {
             let p = &mut s.actors[id];
@@ -2191,8 +2194,14 @@ impl Server {
                 p.hurt(hurt);
                 play.trace
                     .health(id, old, p.hp, by, trace::Via::Water(spell));
-                if by != id {
-                    shocked.push((by, hurt));
+                if p.hp < old {
+                    f.hurt = true;
+                    play.touches.push(Touch {
+                        id,
+                        by,
+                        with: Action::Cast(spell),
+                        amount: hurt,
+                    });
                 }
                 p.shock = 0.34;
                 p.flinch = 0.15;
@@ -2273,11 +2282,6 @@ impl Server {
                 f.ice_pose = None;
                 f.recovery = 0;
                 f.cancel();
-            }
-        }
-        for (by, hurt) in shocked {
-            if let Some(f) = play.fighters.get_mut(by) {
-                f.learn(Skill::Arcana, hurt, &n);
             }
         }
         for id in fallen {

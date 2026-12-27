@@ -2,7 +2,11 @@
 use crate::{
     bots::Bond,
     link::World,
-    sim::{Notice, Pad, Server, Snapshot, ails::Ail, rules::Event},
+    sim::{
+        Action, Notice, Pad, Server, Snapshot,
+        ails::Ail,
+        rules::{BLINK_TICKS, Event},
+    },
 };
 use input::Keys;
 use picture::Picture;
@@ -16,6 +20,7 @@ mod picture;
 mod tests;
 mod transport;
 mod window;
+pub use input::same_choice;
 pub use window::Remote;
 
 const GRACE: u32 = 15 * 60;
@@ -47,6 +52,7 @@ struct Connection {
     pictures: watch::Sender<Option<Arc<Picture>>>,
     ack: u64,
     previous: Option<(u32, Pad)>,
+    interrupted: Option<Action>,
     gaps: u32,
     reply: Option<String>,
     reports: VecDeque<Report>,
@@ -54,6 +60,32 @@ struct Connection {
 }
 
 impl Connection {
+    fn interrupt(&mut self, s: &Snapshot, id: usize) {
+        let f = &s.play.as_ref().unwrap().fighters[id];
+        if f.roll == 1
+            || f.dash == 1
+            || f.blink_cd == BLINK_TICKS
+            || f.events
+                .iter()
+                .any(|e| matches!(e, Event::Teleported { .. }))
+            || f.stagger > 0
+            || f.doll.is_some()
+            || f.frozen > 0.
+            || s.actors[id].hp <= 0.
+        {
+            self.interrupted = self.previous.and_then(|(_, p)| p.action);
+        }
+    }
+
+    fn action(&mut self, mut p: Pad, fresh: bool) -> Pad {
+        if fresh || p.action != self.interrupted {
+            self.interrupted = None;
+        } else {
+            p.action = None;
+        }
+        p
+    }
+
     fn sample(&mut self, turn: u32) -> Option<Keys> {
         let mut keys = self.keys.try_recv().ok()?;
         // Preserve every change of action and every tap. Never advance the world twice.
@@ -99,6 +131,7 @@ impl Seat {
             self.turn = self.turn.wrapping_add(1);
             if let Some(c) = &mut self.connection {
                 c.previous = None;
+                c.interrupted = None;
                 c.gaps = 0;
                 c.first = true;
             }
@@ -107,6 +140,9 @@ impl Seat {
 
     fn disconnect(&mut self, server: &mut Server) {
         self.connection = None;
+        if self.body.2.is_none() {
+            server.cancel_hand(self.body.0);
+        }
         let s = server.snapshot();
         let play = s.play.as_ref().unwrap();
         let f = &play.fighters[self.id];
@@ -123,7 +159,8 @@ impl Seat {
         play.unbind(self.id);
     }
 
-    fn pad(&mut self, world: &mut World, s: &Snapshot) -> Pad {
+    fn pad(&mut self, world: &mut World, server: &mut Server) -> Pad {
+        let s = server.snapshot();
         self.refresh(s);
         let idle = Pad::still(&s.actors[self.id]);
         let Some(c) = self.connection.as_mut() else {
@@ -137,7 +174,7 @@ impl Seat {
                 c.previous = None;
                 return idle;
             }
-            let pad = keys.checked(s, self.id);
+            let pad = keys.checked(s, self.id, &mut c.reply);
             if let Some(wish) = keys.bond {
                 let reply = match world.bots.bond(s, self.body.0, wish.clone()) {
                     Err(why) => why.into(),
@@ -152,14 +189,24 @@ impl Seat {
                 c.reply = Some(reply);
             }
             c.previous = Some((s.tick, input::held(pad)));
-            return pad;
+            if keys.cancel {
+                server.cancel_hand(self.body.0);
+            }
+            if keys.fresh {
+                server.field().1.fighters[self.body.0].stale = None;
+            }
+            return c.action(pad, keys.fresh);
         }
         if let Some((t, pad)) = c.previous
             && !resting
         {
             c.gaps = (c.gaps + 1).min(32);
             if s.tick.wrapping_sub(t) <= HOLD {
-                return pad;
+                return c.action(pad, false);
+            }
+            if s.tick.wrapping_sub(t) == HOLD + 1 {
+                server.cancel_hand(self.body.0);
+                c.interrupted = pad.action;
             }
         }
         idle
@@ -219,6 +266,7 @@ impl Host {
             pictures,
             ack: 0,
             previous: None,
+            interrupted: None,
             gaps: 0,
             reply: None,
             reports: VecDeque::new(),
@@ -254,7 +302,7 @@ impl Host {
         });
         let mut pads = world.before(server);
         for seat in &mut self.seats {
-            pads[seat.id] = seat.pad(world, server.snapshot());
+            pads[seat.id] = seat.pad(world, server);
         }
         pads
     }
@@ -275,6 +323,7 @@ impl Host {
             let Some(c) = seat.connection.as_mut() else {
                 continue;
             };
+            c.interrupt(s, seat.body.0);
             let f = &play.fighters[seat.body.0];
             let mut events = f.events.clone();
             if seat.id != seat.body.0 {
