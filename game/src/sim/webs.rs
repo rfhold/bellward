@@ -94,11 +94,12 @@ impl Server {
                 let f = play.fighters.get(j);
                 j != w.owner
                     && q.kind.living()
-                    && (w.spit.is_some() || q.kind != Body::Beast(Beast::Spider))
+                    && (w.spit.is_some()
+                        || q.kind != Body::Beast(Beast::Spider) && !f.is_some_and(Fighter::silk))
                     && q.hp > 0.
                     && level(q.lift, w.lift)
                     && q.closest(w.at).distance(w.at) < reach + q.radius()
-                    && (w.spit.is_none()
+                    && (w.spit.is_none() && s.actors[w.owner].kind != Body::Person
                         || solid::reaches(play.land.solid, from, w.lift, q.at, q.lift))
                     && f.is_some_and(|f| f.doll.is_none() && !f.evading())
             });

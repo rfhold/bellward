@@ -161,6 +161,7 @@ pub struct Notice {
 
 #[derive(Clone, Debug, Default)]
 pub struct Fighter {
+    pub(crate) powers: rare::Powers,
     pub(crate) previous_at: Vec2,
     pub gesture: Hand,
     pub aim: Vec2,
@@ -367,6 +368,8 @@ pub struct Cue {
 }
 #[derive(Clone, Debug, Default)]
 pub struct Play {
+    pub(crate) reflected: Vec<(usize, usize, f32)>,
+    pub(crate) embers: Vec<rare::Ember>,
     pub fighters: Vec<Fighter>,
     pub land: Land,
     pub cues: Vec<Cue>,
@@ -492,8 +495,12 @@ impl Play {
         self.lay(thing, at, lift, actors);
     }
     /// A carried shield stopped this much damage.
-    pub(crate) fn parry(&mut self, id: usize, p: &Actor, damage: f32) {
+    pub(crate) fn parry(&mut self, id: usize, p: &Actor, damage: f32, by: usize) {
         let f = &mut self.fighters[id];
+        if by != id && f.wears(OFF, "H06") {
+            self.reflected
+                .push((id, by, damage * 0.3 * f.harm(&self.balance)));
+        }
         f.learn(Skill::Defense, damage, &self.balance);
         if f.strain(damage, &self.balance) {
             self.cues
@@ -650,7 +657,7 @@ impl Fighter {
     }
     /// No push moves it.
     pub(crate) fn firm(&self) -> bool {
-        self.beast.as_ref().is_some_and(|b| b.firm())
+        self.wears(items::CAPE, "O05") || self.beast.as_ref().is_some_and(|b| b.firm())
     }
     /// In a roll or a dash.
     pub fn bursting(&self) -> bool {
@@ -1258,7 +1265,12 @@ impl Server {
             let ring = pad
                 .ring
                 .filter(|&n| f.gear.blinks(n) && f.gear.rests[n] == 0);
-            if enabled && let Some(ring) = ring {
+            if enabled
+                && !f.bursting()
+                && let Some(web) = f.widow(id, p, pad, aim)
+            {
+                play.webs.push(web);
+            } else if enabled && let Some(ring) = ring {
                 let dist = p.at.distance(pad.ground).clamp(0.7, 5.2);
                 let dir = (pad.ground - p.at).normalize_or(aim);
                 for k in (1..=24).rev() {
@@ -1430,7 +1442,11 @@ impl Server {
             let laden = f.laden();
             let moving = pad.movement.clamp_length_max(1.)
                 * f.ails.pace()
-                * (1. - 0.54 * f.depth.min(1.))
+                * if f.wears(items::CHEST, "K08") {
+                    1.
+                } else {
+                    1. - 0.54 * f.depth.min(1.)
+                }
                 * if steady { 0.55 } else { 1. }
                 * if laden { rules::HOLD_PACE } else { 1. }
                 * if f.stagger > 0 {
@@ -1463,9 +1479,11 @@ impl Server {
             };
         }
         self.tick_range(commands, true, Some(&pads));
+        self.rare_moves();
         self.fly();
         self.webs();
         self.grips();
+        self.equipment();
         self.suffer();
         self.aftermath(&before);
         self.settle_blows(&before);
@@ -1786,9 +1804,27 @@ impl Server {
             return;
         }
         p.dir = play.fighters[id].aim;
-        let hit = a.melee(hand.step);
-        let range = hit.range;
+        let mut hit = a.melee(hand.step);
         let weapon = play.fighters[id].held(if hand.off { OFF } else { MAIN });
+        let power = weapon.filter(|_| a != Action::Punch).map(|i| i.id);
+        if power == Some("A07") {
+            hit = Melee {
+                range: 2.45,
+                cos: -1.01,
+                push: 6.,
+                sweep: true,
+            };
+            play.cues.push(
+                Cue::new(
+                    CueKind::Slash(Action::Natural(Natural::Slam)),
+                    id,
+                    p.at,
+                    p.at + p.dir * hit.range,
+                )
+                .on(p.lift),
+            );
+        }
+        let range = hit.range;
         let n = play.balance.clone();
         let f = &play.fighters[id];
         let own = f.beast.as_ref().and_then(|b| b.kind.wields(a, &n));
@@ -1802,6 +1838,9 @@ impl Server {
             n.strike(a).unwrap_or(0.) * metal * n.sharper(level)
         });
         damage *= play.harm(id);
+        if power == Some("B06") && play.in_pack(id, &s.actors) {
+            damage *= 1.35;
+        }
         let mut cue = Cue::new(CueKind::Slash(a), id, p.at, p.at + p.dir * range).on(p.lift);
         cue.hand = hand.lead();
         cue.height = f32::from(hand.step);
@@ -1844,7 +1883,7 @@ impl Server {
             .collect();
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
         // What a body does with its whole weight goes past a tree and a shield to the next one.
-        let on = hit.sweep && matches!(a, Action::Natural(_));
+        let on = hit.sweep && matches!(a, Action::Natural(_) | Action::Axe);
         for (j, dist) in targets {
             let d = (s.actors[j].at - p.at).normalize_or(p.dir);
             if let Some(w) = s.effects.iter().find(|w| {
@@ -1879,10 +1918,12 @@ impl Server {
             if play.fighters[j].guards(&s.actors[j], p.at) {
                 let q = &mut s.actors[j];
                 let contact = q.at - d * 0.45;
-                q.velocity += d * hit.push * 0.4;
+                if !play.fighters[j].wears(items::CAPE, "O05") {
+                    q.velocity += d * hit.push * 0.4;
+                }
                 play.cues
                     .push(Cue::new(CueKind::Block, j, contact, p.at).on(q.lift));
-                play.parry(j, &s.actors[j], damage);
+                play.parry(j, &s.actors[j], damage, id);
                 if on {
                     continue;
                 }
@@ -1891,19 +1932,35 @@ impl Server {
             let old = s.actors[j].hp;
             play.wound(j, &mut s.actors[j], damage, d * hit.push);
             let weapon = match a {
+                Action::Natural(Natural::Butt) if play.fighters[id].wears(items::HEAD, "J09") => {
+                    play.fighters[id].gear.item(items::HEAD)
+                }
+                Action::Punch
+                    if play.fighters[id].dash == DASH_TICKS && play.fighters[id].ring("P10") =>
+                {
+                    Some(&items::ITEMS[usize::from(items::index("P10").unwrap())])
+                }
                 Action::Natural(_) | Action::Punch => None,
-                _ => play.fighters[id]
-                    .held(if cue.hand == 0 { OFF } else { MAIN })
-                    .map(|i| i.name),
+                _ => play.fighters[id].held(if cue.hand == 0 { OFF } else { MAIN }),
             };
-            play.trace
-                .health(j, old, s.actors[j].hp, id, trace::Via::Blow(a, weapon));
+            play.trace.health(
+                j,
+                old,
+                s.actors[j].hp,
+                id,
+                trace::Via::Blow(a, weapon.map(|i| i.name)),
+            );
+            let amount = old - s.actors[j].hp;
             play.touches.push(Touch {
                 id: j,
                 by: id,
                 with: a,
-                amount: old - s.actors[j].hp,
+                amount,
             });
+            play.on_hit(id, amount);
+            if let Some(item) = weapon {
+                play.enchant(&mut s.actors, s.tick, id, j, item, amount);
+            }
             play.memory.sources.push((j, p.at));
             met.push(j);
             if !hit.sweep {

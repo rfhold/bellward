@@ -297,8 +297,7 @@ impl Fighter {
     }
     /// Ticks until the ring in this ring slot works again, and the full time. None without a power.
     pub fn ring_cooldown(&self, slot: usize) -> Option<(u32, u32)> {
-        self.gear
-            .blinks(slot)
+        (self.gear.blinks(slot) || self.gear.webs(slot))
             .then(|| (self.gear.rests[slot], BLINK_TICKS))
     }
     /// Whether this form can be cast at this level now, and why not.
@@ -362,7 +361,11 @@ impl Fighter {
         let useful = match element {
             FIRE => self.wet > 0. || cold,
             WIND => self.wet > 0. && self.frozen == 0.,
-            LIFE => p.hp < self.most_health(n) && self.frozen == 0.,
+            LIFE => {
+                (p.hp < self.most_health(n)
+                    || self.unicorn() && self.ails.has(super::ails::Ail::Poison))
+                    && self.frozen == 0.
+            }
             _ => return Err(Refusal::SelfCast(element)),
         };
         if !useful {
@@ -372,7 +375,12 @@ impl Fighter {
             return Err(Refusal::Runes(element));
         }
         if element == LIFE {
-            p.hp = (p.hp + n.own_healing(level)).min(self.most_health(n));
+            let mut healing = n.own_healing(level);
+            if self.unicorn() {
+                self.ails.end(super::ails::Ail::Poison);
+                healing *= super::rare::LIFE;
+            }
+            p.hp = (p.hp + healing).min(self.most_health(n));
             p.heal_glow(level, tick);
             p.heal_soft = true;
         } else {

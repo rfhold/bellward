@@ -225,6 +225,7 @@ impl Body {
             Via::Water(spell) => (json!(spell), "water", None, Some(Skill::of(spell))),
             Via::SelfCast => (json!("mend"), "self", None, Some(Devotion)),
             Via::Roll => (json!("roll"), "grip", None, None),
+            Via::Equipment(name) => (json!(name), "equipment", Some(name), None),
             Via::Poison(action) => (json!(action), "poison", None, None),
             Via::Potion(item) => (json!(name(item)), "drink", None, None),
         };

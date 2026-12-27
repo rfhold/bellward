@@ -28,7 +28,11 @@ static LOOKS: LazyLock<Vec<Look>> = LazyLock::new(|| Beast::ALL.iter().map(|b| l
 
 #[cfg(feature = "native")]
 fn look(kind: Beast) -> Look {
-    let glb = Glb::open(kind.file());
+    skin_of(kind.file(), kind.model())
+}
+#[cfg(feature = "native")]
+fn skin_of(file: &[u8], model: &crate::sim::beasts::Model) -> Look {
+    let glb = Glb::open(file);
     let mut mesh = Mesh::default();
     for piece in glb.pieces() {
         let from = &piece["attributes"];
@@ -52,7 +56,6 @@ fn look(kind: Beast) -> Look {
         let faces = glb.indices(&piece["indices"]).into_iter();
         mesh.indices.extend(faces.map(|i| i + first));
     }
-    let model = kind.model();
     let head = model.top.0;
     let far =
         |c: &Corner| model.joints[head].rest.distance(c.position.into()) > 0.34 * model.shoulder;
@@ -110,6 +113,11 @@ fn parts(corners: &[Corner]) -> Vec<usize> {
 }
 #[cfg(feature = "native")]
 impl Beast {
+    pub fn bat_mesh() -> &'static Mesh {
+        use crate::sim::beasts::Model;
+        static BAT: LazyLock<Look> = LazyLock::new(|| skin_of(Model::BAT, Model::bat()));
+        &BAT.mesh
+    }
     pub fn look(self) -> &'static Look {
         &LOOKS[self as usize]
     }
@@ -123,6 +131,34 @@ impl Actor {
 }
 
 impl Frame {
+    #[cfg(feature = "native")]
+    pub(crate) fn bats(&mut self, i: usize, f: &Fighter, a: &Actor) {
+        use crate::sim::beasts::{Clip, Model};
+        let Some(owner) = self.figures.owner(i) else {
+            return;
+        };
+        let m = Model::bat();
+        let way = f.roll_dir;
+        let yaw = glam::Quat::from_rotation_y(way.x.atan2(way.y));
+        let u = f.roll as f32 / crate::sim::ROLL_TICKS as f32;
+        let rise = (u * std::f32::consts::PI).sin();
+        for k in 0..7 {
+            let t = k as f32 * 2.4 + u * 5.;
+            let place = a.at + way.perp() * (t.cos() * 0.46) - way * (0.11 * k as f32);
+            let at = pos(place, 0.7 + 0.65 * rise + 0.39 * t.sin());
+            let pose = m.round(Clip::Flying, self.time + k as f32 * 0.13);
+            let limbs = m.limbs(&pose, at, yaw);
+            let mats: Vec<_> = limbs
+                .iter()
+                .zip(&m.joints)
+                .map(|(l, j)| {
+                    let transform = Mat4::from_rotation_translation(l.turn, l.at);
+                    [transform * Mat4::from_translation(-j.rest), Mat4::IDENTITY]
+                })
+                .collect();
+            self.figures.add([Shape::Bat], owner, &mats);
+        }
+    }
     pub(crate) fn beast(&mut self, i: usize, f: &Fighter, a: &Actor) {
         let b = f.beast.as_ref().unwrap();
         let limbs = f.limbs(a);

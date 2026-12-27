@@ -437,7 +437,7 @@ impl Mind {
             }
             let d = q.at.distance(p.at);
             if d < row.sight.max(row.hearing) && level(q.lift, p.lift) {
-                let share = d / shy(q.speed);
+                let share = d / me.scene.play.fighters[q.id].noticed(shy(q.speed));
                 if threat.is_none_or(|t| share < t.0) {
                     threat = Some((share, q.id, q.at, d));
                 }
@@ -495,7 +495,7 @@ impl Mind {
             }
         }
         if let Some((share, i, _, d)) = threat
-            && d < row.sight
+            && d < me.scene.play.fighters[i].noticed(row.sight)
             && share < 2.2
             && matches!(self.wish, Wish::Rest | Wish::Eat | Wish::Go(_))
             && me.b.place == Place::Ground

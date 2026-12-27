@@ -65,9 +65,9 @@ impl Eyes {
         }
     }
     pub fn see(&self, at: Vec2, lift: f32) -> bool {
-        if !shown(self.at, at) {
-            return false;
-        }
+        shown(self.at, at) && self.uncovered(at, lift)
+    }
+    fn uncovered(&self, at: Vec2, lift: f32) -> bool {
         let Some(mine) = self.room else { return true };
         match (room(at, lift), mine) {
             (Some(theirs), mine) => mine == Some(theirs),
@@ -78,5 +78,26 @@ impl Eyes {
             }
             _ => true,
         }
+    }
+}
+
+impl crate::sim::Snapshot {
+    /// Only equipment on the body whose eyes are here counts.
+    pub fn item_marks(&self, id: usize, reach: f32) -> impl Iterator<Item = Vec2> + '_ {
+        let p = self.self_of(id);
+        let play = self.play.as_ref().unwrap();
+        let eyes = Eyes::new(play.land.solid.is_some(), p.at, p.lift);
+        let far = if self.actors[id].hp > 0. && play.fighters[id].magpie() {
+            reach.min(44.)
+        } else {
+            3.
+        };
+        play.items.nearby(p.at, far).filter_map(move |(_, l)| {
+            let distance = p.at.distance(l.at);
+            (distance < far
+                && (l.lift - p.lift).abs() < 1.5
+                && (distance < 3. || eyes.uncovered(l.at, l.lift)))
+            .then_some(l.at)
+        })
     }
 }

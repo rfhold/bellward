@@ -13,6 +13,73 @@ pub const LANTERNS: [Vec2; 4] = [
 ];
 
 impl Frame {
+    fn rare_effects(&mut self, state: &Snapshot, play: &crate::sim::Play) {
+        use crate::sim::{Action, CueKind, Natural};
+        for e in &play.embers {
+            if self.covered(e.at, e.lift) || !self.shows(e.at, 1., 1.) {
+                continue;
+            }
+            self.level(e.lift);
+            let color = rgb(0xff6121);
+            let fade = (1. - e.age as f32 / 90.).sqrt();
+            self.glow(e.at, e.at, color * fade, 0.74);
+            for k in 0..9 {
+                let u = (self.time * 2.8 + rand(k)).fract();
+                let at = pos(
+                    e.at + circle(2.4 * k as f32) * rand(k + 22) * 0.36,
+                    0.09 + u * 0.46,
+                );
+                self.flare(at, UP * 0.19, 0.07, color.extend(fade * (1. - u)));
+                self.mote(at, 0.08 * (1. - u), rgb(0xffd870), fade);
+            }
+        }
+        for c in &play.cues {
+            if c.age >= 16 || self.covered(c.at, c.lift) || !self.shows(c.at, 3., 2.) {
+                continue;
+            }
+            let CueKind::Slash(a) = c.kind else { continue };
+            if state.actors[c.owner].kind != Body::Person {
+                continue;
+            }
+            let u = c.age as f32 / 16.;
+            self.level(c.lift);
+            match a {
+                Action::Natural(Natural::Slam) => {
+                    self.ring(
+                        pos(c.at, 0.08),
+                        2.45 * u.sqrt(),
+                        0.115,
+                        color(0xffbf76, 1. - u),
+                        2.,
+                    );
+                    for k in 0..26 {
+                        let at = c.at + circle(k as f32 * 2.4) * u.sqrt() * 2.45;
+                        self.mote(
+                            pos(at, 0.1 + u * (1. - u) * rand(k) * 2.),
+                            0.075,
+                            rgb(0xd89e66),
+                            1. - u,
+                        );
+                    }
+                }
+                Action::Natural(Natural::Butt) | Action::Punch if c.height < 0. => {
+                    let claw = a == Action::Punch;
+                    let d = c.end - c.at;
+                    let tint = if claw { 0xabcaff } else { 0xffca7e };
+                    for n in -1..=1 {
+                        let at = c.at + d * (0.42 + u) + d.perp() * (n as f32 * 0.14);
+                        self.flare(
+                            pos(at, 1.4 - u),
+                            pos(d * 0.28, -0.41),
+                            0.038,
+                            color(tint, 1. - u),
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     pub fn field(&mut self, state: &Snapshot) {
         let focus = self.cam.center;
         let limit = self
@@ -21,6 +88,10 @@ impl Frame {
             .hypot(self.cam.width / self.cam.ratio / self.cam.eye.y)
             * 0.55
             + 1.7;
+        // An uninitialized camera looks horizontally and has no ground projection.
+        if !limit.is_finite() {
+            return;
+        }
         let extent = limit.ceil() as i32;
         if let Some(play) = &state.play {
             // The training field holds a handful of bodies, the world many hundreds.
@@ -46,6 +117,7 @@ impl Frame {
                 self.circles(state, play);
             }
             self.settle(first);
+            self.rare_effects(state, play);
             for w in &play.webs {
                 self.level(w.lift);
                 if self.covered(w.at, w.lift) || !self.shows(w.at, 1., 3.) {
@@ -99,6 +171,29 @@ impl Frame {
                 }
                 if let Some(b) = &f.beast {
                     if b.buried() {
+                        if state.controlled().reveals(
+                            &state.actors[state.you()],
+                            a.at,
+                            a.lift,
+                            play.land.solid,
+                        ) {
+                            let c = rgb(0xffda82);
+                            self.ring(
+                                pos(a.at, 0.06),
+                                a.radius().max(0.42),
+                                0.034,
+                                c.extend(0.9),
+                                2.,
+                            );
+                            for side in [-1., 1.] {
+                                self.mote(
+                                    pos(a.at + a.dir.perp() * side * 0.09, 0.15),
+                                    0.052,
+                                    c,
+                                    1.,
+                                );
+                            }
+                        }
                         continue;
                     }
                     if let Some(act) = b
@@ -117,6 +212,13 @@ impl Frame {
                             self.mote(pos(at, y), 0.04 + 0.055 * u, rgb(0xf5cb88), 0.95 - u * 0.9);
                         }
                     }
+                }
+                if f.bats() {
+                    #[cfg(feature = "native")]
+                    self.bats(i, f, a);
+                    #[cfg(not(feature = "native"))]
+                    self.mote(pos(a.at, 1.), 0.28, rgb(0x411833), 0.9);
+                    continue;
                 }
                 let joints = f.joints(a, state.tick);
                 self.posed[i] = true;

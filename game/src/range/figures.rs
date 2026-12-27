@@ -296,6 +296,7 @@ pub fn setup(
         let mesh = upload(&kind.look().mesh);
         stock.insert(Shape::Beast(kind), meshes.add(mesh));
     }
+    stock.insert(Shape::Bat, meshes.add(upload(Beast::bat_mesh())));
     let mut buffer = ShaderBuffer::from(vec![0u8; HEAD]);
     buffer.resize_buffer((HEAD + 128) as u64);
     let data = buffers.add(buffer);
