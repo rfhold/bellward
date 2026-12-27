@@ -182,7 +182,7 @@ pub struct Terrain {
     /// Rings of rune stones: name, middle and turn. See `sim::teleport`.
     pub circles: Vec<(String, Vec2, f32)>,
     /// Animals: kind, how many, and where they stay.
-    pub herds: Vec<(Beast, usize, Vec2, f32)>,
+    pub herds: Vec<(Beast, usize, Vec2, f32, f32)>,
     /// Round pieces of other ground: middle and radius.
     pub skins: Vec<(Skin, Vec2, f32)>,
     /// Rocks, ancient trees and plants to work at. Common trees and boulders grow by themselves.
@@ -431,6 +431,11 @@ impl Terrain {
                 number(2)? as usize,
                 place(words.get(3)?)?,
                 number(4)?,
+                match &words[5..] {
+                    [] => 0.,
+                    ["below"] => cave::FLOOR,
+                    _ => return None,
+                },
             )),
             "wood" => self.woods.push(Wood {
                 share: number(1)?,
@@ -734,7 +739,9 @@ pub static TERRAIN: LazyLock<Terrain> = LazyLock::new(|| {
         "\n",
         include_str!("../assets/land/waste.txt"),
         "\n",
-        include_str!("../assets/land/caves.txt")
+        include_str!("../assets/land/caves.txt"),
+        "\n",
+        include_str!("../assets/land/herds.txt")
     );
     Terrain::parse(OTHER.get().map_or(own, String::as_str)).expect("assets/world.txt")
 });

@@ -288,13 +288,18 @@ fn nothing_is_built_over() {
         TERRAIN.fences.iter().flatten().for_each(|p| near(*p, 0.5));
         TERRAIN.orchard.iter().for_each(|p| near(*p, 1.));
         TERRAIN.spots.iter().for_each(|s| near(s.1, 1.));
-        TERRAIN.herds.iter().for_each(|h| near(h.2, h.3));
+        TERRAIN
+            .herds
+            .iter()
+            .filter(|h| h.4 == 0.)
+            .for_each(|h| near(h.2, h.3));
         let goods = start::goods(&Numbers::default());
         goods.iter().for_each(|l| near(l.at, 1.));
         near(start::START, 10.);
         let world = Server::world();
         let all = world.snapshot().actors.iter();
-        all.filter(|a| a.kind.living()).for_each(|a| near(a.at, 3.));
+        all.filter(|a| a.kind.living() && !crate::terrain::cave::below(a.at, a.lift))
+            .for_each(|a| near(a.at, 3.));
         // And the circles keep apart.
         let others = CIRCLES.iter().filter(|o| o.name != c.name);
         others.for_each(|o| near(o.at, 20.));

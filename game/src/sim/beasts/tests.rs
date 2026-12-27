@@ -13,6 +13,7 @@ use crate::{
 use glam::{Vec2, Vec3, vec2};
 
 mod boss;
+mod island;
 mod keys;
 mod minds;
 mod places;
@@ -572,7 +573,13 @@ fn herds_stand_on_free_ground() {
     for (_, a, f) in animals(s.snapshot()) {
         let kind = f.beast.as_ref().unwrap().kind;
         assert_eq!((a.kind, a.hp), (Body::Beast(kind), whole(kind)));
-        assert!(open(a.at) && START.distance(a.at) > 12., "{}", a.at);
+        let ground =
+            ground::Ground::of(kind, &s.snapshot().play.as_ref().unwrap().land).at_lift(a.lift);
+        assert!(
+            ground.free(a.at) && START.distance(a.at) > 12.,
+            "{kind:?} at {}",
+            a.at
+        );
         assert!(f.name.is_empty() && !f.led && f.gear.pack.is_empty());
     }
 }

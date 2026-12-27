@@ -521,17 +521,19 @@ fn land(f: &mut Facts, n: &Balance) {
     let mut round: Vec<_> = TERRAIN
         .herds
         .iter()
+        .filter(|h| h.4 == 0.)
         .map(|h| h.2)
         .filter(|at| at.cmpge(from).all() && at.cmple(to).all())
         .collect();
     round.extend(&spots[Sort::Heartleaf.slug()]);
     f.insert("round", stops(&round));
     let mut herds: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for (kind, count, p, _) in &TERRAIN.herds {
+    for (kind, count, p, _, lift) in &TERRAIN.herds {
+        let floor = if *lift < 0. { " underground" } else { "" };
         herds
             .entry(kind.name())
             .or_default()
-            .push(format!("{} ({count})", at(*p)));
+            .push(format!("{}{floor} ({count})", at(*p)));
     }
     f.insert(
         "herds",

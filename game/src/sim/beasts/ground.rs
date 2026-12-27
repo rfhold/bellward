@@ -11,7 +11,7 @@ use crate::{
         motion::EDGE,
         start::{GROWN, START},
     },
-    terrain::TERRAIN,
+    terrain::{TERRAIN, cave},
 };
 use glam::{IVec2, Vec2, ivec2};
 use std::sync::LazyLock;
@@ -123,20 +123,30 @@ pub fn open(p: Vec2) -> bool {
 pub(crate) struct Ground {
     haunt: Haunt,
     world: bool,
+    below: bool,
 }
 impl Ground {
     const MEADOW: Self = Self {
         haunt: Haunt::Meadow,
         world: true,
+        below: false,
     };
     pub fn of(kind: Beast, land: &Land) -> Self {
         Self {
             haunt: kind.row().haunt,
             world: land.solid.is_some(),
+            below: false,
         }
+    }
+    pub fn at_lift(mut self, lift: f32) -> Self {
+        self.below = self.world && lift < -1.75;
+        self
     }
     /// Whether it goes here of its own will.
     pub fn free(self, p: Vec2) -> bool {
+        if self.below {
+            return underground(p);
+        }
         if self.world {
             return index(cell(p)).is_some_and(|i| OPEN[i] & self.haunt.bit(true) != 0);
         }
@@ -149,8 +159,15 @@ impl Ground {
     }
     /// Whether whoever stands here is out of its reach, behind the walls of a house.
     pub fn shelters(self, p: Vec2) -> bool {
-        self.world && !sky(p)
+        self.world && !self.below && !sky(p)
     }
+}
+pub(super) fn underground(p: Vec2) -> bool {
+    cave::PLAN.under(p)
+        && cave::depth(p) == 0.
+        && WORLD.stand(p, cave::FLOOR) == cave::FLOOR
+        && WORLD.room(p, cave::FLOOR)
+        && foot::reached(p, foot::storey(cave::FLOOR))
 }
 /// Metres of a roof over the storey under it, and past its walls.
 const ROOF: f32 = 3.5;
@@ -210,7 +227,12 @@ static PATHS: LazyLock<Vec<([Vec2; 2], f32)>> = LazyLock::new(|| {
 pub fn pasture(haunt: Haunt, p: Vec2) -> bool {
     if haunt == Haunt::Bank {
         // Half in the water, half out of it.
-        let there = Ground { haunt, world: true }.free(p) && TERRAIN.shore(p).abs() < 2.;
+        let there = Ground {
+            haunt,
+            ..Ground::MEADOW
+        }
+        .free(p)
+            && TERRAIN.shore(p).abs() < 2.;
         return there && START.distance(p) > CLEAR;
     }
     open(p)

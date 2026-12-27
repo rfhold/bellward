@@ -46,7 +46,13 @@ impl Coming {
     pub(super) fn new(b: &Animal, p: &Actor, herd: &Herd, world: bool, wait: u32) -> Self {
         use Beast::*;
         let k = b.kind;
-        let floor = |at| if world { WORLD.stand(at, 0.) } else { 0. };
+        let floor = |at| {
+            if world {
+                WORLD.stand(at, herd.lift)
+            } else {
+                0.
+            }
+        };
         let score = |point: &Vec2| {
             let q = *point;
             let distance = q.distance(herd.at);
@@ -65,7 +71,9 @@ impl Coming {
             .min_by(|a, b| score(a).total_cmp(&score(b)))
             .copied()
             .unwrap_or(herd.at);
-        let (at, lift) = if k == Skeleton
+        let (at, lift) = if k == Dragon && world && herd.at == crate::terrain::CRATER {
+            (Vec2::new(herd.at.x, WORLD.low.y + 2.), 0.)
+        } else if k == Skeleton
             && (!world || WORLD.room(p.at, p.lift) && depth_at(p.at, p.lift) == 0.)
         {
             (p.at, p.lift)

@@ -260,7 +260,7 @@ impl Me<'_> {
     }
     /// Whether a thread would hold there, and also where it stops on its way there.
     pub fn bough(&self, at: Vec2) -> bool {
-        bough(at, THERE, &self.scene.play.land, &self.scene.s.actors)
+        self.floor() < -1.75 || bough(at, THERE, &self.scene.play.land, &self.scene.s.actors)
     }
     /// Metres of free ground in this direction.
     pub fn room(&self, way: Vec2) -> f32 {
@@ -342,7 +342,11 @@ pub(crate) fn think(id: usize, scene: &Scene, hurt: Option<usize>) -> Option<Tho
             b,
             row: b.kind.row(),
             herd: &scene.play.herds[out.mind.home],
-            ground: Ground::of(b.kind, &scene.play.land),
+            ground: Ground::of(b.kind, &scene.play.land).at_lift(if b.lifted() {
+                b.base()
+            } else {
+                p.lift
+            }),
             scene,
         };
         let near = |q: &Seen| !q.wild && q.at.distance_squared(p.at) < ALONE * ALONE;

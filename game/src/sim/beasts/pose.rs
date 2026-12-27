@@ -178,6 +178,7 @@ pub struct Animal {
     pub coming: Option<super::Coming>,
     /// Where it first stood.
     pub(crate) born: Vec2,
+    pub(super) born_lift: f32,
     /// A fixed roll for this life, independent of the body's index.
     pub(super) lot: usize,
     /// The brain of a wild one. Without it somebody presses the keys.
@@ -254,6 +255,7 @@ impl Animal {
             dead: 0.,
             coming: None,
             born: Vec2::ZERO,
+            born_lift: 0.,
             lot: salt,
             mind: None,
             asleep: false,

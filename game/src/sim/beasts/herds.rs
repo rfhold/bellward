@@ -1,16 +1,18 @@
 //! Where animals live, what is left of a dead one, and when the next one comes.
 use super::{
     Beast, Coming,
-    ground::{Ground, pasture},
+    ground::{Ground, pasture, underground},
     mind::{Mind, Scene, think, watched},
     pose::{Animal, Bones, Doing, Place},
 };
 use crate::{
     draw::rand,
     sim::{
-        Actor, Balance, Body, DT, Numbers, Server, Snapshot, WORLD,
+        Actor, Balance, Body, DT, Near, Numbers, Server, Snapshot, WORLD,
         items::{self, Gear, Thing},
+        level,
         play::{Fighter, Pad},
+        start::GROWN,
     },
     terrain::TERRAIN,
 };
@@ -41,27 +43,64 @@ pub struct Herd {
     pub kind: Beast,
     pub count: usize,
     pub at: Vec2,
+    pub lift: f32,
     pub radius: f32,
     pub spots: Vec<Vec2>,
 }
 /// Those of the world file. A world has its own in `Play::herds`.
 pub static HERDS: LazyLock<Arc<Vec<Herd>>> = LazyLock::new(|| {
+    let mut trees = Near::default();
+    trees.fill(
+        GROWN
+            .iter()
+            .enumerate()
+            .map(|(i, &(at, kind))| (i, at - kind.radius(), at + kind.radius())),
+    );
+    let mut close = Vec::new();
     let lines = TERRAIN.herds.iter();
     let all = lines
-        .map(|&(kind, count, at, radius)| {
+        .map(|&(kind, count, at, radius, lift)| {
             let haunt = kind.row().haunt;
+            let size = kind.model().radius;
+            let area = TERRAIN.area(at);
             let spots: Vec<_> = (within(at, radius))
-                .filter(|p| pasture(haunt, *p))
+                .filter(|&p| {
+                    if lift < 0. {
+                        return underground(p)
+                            && TERRAIN.below.iter().all(|(sort, q)| {
+                                sort.body()
+                                    .is_none_or(|body| p.distance(*q) >= size + body.radius())
+                            });
+                    }
+                    if !pasture(haunt, p) {
+                        return false;
+                    }
+                    if !kind.door() && area == crate::terrain::Area::Road {
+                        return true;
+                    }
+                    if TERRAIN.area(p) != area || !WORLD.room(p, WORLD.stand(p, lift)) {
+                        return false;
+                    }
+                    close.clear();
+                    trees.find(p, p, size, &mut close);
+                    close.iter().all(|&i| {
+                        let (q, body) = GROWN[i];
+                        p.distance(q) >= size + body.radius()
+                    })
+                })
                 .collect();
             assert!(
                 spots.len() >= count * 4,
-                "no room for a herd: {} at {at}",
-                kind.name()
+                "no room for a herd: {} at {at} ({} of {} spaces)",
+                kind.name(),
+                spots.len(),
+                count * 4
             );
             Herd {
                 kind,
                 count,
                 at,
+                lift,
                 radius,
                 spots,
             }
@@ -83,6 +122,7 @@ fn spot(herd: &Herd, salt: usize, taken: impl Fn(Vec2) -> bool) -> Option<Vec2> 
     let all = (0..60).map(pick).filter(|p| !taken(*p));
     let close = |p: &Vec2| p.distance_squared(herd.at) + 40. * rand(p.x.to_bits() as usize);
     all.min_by(|a, b| close(a).total_cmp(&close(b)))
+        .or_else(|| herd.spots.iter().copied().find(|&p| !taken(p)))
 }
 /// The body of an animal in full health.
 pub(super) fn body(kind: Beast, at: Vec2, dir: Vec2, lift: f32, n: &Balance) -> Actor {
@@ -90,11 +130,19 @@ pub(super) fn body(kind: Beast, at: Vec2, dir: Vec2, lift: f32, n: &Balance) -> 
     (out.hp, out.lift) = (n.animal(kind).health, lift);
     out
 }
-fn wild(kind: Beast, home: usize, salt: usize, at: Vec2, n: &Balance) -> (Actor, Fighter) {
+fn wild(
+    kind: Beast,
+    home: usize,
+    salt: usize,
+    at: Vec2,
+    lift: f32,
+    n: &Balance,
+) -> (Actor, Fighter) {
     let dir = Vec2::from_angle(rand(salt + 77) * std::f32::consts::TAU);
     let mut beast = Animal::new(kind, salt);
     beast.mind = Some(Mind::new(home, salt));
-    let actor = body(kind, at, dir, WORLD.stand(at, 0.), n);
+    let actor = body(kind, at, dir, WORLD.stand(at, lift), n);
+    beast.born_lift = actor.lift;
     (actor, fighter(beast, at))
 }
 pub(super) fn fighter(mut beast: Animal, at: Vec2) -> Fighter {
@@ -138,9 +186,14 @@ pub(crate) fn settle() -> Vec<(Actor, Fighter)> {
     for (home, herd) in HERDS.iter().enumerate() {
         for k in 0..herd.count {
             let salt = home * 7919 + k * 131;
-            let taken = |p: Vec2| out.iter().any(|(a, _)| a.at.distance(p) < APART);
-            let at = spot(herd, salt, taken).unwrap_or(herd.at);
-            out.push(wild(herd.kind, home, salt, at, &n));
+            let taken = |p: Vec2| {
+                out.iter().any(|(a, _)| {
+                    level(a.lift, herd.lift)
+                        && a.at.distance(p) < APART.max(a.radius() + herd.kind.model().radius)
+                })
+            };
+            let at = spot(herd, salt, taken).expect("room for another mob");
+            out.push(wild(herd.kind, home, salt, at, herd.lift, &n));
         }
     }
     out
@@ -215,12 +268,13 @@ impl Server {
                 if let Some(home) = home
                     && (s.tick + id as u32).is_multiple_of(ASTRAY)
                     && b.place == Place::Ground
-                    && !Ground::of(b.kind, &play.land).free(p.at)
+                    && !Ground::of(b.kind, &play.land).at_lift(p.lift).free(p.at)
                 {
                     let seen = |at: Vec2| watched(&s.actors, &play.fighters, at, SEEN);
                     let to = spot(&herds[home], id + s.tick as usize, seen);
                     if let Some(at) = to.filter(|_| !seen(p.at)) {
-                        (s.actors[id].at, s.actors[id].lift) = (at, WORLD.stand(at, 0.));
+                        (s.actors[id].at, s.actors[id].lift) =
+                            (at, WORLD.stand(at, herds[home].lift));
                         play.fighters[id].previous_at = at;
                     }
                 }
@@ -302,7 +356,7 @@ impl Server {
                 let Some(c) = c.space(kind, play, &s.actors) else {
                     continue;
                 };
-                let (mut a, mut f) = wild(kind, mind.home, salt, c.at, &n);
+                let (mut a, mut f) = wild(kind, mind.home, salt, c.at, c.lift, &n);
                 c.enter(&mut a, f.beast.as_mut().unwrap());
                 Some((a, f))
             } else if let Some(mind) = &b.mind {
@@ -312,11 +366,13 @@ impl Server {
                         || (s.actors[..play.fighters.len()].iter())
                             .any(|a| a.hp > 0. && a.at.distance(at) < APART)
                 };
-                spot(herd, salt, there).map(|at| wild(kind, mind.home, salt, at, &n))
+                spot(herd, salt, there).map(|at| wild(kind, mind.home, salt, at, herd.lift, &n))
             } else {
-                let lift = (play.land.solid).map_or(0., |solid| solid.stand(b.born, 0.));
+                let lift = (play.land.solid).map_or(0., |solid| solid.stand(b.born, b.born_lift));
                 let a = body(kind, b.born, p.dir, lift, &n);
-                Some((a, fighter(Animal::new(kind, salt), b.born)))
+                let mut next = Animal::new(kind, salt);
+                next.born_lift = lift;
+                Some((a, fighter(next, b.born)))
             };
             if let Some((a, mut f)) = next {
                 play.lives += 1;
@@ -332,7 +388,8 @@ impl Server {
         let n = play.balance.clone();
         let sum: Vec2 = ids.iter().map(|&id| s.actors[id].at).sum();
         let at = sum / ids.len().max(1) as f32;
-        let ground = Ground::of(kind, &play.land);
+        let lift = ids.first().map_or(0., |&id| s.actors[id].lift);
+        let ground = Ground::of(kind, &play.land).at_lift(lift);
         let mut spots: Vec<_> = (within(at, LOOSE)).filter(|p| ground.free(*p)).collect();
         if spots.is_empty() {
             spots.push(at);
@@ -342,12 +399,14 @@ impl Server {
             kind,
             count: ids.len(),
             at,
+            lift,
             radius: LOOSE,
             spots,
         });
         for &id in ids {
             let p = s.actors[id];
             let mut beast = Animal::new(kind, id * 131 + home);
+            beast.born_lift = p.lift;
             beast.mind = Some(Mind::new(home, id * 131 + home));
             s.actors[id] = body(kind, p.at, p.dir, p.lift, &n);
             let life = play.fighters[id].life;
@@ -364,7 +423,9 @@ impl Server {
         let p = &mut s.actors[0];
         let a = body(kind, p.at, p.dir, p.lift, &n);
         *p = a;
-        s.play.as_mut().unwrap().fighters[0] = fighter(Animal::new(kind, 1), a.at);
+        let mut beast = Animal::new(kind, 1);
+        beast.born_lift = a.lift;
+        s.play.as_mut().unwrap().fighters[0] = fighter(beast, a.at);
     }
 }
 /// Settle what is still in a bill as in Play::shed, without touching the running world.

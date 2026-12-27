@@ -570,7 +570,8 @@ impl Server {
         let play = s.play.as_ref().unwrap();
         let (p, f) = (&s.actors[id], &play.fighters[id]);
         let b = f.beast.as_ref()?;
-        let ground = Ground::of(b.kind, &play.land);
+        let ground =
+            Ground::of(b.kind, &play.land).at_lift(if b.lifted() { b.base() } else { p.lift });
         play.fighters
             .iter()
             .zip(&s.actors)

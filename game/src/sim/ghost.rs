@@ -283,6 +283,15 @@ impl Server {
             if !p.kind.living() || TERRAIN.ocean(p.at) < FALLS {
                 continue;
             }
+            if f.ridden.is_none()
+                && f.beast.as_ref().is_some_and(|b| {
+                    b.kind == beasts::Beast::Dragon
+                        && b.place == beasts::Place::Air
+                        && b.coming.is_some_and(|c| c.age > 0 && c.age < 180)
+                })
+            {
+                continue;
+            }
             play.trace.health(id, p.hp, 0., id, trace::Via::Falls(p.at));
             p.hp = 0.;
             if let Some(b) = &mut f.beast {

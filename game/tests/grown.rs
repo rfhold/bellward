@@ -37,7 +37,7 @@ fn world() -> String {
         )
         .unwrap();
     }
-    for (kind, count, at, reach) in &TERRAIN.herds {
+    for (kind, count, at, reach, _) in &TERRAIN.herds {
         let name = kind.name();
         writeln!(out, "herd {name} {count} {} {} {reach}", at.x, at.y).unwrap();
     }
