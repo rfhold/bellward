@@ -29,7 +29,7 @@ pub struct Spot {
     pub can: bool,
 }
 
-/// A furnace, an anvil, a workbench, a rune table or a cauldron.
+/// Where a character can work at a station.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stand {
     pub kind: Place,
@@ -128,6 +128,8 @@ named!(
 /// How far the cast of a teleport is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Teleporting {
+    #[serde(default)]
+    pub mounts: bool,
     pub to: Circle,
     /// The party comes along, as far as it stands near.
     pub party: bool,
@@ -138,6 +140,7 @@ impl Teleporting {
     pub(super) fn of(t: &Travel) -> Self {
         Self {
             to: Circle(t.to),
+            mounts: t.mounts,
             party: t.party,
             share: t.done(),
         }
@@ -146,7 +149,7 @@ impl Teleporting {
 
 /// A skill as scripts write it.
 pub fn word(skill: Skill) -> &'static str {
-    const WORDS: [&str; 15] = [
+    const WORDS: [&str; Skill::ALL.len()] = [
         "health",
         "strength",
         "defense",
@@ -162,6 +165,9 @@ pub fn word(skill: Skill) -> &'static str {
         "goldsmithing",
         "enchanting",
         "alchemy",
+        "taming",
+        "cooking",
+        "fishing",
     ];
     WORDS[skill as usize]
 }
@@ -185,7 +191,7 @@ impl Default for Grade {
 }
 /// In the order of `Skill::ALL`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Practice([Grade; 15]);
+pub struct Practice([Grade; Skill::ALL.len()]);
 impl Practice {
     pub(super) fn of(f: &Fighter, n: &Balance) -> Self {
         Self(Skill::ALL.map(|s| {
@@ -259,6 +265,8 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
             format!("needs {} {}", work.skill.name(), work.level)
         }
         Refusal::Tool(sort) => format!("needs {}", a_tool(n.work(sort).tool?)),
+        Refusal::Full => "a meal at least this strong is still at work".into(),
+        Refusal::Rod => "hold a Fishing rod".into(),
         Refusal::Lacks(why) => why.words(n),
         Refusal::Teleport(to, why) => why.words(to),
         Refusal::PackFull => "the pack is full".into(),

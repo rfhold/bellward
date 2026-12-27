@@ -19,6 +19,14 @@ static GATES: LazyLock<Vec<(Vec2, Vec2)>> = LazyLock::new(|| {
         .collect()
 });
 
+/// Keep the first few steps out of the barn clear for visitors and returning cattle.
+pub(in crate::sim::beasts) fn by_gate(at: Vec2) -> bool {
+    GATES.iter().any(|&(inside, way)| {
+        let offset = at - inside;
+        (-0.5..4.).contains(&offset.dot(way)) && offset.perp_dot(way).abs() < 2.
+    })
+}
+
 /// A fixed way out for the herds of the island. A herd released elsewhere stays there.
 pub(super) fn exit(herd: &Herd, from: Vec2) -> Option<(Vec2, f32, Vec2)> {
     let at = herd.at;

@@ -33,6 +33,9 @@ fn picture(skill: Skill) -> &'static str {
         Skill::Goldsmithing => "P08",
         Skill::Enchanting => "X01",
         Skill::Alchemy => "T02",
+        Skill::Taming => "I32",
+        Skill::Cooking => "T30",
+        Skill::Fishing => "I31",
     }
 }
 

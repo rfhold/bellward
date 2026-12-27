@@ -23,6 +23,7 @@ use bellward_effects::sim::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
         Slot, book_limit, element,
     },
+    mounts::{self, Order as MountOrder},
     rules::BLINK_TICKS,
     teleport::{self, CIRCLES},
 };
@@ -164,6 +165,8 @@ pub fn reason(why: Refusal) -> String {
             let work = n.work(sort);
             format!("{} needs {} {}", sort.name(), work.skill.name(), work.level)
         }
+        Refusal::Full => "Your last meal is at least as strong".into(),
+        Refusal::Rod => "Hold a Fishing rod to fish here".into(),
         Refusal::Lacks(why) => large(&why.words(&Numbers::default())),
         Refusal::Nowhere(to) => match to {
             Place::Ground => "There is no place to land here",
@@ -343,6 +346,7 @@ pub struct Session {
     pub hover: Option<Spot>,
     /// The right-click list.
     pub menu: Option<Menu>,
+    lasso: Option<usize>,
     /// The open book or bag: its place in the pack and its item.
     pub open: Option<(usize, ItemIndex)>,
     /// The station whose panel is open, as a place in `BENCHES`, and what is picked on it.
@@ -433,6 +437,7 @@ impl Default for Session {
             screen: None,
             hover: None,
             menu: None,
+            lasso: None,
             open: None,
             bench: None,
             counter: default(),
@@ -658,6 +663,9 @@ impl Session {
     pub fn listen(&mut self, g: &Range) {
         let s = g.server.snapshot();
         let f = s.controlled();
+        if let Some((msg, 150)) = f.mount_note {
+            self.tell(msg);
+        }
         let leader = (s.you() != 0).then(|| &s.play.as_ref().unwrap().fighters[0]);
         let entry = leader
             .into_iter()
@@ -730,6 +738,10 @@ impl Session {
             },
             (Deed::Took, None) => format!("Took {name}"),
             (Deed::Dropped, _) => format!("Dropped {name}"),
+            (Deed::Ate, _) if bellward_effects::sim::food::raw(n.item) => {
+                format!("Ate raw {name}. Lost 4 health")
+            }
+            (Deed::Ate, _) => format!("Ate {name}. Healing halved"),
             (Deed::Drank, _) => format!("Drank {name}"),
         };
         self.tell(&text);
@@ -1036,6 +1048,9 @@ impl Session {
             Spot::Packed(i) => {
                 let thing = gear.pack.get(i)?;
                 match thing.info().kind {
+                    _ if bellward_effects::sim::food::edible(thing.item) => {
+                        Plan::Do(vec![Choice::Drink(thing.item)])
+                    }
                     Kind::Potion => Plan::Do(vec![Choice::Drink(thing.item)]),
                     Kind::Relic if thing.info().id == items::LANTERN => {
                         Plan::Do(vec![Choice::Wisp {
@@ -1107,8 +1122,24 @@ impl Session {
                     }
                     return;
                 }
+                if bellward_effects::sim::food::edible(item) {
+                    add("Eat", name(), one(Choice::Drink(item)));
+                }
                 if info.kind == Kind::Potion {
                     add("Drink", name(), one(Choice::Drink(item)));
+                }
+                let s = state(g);
+                let play = s.play.as_ref().unwrap();
+                if let Some(j) = play.closest_mount(&s.actors, s.you(), mounts::REACH)
+                    && f.saddle.is_none()
+                    && s.actors[j].hp > 0.
+                {
+                    let kind = s.actors[j].kind.beast().unwrap();
+                    add(
+                        "Pack",
+                        format!("on your {}", kind.name()),
+                        one(Choice::Mount(MountOrder::Load(j, i))),
+                    );
                 }
                 if let Some(to) = teleport::of(item) {
                     let travel = |party| {
@@ -1119,8 +1150,9 @@ impl Session {
                     };
                     let there = format!("to the {} circle", CIRCLES[to].name);
                     add("Teleport", there, travel(false));
+                    add("Mounts", "within 2 m".into(), one(Choice::Caravan(item)));
                     if f.party > 0 {
-                        add("Take", "your party along".into(), travel(true));
+                        add("Take", "party and mounts within 4 m".into(), travel(true));
                     }
                 }
                 if matches!(info.kind, Kind::Book | Kind::Bag) {
@@ -1252,7 +1284,10 @@ impl Session {
         {
             self.tell("Your health is already full");
         }
-        if matches!(first, Choice::Travel { .. }) {
+        if matches!(
+            first,
+            Choice::Travel { .. } | Choice::Caravan(_) | Choice::Mount(_)
+        ) {
             // A step would end the cast.
             self.walk.stop();
         }
@@ -1399,6 +1434,9 @@ impl Session {
     }
     fn draw_inputs(&mut self, g: &mut Range) {
         let mut pad = self.pad;
+        if let Some(id) = self.lasso {
+            pad.pick = Some(Choice::Mount(MountOrder::Lasso(id)));
+        }
         let making = &g.server.snapshot().controlled().making;
         if matches!(pad.make, Some(Make::Stop)) && making.is_none() {
             // Whoever only closes a panel does nothing with the hands, so a cast goes on.
@@ -1462,6 +1500,9 @@ impl Session {
         }
         let state = g.server.snapshot();
         let fighter = state.controlled();
+        if fighter.rope.is_none() {
+            self.lasso = None;
+        }
         if was != (state.you(), fighter.wisp.is_some()) {
             self.before = None;
             self.pad = default();
@@ -2064,7 +2105,67 @@ pub fn input(
     if !g.playing {
         return;
     }
-    if now.just(Act::Possess) {
+    if !now.held(Act::Lasso) {
+        p.lasso = None;
+    }
+    if now.just(Act::Lasso) && !animal && !taken {
+        p.lasso = pointed(&g.frame, g.cursor, state(g));
+        p.walk.stop();
+        if p.lasso.is_none() {
+            p.tell("Point at a wild mount and hold the lasso key.");
+        }
+    } else if now.just(Act::Mount) && !animal {
+        let s = state(g);
+        let play = s.play.as_ref().unwrap();
+        let id = s.you();
+        p.walk.stop();
+        p.menu = None;
+        if s.controlled().saddle.is_some() {
+            p.pad.pick = Some(Choice::Mount(MountOrder::Dismount));
+        } else {
+            let mut deeds = vec![];
+            let mut add =
+                |verb, what, order| deeds.push((verb, what, Plan::Do(vec![Choice::Mount(order)])));
+            let chosen = pointed(&g.frame, g.cursor, s).filter(|&j| {
+                play.owns_mount(id, j) && s.actors[j].at.distance(s.actors[id].at) <= mounts::REACH
+            });
+            if let Some(j) = chosen.or_else(|| play.closest_mount(&s.actors, id, mounts::REACH)) {
+                let mount = play.fighters[j].mount.as_ref().unwrap();
+                let kind = s.actors[j].kind.beast().unwrap();
+                if s.actors[j].hp > 0. {
+                    add(
+                        "Ride",
+                        format!("{}   level {}", kind.name(), mount.level()),
+                        MountOrder::Ride(j),
+                    );
+                    add(
+                        "Care",
+                        format!("{:.0}/{:.0} health", s.actors[j].hp, play.most_health(j)),
+                        MountOrder::Care(j),
+                    );
+                    add("Feed", "Wheat".into(), MountOrder::Feed(j));
+                    for (slot, item) in mount.pack.iter().enumerate() {
+                        add(
+                            "Unload",
+                            format!("{} x {}", item.count, item.info().name),
+                            MountOrder::Unload(j, slot),
+                        );
+                    }
+                } else {
+                    add(
+                        "Revive",
+                        format!(
+                            "Health potion   {} s",
+                            (mounts::LAST - mount.fallen).div_ceil(60)
+                        ),
+                        MountOrder::Revive(j),
+                    );
+                }
+            }
+            add("Whistle", "within 60 m".into(), MountOrder::Whistle);
+            p.menu = Some(Menu { at, deeds });
+        }
+    } else if now.just(Act::Possess) {
         let whom = (!taken && state(g).you() == 0)
             .then(|| pointed(&g.frame, g.cursor, state(g)))
             .flatten();
@@ -2174,7 +2275,11 @@ fn works(g: &Range) -> bool {
     let s = g.server.snapshot();
     let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
     let f = &play.fighters[s.you()];
-    let work = || play.bench(me).is_some() || play.spot(s.you(), &s.actors).is_some();
+    let work = || {
+        play.bench(me).is_some()
+            || play.harvest(s.you(), &s.actors, None).is_some()
+            || play.spot(s.you(), &s.actors).is_some()
+    };
     f.ghost.is_some() || f.beast.is_some() || play.reachable(me.at, me.lift).is_none() && work()
 }
 /// Right and left, down and up.
@@ -4140,6 +4245,61 @@ mod tests {
         app
     }
     #[test]
+    fn food_from_held_f_to_the_stove_and_a_click_in_the_pack() {
+        use KeyCode::*;
+        use bellward_effects::sim::Station;
+        let mut app = crafter(Station::Stove);
+        let live = Balance::read(include_str!("../../assets/balance.txt")).unwrap();
+        game_mut(&mut app).server.rebalance(live.into());
+        let bench = BENCHES
+            .iter()
+            .find(|b| b.station == Station::Stove)
+            .unwrap();
+        gear(&mut app).equip(items::index("I31").unwrap());
+        let n = game(&app).server.snapshot().balance();
+        game_mut(&mut app).server.stage().1.fighters[0]
+            .skills
+            .set(Skill::Cooking, n.levels.start(50));
+        stand(&mut app, [-3.11, 38.89, 0.]);
+        tick(&mut app, &[KeyF], &[]);
+        let s = game(&app).server.snapshot();
+        assert!(
+            me(&app).gathering.is_some(),
+            "at {:?}, rod {}, events {:?}, harvest {:?}",
+            s.actors[0].at,
+            me(&app).rod(),
+            me(&app).events,
+            s.play.as_ref().unwrap().harvest(0, &s.actors, None)
+        );
+        for _ in 0..185 {
+            tick(&mut app, &[KeyF], &[]);
+        }
+        assert_eq!(
+            me(&app).gear.count(items::index("T18").unwrap()),
+            1,
+            "{:?} {:?}",
+            me(&app).gathering,
+            me(&app).events
+        );
+        let at = bench.stands[0];
+        stand(&mut app, [at.x, at.y, bench.at.y]);
+        tick(&mut app, &[KeyF], &[]);
+        let dish = items::index("T35").unwrap();
+        assert_eq!(session(&app).counter.item, Some(dish));
+        click(&mut app, Spot::Make, MouseButton::Left);
+        wait(&mut app, 250);
+        assert_eq!(me(&app).gear.count(dish), 1);
+        let i = me(&app)
+            .gear
+            .pack
+            .iter()
+            .position(|t| t.item == dish)
+            .unwrap();
+        click(&mut app, Spot::Packed(i), MouseButton::Left);
+        assert_eq!(me(&app).meal.peak, 12);
+        assert!(logged(&app, "Ate Fried perch. Healing halved"));
+    }
+    #[test]
     fn f_opens_a_station_and_the_button_makes_what_is_picked() {
         use KeyCode::*;
         let mut app = crafter(bellward_effects::sim::Station::Furnace);
@@ -4845,6 +5005,41 @@ mod tests {
     fn verbs(app: &App) -> Vec<&'static str> {
         let menu = session(app).menu.as_ref().unwrap();
         menu.deeds.iter().map(|d| d.0).collect()
+    }
+    #[test]
+    fn mount_keys_throw_hold_ride_and_dismount() {
+        let mut app = ready(&["I32"], 0);
+        let g = game_mut(&mut app);
+        g.server.loose(Beast::Donkey, &[1]);
+        let (a, _) = g.server.stage();
+        let at = a[0].at + Vec2::X * 1.8;
+        a[1].at = at;
+        g.shown = None;
+        aim(&mut app, [at.x, at.y, 0.]);
+        for _ in 0..30 {
+            tick(&mut app, &[KeyCode::KeyN], &[]);
+        }
+        assert!(
+            me(&app)
+                .rope
+                .is_some_and(|r| r.target == 1 && r.age >= mounts::THROW),
+            "{:?}",
+            me(&app).mount_note
+        );
+        tick(&mut app, &[], &[]);
+        assert!(me(&app).rope.is_none());
+        let g = game_mut(&mut app);
+        let (a, p) = g.server.stage();
+        a[1].at = a[0].at + Vec2::X * 1.6;
+        p.fighters[1].mount = Some(Box::default());
+        p.fighters[1].mount.as_mut().unwrap().owner = p.fighters[0].name.clone();
+        g.shown = None;
+        tick(&mut app, &[KeyCode::KeyM], &[]);
+        assert_eq!(verbs(&app), ["Ride", "Care", "Feed", "Whistle"]);
+        click(&mut app, Spot::Deed(0), MouseButton::Left);
+        assert_eq!(me(&app).saddle, Some(1), "{:?}", me(&app).mount_note);
+        tick(&mut app, &[KeyCode::KeyM], &[]);
+        assert_eq!(me(&app).saddle, None);
     }
     /// Until the cast is over.
     #[track_caller]

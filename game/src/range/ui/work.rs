@@ -36,6 +36,32 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     if let Some(bench) = play.bench(&s.actors[s.you()]) {
         return station(o, p, g, bench);
     }
+    if let Some(t) = f
+        .gathering
+        .map(|g| g.target)
+        .or_else(|| play.harvest(s.you(), &s.actors, None))
+        && (t.can(f) || play.spot(s.you(), &s.actors).is_none())
+    {
+        let at = project(
+            &g.frame.uniforms,
+            Vec2::new(o.w, o.h),
+            Vec3::new(t.at.x, t.lift + 1.7, t.at.y),
+        );
+        if let Some(g) = f.gathering {
+            bar(o, at, t.name(), g.age as f32 / g.span as f32, WORK);
+        } else {
+            let key = p.keys.name(Act::Use).unwrap_or_else(|| "Use".into());
+            let label = if !t.can(f) {
+                "Equip a Fishing rod".into()
+            } else if t.cow.is_some() {
+                format!("Hold {key} to milk")
+            } else {
+                format!("Hold {key} to fish: {}", t.name())
+            };
+            o.rimmed(at.x, at.y, &label, SMALL, CREAM);
+        }
+        return;
+    }
     let Some(spot) = play.spot(s.you(), &s.actors) else {
         return;
     };
@@ -95,7 +121,7 @@ fn station(o: &mut Page, p: &Session, g: &Range, bench: usize) {
     let s = super::state(g);
     let (play, n) = (s.play.as_ref().unwrap(), s.balance());
     let b = &BENCHES[bench];
-    let all = n.trades.iter().filter(|t| t.station == b.station);
+    let all = n.trades.iter().filter(|t| t.station == b.station.recipes());
     let skills: Vec<_> = all.map(|t| t.skill.name()).collect();
     let mut lines = vec![skills.join(", ")];
     if b.station == Station::Furnace {
@@ -197,10 +223,17 @@ pub fn travel(o: &mut Page, g: &Range, t: &Travel) {
         let all = s.play.as_ref().unwrap().company(s.you(), &s.actors);
         let names: Vec<_> = all.iter().map(|&j| bonds::name(s, j)).collect();
         name += &match &names[..] {
-            [] => ", nobody is near you".into(),
+            [] => ", no party nearby".into(),
             [one] => format!(" with {one}"),
             [more @ .., last] => format!(" with {} and {last}", more.join(", ")),
         };
+    }
+    if t.mounts {
+        let play = s.play.as_ref().unwrap();
+        let n = (0..play.fighters.len())
+            .filter(|&j| play.takes_mount(s.you(), j, &s.actors, t))
+            .count();
+        name += &format!(", {n} mount{}", if n == 1 { "" } else { "s" });
     }
     let head = Vec3::new(me.at.x, me.lift + HEAD, me.at.y);
     let at = project(&g.frame.uniforms, Vec2::new(o.w, o.h), head);

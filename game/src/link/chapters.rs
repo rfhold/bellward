@@ -40,12 +40,12 @@ const CHAPTERS: [(&str, &str, &str); 9] = [
     ),
     (
         "levels",
-        "All fifteen skills: what teaches each, how much, how long a level takes, what it brings, and good ways to raise it alone or with a teammate. Load it to raise a skill.",
+        "All eighteen skills: what teaches each, how much, how long a level takes, what it brings, and good ways to raise it alone or with a teammate. Load it to raise a skill.",
         include_str!("chapters/levels.md"),
     ),
     (
         "things",
-        "Gear and metals, what goes where on the body, belt, pack and its room, potions, picking up, dropping and giving, teleport tablets. Load it when you handle things.",
+        "Gear and metals, what goes where on the body, belt, pack and its room, meals, potions, picking up, dropping and giving, teleport tablets. Load it when you handle things.",
         include_str!("chapters/things.md"),
     ),
     (
@@ -109,8 +109,8 @@ fn facts(n: &Balance) -> Facts {
     let work = |level: u8| to_next(level) / l.worth(level);
     f.insert("top", l.top.to_string());
     f.insert("low", l.of(0.).to_string());
-    f.insert("count", Skill::ALL.len().to_string());
-    f.insert("most", (Skill::ALL.len() * usize::from(l.top)).to_string());
+    f.insert("count", Skill::RACE.len().to_string());
+    f.insert("most", (Skill::RACE.len() * usize::from(l.top)).to_string());
     f.insert("first", num(work(1).round()));
     f.insert("last", num((work(l.top - 1) / 60.).round()));
     f.insert(
@@ -227,6 +227,16 @@ fn facts(n: &Balance) -> Facts {
         }),
     );
     f.insert("returns", returns(n));
+    let [one, two, three, four, _] = crate::sim::stakes::PACK_COUNTS;
+    f.insert(
+        "stakes",
+        format!(
+            "| 0 | Nothing. You stand outside the wasteland or underground. |\n\
+             | 1 to 3 | The best {one}, {two} or {three} stacks in your pack |\n\
+             | 4 | The best {four} stacks and your best worn piece |\n\
+             | 5 | Everything you carry, even your tools |"
+        ),
+    );
 
     f.insert("columns", list(1..=5, " | ", |tier| metal(tier).into()));
     f.insert("lines", "---|".repeat(5));
@@ -249,6 +259,8 @@ fn facts(n: &Balance) -> Facts {
     f.insert("cast", seconds(n.teleport.cast));
     f.insert("alone", n.teleport.alone.to_string());
     f.insert("party", n.teleport.party.to_string());
+    f.insert("mounts", n.teleport.mounts.to_string());
+    f.insert("saddle_reach", num(crate::sim::mounts::TRAVEL));
     f.insert("reach", num(n.teleport.reach));
     f.insert("vanish", (super::goods::VANISH / 60).to_string());
     f.insert("decay", (super::goods::DECAY / 60).to_string());
@@ -282,6 +294,9 @@ fn teaches(skill: Skill) -> &'static str {
         Skill::Goldsmithing => "cutting stones and making jewelry",
         Skill::Enchanting => "carving runes, tablets and pages",
         Skill::Alchemy => "brewing potions",
+        Skill::Taming => "catching, riding and tending mounts",
+        Skill::Cooking => "milling wheat and making meals",
+        Skill::Fishing => "catching fish",
     }
 }
 fn skills(n: &Balance) -> String {
@@ -307,6 +322,8 @@ fn skills(n: &Balance) -> String {
             Skill::Mining => format!("{}, better finds", kinds(skill, "rocks")),
             Skill::Forestry => kinds(skill, "trees"),
             Skill::Foraging => kinds(skill, "plants"),
+            Skill::Taming => "camel at 10, horse at 20, ibex at 30".into(),
+            Skill::Fishing => "fish bite sooner".into(),
             _ => "more things to make".into(),
         };
         format!("| `{}` | {} | {brings} |", word(skill), teaches(skill))

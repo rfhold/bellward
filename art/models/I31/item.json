@@ -1,0 +1,102 @@
+{
+ "id": "I31",
+ "name": "Fishing rod",
+ "triangles": 1158,
+ "size_m": [
+  0.2041,
+  0.064,
+  1.8023
+ ],
+ "origin": "grip centre; tip along +Z, line toward -X, front toward -Y (Blender)",
+ "slot": "Main",
+ "attach": {
+  "bone": "Hand.R",
+  "position_m": [
+   0.0455,
+   -0.102,
+   -0.0026
+  ],
+  "rotation_wxyz": [
+   0.7071,
+   0,
+   0,
+   -0.7071
+  ],
+  "space": "Blender bone-local, item in Blender axes",
+  "note": "Taken from E04. Looked at beside E04 in the right hand of one human with a bent elbow; no contact test."
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": {
+  "pairs": [
+   [
+    "I31 line",
+    "I31 binding tip",
+    14
+   ],
+   [
+    "I31 line",
+    "I31 float",
+    14
+   ],
+   [
+    "I31 line end",
+    "I31 float",
+    14
+   ],
+   [
+    "I31 line end",
+    "I31 hook",
+    12
+   ],
+   [
+    "I31 rod",
+    "I31 binding low",
+    120
+   ],
+   [
+    "I31 rod",
+    "I31 binding tip",
+    36
+   ],
+   [
+    "I31 rod",
+    "I31 grip",
+    56
+   ],
+   [
+    "I31 rod",
+    "I31 knot 330",
+    21
+   ],
+   [
+    "I31 rod",
+    "I31 knot 545",
+    16
+   ],
+   [
+    "I31 rod",
+    "I31 knot -520",
+    18
+   ],
+   [
+    "I31 rod",
+    "I31 knot -872",
+    16
+   ],
+   [
+    "I31 rod",
+    "I31 line",
+    6
+   ]
+  ],
+  "reason": "grip, bindings, knots and line sit on the rod"
+ },
+ "deviations": [
+  "1,158 triangles: a staff-long tool with line, float and hook."
+ ]
+}

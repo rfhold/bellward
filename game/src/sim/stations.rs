@@ -17,15 +17,28 @@ pub enum Station {
     Cauldron,
     Workbench,
     RuneTable,
+    Stove,
+    LogFire,
+    Millstones,
 }
 impl Station {
-    pub const ALL: [Station; 5] = [
+    pub const ALL: [Station; 8] = [
         Station::Furnace,
         Station::Anvil,
         Station::Cauldron,
         Station::Workbench,
         Station::RuneTable,
+        Station::Stove,
+        Station::LogFire,
+        Station::Millstones,
     ];
+    pub fn recipes(self) -> Self {
+        if self == Self::LogFire {
+            Self::Stove
+        } else {
+            self
+        }
+    }
     /// As in `assets/balance.txt` and on the screen.
     pub fn name(self) -> &'static str {
         match self {
@@ -33,6 +46,9 @@ impl Station {
             Station::Anvil => "Anvil",
             Station::Cauldron => "Cauldron",
             Station::Workbench => "Workbench",
+            Station::Stove => "Stove",
+            Station::LogFire => "Log fire",
+            Station::Millstones => "Millstones",
             Station::RuneTable => "Rune table",
         }
     }
@@ -43,6 +59,9 @@ impl Station {
             Station::Anvil => "anvil",
             Station::Cauldron => "cauldron",
             Station::Workbench => "workbench",
+            Station::Stove => "stove",
+            Station::LogFire => "log-fire",
+            Station::Millstones => "millstones",
             Station::RuneTable => "rune-table",
         }
     }
@@ -51,6 +70,9 @@ impl Station {
     }
     pub fn of(kind: Kind) -> Option<Self> {
         Some(match kind {
+            Kind::Hearth => Station::Stove,
+            Kind::Campfire => Station::LogFire,
+            Kind::Craft(Craft::Millstones) => Station::Millstones,
             Kind::Anvil => Station::Anvil,
             Kind::Craft(Craft::Furnace) => Station::Furnace,
             Kind::Craft(Craft::Cauldron) => Station::Cauldron,
@@ -63,6 +85,9 @@ impl Station {
     fn work(self) -> Vec3 {
         match self {
             Station::Furnace => vec3(0., 0.16, 2.72),
+            Station::Stove => vec3(0., 0.53, 0.94),
+            Station::LogFire => vec3(0., 0.45, 0.),
+            Station::Millstones => vec3(0., 0.86, 0.),
             Station::Anvil => vec3(0., 0.79, 0.),
             Station::Cauldron => vec3(0., 0.79, 0.),
             Station::Workbench => vec3(0., 0.9, 0.2),
@@ -77,6 +102,27 @@ impl Station {
     /// Places for the feet, the best first.
     fn sides(self) -> &'static [Vec2] {
         const FURNACE: [Vec2; 3] = [vec2(0.86, 2.72), vec2(-0.86, 2.72), vec2(0., 3.42)];
+        const STOVE: [Vec2; 9] = [
+            vec2(0., 1.85),
+            vec2(0.55, 1.85),
+            vec2(-0.55, 1.85),
+            vec2(0., 2.1),
+            vec2(0.7, 2.1),
+            vec2(-0.7, 2.1),
+            vec2(0., 1.5),
+            vec2(0.5, 1.5),
+            vec2(-0.5, 1.5),
+        ];
+        const MILL: [Vec2; 8] = [
+            vec2(0., 1.3),
+            vec2(1.3, 0.),
+            vec2(-1.3, 0.),
+            vec2(0., -1.3),
+            vec2(0.7, 1.25),
+            vec2(-0.7, 1.25),
+            vec2(1.35, 0.6),
+            vec2(-1.35, 0.6),
+        ];
         const ANVIL: [Vec2; 4] = [
             vec2(0., 0.66),
             vec2(0., -0.66),
@@ -93,6 +139,8 @@ impl Station {
         match self {
             Station::Furnace => &FURNACE,
             Station::Anvil => &ANVIL,
+            Station::Stove => &STOVE,
+            Station::Millstones | Station::LogFire => &MILL,
             Station::Cauldron | Station::RuneTable => &CAULDRON,
             Station::Workbench => &WORKBENCH,
         }
@@ -167,6 +215,10 @@ pub static BENCHES: LazyLock<Vec<Bench>> = LazyLock::new(|| {
             let sides = station.sides().iter();
             let places = sides.map(|s| bench.to_world(vec3(s.x, 0., s.y)).xz());
             bench.stands = places.filter(free).collect();
+            // Some domestic hearths have furniture across their fronts.
+            if station == Station::Stove && bench.stands.is_empty() {
+                continue;
+            }
             all.push(bench);
         }
     }

@@ -1,0 +1,36 @@
+{
+ "id": "T39",
+ "name": "Grilled lava eel",
+ "triangles": 670,
+ "size_m": [
+  0.42,
+  0.0844,
+  0.0403
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Grilled lava eel",
+  "Grilled lava eel 2"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Grilled lava eel 2",
+   "Grilled lava eel",
+   354
+  ]
+ ],
+ "deviations": []
+}

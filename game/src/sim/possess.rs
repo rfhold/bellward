@@ -146,6 +146,7 @@ impl Fighter {
         self.ridden.is_some() || self.was_ridden
     }
     pub(super) fn let_go(&mut self) {
+        self.gathering = None;
         self.cancel();
         self.shift = 0;
         self.soon = [0; 2];

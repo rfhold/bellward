@@ -10,7 +10,7 @@ from pathlib import Path
 GAME_DIR = Path(__file__).resolve().parent.parent
 OUT = GAME_DIR / 'target' / 'balance'
 ITEMS = GAME_DIR / 'src' / 'sim' / 'items.rs'
-MAKING = ['Smithing', 'Fletching', 'Tailoring', 'Goldsmithing', 'Enchanting', 'Alchemy']
+MAKING = ['Smithing', 'Fletching', 'Tailoring', 'Goldsmithing', 'Enchanting', 'Alchemy', 'Cooking']
 GATHERING = ['Mining', 'Forestry', 'Foraging']
 GAME = {m[2]: (m[1], m[3]) for m in re.finditer(r'item\(\s*"([A-Z]\d\d)",\s*"([^"]+)",\s*Slot::\w+,\s*Kind::(\w+),\s*\d,?\s*\)', ITEMS.read_text())}
 
@@ -45,7 +45,7 @@ class Balance:
             if m := re.fullmatch(r'\[(.+)\]', s): part = self.sections.setdefault(m[1], []); continue
             if part is None: raise Wrong(f'line {i}: a row before the first [section]')
             part.append((i, [c.strip() for c in s.split('|')]))
-        columns = dict(levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=3, moves=5, leaves=5, drops=4, stations=4, anvil=6, goods=3, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2, necklaces=2, teleport=2)
+        columns = dict(meals=2, harvest=3, levels=2, failing=2, fuel=2, fighting=2, metals=3, rocks=7, ores=2, finds=4, gather=8, animals=3, moves=5, leaves=5, drops=4, stations=4, anvil=6, goods=3, same=2, lessons=2, casting=4, holding=2, stamina=2, spells=2, healing=2, weapons=2, tiers=6, armor=2, wear=3, burning=2, potions=2, pages=2, necklaces=2, teleport=2)
         plain = ('fighting', 'lessons', 'casting', 'holding', 'stamina', 'spells', 'healing', 'weapons', 'tiers', 'armor', 'wear', 'burning', 'potions', 'pages', 'necklaces', 'teleport')
         for name, rows in self.sections.items():
             low = columns.get(name) or (3 if name.startswith('make ') else 0)
@@ -98,6 +98,16 @@ class Balance:
                         if ': ' not in c[3]: raise Wrong(f'line {i}: write it as "spills: Iron ore"')
                         word, lost = c[3].split(': '); risk = (word, lost)
                     self.add(m[1], m[2], self.level(c[0], i), *amount(c[1], i), [amount(x, i) for x in c[2].split(',')], risk, i)
+        self.harvest, self.meals = {}, {}
+        for i, (source, name, seconds, *_) in self.sections.get('harvest', []):
+            if name not in GAME or name in self.harvest or not 0.5 <= number(seconds, i) <= 60:
+                raise Wrong(f'line {i}: invalid harvest')
+            self.harvest[name] = source
+        for i, (dish, health, *_) in self.sections.get('meals', []):
+            hp = number(health, i)
+            if dish not in GAME or dish in self.meals or not hp.is_integer() or not 10 <= hp <= 50:
+                raise Wrong(f'line {i}: invalid meal')
+            self.meals[dish] = int(hp)
         self.check(old)
     def animals(self, old):
         """Health and moves of the animals, and what those leave behind."""
@@ -146,6 +156,7 @@ class Balance:
     def add(self, skill, at, level, name, count, needs, risk, line):
         name = self.same.get(name, name)
         if name in self.made: raise Wrong(f'line {line}: {name} is made twice, also on line {self.made[name].line}')
+        if len(dict(needs)) != len(needs): raise Wrong(f'line {line}: duplicate ingredient')
         self.made[name] = Row(skill=skill, at=at, level=level, name=name, count=count, needs=dict(needs), risk=risk, line=line)
     def anvil(self):
         for i, (piece, up, bars, also, count, names) in self.sections['anvil']:
@@ -162,10 +173,30 @@ class Balance:
             self.pieces.append(Row(name=f'{piece}, {count}' if int(count) > 1 else piece, up=int(up), bars=int(bars), also=also, ids=[] if tools or not any(ids) else ids, line=i))
     def check(self, old):
         bad = []
+        if not old or self.meals or self.harvest:
+            waters = ['River', 'River', 'Swamp', 'Sea', 'Ice', 'Cave', 'Lava']
+            if {GAME[n][0]: source for n, source in self.harvest.items()} != {**{f'T{i}': w for i, w in enumerate(waters, 18)}, 'Z41': 'Cow'}:
+                bad.append('[harvest] needs seven fish and milk from their own sources')
+            if {GAME[n][0] for n in self.meals} != {f'T{i}' for i in range(30, 46)}:
+                bad.append('[meals] needs all 16 dishes')
+            for n in self.meals:
+                r = self.made.get(n)
+                if not r or r.skill != 'Cooking' or r.at != 'Stove' or r.count != 1 or not r.risk or r.risk[0] != 'burns':
+                    bad.append(f'{n} needs a Cooking recipe at Stove that can burn')
+            if not any(n in self.meals and r.level == 1 for n, r in self.made.items()):
+                bad.append('Cooking needs a dish at level 1')
+            for n, skill, station in [('Flour', 'Cooking', 'Millstones'), ('Fishing rod', 'Fletching', 'Workbench')]:
+                r = self.made.get(n)
+                if not r or (r.skill, r.at, r.level) != (skill, station, 1) or n == 'Flour' and (r.needs != {'Wheat': 1} or r.count != 1):
+                    bad.append(f'{n} needs {skill} 1 at {station}')
         for r in self.made.values():
+            if r.at == 'Log fire' or r.at == 'Stove' and (r.name not in self.meals or len(r.needs) > 3 or 'Log' in r.needs):
+                bad.append(f'line {r.line}: cook a dish at Stove with up to three ingredients, without the log')
+            if r.risk and r.risk[0] == 'burns' and r.name not in self.meals:
+                bad.append(f'line {r.line}: only a meal burns')
             if not 1 <= r.level <= self.top: bad.append(f'line {r.line}: {r.name} needs level {r.level}, the top is {self.top}')
             if (r.at, r.skill) not in self.stations: bad.append(f'line {r.line}: no station {r.at} for {r.skill}')
-            bad += [f'line {r.line}: nothing gives {m} for {r.name}' for m in r.needs if m not in self.made and m not in self.raw and m not in self.drops]
+            bad += [f'line {r.line}: nothing gives {m} for {r.name}' for m in r.needs if m not in self.made and m not in self.raw and m not in self.drops and m not in self.harvest]
             if r.risk: bad += [f'line {r.line}: {r.name} can lose {m}, but is not made from it' for m in r.risk[1].split(' or ') if m not in r.needs]
         for n, r in self.rocks.items():
             if not 1 <= r.level <= self.top: bad.append(f'line {r.line}: {n} needs level {r.level}, the top is {self.top}')
@@ -180,6 +211,8 @@ class Balance:
             if GAME[n][0] in RARE:
                 if n in self.made or n in self.raw or n in self.goods: bad.append(f'{n} must stay rare')
                 continue
+            if n in self.harvest: continue
+            if n == 'Burnt meal' and self.start > 0 and any(r.risk and r.risk[0] == 'burns' for r in self.made.values()): continue
             if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n != 'Threefold pendant' and GAME[n][1] != 'Relic': bad.append(f'{n} is in the game, but nothing gives it')
         def loop(n, seen):
             if n in seen: raise Wrong('made from itself: ' + ' from '.join([*seen[seen.index(n):], n]))
@@ -250,8 +283,12 @@ def recipes(b):
     tool = {f'{m} {t}' for m, _, _ in b.metals for t in ('axe', 'pickaxe', 'sickle', 'hammer', 'needle', 'chisel')} | set(b.same.values())
     tools = {n for n in tool if n in b.made}
     o = ['# Recipes', '', 'Written by `balance.py` from `balance.txt`. Do not edit this file.', '',
-      f'- **Failing:** {num(b.start)}% at the level a thing needs, {num(b.step)} point less for each level above. A failure makes nothing and takes one of the material named; the rest stays in the pack.',
+      f'- **Failing:** {num(b.start)}% at the level a thing needs, {num(b.step)} point less for each level above. A failure leaves a Burnt meal for a dish, nothing otherwise. It takes one of the material named; the rest stays in the pack.',
       f'- **Fuel:** 1 Log heats the furnace for {num(b.fuel)} pieces. Fire cast into it does the same.', '- **Tools:** in the hand or on the belt, not in the pack.', '']
+    o += ['## Food', '', 'A log fire takes one Log per dish and burns more than a stove.', '']
+    o.extend(f'- {name}: {source}' for name, source in b.harvest.items())
+    o.extend(f'- {name}: +{health} health' for name, health in b.meals.items())
+    o.append('')
     for skill in MAKING:
         o += ['## ' + skill, '', '| Level | Made | From | At | Can fail | Experience |', '|---:|---|---|---|---|---:|']
         for r in sorted((r for r in b.made.values() if r.skill == skill), key=lambda r: (r.level, r.at)):

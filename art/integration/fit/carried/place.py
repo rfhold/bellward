@@ -6,11 +6,11 @@ import json, sys
 import numpy as np
 import aim, base, hold
 from hold import frame, put, rows, UP
-IDS = {"A": 8, "B": 7, "C": 4, "D": 5, "E": 5, "F": 4, "G": 5, "H": 6, "I": 30, "O": 7, "P": 12, "Q": 10}
+IDS = {"A": 8, "B": 7, "C": 4, "D": 5, "E": 5, "F": 4, "G": 5, "H": 6, "I": 33, "O": 7, "P": 12, "Q": 10}
 ALL = [f"{t}{n + 1:02}" for t, c in IDS.items() for n in range(c) if (t, n) != ("G", 3)]
 HELD = [i for i in ALL if i[0] in "ABCEFGHI"]
 # lowest point of each staff below its drawn grip, metres
-FOOT = {"E01": 1.187, "E02": 1.069, "E03": 1.069, "E04": 1.069, "E05": 1.071, "A07": .455, "A08": .442}
+FOOT = {"E01": 1.187, "E02": 1.069, "E03": 1.069, "E04": 1.069, "E05": 1.071, "A07": .455, "A08": .442, "I31": .982}
 DISH = {"H01": .029, "H02": .045, "H03": .035, "H04": .045, "H05": .035, "H06": .055}   # free depth behind each shield face at the grip
 
 
@@ -24,6 +24,7 @@ BROAD = {"potter": .01, "ferryman": .01, "hearth-tender": .008}
 
 def tool(i):
     """Which of the one-handed tools an item is, or None."""
+    if "I31" <= i <= "I33": return ("rod", "lasso", "whistle")[int(i[1:]) - 31]
     return None if not "I11" <= i <= "I30" else ("sickle", "hammer", "needle", "chisel")[(int(i[1:]) - 11) // 5]
 
 

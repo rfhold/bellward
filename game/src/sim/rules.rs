@@ -49,6 +49,8 @@ pub const SELF_REST: u32 = 24;
 /// Why something did not happen. Nothing was spent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
+    Rod,
+    Full,
     /// Too few runes of this element, in the order of `items::RUNES`.
     Runes(usize),
     /// No page for this spell in the held book.
@@ -283,7 +285,7 @@ impl Fighter {
         self.winded = (self.winded - DT).max(0.);
         if self.winded == 0. {
             let rate = if self.haste > 0 { 2. } else { 1. };
-            self.stamina = (self.stamina + n.stamina.back * rate * DT).min(n.stamina.all);
+            self.stamina = (self.stamina + n.stamina.back * rate * DT).min(self.stamina_limit(n));
         }
         if self.stamina >= n.stamina.again {
             self.broken = false;
@@ -380,7 +382,7 @@ impl Fighter {
                 self.ails.end(super::ails::Ail::Poison);
                 healing *= super::rare::LIFE;
             }
-            p.hp = (p.hp + healing).min(self.most_health(n));
+            p.hp = (p.hp + healing * self.healing()).min(self.most_health(n));
             p.heal_glow(level, tick);
             p.heal_soft = true;
         } else {

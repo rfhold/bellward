@@ -555,3 +555,56 @@ fn troll_heart_restores_only_living_unburned_health() {
         assert_eq!(hp(&s, 0), 0.);
     }
 }
+
+#[test]
+fn a_meal_halves_own_healing_and_a_link_from_another_character() {
+    for own in [true, false] {
+        let heal = |fed| {
+            let mut s = duel(4., &["F03"]);
+            let id = usize::from(!own);
+            s.state.actors[id].hp = 25.;
+            if fed {
+                s.stage().1.fighters[id].meal = crate::sim::food::Meal {
+                    peak: 10,
+                    left: 1000,
+                };
+            }
+            if own {
+                go(
+                    &mut s,
+                    Pad {
+                        own: Some(4),
+                        ..aim()
+                    },
+                    1,
+                );
+            } else {
+                go(&mut s, attack(Action::Cast(Link)), 25);
+            }
+            hp(&s, id) - 25.
+        };
+        let normal = heal(false);
+        assert!(normal > 0. && (heal(true) * 2. - normal).abs() < 0.001);
+    }
+}
+
+#[test]
+fn a_meal_halves_thirst_leech_and_troll_heart_regeneration() {
+    let mut s = duel(1.3, &["A06"]);
+    s.state.actors[0].hp = 40.;
+    s.state.actors[1].hp = 8.;
+    s.stage().1.fighters[0].meal = crate::sim::food::Meal {
+        peak: 10,
+        left: 1000,
+    };
+    swing(&mut s, Action::Sword);
+    assert_eq!(hp(&s, 0), 41.);
+    let mut s = duel(4., &["Q10"]);
+    s.state.actors[0].hp = 40.;
+    s.stage().1.fighters[0].meal = crate::sim::food::Meal {
+        peak: 10,
+        left: 1000,
+    };
+    go(&mut s, aim(), 60);
+    assert_eq!(hp(&s, 0), 41.);
+}

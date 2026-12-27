@@ -95,7 +95,12 @@ fn item(i: usize) -> Value {
         Slot::Pack => "pack",
     };
     let kind = format!("{:?}", it.kind).to_lowercase();
-    json!({ "id": it.id, "name": it.name, "worn": slot, "kind": kind, "tier": it.tier })
+    let mut out =
+        json!({ "id": it.id, "name": it.name, "worn": slot, "kind": kind, "tier": it.tier });
+    if let Some(ability) = it.ability() {
+        out["ability"] = json!(ability);
+    }
+    out
 }
 /// Whose shelf it is.
 pub struct Eyes<'a> {
@@ -178,7 +183,10 @@ pub fn shelves() -> Vec<Shelf> {
             "items",
             "All items by their id, as in me.pack and view.items",
             true,
-            object(json!({ "id": text, "name": text, "worn": text, "kind": text, "tier": int })),
+            object(json!({
+                "id": text, "name": text, "worn": text, "kind": text, "tier": int,
+                "ability": { "type": "string", "description": "The power of a rare item" },
+            })),
         ),
         shelf(
             "recipes",
@@ -248,6 +256,8 @@ pub fn look() -> Value {
         "health": num, "most_health": num, "stamina": num,
         "enduring": { "type": "number", "description": "Seconds left of an Endurance potion, 0 without one" },
         "poisoned": { "type": "number", "description": "Seconds of poison left, 0 when well" },
+        "wasteland": { "type": "integer", "description": "Ring of the wasteland from 1 at its edge to 5 at the crater. 0 elsewhere" },
+        "stakes": names("Ids of the things you drop for anyone to take if you die here, one per stack or piece"),
         "runes": { "type": "object", "additionalProperties": int },
         "costs": { "type": "array", "items": int, "description": "Runes that a cast with runes = 1, 2 and 3 takes" },
         "most_runes": { "type": "object", "additionalProperties": int, "description": "The highest runes = that your practice allows, by element" },
@@ -258,7 +268,7 @@ pub fn look() -> Value {
         },
         "belt": { "type": "object", "additionalProperties": text, "description": "Tools at the belt, by kind of tool" },
         "worn": { "type": "array", "items": text, "description": "Ids of what is on the body" },
-        "working": yes,
+        "working": yes, "meal": int, "fortified": num,
         "making": or_null(object(json!({ "item": text, "count": int, "made": int, "lost": int, "share": num }))),
         "teleporting": teleporting,
         "circles": names("The teleport circles you have stood in. Their tablets work for you"),
@@ -302,6 +312,7 @@ pub fn look() -> Value {
         }))),
         "items": list(object(json!({ "id": text, "name": text, "at": place }))),
         "more_items": { "type": "integer", "description": "Things in sight that are farther than those in items" },
+        "shoals": list(object(json!({"item": text,"at":place,"distance":num,"can":yes}))),
         "spots": {
             "type": "array",
             "items": object(json!({
@@ -365,7 +376,7 @@ pub fn handbook() -> Handbook {
             "What a script can see: me, persons, friends, party, animals, nearest, danger, places. Load it to look up a field or a helper."
         }
         "verbs" => {
-            "What a script can do: walk, cast, strike, block, roll, pick up, gather, make things, teleport, speak, friends and party. Load it to look up a verb, its options or why it returned false."
+            "Script verbs for movement, fights, gathering, cooking, fishing, mounts, travel, friends and parties. Look up a verb, its options or why it returned false."
         }
         "events" => {
             "Handlers with on, every and when, and the fields of each event. Load it to react to blows, spells or words."
@@ -424,6 +435,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn all_handbook_descriptions_fit_on_one_short_line() {
+        for t in handbook().0 {
+            assert!((1..=200).contains(&t.about.chars().count()), "{}", t.name);
+            assert!(!t.about.chars().any(char::is_control), "{}", t.name);
+        }
+    }
+
+    #[test]
     fn a_shelf_has_every_spell_and_item() {
         let (met, bonds) = (BTreeMap::new(), Bonds::default());
         let eyes = Eyes {
@@ -438,7 +457,14 @@ mod tests {
         let breath = look_up("spells", Some("breath"), &eyes).unwrap();
         assert_eq!(breath["element"], "fire");
         assert_eq!(breath["page"], crate::sim::items::BREATH_PAGE);
-        assert_eq!(all("items").as_array().unwrap().len(), ITEMS.len());
+        let items = all("items");
+        let rows = items.as_array().unwrap();
+        assert_eq!(rows.len(), ITEMS.len());
+        assert_eq!(rows.iter().filter(|v| v["ability"].is_string()).count(), 27);
+        for (row, it) in rows.iter().zip(ITEMS) {
+            assert_eq!(row["ability"].as_str(), it.ability());
+            assert!(row.get("source").is_none() && row.get("chance").is_none());
+        }
         let strike = look_up("spells", Some("strike"), &eyes).unwrap();
         assert_eq!(
             (&strike["element"], &strike["reach"]),

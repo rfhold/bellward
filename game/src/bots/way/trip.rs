@@ -221,7 +221,27 @@ impl Trip {
         side: &mut f32,
         busy: bool,
     ) -> Leg {
-        let me = &view.me;
+        self.walk(
+            guide,
+            Feet {
+                at: view.me.at,
+                height: view.me.height,
+            },
+            goal,
+            solids,
+            side,
+            busy,
+        )
+    }
+    fn walk(
+        &mut self,
+        guide: &mut Guide,
+        me: Feet,
+        goal: Goal,
+        solids: &[Solid],
+        side: &mut f32,
+        busy: bool,
+    ) -> Leg {
         self.blocked = None;
         if self.flees {
             self.forget(guide);
@@ -433,5 +453,57 @@ impl Trip {
         self.at = near.min_by(|a, b| off(a).total_cmp(&off(b)))?;
         let ahead = [24, 16, 10, 6, 4, 2, 1, 0].map(|k| (self.at + k).min(last));
         ahead.into_iter().find(|k| land.sees(here, self.way[*k]))
+    }
+}
+
+struct Feet {
+    at: Vec2,
+    height: f32,
+}
+
+#[derive(Default)]
+pub(crate) struct Trail {
+    trip: Trip,
+    side: f32,
+}
+impl Trail {
+    pub fn lead(
+        &mut self,
+        ways: &mut Ways,
+        actors: &[Actor],
+        who: usize,
+        to: usize,
+        near: Vec<usize>,
+    ) -> Vec2 {
+        let (p, owner) = (&actors[who], &actors[to]);
+        let solids: Vec<_> = near
+            .into_iter()
+            .filter_map(|j| {
+                let a = &actors[j];
+                (j != who && j != to && a.hp > 0. && level(a.lift, p.lift)).then_some(Solid {
+                    at: a.at,
+                    radius: a.radius() + (p.radius() - BODY).max(0.),
+                    who: a.kind.living().then_some(j),
+                })
+            })
+            .collect();
+        let feet = Feet {
+            at: p.at,
+            height: p.lift,
+        };
+        let goal = Goal {
+            at: owner.at,
+            height: Some(owner.lift),
+            near: 1.35,
+            among: None,
+        };
+        let mut guide = Guide { ways, actors, who };
+        match self
+            .trip
+            .walk(&mut guide, feet, goal, &solids, &mut self.side, false)
+        {
+            Leg::Go(dir) => dir,
+            _ => Vec2::ZERO,
+        }
     }
 }

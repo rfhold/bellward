@@ -12,6 +12,8 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `stamina` | 0 to 100. A roll takes a part of it, see `can_roll` |
 | `enduring` | seconds for which an Endurance potion still works, 0 without one |
 | `poisoned` | seconds of poison left, 0 when well |
+| `wasteland` | which ring you stand in, from 1 at the border to 5 at the crater, or 0 outside |
+| `stakes` | ids of what you drop for anyone to take if you fall here, one per stack or piece |
 | `runes` | `arcane fire ice life storm ward wind`. 999 never run out |
 | `costs` | list of the runes that a cast with `runes = 1`, `2` and `3` takes |
 | `most_runes` | by element like `runes`: the highest `runes` that your practice allows |
@@ -26,7 +28,8 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `tools` | list of the kinds of tools that are ready, in your hands or at your belt, such as `"hammer"` |
 | `working` | true while your work at a tree, a rock or a plant goes on |
 | `making` | nil, or your work at a station: `{ item, count, made, lost, share }`. `share` is how far the piece in work is, 0 to 1 |
-| `teleporting` | nil, or the teleport you cast: `{ to, party, share }`. `party` is true or false, `share` is how much of it is done, 0 to 1 |
+| `teleporting` | nil, or the teleport you cast: `{ to, party, mounts, share }`. `party` and `mounts` are true or false, `share` is how much of it is done, 0 to 1 |
+| `saddle`, `rope` | id of the mount you ride or the animal on your lasso, otherwise nil |
 | `circles` | list of the teleport circles you know, such as `"Castle"` |
 | `talking` | nil, or the name of whoever talks with you near by. Your body stays for it, see `bellward:talking` |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
@@ -52,18 +55,20 @@ end
 ```
 
 ## Animals
+`a.wary` counts down in seconds. A tamed animal has `a.mount`: `mine`, `level`, `metres` ridden, `capacity`, `stamina`, `pack` (only you see the items on your mount), `remaining` (seconds left to revive it when down).
+
 Stags live in the woods, sheep on the pastures, chickens near houses. They are no persons: `others`, `person`, friends and parties leave them out. Verbs that take a `who` take an animal too.
 
 Fields: `id`, `kind` (such as `"stag"` or `"wolf"`), `at`, `height`, `speed`, `facing`, `distance`, `health` (a share, 1 is whole and 0 is dead), `down`, `seen`, and `doing`: `"standing"`, `"eating"`, `"walking"`, `"watching"`, `"fleeing"`, `"fighting"` or `"down"`. `animal` is true, and false for a person. `name` is empty.
 
 During a move, `move` names it and `progress` gives its fraction from 0 to 1. A held move can repeat part of that range. Between moves, both fields return `nil`. You can see a dragon begin `"breath"` before any fire comes out. Look in `view.spells` for the stream itself.
 
-They look up when somebody comes near, and run from spells, arrows and whoever comes too close. Slow steps get you closer than running. One that is hurt may butt. Blows and spells do to them what they do to persons, `mend` too. A dead one leaves things on the ground: a stag hides (`Z11`) and at times an antler (`Z12`), a sheep fleece (`Z13`), a chicken feathers (`Z14`). Some minutes later another one comes to its herd.
+Grazers look up when somebody comes near. Slow steps get you closer than running. Hunters may follow you or call others. Blows and spells work on all of them, `mend` too. A dead one leaves things on the ground. Watch for signs of the next one: webs growing in a passage warn you that the Spider Queen will hatch soon. See `bellward:mobs`.
 
 ## Friends and party
 A **friend** is a note of your own: `befriend(who)` and `unfriend(who)`. The other one is not told. A **party** has two sides: one invites, the other joins. Both are kept by name over new scripts, death and restarts.
 
-Neither changes a fight. Spells hurt and heal friends, party members and everybody else alike. All they do is `friend`, `party` and the lists in `view`, that a party hears `tell_party`, and that it can teleport together. Nobody is marked as somebody to fight. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
+Spells hurt and heal friends, party members and everybody else alike. A party hears `tell_party`, can teleport together and strengthens a Packfang knife nearby. Whom you help, harm or leave alone is up to your script: keep their names in `state`.
 
 ## Helpers
 | Call | Gives |
@@ -81,7 +86,7 @@ Neither changes a fight. Spells hurt and heal friends, party members and everybo
 | `sparring()` | your opponent in a practice fight while you see them. Nil in the world |
 | `time()` | seconds, only good for differences |
 
-`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"animal"` (alive), `"item"`, `"solid"` (what stands in the way: trees and rocks), `"spot"` (what can be gathered: trees, rocks and plants), `"spell"` (those in the air, but not yours), `"ward"`.
+`what` is one of `"person"` (anyone alive), `"friend"`, `"party"`, `"fallen"` (anyone who can be revived), `"animal"` (alive), `"item"`, `"solid"` (what stands in the way: trees and rocks), `"shoal"` (fish), `"spot"` (what can be gathered: trees, rocks and plants), `"spell"` (those in the air, but not yours), `"ward"`.
 
 `choose` is a function that says yes or no to each. So you can look for whomever you mean:
 
@@ -133,12 +138,15 @@ if hemp and not hemp.can then
 end
 ```
 
+## Fishing and food
+`view.shoals` lists ripples in sight. Each has `at`, `distance`, `item` (fish id) and `can` (rod equipped). `me.meal` is the original health bonus of your dish and `me.fortified` the seconds it has left. Both are zero before you eat.
+
 ## Stations
-A station is a furnace, an anvil, a workbench, a rune table or a cauldron. `view.stations` has every one of the land, the nearest first, also those out of sight. Topic crafting tells what each is for.
+A station is a place to make something. `view.stations` has every one of the land, the nearest first, also those out of sight. Topic crafting tells what each is for.
 
 | Field | Is |
 |---|---|
-| `kind` | `"furnace"`, `"anvil"`, `"workbench"`, `"rune-table"` or `"cauldron"` |
+| `kind` | `"furnace"`, `"anvil"`, `"workbench"`, `"rune-table"`, `"cauldron"`, `"stove"`, `"log-fire"` or `"millstones"` |
 | `at`, `distance`, `height` | where you stand to work there, metres from you, and the floor it is on |
 | `heat` | of a furnace in sight: for how many pieces it is still hot. nil if you do not see it |
 

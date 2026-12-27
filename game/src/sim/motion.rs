@@ -158,7 +158,12 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
             let (cap, grip) = match mob(play, id) {
                 Some(b) => {
                     let grip = if b.kind.upright() { 1. } else { HEAVY };
-                    (b.pace(cmd.sprint, p.depth()), grip)
+                    let f = &play.unwrap().fighters[id];
+                    let pace = match &f.mount {
+                        Some(m) if f.ridden.is_none() => m.pace(b.kind, p.at, cmd.sprint),
+                        _ => b.pace(cmd.sprint, p.depth()),
+                    };
+                    (pace, grip)
                 }
                 None => (pace(cmd), 1.),
             };
@@ -232,6 +237,11 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
                 continue;
             }
             if let Some(play) = play {
+                if play.fighters[i].saddle.is_some()
+                    || play.fighters.get(j).is_some_and(|f| f.saddle.is_some())
+                {
+                    continue;
+                }
                 if a.kind.living()
                     && b.kind.living()
                     && (play.fighters[i].passes() || play.fighters[j].passes())
@@ -239,7 +249,7 @@ pub(super) fn integrate(actors: &mut [Actor], orders: &[Command], all: Option<&m
                     continue;
                 }
                 if b.kind == Body::Rock
-                    && a.kind == Body::Person
+                    && (a.kind == Body::Person || a.kind == Body::Beast(Beast::Ibex))
                     && a.hp > 0.
                     && b.hp > 0.
                     && play.fighters[i].climbs(&a, &b, solid)

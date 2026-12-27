@@ -281,6 +281,30 @@ impl Frame {
         }
     }
 
+    pub(super) fn shoals(&mut self) {
+        for t in crate::sim::food::SHOALS.iter() {
+            if (t.lift < -1.5) != self.underground || !self.shows(t.at, 1.4, 1.) {
+                continue;
+            }
+            let center = pos(t.at, t.lift + 0.06);
+            let rate = self.time * 0.65 + t.at.x;
+            for offset in [0., 0.33, 0.66] {
+                let phase = (rate + offset).rem_euclid(1.);
+                let tone = if crate::sim::food::source(t.item) == Some("Lava") {
+                    0xfff178
+                } else {
+                    0xe0ffff
+                };
+                self.ring(
+                    center,
+                    0.12 + phase * 0.79,
+                    0.024,
+                    color(tone, (1. - phase) * 0.98),
+                    2.,
+                );
+            }
+        }
+    }
     pub(crate) fn ripples(&mut self, state: &Snapshot) {
         let tone = PALETTE.ripple;
         for a in state

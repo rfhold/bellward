@@ -93,6 +93,8 @@ pub struct Balance {
     animals: [Animal; Beast::ALL.len()],
     pub trades: Vec<Trade>,
     pub recipes: Vec<Recipe>,
+    pub meals: BTreeMap<ItemIndex, u8>,
+    pub harvest: BTreeMap<ItemIndex, f32>,
     /// What lies about in the world.
     pub goods: Vec<Good>,
 }
@@ -112,6 +114,7 @@ pub struct Teleport {
     pub cast: u32,
     /// Runes of each of the two elements, for the caster alone and with the party.
     pub alone: u16,
+    pub mounts: u16,
     pub party: u16,
     /// Metres round the caster from which the party comes along.
     pub reach: f32,
@@ -350,13 +353,15 @@ pub enum Mishap {
     BoilsOver,
     Shatters,
     Snaps,
+    Burns,
 }
 impl Mishap {
-    pub const ALL: [Mishap; 4] = [
+    pub const ALL: [Mishap; 5] = [
         Mishap::Spills,
         Mishap::BoilsOver,
         Mishap::Shatters,
         Mishap::Snaps,
+        Mishap::Burns,
     ];
     /// As in the file.
     pub fn name(self) -> &'static str {
@@ -365,6 +370,7 @@ impl Mishap {
             Mishap::BoilsOver => "boils over",
             Mishap::Shatters => "shatters",
             Mishap::Snaps => "snaps",
+            Mishap::Burns => "burns",
         }
     }
 }
@@ -824,6 +830,47 @@ impl<'a> Reader<'a> {
         let mut recipes = self.anvil();
         recipes.extend(self.recipes());
         let goods = self.goods();
+        let mut meals = BTreeMap::new();
+        let mut harvest = BTreeMap::new();
+        // Older balances, including the small combat fixture, predate food and rods.
+        if recipes
+            .iter()
+            .any(|r| r.skill == Skill::Cooking || ITEMS[usize::from(r.item)].id == "I31")
+            || self.sections.contains_key("meals")
+            || self.sections.contains_key("harvest")
+        {
+            for (line, c) in self.rows("meals", 2) {
+                let Some(item) = self.item(line, c[0]) else {
+                    continue;
+                };
+                let Some(hp) = self.whole(line, c[1], 10) else {
+                    continue;
+                };
+                if !super::food::dish(item) || hp > 50 || meals.insert(item, hp as u8).is_some() {
+                    self.say(line, "expected a distinct dish with 10 to 50 health");
+                }
+            }
+            for (line, c) in self.rows("harvest", 3) {
+                let Some(item) = self.item(line, c[1]) else {
+                    continue;
+                };
+                let Some(seconds) = self.some(line, c[2]) else {
+                    continue;
+                };
+                if super::food::source(item) != Some(c[0])
+                    || !(0.5..=60.).contains(&seconds)
+                    || harvest.insert(item, seconds).is_some()
+                {
+                    self.say(line, "invalid harvest source, time or duplicate");
+                }
+            }
+            if harvest.len() != 8 {
+                self.say(0, "[harvest] needs seven fish and milk");
+            }
+            if meals.len() != 16 {
+                self.say(0, "[meals] needs all 16 dishes");
+            }
+        }
         Some(Balance {
             levels: levels?,
             failing: Failing {
@@ -857,6 +904,8 @@ impl<'a> Reader<'a> {
             animals: animals?,
             trades,
             recipes,
+            meals,
+            harvest,
             goods,
         })
     }
@@ -957,16 +1006,23 @@ impl<'a> Reader<'a> {
     fn teleport(&mut self) -> Option<Teleport> {
         let s = "teleport";
         let cast = self.ticks(s, "seconds of the cast");
+        let has_mounts = self.line(s, "runes of each kind with mounts") != 0;
         let mut runes = |name| {
             let least = |r: &mut Self, line, text: &str| r.whole(line, text, 1).map(f32::from);
             self.named::<1>(s, name, least).map(|n| n[0] as u16)
         };
         let alone = runes("runes of each kind alone");
+        let mounts = if has_mounts {
+            runes("runes of each kind with mounts")
+        } else {
+            Some(3)
+        };
         let party = runes("runes of each kind with the party");
         let reach = self.full(s, "metres round the caster for the party");
         Some(Teleport {
             cast: cast?,
             alone: alone?,
+            mounts: mounts?,
             party: party?,
             reach: reach?,
         })
@@ -1594,14 +1650,78 @@ impl Balance {
             }
         }
         let gathered = |item: ItemIndex| {
-            self.works.iter().any(|w| match &w.yields {
-                Yield::Sure(i) => *i == item,
-                Yield::Luck { miss, finds } => {
-                    *miss == Some(item) || finds.iter().any(|f| f.item == item)
-                }
-            }) || (self.animals.iter().flat_map(|a| &a.drops)).any(|d| d.item == item)
+            self.harvest.contains_key(&item)
+                || self.works.iter().any(|w| match &w.yields {
+                    Yield::Sure(i) => *i == item,
+                    Yield::Luck { miss, finds } => {
+                        *miss == Some(item) || finds.iter().any(|f| f.item == item)
+                    }
+                })
+                || (self.animals.iter().flat_map(|a| &a.drops)).any(|d| d.item == item)
         };
+        if !self.meals.is_empty() {
+            if self.failing.at_need <= 0. {
+                r.say(0, "a meal must be able to burn");
+            }
+            let cooks = |item| {
+                self.recipe(item)
+                    .filter(|r| r.skill == Skill::Cooking && r.count == 1)
+            };
+            for &item in self.meals.keys() {
+                if !cooks(item).is_some_and(|x| {
+                    x.station == Station::Stove && matches!(x.risk, Some((Mishap::Burns, _)))
+                }) {
+                    r.say(
+                        r.line("meals", name(item)),
+                        format!(
+                            "{} needs a Cooking recipe at Stove that can burn",
+                            name(item)
+                        ),
+                    );
+                }
+            }
+            if !self
+                .recipes
+                .iter()
+                .any(|x| self.meals.contains_key(&x.item) && x.level == 1)
+            {
+                r.say(0, "Cooking needs a dish at level 1");
+            }
+            if !cooks(items::index("Z39").unwrap()).is_some_and(|x| {
+                x.station == Station::Millstones
+                    && x.level == 1
+                    && x.needs == [(items::index("Z38").unwrap(), 1)]
+            }) {
+                r.say(0, "Flour needs Wheat at the Millstones");
+            }
+            if !self.recipe(items::index("I31").unwrap()).is_some_and(|x| {
+                x.station == Station::Workbench && x.level == 1 && x.skill == Skill::Fletching
+            }) {
+                r.say(0, "Fishing rod needs Fletching 1 at Workbench");
+            }
+        }
         for (i, x) in self.recipes.iter().enumerate() {
+            if x.station == Station::LogFire
+                || x.station == Station::Stove
+                    && (!self.meals.contains_key(&x.item)
+                        || x.needs.len() > 3
+                        || x.needs.iter().any(|&(i, _)| Some(i) == items::index("U05")))
+            {
+                r.say(
+                    x.line,
+                    "cook a dish at Stove with up to three ingredients, without the log",
+                );
+            }
+            if matches!(x.risk, Some((Mishap::Burns, _))) && !self.meals.contains_key(&x.item) {
+                r.say(x.line, "only a meal burns");
+            }
+            if x.needs
+                .iter()
+                .enumerate()
+                .any(|(j, (item, _))| x.needs[..j].iter().any(|(old, _)| old == item))
+            {
+                r.say(x.line, "duplicate ingredient");
+            }
             let what = name(x.item);
             if let Some(y) = self.recipes[..i].iter().find(|y| y.item == x.item) {
                 r.say(

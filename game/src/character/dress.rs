@@ -34,6 +34,7 @@ pub enum Shape {
         item: ItemIndex,
     },
     Beast(Beast),
+    Tack(Beast),
     Bat,
     Spiderling,
     Egg {
@@ -554,7 +555,11 @@ impl Frame {
             }
             // The hand that helps at a station puts away what it holds.
             let aside = |m: &crate::sim::Making| !m.wields(kind, side);
-            let away = f.slung() || f.travel.is_some() || f.crafts().is_some_and(aside);
+            let away = f.slung()
+                || f.travel.is_some()
+                || f.saddle.is_some()
+                || f.rope.is_some()
+                || f.crafts().is_some_and(aside);
             let how = if solid && !(own && away) {
                 hold(kind, side, f)
             } else {
@@ -580,6 +585,13 @@ impl Frame {
                 let t = crafting::tip(m);
                 how.tip = Some(out * t.x + UP * t.y + forward * t.z);
             }
+            let cast = f
+                .gathering
+                .filter(|g| own && solid && kind == Kind::Rod && g.target.cow.is_none());
+            if let Some(g) = cast {
+                how.to = Some(("strike", strokes::ease(0., 12., g.age as f32)));
+                how.tip = Some(forward + UP * (0.55 + 0.04 * (self.time * 3.).sin()));
+            }
             let stance = Stance {
                 forward,
                 out,
@@ -589,6 +601,18 @@ impl Frame {
             let index = usize::from(item);
             let mut mats = held(all, index, f.human, how, &bones, &stance);
             let model = &all.items[index];
+            if let Some(g) = cast {
+                let tip = mats[0][0].transform_point3(vec3(-0.150, -0.002, 0.806));
+                mats[1][0] = Mat4::from_translation(tip) * Mat4::from_scale(Vec3::splat(0.0001));
+                let bob = pos(
+                    g.target.at,
+                    g.target.lift + 0.115 + 0.03 * (self.time * 5.).sin(),
+                );
+                let end = tip.lerp(bob, strokes::ease(0., 15., g.age as f32));
+                self.line(tip, end, 0.014, color(0xfff5d5, 0.94));
+                self.line(end - UP * 0.07, end + UP * 0.07, 0.055, color(0xe33c24, 1.));
+                self.line(end, end + UP * 0.06, 0.057, color(0xfff5d5, 1.));
+            }
             if how.from.contains("back") {
                 snug(&mut mats, false, model, f, 0, &bones);
             }

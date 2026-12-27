@@ -88,6 +88,11 @@ These need no walk and break off none: you can use them in an event while you wa
 
 Both return `true` and what fell, `{ item, count }`, which can be less than you asked for. They fail with `you have none`, and `give` also like `go_to`. What lies on the ground belongs to whoever takes it first, also what you have just given to somebody. No party and no friendship protects it.
 
+## Food
+- Wear `I31` with `put_on("I31")`. `fish()` walks to the nearest ripples in sight and catches one fish. `fish(nearest("shoal"))` does the same. `milk()` works beside a living cow. Both take a target and the walking options of `gather`.
+- `make("Flour")` mills Wheat. `make("Bread")` cooks at a stove. `make("Bread", { fire = true })` cooks over a log fire and takes one Log per attempt. Fewer dishes burn at a stove.
+- `eat("Bread")` takes a meal from the pack. `recipe("Bread").health` gives its strength. A weaker or equal meal stays in the pack. Raw meat and fish hurt you.
+
 ## Gathering
 `gather(spot, { run = false, within = 10 })` walks to a tree, a rock or a plant and works there until it is empty. Without a spot it takes the nearest ripe one that you can work. The tool comes from your hand or your belt by itself. What you find goes in the pack.
 
@@ -126,8 +131,17 @@ local ok, why, done = make("Iron bar", "all")
 print(ok, why, done.made, "made", done.lost, "lost")
 ```
 
+## Mounts
+`lasso(a)` throws a Lasso at a wild mount within 9 m and holds against the pull. Each try teaches Taming. Start with a donkey on River road. A wary animal needs a minute alone.
+
+Within 2.5 m of your mount, `ride(a)` gets on. Walk and run as usual. `dismount()` gets off. Get off to fight or cast. `whistle()` calls your mounts within 60 m if you carry a Whistle.
+
+`care(a)` tends wounds. `feed(a)` spends Wheat for more healing. `revive_mount(a)` uses a Health potion. `load_mount(a, slot)` moves one stack from your pack. `unload_mount(a, slot)` takes one from `a.mount.pack`. Slots start at 1. Each verb returns true or false and a reason.
+
 ## Teleport
-`teleport(circle)` takes you into a teleport circle in which you have stood before, such as `teleport("Castle")`. With `teleport(circle, "party")` those of your party who stand near you at its end come along. You stand still until then. What it takes is in `bellward:things`.
+In the Volcanic wasteland the cast fails with `you cannot teleport out of the wasteland`.
+
+`teleport(circle)` takes you into a circle in which you have stood before, such as `teleport("Castle")`. Add `"mounts"` for your mounts within 2 m or `"party"` for your mounts and party within 4 m. Stand still until the end. Mounts left behind walk to you. Costs are in `bellward:things`.
 
 It returns `true` when you stand in the circle, or `false` and why. It does not begin: `needs a Castle teleport tablet`, `you have never stood in the Castle circle`, `needs 1 Arcane rune and 1 Wind rune`, `you are in no party`, `you stand in water`, `you have to stand still`, `your hands are busy`, `you cannot act now`, `helpless`, `did not start`. It ends too early and costs nothing: `you moved`, `you did something else`, `you were hit`, `you were pushed`, `you fell`, `you froze`, `interrupted`. Whoever takes you along elsewhere meanwhile ends it too.
 
@@ -163,9 +177,9 @@ wait(1)
 `who` is a person or a name. They return `true`, or `false` and the reason, and need no time. Everybody in a party may invite. An invitation comes as the event `invited`. See Friends and party in senses for what they mean.
 
 ## Dying
-At health 0 you are a ghost. Nobody can hurt you, and you talk and hear like the living. You can walk and run through everything. Verbs that need a living body return `false, "you are a ghost"`.
+At health 0 you become a ghost. Nobody can hurt you. You still talk and hear. You pass through walls and water. Cliffs and the edge of the world stop you. Verbs that need a live body return `false, "you are a ghost"`.
 
-First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and anybody can cast `revive` on it. You keep everything.
+First `me.ghost` is `"bound"`: you stay within 3 m of your body at `me.body`, and anybody can cast `revive` on it. In the Volcanic wasteland you drop the items in `me.stakes` when you fall. Anyone can take those items. You keep the rest.
 
 `give_up()` cannot be undone. `me.ghost` becomes `"free"`, your body and all it carried go into a grave at `me.body`, and you begin at the start of the world. Nobody can revive you then. `rise()` walks to the grave and waits until you stand there, with a part of your health and all your things.
 

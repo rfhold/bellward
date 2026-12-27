@@ -261,6 +261,27 @@ fn a_life_is_found_again_as_it_was_left() {
 }
 
 #[test]
+fn a_restart_does_not_give_gravediggers_gloves_another_rise() {
+    if !apart("a_restart_does_not_give_gravediggers_gloves_another_rise") {
+        return;
+    }
+    found(&[("Ash", "")]);
+    let (mut w, mut s) = open(true);
+    s.equip(0, "N04");
+    kill(&mut s, 0);
+    play(&mut w, &mut s, 180, |_, _| {});
+    assert!(s.snapshot().actors[0].hp > 0.);
+    assert_eq!(ghost(&s, 0), None);
+
+    let (mut w, mut s) = again(w, s, true);
+    kill(&mut s, 0);
+    play(&mut w, &mut s, 180, |_, _| {});
+    assert_eq!(ghost(&s, 0), Some(true));
+    assert_eq!(s.snapshot().actors[0].hp, 0.);
+    w.close(&s);
+}
+
+#[test]
 fn experience_outlives_a_new_curve_and_an_old_world_starts_at_none() {
     if !apart("experience_outlives_a_new_curve_and_an_old_world_starts_at_none") {
         return;

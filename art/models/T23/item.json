@@ -1,0 +1,47 @@
+{
+ "id": "T23",
+ "name": "Blind cave fish",
+ "triangles": 380,
+ "size_m": [
+  0.25,
+  0.1147,
+  0.0515
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Blind cave fish",
+  "Blind cave fish 2",
+  "Blind cave fish 3"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Blind cave fish 2",
+   "Blind cave fish",
+   197
+  ],
+  [
+   "Blind cave fish 3",
+   "Blind cave fish",
+   7
+  ],
+  [
+   "Blind cave fish 3",
+   "Blind cave fish 2",
+   4
+  ]
+ ],
+ "deviations": []
+}

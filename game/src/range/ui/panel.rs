@@ -451,8 +451,8 @@ const HELP: [&[(By, &str)]; 4] = [
     ],
     &[
         (Of(&[Act::Use]), "Take, use a station"),
-        (Fixed(""), "Hold: gather, or"),
-        (Fixed(""), "as a ghost, rise"),
+        (Fixed("Hold"), "Work, fish or rise"),
+        (Of(&[Act::Lasso, Act::Mount]), "Lasso, mount"),
         (Of(&[Act::Drop]), "Drop held item"),
         (Of(&[Act::Drink]), "Drink a potion"),
         (Of(&[Act::Pack]), "Pack, book, runes"),
@@ -688,6 +688,7 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 });
             }
             let click = match thing.info().kind {
+                _ if bellward_effects::sim::food::edible(item) => "Click: eat",
                 Kind::Potion => "Click: drink",
                 Kind::Page => "Click: put in a book",
                 Kind::Book | Kind::Bag if p.opened(gear) == Some(i) => "Click: close",

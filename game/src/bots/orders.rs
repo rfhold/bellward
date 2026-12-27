@@ -85,6 +85,8 @@ fn full() -> f32 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Hands {
+    Mount(crate::sim::mounts::Order),
+    Caravan(Circle),
     #[default]
     Free,
     Cast {
@@ -573,6 +575,8 @@ impl Body {
             (Hands::Cast { spell: a, .. }, Hands::Cast { spell: b, .. }) => a == b,
             // One press begins these, so each word needs its own.
             (Hands::Work { .. }, Hands::Work { .. })
+            | (Hands::Caravan(_), Hands::Caravan(_))
+            | (Hands::Mount(_), Hands::Mount(_))
             | (Hands::Make { .. }, Hands::Make { .. })
             | (Hands::Teleport { .. }, Hands::Teleport { .. }) => {
                 orders.hands == self.last && !again
@@ -583,7 +587,7 @@ impl Body {
         if !same {
             (self.waited, self.held, self.begun) = (0, 0, false);
             let makes = |h: Hands| matches!(h, Hands::Make { .. });
-            let travels = |h: Hands| matches!(h, Hands::Teleport { .. });
+            let travels = |h: Hands| matches!(h, Hands::Teleport { .. } | Hands::Caravan(_));
             // From one of a kind to the next one goes without a stop between.
             if makes(last) && !makes(orders.hands) || travels(last) && !travels(orders.hands) {
                 pad.make = Some(Make::Stop);
@@ -616,7 +620,23 @@ impl Body {
                 return;
             }
             Hands::Teleport { to, party } => {
-                self.depart(pad, orders, view, (to.0, party));
+                self.depart(pad, orders, view, (to.0, party, party));
+                return;
+            }
+            Hands::Caravan(to) => {
+                self.depart(pad, orders, view, (to.0, false, true));
+                return;
+            }
+            Hands::Mount(order) => {
+                if self.waited == 0
+                    || matches!(order, crate::sim::mounts::Order::Lasso(_)) && me.rope.is_some()
+                {
+                    pad.pick = Some(Pick::Mount(order));
+                    self.waited += 1;
+                } else {
+                    orders.hands = Hands::Free;
+                    self.last = Hands::Free;
+                }
                 return;
             }
         };
@@ -694,10 +714,16 @@ impl Body {
         }
     }
     /// Begin the cast and wait. Whatever ends it, the hands are free then.
-    fn depart(&mut self, pad: &mut Pad, orders: &mut Orders, view: &View, way: (usize, bool)) {
+    fn depart(
+        &mut self,
+        pad: &mut Pad,
+        orders: &mut Orders,
+        view: &View,
+        way: (usize, bool, bool),
+    ) {
         self.waited += 1;
         let now = view.me.teleporting;
-        let mine = now.is_some_and(|t| (t.to.0, t.party) == way);
+        let mine = now.is_some_and(|t| (t.to.0, t.party, t.mounts) == way);
         self.begun |= mine;
         // This one was refused, and nobody waits for the one before it any more.
         let old = now.is_some() && !mine && self.waited > 1;
@@ -709,9 +735,13 @@ impl Body {
             orders.hands = Hands::Free;
             self.last = Hands::Free;
         } else if self.waited == 1 {
-            let (to, party) = way;
+            let (to, party, mounts) = way;
             let tablet = CIRCLES[to].tablet;
-            pad.pick = Some(Pick::Travel { tablet, party });
+            pad.pick = Some(if mounts && !party {
+                Pick::Caravan(tablet)
+            } else {
+                Pick::Travel { tablet, party }
+            });
         }
     }
     /// Ticks until a quick action has taken effect.
@@ -1096,7 +1126,9 @@ impl Body {
             Hands::Strike { at, off } => (at, me.weapons.of(off)),
             Hands::Block { at } => (at, None),
             Hands::Work { at } | Hands::Make { at, .. } => (Target::Place(at), None),
-            Hands::Free | Hands::Teleport { .. } => (orders.face, None),
+            Hands::Free | Hands::Teleport { .. } | Hands::Caravan(_) | Hands::Mount(_) => {
+                (orders.face, None)
+            }
         };
         Some(match target {
             Target::Ahead => return None,

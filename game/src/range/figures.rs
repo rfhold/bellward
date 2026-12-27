@@ -296,6 +296,9 @@ pub fn setup(
     for &kind in Beast::ALL {
         let mesh = upload(&kind.look().mesh);
         stock.insert(Shape::Beast(kind), meshes.add(mesh));
+        if let Some(tack) = kind.tack() {
+            stock.insert(Shape::Tack(kind), meshes.add(upload(tack)));
+        }
     }
     stock.insert(Shape::Bat, meshes.add(upload(&Beast::bat_look().mesh)));
     stock.insert(

@@ -78,7 +78,10 @@ pub static HERDS: LazyLock<Arc<Vec<Herd>>> = LazyLock::new(|| {
                     if !kind.door() && area == crate::terrain::Area::Road {
                         return true;
                     }
-                    if TERRAIN.area(p) != area || !WORLD.room(p, WORLD.stand(p, lift)) {
+                    if TERRAIN.area(p) != area
+                        || !WORLD.room(p, WORLD.stand(p, lift))
+                        || super::returning::by_gate(p)
+                    {
                         return false;
                     }
                     close.clear();
@@ -247,6 +250,18 @@ impl Server {
         let play = s.play.as_mut().unwrap();
         let (n, herds) = (play.balance.clone(), play.herds.clone());
         for id in 0..play.fighters.len() {
+            if play.fighters[id].mount.is_some() {
+                if let Some(pack) = play.tend_mount(id, &mut s.actors) {
+                    let p = s.actors[id];
+                    for thing in pack {
+                        play.shed(thing, p.at, p.lift, &s.actors);
+                    }
+                    if let Some(physics) = &mut self.physics {
+                        physics.remove(id);
+                    }
+                }
+                continue;
+            }
             let Some(b) = &mut play.fighters[id].beast else {
                 continue;
             };
@@ -458,7 +473,10 @@ pub(crate) fn lost(s: &Snapshot) -> Vec<(&Herd, f32, Option<Coming>, Vec<items::
     let play = s.play.as_ref().unwrap();
     let all = play.fighters.iter().zip(&s.actors);
     all.filter_map(|(f, p)| {
-        let b = f.beast.as_ref().filter(|_| p.hp <= 0.)?;
+        let b = f
+            .beast
+            .as_ref()
+            .filter(|_| p.hp <= 0. && f.mount.is_none())?;
         let mut given = vec![];
         if p.kind != Body::Gone {
             let all = leaves(b, p.at, &play.balance).into_iter();
@@ -509,7 +527,7 @@ pub(crate) fn lose(
     };
     let mut alive = fighters.iter_mut().zip(actors).filter(|(f, p)| {
         let mind = f.beast.as_ref().and_then(|b| b.mind.as_ref());
-        p.hp > 0. && mind.is_some_and(|m| m.home == home)
+        f.mount.is_none() && p.hp > 0. && mind.is_some_and(|m| m.home == home)
     });
     if let Some((f, p)) = alive.next() {
         let b = f.beast.as_mut().unwrap();

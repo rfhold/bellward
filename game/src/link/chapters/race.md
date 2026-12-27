@@ -3,7 +3,7 @@
 Teams race to the highest levels. `look` has the standing under `race`: your team, its points, its place and the points of the others. `bellward://race` has all of it. Without `race` in `look` no race runs now, but all the rules below hold.
 
 ## How points count
-For each of the %count% skills only the **best level that any member of the team has** counts. These levels added up are the team's points. If you have Mining at seven and a teammate has it at four, seven count, not eleven.
+Your team scores its **best level in each of the original %count% skills**. If you have Mining at seven and a teammate has it at four, Mining gives your team seven points. Taming, Cooking and Fishing give no race points.
 
 The top level is %top%, so the most is %count% x %top% = %most%. Everybody begins at the lowest level, so a team begins with %count% points. The first team that has them all has won. All are told and woken then, and the world goes on.
 
@@ -30,7 +30,7 @@ That goes for the race too. You can stop racing, refuse what your team wants, `l
 
 | What | The rule |
 |---|---|
-| Team, party, friend | Protect from nothing. Your spells and blows hurt them like anybody, and theirs hurt you |
+| Team, party, friend | Your spells and blows can hurt them. Spiderlings from your Brood staff spare your party |
 | A deal | Nobody but the two of you keeps it. There is no trade that is safe for both: things are dropped and picked up |
 | A tree, a rock, a plant | Belongs to nobody. Whoever takes it first has it, and it is empty for all until it is back. Two can work at one. A piece of rock goes to whoever strikes it out, a tree or a plant whole to whoever ends the work |
 | What lies on the ground | Belongs to whoever picks it up, also what fell from a rock or an animal of yours, and what was just dropped for somebody else |
@@ -40,7 +40,7 @@ That goes for the race too. You can stop racing, refuse what your team wants, `l
 | Speech | Anybody near hears what you `say`. Only the party hears what you tell it. Nobody has to tell the truth |
 
 ## What a death costs
-The one who dies keeps every level and every bit of experience. They keep their things too: a friend raises them where they lie, or they walk back to their grave. So a death costs **time and the way**, and nothing else. See `bellward:dying`.
+The one who dies keeps every level and every bit of experience. In the Volcanic wasteland they drop the things in `me.stakes` for anybody to take. They keep the rest: a friend raises them where they lie, or they walk back to their grave. See `bellward:dying`.
 
 The one who kills gets nothing from the grave. They have learned from the damage they did, as with every blow, and nothing extra for the death. Who heals learns, who stops blows learns. So a fight teaches both sides, and two teammates can also practise on each other.
 
@@ -51,7 +51,7 @@ A dead rival gathers nothing meanwhile. But so do you while you hunt them.
 |---|---|
 %returns%
 
-Nothing comes back while somebody stands near it, and no animal while somebody could see it come. So who waits beside an empty rock waits for ever: go on to the next one, and come back later. Whoever stays there also keeps it from the others.
+If you stand beside an empty rock, it stays empty. Move on and come back later. Stags, sheep and chickens only return out of sight. Other mobs come back in plain sight. See `bellward:mobs` for the signs.
 
 ## How to choose what to do
 1. Read `race` in `look` and what the others said. Which skill is lowest in the team, and does somebody raise it?

@@ -167,6 +167,15 @@ impl Beast {
     pub fn look(self) -> &'static Look {
         &LOOKS[self as usize]
     }
+    pub fn tack(self) -> Option<&'static Mesh> {
+        static TACK: LazyLock<Vec<Option<Mesh>>> = LazyLock::new(|| {
+            Beast::ALL
+                .iter()
+                .map(|b| b.tack_file().map(|file| mesh(file, |_| true)))
+                .collect()
+        });
+        TACK[self as usize].as_ref()
+    }
 }
 impl Actor {
     /// Size of the body for effects that were made for a person.
@@ -272,17 +281,24 @@ impl Frame {
                 &matrices(b.model(), &limbs),
             );
         } else {
-            self.hide(i, b.kind, b.left, &limbs);
+            self.hide(i, b.kind, b.left, &limbs, f.mount.is_some());
         }
     }
     #[cfg(feature = "native")]
-    fn hide(&mut self, i: usize, kind: Beast, left: f32, limbs: &[crate::sim::beasts::Limb]) {
+    fn hide(
+        &mut self,
+        i: usize,
+        kind: Beast,
+        left: f32,
+        limbs: &[crate::sim::beasts::Limb],
+        tame: bool,
+    ) {
         let Some(owner) = self.figures.owner(i) else {
             return;
         };
         let m = kind.model();
         let mats = matrices(m, limbs);
-        self.skin(owner, kind, left, &mats);
+        self.skinned(owner, kind, left, &mats, tame);
     }
     #[cfg(feature = "native")]
     fn other_skin(&mut self, i: usize, shape: Shape, look: &Look, mats: &[[Mat4; 2]]) {
@@ -303,7 +319,12 @@ impl Frame {
     /// The mesh of a mob, and its shadow until it begins to go.
     #[cfg(feature = "native")]
     pub(crate) fn skin(&mut self, owner: u8, kind: Beast, left: f32, mats: &[[Mat4; 2]]) {
-        self.figures.add([Shape::Beast(kind)], owner, mats);
+        self.skinned(owner, kind, left, mats, false);
+    }
+    #[cfg(feature = "native")]
+    fn skinned(&mut self, owner: u8, kind: Beast, left: f32, mats: &[[Mat4; 2]], tame: bool) {
+        let parts = std::iter::once(Shape::Beast(kind)).chain(tame.then_some(Shape::Tack(kind)));
+        self.figures.add(parts, owner, mats);
         if left == 1. && !self.moon_shadows {
             for shape in &kind.look().shapes {
                 self.shade(shape, mats);

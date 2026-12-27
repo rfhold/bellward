@@ -49,6 +49,14 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
             a.at
         );
         assert_eq!(a.lift, WORLD.stand(a.at, herd.lift));
+        if !below {
+            assert!(
+                !crate::sim::beasts::returning::by_gate(a.at),
+                "{:?} blocks a barn gate at {}",
+                b.kind,
+                a.at
+            );
+        }
         if b.kind != Crocodile {
             assert!(
                 foot::reached(a.at, foot::storey(a.lift)),

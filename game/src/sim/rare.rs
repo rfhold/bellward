@@ -16,11 +16,22 @@ const COALS: u32 = 90;
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct Powers {
     frost: u8,
     rose: bool,
     ram: u32,
+}
+
+impl Powers {
+    pub(crate) fn restored(self) -> Self {
+        Self {
+            frost: self.frost % 3,
+            rose: self.rose,
+            ram: self.ram.min(90),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -66,7 +77,8 @@ impl Fighter {
         self.roll != 0 && (self.wears(CAPE, "O06") || self.bats())
     }
     pub(super) fn climbs(&self, p: &Actor, rock: &Actor, solid: Option<&Solid>) -> bool {
-        self.wears(FEET, "M07")
+        (self.wears(FEET, "M07")
+            || self.mount.is_some() && p.kind.beast() == Some(super::Beast::Ibex))
             && self.doll.is_none()
             && self.frozen == 0.
             && !self.bursting()
@@ -102,6 +114,7 @@ impl Fighter {
             || self.travel.is_some()
             || self.making.is_some()
             || self.toil.is_some()
+            || self.gathering.is_some()
         {
             return None;
         }
@@ -148,7 +161,9 @@ impl Play {
 
     fn restore(&mut self, id: usize, p: &mut Actor, tick: u32, amount: f32, item: &'static str) {
         let old = p.hp;
-        p.hp = (old + amount).min(self.most_health(id)).max(old);
+        p.hp = (old + amount * self.fighters[id].healing())
+            .min(self.most_health(id))
+            .max(old);
         if p.hp > old {
             p.heal_glow(1, tick);
             p.heal_soft = true;

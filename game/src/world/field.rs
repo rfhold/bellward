@@ -110,6 +110,9 @@ impl Frame {
             }
             self.landscape(state);
             self.level(0.);
+            if wide && !play.balance.harvest.is_empty() {
+                self.shoals();
+            }
             if wide && !self.underground {
                 self.features(state);
                 self.mine();

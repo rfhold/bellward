@@ -64,8 +64,29 @@ pub struct Moment {
     /// Animals that are dead. All others are at home when the world opens.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub herds: Vec<Lost>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mounts: Vec<Companion>,
     /// By name, also those who are not here now.
     pub people: BTreeMap<String, Body>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Companion {
+    pub owner: String,
+    pub kind: String,
+    #[serde(with = "point")]
+    pub home: Vec2,
+    #[serde(with = "point")]
+    pub at: Vec2,
+    #[serde(with = "point")]
+    pub facing: Vec2,
+    pub height: f32,
+    pub health: f32,
+    pub stamina: f32,
+    pub metres: f32,
+    pub fallen: u32,
+    pub rest: u32,
+    pub following: bool,
+    pub pack: Vec<Item>,
 }
 /// A dead animal: its herd by kind and middle, and the seconds until another one comes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -199,6 +220,11 @@ pub struct Body {
     /// Seconds left of an Endurance potion.
     #[serde(default, skip_serializing_if = "none")]
     pub endurance: f32,
+    /// Original meal strength and ticks still to run.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub meal: (u8, u32),
+    #[serde(default, skip_serializing_if = "zero")]
+    pub(crate) powers: crate::sim::Powers,
     /// What it carries, or what lies in its grave: worn by place, and the pack.
     pub worn: BTreeMap<String, Item>,
     pub pack: Vec<Item>,
@@ -500,6 +526,8 @@ impl Body {
             health: a.hp.max(0.),
             stamina: f.stamina,
             endurance: seconds(f.endurance),
+            meal: (f.meal.peak, f.meal.left),
+            powers: f.powers,
             worn,
             pack,
             belt: hung(gear),
@@ -595,6 +623,26 @@ impl Moment {
             thing: Item::of(&l.thing),
         };
         m.things.extend(beasts::carried(s).into_iter().map(dropped));
+        for (id, f) in play.fighters.iter().enumerate() {
+            let Some(mount) = &f.mount else { continue };
+            let b = f.beast.as_ref().unwrap();
+            let a = s.actors[id];
+            m.mounts.push(Companion {
+                owner: mount.owner.clone(),
+                kind: b.kind.name().into(),
+                home: play.herds[b.mind.as_ref().unwrap().home].at,
+                at: a.at,
+                facing: a.dir,
+                height: a.lift,
+                health: a.hp,
+                stamina: f.stamina,
+                metres: mount.metres,
+                fallen: mount.fallen,
+                rest: mount.rest,
+                following: mount.following,
+                pack: mount.pack.iter().map(Item::of).collect(),
+            });
+        }
         for (herd, back, coming, given) in beasts::lost(s) {
             m.herds.push(Lost {
                 kind: herd.kind.name().into(),
@@ -755,6 +803,53 @@ impl Moment {
                 play.warm(bench, h.pieces);
             }
         }
+        for saved in this.mounts {
+            let slot = play.fighters.iter().position(|f| {
+                f.mount.is_none()
+                    && f.beast.as_ref().is_some_and(|b| {
+                        b.kind.name() == saved.kind
+                            && b.kind.taming().is_some()
+                            && b.mind
+                                .as_ref()
+                                .is_some_and(|m| near(play.herds[m.home].at) == near(saved.home))
+                    })
+            });
+            let at = inside(saved.at);
+            let lift = height(saved.height);
+            let mut spare = vec![];
+            if let Some(id) = slot {
+                let hp = saved.health.clamp(0., play.most_health(id));
+                let f = &mut play.fighters[id];
+                let b = f.beast.as_mut().unwrap();
+                b.rouse();
+                let mut mount = Box::<crate::sim::mounts::Mount>::default();
+                mount.owner = saved.owner;
+                mount.metres = saved.metres.clamp(0., 19. * crate::sim::mounts::LEVEL);
+                mount.rest = saved.rest;
+                mount.fallen = saved.fallen;
+                mount.following = saved.following;
+                for t in saved.pack {
+                    if let Some(thing) = t.thing(&mut spare) {
+                        mount.pack.push(thing);
+                    }
+                }
+                f.mount = Some(mount);
+                f.stamina = saved.stamina.clamp(0., f.stamina_limit(&play.balance));
+                f.previous_at = at;
+                f.depth = depth_at(at, lift);
+                let p = &mut actors[id];
+                (p.at, p.dir, p.lift, p.hp) = (at, unit(saved.facing), lift, hp);
+                play.land.stray(id);
+            } else {
+                spare = saved.pack;
+            }
+            strange.things.extend(spare.into_iter().map(|thing| Lying {
+                at,
+                height: lift,
+                age: 1,
+                thing,
+            }));
+        }
         for lost in &this.herds {
             if let Some(kind) = Beast::named(&lost.kind) {
                 let (n, back) = (&play.balance, lost.back as f32);
@@ -871,8 +966,16 @@ fn restore(
     }
     f.stamina = share(body.stamina, play.balance.stamina.all);
     f.endurance = ticks(body.endurance).min(play.balance.potions.endurance);
+    f.powers = body.powers.restored();
     if body.arrives {
         return false;
+    }
+    let (peak, left) = body.meal;
+    if (10..=50).contains(&peak) && left > 0 && body.health > 0. {
+        f.meal = crate::sim::food::Meal {
+            peak,
+            left: left.min(crate::sim::food::LASTS),
+        };
     }
     let free = body.ghost.as_ref().filter(|g| g.kind == Haunt::Free);
     let health = share(body.health, f.most_health(&play.balance));

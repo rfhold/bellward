@@ -34,6 +34,7 @@ fn lose(kind: Mishap) -> &'static str {
         Mishap::Spills => "the metal can spill",
         Mishap::BoilsOver => "the brew can boil over",
         Mishap::Shatters => "the stone can shatter",
+        Mishap::Burns => "the meal can burn",
         Mishap::Snaps => "the bow can snap",
     }
 }
@@ -57,6 +58,9 @@ fn recipe(r: &Recipe, n: &Balance) -> Value {
         "station": r.station.slug(), "skill": word(r.skill), "level": r.level, "needs": needs,
         "seconds": n.seconds(r),
     });
+    if let Some(health) = n.meals.get(&r.item) {
+        all["health"] = (*health).into();
+    }
     if let Some(tool) = n.trade(r.station, r.skill).and_then(|t| t.tool) {
         all["tool"] = BELT[tool].0.into();
     }
@@ -113,7 +117,7 @@ fn houses(station: Station) -> String {
 }
 pub fn crafting(n: &Balance) -> String {
     let mut o = String::from(
-        "# Crafting\n\nWhat you gather becomes tools, weapons, armor, clothes, runes and potions at five kinds of station. `make(\"Iron bar\", 5)` in verbs walks to the nearest right one and works there. `view.stations` in senses shows where they are.\n\n## Stations\n| `kind` | Skill | Tool | Where |\n|---|---|---|---|\n",
+        "# Crafting\n\nWhat you gather becomes tools, weapons, armor, clothes, runes, potions and meals at stations. `make(\"Iron bar\", 5)` in verbs walks to the nearest right one and works there. `view.stations` in senses shows where they are.\n\n## Stations\n| `kind` | Skill | Tool | Where |\n|---|---|---|---|\n",
     );
     for t in &n.trades {
         let tool = t.tool.map_or("none", |t| BELT[t].0);
@@ -134,6 +138,13 @@ pub fn crafting(n: &Balance) -> String {
          ## What can go wrong\n",
         n.fuel
     );
+    if !n.meals.is_empty() {
+        let _ = writeln!(
+            o,
+            "- At a stove fewer meals burn. A `log-fire` ({}) takes the same dishes and one Log per attempt. Use `make(\"Bread\", {{ fire = true }})` there.",
+            houses(Station::LogFire)
+        );
+    }
     for kind in Mishap::ALL {
         let of = |r: &&Recipe| r.risk.as_ref().is_some_and(|r| r.0 == kind);
         let all: Vec<_> = (n.recipes.iter().filter(of))
@@ -145,7 +156,7 @@ pub fn crafting(n: &Balance) -> String {
             let _ = writeln!(o, "- {what}: {}.", all.join(", "));
         }
     }
-    o += "\nThen nothing is made and one piece of the material is gone. Luck decides, and practice helps. With more practice than a thing needs it goes well more and more, in the end always. Everything else never fails.\n\n## First steps\n| Skill | What a beginner can make |\n|---|---|\n";
+    o += "\nA burnt dish leaves a Burnt meal. Other failures make nothing. One piece of the named material is gone. Luck decides, and practice helps. With more practice than a thing needs it goes well more and more, in the end always. Everything else never fails.\n\n## First steps\n| Skill | What a beginner can make |\n|---|---|\n";
     for skill in Skill::ALL {
         let of = |r: &&Recipe| r.skill == skill && r.level <= 3;
         let all: Vec<_> = (n.recipes.iter().filter(of))

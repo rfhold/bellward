@@ -85,7 +85,10 @@ impl Frame {
                     Station::Furnace => self.pouring(b, m, id, n),
                     Station::Anvil => self.forging(b, m, id),
                     Station::Cauldron => self.brewing(b, m, id, n),
-                    Station::Workbench => self.workpiece(b, play, m),
+                    Station::Stove
+                    | Station::LogFire
+                    | Station::Millstones
+                    | Station::Workbench => self.workpiece(b, play, m),
                     Station::RuneTable => {
                         if n == 0 {
                             self.shining(b, m);
@@ -500,6 +503,7 @@ impl Frame {
                     self.lump(p, [x, UP * r * 0.45, z], tone.extend(gone));
                 }
             }
+            Mishap::Burns => {}
             Mishap::Snaps => {
                 let at = b.work - UP * b.at.y + UP * 0.02;
                 let wood = rgb(if items::ITEMS[usize::from(m.lost)].name == "Antler" {

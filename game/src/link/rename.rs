@@ -18,10 +18,15 @@ pub fn rename(ground: &mut Ground, sheets: &mut [Sheet], new: &str) -> Result<us
         return Ok(0);
     }
     // Only the key is a name. A body may carry a thing with the very same catalog ID.
-    if let Some(moment) = &mut ground.moment
-        && let Some(body) = moment.people.remove(&old)
-    {
-        moment.people.insert(new.into(), body);
+    if let Some(moment) = &mut ground.moment {
+        if let Some(body) = moment.people.remove(&old) {
+            moment.people.insert(new.into(), body);
+        }
+        for animal in &mut moment.mounts {
+            if animal.owner == old {
+                animal.owner = new.into();
+            }
+        }
     }
     if let Some(race) = &mut ground.race {
         for team in &mut race.teams {

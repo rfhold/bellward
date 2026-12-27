@@ -13,8 +13,31 @@ pub static BAT: LazyLock<Model> = LazyLock::new(|| Model::read(&Glb::open(BAT_FI
 
 pub static MODELS: LazyLock<Vec<Model>> = LazyLock::new(|| {
     let all = Beast::ALL.iter();
-    all.map(|b| Model::read(&Glb::open(b.file()))).collect()
+    all.map(|b| {
+        let mut model = Model::read(&Glb::open(b.file()));
+        if let Some(file) = b.tack_file() {
+            let tack = Glb::open(file);
+            model.pad = tack.json["nodes"]
+                .list()
+                .iter()
+                .find_map(|n| n["extras"]["seat"].number())
+                .unwrap();
+        }
+        model
+    })
+    .collect()
 });
+impl Beast {
+    pub fn tack_file(self) -> Option<&'static [u8]> {
+        Some(match self {
+            Self::Donkey => include_bytes!("../../../assets/animals/donkey-tack.glb"),
+            Self::Horse => include_bytes!("../../../assets/animals/horse-tack.glb"),
+            Self::Camel => include_bytes!("../../../assets/animals/camel-tack.glb"),
+            Self::Ibex => include_bytes!("../../../assets/animals/ibex-tack.glb"),
+            _ => return None,
+        })
+    }
+}
 
 macro_rules! clips {
     ($($clip:ident)*) => {
@@ -146,6 +169,8 @@ pub struct Joint {
 }
 #[derive(Debug)]
 pub struct Model {
+    pub seat: Option<(usize, Vec3)>,
+    pub pad: f32,
     pub build: Build,
     pub height: f32,
     pub shoulder: f32,
@@ -561,6 +586,11 @@ impl Model {
             _ => Vec3::ZERO,
         });
         let mut model = Self {
+            seat: nodes
+                .iter()
+                .any(|n| n["name"].text() == "Seat")
+                .then(|| anchor("Seat")),
+            pad: 0.,
             build,
             height: fact("height"),
             shoulder: fact("shoulder"),

@@ -39,13 +39,17 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "G01" "G02" "G03" "G04" "G05" "H01" "H02" "H03" "H04" "H05" "H06" "I01" "I02"
     "I03" "I04" "I05" "I06" "I07" "I08" "I09" "I10" "I11" "I12" "I13" "I14" "I15" "I16"
     "I17" "I18" "I19" "I20" "I21" "I22" "I23" "I24" "I25" "I26" "I27" "I28" "I29" "I30"
+    "I31" "I32" "I33"
     "J01" "J02" "J03" "J04" "J05" "J06" "J07" "J08" "J09" "K01" "K02" "K03" "K04" "K05" "K06" "K07" "K08" "K09" "K10"
     "L01" "L02" "L03" "L04" "L05" "L06" "L07" "M01" "M02" "M03" "M04" "M05" "M06" "M07"
     "N01" "N02" "N03" "N04" "O01" "O02" "O03" "O04" "O05" "O06" "O07"
     "P01" "P02" "P03" "P04" "P05" "P06" "P07" "P08" "P09" "P10" "P11" "P12" "Q01" "Q02" "Q03" "Q04" "Q05" "Q06" "Q07" "Q08" "Q09" "Q10"
     "R01" "R02" "R03" "R04" "R05" "R06" "R07" "R08"
     "S01" "S02" "S03" "S04" "S05" "S06" "S07" "S08" "S09" "S10" "S11" "S90" "S91"
-    "T01" "T02" "T03" "T04" "T10" "T11" "T12" "T13" "T14" "T15" "T16" "T17" "T25"
+    "T01" "T02" "T03" "T04" "T10" "T11" "T12" "T13" "T14" "T15" "T16" "T17"
+    "T18" "T19" "T20" "T21" "T22" "T23" "T24" "T25"
+    "T30" "T31" "T32" "T33" "T34" "T35" "T36" "T37" "T38" "T39"
+    "T40" "T41" "T42" "T43" "T44" "T45" "T46"
     "U01" "U02" "U03" "U04" "U05" "U06" "V01" "V02" "V03" "V04" "V05" "V06" "V07" "V08"
     "W01" "W02" "W03" "W04" "W05"
     "X01" "X02" "X03" "X04" "X05" "X06" "X07"
@@ -53,7 +57,7 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "Y16" "Y17" "Y18"
     "Z01" "Z02" "Z03" "Z04" "Z05" "Z06" "Z07" "Z08" "Z09" "Z10" "Z11" "Z12" "Z13"
     "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z22" "Z23" "Z24" "Z25" "Z26" "Z27" "Z28"
-    "Z29" "Z30" "Z31" "Z32" "Z33" "Z34" "Z35" "Z36" "Z37" "Z38" "Z40" "Z42" "Z43"
+    "Z29" "Z30" "Z31" "Z32" "Z33" "Z34" "Z35" "Z36" "Z37" "Z38" "Z39" "Z40" "Z41" "Z42" "Z43"
     "Z44" "Z45" "Z46" "Z47" "Z48"
 );
 const PLACEMENTS: &str = include_str!("../../assets/placements.json");
@@ -230,6 +234,7 @@ impl Models {
         // A small tool sits in the hand like a knife, though it shares its letter with the axes.
         let letter = match ITEMS[item] {
             i if i.kind == Kind::Maul => 'M',
+            i if i.kind == Kind::Rod => 'E',
             i if i.kind.small_tool() => 'B',
             i => i.id.chars().next()?,
         };
@@ -465,6 +470,36 @@ fn item(id: &str, data: &'static [u8], v: &Value) -> Item {
     } else {
         v
     };
+    // Give the hanging tackle its own matrix so a cast can put it away.
+    let mut rod;
+    let v = if id == "I31" {
+        rod = v.clone();
+        let slots = rod["slots"].as_array_mut().unwrap();
+        let mut tackle = slots[0].clone();
+        let line = |c: &Value| {
+            matches!(
+                c[0].as_str(),
+                Some("I31 line" | "I31 float" | "I31 line end" | "I31 hook")
+            )
+        };
+        slots[0]["covers"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|c| !line(c));
+        tackle["covers"].as_array_mut().unwrap().retain(line);
+        slots.push(tackle);
+        for human in rod["fits"].as_array_mut().unwrap() {
+            for pose in human.as_object_mut().unwrap().values_mut() {
+                for copy in pose["copies"].as_array_mut().unwrap() {
+                    let original = copy[0].clone();
+                    copy.as_array_mut().unwrap().push(original);
+                }
+            }
+        }
+        &rod
+    } else {
+        v
+    };
     let fits = fits(v);
     let listed = v["slots"].as_array().unwrap();
     let mut width = listed.len();
@@ -668,6 +703,21 @@ pub fn models() -> &'static Models {
     MODELS.get_or_init(load)
 }
 
+#[test]
+fn fishing_rod_can_hide_its_hanging_line_during_a_cast() {
+    let i = ITEMS.iter().position(|item| item.id == "I31").unwrap();
+    let rod = &models().items[i];
+    assert_eq!(rod.slots.len(), 2);
+    for slot in [0, 1] {
+        assert!(rod.mesh(0).corners.iter().any(|c| c.slots[0] == slot));
+    }
+    for poses in &rod.fits {
+        assert!(poses.contains_key("strike"), "{:?}", poses.keys());
+        for pose in poses.values() {
+            assert_eq!(pose.copies[0].len(), 2);
+        }
+    }
+}
 #[test]
 fn desert_items_have_rigid_meshes() {
     for id in [

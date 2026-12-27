@@ -74,6 +74,7 @@ impl Mishap {
     /// What happened to the thing in work, and what is gone.
     pub fn words(self, item: ItemIndex, lost: ItemIndex) -> String {
         let what = match self {
+            Mishap::Burns => format!("{} became a Burnt meal", name(item)),
             Mishap::Spills => {
                 let metal = name(item).strip_suffix(" bar");
                 let metal = metal.or_else(|| name(lost).split(' ').next());
@@ -188,6 +189,15 @@ impl Play {
         self.land.solid?;
         let near = BENCHES.iter().enumerate().filter_map(|(i, b)| {
             let (_, far) = b.nearest(p.at)?;
+            if far < REACH
+                && !self
+                    .balance
+                    .recipes
+                    .iter()
+                    .any(|r| r.station == b.station.recipes())
+            {
+                return None;
+            }
             // Only what is near is worth a look through the walls.
             (far < REACH && b.within_reach(p.at, p.lift)).then(|| {
                 let way = (b.work.xz() - p.at).normalize_or(p.dir);
@@ -218,6 +228,9 @@ impl Play {
     pub fn can_make(&self, f: &Fighter, item: ItemIndex, bench: usize) -> Result<(), Lack> {
         let at = BENCHES[bench].station;
         self.requirements(f, item, Some(at))?;
+        if at == Station::LogFire && f.gear.count(log()) == 0 {
+            return Err(Lack::Item(log(), 1));
+        }
         if at == Station::Furnace && self.left(bench) == 0 && f.gear.count(log()) == 0 {
             return Err(Lack::Fuel);
         }
@@ -232,7 +245,7 @@ impl Play {
         let n = &self.balance;
         let r = n.recipe(item).ok_or(Lack::Unknown(item))?;
         let trade = n.trade(r.station, r.skill).ok_or(Lack::Unknown(item))?;
-        if at.is_some_and(|station| station != r.station) {
+        if at.is_some_and(|station| station.recipes() != r.station) {
             return Err(Lack::Away(r.station));
         }
         if f.level(r.skill, n) < r.level {
@@ -308,7 +321,10 @@ impl Play {
         let bench = &BENCHES[m.bench];
         let far = p.at.distance(m.stand);
         let there = far < REACH + 0.4 && (p.lift - bench.at.y).abs() < 1.;
-        if !free || !there || p.hp < m.health - 0.001 {
+        if !free
+            || !there
+            || p.hp < m.health.min(self.fighters[id].most_health(&self.balance)) - 0.001
+        {
             self.rest(id, None);
             return false;
         }
@@ -350,7 +366,8 @@ impl Play {
             return f.events.push(Event::Refused(why));
         };
         // The recipe may ask for another station than the one that stands there.
-        let near = |b: &&(usize, &Bench)| b.1.at.xz().distance(at) < 0.5;
+        let near =
+            |b: &&(usize, &Bench)| b.1.at.xz().distance(at) < 0.5 && b.1.within_reach(p.at, p.lift);
         let named = BENCHES.iter().enumerate().collect::<Vec<_>>();
         let named = named.iter().find(near);
         let solid = self.land.solid.is_some();
@@ -419,7 +436,16 @@ impl Play {
         if let Some((item, count)) = self.fighters[id].missing(r) {
             return Err(Lack::Item(item, count));
         }
+        let station = m.station();
+        if station == Station::LogFire && !self.fighters[id].gear.spend(log()) {
+            return Err(Lack::Item(log(), 1));
+        }
         let risk = n.risk(r, self.fighters[id].level(r.skill, &n));
+        let risk = if station == Station::LogFire {
+            risk * 2.
+        } else {
+            risk
+        };
         let spoiled = risk > 0. && self.roll() < risk;
         let f = &mut self.fighters[id];
         // The heat went into the metal either way.
@@ -441,13 +467,20 @@ impl Play {
                 lost,
                 how: *kind,
             });
-            self.messes.push(Mess {
-                kind: *kind,
-                bench,
-                item,
-                lost,
-                age: 0,
-            });
+            if *kind == Mishap::Burns {
+                let burnt = Thing::new(items::index("T46").unwrap());
+                if let Err(thing) = f.gear.stow(burnt) {
+                    self.lay(thing, actors[id].at, actors[id].lift, actors);
+                }
+            } else {
+                self.messes.push(Mess {
+                    kind: *kind,
+                    bench,
+                    item,
+                    lost,
+                    age: 0,
+                });
+            }
         } else {
             for (item, count) in &r.needs {
                 match items::element(*item) {

@@ -355,6 +355,36 @@ impl Frame {
             self.uniforms[i] = (dir * s).extend(off - center.dot(dir) * s).to_array();
         }
         self.field(state);
+        if let Some(play) = &state.play {
+            for (id, f) in play.fighters.iter().enumerate() {
+                let Some(r) = f.rope.filter(|_| self.posed(id)) else {
+                    continue;
+                };
+                let Some(target) = state.actors.get(r.target) else {
+                    continue;
+                };
+                let t = (self.ticks(r.age) / crate::sim::mounts::THROW as f32).min(1.);
+                let start = self.hands[id][1];
+                let neck = target.kind.beast().map_or(1., |b| b.model().shoulder);
+                let aim = if t < 1. {
+                    r.end
+                } else {
+                    target.at + target.dir * 0.32
+                };
+                let end =
+                    start.lerp(pos(aim, target.lift + neck), t) + Vec3::Y * (4. * t * (1. - t));
+                self.level(state.actors[id].lift);
+                let hemp = color(0xeebc73, 1.);
+                self.line(start, end, 0.02, hemp);
+                let loop_at = |i: i32| {
+                    let d = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 24.);
+                    end + vec3(d.x, 0.28 * d.y, d.y) * if t < 1. { 0.59 } else { 0.36 }
+                };
+                for i in 0..24 {
+                    self.line(loop_at(i), loop_at(i + 1), 0.021, hemp);
+                }
+            }
+        }
         self.magic(state);
         self.level(0.);
         self.beacon(state);

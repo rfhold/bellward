@@ -1,0 +1,47 @@
+{
+ "id": "T24",
+ "name": "Lava eel",
+ "triangles": 762,
+ "size_m": [
+  0.4,
+  0.1968,
+  0.0633
+ ],
+ "size_basis": "Chosen: food 0.15 to 0.44 m, large enough to read on the ground.",
+ "origin": "bottom centre",
+ "slot": "Consumable",
+ "parts": [
+  "Lava eel",
+  "Lava eel 2",
+  "Lava eel 3"
+ ],
+ "attach": null,
+ "icon_camera_deg": {
+  "azimuth": 18,
+  "elevation": 52
+ },
+ "mesh_defects": {
+  "nonmanifold": 0,
+  "selfhits": 0,
+  "inverted": 0,
+  "degenerate": 0
+ },
+ "part_overlaps": [
+  [
+   "Lava eel 2",
+   "Lava eel",
+   266
+  ],
+  [
+   "Lava eel 3",
+   "Lava eel",
+   242
+  ],
+  [
+   "Lava eel 3",
+   "Lava eel 2",
+   185
+  ]
+ ],
+ "deviations": []
+}
