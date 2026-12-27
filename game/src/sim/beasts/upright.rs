@@ -69,7 +69,7 @@ impl Upright {
 
 const WAIL: f32 = 6.;
 const DRAIN: f32 = 38.;
-pub(super) const SPEED: f32 = 14.;
+pub(crate) const SPEED: f32 = 14.;
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Missile {

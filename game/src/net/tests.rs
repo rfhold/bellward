@@ -284,6 +284,29 @@ fn a_pause_never_leaves_the_controls_behind() {
     }
 }
 
+/// Pictures come unevenly and the world may pause, but the window goes on tick by tick.
+#[test]
+fn the_clock_on_screen_runs_evenly_and_stays_close() {
+    let mut c = window::Clock::new(100);
+    let (mut latest, mut uneven) = (100, 0);
+    for t in 1..=1200u32 {
+        // Every third tick, sometimes two ticks late. After 600 ticks nothing comes for a second.
+        let late = if t / 3 % 7 == 0 { 2 } else { 0 };
+        let arrived = t % 3 == late && !(600..660).contains(&t);
+        if arrived {
+            latest = 100 + if t < 600 { t } else { t - 60 } - late;
+        }
+        let old = c.tick;
+        c.step(latest, arrived);
+        assert!(c.tick >= old && (latest..=latest + 6).contains(&c.tick));
+        if !(600..780).contains(&t) {
+            uneven += u32::from(c.tick != old + 1);
+        }
+    }
+    assert!(uneven <= 6, "{uneven}");
+    assert!(c.tick - latest <= 3);
+}
+
 fn delayed_poses(world: &World) {
     let mut server = Server::river(&[person(0), person(1)]);
     server.stage().1.fighters[1].meal = food::Meal {

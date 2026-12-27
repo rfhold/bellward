@@ -3,7 +3,12 @@ use super::Report;
 use crate::{
     bots::{Bonds, Friends},
     link::{World, race::Standing},
-    sim::{self, items::ItemIndex, *},
+    sim::{
+        self,
+        items::ItemIndex,
+        replay::{Moment, Sights},
+        *,
+    },
     stance,
     terrain::cave,
 };
@@ -114,7 +119,7 @@ impl Person {
         self.pose.life
     }
 
-    pub fn draw(&self, later: &Self, part: f32, s: &mut Snapshot) {
+    pub fn draw(&self, later: &Self, part: f32, m: Moment, s: &mut Snapshot) {
         if self.life() != later.life()
             || self.actor.kind != later.actor.kind
             || self.actor.at.distance_squared(later.actor.at) > 9.
@@ -133,6 +138,7 @@ impl Person {
             later.put(s);
         }
         s.actors[self.id] = self.actor.between(&later.actor, part);
+        self.reach(later, m, s);
         if self.pose.saddle == later.pose.saddle
             && let (Some(a), Some(b)) = (self.pose.seat, later.pose.seat)
         {
@@ -145,6 +151,29 @@ impl Person {
         ) && a.bound == b.bound
         {
             g.me = a.me.between(&b.me, part);
+        }
+    }
+
+    /// Arms and the clips of animals go on between two pictures.
+    pub fn reach(&self, later: &Self, m: Moment, s: &mut Snapshot) {
+        let f = &mut s.play.as_mut().unwrap().fighters[self.id];
+        f.gesture = m.hand(self.pose.gesture, later.pose.gesture);
+        let act = |p: &Self| p.pose.beast.as_ref().and_then(|b| b.act);
+        if let (Some(a), Some(b)) = (act(self), act(later))
+            && (a.clip, a.rounds) == (b.clip, b.rounds)
+            && a.time <= b.time
+            && let Some(now) = f.beast.as_mut().and_then(|b| b.act.as_mut())
+        {
+            *now = b;
+            now.time = m.mix(a.time, b.time);
+        }
+    }
+    /// The world decides by this one, not by the one on screen.
+    pub fn grip(&self, s: &mut Snapshot) {
+        let f = &mut s.play.as_mut().unwrap().fighters[self.id];
+        f.gesture = self.pose.gesture;
+        if let (Some(now), Some(b)) = (&mut f.beast, &self.pose.beast) {
+            now.act = b.act;
         }
     }
 
@@ -232,21 +261,8 @@ pub(super) struct Picture {
     heat: Vec<u16>,
     graves: Vec<Grave>,
     messes: Vec<Mess>,
-    arrows: Vec<Arrow>,
     webs: Vec<webs::Web>,
-    missiles: Vec<beasts::Missile>,
-    cries: Vec<beasts::Shout>,
-    cues: Vec<Cue>,
-    effects: Vec<Effect>,
-    beams: Vec<(u32, Effect)>,
-    streams: Vec<Effect>,
-    discharges: Vec<Discharge>,
-    fire: Vec<Parcel>,
-    grains: Vec<Grain>,
-    flows: Vec<Flow>,
-    frost: Vec<Frost>,
-    lulls: Vec<Lull>,
-    cover: Vec<NovaCut>,
+    pub sights: Sights,
 }
 
 impl Picture {
@@ -332,81 +348,83 @@ impl Picture {
                 .filter(|m| close(BENCHES[m.bench].at.xz()))
                 .copied()
                 .collect(),
-            arrows: p
-                .arrows
-                .iter()
-                .filter(|a| a.below == floor && close(a.at.xz()))
-                .copied()
-                .collect(),
             webs: p
                 .webs
                 .iter()
                 .filter(|w| near(w.at, w.lift))
                 .copied()
                 .collect(),
-            missiles: p
-                .missiles
-                .iter()
-                .filter(|m| near(m.at, m.lift))
-                .copied()
-                .collect(),
-            cries: p
-                .cries
-                .iter()
-                .filter(|c| near(c.at, c.lift))
-                .copied()
-                .collect(),
-            cues: p
-                .cues
-                .iter()
-                .filter(|c| near(c.at, c.lift) || c.owner == view)
-                .copied()
-                .collect(),
-            effects: s.effects.iter().filter(|e| ray(e)).copied().collect(),
-            beams: s
-                .beam_history
-                .iter()
-                .filter(|(_, e)| ray(e))
-                .copied()
-                .collect(),
-            streams: s
-                .stream_history
-                .iter()
-                .filter(|e| ray(e))
-                .copied()
-                .collect(),
-            discharges: s
-                .discharges
-                .iter()
-                .filter(|d| ray(&d.ray))
-                .copied()
-                .collect(),
-            fire: s
-                .fire_history
-                .iter()
-                .filter(|p| ray(&p.ray))
-                .copied()
-                .collect(),
-            grains: s
-                .grains
-                .iter()
-                .filter(|g| near(g.from, g.lift))
-                .copied()
-                .collect(),
-            flows: s.flows.iter().filter(|f| ray(&f.ray)).cloned().collect(),
-            frost: s
-                .frost
-                .iter()
-                .filter(|f| near(f.at, f.lift))
-                .copied()
-                .collect(),
-            lulls: s
-                .lulls
-                .iter()
-                .filter(|l| near(l.at, l.lift))
-                .copied()
-                .collect(),
-            cover: s.cover.iter().filter(|c| ray(&c.wave)).copied().collect(),
+            sights: Sights {
+                arrows: p
+                    .arrows
+                    .iter()
+                    .filter(|a| a.below == floor && close(a.at.xz()))
+                    .copied()
+                    .collect(),
+                missiles: p
+                    .missiles
+                    .iter()
+                    .filter(|m| near(m.at, m.lift))
+                    .copied()
+                    .collect(),
+                cries: p
+                    .cries
+                    .iter()
+                    .filter(|c| near(c.at, c.lift))
+                    .copied()
+                    .collect(),
+                cues: p
+                    .cues
+                    .iter()
+                    .filter(|c| near(c.at, c.lift) || c.owner == view)
+                    .copied()
+                    .collect(),
+                effects: s.effects.iter().filter(|e| ray(e)).copied().collect(),
+                beams: s
+                    .beam_history
+                    .iter()
+                    .filter(|(_, e)| ray(e))
+                    .copied()
+                    .collect(),
+                streams: s
+                    .stream_history
+                    .iter()
+                    .filter(|e| ray(e))
+                    .copied()
+                    .collect(),
+                discharges: s
+                    .discharges
+                    .iter()
+                    .filter(|d| ray(&d.ray))
+                    .copied()
+                    .collect(),
+                fire: s
+                    .fire_history
+                    .iter()
+                    .filter(|p| ray(&p.ray))
+                    .copied()
+                    .collect(),
+                grains: s
+                    .grains
+                    .iter()
+                    .filter(|g| near(g.from, g.lift))
+                    .copied()
+                    .collect(),
+                flows: s.flows.iter().filter(|f| ray(&f.ray)).cloned().collect(),
+                frost: s
+                    .frost
+                    .iter()
+                    .filter(|f| near(f.at, f.lift))
+                    .copied()
+                    .collect(),
+                lulls: s
+                    .lulls
+                    .iter()
+                    .filter(|l| near(l.at, l.lift))
+                    .copied()
+                    .collect(),
+                cover: s.cover.iter().filter(|c| ray(&c.wave)).copied().collect(),
+            },
         }
     }
 
@@ -431,22 +449,9 @@ impl Picture {
         p.items = self.items.clone().into();
         p.graves.clone_from(&self.graves);
         p.messes.clone_from(&self.messes);
-        p.arrows.clone_from(&self.arrows);
         p.webs.clone_from(&self.webs);
-        p.missiles.clone_from(&self.missiles);
-        p.cries.clone_from(&self.cries);
-        p.cues.clone_from(&self.cues);
-        s.effects.clone_from(&self.effects);
-        s.beam_history.clone_from(&self.beams);
-        s.stream_history.clone_from(&self.streams);
-        s.discharges.clone_from(&self.discharges);
-        s.fire_history.clone_from(&self.fire);
-        s.grains.clone_from(&self.grains);
-        s.flows.clone_from(&self.flows);
-        s.frost.clone_from(&self.frost);
-        s.lulls.clone_from(&self.lulls);
-        s.cover.clone_from(&self.cover);
-        p.land.note(&s.actors);
+        self.sights.clone().put(s);
+        s.play.as_mut().unwrap().land.note(&s.actors);
     }
 
     pub fn clear(&self, s: &mut Snapshot) {

@@ -1,7 +1,7 @@
 use super::*;
 
 const REACH: f32 = 8.85;
-const STEP: f32 = 0.58;
+pub(super) const STEP: f32 = 0.58;
 
 pub(super) fn capture(
     state: &Snapshot,

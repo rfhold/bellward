@@ -4,7 +4,7 @@ use super::*;
 use crate::stance;
 
 /// A longer way in one tick is a jump, not a movement.
-const JUMP: f32 = 0.9;
+pub(super) const JUMP: f32 = 0.9;
 
 fn turn(a: Vec2, b: Vec2, t: f32) -> Vec2 {
     if a == Vec2::ZERO || b == Vec2::ZERO {
@@ -20,7 +20,7 @@ fn count(a: f32, b: f32, t: f32) -> f32 {
     if b < a { b } else { mix(a, b, t) }
 }
 /// A swept stream moves its far end a long way in one tick.
-const SWEEP: f32 = 5.;
+pub(super) const SWEEP: f32 = 5.;
 
 pub(super) fn between(a: &Actor, b: &Actor, t: f32) -> Actor {
     Actor {
@@ -33,11 +33,12 @@ pub(super) fn between(a: &Actor, b: &Actor, t: f32) -> Actor {
     }
 }
 
-fn effect(old: &Effect, new: &mut Effect, t: f32) {
+/// `ticks` lie between the two.
+pub(super) fn effect(old: &Effect, new: &mut Effect, t: f32, ticks: f32) {
     let there = new.arrived();
     let jump = match new.kind {
-        Ray(Beam | Ice) | Tail(Beam | Ice) => SWEEP,
-        _ => JUMP,
+        Ray(Beam | Ice) | Tail(Beam | Ice) => SWEEP * ticks.min(2.),
+        _ => JUMP * ticks,
     };
     if old.a.distance(new.a) < jump {
         new.a = old.a.lerp(new.a, t);
@@ -170,13 +171,13 @@ impl Snapshot {
                     far(p).total_cmp(&far(q))
                 });
             if let Some(old) = old {
-                effect(old, new, t);
+                effect(old, new, t, 1.);
             }
         }
         for new in &mut s.fire_history {
             let key = |p: &Parcel| (p.ray.owner, p.ray.born);
             if let Some(old) = old.fire_history.iter().find(|p| key(p) == key(new)) {
-                effect(&old.ray, &mut new.ray, t);
+                effect(&old.ray, &mut new.ray, t, 1.);
                 new.dir = turn(old.dir, new.dir, t);
             } else if new.ray.a.distance(new.ray.b) < JUMP {
                 new.ray.b = new.ray.a.lerp(new.ray.b, t);

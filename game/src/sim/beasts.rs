@@ -39,6 +39,8 @@ pub(crate) use pose::Bones;
 pub use pose::{Animal, Doing, Place};
 pub use returning::Coming;
 pub(crate) use rig::rigged;
+#[cfg(feature = "minds")]
+pub(crate) use upright::SPEED as MISSILE;
 pub use upright::{Missile, Upright};
 pub use wings::Wing;
 
