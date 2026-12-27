@@ -227,6 +227,16 @@ fn facts(n: &Balance) -> Facts {
         }),
     );
     f.insert("returns", returns(n));
+    let [one, two, three, four, _] = crate::sim::stakes::PACK_COUNTS;
+    f.insert(
+        "stakes",
+        format!(
+            "| 0 | Nothing. You stand outside the wasteland or underground. |\n\
+             | 1 to 3 | The best {one}, {two} or {three} stacks in your pack |\n\
+             | 4 | The best {four} stacks and your best worn piece |\n\
+             | 5 | Everything you carry, even your tools |"
+        ),
+    );
 
     f.insert("columns", list(1..=5, " | ", |tier| metal(tier).into()));
     f.insert("lines", "---|".repeat(5));

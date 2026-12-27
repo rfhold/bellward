@@ -1,4 +1,4 @@
-//! How long a tick takes with many characters on a land of the island's size:
+//! How long a tick takes with many characters and the island's full population:
 //! `cargo test --release --no-default-features --features minds --test scale -- --ignored --nocapture`
 //! The first test measures the rules alone. `SCALE=12,250,1000` chooses how many people, and
 //! `MODES=wide,dense,crowd` where they stand: all over the land, all in River road, or in one heap
@@ -6,11 +6,10 @@
 //! `TICKS=7200` lets both go on for longer.
 use bellward_effects::{
     sim::{Spell::*, *},
-    terrain::{OTHER, TERRAIN},
+    terrain::TERRAIN,
 };
 use glam::{Vec2, vec2};
 use std::{
-    fmt::Write,
     sync::{Mutex, MutexGuard},
     time::Instant,
 };
@@ -20,28 +19,11 @@ const GOAL: f64 = 14.;
 const PEOPLE: usize = 1000;
 const MOBS: usize = 600;
 
-/// River road in the corner of a land as large as the island, with woods and herds everywhere.
-fn wide() -> String {
-    let mut out = String::new();
-    for line in include_str!("../assets/world.txt").lines() {
-        if line.starts_with("bounds") {
-            out.push_str("bounds -620,-420 265,234\nwood 0.24 pine,oak,gold -660,-460 300,-460 300,270 -660,270\n");
-        } else if !line.starts_with("herd") {
-            writeln!(out, "{line}").unwrap();
-        }
-    }
-    let kinds = ["stag 6", "sheep 6", "chicken 6"];
-    for i in 0..MOBS / 6 {
-        let at = vec2(-600. + (i % 10) as f32 * 44., -400. + (i / 10) as f32 * 32.);
-        writeln!(out, "herd {} {},{} 14", kinds[i % 3], at.x, at.y).unwrap();
-    }
-    out
-}
-/// One measurement at a time, and all of them on that land.
+/// One measurement at a time.
 fn alone() -> MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
     let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    OTHER.get_or_init(wide);
+    assert_eq!(TERRAIN.herds.iter().map(|h| h.1).sum::<usize>(), MOBS);
     one
 }
 /// The first second does not count. Long enough to burn woods, so that what they leave shows.
@@ -66,7 +48,14 @@ fn dry(at: Vec2) -> Vec2 {
 }
 fn anywhere(i: usize) -> Vec2 {
     let (low, high) = (WORLD.low, WORLD.high);
-    dry(low + (high - low) * vec2(dice(i * 2), dice(i * 2 + 1)))
+    for trial in 0..256 {
+        let k = (i + trial * PEOPLE) * 2;
+        let p = low + (high - low) * vec2(dice(k), dice(k + 1));
+        if TERRAIN.shore(p) < 0. && foot::walkable(p) {
+            return dry(p);
+        }
+    }
+    panic!("no dry starting place for {i}")
 }
 fn part(i: usize, at: Vec2) -> Part {
     Part {

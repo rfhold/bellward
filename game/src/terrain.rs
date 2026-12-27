@@ -598,14 +598,12 @@ impl Terrain {
     /// Metres from the shore of the river or the sea, more than zero in the water, up to 12.
     pub fn shore(&self, p: Vec2) -> f32 {
         let q = (p - self.low + ROOM) * FINE;
-        let cell = q.floor();
-        if cell.min_element() < 0.
-            || cell.x as usize + 1 >= self.size.0
-            || cell.y as usize + 1 >= self.size.1
+        if q.min_element() < 0. || q.x + 1. >= self.size.0 as f32 || q.y + 1. >= self.size.1 as f32
         {
             return if self.coast.is_empty() { -FAR } else { FAR };
         }
-        let f = q - cell;
+        let cell = q.as_ivec2();
+        let f = q - cell.as_vec2();
         let i = cell.y as usize * self.size.0 + cell.x as usize;
         let row = |i: usize| self.shore[i] + (self.shore[i + 1] - self.shore[i]) * f.x;
         let (a, b) = (row(i), row(i + self.size.0));

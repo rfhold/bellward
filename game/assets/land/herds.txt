@@ -1,6 +1,6 @@
 # River road, besides the stags, sheep and chickens of world.txt.
 herd donkey 4 -72,82 9
-herd donkey 4 -36,72 10
+herd donkey 4 -54,67 10
 herd cow 5 10,93 11
 herd cow 4 -65,61 10
 herd bull 2 -62,68 9

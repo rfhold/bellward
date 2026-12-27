@@ -61,8 +61,7 @@ fn wet(p: Vec2) -> bool {
 }
 /// In a house, or a step from going through its door.
 fn housed(p: Vec2) -> bool {
-    let [a, b] = TERRAIN.grove;
-    if p.cmplt(a - 8.).any() || p.cmpgt(b + 8.).any() {
+    if p.cmplt(LAND.low).any() || p.cmpgt(LAND.low + LAND.span()).any() {
         return false;
     }
     let mut houses = TOWN.iter().filter(|t| t.is_building());

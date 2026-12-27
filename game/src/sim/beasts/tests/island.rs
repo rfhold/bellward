@@ -49,6 +49,14 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
             a.at
         );
         assert_eq!(a.lift, WORLD.stand(a.at, herd.lift));
+        if !below {
+            assert!(
+                !crate::sim::beasts::returning::by_gate(a.at),
+                "{:?} blocks a barn gate at {}",
+                b.kind,
+                a.at
+            );
+        }
         if b.kind != Crocodile {
             assert!(
                 foot::reached(a.at, foot::storey(a.lift)),
@@ -89,6 +97,126 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
         assert_eq!(kinds[i], list.iter().map(|k| *k as u8).collect(), "{name}");
         println!("{name}: {} mobs of {} kinds", found[i], kinds[i].len());
     }
+}
+
+#[test]
+fn the_island_herds_have_a_way_back() {
+    use crate::sim::land::depth_at;
+    use Beast::*;
+    let mut s = world();
+    let mut homes = BTreeSet::new();
+    let mut kinds = BTreeSet::new();
+    let mut exits = vec![];
+    let mut wrong = vec![];
+    for (i, a, f) in animals(s.snapshot()) {
+        let b = f.beast.as_ref().unwrap();
+        let home = b.mind.as_ref().unwrap().home;
+        if !b.kind.door() || !homes.insert(home) {
+            continue;
+        }
+        kinds.insert(b.kind as u8);
+        let h = &HERDS[home];
+        let c = Coming::new(b, a, h, true, 1);
+        let outside = h.lift >= 0.;
+        let near = |name: &str, distance: f32| {
+            TERRAIN.landmarks.iter().any(|m| {
+            matches!(m.site, crate::terrain::Site::Local(j, _) if TERRAIN.models[j].name == name)
+                && m.at.distance(c.at) < distance
+        })
+        };
+        let right = match b.kind {
+            Donkey | Cow | Bull => TOWN.iter().any(|p| {
+                p.name.ends_with("barn") && p.inside(c.at, 0) && !p.inside(c.at + c.way * 2., 0)
+            }),
+            Bear | Ogre | Wolf => near("tundra-den", 2.) || near("hills-den", 2.),
+            Goblin if outside => near("hills-burrow", 2.),
+            Owl => near("haunted-hollow", 2.5),
+            Goat => near("hills-ledge", 4.) && c.lift > 0.5,
+            Ibex => near("tundra-crag", 2.) && c.lift > 1.,
+            Camel => c.lift > 0.1,
+            Horse => crate::sim::start::GROWN
+                .iter()
+                .any(|(q, body)| *body == Body::Post && q.distance(c.at) < 2.),
+            Imp => near("waste-vent", 0.1) && c.lift > 0.3,
+            Unicorn => near("meadows-ring", 0.1),
+            Werewolf => TERRAIN.trail(c.at) <= 0.,
+            Crab => {
+                (0.005..0.3).contains(&depth_at(c.at, c.lift)) && depth_at(c.at + c.way, 0.) == 0.
+            }
+            Crocodile => depth_at(c.at, c.lift) > 0.5,
+            Skeleton => c.at == a.at,
+            _ => true,
+        };
+        if !right || !WORLD.room(c.at, c.lift) || outside == cave::below(c.at, c.lift) {
+            wrong.push(format!(
+                "{:?} at {} -> {}, height {}, depth {}",
+                b.kind,
+                h.at,
+                c.at,
+                c.lift,
+                depth_at(c.at, c.lift)
+            ));
+        }
+        println!(
+            "door {} {} {} {} {} {} {} {}",
+            b.kind.name(),
+            h.at.x,
+            h.at.y,
+            c.at.x,
+            c.at.y,
+            c.lift,
+            c.way.x,
+            c.way.y
+        );
+        exits.push((i, c));
+    }
+    assert_eq!(kinds.len(), 30);
+    let (actors, play) = s.stage();
+    for &(id, c) in &exits {
+        actors[id].hp = 0.;
+        actors[id].kind = Body::Gone;
+        let b = play.fighters[id].beast.as_mut().unwrap();
+        b.bones = Bones::Gathered;
+        b.dead = 10.;
+        b.left = 0.;
+        b.coming = Some(c);
+    }
+    s.tend();
+    for _ in 0..129 {
+        s.play_step([Pad::default()]);
+    }
+    for (i, c) in exits {
+        let a = s.snapshot().actors[i];
+        let b = s.snapshot().play.as_ref().unwrap().fighters[i]
+            .beast
+            .as_ref()
+            .unwrap();
+        let k = b.kind;
+        if a.hp <= 0.
+            || matches!(
+                k,
+                Cow | Bull
+                    | Donkey
+                    | Bear
+                    | Wolf
+                    | Goat
+                    | Ibex
+                    | Ogre
+                    | Horse
+                    | Camel
+                    | Crab
+                    | Unicorn
+            ) && (a.at.distance(c.at) < 0.8
+                || matches!(k, Goat | Ibex) && a.lift >= c.lift
+                || matches!(k, Cow | Bull | Donkey) && TOWN.iter().any(|p| p.inside(a.at, 0)))
+        {
+            wrong.push(format!(
+                "{k:?} stuck: {} at {} -> {} at {}",
+                c.at, c.lift, a.at, a.lift
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]

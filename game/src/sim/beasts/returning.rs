@@ -11,6 +11,9 @@ use crate::{
 use glam::{Vec2, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
+mod doors;
+pub(super) use doors::by_gate;
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Coming {
     #[serde(with = "point")]
@@ -61,6 +64,7 @@ impl Coming {
                 Crab if world => TERRAIN.shore(q).abs(),
                 Crocodile => -depth_at(q, floor(q)),
                 Goat | Ibex | Camel => -floor(q) + distance * 0.002,
+                Werewolf if world => TERRAIN.trail(q),
                 Unicorn | SpiderQueen | Troll | Dracula => distance,
                 _ => -distance + q.distance(b.born) * 0.45,
             }
@@ -80,8 +84,9 @@ impl Coming {
         } else {
             (at, floor(at))
         };
-        let home = (herd.at - at).normalize_or(p.dir);
-        let way = if !world || k.arrives_by_air() {
+        let exit = world.then(|| doors::exit(herd, at)).flatten();
+        let (at, lift, home) = exit.unwrap_or((at, lift, (herd.at - at).normalize_or(p.dir)));
+        let way = if !world || k.arrives_by_air() || exit.is_some() {
             home
         } else {
             (0..16)
@@ -190,14 +195,14 @@ impl Coming {
             return Some(self);
         }
         let r = kind.model().radius;
-        let clear = |at| {
-            actors.iter().take(play.fighters.len()).all(|a| {
+        let clear = |at, lift| {
+            actors.iter().all(|a| {
                 a.hp <= 0.
-                    || !super::super::level(a.lift, self.lift)
+                    || !super::super::level(a.lift, lift)
                     || a.at.distance(at) >= a.radius() + r
             })
         };
-        if clear(self.at) {
+        if clear(self.at, self.lift) {
             return Some(self);
         }
         for step in 1..=3 {
@@ -218,7 +223,7 @@ impl Coming {
                         continue;
                     }
                 }
-                if clear(at) {
+                if clear(at, lift) {
                     (self.at, self.lift) = (at, lift);
                     return Some(self);
                 }
@@ -269,7 +274,7 @@ impl Coming {
         } else {
             home.at
         };
-        let dir = if flying {
+        let dir = if flying && (b.kind != Beast::Owl || self.age > 24) {
             (to - p.at).normalize_or(p.dir)
         } else {
             self.way

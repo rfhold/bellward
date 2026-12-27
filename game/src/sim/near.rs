@@ -154,7 +154,8 @@ const MOST: f32 = 36.;
 pub(crate) struct Near {
     /// Where each bucket of cells begins in `ids`, and where the last one ends.
     begins: Vec<u32>,
-    ids: Vec<u32>,
+    /// Keep the rest of the hash: distant cells often share a bucket in a sparse world.
+    ids: Vec<(u32, u32)>,
     /// Too large for cells, or put somewhere else since `fill`.
     anywhere: Vec<u32>,
 }
@@ -183,12 +184,12 @@ impl Near {
             *b = end;
         }
         self.ids.clear();
-        self.ids.resize(end as usize, 0);
+        self.ids.resize(end as usize, (0, 0));
         for (id, low, high) in things {
             for c in cells(low, high, MOST).into_iter().flatten() {
                 let b = &mut self.begins[bucket(c, buckets)];
                 *b -= 1;
-                self.ids[*b as usize] = id as u32;
+                self.ids[*b as usize] = (hash(c), id as u32);
             }
         }
     }
@@ -207,13 +208,20 @@ impl Near {
                 Some(all) => all.for_each(|c| {
                     let k = bucket(c, buckets);
                     let some = self.begins[k] as usize..self.begins[k + 1] as usize;
-                    out.extend(self.ids[some].iter().map(|i| *i as usize));
+                    let key = hash(c);
+                    for &(cell, id) in &self.ids[some] {
+                        if cell == key {
+                            out.push(id as usize);
+                        }
+                    }
                 }),
-                None => out.extend(self.ids.iter().map(|i| *i as usize)),
+                None => out.extend(self.ids.iter().map(|&(_, i)| i as usize)),
             }
         }
-        out[first..].sort_unstable();
-        out.dedup();
+        if out.len() > first + 1 {
+            out[first..].sort_unstable();
+            out.dedup();
+        }
     }
 }
 /// The cells of a box. None if they are more than `most`.
@@ -225,9 +233,12 @@ fn cells(low: Vec2, high: Vec2, most: f32) -> Option<impl Iterator<Item = IVec2>
         (from.y..=to.y).flat_map(move |y| (from.x..=to.x).map(move |x| IVec2::new(x, y)))
     })
 }
-fn bucket(cell: IVec2, buckets: usize) -> usize {
+fn hash(cell: IVec2) -> u32 {
     let h = (cell.x as u32).wrapping_mul(0x9e37_79b1) ^ (cell.y as u32).wrapping_mul(0x85eb_ca77);
-    (h ^ h >> 15) as usize & (buckets - 1)
+    h ^ h >> 15
+}
+fn bucket(cell: IVec2, buckets: usize) -> usize {
+    hash(cell) as usize & (buckets - 1)
 }
 
 /// The wards of one moment, in the order of the effects.

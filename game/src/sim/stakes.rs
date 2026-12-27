@@ -9,6 +9,7 @@ use glam::Vec2;
 use std::cmp::Reverse;
 
 pub const RINGS: [f32; 4] = [100., 78., 56., 30.];
+pub(crate) const PACK_COUNTS: [usize; RINGS.len() + 1] = [3, 6, 10, 15, PACK_SLOTS];
 
 pub fn ring(at: Vec2, lift: f32) -> Option<usize> {
     if cave::below(at, lift) || TERRAIN.area(at) != Area::Waste {
@@ -74,7 +75,7 @@ impl Stakes {
             }
         }
         let pack = gear.pack.iter().enumerate().map(|(i, t)| (i, t.item));
-        best(n, &mut out.pack, pack, [3, 6, 10, 15, PACK_SLOTS][ring]);
+        best(n, &mut out.pack, pack, PACK_COUNTS[ring]);
         if ring >= 3 {
             let worn = gear
                 .worn
@@ -124,6 +125,25 @@ impl Stakes {
             .filter_map(|pick| gear.drop_pick(pick))
             .collect()
     }
+
+    /// One id per marked stack or piece, in pack, worn and belt order.
+    pub(crate) fn marked(&self, gear: &Gear) -> Vec<ItemIndex> {
+        let pack = gear
+            .pack
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| self.pack[i].then_some(t.item));
+        let worn =
+            gear.worn.iter().enumerate().filter_map(|(i, t)| {
+                t.filter(|_| self.worn[i] && (i != OFF || !gear.two_handed()))
+            });
+        let belt = gear
+            .belt
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.filter(|_| self.belt[i]));
+        pack.chain(worn).chain(belt).collect()
+    }
 }
 
 impl Play {
@@ -132,13 +152,22 @@ impl Play {
     }
 
     pub fn stakes(&self, id: usize, p: &Actor) -> Stakes {
+        self.risk(id, p)
+            .map(|(_, stakes)| stakes)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn risk(&self, id: usize, p: &Actor) -> Option<(u8, Stakes)> {
         if self.land.solid.is_some()
             && p.kind == Body::Person
             && let Some(r) = ring(p.at, p.lift)
         {
-            return Stakes::select(&self.fighters[id].gear, &self.balance, r);
+            return Some((
+                r as u8 + 1,
+                Stakes::select(&self.fighters[id].gear, &self.balance, r),
+            ));
         }
-        Stakes::default()
+        None
     }
 
     pub(super) fn forfeit(&mut self, id: usize, actors: &[Actor]) {

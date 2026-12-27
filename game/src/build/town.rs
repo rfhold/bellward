@@ -23,6 +23,7 @@ pub static PLANS: &[(&str, &str)] = &plans![
     "square",
     "cabin",
     "barn",
+    "fieldbarn",
     "stilts",
     "castle",
     "headframe",

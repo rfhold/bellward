@@ -78,7 +78,10 @@ pub static HERDS: LazyLock<Arc<Vec<Herd>>> = LazyLock::new(|| {
                     if !kind.door() && area == crate::terrain::Area::Road {
                         return true;
                     }
-                    if TERRAIN.area(p) != area || !WORLD.room(p, WORLD.stand(p, lift)) {
+                    if TERRAIN.area(p) != area
+                        || !WORLD.room(p, WORLD.stand(p, lift))
+                        || super::returning::by_gate(p)
+                    {
                         return false;
                     }
                     close.clear();
@@ -278,6 +281,7 @@ impl Server {
                 // One that was thrown into a house or a river goes home once nobody looks. Whoever
                 // leads it does.
                 if let Some(home) = home
+                    && b.coming.is_none()
                     && (s.tick + id as u32).is_multiple_of(ASTRAY)
                     && b.place == Place::Ground
                     && !Ground::of(b.kind, &play.land).at_lift(p.lift).free(p.at)

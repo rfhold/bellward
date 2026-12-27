@@ -70,6 +70,10 @@ fn death_in_each_ring_loses_exactly_the_marked_things_to_the_ground() {
         let (actors, play) = s.stage();
         assert_eq!(ring(at, actors[0].lift), Some(i));
         let marked = play.stakes(0, &actors[0]);
+        assert_eq!(
+            play.risk(0, &actors[0]),
+            Some((i as u8 + 1, marked.clone()))
+        );
         let count = |m: &[bool]| m.iter().filter(|&&v| v).count();
         assert_eq!(count(&marked.pack), [3, 6, 10, 15, 18][i]);
         assert_eq!(count(&marked.worn), [0, 0, 0, 1, 4][i]);
@@ -80,7 +84,12 @@ fn death_in_each_ring_loses_exactly_the_marked_things_to_the_ground() {
             assert!(marked.worn[OFF]);
         }
         let mut kept = play.fighters[0].gear.clone();
+        let mut shown = marked.marked(&kept);
         let mut expected = marked.take(&mut kept);
+        shown.sort_unstable();
+        let mut lost: Vec<_> = expected.iter().map(|t| t.item).collect();
+        lost.sort_unstable();
+        assert_eq!(shown, lost);
         let f = &mut play.fighters[0];
         f.ails
             .give(Ail::Poison, Bout::new(40, i % 2, Action::Knife, 1000.));

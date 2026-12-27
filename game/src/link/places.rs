@@ -32,7 +32,7 @@ impl Spot {
     }
 }
 /// Buildings by their label in town.txt.
-const BUILDINGS: [(&str, &str, &str); 37] = [
+const BUILDINGS: [(&str, &str, &str); 41] = [
     (
         "inn",
         "the inn",
@@ -62,6 +62,26 @@ const BUILDINGS: [(&str, &str, &str); 37] = [
     ("smithy", "the smithy", "Metal weapons and tools lie there"),
     ("cabin", "the cabin", "A hut on the way to the river"),
     ("barn", "the barn", "Hay and room, near the river"),
+    (
+        "mill-barn",
+        "the mill barn",
+        "Cattle and donkeys near the windmill",
+    ),
+    (
+        "east-barn",
+        "the east barn",
+        "Cows in the eastern Flower meadows",
+    ),
+    (
+        "north-barn",
+        "the north barn",
+        "A pasture west of the flower ring",
+    ),
+    (
+        "brook-barn",
+        "the brook barn",
+        "Cows in the middle of the meadows",
+    ),
     (
         "stilts",
         "the stilt house",

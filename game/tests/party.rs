@@ -268,7 +268,7 @@ fn peaceful_examples_meet_and_hurt_nobody() {
                 let snapshot = s.snapshot();
                 let blows = &snapshot.play.as_ref().unwrap().touches;
                 assert!(
-                    blows.iter().all(|t| t.amount <= 0.),
+                    blows.iter().all(|t| t.amount <= 0. || t.by >= names.len()),
                     "{i} {j}: {blows:?}\n{a}\n{b}"
                 );
                 let [p, q] = [0, 1].map(|n| snapshot.actors[n].at);

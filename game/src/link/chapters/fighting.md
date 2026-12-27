@@ -31,7 +31,7 @@ A roll protects only in its first part, a quarter of a second. A dash is short a
 
 | Rolls through | Hits a roll all the same |
 |---|---|
-| `beam orb bolt lance strike`, arrows, sword, staff, wand, axe, pickaxe, the blows of animals | knife, `fire ice chain nova burst inferno push gust` |
+| `beam orb bolt lance strike`, arrows, sword, staff, wand, axe, pickaxe, the blows of animals | knife, `fire breath ice chain nova burst inferno push gust` |
 
 - `danger(seconds)` is a spell in the air that will reach you. Roll to the **side** when `danger(0.3)` finds one.
 - Against rings (`nova burst frost gust`) get out of their reach. Against `inferno` go to the side while it is gathered: `who.doing.action` is `"inferno"`.

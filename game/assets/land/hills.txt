@@ -117,6 +117,22 @@ landmark hills-talus -115,-257 33 0.89
 landmark hills-ledge -153,-275 -14 0.84
 landmark hills-ledge -237,-282 4 1.08
 landmark hills-ledge -303,-265 44 0.77
+
+# Mouths facing the feeding grounds.
+landmark hills-burrow 34,-137 -11 0.74
+landmark hills-burrow -34,-89 -34 0.82
+landmark hills-burrow -8,-169 -23 0.75
+landmark hills-burrow 4,-222 68 0.78
+landmark hills-burrow -87,-267 8 0.8
+landmark hills-den 17,-182 -90 1.06
+landmark hills-den -42,-255 -23 0.94
+landmark hills-den -103,-220 11 0.96
+landmark hills-den 26,-259 -8 0.87
+landmark hills-den -45,-161 -34 0.97
+landmark hills-den -63,-104 14 0.81
+landmark hills-ledge -60,-140 -9 0.91
+landmark hills-ledge -118.76,45.55 144 0.44
+landmark hills-ledge -98.87,8.20 12 0.44
 trail 1.23 -19,-171 -3,-183 13,-199 14,-218 2,-238 -18,-248 -33,-267 -36,-287
 
 spots slate -65,-71 -67,-68 -62,-69 -39,-127 -43,-130 -42,-126

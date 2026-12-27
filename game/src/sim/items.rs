@@ -1,7 +1,7 @@
 //! Item catalog, equipment and the loose items on the ground.
 //! Models are matched by catalog index only; nothing here loads a mesh.
 use super::{
-    Actor, Balance, Numbers,
+    Actor, Balance, Numbers, foot,
     land::{Land, around, depth_at},
     level,
     play::Action,
@@ -468,7 +468,7 @@ impl Item {
             "K10" => "Webs and poison have no effect.",
             "M06" => "Mobs take longer to notice you.",
             "M07" => "Climb rock ledges.",
-            "N04" => "Rise once without help.",
+            "N04" => "Rise once without help. Return from your grave to use it again.",
             "O05" => "Hits cannot push you.",
             "O06" => "Roll through bodies.",
             "O07" => "Fly as bats instead of rolling.",
@@ -1363,6 +1363,9 @@ pub(crate) fn settle(
             items.nearby(p, ITEM_GAP).all(|(_, l)| apart(p, l))
                 && clear(p, lift, land, actors)
                 && reaches(land.solid, at, lift, p, lift)
+                && land
+                    .solid
+                    .is_none_or(|w| foot::reached(p, foot::storey(w.stand(p, lift))))
         })
         .unwrap_or(at);
     let lift = land.solid.map_or(0., |solid| solid.stand(at, lift));

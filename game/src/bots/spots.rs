@@ -279,7 +279,7 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Seen {
     sort: Sort,
-    at: Vec2,
+    pub(super) at: Vec2,
     lift: f32,
     radius: f32,
     ripe: bool,
@@ -322,15 +322,15 @@ pub(super) fn around(
     all
 }
 /// What of it one character sees, the nearest first.
-pub(super) fn seen(
-    all: &[Seen],
+pub(super) fn seen<'a>(
+    all: impl Iterator<Item = &'a Seen>,
     me: Vec2,
     f: &Fighter,
     n: &Balance,
     eyes: super::sight::Eyes,
 ) -> Vec<Spot> {
     let mut known: [Option<bool>; Sort::ALL.len()] = Default::default();
-    let mut spots: Vec<_> = (all.iter())
+    let mut spots: Vec<_> = all
         .filter(|s| eyes.see(s.at, s.lift))
         .map(|s| {
             let work = n.work(s.sort);

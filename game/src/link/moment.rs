@@ -223,6 +223,8 @@ pub struct Body {
     /// Original meal strength and ticks still to run.
     #[serde(default, skip_serializing_if = "zero")]
     pub meal: (u8, u32),
+    #[serde(default, skip_serializing_if = "zero")]
+    pub(crate) powers: crate::sim::Powers,
     /// What it carries, or what lies in its grave: worn by place, and the pack.
     pub worn: BTreeMap<String, Item>,
     pub pack: Vec<Item>,
@@ -525,6 +527,7 @@ impl Body {
             stamina: f.stamina,
             endurance: seconds(f.endurance),
             meal: (f.meal.peak, f.meal.left),
+            powers: f.powers,
             worn,
             pack,
             belt: hung(gear),
@@ -963,6 +966,7 @@ fn restore(
     }
     f.stamina = share(body.stamina, play.balance.stamina.all);
     f.endurance = ticks(body.endurance).min(play.balance.potions.endurance);
+    f.powers = body.powers.restored();
     if body.arrives {
         return false;
     }

@@ -113,7 +113,7 @@ local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
 	"belt", "working", "meal", "fortified", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
-	"talking", "teleporting", "circles", "indoors", "saddle", "rope" })
+	"talking", "teleporting", "circles", "indoors", "saddle", "rope", "wasteland", "stakes" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
