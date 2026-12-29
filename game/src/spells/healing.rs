@@ -355,7 +355,7 @@ pub(crate) fn breeze(state: &Snapshot, at: Vec2) -> Vec2 {
         match v.kind {
             Wave(Mend | Revive) => {
                 let d = at - v.a;
-                let e = (v.radius() - d.length()).max(-0.4);
+                let e = v.radius() - d.length();
                 let push = (-(e / 0.55).powi(2)).exp() * smooth((0.80 - v.age) * 3.);
                 sum += d.normalize_or_zero() * (0.75 * push * wave_fade(*v));
             }

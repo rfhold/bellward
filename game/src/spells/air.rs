@@ -69,6 +69,14 @@ fn clock(f: &Frame, l: &Lull, tick: u32) -> (f32, f32) {
     (f.ticks(tick - l.start) * DT - gone, gone)
 }
 
+/// How far from its middle a lull moves the grass at most.
+pub(crate) fn reach(l: &Lull) -> f32 {
+    match l.stage {
+        Stage::Gather => 1.3 + 2.1 * size(l.stack),
+        Stage::Hold => l.radius + 0.1,
+        Stage::Whirl => 0.,
+    }
+}
 /// Lean of the grass toward gathering air and away from a held Gust.
 pub(crate) fn draft(state: &Snapshot, at: Vec2) -> Vec2 {
     let mut sum = Vec2::ZERO;

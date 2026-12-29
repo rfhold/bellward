@@ -55,11 +55,31 @@ impl Sprig {
         item.distance_squared(self.at) < (self.reach + 0.3).powi(2)
     }
 }
-/// The wind that spells make at a plant.
-pub(crate) fn wind(state: &Snapshot, s: &Sprig) -> Vec2 {
-    state.airflow(s.at)
-        + crate::spells::healing::breeze(state, s.at)
-        + crate::spells::air::draft(state, s.at)
+/// The wind that spells make at a place.
+pub(crate) fn wind(state: &Snapshot, at: Vec2) -> Vec2 {
+    state.airflow(at)
+        + crate::spells::healing::breeze(state, at)
+        + crate::spells::air::draft(state, at)
+}
+/// Circles round all places where `wind` is more than a breath.
+pub(crate) fn windy(state: &Snapshot) -> Vec<(Vec2, f32)> {
+    use crate::sim::{Kind::*, Spell::*};
+    let effects = state.effects.iter().filter_map(|e| match e.kind {
+        Wave(Vortex) => Some((e.a, e.radius())),
+        Wave(Gust) => Some((e.a, e.radius() + 1.7)),
+        Wave(Mend | Revive) => Some((e.a, e.radius() + 1.3)),
+        Ray(Link) => Some((e.b, 2.2 * e.size().max(1.))),
+        Ray(Push) => {
+            let long = e.a.distance(e.b) + 0.4;
+            let wide = (0.46 + 0.17 * long) * e.size();
+            Some(((e.a + e.b) / 2., long / 2. + 0.2 + wide))
+        }
+        _ => None,
+    });
+    let lulls = state.lulls.iter();
+    effects
+        .chain(lulls.map(|l| (l.at, crate::spells::air::reach(l))))
+        .collect()
 }
 
 pub(crate) struct Palette {
@@ -415,7 +435,7 @@ impl Frame {
             let wind = if still || s.wind == 0. {
                 Vec2::ZERO
             } else {
-                wind(state, s)
+                wind(state, s.at)
             };
             let sway = (self.time * 1.7 + s.at.x + s.at.y * 1.7).sin() * 0.10;
             let mut shift = wind * 1.5 + Vec2::X * sway;

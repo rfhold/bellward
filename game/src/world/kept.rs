@@ -20,6 +20,61 @@ pub struct Rooted {
 /// Added to the height of the ground under the plant.
 const PLANT: f32 = 131072.;
 
+/// The wind of spells over the whole picture, on a square grid. Plants read it on the graphics card.
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct Air {
+    /// The first node: east and south.
+    from: [f32; 2],
+    /// Metres between two nodes.
+    step: f32,
+    /// 0: no wind anywhere.
+    blows: f32,
+    nodes: [[f32; 2]; Air::SIDE * Air::SIDE],
+}
+impl Default for Air {
+    fn default() -> Self {
+        Self::zeroed()
+    }
+}
+impl Air {
+    /// Repeated in `shader` and kept.wgsl of the renderer.
+    pub const SIDE: usize = 128;
+    fn measure(&mut self, state: &Snapshot, cam: Camera) {
+        let (half, deep) = (cam.width * 0.5, cam.width * 0.5 / (cam.ratio * cam.eye.y));
+        // Room for the river bed and the hills, as in `round`.
+        let far = half.hypot(deep) + 4.;
+        let step = 2. * far / (Self::SIDE - 2) as f32;
+        // Nodes stay in their places while the picture moves, or the grass would tremble.
+        let from = ((cam.center - far) / step).floor();
+        let was = std::mem::take(&mut self.blows) > 0.;
+        if was {
+            self.nodes.fill([0.; 2]);
+        }
+        (self.from, self.step) = ((from * step).to_array(), step);
+        let last = Self::SIDE as f32 - 1.;
+        let mut done = vec![];
+        for (at, reach) in crate::world::ground::windy(state) {
+            let low = ((at - reach) / step - from).floor().max(Vec2::ZERO);
+            let high = ((at + reach) / step - from).ceil().min(Vec2::splat(last));
+            if low.cmpgt(high).any() {
+                continue;
+            }
+            done.resize(self.nodes.len(), false);
+            self.blows = 1.;
+            for z in low.y as usize..=high.y as usize {
+                for x in low.x as usize..=high.x as usize {
+                    let i = z * Self::SIDE + x;
+                    if !std::mem::replace(&mut done[i], true) {
+                        let at = (from + vec2(x as f32, z as f32)) * step;
+                        self.nodes[i] = crate::world::ground::wind(state, at).to_array();
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Kept {
     pub on: bool,
@@ -32,6 +87,7 @@ pub struct Kept {
     pub reset: bool,
     /// Where people stand, who push plants aside. The last number is 1 for each of them.
     pub people: [[f32; 4]; 8],
+    pub air: Air,
     last: u64,
 }
 impl Kept {
@@ -114,13 +170,7 @@ fn bound(state: &Snapshot) -> Option<Vec2> {
 impl Frame {
     pub(crate) fn patch(&mut self, state: &Snapshot, p: &mut Patch) {
         let play = state.play.as_ref();
-        let calm = state.effects.is_empty() && state.lulls.is_empty();
-        if !self.kept.on
-            || !calm
-                && p.plants
-                    .iter()
-                    .any(|s| s.wind > 0. && crate::world::ground::wind(state, s).length() > 0.004)
-        {
+        if !self.kept.on {
             self.solid.extend_from_slice(&p.still);
             self.grow(state, &p.plants);
             return;
@@ -297,6 +347,9 @@ impl Frame {
     }
     pub(crate) fn keep_people(&mut self, state: &Snapshot) {
         self.kept.shown.clear();
+        if self.kept.on {
+            self.kept.air.measure(state, self.cam);
+        }
         let people = state.play.iter().flat_map(|p| &p.fighters);
         let mut places: Vec<_> = (people.zip(&state.actors))
             .filter(|(f, a)| !stay::empty(a, f))
@@ -317,7 +370,7 @@ mod tests {
         Frame, LIVE,
         sim::{Pad, Server},
     };
-    use glam::vec2;
+    use glam::{Vec2, vec2};
 
     #[test]
     fn a_still_world_is_sent_once() {
@@ -474,5 +527,116 @@ mod tests {
         }
         println!("sent after the start: {sent}");
         assert!(sent < 400, "{sent}");
+    }
+
+    /// The grid holds the same wind that every plant used to ask for, and no spell sends the ground
+    /// again.
+    #[test]
+    fn grass_in_the_wind_of_spells_stays_on_the_card() {
+        use crate::sim::{Spell, play::Action};
+        let at = vec2(110., -172.);
+        for spell in [
+            Spell::Link,
+            Spell::Mend,
+            Spell::Gust,
+            Spell::Vortex,
+            Spell::Push,
+        ] {
+            let mut s = Server::world();
+            s.endless(0, true);
+            s.stage().0[0].at = at;
+            s.stage().0[1].at = at + vec2(2., 0.);
+            s.stage().0[1].hp = 50.;
+            let mut f = Frame::default();
+            f.kept.on = true;
+            f.cam.zoom = 0.6;
+            let (mut windy, mut calm) = (0, 0);
+            for tick in 0..240u32 {
+                let pad = Pad {
+                    aim: at + vec2(2., 0.),
+                    ground: at + vec2(2., 0.),
+                    action: (tick % 90 < 60).then_some(Action::Cast(spell)),
+                    ..Pad::default()
+                };
+                s.play_step([pad, Pad::default()]);
+                f.cam.update(LIVE, s.snapshot());
+                f.paint(s.snapshot());
+                assert!(f.solid.len() < 9000, "{spell:?} {tick}: {}", f.solid.len());
+                let air = &f.kept.air;
+                for k in 0..400 {
+                    let p = at + vec2((k % 20) as f32 - 9.7, (k / 20) as f32 - 9.7) * 0.93;
+                    let q = (p - Vec2::from(air.from)) / air.step;
+                    let (cell, m) = (q.floor(), q - q.floor());
+                    let node = |x: usize, z: usize| {
+                        let i = (cell.y as usize + z) * super::Air::SIDE + cell.x as usize + x;
+                        Vec2::from(air.nodes[i])
+                    };
+                    let low = node(0, 0).lerp(node(1, 0), m.x);
+                    let got = low.lerp(node(0, 1).lerp(node(1, 1), m.x), m.y);
+                    let want = crate::world::ground::wind(s.snapshot(), p);
+                    // Whirls and the middle of a ring turn faster than the grid can tell.
+                    let near =
+                        (node(0, 0) - node(1, 1)).length() + (node(1, 0) - node(0, 1)).length();
+                    let off = got.distance(want);
+                    assert!(off < 0.06 + near, "{spell:?} {tick} {p}: {got} for {want}");
+                    windy += u32::from(want.length() > 0.1);
+                    calm += u32::from(want.length() < 0.01);
+                }
+            }
+            println!("{spell:?}: {windy} in the wind, {calm} calm");
+            assert!(windy > 20 && calm > 9600, "{spell:?}: {windy} {calm}");
+        }
+    }
+
+    /// What spells that move the air cost a picture.
+    #[test]
+    #[ignore = "a measurement"]
+    fn what_wind_costs() {
+        use crate::sim::{Spell, play::Action};
+        for spell in [
+            None,
+            Some(Spell::Link),
+            Some(Spell::Mend),
+            Some(Spell::Gust),
+            Some(Spell::Vortex),
+            Some(Spell::Push),
+            Some(Spell::Fire),
+        ] {
+            let mut s = Server::world();
+            s.endless(0, true);
+            let at = vec2(110., -172.);
+            s.stage().0[0].at = at;
+            s.stage().0[1].at = at + vec2(2., 0.);
+            s.stage().0[1].hp = 50.;
+            let mut f = Frame::default();
+            f.kept.on = true;
+            f.cam.zoom = 0.6;
+            let (mut took, mut most, mut sum) = (vec![], 0, 0);
+            for tick in 0..480u32 {
+                let pad = Pad {
+                    aim: at + vec2(2., 0.),
+                    ground: at + vec2(2., 0.),
+                    action: spell.filter(|_| tick % 90 < 60).map(Action::Cast),
+                    ..Pad::default()
+                };
+                s.play_step([pad, Pad::default()]);
+                f.cam.update(LIVE, s.snapshot());
+                let t = std::time::Instant::now();
+                f.paint(s.snapshot());
+                if tick > 60 {
+                    took.push(t.elapsed().as_secs_f64() * 1e3);
+                    most = most.max(f.solid.len());
+                    sum += f.solid.len();
+                }
+                f.kept.fresh.clear();
+            }
+            took.sort_by(f64::total_cmp);
+            println!(
+                "COST {spell:?}: median {:.2} ms, 99% {:.2} ms, corners sent each picture: mean {}, most {most}",
+                took[took.len() / 2],
+                took[took.len() * 99 / 100],
+                sum / took.len()
+            );
+        }
     }
 }

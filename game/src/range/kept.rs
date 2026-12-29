@@ -1,6 +1,6 @@
 //! Trees, ground and other fixed pieces of the world, each uploaded once. The graphics card bends them.
 use super::*;
-use bellward_effects::Rooted;
+use bellward_effects::{Air, Rooted};
 use bevy::platform::collections::HashMap;
 
 const GROWN: Handle<Shader> = uuid_handle!("5b0f7a52-6a0e-4a83-9a0c-0f6a3c1d7e21");
@@ -52,7 +52,7 @@ fn shader() -> String {
     let text = ink()
         .replace(
             "row: array<vec4f, 28>,",
-            "row: array<vec4f, 28>, people: array<vec4f, 8>,",
+            "row: array<vec4f, 28>, people: array<vec4f, 8>, air: vec4f, wind: array<vec2f, 16384>,",
         )
         .replace("var<uniform> scene", "var<storage, read> scene");
     let from = text.find("@vertex").expect("vertex in ink.wgsl");
@@ -80,7 +80,7 @@ pub fn setup(
     shaders
         .insert(GROWN.id(), Shader::from_wesl(shader(), "kept.wesl"))
         .unwrap();
-    let data = buffers.add(ShaderBuffer::from(vec![0u8; 36 * 16]));
+    let data = buffers.add(ShaderBuffer::from(vec![0u8; 36 * 16 + size_of::<Air>()]));
     let material = materials.add(Grown {
         data: data.clone(),
         sky: sky.data.clone(),
@@ -161,5 +161,6 @@ pub fn update(
     }
     let mut data: Vec<u8> = bytemuck::cast_slice(&frame.uniforms).to_vec();
     data.extend_from_slice(bytemuck::cast_slice(&frame.kept.people));
+    data.extend_from_slice(bytemuck::bytes_of(&frame.kept.air));
     let _ = buffers.insert(pieces.data.id(), ShaderBuffer::from(data));
 }

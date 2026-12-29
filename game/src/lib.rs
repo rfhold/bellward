@@ -23,5 +23,5 @@ pub use spells::{blaze::FIRE_TINT, healing::HEAL_WASH};
 pub use world::{
     field::LANTERNS,
     ground::wear,
-    kept::{Kept, Rooted},
+    kept::{Air, Kept, Rooted},
 };

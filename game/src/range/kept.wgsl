@@ -1,3 +1,13 @@
+// The wind of spells at a root, between the four nodes round it. See `Air` in world/kept.rs.
+fn blown(root: vec2f) -> vec2f {
+    if scene.air.w < 0.5 { return vec2f(0.); }
+    let q = (root - scene.air.xy)/scene.air.z;
+    if any(q < vec2f(0.)) || any(q >= vec2f(127.)) { return vec2f(0.); }
+    let cell = vec2u(q);
+    let m = fract(q);
+    let i = cell.y*128u + cell.x;
+    return mix(mix(scene.wind[i], scene.wind[i + 1u], m.x), mix(scene.wind[i + 128u], scene.wind[i + 129u], m.x), m.y);
+}
 @vertex
 fn vertex(@builtin(instance_index) instance: u32, @location(0) at: vec3f, @location(1) c: vec4f,
           @location(2) ink: vec4f, @location(3) bend: vec4f) -> Surface {
@@ -8,6 +18,9 @@ fn vertex(@builtin(instance_index) instance: u32, @location(0) at: vec3f, @locat
         var shift = vec2f(sin(scene.row[3].x*1.7 + root.x + root.y*1.7)*0.10, 0.);
         var low = 1.;
         if bend.w > 0. {
+            let wind = blown(root);
+            shift += wind*1.5;
+            low = 1. - 0.6*min(length(wind), 1.);
             for (var i = 0; i < 8; i++) {
                 let person = scene.people[i];
                 if person.w < 0.5 { break; }
