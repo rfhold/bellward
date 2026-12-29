@@ -13,7 +13,7 @@ Proposed flow: authenticate, select a name and model, preview, then confirm once
 Commit the name, character, creator link and rune debit together. A rejected name or unavailable model consumes nothing.
 An interrupted confirmation must return the original result on retry. Keep passkeys outside world snapshots.
 
-**Supply rule:** only a player's first character gets eight soul runes. It gets them when it rings the great bell of First Bell. There are no other ordinary sources.
+**Supply rule:** only a player's first character gets eight soul runes. It gets them when it rings the great bell of First Bell. Whoever skips the school gets none. There are no other ordinary sources.
 Built: the item (`Z50`), the school and the gift. `world add` and `add-player` give them by default, and `--soul later` marks a second character.
 Not built: the use of a rune to create a character. Players can trade soul runes.
 The next world starts fresh, so nobody in it is from before First Bell. Characters in older worlds get none.

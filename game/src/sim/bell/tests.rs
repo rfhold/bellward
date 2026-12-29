@@ -260,3 +260,37 @@ fn everybody_dies_and_lands_on_their_own_side_of_the_wall() {
         }
     }
 }
+
+#[test]
+fn a_pupil_can_skip_the_school_and_gets_no_soul_runes() {
+    let skip = Pad {
+        pick: Some(Pick::SkipSchool),
+        ..Pad::default()
+    };
+    let soul = items::index(SOUL).unwrap();
+    let mut s = pair();
+    // Nobody else goes anywhere by it, nor somebody who is dead.
+    s.play_step([Pad::default(), skip]);
+    assert!(s.snapshot().actors[1].at.distance(START) < 0.5);
+    assert!(told(&s, 1).is_empty());
+    s.stage().0[0].hp = 0.;
+    s.play_step([skip, Pad::default()]);
+    assert!(s.stage().1.fighters[0].pupil.is_some());
+
+    let mut s = pair();
+    rest(&mut s);
+    s.play_step([skip, Pad::default()]);
+    for _ in 0..120 {
+        rest(&mut s);
+    }
+    let at = s.snapshot().actors[0].at;
+    assert!(at.distance(START) < 50. && !inside(at), "{at}");
+    let f = &s.stage().1.fighters[0];
+    assert_eq!((f.pupil, f.gear.owned(soul)), (None, 0));
+    // The gate is shut for good.
+    let (actors, play) = s.stage();
+    let was = play.whereabouts(actors);
+    actors[0].at = WAKE;
+    play.school(&was, actors);
+    assert!(!inside(s.snapshot().actors[0].at));
+}

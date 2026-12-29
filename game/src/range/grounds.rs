@@ -140,6 +140,8 @@ pub fn forms(base: usize, gear: &Gear) -> [Spell; 3] {
 const DEFAULT: [usize; 5] = [0, 1, 6, 4, 5];
 /// Seconds the line of keys stays after the start.
 const TIP: f32 = 30.;
+/// Seconds a click has to be repeated in to skip the school.
+const SURE: f32 = 6.;
 
 /// What the log says when something is refused.
 pub fn reason(why: Refusal) -> String {
@@ -402,6 +404,8 @@ pub struct Session {
     pub log: Vec<(String, f32)>,
     /// Seconds left for the line of keys at the top.
     pub tip: f32,
+    /// Seconds in which another click skips the school.
+    pub skips: f32,
     pub human: usize,
     pub drill: usize,
     /// The small field of the rule tests and capture scenes, instead of the world.
@@ -487,6 +491,7 @@ impl Default for Session {
             away: false,
             log: vec![],
             tip: TIP,
+            skips: 0.,
             human: 0,
             drill: 0,
             field: cfg!(test),
@@ -737,6 +742,7 @@ impl Session {
     }
     pub fn age(&mut self, dt: f32) {
         self.tip = (self.tip - dt).max(0.);
+        self.skips = (self.skips - dt).max(0.);
         for (_, age) in &mut self.log {
             *age += dt;
         }
@@ -869,7 +875,19 @@ impl Session {
             north: Lie::new(self.turning, &g.frame.cam).north(),
             animal: f.beast.is_some(),
             teams: self.standing().map_or(0, |r| r.teams.len()),
+            skip: self.skip(s),
         }
+    }
+    /// The button that skips the school. Whoever has learnt everything rings the bell instead.
+    fn skip(&self, s: &Snapshot) -> Option<&'static str> {
+        let play = s.play.as_ref()?;
+        let pupil = s.controlled().pupil?;
+        let may = s.you() == s.local && play.may_skip(s.you(), &s.actors[s.you()]);
+        (may && pupil.left().next().is_some()).then(|| match (self.skips > 0., pupil.first) {
+            (false, _) => layout::SKIP[0],
+            (true, true) => layout::SKIP[1],
+            (true, false) => layout::SKIP[2],
+        })
     }
     /// How the race stands, if there is one.
     pub fn standing(&self) -> Option<&Standing> {
@@ -1521,6 +1539,12 @@ impl Session {
             Spot::ZoomIn => self.zoom = self.zoom.saturating_sub(1),
             Spot::ZoomOut => self.zoom = (self.zoom + 1).min(REACH.len() - 1),
             Spot::Tip => self.tip = 0.,
+            Spot::Skip if self.skips > 0. => {
+                self.skips = 0.;
+                self.walk.stop();
+                self.pad.pick = Some(Choice::SkipSchool);
+            }
+            Spot::Skip => self.skips = SURE,
             _ => {}
         }
     }
@@ -3442,6 +3466,30 @@ mod tests {
         tick(&mut app, &[KeyCode::KeyI], &[]);
         tick(&mut app, &[], &[]);
         app
+    }
+    #[test]
+    fn two_clicks_skip_the_school_and_one_does_not() {
+        let mut app = controls();
+        tick(&mut app, &[], &[]);
+        let pupil = bell::Pupil::new(true);
+        let g = &mut app.world_mut().resource_mut::<Game>().into_inner().0;
+        (g.server, g.shown) = (Server::village(), None);
+        let (actors, play) = g.server.stage();
+        actors[0].at = bell::WAKE;
+        play.fighters[0].pupil = Some(pupil);
+        tick(&mut app, &[], &[]);
+        click(&mut app, Spot::Skip, MouseButton::Left);
+        assert!(session(&app).skips > 0. && me(&app).pupil.is_some());
+        // It forgets the first click after a while.
+        session_mut(&mut app).age(SURE);
+        click(&mut app, Spot::Skip, MouseButton::Left);
+        assert!(me(&app).pupil.is_some());
+        click(&mut app, Spot::Skip, MouseButton::Left);
+        assert!(me(&app).pupil.is_none());
+        let at = game(&app).server.snapshot().actors[0].at;
+        assert!(!bell::inside(at), "{at}");
+        let size = Vec2::new(1280., 720.);
+        assert_eq!(session(&app).view(game(&app), size).skip, None);
     }
     #[test]
     fn the_pack_wears_stows_uses_and_drops_by_click_list_and_drag() {

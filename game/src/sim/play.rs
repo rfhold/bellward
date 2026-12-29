@@ -1037,6 +1037,8 @@ impl Play {
                 self.drink(id, &mut actors[id], item, tick + 1);
             } else if pick == items::Pick::Bell {
                 self.ring_bell(id, &p);
+            } else if pick == items::Pick::SkipSchool {
+                // `teleport::arrive` took every pupil away. Nobody else has anything to skip.
             } else if let Some(item) = f.gear.clings(pick) {
                 f.events.push(Event::Refused(Refusal::Clings(item)));
             } else if let Some(old) = f.gear.drop_pick(pick) {

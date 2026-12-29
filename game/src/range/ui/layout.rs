@@ -81,6 +81,8 @@ pub enum Spot {
     ZoomOut,
     Map,
     Tip,
+    /// Under the lessons of First Bell.
+    Skip,
 }
 /// A panel over the pack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,6 +187,8 @@ pub struct View<'a> {
     pub animal: bool,
     /// Teams in the race, if there is one.
     pub teams: usize,
+    /// What the button under the lessons of First Bell says, if it is there.
+    pub skip: Option<&'static str>,
 }
 
 /// The worn slots, row by row: what the hands use, then clothes.
@@ -405,6 +409,13 @@ pub fn menu(size: Vec2, menu: &Menu) -> Rect {
     Rect::new(at.x, at.y, w, h)
 }
 
+/// Under the lessons of First Bell: at first, and once it asks whether that is meant. The first
+/// character of a player has soul runes to lose.
+pub const SKIP: [&str; 3] = [
+    "Skip the school",
+    "Click again: you get no soul runes",
+    "Click again to skip",
+];
 /// Every part, the topmost first.
 pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
     let mut all = vec![];
@@ -525,6 +536,10 @@ pub fn spots(v: &View) -> Vec<(Spot, Rect)> {
     if v.tip {
         all.push((Spot::Tip, tip(v.size)));
     }
+    if let Some(word) = v.skip {
+        let w = Page::width(word, SMALL) + 16.;
+        all.push((Spot::Skip, Rect::new(10., 180., w, 24.)));
+    }
     all
 }
 /// What can be pressed on the panel of a station.
@@ -588,6 +603,7 @@ mod tests {
             north: Vec2::NEG_Y,
             animal: false,
             teams: TEAMS,
+            skip: Some(SKIP[1]),
         }
     }
     #[test]

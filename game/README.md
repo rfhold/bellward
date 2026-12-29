@@ -234,7 +234,9 @@ First Bell is a walled headland east of the meadows. New characters of a saved w
 
 Then step up to the great bell and press **F**. The gate lets you out. A player's first character also gets eight Soul runes (`Z50`).
 
-Nobody leaves before the bell and nobody comes back in, also not by teleport or on a mount. Players cannot hurt each other inside. The Wardens warn a stranger in the gate once and then strike hard. `src/sim/bell.rs` has the rules.
+A player can also click **Skip the school** under the list, and click again to confirm. That takes the character to the Castle circle, a short walk south of the village, at once, without Soul runes and for good. Scripts have no such command.
+
+Nobody walks out before the bell and nobody comes back in, also not by teleport or on a mount. Players cannot hurt each other inside. The Wardens warn a stranger in the gate once and then strike hard. `src/sim/bell.rs` has the rules.
 
 A Soul rune has no use yet. It can be traded like any other thing.
 

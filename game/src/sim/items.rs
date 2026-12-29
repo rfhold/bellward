@@ -1209,6 +1209,8 @@ pub enum Pick {
         page: usize,
         into: Shelf,
     },
+    /// Leave First Bell for the village without its lessons. See `sim::bell`.
+    SkipSchool,
 }
 /// A book: the one in the off hand, or one at a place in the pack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

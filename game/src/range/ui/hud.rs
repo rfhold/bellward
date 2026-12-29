@@ -46,6 +46,10 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     prompt(o, p, g, f);
     super::invite::paint(o, p, g);
     lessons(o, f);
+    if let Some(word) = view.skip {
+        let over = p.hover == Some(Spot::Skip);
+        super::station::button(o, find(&all, Spot::Skip), word, p.skips > 0., over);
+    }
     let y = talk(o, p, s);
     log(o, p, y);
     map::paint(o, p, g, m);

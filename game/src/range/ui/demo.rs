@@ -228,7 +228,8 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
                 w
             });
         }
-        // `ui-lessons/3` is a pupil at the bell who has done three things.
+        // `ui-lessons/3` is a pupil at the bell who has done three things, and `ui-lessons/3/skip`
+        // one who has clicked on the button once.
         "lessons" => {
             if t == 0 {
                 g.server = Server::village();
@@ -238,6 +239,7 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
                 let done = Step::ALL.into_iter().take(things.parse().unwrap_or(0));
                 play.fighters[0].pupil = Some(Pupil::resumed(true, done));
             }
+            p.skips = if place == "skip" { 1. } else { 0. };
         }
         // `ui-shop/Garrick` stands before him, `ui-shop/Garrick/open` has begun to buy.
         "shop" => {

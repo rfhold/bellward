@@ -294,7 +294,7 @@ fn mark(o: &mut Page, at: Vec2, how: Mishap) {
         }
     }
 }
-fn button(o: &mut Page, r: Rect, word: &str, live: bool, over: bool) {
+pub fn button(o: &mut Page, r: Rect, word: &str, live: bool, over: bool) {
     let r = o.crisp(r);
     o.fill(r, 0., if live { BRASS } else { LIFT }, 1.);
     if over {

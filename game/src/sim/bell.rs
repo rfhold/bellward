@@ -1,5 +1,5 @@
 //! First Bell, the walled headland where new characters learn. A pupil cannot leave before it has done
-//! every lesson and rung the bell, and nobody else can come in. No person can hurt another in there.
+//! every lesson and rung the bell, or skipped them all, and nobody else can come in. No person can hurt another in there.
 //! Whoever has never been a pupil counts as finished: all of an older save, of tests and of the arena.
 use super::{
     Actor, Event, Play, Refusal, Skill, food, foot,
@@ -293,6 +293,11 @@ impl Play {
         (p.velocity, p.locomotion) = (Vec2::ZERO, Vec2::ZERO);
         self.fighters[id].previous_at = at;
         self.land.stray(id);
+    }
+    /// Whether this one can go to the village now without the lessons. It gets no soul runes then.
+    pub fn may_skip(&self, id: usize, p: &Actor) -> bool {
+        let f = &self.fighters[id];
+        f.pupil.is_some() && p.hp > 0. && f.ghost.is_none() && f.wisp.is_none()
     }
     /// The end of the school: the gate lets this one out and never in again.
     pub(super) fn ring_bell(&mut self, id: usize, p: &Actor) {

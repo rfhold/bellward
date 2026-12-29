@@ -511,7 +511,14 @@ struct Search {
     next: usize,
 }
 
-/// The beginning of a tick: carries out the casts that are done. Gives everybody who arrived.
+/// The circle nearest to where people begin who do not go to school.
+fn village() -> usize {
+    let far = |c: &Circle| c.at.distance(super::start::START);
+    let near = |a: &usize, b: &usize| far(&CIRCLES[*a]).total_cmp(&far(&CIRCLES[*b]));
+    (0..CIRCLES.len()).min_by(near).unwrap()
+}
+/// The beginning of a tick: carries out the casts that are done, and takes to the village who skips
+/// the school. Gives everybody who arrived.
 pub(super) fn arrive(
     s: &mut Snapshot,
     physics: &mut Option<Box<Physics>>,
@@ -520,44 +527,52 @@ pub(super) fn arrive(
     let play = s.play.as_mut().unwrap();
     let (mut arrived, mut searches) = (vec![], vec![]);
     for id in 0..play.fighters.len() {
-        let Some(t) = play.fighters[id].travel.filter(|t| t.age >= t.span) else {
-            continue;
-        };
-        if let Err(why) = play.can_depart(id, &s.actors[id], t.to, t.party, t.mounts) {
-            play.halt(id, &s.actors[id], why);
-            continue;
-        }
-        let light = play.light(&t);
-        let mut who = vec![id];
-        if t.party {
-            who.extend(play.company(id, &s.actors));
-        }
-        let people = who.len();
-        for j in 0..play.fighters.len() {
-            let f = &play.fighters[j];
-            if f.mount.is_none() || !who[..people].iter().any(|&i| play.owns_mount(i, j)) {
+        let asks = pads.get(id).and_then(|p| p.pick) == Some(Pick::SkipSchool);
+        let skips = asks && play.may_skip(id, &s.actors[id]);
+        let (to, light, who) = if skips {
+            play.fighters[id].pupil = None;
+            (village(), ALONE, vec![id])
+        } else {
+            let Some(t) = play.fighters[id].travel.filter(|t| t.age >= t.span) else {
+                continue;
+            };
+            if let Err(why) = play.can_depart(id, &s.actors[id], t.to, t.party, t.mounts) {
+                play.halt(id, &s.actors[id], why);
                 continue;
             }
-            let comes = play.takes_mount(id, j, &s.actors, &t);
-            if comes {
-                who.push(j);
+            let light = play.light(&t);
+            let mut who = vec![id];
+            if t.party {
+                who.extend(play.company(id, &s.actors));
             }
-            play.fighters[j].mount.as_mut().unwrap().following = !comes;
-        }
-        let need = if t.mounts && !t.party {
-            play.balance.teleport.mounts
-        } else {
-            play.balance.teleport.runes(t.party)
+            let people = who.len();
+            for j in 0..play.fighters.len() {
+                let f = &play.fighters[j];
+                if f.mount.is_none() || !who[..people].iter().any(|&i| play.owns_mount(i, j)) {
+                    continue;
+                }
+                let comes = play.takes_mount(id, j, &s.actors, &t);
+                if comes {
+                    who.push(j);
+                }
+                play.fighters[j].mount.as_mut().unwrap().following = !comes;
+            }
+            let need = if t.mounts && !t.party {
+                play.balance.teleport.mounts
+            } else {
+                play.balance.teleport.runes(t.party)
+            };
+            let f = &mut play.fighters[id];
+            for element in RUNES.into_iter().filter(|_| !f.endless) {
+                f.gear.spend_runes(element, need);
+            }
+            (t.to, light, who)
         };
-        let f = &mut play.fighters[id];
-        for element in RUNES.into_iter().filter(|_| !f.endless) {
-            f.gear.spend_runes(element, need);
-        }
         searches.resize(CIRCLES.len(), Search::default());
-        let places = play.places(&s.actors, t.to, &who, &mut searches[t.to]);
+        let places = play.places(&s.actors, to, &who, &mut searches[to]);
         for (&j, (at, lift)) in who.iter().zip(places) {
             let p = &mut s.actors[j];
-            let mut cue = Cue::new(CueKind::Teleport(t.to as u8), j, at, p.at).on(lift);
+            let mut cue = Cue::new(CueKind::Teleport(to as u8), j, at, p.at).on(lift);
             // The light at the old place goes with the caster.
             (cue.height, cue.amount) = (p.lift, if j == id { light } else { 0. });
             play.cues.push(cue);
@@ -572,7 +587,7 @@ pub(super) fn arrive(
                 physics.remove(j);
             }
             f.events.push(Event::Teleported {
-                to: t.to,
+                to,
                 by: (j != id).then_some(id),
             });
         }
