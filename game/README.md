@@ -490,7 +490,7 @@ Their homes show who lives there: the troll has a larder, the Spider Queen her e
 
 ### The mark of the world
 
-`world admin NAME` lists the characters with the mark. While the world is closed, use `world admin NAME CHARACTER` to give it and `world admin NAME CHARACTER off` to take it away. Leave two places in the pack for the items that come with the mark when you enter the world. You cannot drop them or give them away.
+`world admin NAME` lists the characters with the mark. While the world is closed, use `world admin NAME CHARACTER` to give it and `world admin NAME CHARACTER off` to take it away. Two items come with the mark when you enter the world. If the pack is full, they come as soon as it has room. You cannot drop them or give them away.
 
 * **Possession tablet:** point at a living character and press **O**. You see and hear from that body and use its own moves. Your body stands in a trance. The other character's script or mind rests. On return, an author learns only that time has passed. You can speak through a human. An animal has no words. Press **O** again to return. You also return if the other body dies or yours comes to harm.
 * **Wisp lantern:** press **U** to fly through walls and over water at 25 m/s. Right-click the lantern and choose **Hide** before you fly to hide the light from others. Nothing can hit you. You can lead another body and speak to your party, but you cannot strike. Press **U** again to stand on the nearest free ground with the health you had. A save keeps that standing body.

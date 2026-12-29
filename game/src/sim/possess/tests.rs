@@ -434,3 +434,18 @@ fn the_mark_brings_its_things_and_takes_them_along() {
     assert!(w.s.field().1.mark(0, false));
     assert!(!w.f(0).admin && has(&w, 0) == [0, 0]);
 }
+#[test]
+fn what_the_mark_brings_waits_for_room_in_the_pack() {
+    let mut w = Scene::field(&[part(vec2(-8., 12.), &[]), part(vec2(-4., 12.), &[])]);
+    let has = |w: &Scene| items::RELICS.map(|t| w.f(1).gear.count(items::index(t).unwrap()));
+    let log = items::Thing::new(items::index("U05").unwrap());
+    w.body(1).1.gear.pack = vec![log; items::PACK_SLOTS];
+    assert!(!w.s.field().1.mark(1, true));
+    w.wait(130);
+    assert_eq!(has(&w), [0, 0]);
+    w.body(1).1.gear.pack.truncate(items::PACK_SLOTS - 2);
+    w.wait(61);
+    assert_eq!(has(&w), [1, 1]);
+    w.wait(130);
+    assert_eq!(has(&w), [1, 1]);
+}

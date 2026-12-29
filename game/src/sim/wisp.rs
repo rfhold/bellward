@@ -36,6 +36,15 @@ pub struct Wisp {
 impl Server {
     /// Wisps fly, begin and end. `pads` are the wishes of everybody.
     pub(super) fn wisps(&mut self, pads: &[Pad]) {
+        if self.state.tick.is_multiple_of(60) {
+            // What found no room in the pack comes as soon as there is some.
+            let play = self.state.play.as_mut().unwrap();
+            for id in 0..play.fighters.len() {
+                if play.fighters[id].admin {
+                    play.mark(id, true);
+                }
+            }
+        }
         for (id, pad) in pads.iter().enumerate() {
             let play = self.state.play.as_mut().unwrap();
             let wish = match pad.pick {
