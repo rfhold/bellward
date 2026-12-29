@@ -37,6 +37,7 @@ macro_rules! fields {
 }
 
 fields! { Pose {
+    reputation: i8, pupil: Option<crate::sim::bell::Pupil>, keeper: bool,
     life: u32, human: usize, name: String, party: u32,
     gesture: Hand, aim: Vec2, roll: u32, roll_dir: Vec2,
     depth: f32, wet: f32, frozen: f32, ice_pose: Option<[Vec3; 17]>,
@@ -54,6 +55,7 @@ fields! { Pose {
 } }
 
 fields! { Personal {
+    trade: crate::sim::trade::Trade,
     skills: Skills, gear: Gear, admin: bool, circles: u32, meal: food::Meal,
     stamina: f32, winded: f32, endurance: u32, tired: bool, endless: bool,
     blink_cd: u32, roll_cd: u32, self_cd: u32, notice: Option<Notice>,
@@ -82,6 +84,19 @@ pub(super) struct Person {
     personal: Option<Personal>,
 }
 
+#[test]
+fn reputation_is_public_only_in_view() {
+    let mut server = Server::sandbox(1);
+    server.stage().1.fighters[1].reputation = -2;
+    let person = Person::of(server.snapshot(), 1, 0, 0);
+    assert!(person.personal.is_none());
+    server.stage().1.fighters[1].reputation = 0;
+    person.put(server.screen());
+    assert_eq!(server.stage().1.fighters[1].reputation, -2);
+    server.stage().0[1].at = Vec2::X * (SIGHT + 1.);
+    assert_eq!(Person::of(server.snapshot(), 1, 0, 0).pose.reputation, 0);
+}
+
 impl Person {
     fn of(s: &Snapshot, id: usize, player: usize, view: usize) -> Self {
         let play = s.play.as_ref().unwrap();
@@ -102,16 +117,26 @@ impl Person {
             age: g.age,
             held: g.held,
         });
+        let mut pose = Pose::of(f);
+        if player != id {
+            pose.reputation = s.visible_reputation(view, id, SIGHT);
+        }
         Self {
             id,
             actor: s.actors[id],
             most: play.most_health(id),
-            pose: Pose::of(f),
+            pose,
             worn: f.gear.worn,
             spirit,
             mount,
             mount_stamina,
-            personal: (id == view || id == player).then(|| Personal::of(f)),
+            personal: (id == view || id == player).then(|| {
+                let mut data = Personal::of(f);
+                if id != player {
+                    data.trade = Default::default();
+                }
+                data
+            }),
         }
     }
 
@@ -265,6 +290,8 @@ pub(super) struct Picture {
     graves: Vec<Grave>,
     messes: Vec<Mess>,
     webs: Vec<webs::Web>,
+    duel: Option<duel::Duel>,
+    verdict: Option<duel::Verdict>,
     pub sights: Sights,
 }
 
@@ -357,6 +384,8 @@ impl Picture {
                 .filter(|w| near(w.at, w.lift))
                 .copied()
                 .collect(),
+            duel: (p.duel.clone()).filter(|_| close(duel::MIDDLE)),
+            verdict: (p.verdict.clone()).filter(|_| close(duel::MIDDLE)),
             sights: Sights {
                 arrows: p
                     .arrows
@@ -453,6 +482,8 @@ impl Picture {
         p.graves.clone_from(&self.graves);
         p.messes.clone_from(&self.messes);
         p.webs.clone_from(&self.webs);
+        p.duel.clone_from(&self.duel);
+        p.verdict.clone_from(&self.verdict);
         self.sights.clone().put(s);
         s.play.as_mut().unwrap().land.note(&s.actors);
     }

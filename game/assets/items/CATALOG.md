@@ -297,3 +297,5 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | Z46 | Swamp herbs | Material |
 | Z47 | Lichen | Material |
 | Z48 | Nightshade | Material |
+| Z49 | Old World Coin | Pack |
+| Z50 | Soul rune | Pack |

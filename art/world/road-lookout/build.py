@@ -1,0 +1,13 @@
+"""A railed platform with a spyglass, for a view over the sea."""
+import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "town-parts"))
+from town import *
+
+t = Thing('road-lookout', colors)
+S = shade(R, ('Dark', 'Stone', 'Lit'))
+t.add('full/deck', [Solid.box((.44, 2.6, .1), ('Plank', 'Oak')[i % 2], (-1.38+i*.46, 0, .1)) for i in range(7)] + [Solid.box((3.3, .16, .3), 'Beam', (0, y, -.19)) for y in (-1.05, 1.05)])
+t.add('full/rail', [post(x, y, 1.12, .07, .02) for x, y in ((-1.5, -1.2), (0, -1.2), (1.5, -1.2), (-1.5, 1.2), (1.5, 1.2))] + [beam((-1.62, -1.2, 1.1), (1.62, -1.2, 1.1), .12, .1, 'Oak')] + [beam((s*1.5, -1.2, 1.1), (s*1.5, 1.3, 1.1), .12, .1, 'Oak') for s in (-1, 1)] + [beam((-1.5, -1.2, .65), (1.5, -1.2, .65), .06, .08, 'Oak')])
+t.add('full/glass', [post(.7, -.7, 1.3, .06, .15), tube([(.7, -.36, 1.38), (.7, -.7, 1.4), (.7, -.72, 1.4), (.7, -1.15, 1.44)], [.07, .08, .11, .13], 'Brass', 9)])
+t.add('full/pennant', [post(-1.5, -1.2, 3.2, .05, 1.1), Solid.mesh([vec(-1.45, -1.2, 3.12), vec(-1.45, -1.2, 2.62), vec(-.55, -1.3, 2.84), vec(-1.45, -1.17, 3.12), vec(-1.45, -1.17, 2.62), vec(-.55, -1.27, 2.84)], [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], 'Blue')])
+t.add('full/stones', [lump(R, (s, s*.8, s*.7), 9).painted(S).moved(x, y, .05) for x, y, s in ((-1.95, -.9, .5), (1.9, .5, .42), (1.85, -1.2, .6))])
+t.save()

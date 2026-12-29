@@ -31,6 +31,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `teleporting` | nil, or the teleport you cast: `{ to, party, mounts, share }`. `party` and `mounts` are true or false, `share` is how much of it is done, 0 to 1 |
 | `saddle`, `rope` | id of the mount you ride or the animal on your lasso, otherwise nil |
 | `circles` | list of the teleport circles you know, such as `"Castle"` |
+| `to_learn` | list of what you still have to do in First Bell, such as `"cook"`. Empty when only the bell is left, nil once you have rung it. See First Bell in verbs |
 | `talking` | nil, or the name of whoever talks with you near by. Your body stays for it, see `bellward:talking` |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
@@ -43,7 +44,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 ## Persons
 `nearest`, `all`, `person` and events give persons. A person always shows the newest look. If it is out of sight, it keeps the last one, and `seen` is false.
 
-Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `teleporting`, `seen`.
+Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `teleporting`, `pupil` (true while they learn in First Bell), `seen`.
 
 A `name` stays for ever. An `id` can belong to somebody else later, after a restart of the game or when its owner left the world. So keep names, and compare them: `who.name == "THEIR NAME"`. A name may be empty.
 
@@ -112,6 +113,7 @@ end
 
 ## view
 `view.time`, `view.lag`, `view.others` (persons), `view.animals`, `view.spells`, `view.wards`, `view.items` (`{ id, at, height }`), `view.solids` (`{ at, radius }`), `view.spots`, `view.stations`. Lists of names: `view.friends`, `view.party` (the others in it), `view.invited_by` and `view.invited`.
+Within 30 m of the Oath Ring `view.duel` has the duel that goes on: `names`, `phase` (`"called"`, `"begun"` or `"over"`), `seconds` left, `rules`, `stakes` (ids by side) and at the end `winner`, which is nil after a draw. It is nil without a duel.
 
 While you wear the Magpie charm, `view.marks` shows where loose things glint on your floor. Each mark has only `at`. Come closer to see what lies there in `view.items`.
 

@@ -212,7 +212,7 @@ pub static BENCHES: LazyLock<Vec<Bench>> = LazyLock::new(|| {
                 let ground = WORLD.stand(*p, lift);
                 (ground - lift).abs() < 0.3
                     && WORLD.room(*p, ground)
-                    && foot::reached(*p, foot::storey(ground))
+                    && foot::reached(*p, foot::storey_at(*p, ground))
             };
             let sides = station.sides().iter();
             let places = sides.map(|s| bench.to_world(vec3(s.x, 0., s.y)).xz());

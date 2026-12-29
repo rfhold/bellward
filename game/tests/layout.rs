@@ -6,7 +6,16 @@ use bellward_effects::{
 use glam::{Vec2, vec2};
 
 /// These reach over the water on purpose.
-const WET: [&str; 4] = ["watermill", "boathouse", "netshed", "netshed-b"];
+const WET: [&str; 7] = [
+    "watermill",
+    "boathouse",
+    "netshed",
+    "netshed-b",
+    // The houses of Stilltown stand on posts in the pool.
+    "herbhouse",
+    "ferryhouse",
+    "reedhouse",
+];
 
 /// Metres between two buildings, so that one sees and walks between them.
 const ALLEY: f32 = 4.;

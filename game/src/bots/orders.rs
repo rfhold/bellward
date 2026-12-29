@@ -191,6 +191,8 @@ pub enum Once {
     GiveUp,
     /// Do not give up by itself.
     StayBound,
+    /// Ring the bell of First Bell.
+    RingBell,
 }
 impl Once {
     /// The hands do this alone, also on the way to something.
@@ -299,6 +301,7 @@ impl From<Buttons> for Pad {
             pick: None,
             work: None,
             make: None,
+            trade: None,
             check_recipe: None,
             press: b.press,
         }
@@ -309,6 +312,8 @@ impl From<Buttons> for Pad {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Orders {
+    #[serde(skip)]
+    pub response: Option<super::Response>,
     pub walk: Walk,
     pub run: bool,
     /// Where to look while the hands have no target.
@@ -320,6 +325,8 @@ pub struct Orders {
     pub bonds: Vec<super::Bond>,
     /// Buttons for the next tick instead of everything above.
     pub raw: Option<Buttons>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trade: Option<crate::sim::trade::Command>,
     /// A condition the script named. It ends up with the reports.
     pub ask: Option<String>,
     #[serde(skip)]
@@ -341,6 +348,8 @@ pub struct Change {
     pub once: Vec<Once>,
     pub say: Vec<Word>,
     pub raw: Option<Buttons>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trade: Option<crate::sim::trade::Command>,
     pub ask: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check_recipe: Option<ItemId>,
@@ -363,6 +372,7 @@ impl Orders {
         self.bonds.extend(new.bonds);
         self.bonds.truncate(super::BONDS);
         self.raw = new.raw.or(self.raw);
+        self.trade = new.trade.or(self.trade);
         self.ask = new.ask.or(self.ask.take());
         self.check_recipe = new.check_recipe.or(self.check_recipe);
     }
@@ -457,6 +467,9 @@ impl Orders {
 /// The part of a bot that has fingers. It keeps what a tick cannot tell.
 #[derive(Clone, Debug)]
 pub(super) struct Body {
+    pub(super) trial: super::Tactics,
+    spacing: super::tactics::Spacing,
+    seen_until: f32,
     /// Where the hand points: direction and distance.
     aim: Vec2,
     far: f32,
@@ -493,6 +506,9 @@ const JUMP: f32 = 1.;
 impl Body {
     pub(super) fn new(facing: Vec2) -> Self {
         Self {
+            trial: super::Tactics::default(),
+            spacing: Default::default(),
+            seen_until: 0.,
             aim: facing.normalize_or(Vec2::X),
             far: 5.,
             off: Vec2::ZERO,
@@ -514,6 +530,7 @@ impl Body {
     /// Nobody has this number any more.
     pub(super) fn forget(&mut self, id: usize) {
         self.trip.seen = self.trip.seen.filter(|s| s.0 != id);
+        self.spacing.forget(id);
     }
     /// The buttons for this tick.
     pub(super) fn pad(
@@ -539,6 +556,7 @@ impl Body {
             return pad.into();
         }
         let mut pad = Pad::default();
+        pad.trade = orders.trade.take();
         self.hands(&mut pad, orders, view, events);
         // The way to a thing waits for what the hands do meanwhile, and ends with a new job for the legs.
         if let [Once::PickUp(_), next, ..] = orders.once[..] {
@@ -764,6 +782,9 @@ impl Body {
         guide: Option<&mut Guide>,
     ) {
         let me = &view.me;
+        if !matches!(orders.walk, Walk::Around { .. }) {
+            self.spacing.reset_band();
+        }
         let goal = match orders.walk {
             Walk::Stay => None,
             Walk::To { at, .. } if guide.is_some() => Some(at),
@@ -792,18 +813,48 @@ impl Body {
             } => view.person(who).and_then(|p| {
                 let to = view.guess(p, 0.) - me.at;
                 let (dist, dir) = (to.length(), to.normalize_or(me.facing));
-                let pull = if dist > far {
+                let pull = if self.trial.spacing {
+                    self.spacing.pull(view, who, near, far, to)
+                } else if dist > far {
                     1.
                 } else if dist < near {
                     -1.
                 } else {
                     0.
                 };
+                let turn = if self.trial.spacing && pull > 0. && turn == 0. {
+                    super::tactics::spread(view, who, to)
+                } else {
+                    turn
+                };
                 let way = dir * pull + dir.perp() * turn;
                 (way != Vec2::ZERO).then(|| me.at + way.normalize() * dist.clamp(1.5, 3.))
             }),
         };
         let goal = goal.filter(|g| g.is_finite());
+        if self.trial.spacing
+            && let Walk::To { at, near, height } = orders.walk
+        {
+            let to = at - me.at;
+            let closing = me.speed.dot(to.normalize_or_zero()).max(0.);
+            let coast = closing * closing / (2. * 74.);
+            if closing > 1.
+                && to.length() > near
+                && to.length() <= near + coast
+                && height.is_none_or(|h| level(me.height, h))
+                && view.open(at, height.unwrap_or(me.height))
+            {
+                self.sprint(pad, false);
+                return;
+            }
+        }
+        if self.trial.spacing
+            && matches!(orders.walk, Walk::To { .. } | Walk::Around { .. })
+            && goal.is_some_and(|g| self.spacing.yield_to(view, g))
+        {
+            self.sprint(pad, false);
+            return;
+        }
         if let Some(guide) = guide {
             self.travel(pad, orders, view, events, guide, goal);
             return;
@@ -881,6 +932,7 @@ impl Body {
                     // Whoever vanishes in a door has gone on through it.
                     let on = p.at + p.speed.normalize_or_zero();
                     self.trip.seen = Some((who, on, p.height));
+                    self.seen_until = view.time + 0.75;
                     let dist = me.at.distance(view.guess(p, 0.));
                     let wall = !view.open(p.at, p.height);
                     if dist > far && !Trip::open(guide, view, p.at, p.height)
@@ -890,6 +942,8 @@ impl Body {
                     } else if dist < near {
                         foe = Some(p.at);
                     }
+                } else if self.trial.spacing && view.time > self.seen_until {
+                    self.trip.seen = None;
                 } else if let Some((_, at, height)) = self.trip.seen.filter(|s| s.0 == who) {
                     // Behind a door by now. It is followed there, or fled until it is far.
                     let dist = me.at.distance(at);
@@ -1112,6 +1166,10 @@ impl Body {
                 me.ghost != Some(Haunt::Bound)
             }
             Once::StayBound => true,
+            Once::RingBell => {
+                pad.pick = Some(Pick::Bell);
+                true
+            }
         };
         if done {
             orders.once.remove(0);
@@ -1138,6 +1196,9 @@ impl Body {
                 let flight = match what {
                     Some(Action::Cast(Strike)) => 0.1,
                     Some(a) if pace(a) > 0. => p.at.distance(me.at) / pace(a),
+                    Some(a) if orders.response == Some(super::Response::Strike) => {
+                        a.delay() as f32 * DT
+                    }
                     _ => 0.,
                 };
                 view.guess(p, flight)

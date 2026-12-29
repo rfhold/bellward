@@ -68,6 +68,8 @@ impl Default for Limits {
 
 #[derive(Debug, Clone)]
 pub struct Settings {
+    /// Public, stable world branch ID. Use a fresh ID for each fork.
+    pub branch: Option<String>,
     /// 0 takes any free port.
     pub port: u16,
     /// How long an ask may wait for the game.
@@ -89,6 +91,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            branch: None,
             port: 46250,
             answer_within: Duration::from_secs(5),
             spar_within: Duration::from_secs(180),
@@ -103,6 +106,7 @@ impl Default for Settings {
 }
 
 pub struct Shared {
+    pub branch: Option<String>,
     pub port: u16,
     pub answer_within: Duration,
     pub spar_within: Duration,
@@ -147,6 +151,11 @@ impl Gate {
     ) -> io::Result<(Self, Door)> {
         let bad = |why: String| io::Error::new(io::ErrorKind::InvalidInput, why);
         tools::check_look(&settings.look).map_err(bad)?;
+        if settings.branch.as_ref().is_some_and(|id| {
+            id.trim().is_empty() || id.len() > 128 || id.contains(char::is_control)
+        }) {
+            return Err(bad("Expected a public branch ID of 1 to 128 bytes".into()));
+        }
         resources::check(&settings.shelves).map_err(bad)?;
         let skills = skills::common(&handbook).map_err(bad)?;
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, settings.port))?;
@@ -154,6 +163,7 @@ impl Gate {
         let port = listener.local_addr()?.port();
         let (tx, door) = Door::new(settings.room.max(1));
         let shared = Arc::new(Shared {
+            branch: settings.branch,
             port,
             answer_within: settings.answer_within,
             spar_within: settings.spar_within,

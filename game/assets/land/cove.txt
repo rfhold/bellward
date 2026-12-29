@@ -1,0 +1,29 @@
+# Smugglers' Cove: a shop beside the cave of the south beach, and a dock behind two pillars of rock.
+model cove-counter 1.4 1.5 -
+box cove-counter -1.2,-0.45 1.2,0.5 0 0.95
+model cove-stall 2.2 3.1 56463a
+box cove-stall -1.5,0.5 1.5,1.35 0 0.95
+box cove-stall -1.3,-1.8 1.3,-0.9 0 3
+model cove-cache 1.9 1.7 -
+box cove-cache -1.35,-0.7 1.7,0.45 0 1.55
+model cove-cutter 5 6.6 3a3436
+box cove-cutter -3.9,-1.3 3.9,1.3 0 0.9
+post cove-cutter 0.5,0 0.14 0.9 6.6
+model cove-stack 3 6.7 80808a
+post cove-stack 0,0 2.1 0 6
+model cove-lamp 0.5 2.4 -
+post cove-lamp 0,0 0.12 0 2.35
+dock 2.2 -119,168 -119,184
+trail 1 -116,162.7 -117.6,165.4 -119,168
+landmark cove-counter -123.6,162.9 -90 1
+landmark cove-stall -112.8,166.2 4 1
+landmark cove-cache -128.2,166 -14 1
+landmark cove-cache -108.6,166.8 24 0.9
+landmark cove-cutter -112.4,180.4 14 1
+landmark cove-stack -129,180 20 1.1
+landmark cove-stack -103.5,181.5 -65 1.25
+landmark cove-stack -133.4,176.4 100 0.7
+landmark cove-lamp -121,167.2 10 1
+landmark cove-lamp -104.4,157.4 -30 1
+boat -123.2,177 96
+glow -122.2,162.9 -112.8,168

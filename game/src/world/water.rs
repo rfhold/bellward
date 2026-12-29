@@ -113,7 +113,7 @@ fn survey(p: Vec2) -> [f32; 5] {
     let mut wood = 0.;
     for i in 0..9 {
         let d = vec2((i % 3) as f32 - 1., (i / 3) as f32 - 1.) * 2.6;
-        let share = TERRAIN.wood(p + d).map_or(0., |w| w.share);
+        let share = TERRAIN.stand(p + d).map_or(0., |w| w.0);
         wood += ((share - 0.10) / 0.5).clamp(0., 1.) / 9.;
     }
     let fields = TERRAIN.fields.iter().map(|f| -f.inside(p));
@@ -130,6 +130,16 @@ fn survey(p: Vec2) -> [f32; 5] {
             Skin::Mossy => moss = moss.max(some),
         }
     }
+    let mut worn = 0.;
+    if let Some(home) = TERRAIN.habitat(p) {
+        let [bare, stones, green] = home.ground(p);
+        // On sand the paint of trodden earth looks like soot.
+        worn = bare * (1. - 0.85 * TERRAIN.soil(p).drift);
+        if stones.abs() > grit.abs() {
+            grit = stones;
+        }
+        moss = moss.max(green);
+    }
     let salt = if TERRAIN.shore(p) > -9. {
         TERRAIN.salt(p)
     } else {
@@ -138,10 +148,14 @@ fn survey(p: Vec2) -> [f32; 5] {
     // Sand and forest, like trails and moss, share a channel on the ground mesh.
     let soil = TERRAIN.soil(p);
     [
-        wood * (1. - soil.sand) - soil.sand,
+        wood * (1. - soil.drift) - soil.drift,
         till,
         grit,
-        moss - soil.trail,
+        if soil.trail.max(worn) > 0.05 {
+            -soil.trail.max(worn)
+        } else {
+            moss
+        },
         salt,
     ]
 }
@@ -176,11 +190,17 @@ fn between_corners(corners: &[[f32; 5]; 4], p: Vec2) -> [f32; 6] {
     }
     [TERRAIN.shore(p), out[4], out[0], out[1], out[2], out[3]]
 }
-fn soil_of(p: Vec3, lay: [f32; 6], kind: f32, dirt: f32) -> Vertex {
+/// Two areas and the share of the second as one number, which `landscape_vertex` in ink.wgsl takes
+/// apart again.
+fn blend_of(first: Area, second: Area, share: u8) -> f32 {
+    f32::from(first as u8) + 9. * f32::from(second as u8) + 81. * f32::from(share)
+}
+fn soil_of(p: Vec3, lay: [f32; 6], blend: Option<f32>, kind: f32, dirt: f32) -> Vertex {
     let [shore, salt, wood, till, grit, moss] = lay;
     let color = glam::vec4(shore.clamp(-12., 12.), salt, wood, till);
-    let district = TERRAIN.area(flat(p));
-    let grit = if district == Area::Waste {
+    let own = TERRAIN.area(flat(p));
+    let burnt = blend.is_some_and(|b| (b as i32 / 9) % 9 == Area::Waste as i32 && b >= 81.);
+    let grit = if own == Area::Waste || burnt {
         crate::terrain::lava(flat(p)).clamp(-6., 3.)
     } else {
         grit
@@ -189,7 +209,7 @@ fn soil_of(p: Vec3, lay: [f32; 6], kind: f32, dirt: f32) -> Vertex {
         p,
         color,
         kind,
-        2. * district as u8 as f32 + dirt,
+        2. * blend.unwrap_or(blend_of(own, own, 0)) + dirt,
         grit,
         moss,
     )
@@ -210,9 +230,20 @@ impl Frame {
             *self.world.lay.entry(id).or_insert_with(|| survey(at))
         })
     }
+    /// How the areas meet here, to the nearest metre. None where they do not blend.
+    fn blend(&mut self, p: Vec2) -> Option<f32> {
+        if TERRAIN.area(p) == Area::Desert {
+            return None;
+        }
+        let at = p.round();
+        let id = (at.x as i32, at.y as i32);
+        *(self.world.blend.entry(id))
+            .or_insert_with(|| TERRAIN.paint(at).map(|(a, b, share)| blend_of(a, b, share)))
+    }
     /// A corner of the ground: `dirt` bares the earth under the turf.
     pub(crate) fn soil(&mut self, p: Vec3, kind: f32, dirt: f32) -> Vertex {
-        soil_of(p, self.lay(flat(p)), kind, dirt)
+        let (lay, blend) = (self.lay(flat(p)), self.blend(flat(p)));
+        soil_of(p, lay, blend, kind, dirt)
     }
     /// Shadows on open land take on the ground they lie on.
     pub(crate) fn settle(&mut self, first: usize) {
@@ -243,7 +274,8 @@ impl Frame {
             if cell != known.0 {
                 known = (cell, self.corners(cell));
             }
-            self.solid[i] = soil_of(p, between_corners(&known.1, flat(p)), kind, dirt);
+            let blend = self.blend(flat(p));
+            self.solid[i] = soil_of(p, between_corners(&known.1, flat(p)), blend, kind, dirt);
         }
     }
 
@@ -353,6 +385,7 @@ impl Frame {
                             let rough = noise(p * 2.3 + 40.);
                             let dirt = between(v, [0., 0.12, 0.9, 1.]) * (1. - salt);
                             let kind = [149., 151., 151., 151., 148.][i];
+                            let v = if v > 0.4 { TERRAIN.sounding(p) } else { v };
                             self.soil(pos(p, slope(v, salt, rough)), kind, dirt)
                         })
                         .collect();
@@ -396,6 +429,7 @@ impl Frame {
                     flow.x,
                     flow.y,
                 );
+                let own = TERRAIN.area(p);
                 let sea = TERRAIN.ocean(p);
                 let drop = (sea - FALLS).max(0.);
                 let top = 0.012 * salt - 4.5 * drop * drop;
@@ -403,9 +437,9 @@ impl Frame {
                     pos(p, top),
                     color,
                     147.,
-                    2. * TERRAIN.area(p) as u8 as f32,
+                    2. * self.blend(p).unwrap_or(blend_of(own, own, 0)),
                     sea,
-                    0.,
+                    if still { 0. } else { TERRAIN.shoal(p) },
                 )
             });
             for i in [0, 1, 2, 0, 2, 3] {
@@ -482,7 +516,8 @@ impl Frame {
         let river = salt < 0.35;
         // Reeds stand in groups along the river, thick in some bends and gone in others.
         let group = noise(cell * 0.17 + 61.);
-        if river && (-1.2..1.6).contains(&shore) && group > 0.50 {
+        if river && (-1.2..1.6).contains(&shore) && group > 0.50 && TERRAIN.shoal(cell + 0.5) < 0.4
+        {
             for n in 0..3 {
                 let p = at(n * 5 + 20);
                 let v = TERRAIN.shore(p);
@@ -528,8 +563,22 @@ impl Frame {
                 }
             }
         }
+        // The stones of a ford look out of the rapids.
+        if river && shore > 0.2 && TERRAIN.shoal(cell + 0.5) > 0.3 {
+            for n in 0..2 {
+                let p = at(n * 7 + 300);
+                if rand(key + n + 305) < 0.13 && TERRAIN.shoal(p) > 0.9 {
+                    let size = 0.13 + 0.32 * rand(key + n + 306).powi(2);
+                    let height = depth(p) + 0.03 + 0.12 * rand(key + n + 307);
+                    let tint = grey(key + n + 308) * 0.86;
+                    out.push(self.sprig(p, size, 0., |f| {
+                        f.cobble(pos(p, -depth(p)), size, height, key + n, tint)
+                    }));
+                }
+            }
+        }
         // Families of stones, weed and lilies in the slow water near the banks.
-        if shore > 0.5 {
+        if shore > 0.5 && TERRAIN.shoal(cell + 0.5) < 0.2 {
             let p = at(130);
             if rand(key + 131) < if river { 0.10 } else { 0.05 } && !bridge(p, 0.6) {
                 let tint = grey(key) * 1.1;
@@ -603,8 +652,8 @@ impl Frame {
         }
         // Birches drop gold round their feet.
         if TERRAIN
-            .wood(cell + 0.5)
-            .is_some_and(|w| w.share > 0.3 && w.trees.contains(&Tree::Gold))
+            .stand(cell + 0.5)
+            .is_some_and(|(share, trees)| share > 0.3 && trees.contains(&Tree::Gold))
         {
             for n in 0..5 {
                 let p = at(n * 3 + 260);

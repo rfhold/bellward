@@ -7,7 +7,8 @@ use std::collections::{HashMap, VecDeque};
 struct Walker(Server);
 impl Walker {
     fn new() -> Self {
-        let mut s = Server::world();
+        // Without herds: monsters that come after it would stand in its way.
+        let mut s = Server::village();
         s.equip(0, items::BLINK_RING);
         let (actors, play) = s.stage();
         for i in 1..6 {
@@ -759,7 +760,9 @@ fn check(before: Actor, now: Actor) -> Result<(), String> {
     if !WORLD.clear(before.at, now.at, before.lift.min(now.lift)) {
         return say("through a wall");
     }
-    if !now.lift.is_finite() || now.lift < cave::FLOOR || now.lift < 0. && !cave::PLAN.under(now.at)
+    if !now.lift.is_finite()
+        || now.lift < cave::FLOOR - cave::DROP
+        || now.lift < 0. && !cave::PLAN.under(now.at)
     {
         return say("under the ground");
     }
@@ -1184,4 +1187,134 @@ fn the_view_opens_and_closes_once() {
     }
     let inside = |storey| Some((inn, storey));
     assert_eq!(seen, [None, inside(0), inside(1), inside(0), None]);
+}
+
+#[test]
+fn a_hill_is_walked_over_from_every_side() {
+    for h in &TERRAIN.hills {
+        assert!((WORLD.floor(h.at, 90.) - h.height).abs() < 0.1, "{h:?}");
+        assert!(super::super::foot::walkable(h.at), "{h:?}");
+        let mut free = 0;
+        for i in 0..24 {
+            let out = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 24.);
+            // Rocks and the like stand on some hills.
+            let near = |m: &&crate::terrain::Landmark| {
+                let far = (m.at - h.at).dot(out).clamp(-h.foot - 3., h.foot + 3.);
+                m.at.distance(h.at + out * far) < m.radius() + 0.6
+            };
+            if TERRAIN.landmarks.iter().any(|m| near(&m)) {
+                continue;
+            }
+            free += 1;
+            let (mut at, mut lift) = (h.at + out * (h.foot + 3.), 0.);
+            assert_eq!(WORLD.floor(at, 90.), 0., "{at}");
+            for _ in 0..((h.foot + 3.) * 20.) as i32 {
+                let next = WORLD.slide(at, at - out * 0.1, lift).0;
+                let up = WORLD.stand(next, lift);
+                assert!((up - lift).abs() < STEP * 0.1, "{at} {lift} {up}");
+                assert!(super::super::foot::walkable(next), "{next}");
+                (at, lift) = (next, up);
+            }
+            assert!(
+                at.distance(h.at + out * -(h.foot + 3.)) < 0.2 && lift == 0.,
+                "{at}"
+            );
+        }
+        assert!(free > 3, "{h:?}: {free}");
+        // Neighbours on a slope reach each other, people behind the hill do not.
+        let side = h.at + Vec2::X * (h.top + h.foot) * 0.5;
+        let (a, b) = (side - Vec2::X * 3.5, side + Vec2::X * 3.5);
+        let on = |p: Vec2| WORLD.floor(p, 90.);
+        assert!(on(a) - on(b) > 1.5, "{} {}", on(a), on(b));
+        assert!(reaches(Some(&WORLD), a, on(a), b, on(b)));
+        let (a, b) = (h.at - Vec2::X * h.foot, h.at + Vec2::X * h.foot);
+        assert!(!reaches(Some(&WORLD), a, on(a), b, on(b)));
+    }
+    assert!(!TERRAIN.hills.is_empty());
+}
+
+/// Places in the gorge of Deepgate, from the middle of its bridge.
+fn deep(path: &[(f32, f32, f32)]) -> Vec<(Vec2, f32)> {
+    let place = |&(x, z, drop): &(f32, f32, f32)| (cave::GATE + vec2(x, z), cave::FLOOR - drop);
+    path.iter().map(place).collect()
+}
+/// The same way with a place at least every two metres.
+fn dense(path: &[(Vec2, f32)]) -> Vec<(Vec2, f32)> {
+    let mut out = vec![path[0]];
+    for w in path.windows(2) {
+        let n = (w[0].0.distance(w[1].0) / 2.).ceil().max(1.) as usize;
+        out.extend((1..=n).map(|i| {
+            let at = w[0].0.lerp(w[1].0, i as f32 / n as f32);
+            (
+                at,
+                cave::ground(at, w[0].1.min(w[1].1).max(w[1].1 - 0.1) + 0.5),
+            )
+        }));
+    }
+    out
+}
+#[test]
+fn deepgate_leads_over_its_bridge_and_under_it() {
+    let low = cave::DROP;
+    let round = deep(&[
+        (-10., 0., 0.),
+        (10., 0., 0.),
+        (10., 4., 0.),
+        (5.6, 4., 0.),
+        (5.6, 11.4, low),
+        (0., 11.4, low),
+        (1.2, 3.5, low),
+        (1.2, 0., low),
+        (1.2, -3.6, low),
+        (-1.2, 0., low),
+        (-1.2, 4., low),
+        (-3., 12., low),
+        (-5.6, 12., low),
+        (-5.6, 5., 0.),
+        (-10., 5., 0.),
+        (-10., 0., 0.),
+    ]);
+    for sprint in [false, true] {
+        let mut w = Walker::new();
+        w.follow(&dense(&round), sprint).unwrap();
+        let mut back = round.clone();
+        back.reverse();
+        w.follow(&dense(&back), sprint).unwrap();
+    }
+    // The lake carries, and only the lake.
+    let at = cave::GATE - Vec2::Y * 9.;
+    assert!(depth_at(at, cave::FLOOR - low) > 1.);
+    assert_eq!(depth_at(cave::GATE, cave::FLOOR), 0.);
+    assert_eq!(depth_at(cave::GATE, cave::FLOOR - low), 0.);
+}
+#[test]
+fn nobody_falls_into_the_gorge() {
+    let starts = deep(&[
+        (0., 0., 0.),
+        (-9., 0., 0.),
+        (9., 0., 0.),
+        (-5.6, 5., 0.),
+        (5.6, 4., 0.),
+        (-9., -8., 0.),
+        (9., 9., 0.),
+        (5.6, 7.8, 1.4),
+    ]);
+    for (n, (at, lift)) in starts.into_iter().enumerate() {
+        let lift = WORLD.stand(at, lift);
+        for i in 0..24 {
+            let mut w = Walker::new();
+            w.put(at, lift);
+            for t in 0..260 {
+                let before = w.me();
+                let turn = i as f32 * 0.2618 + if t > 130 { 1.9 } else { 0. };
+                w.step(Vec2::from_angle(turn), i % 2 == 0);
+                let now = w.me();
+                assert!(
+                    (now.lift - before.lift).abs() < 0.25,
+                    "{n} {i} {before:?} {now:?}"
+                );
+                check(before, now).unwrap();
+            }
+        }
+    }
 }

@@ -17,13 +17,32 @@ pub const LANTERNS: [Vec2; 4] = [
 ];
 
 impl Frame {
+    fn reputation(&mut self, at: Vec2, score: i8) {
+        let red = score < 0;
+        let color = rgb(if red { 0xff3426 } else { 0x55f5ed }).extend(0.96);
+        let count = score.unsigned_abs();
+        for i in 0..count {
+            let axis = circle(TAU * i as f32 / count as f32 - TAU * 0.25);
+            let point = |x: f32, y: f32| pos(at + axis * y + axis.perp() * x, 0.055);
+            let left = point(-0.19, 0.65);
+            let right = point(0.19, 0.65);
+            let tip = point(0., 0.89);
+            self.line(left, tip, 0.043, color);
+            self.line(right, tip, 0.043, color);
+            if !red {
+                let base = point(0., 0.46);
+                self.line(left, base, 0.043, color);
+                self.line(right, base, 0.043, color);
+            }
+        }
+    }
     fn rare_effects(&mut self, state: &Snapshot, play: &crate::sim::Play) {
         use crate::sim::{Action, CueKind, Natural};
         for e in &play.embers {
             if self.covered(e.at, e.lift) || !self.shows(e.at, 1., 1.) {
                 continue;
             }
-            self.level(e.lift);
+            self.sloped(e.at, e.lift);
             let color = rgb(0xff6121);
             let fade = (1. - e.age as f32 / 90.).sqrt();
             self.glow(e.at, e.at, color * fade, 0.74);
@@ -46,7 +65,7 @@ impl Frame {
                 continue;
             }
             let u = c.age as f32 / 16.;
-            self.level(c.lift);
+            self.sloped(c.at, c.lift);
             match a {
                 Action::Natural(Natural::Slam) => {
                     self.ring(
@@ -145,7 +164,7 @@ impl Frame {
             }
             self.rare_effects(state, play);
             for shot in &play.missiles {
-                self.level(shot.lift);
+                self.sloped(shot.at, shot.lift);
                 if self.covered(shot.at, shot.lift) || !self.shows(shot.at, 1., 4.) {
                     continue;
                 }
@@ -180,7 +199,7 @@ impl Frame {
                 }
             }
             for w in &play.webs {
-                self.level(w.lift);
+                self.sloped(w.at, w.lift);
                 if self.covered(w.at, w.lift) || !self.shows(w.at, 1., 3.) {
                     continue;
                 }
@@ -333,6 +352,9 @@ impl Frame {
                     #[cfg(not(feature = "native"))]
                     self.mote(pos(a.at, 1.), 0.28, rgb(0x411833), 0.9);
                     continue;
+                }
+                if a.kind == Body::Person && f.reputation != 0 && self.shows(a.at, 1., 2.) {
+                    self.reputation(a.at, f.reputation);
                 }
                 let joints = f.joints(a, state.tick);
                 self.posed[i] = true;

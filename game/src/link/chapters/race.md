@@ -31,7 +31,7 @@ That goes for the race too. You can stop racing, refuse what your team wants, `l
 | What | The rule |
 |---|---|
 | Team, party, friend | Your spells and blows can hurt them. Spiderlings from your Brood staff spare your party |
-| A deal | Nobody but the two of you keeps it. There is no trade that is safe for both: things are dropped and picked up |
+| A deal | Use `trade` nearby. Both confirm the terms before items move together. Anyone can take things dropped on the ground. |
 | A tree, a rock, a plant | Belongs to nobody. Whoever takes it first has it, and it is empty for all until it is back. Two can work at one. A piece of rock goes to whoever strikes it out, a tree or a plant whole to whoever ends the work |
 | What lies on the ground | Belongs to whoever picks it up, also what fell from a rock or an animal of yours, and what was just dropped for somebody else |
 | A pack | Nobody can take from it while its owner lives or lies there as a bound ghost |

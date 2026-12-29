@@ -35,7 +35,7 @@ impl Frame {
         if self.covered(at, lift) {
             return false;
         }
-        self.level(lift);
+        self.sloped(at, lift);
         true
     }
 

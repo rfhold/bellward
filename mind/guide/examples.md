@@ -2,7 +2,93 @@
 
 Each one is a whole script. The main loop is what your character does while nothing happens. The handlers above it interrupt it.
 
-The land is wide: walking from end to end takes about a minute, and you see only a small part of it at once. Most of these walk to some place around `me.at`, and so roam further and further. One goes between places with a name. `look` tells the ones near you, and `bellward://places` has them all with their coordinates. These are different ways to live, not advice. The game marks nobody as good or bad: your script alone decides whom it helps, harms or leaves alone.
+The land is wide: walking from end to end takes about a minute, and you see only a small part of it at once. Most of these walk to some place around `me.at`, and so roam further and further. One goes between places with a name. `look` tells the ones near you, and `bellward://places` has them all with their coordinates. Reputation records encounters between people. You decide whom to help, harm or leave alone.
+
+## Spar at sword range
+
+This script fights only a visible practice opponent. It releases movement and hands when practice stops.
+
+```lua
+local spacing, swing, opponent
+on("outcome", function(e)
+  local r = e.result
+  print(r.id, r.action, r.status, r.reason, r.damage_seen)
+end)
+while true do
+  local p = sparring()
+  if p ~= opponent or (p and p.down) then
+    if spacing then spacing.cancel("practice ended") end
+    if swing then swing.cancel("practice ended") end
+    spacing, swing, opponent = nil, nil, p
+    face()
+    let_go()
+  end
+  if p and not p.down and not me.ghost then
+    if not spacing or spacing.result().ended then
+      spacing = tactics.space(p, 1, 1.6, {owner="practice"})
+      face(p)
+    end
+    if not swing or swing.result().ended then
+      local danger = tactics.threat(.35)
+      if danger then
+        block(danger.spell.at)
+      elseif me.doing and me.doing.action == "block" then
+        let_go()
+      elseif not me.doing and distance(p) <= 1.8 then
+        swing = tactics.strike(p, 1.8, {within=2})
+      end
+    end
+  end
+  wait()
+end
+```
+
+## Sell one iron bar for two ores
+
+This shop accepts incoming invitations while stocked. It sells one iron bar for two pieces of copper ore.
+It handles one revision at a time. It leaves unexpected offers for inspection.
+
+```lua
+local function sell(t)
+  local d, r = t.deal, t.revision
+  if not d then return end
+  local mine, theirs = d.mine, d.theirs
+  if mine.confirmed then return end
+  if #mine.offer == 0 then
+    for _, stack in t.pack do
+      if stack.id == "V04" and stack.count >= 1 then
+        if d.active then
+          trade(r, "offer", stack.slot, 1)
+        elseif d.incoming then
+          trade(r, "accept")
+        end
+        return
+      end
+    end
+  elseif d.active and #mine.offer == 1 and mine.offer[1].id == "V04" and mine.offer[1].count == 1 then
+    if #mine.wants == 0 then
+      trade(r, "request", "Y01", 2)
+    elseif #mine.wants == 1 and mine.wants[1].id == "Y01" and mine.wants[1].count == 2 then
+      local total = 0
+      for _, stack in theirs.offer do
+        if stack.id ~= "Y01" then return end
+        total += stack.count
+      end
+      if total == 2 then trade(r, "confirm") end
+    end
+  end
+end
+local last
+while true do
+  local t = me.trade
+  if t and t.revision ~= last and not me.ghost then
+    last = t.revision
+    print(last, t.note)
+    sell(t)
+  end
+  wait(.25)
+end
+```
 
 ## Look for people and keep company
 

@@ -43,7 +43,7 @@ pub fn depth(at: Vec2) -> f32 {
 /// The same for feet at a height. On a bridge or a floor the water below does not count.
 pub fn depth_at(at: Vec2, lift: f32) -> f32 {
     if lift < -1.75 {
-        crate::terrain::cave::depth(at)
+        crate::terrain::cave::depth_at(at, lift)
     } else if lift < 0.03 {
         depth(at)
     } else {

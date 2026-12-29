@@ -370,7 +370,14 @@ impl Plan {
                     s.walls.entry(e).or_insert(w);
                 }
             }
-            "deck" => s.decks.extend(fill(&points(1)?, floor(get(0)?)?)),
+            "deck" => {
+                // Two decks of one kind may share a cell that a slanted edge cuts.
+                for (p, (mask, kind)) in fill(&points(1)?, floor(get(0)?)?) {
+                    let there = s.decks.get(&p).filter(|c| c.1 == kind);
+                    let mask = mask | there.map_or(0, |c| c.0);
+                    s.decks.insert(p, (mask, kind));
+                }
+            }
             "wall" => {
                 let w = wall(get(0)?)?;
                 for e in line(&points(1)?, false)? {

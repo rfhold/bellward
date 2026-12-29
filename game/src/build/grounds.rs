@@ -224,11 +224,12 @@ fn sides(plan: &Plan, ground: &Storey) -> Vec<Side> {
             } else {
                 (b, a)
             };
-            Side {
-                a,
-                b,
-                foot: foot(plan, ground, e),
+            let mut foot = foot(plan, ground, e);
+            // Only walls stand on stones in the water, a deck has its posts.
+            if foot.soil == Soil::Water && !ground.walls.contains_key(&e) {
+                foot.high = 0;
             }
+            Side { a, b, foot }
         })
         .collect();
     let mut out: Vec<Side> = vec![];

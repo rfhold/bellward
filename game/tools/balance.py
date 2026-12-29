@@ -213,7 +213,7 @@ class Balance:
                 continue
             if n in self.harvest: continue
             if n == 'Burnt meal' and self.start > 0 and any(r.risk and r.risk[0] == 'burns' for r in self.made.values()): continue
-            if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n != 'Threefold pendant' and GAME[n][1] != 'Relic': bad.append(f'{n} is in the game, but nothing gives it')
+            if n not in self.made and n not in self.raw and n not in self.drops and n not in self.goods and n not in ('Threefold pendant', 'Soul rune') and GAME[n][1] != 'Relic': bad.append(f'{n} is in the game, but nothing gives it')
         def loop(n, seen):
             if n in seen: raise Wrong('made from itself: ' + ' from '.join([*seen[seen.index(n):], n]))
             for m in self.made[n].needs if n in self.made else (): loop(m, (*seen, n))

@@ -62,6 +62,259 @@ fn fighter(s: &Server, id: usize) -> &crate::sim::Fighter {
 }
 
 #[test]
+fn trade_is_delivered_once() {
+    use crate::sim::trade::{Command, Op};
+    let trade = Some(Command {
+        revision: 3,
+        op: Op::Confirm,
+    });
+    let mut o = Orders::default();
+    o.change(Change {
+        trade,
+        ..Change::default()
+    });
+    o.change(Change::default());
+    let (server, mut bots) = pair(4., &[], o);
+    bots.spread();
+    let (pads, rows) = bots.pads_traced(server.snapshot(), &[0]);
+    assert_eq!(pads[0].trade, trade);
+    assert!(rows[0].redacted && rows[0].pad.trade.is_none());
+    assert!(bots.orders(0).unwrap().trade.is_none());
+    assert!(bots.pads(server.snapshot())[0].trade.is_none());
+}
+
+fn scene() -> View {
+    let (s, mut bots) = pair(5., &["A01", "H01"], Orders::default());
+    bots.pads(s.snapshot());
+    let mut view = bots.view(0, s.snapshot()).unwrap();
+    view.solids.clear();
+    view
+}
+
+#[test]
+fn approach_brakes_holds_the_band_and_resumes_after_crossing() {
+    let mut view = scene();
+    let mut spacing = tactics::Spacing::default();
+    let pull = |s: &mut tactics::Spacing, v: &View, gap| s.pull(v, 1, 2., 3., Vec2::X * gap);
+    assert_eq!(pull(&mut spacing, &view, 4.), 1.);
+    view.me.speed = Vec2::X * 4.3;
+    assert_eq!(pull(&mut spacing, &view, 3.08), 0.);
+    view.me.speed = Vec2::ZERO;
+    for gap in [3.05, 3., 3.02, 2.9] {
+        assert_eq!(pull(&mut spacing, &view, gap), 0.);
+    }
+    assert_eq!(pull(&mut spacing, &view, 3.3), 1.);
+    view.me.id = 2;
+    let goal = view.me.at + 3. * Vec2::X;
+    view.others[0].at = view.me.at + vec2(0.7, -0.6);
+    view.others[0].speed = 4. * Vec2::Y;
+    assert!(spacing.yield_to(&view, goal));
+    view.time += 0.2;
+    assert!(!spacing.yield_to(&view, goal));
+    assert!(tactics::spread(&view, 3, goal - view.me.at) > 0.);
+}
+
+#[test]
+fn spacing_finishes_a_run_and_stays_put() {
+    let goal = AT + 5. * Vec2::Y;
+    let (mut s, mut bots) = pair(6., &[], orders(|o| o.go(goal, 0.25, true)));
+    assert!(bots.set_tactics(
+        0,
+        Tactics {
+            spacing: true,
+            ..Default::default()
+        }
+    ));
+    run(&mut s, &mut bots, 120, |_| {});
+    let end = place(&s);
+    assert!(end.distance(goal) <= 0.25, "{end}");
+    run(&mut s, &mut bots, 30, |_| {});
+    assert_eq!(end, place(&s));
+}
+
+fn arrow(at: Vec2, meets: Option<f32>) -> Flying {
+    Flying {
+        at,
+        owner: 1,
+        what: Action::Bow,
+        speed: Vec2::X * 10.,
+        size: 0.1,
+        shape: Shape::Ball { left: 10. },
+        height: 0.,
+        age: 0.,
+        meets,
+    }
+}
+
+#[test]
+fn defense_uses_the_clear_flank_and_holds_when_pinned() {
+    let mut v = scene();
+    let mut brain = brains::Careful::default();
+    brain.tactics(Tactics {
+        defense: true,
+        ..Default::default()
+    });
+    let mut choose = |v: &View| {
+        let mut o = Orders::default();
+        brain.think(v, &mut o, &mut Dice::new(1)).unwrap();
+        o
+    };
+    let me = v.me.at;
+    v.spells.push(arrow(me - 4. * Vec2::X, None));
+    assert_eq!(choose(&v).response, None);
+    v.spells[0].meets = Some(0.4);
+    let up = Solid {
+        at: me + Vec2::Y * 0.85,
+        radius: 0.25,
+        who: None,
+    };
+    v.solids.push(up);
+    let o = choose(&v);
+    assert_eq!(o.response, Some(Response::Step));
+    assert!(matches!(o.walk, Walk::To { at, .. } if at.y < me.y));
+    assert!(o.once.is_empty());
+    v.solids.push(Solid {
+        at: me - Vec2::Y * 0.85,
+        ..up
+    });
+    v.me.weapons.off = Some(Action::Block);
+    let o = choose(&v);
+    assert!(matches!(o.hands, Hands::Block { .. }));
+    assert_eq!(o.response, Some(Response::Guard));
+    v.me.stamina = 10.;
+    assert_eq!(choose(&v).response, Some(Response::Pinned));
+    v.spells[0].meets = Some(0.);
+    assert_eq!(choose(&v).response, Some(Response::TooLate));
+}
+
+#[test]
+fn a_crossing_projectile_or_ally_closes_a_landing() {
+    let mut v = scene();
+    let end = v.me.at + Vec2::Y * 1.5;
+    let open = |v: &View| tactics::clear(v, None, Vec2::Y, 1.5, 0.2);
+    assert!(open(&v));
+    v.spells.push(arrow(end - Vec2::X * 2., None));
+    assert!(!open(&v));
+    v.spells.clear();
+    v.others[0].at = end;
+    assert!(!open(&v));
+}
+
+#[test]
+fn strikes_wait_for_recovery_reach_and_a_clear_line() {
+    let mut v = scene();
+    let mut foe = v.others.pop().unwrap();
+    foe.at = v.me.at + Vec2::X * 1.5;
+    let assess = |v: &View, p: &Person| {
+        let mut o = Orders::default();
+        let hit = tactics::strike(v, p, &mut o, &[0, 2]);
+        assert_eq!(hit, matches!(o.hands, Hands::Strike { .. }));
+        o.response.unwrap()
+    };
+    assert_eq!(assess(&v, &foe), Response::Strike);
+    foe.speed = Vec2::X * 6.;
+    assert_eq!(assess(&v, &foe), Response::OutOfReach);
+    foe.speed = Vec2::ZERO;
+    v.me.rolling = true;
+    assert_eq!(assess(&v, &foe), Response::Recover);
+    v.me.rolling = false;
+    let mut ally = foe.clone();
+    ally.id = 2;
+    ally.at = v.me.at + vec2(0.8, -0.8);
+    ally.speed = 5. * Vec2::Y;
+    v.others.push(ally);
+    assert_eq!(assess(&v, &foe), Response::LineBlocked);
+    v.others.clear();
+    v.solids.push(Solid {
+        at: v.me.at + 0.8 * Vec2::X,
+        radius: 0.15,
+        who: None,
+    });
+    assert_eq!(assess(&v, &foe), Response::LineBlocked);
+}
+
+#[test]
+fn swordsman_commits_and_recovers_between_blows() {
+    let mut server = Server::crowd(
+        3,
+        &[part(AT, &["A01", "H01"]), part(AT + Vec2::X * 1.5, &[])],
+    );
+    let mut bots = Bots::default();
+    let mut brain = brains::Swordsman::default();
+    brain.sides(&[0], &[1]);
+    bots.add(0, Temper::default(), 3, Box::new(brain));
+    bots.set_tactics(
+        0,
+        Tactics {
+            attacks: true,
+            ..Default::default()
+        },
+    );
+    let mut started = vec![];
+    let mut held = false;
+    let hp = server.snapshot().actors[1].hp;
+    for tick in 0..90 {
+        let pads = bots.pads(server.snapshot());
+        let pressed = pads[0].action == Some(Action::Sword);
+        if pressed && !held {
+            started.push(tick);
+        }
+        held = pressed;
+        server.play_step(pads);
+    }
+    assert!(server.snapshot().actors[1].hp < hp);
+    assert!(started.len() >= 2, "{started:?}");
+    assert!(
+        started.windows(2).all(|pair| pair[1] - pair[0] >= 20),
+        "{started:?}"
+    );
+}
+
+#[cfg(feature = "minds")]
+#[test]
+fn decisions_observe_without_changing_the_fight() {
+    let start = || {
+        let mut entrants = vec![
+            Entrant::named("fighter", 1).unwrap(),
+            Entrant::named("fighter", 2).unwrap(),
+        ];
+        entrants[0].brain = Some(Box::new(Faulty));
+        stage(3, entrants)
+    };
+    let (mut a, mut plain) = start();
+    let (mut b, mut traced) = start();
+    let mut faults = 0;
+    for tick in 0..180 {
+        let original = plain.pads(a.snapshot());
+        let (pads, rows) = traced.pads_traced(b.snapshot(), &[0]);
+        assert_eq!(
+            serde_json::to_value(&original).unwrap(),
+            serde_json::to_value(&pads).unwrap()
+        );
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!((row.tick, row.who), (tick, 0));
+        assert_eq!(row.observation_tick, tick.saturating_sub(ticks(0.2)));
+        assert_eq!(row.life, Some(fighter(&b, 0).life));
+        assert_eq!(row.pad.movement, pads[0].movement);
+        faults += usize::from(row.fault);
+        assert_eq!(row.fallback, faults > 0);
+        let text = serde_json::to_string(row).unwrap();
+        for private in ["is it early?", "lost my mind", "\"pack\"", "\"belt\""] {
+            assert!(!text.contains(private));
+        }
+        serde_json::from_str::<Decision>(&text).unwrap();
+        a.play_step(original);
+        b.play_step(pads);
+        for id in 0..2 {
+            let (p, q) = (&a.snapshot().actors[id], &b.snapshot().actors[id]);
+            assert_eq!((p.at, p.hp, p.dir), (q.at, q.hp, q.dir));
+        }
+    }
+    assert_eq!(faults, 1);
+}
+
+#[test]
 fn six_characters_cast_at_once() {
     let people: Vec<_> = (0..6)
         .map(|i| part(vec2(-6. + 2.4 * i as f32, 9.), &[]))

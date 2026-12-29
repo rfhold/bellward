@@ -3,6 +3,7 @@
 //! A body stays the `Actor` it was. The ghost has a place of its own in its `Fighter`, so no
 //! rule of the fight ever finds it.
 use super::{
+    bell,
     items::Gear,
     land::{Land, around, depth},
     motion::{SPRINT, WALK, cadence, steer},
@@ -76,8 +77,9 @@ pub(crate) fn may_take(grave: &Grave, taker: usize, _item: ItemIndex) -> bool {
     grave.owner == taker
 }
 /// Where ghosts without a body begin.
-fn start_place(land: &Land) -> Vec2 {
-    land.solid.map_or(Vec2::ZERO, |_| start::START)
+fn start_place(land: &Land, f: &Fighter) -> Vec2 {
+    let start = f.pupil.map_or(start::START, |_| bell::WAKE);
+    land.solid.map_or(Vec2::ZERO, |_| start)
 }
 /// Metres that a ghost keeps from a cliff, and that it sinks or climbs in a second.
 const SHY: f32 = 0.3;
@@ -105,6 +107,20 @@ impl Ghost {
             age: 0,
         }
     }
+    /// The floor under it. Graves lie under the open sky, so whoever is on the way to one floats
+    /// over the mouth of a cave. Down there it would find no way on.
+    fn floor(&self, solid: &Solid, at: Vec2) -> f32 {
+        if self.bound {
+            solid.stand(at, self.me.lift)
+        } else {
+            let floor = solid.stand(at, self.me.lift.max(0.));
+            if cave::ramp(at).is_some() {
+                floor.max(0.)
+            } else {
+                floor
+            }
+        }
+    }
     /// The next place in the world. Walls, trees, people and water do not count, cliffs and the
     /// edge of the world do.
     fn drift(&self, solid: &Solid, body: Vec2) -> Vec2 {
@@ -119,14 +135,14 @@ impl Ghost {
         };
         let cliffs = &TERRAIN.cliffs;
         let into = |p: Vec2| (cliffs.iter().map(|c| to_rim(&c.rim, p))).fold(f32::MIN, f32::max);
-        let below = cave::below(from, self.me.lift);
+        let below = self.bound && cave::below(from, self.me.lift);
         let most = if below { 0. } else { into(from).max(-SHY) };
         // Along the cliff, if not straight on.
         [0., 0.5, -0.5, 1., -1., 1.4, -1.4]
             .map(|turn: f32| tied(from + Vec2::from_angle(turn).rotate(way) * turn.cos()))
             .into_iter()
             .find(|&p| {
-                let floor = solid.stand(p, self.me.lift);
+                let floor = self.floor(solid, p);
                 if below {
                     cave::PLAN.under(p) && floor <= self.me.lift + EDGE
                 } else {
@@ -146,9 +162,9 @@ impl Ghost {
         let from = me.at;
         if let Some(solid) = solid {
             let at = self.drift(solid, body.at);
+            let ground = self.floor(solid, at);
             let me = &mut self.me;
             me.at = at;
-            let ground = solid.stand(at, me.lift);
             // Outside the wall of an upper floor it hangs in the air, or it could not come back.
             let hangs = self.bound && me.lift - ground > EDGE && me.lift < body.lift + EDGE;
             if !hangs {
@@ -209,13 +225,15 @@ const FOOT: f32 = 1.5;
 /// Above every roof.
 const SKY: f32 = 90.;
 
-/// The nearest place where a grave fits: dry, clear of trees, rocks and other graves.
+/// The nearest place where a grave fits: dry, clear of trees, rocks and other graves, and on the
+/// side of the wall of First Bell where its owner may walk.
 pub(crate) fn grave_place(
     at: Vec2,
     dir: Vec2,
     actors: &[Actor],
     graves: &[Grave],
     land: &Land,
+    learns: bool,
 ) -> Vec2 {
     let fits = |p: Vec2| {
         let side = dir.perp();
@@ -237,7 +255,9 @@ pub(crate) fn grave_place(
             Some(solid) => open_ground(solid, p, dir),
             None => p.abs().max_element() < 18.5,
         };
-        open && dry()
+        super::bell::inside(p) == learns
+            && open
+            && dry()
             && (around(Some(land), actors.len(), p, p, 4.).into_iter())
                 .map(|i| &actors[i])
                 .filter(|a| a.kind.rooted() && !cave::below(a.at, a.lift))
@@ -386,8 +406,15 @@ impl Server {
         if play.land.solid.is_some() && TERRAIN.ocean(at) >= FALLS {
             at = TERRAIN.beach(at);
         }
-        let at = grave_place(at, dir, &s.actors, &play.graves, &play.land);
-        let start = start_place(&play.land);
+        let at = grave_place(
+            at,
+            dir,
+            &s.actors,
+            &play.graves,
+            &play.land,
+            play.fighters[id].pupil.is_some(),
+        );
+        let start = start_place(&play.land, &play.fighters[id]);
         let ground = play.land.solid.map_or(0., |s| s.stand(start, 0.));
         let f = &mut play.fighters[id];
         let mut ghost = Ghost::new(&s.actors[id], f, start, false);
@@ -451,6 +478,12 @@ impl Server {
 impl Fighter {
     /// As new, but still the same one.
     fn reset(&mut self, at: Vec2) {
+        // The chest is not on the body, so death takes nothing out of it.
+        let trade = super::trade::Trade {
+            deal: None,
+            revision: self.trade.revision.wrapping_add(1),
+            ..std::mem::take(&mut self.trade)
+        };
         *self = Self {
             previous_at: at,
             human: self.human,
@@ -464,6 +497,11 @@ impl Fighter {
             circles: self.circles,
             party: self.party,
             admin: self.admin,
+            pupil: self.pupil,
+            keeper: self.keeper,
+            outlaw: self.outlaw,
+            reputation: self.reputation,
+            trade,
             stamina: balance::Numbers::default().stamina.all,
             notice: None::<Notice>,
             ..Default::default()

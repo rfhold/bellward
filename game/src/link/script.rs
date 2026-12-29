@@ -68,6 +68,9 @@ impl Shared {
 /// A failure never leaves it as a `Fault`, because the script comes back by itself.
 pub struct Script {
     lead: Shared,
+    /// It belongs to the game and speaks for itself.
+    voice: bool,
+    version: Option<u32>,
     careful: Careful,
     guard: bool,
     afterlife: Afterlife,
@@ -83,12 +86,26 @@ impl Script {
         bellward_mind::know(super::recipes::book);
         Self {
             lead,
+            voice: false,
+            version: None,
             careful: Careful::default(),
             guard: false,
             afterlife: Afterlife::default(),
             manners: Manners::default(),
             rival: None,
             gone: vec![],
+        }
+    }
+    /// Dead, it comes back only after so many seconds.
+    pub fn away(mut self, seconds: f32) -> Self {
+        self.afterlife.away = seconds;
+        self
+    }
+    /// For people of the game, who have no author to talk for them.
+    pub fn aloud(self) -> Self {
+        Self {
+            voice: true,
+            ..self
         }
     }
 }
@@ -164,6 +181,8 @@ struct Afterlife {
     lost: bool,
     /// The walk of the script, for when it lives again.
     walk: (Walk, bool),
+    /// Seconds that a free one of the game itself stays away. 0 for all others.
+    away: f32,
 }
 impl Afterlife {
     /// Before the script thinks.
@@ -174,7 +193,10 @@ impl Afterlife {
         }
         if was.is_none() {
             *orders = Orders::default();
-            *self = Self::default();
+            *self = Self {
+                away: self.away,
+                ..Self::default()
+            };
         }
         if view.me.ghost.is_none() && self.lost {
             (orders.walk, orders.run) = self.walk;
@@ -213,6 +235,7 @@ impl Afterlife {
                 self.lost = true;
                 orders.once = vec![Once::GiveUp];
             }
+            Haunt::Free if view.time - since < self.away => {}
             Haunt::Free if !self.chosen && (self.lost || late) => {
                 self.lost = true;
                 (orders.walk, orders.run) = (Walk::Rise, true);
@@ -252,6 +275,9 @@ impl Brain for Script {
     fn haunts(&self) -> bool {
         true
     }
+    fn voice(&self) -> bool {
+        self.voice
+    }
     fn sides(&mut self, _: &[usize], others: &[usize]) {
         self.rival = others.first().copied();
     }
@@ -272,6 +298,16 @@ impl Brain for Script {
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault> {
         let mut lead = self.lead.lock();
         let lead = &mut *lead;
+        let version = lead.mind.version();
+        if self
+            .version
+            .replace(version)
+            .is_some_and(|old| old != version)
+        {
+            *orders = Orders::default();
+            self.manners = Manners::default();
+            self.afterlife = Afterlife::default();
+        }
         for id in self.gone.drain(..) {
             lead.mind.forget(id);
         }

@@ -85,11 +85,59 @@ pub struct View {
     /// My opponent in a practice fight.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sparring: Option<usize>,
+    /// What the herald calls out at the Oath Ring, for whoever is near enough to hear.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duel: Option<Bout>,
     #[serde(skip)]
     pub(super) walls: Walls,
     /// The bodies of the animals, for whatever aims at somebody or walks around them.
     #[serde(skip)]
     pub(super) bodies: Vec<Person>,
+}
+/// A duel in the Oath Ring as everybody around it knows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bout {
+    pub names: [String; 2],
+    /// `called`, `begun` or `over`.
+    pub phase: String,
+    /// Until the start, then until it is a draw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f32>,
+    /// Missing after a draw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub winner: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<crate::sim::duel::Rules>,
+    /// Ids of what each has put up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stakes: Option<[Vec<ItemId>; 2]>,
+}
+impl Bout {
+    fn heard(play: &crate::sim::Play, at: Vec2) -> Option<Self> {
+        if at.distance(crate::sim::duel::MIDDLE) > crate::sim::duel::HEARD {
+            return None;
+        }
+        if let Some(d) = &play.duel {
+            let waits = d.count > 0;
+            let ids = |s: &Vec<items::Thing>| s.iter().map(|t| ItemId(t.item)).collect();
+            return Some(Self {
+                names: d.names.clone(),
+                phase: if waits { "called" } else { "begun" }.into(),
+                seconds: Some(if waits { d.count } else { d.left } as f32 * DT),
+                winner: None,
+                rules: Some(d.rules),
+                stakes: Some([ids(&d.stake[0]), ids(&d.stake[1])]),
+            });
+        }
+        play.verdict.as_ref().map(|v| Self {
+            names: v.names.clone(),
+            phase: "over".into(),
+            seconds: None,
+            winner: v.winner.map(|w| v.names[w].clone()),
+            rules: None,
+            stakes: None,
+        })
+    }
 }
 /// The walls of the world. The field has none.
 #[derive(Clone, Copy, Default)]
@@ -136,6 +184,15 @@ fn haunt(f: &crate::sim::Fighter) -> Option<Haunt> {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Me {
+    /// -3..-1 red, 0 neutral, 1..3 opposite.
+    #[serde(default)]
+    pub reputation: i8,
+    /// What I still have to learn in First Bell. None if I have rung its bell or never was there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_learn: Option<Vec<String>>,
+    #[cfg(feature = "minds")]
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    pub trade: serde_json::Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saddle: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -202,6 +259,9 @@ pub struct Me {
     /// The name of whoever talks with me near by. My body stays for it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub talking: Option<String>,
+    /// My script may speak. See `Brain::voice`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub voice: bool,
     pub can_roll: bool,
     /// Seconds until an element can be cast on myself again.
     pub own_rest: f32,
@@ -309,6 +369,13 @@ impl Doing {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Person {
+    #[serde(default)]
+    pub reputation: i8,
+    /// It learns in First Bell.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pupil: bool,
+    #[serde(default)]
+    pub life: u32,
     pub id: usize,
     pub name: String,
     /// Whether whoever looks calls it a friend, or is in a party with it.
@@ -573,6 +640,18 @@ pub enum Event {
     NewCircle {
         circle: Circle,
     },
+    /// I did one of the things that pupils of First Bell have to do.
+    Lesson {
+        what: String,
+    },
+    /// I rang the bell of First Bell and got so many soul runes.
+    Rang {
+        souls: u16,
+    },
+    /// My duel in the Oath Ring: called, begun, won, lost or drawn.
+    Duel {
+        turn: String,
+    },
     /// My teleport ended before its time.
     TeleportBroke {
         to: Circle,
@@ -749,6 +828,9 @@ impl Frame {
             .map(|(id, (f, p))| (id, f, p, haunt(f)))
             .map(|(id, f, p, ghost)| (id, f, p, ghost, seen(s, id, ghost)))
             .map(|(id, f, p, ghost, q)| Person {
+                reputation: f.reputation,
+                pupil: f.pupil.is_some(),
+                life: f.life,
                 id,
                 name: f.name.clone(),
                 friend: false,
@@ -957,6 +1039,13 @@ impl Frame {
                     Told::NewCircle(circle) => Event::NewCircle {
                         circle: Circle(*circle),
                     },
+                    Told::Lesson(step) => Event::Lesson {
+                        what: step.word().into(),
+                    },
+                    Told::Rang { souls } => Event::Rang { souls: *souls },
+                    Told::Duel(turn) => Event::Duel {
+                        turn: turn.word().into(),
+                    },
                     Told::TeleportBroke(to, why) => Event::TeleportBroke {
                         to: Circle(*to),
                         why: why.words(*to),
@@ -1019,7 +1108,12 @@ impl Frame {
 impl Flying {
     /// Seconds until it touches somebody who stands at `me`, as seen.
     fn meeting(&self, me: Vec2, height: f32, solids: &[Solid], walls: Walls) -> Option<f32> {
-        if walls.0.is_some() && !level(self.height, height) {
+        if walls.0.is_some()
+            && !level(
+                crate::terrain::TERRAIN.over(self.at, self.height),
+                crate::terrain::TERRAIN.over(me, height),
+            )
+        {
             return None;
         }
         let to = me - self.at;
@@ -1104,6 +1198,10 @@ impl View {
             (0, vec![])
         };
         let me = Me {
+            reputation: f.reputation,
+            to_learn: (f.pupil).map(|p| p.left().map(|s| s.word().into()).collect()),
+            #[cfg(feature = "minds")]
+            trade: f.trade.view(&f.gear, p.at, p.lift),
             saddle: f.saddle,
             rope: f.rope.map(|r| r.target),
             mount_reply: f.mount_reply.0,
@@ -1160,6 +1258,7 @@ impl View {
                 .map(Circle)
                 .collect(),
             talking: None,
+            voice: brain.voice(),
             can_roll: f.roll_cd == 0
                 && !f.bursting()
                 && f.stamina >= n.stamina.roll * f.effort(n)
@@ -1209,6 +1308,7 @@ impl View {
         Self {
             time: now.tick as f32 * DT,
             lag,
+            duel: Bout::heard(play, p.at),
             others,
             animals: (bodies.iter())
                 .filter_map(|q| Animal::of(q, p.at, play, id))
@@ -1523,6 +1623,25 @@ fn magpie_glints_use_the_last_picture_and_give_no_item_names() {
             assert!(view.marks.is_empty());
         }
     }
+}
+
+#[test]
+fn reputation_follows_visible_people_only() {
+    let mut server = crate::sim::Server::sandbox(1);
+    let (a, play) = server.stage();
+    play.fighters[0].reputation = 3;
+    play.fighters[1].reputation = -2;
+    play.fighters[2].reputation = -3;
+    a[2].at = Vec2::X * 1000.;
+    let s = server.snapshot();
+    let frame = Frame::of(s, &[0]);
+    let view = View::of(0, &frame, s, &super::brains::Careful::default());
+    assert_eq!(view.me.reputation, 3);
+    assert_eq!(
+        view.others.iter().find(|q| q.id == 1).unwrap().reputation,
+        -2
+    );
+    assert!(!view.others.iter().any(|q| q.id == 2));
 }
 
 #[test]

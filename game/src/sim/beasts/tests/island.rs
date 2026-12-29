@@ -10,7 +10,7 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
     let plan: [(usize, &[Beast]); 10] = [
         (60, &[Donkey, Cow, Bull, Goat, Pigeon, Sheep, Stag, Chicken]),
         (30, &[Crab, Parrot]),
-        (60, &[Horse, Cow, Pigeon, Unicorn]),
+        (62, &[Horse, Cow, Pigeon, Unicorn, Goblin]),
         (80, &[Goblin, Ogre, Bear, Goat, Stag]),
         (55, &[Camel, Scorpion]),
         (50, &[Crocodile, Spider]),
@@ -20,7 +20,7 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
             &[Zombie, Skeleton, Ghost, Vampire, Werewolf, Owl, Dracula],
         ),
         (35, &[Imp, Raven, Dragon]),
-        (70, &[Spider, Skeleton, Goblin, SpiderQueen]),
+        (74, &[Spider, Skeleton, Goblin, SpiderQueen]),
     ];
     let mut found = [0; 10];
     let mut kinds = [const { BTreeSet::new() }; 10];
@@ -85,12 +85,13 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
             SpiderQueen => assert!(below && a.at.distance(cave::HALL) < 15.),
             Troll => assert!(below && a.at.distance(cave::HALLS[2].0) < 15.),
             Dracula => assert!(below && a.at.distance(cave::HALLS[3].0) < 15.),
-            Goblin => assert!((3..=6).contains(&herd.count)),
+            // Two at the wreck, for those who come from First Bell.
+            Goblin => assert!((2..=6).contains(&herd.count)),
             Wolf => assert!((3..=5).contains(&herd.count)),
             _ => {}
         }
     }
-    assert_eq!(found.iter().sum::<usize>(), 600);
+    assert_eq!(found.iter().sum::<usize>(), 606);
     assert_eq!(found, plan.map(|p| p.0));
     for (i, (_, list)) in plan.into_iter().enumerate() {
         let name = Area::ALL.get(i).map_or("Caves", |a| a.name());
@@ -128,8 +129,18 @@ fn the_island_herds_have_a_way_back() {
             Donkey | Cow | Bull => TOWN.iter().any(|p| {
                 p.name.ends_with("barn") && p.inside(c.at, 0) && !p.inside(c.at + c.way * 2., 0)
             }),
-            Bear | Ogre | Wolf => near("tundra-den", 2.) || near("hills-den", 2.),
-            Goblin if outside => near("hills-burrow", 2.),
+            Bear | Ogre | Wolf => [
+                "tundra-den",
+                "hills-den",
+                "den-cleft",
+                "den-root",
+                "den-snag",
+            ]
+            .iter()
+            .any(|n| near(n, 2.)),
+            Goblin if outside => ["hills-burrow", "den-dugout", "den-bole"]
+                .iter()
+                .any(|n| near(n, 2.)),
             Owl => near("haunted-hollow", 2.5),
             Goat => near("hills-ledge", 4.) && c.lift > 0.5,
             Ibex => near("tundra-crag", 2.) && c.lift > 1.,

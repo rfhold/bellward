@@ -1,0 +1,55 @@
+# The Sunken Fort in the desert: raiders hold it. The dunes have broken its west wall. The stairs
+# in its yard lead down into the caves below the tomb; cave.rs knows their place.
+model sunk-wall 3.2 3 -
+box sunk-wall -3,-0.5 3,0.5 0 2.2
+model sunk-low 3.2 2.1 -
+box sunk-low -3,-0.5 3,0.5 0 1.7
+model sunk-breach 3.2 2.4 -
+box sunk-breach -3,-0.5 -1.45,0.5 0 1.5
+box sunk-breach 1.45,-0.5 3,0.5 0 1.4
+model sunk-gate 4.1 4.3 -
+box sunk-gate -4.05,-1.1 -1.95,1.1 0 3.6
+box sunk-gate 1.95,-1.1 4.05,1.1 0 2.8
+box sunk-gate -2,-0.6 2,0.6 2.5 3.6
+model sunk-tower 2.4 4.3 -
+box sunk-tower -1.6,-1.6 1.6,1.6 0 3.7
+model sunk-mouth 6.2 4.6 -
+box sunk-mouth -4.9,-5.8 4.9,-2.55 0 3.6
+box sunk-mouth -4.95,-2.95 -1.88,1.25 0 3.3
+box sunk-mouth 1.88,-2.95 4.95,1.25 0 3.3
+box sunk-mouth -5,-5.6 5,1.25 3.1 4
+post sunk-mouth -2.6,1.9 0.46 0 2.6
+post sunk-mouth 2.6,1.9 0.46 0 2.6
+model sunk-head 1.9 2.7 -
+post sunk-head 0,-0.1 1.25 0 2.2
+model sunk-shade 2.6 2.8 -
+post sunk-shade -2.1,1.35 0.12 0 2
+post sunk-shade 2.1,1.35 0.12 0 2
+post sunk-shade -2.1,-1.35 0.12 0 2.6
+post sunk-shade 2.1,-1.35 0.12 0 2.6
+box sunk-shade 0.3,-1.15 1.8,-0.35 0 0.8
+# The walls.
+landmark sunk-wall -335.00,144.00 0 1
+landmark sunk-wall -329.00,144.00 0 1
+landmark sunk-wall -316.05,144.00 0 1
+landmark sunk-wall -314.00,141.00 90 1
+landmark sunk-wall -314.00,135.00 90 1
+landmark sunk-wall -314.00,129.00 90 1
+landmark sunk-wall -318.80,126.00 -180 1
+landmark sunk-low -335.40,126.00 -180 1
+landmark sunk-low -338.00,129.00 -90 1
+landmark sunk-breach -338.00,135.00 -90 1
+landmark sunk-wall -338.00,141.00 -90 1
+landmark sunk-gate -322.60,144.00 0 1
+landmark sunk-tower -314.00,126.00 0 1
+landmark sunk-tower -338.00,144.00 0 1
+# The yard.
+landmark sunk-mouth -328.00,132.00 0 1
+landmark sunk-shade -318.00,137.20 -24 1
+landmark sunk-shade -334.20,140.40 28 0.9
+landmark sunk-head -318.40,130.40 -28 1.05
+landmark ring-fire -323.80,138.40 0 1
+landmark wild-loot -316.60,140.90 30 1
+landmark urn -333.80,133.80 40 0.9
+landmark urn -321.40,132.40 -60 0.8
+glow -324.40,145.60 -320.80,145.60 -328.00,136.20 -323.80,138.40

@@ -132,7 +132,7 @@ impl Play {
         let (at, lift) = if let Some(solid) = self.land.solid {
             let start = (start::START, solid.stand(start::START, 0.));
             let floor = if crate::terrain::cave::below(p.at, p.lift) {
-                crate::terrain::cave::FLOOR
+                crate::terrain::cave::ground(p.at, p.lift + 0.5)
             } else {
                 0.
             };

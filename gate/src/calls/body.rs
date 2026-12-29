@@ -11,7 +11,7 @@ use crate::{
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-const LOOK_BYTES: usize = 12_000;
+pub(super) const LOOK_BYTES: usize = 12_000;
 const WORST_BYTES: usize = 64 * 1024;
 const LINES: usize = 5;
 

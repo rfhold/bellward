@@ -45,6 +45,8 @@ const WINGS: f32 = 9.;
 const LANDS: f32 = 1.4;
 /// Metres to a goal at which it has got there.
 const THERE: f32 = 0.5;
+/// Ticks for which it keeps off the way on which it got nowhere.
+const DETOUR: u32 = 240;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Wish {
@@ -75,6 +77,8 @@ pub(crate) struct Mind {
     pub(super) way: Vec2,
     /// A way that something stops, a fence for one, and the ticks until it tries it again.
     barred: (Vec2, u32),
+    /// Where it set out on this walk.
+    from: Vec2,
     /// Who it has got used to, and how close they may come before it looks again.
     used: Option<(usize, f32)>,
     pub(super) fight: Fight,
@@ -383,6 +387,7 @@ impl Mind {
             scare: u32::MAX,
             way: Vec2::ZERO,
             barred: (Vec2::ZERO, 0),
+            from: Vec2::INFINITY,
             used: None,
             fight: Fight::default(),
             truce: 0,
@@ -476,7 +481,12 @@ impl Mind {
                 continue;
             }
             let d = q.at.distance(p.at);
-            if d < row.sight.max(row.hearing) && level(q.lift, p.lift) {
+            if d < row.sight.max(row.hearing)
+                && level(
+                    crate::terrain::TERRAIN.over(q.at, q.lift),
+                    crate::terrain::TERRAIN.over(p.at, p.lift),
+                )
+            {
                 let share = d / me.scene.play.fighters[q.id].noticed(shy(q.speed));
                 if threat.is_none_or(|t| share < t.0) {
                     threat = Some((share, q.id, q.at, d));
@@ -695,6 +705,17 @@ impl Mind {
     /// Goes to another place of its herd.
     pub(super) fn walk_on(&mut self, me: &Me) {
         let (p, herd) = (me.p, me.herd);
+        // It sees only a few steps ahead, so it can swing between two trees for good. A walk that led
+        // nowhere makes it try another side.
+        if let Wish::Go(goal) = self.wish
+            && self.left == 0
+            && goal.distance(p.at) > THERE
+            && p.at.distance(self.from) < 1.5
+        {
+            let aside = Vec2::from_angle((self.roll() - 0.5) * 1.6);
+            self.barred = (aside.rotate((goal - p.at).normalize_or(p.dir)), DETOUR);
+        }
+        self.from = p.at;
         let middle = me.middle(self.home);
         // Of a few places the one close to the others, so that the herd stays together.
         let mut best = (f32::MAX, p.at);

@@ -91,14 +91,15 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
     let int = json!({ "type": "integer" });
     let text = json!({ "type": "string" });
     let flag = json!({ "type": "boolean" });
-    let texts = json!({ "type": "array", "items": text });
     let all_kinds: Vec<Kind> = Kind::WAKING.into_iter().chain(Kind::QUIET_ONES).collect();
     let version = |about: &str| json!({ "type": "integer", "minimum": 0, "description": about });
     let based_on = |of: &str| json!({ "type": "integer", "minimum": 0, "description": format!("`version` from {of}, 0 if there is none yet") });
     let why = json!({ "type": "string", "description": format!("One short sentence for your later self, up to {WHY} characters") });
     let current = json!({ "type": "integer", "description": "The version it has now" });
     let line = json!({ "type": "integer", "description": "Where it does not compile" });
-    let written = json!({ "version": int, "line": line, "current": current });
+    let written = json!({ "version": int, "line": line, "current": current,
+        "rollback": { "type": ["integer","null"], "description": "Previous version for bring_back, null before the first script" }
+    });
     // Limits stand in the descriptions: a client that checks the schema itself
     // throws, and only the gate's own answer says what to do next.
     let one_of = |names: Vec<&str>| match names.is_empty() {
@@ -114,16 +115,10 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
         json!({ "type": "string", "description": format!("Only this part{}", one_of(parts)) });
     let mut seen = look.clone();
     seen["properties"]["left_out"] = json!({ "type": "array", "items": text, "description": "Parts that were too long and were cut or left out. Ask for them with part" });
-    let event = json!({
-        "kinds": { "type": "array", "items": { "type": "string", "enum": Kind::WAKING } },
-        "counts": { "type": "object", "additionalProperties": int },
-        "count": int,
-        "since": { "type": "integer", "description": "history with this since shows all of it" },
-        "uris": texts,
-        "said": events::said()
-    });
-    let mut waited = object(json!({ "woke": flag, "cursor": int }));
-    waited.extend(object(event));
+    let mut waited = object(json!({ "woke": flag, "event_id": text }));
+    waited.extend(object(
+        events::list()["events"][0]["payloadSchema"]["properties"].take(),
+    ));
 
     vec![
         Make {
@@ -139,11 +134,20 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             name: "read_script",
             about: "Your script, whole, with its version. Read it before you change it.".into(),
             reads: true,
-            takes: json!({ "version": version("An older version. Leave out for the running one") }),
+            takes: json!({
+                "version": version("An older version. Leave out for the current one"),
+                "compare_to": version("Report the first different source line against this saved version"),
+                "diagnostics": { "type": "boolean", "description": "Include the current look.script and ten recent logs across versions" }
+            }),
             needs: &[],
             gives: strict(json!({
                 "version": { "type": "integer", "description": "0: there is no script yet" },
-                "current": { "type": "integer", "description": "The running version" },
+                "current": { "type": "integer", "description": "The installed version" },
+                "runtime": { "type": ["object","null"], "description": "Live script observation with its own version; null if unavailable or too large" },
+                "logs": { "type": "array", "items": { "type": "object" } },
+                "comparison": { "type": "object", "properties": {
+                    "version": int, "same": flag, "first_difference": { "type": ["integer","null"] }, "uri": text
+                } },
                 "text": text,
                 "why": text,
                 "versions": { "type": "array", "description": "The last ten, newest first", "items": {
@@ -153,7 +157,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
                     "additionalProperties": false
                 } }
             })),
-            refuses: &["not_found"],
+            refuses: &["not_found", "not_allowed"],
         },
         Make {
             name: "write_script",
@@ -162,6 +166,7 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             takes: json!({
                 "text": { "type": "string", "description": "The whole script in Luau, up to 64 kB. Give this or bring_back" },
                 "bring_back": version("Number of an old version to run again"),
+                "stop": { "type": "boolean", "description": "With a current script, install a return-only version to yield to the guard. Omit text and bring_back." },
                 "based_on": based_on("read_script"),
                 "why": why
             }),
@@ -195,10 +200,12 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             needs: &[],
             gives: strict(json!({
                 "cursor": { "type": "integer", "description": "Use as since next time" },
+                "scope": text,
                 "entries": { "type": "array", "items": {
                     "type": "object",
                     "properties": {
                         "id": int,
+                        "wakes": flag,
                         "at": text,
                         "kind": { "type": "string", "enum": all_kinds },
                         "text": text,
@@ -316,7 +323,9 @@ pub fn list(look: &Value, yardsticks: &[String], say: usize) -> Vec<Tool> {
             reads: true,
             takes: json!({
                 "seconds": { "type": "integer", "minimum": 0, "default": 60, "description": format!("Up to {WAIT_SECONDS}") },
-                "since": { "type": "integer", "minimum": 0, "description": "The last cursor, so that you miss nothing" },
+                "since": { "type": "integer", "minimum": 0, "description": "Legacy numeric cursor. Prefer resume." },
+                "resume": { "type": "string", "description": "Opaque cursor from wait or events/stream. Omit since. On lost, refresh look and history." },
+                "max_age_ms": { "type": "integer", "minimum": 0, "description": "Replay age limit, like maxAgeMs on events/stream" },
                 "kinds": { "type": "array", "items": { "type": "string", "enum": Kind::WAKING }, "description": "Only these" }
             }),
             needs: &[],

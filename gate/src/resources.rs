@@ -30,8 +30,10 @@ pub struct Shelf {
 }
 
 const JSON: &str = "application/json";
+const CAPABILITIES: &str = "bellward://me/capabilities";
 
 pub enum Address {
+    Capabilities,
     Script(u32),
     History(u64),
     Spar(u32),
@@ -78,6 +80,7 @@ fn number<T: std::str::FromStr + ToString>(raw: &str) -> Option<T> {
 pub fn parse(uri: &str, shelves: &[Shelf]) -> Option<Address> {
     let parts: Vec<&str> = uri.strip_prefix("bellward://")?.split('/').collect();
     match parts[..] {
+        ["me", "capabilities"] => Some(Address::Capabilities),
         ["me", "script", v] => number(v).map(Address::Script),
         ["me", "history", id] => number(id).map(Address::History),
         ["me", "spar", id] => number(id).map(Address::Spar),
@@ -112,6 +115,9 @@ pub fn list(shelves: &[Shelf]) -> Vec<Resource> {
                 .with_description(format!("{} The whole list.", s.about))
                 .with_mime_type(JSON)
         })
+        .chain([Resource::new(CAPABILITIES, "my-capabilities")
+            .with_description("Your character, cursor scope, delivery limits, script operations and available tools.")
+            .with_mime_type(JSON)])
         .collect()
 }
 
@@ -170,7 +176,7 @@ fn whole(e: &Entry) -> Value {
     } else {
         "text"
     };
-    let mut v = json!({ "id": e.id, "at": iso(e.at), "kind": e.what.kind, key: e.what.text });
+    let mut v = json!({ "id": e.id, "at": iso(e.at), "kind": e.what.kind, "wakes": e.what.wakes, key: e.what.text });
     if let Some(by) = &e.what.by {
         v["by"] = by.as_str().into();
     }
@@ -194,6 +200,24 @@ pub async fn read(s: &Shared, who: &str, uri: &str) -> Result<ReadResourceResult
         ));
     }
     let found = match parse(uri, &s.shelves).ok_or_else(not_found)? {
+        Address::Capabilities => json!({
+            "protocol": crate::front::VERSION,
+            "character": who, "branch": s.branch, "scope": crate::events::scope(s, who),
+            "tools": s.tools.iter().map(|t| t.name.as_ref()).collect::<Vec<&str>>(),
+            "delivery": {
+                "event": crate::EVENT, "fallback": "wait", "cursor": "resume",
+                "acknowledgment": "client", "history_page_limit": crate::tools::HISTORY,
+                "gap_ms": s.limits.gap.as_millis(), "per_hour": s.limits.per_hour,
+                "recovery": "On lost or truncated, refresh look and history. Save resume only after durable acceptance."
+            },
+            "scripts": {
+                "read": "read_script", "diagnostics": "read_script.diagnostics",
+                "compare": "read_script.compare_to", "trial": "spar.draft",
+                "start": "write_script.text", "patch": "edit_script",
+                "stop": "write_script.stop", "restore": "write_script.bring_back",
+                "stop_mode": "return-only version", "rollback": "source only"
+            }
+        }),
         Address::Script(v) => {
             let script = ask(s, who, |r| Ask::ReadScript(Some(v), r))
                 .await

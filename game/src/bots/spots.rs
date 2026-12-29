@@ -271,6 +271,7 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
         Refusal::Teleport(to, why) => why.words(to),
         Refusal::PackFull => "the pack is full".into(),
         Refusal::BookFull => "the book is full".into(),
+        Refusal::Bell(why) => why.text().into(),
         _ => return None,
     })
 }

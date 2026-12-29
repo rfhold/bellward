@@ -1,7 +1,7 @@
 //! Brains written in Rust. `named` finds them, so that scripts can spar against them.
 use super::{
-    Brain, Dice, Element, Event, Fault, Flying, Hands, Haunt, Once, Orders, Person, Shape, Solid,
-    Target, View, Word,
+    Brain, Dice, Element, Event, Fault, Flying, Hands, Haunt, Once, Orders, Person, Response,
+    Shape, Solid, Tactics, Target, View, Word, tactics,
     view::{pace, reach},
     way,
 };
@@ -68,9 +68,11 @@ impl Sides {
 /// What fighting brains remember between two thoughts.
 #[derive(Default)]
 struct Wits {
+    trial: Tactics,
     foe: Option<usize>,
     /// Where a foe was seen last.
     trace: Option<Vec2>,
+    trace_until: Option<f32>,
     called: Option<(usize, f32)>,
     help: Option<(Vec2, f32)>,
     /// Somebody of neither side who hurt me.
@@ -119,6 +121,14 @@ impl Wits {
         let foe = (self.sides.foes(view).chain(grudge.filter(|p| !p.down)))
             .min_by(|a, b| score(a).total_cmp(&score(b)));
         self.foe = foe.map(|p| p.id);
+        if self.trial.attacks {
+            if foe.is_some() {
+                self.trace_until = Some(view.time + 0.75);
+            } else if self.trace_until.is_some_and(|until| view.time > until) {
+                self.trace = None;
+                self.trace_until = None;
+            }
+        }
         self.trace = foe.map(|p| p.at).or(self.trace);
         foe
     }
@@ -133,6 +143,19 @@ impl Wits {
     /// Get out of the way of whatever hits me soonest. True if that is all to do now.
     fn dodge(&mut self, view: &View, orders: &mut Orders) -> bool {
         let me = &view.me;
+        if self.trial.defense {
+            if matches!(
+                orders.hands,
+                Hands::Block {
+                    at: Target::Place(_)
+                }
+            ) {
+                orders.let_go();
+            }
+            if orders.once.iter().any(|o| matches!(o, Once::Dash(_))) {
+                return true;
+            }
+        }
         if me.rolling || orders.once.iter().any(|o| matches!(o, Once::Roll(_))) {
             return true;
         }
@@ -140,6 +163,7 @@ impl Wits {
             !matches!(v.what, Action::Cast(Link | Mend | Revive | Gust)) && v.owner != me.id
         };
         let danger = (view.spells.iter().filter(harms))
+            .filter(|v| !self.trial.defense || tactics::harms(me, v))
             .filter_map(|v| v.meets.map(|t| (v, t)))
             .min_by(|a, b| a.1.total_cmp(&b.1));
         // Letting go of an Inferno pushes me back, and nobody raises a guard while sliding.
@@ -168,6 +192,10 @@ impl Wits {
         };
         let away = (me.at - v.at).normalize_or(me.facing);
         match v.shape {
+            Shape::Ball { .. } if self.trial.defense => {
+                tactics::evade(view, orders, v, meets);
+                true
+            }
             Shape::Ball { .. } => {
                 let path = v.speed.normalize_or(away);
                 let side = path.perp_dot(me.at - v.at).signum();
@@ -205,7 +233,10 @@ impl Wits {
             }
             Shape::Whirl => {
                 orders.let_go();
-                if me.can_roll {
+                if me.can_roll
+                    && (!self.trial.defense
+                        || me.stamina > 45. && tactics::roll_clear(view, Some(v), away))
+                {
                     orders.roll(away);
                 }
                 orders.way(away, true);
@@ -227,13 +258,17 @@ impl Wits {
         let me = &view.me;
         if orders.hands != Hands::Free {
             if let Some(spell) = orders.casting()
-                && !sensible(view, &self.sides, foe, spell)
+                && !sensible(view, &self.sides, foe, spell, self.trial.attacks)
             {
                 orders.let_go();
             }
             return;
         }
         if view.time < self.breath {
+            return;
+        }
+        if self.trial.attacks && (me.doing.is_some() || me.rolling) {
+            orders.response = Some(Response::Recover);
             return;
         }
         let dist = me.at.distance(view.guess(foe, 0.));
@@ -254,16 +289,15 @@ impl Wits {
             let score = weight * (0.4 + dice.roll());
             if fits
                 && me.can(spell, 1)
-                && sensible(view, &self.sides, foe, spell)
+                && sensible(view, &self.sides, foe, spell, self.trial.attacks)
                 && best.is_none_or(|b| score > b.1)
             {
                 best = Some((spell, score));
             }
         }
         let blade = matches!(me.weapons.main, Some(Action::Sword | Action::Knife));
-        if blade && dist < 1.7 && dice.roll() < 0.6 {
-            orders.strike(Target::Who(foe.id), false);
-        } else if let Some((spell, _)) = best {
+        let prefer_blade = blade && dist < 1.7 && dice.roll() < 0.6;
+        if let Some((spell, _)) = best.filter(|_| !prefer_blade) {
             let rich = me.runes.of(Element::ALL[spell.element()]) > 30;
             let power = if rich || foe.health < 30. { 2 } else { 1 };
             let power = if me.can(spell, power) { power } else { 1 };
@@ -273,10 +307,17 @@ impl Wits {
                 0.
             };
             orders.hold(spell, power, Target::Who(foe.id), hold);
+        } else if self.trial.attacks {
+            if !tactics::strike(view, foe, orders, &self.sides.mine) {
+                return;
+            }
         } else if dist < 1.7 {
             orders.strike(Target::Who(foe.id), false);
         }
         self.breath = view.time + 0.1 + 0.25 * dice.roll();
+        if self.trial.attacks && matches!(orders.hands, Hands::Strike { .. }) {
+            self.breath = self.breath.max(view.time + tactics::pause(me));
+        }
     }
     /// Where to go when nobody is in sight.
     fn search(&mut self, view: &View, orders: &mut Orders) {
@@ -301,7 +342,7 @@ fn shielded(view: &View, p: &Person) -> bool {
         .any(|w| w.facing.dot((view.me.at - p.at).normalize_or_zero()) > 0.45)
 }
 /// Whether a spell would arrive, and hurt nobody of mine.
-fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell) -> bool {
+fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell, predict: bool) -> bool {
     let me = &view.me;
     let speed = pace(Action::Cast(spell));
     let flight = if speed > 0. {
@@ -315,16 +356,27 @@ fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell) -> bool {
         return false;
     }
     let mut friends = sides.allies(view).filter(|p| !p.down);
+    if predict && !view.open(to, foe.height) {
+        return false;
+    }
+    let arrival = |p: &Person| if predict { view.guess(p, flight) } else { p.at };
     if spell.radial() {
-        return friends.all(|p| p.at.distance(me.at) > reach(spell) + 0.4);
+        return friends.all(|p| arrival(p).distance(me.at) > reach(spell) + 0.4);
     }
     if spell == Strike {
-        return friends.all(|p| p.at.distance(to) > 2.4);
+        return friends.all(|p| arrival(p).distance(to) > 2.4);
     }
     let splash = if spell == Inferno { 2.6 } else { 1.3 };
     let friends: Vec<_> = friends
         .map(|p| Solid {
-            at: view.guess(p, 0.),
+            at: if predict {
+                let axis = to - me.at;
+                let share =
+                    (view.guess(p, 0.) - me.at).dot(axis) / axis.length_squared().max(0.001);
+                view.guess(p, flight * share.clamp(0., 1.))
+            } else {
+                view.guess(p, 0.)
+            },
             radius: 0.38,
             who: Some(p.id),
         })
@@ -354,6 +406,9 @@ pub struct Fighter {
     pub quiet: bool,
 }
 impl Brain for Fighter {
+    fn tactics(&mut self, trial: Tactics) {
+        self.wits.trial = trial;
+    }
     fn sides(&mut self, mine: &[usize], others: &[usize]) {
         self.wits.sides = Sides::new(mine, others);
     }
@@ -380,6 +435,9 @@ impl Brain for Fighter {
         }
         let Some(foe) = foe else {
             w.search(view, orders);
+            if w.trial.defense {
+                w.dodge(view, orders);
+            }
             return Ok(());
         };
         let turn = w.weave(view, dice);
@@ -412,6 +470,9 @@ pub struct Swordsman {
 /// Metres to the skin of a foe from which it strikes.
 const ARM: f32 = 1.45;
 impl Brain for Swordsman {
+    fn tactics(&mut self, trial: Tactics) {
+        self.wits.trial = trial;
+    }
     fn sides(&mut self, mine: &[usize], others: &[usize]) {
         self.wits.sides = Sides::new(mine, others);
     }
@@ -425,6 +486,9 @@ impl Brain for Swordsman {
         w.patch_up(view, orders, LOW, REST);
         let Some(foe) = foe else {
             w.search(view, orders);
+            if w.trial.defense {
+                w.dodge(view, orders);
+            }
             return Ok(());
         };
         orders.face = Target::Who(foe.id);
@@ -436,7 +500,12 @@ impl Brain for Swordsman {
             orders.circle(foe.id, far, far + 1.5, w.weave(view, dice) * 0.7);
             orders.run = hurt && gap < 3. && me.stamina > 40.;
         } else {
-            orders.keep(foe.id, 0., middle - gap + ARM * 0.75);
+            let arm = if w.trial.attacks {
+                me.weapons.main.unwrap_or(Action::Punch).reach()
+            } else {
+                ARM
+            };
+            orders.keep(foe.id, 0., middle - gap + arm * 0.75);
             orders.run = gap > 4. && me.stamina > 50.;
         }
         if w.dodge(view, orders) {
@@ -466,19 +535,39 @@ impl Brain for Swordsman {
                 self.covers = view.time + 0.45;
             } else if me.can_roll && me.stamina > 45. {
                 let side = p.facing.perp();
-                orders.let_go();
-                orders.roll(free_way(view, side, -side));
+                let out = if w.trial.defense {
+                    [side, -side]
+                        .into_iter()
+                        .find(|&dir| tactics::roll_clear(view, None, dir))
+                } else {
+                    Some(free_way(view, side, -side))
+                };
+                if let Some(dir) = out {
+                    orders.let_go();
+                    orders.roll(dir);
+                }
             }
             return Ok(());
         }
         if matches!(orders.hands, Hands::Block { .. }) && view.time > self.covers {
             orders.let_go();
         }
-        if orders.hands != Hands::Free || view.time < w.breath || gap > ARM {
+        if orders.hands != Hands::Free || view.time < w.breath {
             return Ok(());
         }
-        orders.strike(Target::Who(foe.id), false);
+        if w.trial.attacks {
+            if !tactics::strike(view, foe, orders, &w.sides.mine) {
+                return Ok(());
+            }
+        } else if gap <= ARM {
+            orders.strike(Target::Who(foe.id), false);
+        } else {
+            return Ok(());
+        }
         w.breath = view.time + 0.1 + 0.2 * dice.roll();
+        if w.trial.attacks {
+            w.breath = w.breath.max(view.time + tactics::pause(me));
+        }
         self.blows = match self.blows {
             0 => 2 + (dice.roll() * 3.) as u32,
             1 => {
@@ -501,6 +590,9 @@ pub struct Healer {
     coming: Option<usize>,
 }
 impl Brain for Healer {
+    fn tactics(&mut self, trial: Tactics) {
+        self.wits.trial = trial;
+    }
     fn sides(&mut self, mine: &[usize], others: &[usize]) {
         self.wits.sides = Sides::new(mine, others);
     }
@@ -621,6 +713,9 @@ pub struct Guard {
 const POST: f32 = 5.;
 const LEASH: f32 = 10.;
 impl Brain for Guard {
+    fn tactics(&mut self, trial: Tactics) {
+        self.wits.trial = trial;
+    }
     fn sides(&mut self, mine: &[usize], others: &[usize]) {
         self.wits.sides = Sides::new(mine, others);
     }
@@ -739,6 +834,9 @@ pub struct Careful {
 /// Seconds that `Careful` keeps away from somebody after a blow.
 const WARY: f32 = 8.;
 impl Brain for Careful {
+    fn tactics(&mut self, trial: Tactics) {
+        self.wits.trial = trial;
+    }
     fn forget(&mut self, id: usize) {
         self.from = self.from.filter(|f| f.0 != id);
     }

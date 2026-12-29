@@ -12,7 +12,7 @@ use crate::{
     terrain::Tree,
     world::wild::{Crown, PLANTS, Sway},
 };
-use glam::{Quat, Vec2, Vec3};
+use glam::{Mat3, Quat, Vec2, Vec3};
 use std::{collections::HashMap, f32::consts::TAU, sync::OnceLock};
 
 type Model = HashMap<String, Vec<Facet>>;
@@ -90,8 +90,21 @@ struct Put<'a> {
     at: Vec2,
     turn: f32,
     size: f32,
+    /// Every rock is wider, higher and more slanted than its model in its own way.
+    shape: Mat3,
     sway: Sway,
     tint: &'a dyn Fn(Vec3) -> Vec3,
+}
+
+/// The shape of one rock among its kind. Its foot keeps nearly the size of the model, for walls of
+/// rock stay where they are.
+fn grown(key: usize) -> Mat3 {
+    let of = |n: usize, low: f32, high: f32| low + (high - low) * rand(key + n);
+    Mat3::from_cols(
+        Vec3::X * of(13, 0.86, 1.14),
+        glam::vec3(of(15, -0.2, 0.2), of(17, 0.72, 1.36), of(19, -0.2, 0.2)),
+        Vec3::Z * of(23, 0.86, 1.14),
+    )
 }
 
 impl Frame {
@@ -99,7 +112,7 @@ impl Frame {
         let turn = Quat::from_rotation_y(how.turn);
         for f in facets {
             let p = f.corners.map(|c| {
-                let mut v = bend(turn * (c * how.size));
+                let mut v = bend(turn * (how.shape * c * how.size));
                 if f.leaf {
                     // The higher, the farther. Leaves of a tree do not follow it that far.
                     let high = v.y.clamp(0., 3.);
@@ -127,19 +140,37 @@ impl Frame {
         };
         let hot = a.heat.clamp(0., 1.);
         let shake = 0.4 * a.flinch * (a.flinch * 45.).sin();
+        let shade = if sort.rock() {
+            0.86 + 0.24 * rand(key + 11)
+        } else {
+            1.
+        };
         let put = Put {
             at: a.at,
             turn: rand(key + 3) * TAU,
             size: 0.94 + 0.14 * rand(key + 5),
+            shape: if sort.rock() {
+                grown(key)
+            } else {
+                Mat3::IDENTITY
+            },
             sway,
             tint: &|c| {
-                c.lerp(rgb(0xa7d9dc), a.chill.clamp(0., 1.) * 0.4)
+                (c * shade)
+                    .lerp(rgb(0xa7d9dc), a.chill.clamp(0., 1.) * 0.4)
                     .lerp(rgb(0xff5a1c), hot * 0.45)
             },
         };
         let still = |v: Vec3| v;
         if sort.rock() {
             self.skirt(a.at, 1.2, 0.12, key);
+            let lump = model["full"][key % model["full"].len()].color * shade;
+            for n in 0..key % 4 {
+                let angle = put.turn + (n as f32 + rand(key + n + 21)) * 2.1;
+                let size = 0.09 + 0.17 * rand(key + n + 25);
+                let p = a.at + Vec2::from_angle(angle) * (1.02 + 0.4 * rand(key + n + 29));
+                self.cobble(pos(p, 0.), size, size * 0.8, key + n, lump);
+            }
             if a.hp <= 0. {
                 self.put(&model["rubble"], &put, &still);
             } else if damage.pieces == 0 {
@@ -216,6 +247,9 @@ impl Frame {
         self.piece(id, key, sway, true, &|f, sway| {
             let first = f.solid.len();
             f.plant_of(&plant, id, sway);
+            if plant.lift > 0. {
+                f.raise(first, plant.lift);
+            }
             if plant.lift < 0. {
                 for v in &mut f.solid[first..] {
                     v.position[1] += plant.lift;
@@ -238,6 +272,7 @@ impl Frame {
                 } else {
                     0.92 + 0.2 * rand(key * 7 + 1)
                 },
+                shape: Mat3::IDENTITY,
                 sway,
                 tint: &|c| c,
             };

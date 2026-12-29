@@ -17,7 +17,7 @@ use glam::Vec2;
 use std::collections::BTreeMap;
 
 /// Name, when to load it, and the prose.
-const CHAPTERS: [(&str, &str, &str); 9] = [
+const CHAPTERS: [(&str, &str, &str); 10] = [
     (
         "race",
         "The task of the teams: how points count, what the game allows, stealing, deals, killing and what it costs, when things come back. Load it to decide what to do next for your team.",
@@ -55,8 +55,13 @@ const CHAPTERS: [(&str, &str, &str); 9] = [
     ),
     (
         "world",
-        "The land: coordinates, houses, storeys, water, gear, rocks and plants. For animals and monsters, see mobs.",
+        "The land: coordinates, towns, houses, storeys, water, and the gear that lies in houses. For rocks and plants, see spots. For animals and monsters, see mobs.",
         include_str!("chapters/world.md"),
+    ),
+    (
+        "spots",
+        "Where each kind of plant, tree and rock stands, with coordinates. Load it when you look for something to gather.",
+        include_str!("chapters/spots.md"),
     ),
     (
         "talking",
@@ -515,7 +520,9 @@ fn land(f: &mut Facts, n: &Balance) {
         list(bare, "; ", |p| format!("{} {}", short(p.name), at(p.at))),
     );
     let mut spots: BTreeMap<&str, Vec<Vec2>> = BTreeMap::new();
-    for (sort, p) in &TERRAIN.spots {
+    // Only pupils reach what grows in First Bell, and their lessons name the places.
+    let open = |p: &Vec2| !crate::sim::bell::inside(*p);
+    for (sort, p) in TERRAIN.spots.iter().filter(|(_, p)| open(p)) {
         // One place for all that stand close together.
         let all = spots.entry(sort.slug()).or_default();
         if all.iter().all(|q| q.distance(*p) > GROUP) {
@@ -623,13 +630,18 @@ mod tests {
     #[test]
     fn everything_that_lies_or_stands_somewhere_is_in_the_world() {
         let n = Numbers::default();
-        let world = all(&n).find(|c| c.0 == "world").unwrap().2;
+        let text = |name| all(&n).find(|c| c.0 == name).unwrap().2;
+        let (world, gathering) = (text("world"), text("spots"));
         for good in start::goods(&n) {
             let id = ITEMS[usize::from(good.item)].id;
             assert!(world.contains(id), "{id}");
         }
         for (sort, _) in &TERRAIN.spots {
-            assert!(world.contains(&format!("| `{}` |", sort.slug())));
+            assert!(gathering.contains(&format!("| `{}` |", sort.slug())));
+        }
+        // Whoever rang the bell would stand before the gate for ever.
+        for (_, p) in (TERRAIN.spots.iter()).filter(|(_, p)| crate::sim::bell::inside(*p)) {
+            assert!(!gathering.contains(&at(*p)), "{p}");
         }
         for p in places::all() {
             assert!(

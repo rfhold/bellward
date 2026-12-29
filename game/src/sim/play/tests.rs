@@ -485,12 +485,17 @@ fn arrows_meet_wards_and_ground_on_their_own_floor() {
         arrow::loose(play, 0, p, at + Vec2::X * 6., 1.3, 1.);
         s
     };
-    for floor in [0., cave::FLOOR] {
-        for ward in [0., cave::FLOOR] {
-            let mut s = shot(cave::HALL, floor);
-            s.state.effects.push(
-                Effect::new(Ward(Shield), 1, cave::HALL + Vec2::X * 3., -Vec2::X, 1.).on(ward),
-            );
+    // A ward stops only what flies on its own floor, also above and in the gorge.
+    let gorge = cave::GATE + vec2(-2., 8.);
+    for (at, floors) in [
+        (cave::HALL, [0., cave::FLOOR]),
+        (gorge, [cave::FLOOR - cave::DROP, 0.]),
+    ] {
+        for (floor, ward) in floors.into_iter().flat_map(|f| floors.map(|w| (f, w))) {
+            let mut s = shot(at, floor);
+            s.state
+                .effects
+                .push(Effect::new(Ward(Shield), 1, at + Vec2::X * 3., -Vec2::X, 1.).on(ward));
             for _ in 0..6 {
                 s.fly();
             }
@@ -499,15 +504,22 @@ fn arrows_meet_wards_and_ground_on_their_own_floor() {
             assert_eq!(play.blows.len(), usize::from(floor == ward));
         }
     }
-    for at in [cave::HALL, cave::POOL] {
-        let mut s = shot(at, cave::FLOOR);
+    let (bridge, low) = (cave::GATE, cave::FLOOR - cave::DROP);
+    for (at, floor, wet) in [
+        (cave::HALL, cave::FLOOR, false),
+        (cave::POOL, cave::FLOOR, true),
+        (bridge, cave::FLOOR, false),
+        (bridge + Vec2::X, low, false),
+        (bridge + Vec2::Y * 7., low, false),
+        (bridge - Vec2::Y * 9., low, true),
+    ] {
+        let mut s = shot(at, floor);
         let arrow = &mut s.state.play.as_mut().unwrap().arrows[0];
         arrow.velocity = -Vec3::Y * 12.;
         for _ in 0..30 {
             s.fly();
         }
         let play = s.state.play.as_ref().unwrap();
-        let wet = at == cave::POOL;
         assert_eq!(play.arrows.is_empty(), wet);
         let splashes: Vec<_> = play
             .cues
@@ -516,11 +528,11 @@ fn arrows_meet_wards_and_ground_on_their_own_floor() {
             .map(|c| c.lift)
             .collect();
         if wet {
-            assert_eq!(splashes, [cave::FLOOR]);
+            assert_eq!(splashes, [floor]);
         } else {
             assert!(splashes.is_empty());
             assert_eq!(play.arrows[0].rest, Some(arrow::Rest::Ground));
-            assert_eq!(play.arrows[0].at.y, cave::FLOOR + 0.02);
+            assert_eq!(play.arrows[0].at.y, floor + 0.02);
         }
     }
     let mut s = shot(cave::HALL, cave::FLOOR);

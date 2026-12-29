@@ -92,8 +92,18 @@ impl ServerHandler for Handler {
         }
         let args = r.arguments.unwrap_or_default().into();
         let mut closing = self.0.closing.subscribe();
+        let revoked = async {
+            let mut changes = self.0.tokens.watch();
+            while self.0.tokens.owner(&me.hash).as_deref() == Some(&me.who) {
+                if changes.changed().await.is_err() {
+                    break;
+                }
+            }
+        };
         // Leaving this function drops the ask, and the game sees it as gone.
         let done = tokio::select! {
+            biased;
+            _ = revoked, if r.name == "wait" => Err(Stop::Fault("Token revoked.".into())),
             _ = c.ct.cancelled() => Err(Stop::Fault("Cancelled".into())),
             _ = closing.wait_for(|c| *c) => Err(calls::closed()),
             r = calls::call(&self.0, &me.who, &r.name, args) => r,

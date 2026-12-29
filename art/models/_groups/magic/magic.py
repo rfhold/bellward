@@ -7,7 +7,8 @@ sys.path.insert(0, str(HERE))
 from shapes import NAMES, STONE, GLYPH, SIGIL
 COL = {'Rune stone': (112,107,108), 'Rune stone edge': (121,115,116), 'Moss stone': (102,115,90), 'Moss stone edge': (120,125,104),
        'Tablet stone': (80,77,80), 'Tablet stone edge': (120,115,116), 'Tablet groove': (50,48,51), 'Glyph arcane': (212,155,226),
-       'Glyph fire': (255,174,102), 'Glyph ice': (156,193,250), 'Glyph wind': (156,193,250), 'Glyph life': (190,229,146)}
+       'Glyph fire': (255,174,102), 'Glyph ice': (156,193,250), 'Glyph wind': (156,193,250), 'Glyph life': (190,229,146),
+       'Soul stone': (70,76,108), 'Soul stone edge': (92,99,134), 'Glyph soul': (250,240,206)}
 lin = lambda c: tuple((((v/255 + .055)/1.055)**2.4 if v > 10 else v/255/12.92) for v in c) + (1,)
 
 
@@ -113,10 +114,10 @@ def seated(face, sigil, margin=5):
 
 
 def stone(tag):
-    outer, face = STONE[tag]; rune = tag[0] == 'R'; rnd = random.Random(tag)
+    outer, face = STONE[tag]; rune = tag[0] in 'RZ'; rnd = random.Random(tag)
     H = max(z for _, z in outer); W = max(x for x, _ in outer) + min(x for x, _ in outer)
     it = Item(tag, (.105 if rune else .2)/(H - min(z for _, z in outer)), (W/2, H))
-    kind = 'Moss stone' if tag == 'R04' else 'Rune stone' if rune else 'Tablet stone'; edge = kind + ' edge'
+    kind = 'Moss stone' if tag == 'R04' else 'Soul stone' if tag == 'Z50' else 'Rune stone' if rune else 'Tablet stone'; edge = kind + ' edge'
     D = 20 if rune else 22; n, V, F = len(outer), [], []
     def ring(P, ys):
         r = range(len(V), len(V)+len(P)); V.extend((x, y, z) for (x, z), y in zip(P, ys)); return r

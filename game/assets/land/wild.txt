@@ -1,0 +1,617 @@
+# The homes of herds: `habitat KIND x,z radius [trees]` changes trees, ground and plants around them.
+# The kinds stand in src/terrain/habitat.rs, the herds in herds.txt and desert.txt.
+model wild-altar 1.7 2.6 -
+box wild-altar -1.35,-0.95 1.35,0.95 0 0.42
+box wild-altar -0.95,-0.52 0.95,0.52 0 1.14
+model wild-bones 1.5 1 -
+model wild-cage 1.5 2.2 -
+box wild-cage -1.12,-1 1.12,1 0 2.2
+model wild-cairn 1.2 2.4 -
+post wild-cairn 0,0 0.72 0 1.6
+model wild-clawed 1.6 2.7 -
+post wild-clawed 0,0 0.42 0 2.4
+model wild-deadfall 2.6 1.3 -
+box wild-deadfall -2.5,-0.42 -1.7,0.42 0 1.2
+box wild-deadfall -1.7,-0.4 2.4,0.34 0 0.7
+model wild-drift 2.4 0.62 -
+model wild-eggs 1.1 0.8 -
+post wild-eggs 0,0 0.72 0 0.7
+model wild-idol 1.4 3 -
+post wild-idol 0,0 0.78 0 2.2
+model wild-loot 1.4 2 -
+box wild-loot -1,-0.95 0.85,0.2 0 0.85
+post wild-loot 0.95,0.35 0.3 0 0.7
+model wild-nest 1.5 0.7 -
+post wild-nest 0,0 1.1 0 0.45
+model wild-pit 1.5 1.2 -
+box wild-pit 0.6,-0.7 1.3,1.1 0 0.5
+box wild-pit -0.45,-1.5 0.45,-1.3 0 0.9
+model wild-stumps 1.3 0.8 -
+post wild-stumps -0.6,-0.3 0.42 0 0.6
+post wild-stumps 0.62,-0.5 0.34 0 0.42
+post wild-stumps 0.25,0.62 0.28 0 0.78
+model wild-tent 1.9 2.2 -
+box wild-tent -1.28,-1.35 1.28,1.3 0 1.8
+model wild-thorns 1.5 1.3 -
+post wild-thorns 0,0 1.05 0 1.1
+model wild-totem 1 3.4 -
+post wild-totem 0,0 0.32 0 3
+model wild-trough 1.8 1 -
+box wild-trough -1.35,-0.36 1.35,0.36 0 0.58
+post wild-trough 1.97,-0.1 0.2 0 1.1
+model wild-web 1.9 3.6 -
+post wild-web -1.47,0 0.18 0 3.2
+post wild-web 1.47,0 0.18 0 3.2
+
+# Camels.
+habitat graze -218,82.5 9
+landmark wild-trough -224.2,84.6 62 0.87
+
+# Camels.
+habitat graze -260,124 10
+landmark wild-trough -263.6,129.7 130 0.94
+landmark wild-bones -257.5,129 -96 1.22
+
+# Camels.
+habitat graze -300,58 12
+landmark wild-cairn -301.4,50.7 -123 1.06
+
+# Camels.
+habitat graze -192,105 13
+landmark wild-trough -191.5,114.3 -172 1.07
+landmark wild-cairn -198.8,102.4 110 0.9
+
+# Camels.
+habitat graze -299,140 11
+landmark wild-bones -303.3,139.7 -56 1.06
+landmark wild-trough -297.4,147.6 24 1
+
+# Camels.
+habitat graze -284,19 15
+landmark wild-trough -274,26.6 -71 1.11
+landmark sun-rock -291.8,13 -81 0.93
+
+# Camels.
+habitat graze -358,128 10
+landmark wild-cairn -362.9,134.3 -123 0.97
+landmark wild-bones -354.7,130 148 1.17
+
+# Scorpions.
+habitat scrape -188,58 13
+landmark wild-bones -192.1,59.5 -57 1.33
+
+# Scorpions.
+habitat scrape -235,27 14
+landmark wild-cairn -231.3,19.8 -29 1
+landmark wild-bones -240.7,30.8 -119 1.28
+
+# Scorpions.
+habitat scrape -204,121 10
+landmark sun-rock -196,123.2 -38 0.93
+
+# Scorpions.
+habitat scrape -295,93 12
+landmark wild-bones -299.5,98.9 -157 1.15
+landmark sun-rock -298.5,87.7 78 1.12
+
+# Scorpions.
+habitat scrape -326,84 12
+landmark urn -320.4,90.4 -119 0.92
+landmark wild-bones -324.5,87.7 11 1.25
+
+# Scorpions.
+habitat scrape -336,38 13
+landmark wild-cairn -327.3,44.1 -72 0.9
+
+# Scorpions.
+habitat scrape -361,99 11
+landmark wild-bones -355,100 -145 1.31
+landmark wild-bones -364.6,99.9 -144 1.24
+
+# Scorpions.
+habitat scrape -256,84 9
+landmark sun-rock -253.7,90.3 -108 1.09
+landmark wild-cairn -250.8,81.6 67 0.95
+
+# Scorpions.
+habitat scrape -334,161 12
+landmark urn -326.8,164.2 21 0.98
+landmark urn -328.9,154.3 -149 1.04
+
+# Scorpions.
+habitat scrape -228,153 12
+landmark urn -232.3,159.1 -126 1.09
+landmark wild-cairn -227,147 -21 1.08
+
+# Scorpions.
+habitat scrape -282,145 13
+landmark wild-bones -284.4,152.5 137 1.32
+landmark wild-cairn -289,143 -121 0.97
+landmark urn -272.9,147.6 -55 1.15
+
+# Scorpions.
+habitat scrape -292,38 14
+landmark sun-rock -281.8,40.6 64 0.98
+landmark urn -291.2,27.9 175 1.15
+
+# Scorpions.
+habitat scrape -362,151 12
+landmark wild-bones -360.3,146.9 -89 1.29
+landmark wild-bones -366.9,147.8 -40 1.19
+landmark urn -367.8,153.2 -143 0.98
+
+# Horses.
+habitat graze 147,-225 16 gold
+landmark wild-trough 137.4,-224.5 128 0.88
+landmark meadows-rick 149.2,-234.4 91 1.13
+
+# Horses.
+habitat graze 85,-136 17 oak
+landmark wild-deadfall 73.8,-136.9 156 1.01
+landmark wild-trough 72.7,-130.8 164 0.92
+
+# Horses.
+habitat graze 144,-82 17 gold,oak
+landmark meadows-rick 149.5,-92.6 -152 1.13
+landmark meadows-rick 152.9,-79.9 -115 0.91
+landmark wild-stumps 154.7,-74.3 -125 0.87
+
+# Horses.
+habitat graze 204,-28 20 oak,oak,gold
+landmark wild-trough 204,-14 -102 0.9
+landmark wild-deadfall 211.9,-40.9 5 1.01
+landmark wild-stumps 192.8,-30 -130 0.98
+
+# Cows.
+habitat graze 192,-78 15 oak
+landmark wild-trough 196.6,-89.3 -142 1.03
+landmark meadows-rick 185.7,-69.9 138 0.9
+
+# Cows.
+habitat graze 130,-140 15 gold
+landmark wild-trough 119.8,-138.2 69 1.11
+landmark wild-stumps 131.2,-152 -51 1
+
+# Cows.
+habitat graze 175,-110 13 oak,gold
+landmark meadows-rick 179.5,-114.7 -141 0.96
+landmark wild-trough 177.3,-100 6 1.01
+landmark wild-deadfall 183.3,-109.5 166 0.96
+
+# Unicorns.
+habitat glade 186,-166 17 gold
+landmark wild-stumps 193.8,-154.6 -74 1.16
+
+# Goblins.
+habitat camp 62,-163 13 pine
+landmark wild-tent 70.8,-157.2 -18 1.01
+landmark wild-totem 54.4,-163.6 5 1.01
+landmark wild-loot 58.8,-152.5 3 0.9
+landmark hills-stakes 67,-154.5 -9 0.88
+
+# Goblins.
+habitat camp 32,-127 14 pine,gold
+landmark wild-tent 41,-129.5 -9 1.1
+landmark wild-tent 33.5,-116.5 21 0.96
+landmark wild-bones 26.1,-123 54 1.21
+landmark wild-stumps 37.4,-119.4 -64 1.07
+
+# Goblins.
+habitat camp -40,-81 14 oak
+landmark wild-totem -44.9,-82.3 -35 0.96
+landmark wild-cage -46.3,-76.9 -18 1.1
+landmark hills-spit -33.8,-76.3 -15 0.87
+landmark wild-deadfall -45.6,-71.2 47 1.02
+
+# Goblins.
+habitat camp -12,-160 14 gold
+landmark wild-loot -16.8,-157 -24 0.88
+landmark wild-loot -14,-163.4 -37 0.96
+landmark wild-tent -18.1,-150.8 -12 1.05
+landmark wild-thorns -1.8,-159.1 106 1.13
+
+# Goblins.
+habitat camp 13,-218 15 pine,oak
+landmark wild-totem 8.6,-210.8 15 1.08
+landmark wild-totem 18.3,-220.9 -22 0.97
+landmark wild-bones 18.2,-216.2 -89 1.28
+landmark hills-talus 23.5,-216.3 29 0.92
+
+# Goblins.
+habitat camp -87,-257 14 oak,gold
+landmark wild-tent -93.2,-248 -12 1.11
+landmark wild-deadfall -97.3,-262.9 -110 0.88
+landmark wild-loot -91.2,-260.4 30 0.9
+landmark hills-awning -75.8,-260 -132 1.03
+
+# Ogres.
+habitat camp -26,-193 15 pine
+landmark wild-cage -37,-191.7 16 1.05
+landmark wild-bones -29.4,-190.1 -73 0.99
+landmark wild-stumps -17.9,-184.1 21 0.91
+
+# Ogres.
+habitat camp 7,-182 15 oak
+landmark wild-deadfall -2.9,-189.9 175 0.99
+landmark wild-bones -0.7,-178.5 170 1.01
+landmark wild-bones 6.6,-186.4 12 0.99
+landmark wild-loot 2.5,-183.2 23 0.9
+
+# Ogres.
+habitat camp -46,-246 14 pine,gold
+landmark wild-cage -52.2,-237 11 1.06
+landmark wild-cage -36.2,-241.3 34 0.87
+landmark hills-talus -43.9,-238.2 -4 0.89
+landmark wild-stumps -40,-239.6 -77 1.01
+
+# Bears.
+habitat den -103,-210 17 pine
+landmark wild-clawed -114,-210.9 -179 1.02
+landmark wild-clawed -103.9,-199.4 92 0.99
+landmark wild-bones -108.7,-209 102 1.22
+
+# Bears.
+habitat den 26,-249 15 pine,oak
+landmark wild-deadfall 32.6,-243.6 15 0.98
+landmark wild-clawed 15,-244.4 -174 1.15
+landmark wild-stumps 33.6,-251.1 47 0.96
+
+# Bears.
+habitat den -51,-153 17 oak
+landmark wild-bones -55.7,-147.7 52 1.17
+landmark wild-deadfall -45.8,-143.7 -50 1.02
+landmark hills-talus -63,-148 87 1.02
+
+# Bears.
+habitat den -63,-94 15 gold
+landmark wild-stumps -52.1,-95.8 116 1.05
+landmark wild-clawed -68.8,-99.5 -148 0.87
+landmark wild-thorns -55,-104 11 0.99
+
+# Goats.
+habitat crag -60,-130 13
+landmark wild-cairn -56.5,-120.9 158 0.99
+landmark hills-talus -52.8,-134 21 1.12
+landmark hills-talus -61.7,-123.2 25 1.11
+
+# Goats.
+habitat crag -37,-214 13
+landmark wild-deadfall -33.4,-221.3 -76 0.9
+landmark hills-talus -40.6,-220.5 -98 0.88
+landmark wild-cairn -45.7,-211.6 -148 1.07
+
+# Goats.
+habitat crag 22,-231 14
+landmark hills-talus 12.3,-237.5 91 1.03
+landmark hills-talus 13.6,-229.4 10 0.99
+landmark wild-thorns 20,-239.3 -76 0.9
+landmark wild-stumps 25.7,-241.5 -57 0.92
+
+# Stags.
+habitat glade -8,-83 18 gold
+landmark wild-deadfall -19,-82.6 -167 0.95
+landmark wild-stumps 1.6,-90.4 59 1.13
+
+# Stags.
+habitat glade 20,-196 16 oak,gold
+landmark wild-stumps 29.4,-197.3 67 0.87
+landmark hills-talus 18.2,-207.8 -117 1.04
+landmark wild-deadfall 23.3,-205.5 52 1
+
+# Stags.
+habitat glade -13,-254 17 gold,gold,pine
+landmark wild-thorns -25.7,-247.1 155 1.04
+landmark wild-deadfall -1.2,-253.8 -59 1.1
+
+# Crocodiles.
+habitat wallow -478,-42 14 oak
+landmark wild-nest -484.9,-34.9 -58 1.55
+landmark wild-nest -486.5,-49.5 -123 1.26
+landmark wild-bones -477.6,-48.4 97 1.22
+
+# Crocodiles.
+habitat wallow -520,-5 15 oak
+landmark wild-nest -527,-15.1 -31 1.28
+landmark swamp-snag -529.7,-6.3 -107 1.14
+landmark swamp-knees -515.8,-15.7 145 1.1
+
+# Crocodiles.
+habitat wallow -450,79 14 oak
+landmark wild-deadfall -441.6,91 96 0.89
+
+# Crocodiles.
+habitat wallow -482,53 16 oak
+landmark wild-bones -488.6,55.2 10 1.14
+landmark wild-nest -492.8,59.5 -105 1.41
+landmark swamp-snag -479.7,64.7 -60 0.86
+
+# Crocodiles.
+habitat wallow -537,-61 15 oak
+landmark wild-nest -527.9,-64 -130 1.25
+landmark wild-nest -530.7,-70.2 -178 1.5
+landmark wild-deadfall -547.5,-69.8 -45 1.02
+
+# Spiders.
+habitat nest -516,-74 16 oak
+landmark wild-web -507.8,-71.1 -36 1.65
+landmark wild-web -504.2,-80.9 30 1.7
+landmark wild-web -522.8,-83.9 19 1.68
+landmark wild-eggs -517.7,-61 -30 1.49
+landmark wild-eggs -521.8,-66.7 65 1.55
+
+# Spiders.
+habitat nest -476,15 14 oak
+landmark wild-web -471.5,5 -27 1.38
+landmark wild-web -468.4,10.8 7 1.33
+landmark wild-eggs -483.3,20.4 -9 1.53
+landmark wild-eggs -476.7,22.4 -15 1.44
+landmark wild-eggs -475.7,10.7 93 1.4
+landmark wild-bones -480.6,8.7 -125 1.13
+
+# Spiders.
+habitat nest -420,-8 16 oak
+landmark wild-web -415.8,2.9 -36 1.3
+landmark wild-web -414.5,-6.7 25 1.5
+
+# Spiders.
+habitat nest -386,-66 17 oak
+landmark wild-eggs -381.6,-76.5 111 1.55
+landmark wild-web -373.8,-58.6 -21 1.43
+landmark swamp-snag -376.5,-64.4 -36 1
+landmark swamp-knees -396.9,-70.7 75 1.08
+
+# Spiders.
+habitat nest -561,-12 18 oak
+landmark wild-web -569,-23.7 30 1.68
+landmark wild-thorns -561.7,-23.2 -110 0.91
+landmark wild-eggs -554.6,-19 91 1.52
+landmark wild-web -549.5,-15.8 20 1.73
+
+# Wolves.
+habitat range -337,-350 18 pine
+landmark wild-bones -345.4,-347.8 -160 1.12
+landmark wild-drift -331.5,-341.3 -43 1.13
+landmark wild-deadfall -338.6,-337.3 -20 1.01
+
+# Wolves.
+habitat range -217,-330 18 pine
+landmark wild-bones -208.9,-331.8 -106 1.02
+landmark wild-bones -218.9,-320.4 -122 1.21
+landmark tundra-crag -206.4,-337 53 1.09
+
+# Wolves.
+habitat range -163,-380 18 pine
+landmark wild-drift -152.2,-387.7 -30 0.88
+landmark wild-drift -162.8,-366.8 -14 0.92
+landmark wild-cairn -176.1,-381.3 -10 1.05
+
+# Wolves.
+habitat range -125,-346 17 pine
+landmark wild-deadfall -121.4,-332.5 -38 1.14
+landmark wild-bones -116.6,-344.9 -121 1.25
+landmark wild-stumps -112.5,-350.1 -1 1
+
+# Wolves.
+habitat range -17,-315 18 pine
+landmark tundra-crag -10.9,-306.1 5 1.14
+landmark wild-drift -31.4,-310.4 39 0.86
+landmark wild-bones -18.1,-304.7 -41 1.29
+
+# Wolves.
+habitat range 43,-335 17 pine
+landmark wild-cairn 32.6,-338.3 137 0.95
+landmark wild-bones 49.3,-333.5 -101 1.05
+landmark wild-deadfall 54.8,-341.1 -34 0.97
+
+# Wolves.
+habitat range 128,-314 18 pine
+landmark wild-drift 136.4,-303.4 59 0.97
+landmark tundra-ice 117.1,-320.9 -35 1.1
+landmark wild-bones 128.1,-306.7 -55 1.05
+
+# Wolves.
+habitat range -225,-420 19 pine
+landmark wild-bones -217.8,-424 -86 1.14
+landmark wild-drift -232,-411 94 0.9
+landmark wild-drift -238.8,-418.4 -106 0.93
+landmark wild-clawed -215.3,-418.8 -43 1.02
+
+# Bears.
+habitat den -155,-344 15 pine
+landmark wild-clawed -164.4,-337.3 -8 0.88
+landmark wild-bones -158,-336.1 53 1.27
+landmark wild-cairn -146.1,-335.1 170 1.07
+
+# Bears.
+habitat den -300,-375 17
+landmark wild-deadfall -311.3,-371.1 -41 0.97
+landmark wild-bones -292.1,-371.7 -105 1.14
+landmark wild-drift -293.8,-364.6 57 0.96
+
+# Bears.
+habitat den -161,-409 17
+landmark wild-clawed -174.2,-408.2 44 0.96
+landmark wild-drift -153,-400.3 -122 1
+landmark wild-drift -164.6,-401 -51 0.86
+
+# Bears.
+habitat den -100,-319 18
+landmark wild-deadfall -91.9,-323.1 -23 0.96
+landmark wild-clawed -106.2,-309.7 -120 0.87
+
+# Bears.
+habitat den -32,-378 15
+landmark wild-bones -25.1,-377.8 8 1.11
+landmark wild-bones -29.7,-369.2 108 1
+landmark wild-clawed -26.1,-367.3 -16 0.99
+
+# Ibexes.
+habitat crag -368,-344 16 pine
+landmark wild-cairn -368.9,-335.8 153 0.95
+landmark wild-stumps -372.4,-332.7 87 0.98
+landmark tundra-crag -380.2,-343.9 -119 1.09
+
+# Ibexes.
+habitat crag -230,-383 15 pine
+landmark wild-drift -224.9,-391.9 57 0.88
+landmark tundra-crag -222.1,-380.3 77 1.09
+landmark wild-drift -234.6,-371.4 110 0.95
+
+# Ibexes.
+habitat crag -302,-322 15 pine
+landmark wild-cairn -291.5,-327 179 0.98
+landmark wild-drift -310.7,-316 -133 1.12
+
+# Ibexes.
+habitat crag -128,-317 14 pine
+landmark tundra-crag -127.3,-305.3 -47 0.96
+landmark tundra-crag -136.7,-311.9 -46 0.99
+landmark wild-cairn -119,-318.8 -4 1.14
+
+# Ibexes.
+habitat crag -42,-345 14 pine
+landmark wild-drift -49.6,-348.3 99 1.07
+landmark wild-deadfall -52.8,-341.4 33 1.15
+
+# Ibexes.
+habitat crag 81,-323 17 pine
+landmark wild-cairn 69.4,-318.5 39 1.08
+landmark wild-cairn 92.8,-331.3 -96 1.01
+landmark tundra-ice 86.8,-331.5 -105 1.04
+
+# Zombies.
+habitat graves -509,-237 14
+landmark wild-pit -521.1,-242.1 -3 1.28
+
+# Zombies.
+habitat graves -463,-246 15
+landmark wild-pit -458.3,-257.8 -33 1.24
+landmark haunted-grave -450.8,-249.2 20 1.14
+landmark haunted-grave -450.5,-240.5 -10 1.26
+landmark haunted-monument -466,-234.2 11 0.9
+landmark wild-thorns -463.9,-258.8 171 1.01
+
+# Zombies.
+habitat graves -453,-190 16
+landmark wild-pit -445.8,-186 37 1.32
+landmark wild-pit -462.5,-196.1 -35 1.12
+landmark haunted-wall -444.5,-192.8 -97 1.03
+landmark haunted-wall -452.3,-198 135 0.86
+landmark haunted-grave -461.7,-187.4 -17 1.22
+
+# Zombies.
+habitat graves -521,-147 16
+landmark haunted-grave -508.1,-145.7 -25 1.36
+landmark haunted-grave -520,-137.1 24 1.13
+landmark haunted-coffin -510.5,-139.4 39 0.93
+landmark wild-pit -522.3,-158.9 -11 1.31
+landmark wild-stumps -531,-151.1 -16 0.88
+
+# Skeletons.
+habitat graves -499,-230 12
+landmark wild-bones -492.6,-221 136 1.01
+
+# Skeletons.
+habitat graves -478,-251 13
+landmark wild-bones -483.6,-249.2 177 1.04
+landmark wild-bones -481,-254.6 118 1.06
+landmark haunted-wall -483.9,-259.7 -21 1.04
+landmark haunted-wall -488.9,-252.1 29 0.97
+
+# Skeletons.
+habitat graves -493,-166 16
+landmark wild-cairn -495.5,-176.6 145 0.97
+landmark wild-bones -493.3,-170.7 -101 1.25
+landmark haunted-grave -484.4,-163.2 -32 1.4
+landmark haunted-grave -493,-156.6 25 1.36
+
+# Skeletons.
+habitat graves -535,-284 14
+landmark wild-pit -543.3,-282.6 15 1.17
+landmark wild-bones -526.9,-283.3 49 1.19
+landmark wild-bones -533.7,-290.5 -113 1.21
+landmark wild-cairn -544.5,-290.2 138 1.02
+landmark haunted-monument -523.7,-286.6 -6 0.95
+
+# Vampires.
+habitat court -497,-252 13 oak
+landmark wild-altar -501.5,-258.6 26 1.28
+landmark wild-thorns -491.7,-257.9 -38 1.07
+
+# Vampires.
+habitat court -475,-207 15 oak
+landmark wild-altar -470.4,-200.6 -1 1.17
+landmark haunted-monument -467.1,-208.4 18 1.05
+landmark wild-thorns -463.1,-211.6 -72 1.11
+
+# Vampires.
+habitat court -412,-240 17 oak
+landmark wild-altar -409.1,-234.3 -19 1.13
+landmark wild-thorns -404.7,-232 96 0.92
+landmark wild-thorns -402.8,-228.9 135 0.88
+landmark haunted-coffin -399.1,-246.3 -133 0.9
+
+# Werewolves.
+habitat howl -449,-161 14 gold
+landmark wild-clawed -456.2,-158.3 4 0.88
+landmark wild-bones -443.1,-159.1 -12 1.33
+
+# Werewolves.
+habitat howl -441,-225 14 gold,oak
+landmark wild-bones -442.4,-219.3 -89 1.32
+landmark wild-stumps -432.5,-230.5 -36 1.06
+landmark wild-clawed -438.9,-216.2 78 1
+
+# Werewolves.
+habitat howl -484,-217 14 gold
+landmark wild-cairn -477.8,-212 145 0.99
+landmark wild-clawed -494.1,-210.4 179 1.12
+landmark wild-deadfall -477.3,-225.2 -179 1.05
+
+# Imps.
+habitat scrape -191,-88 14
+landmark wild-idol -190.2,-95.9 38 0.93
+landmark wild-bones -193.7,-92 104 1.14
+landmark waste-clinker -200.1,-95 19 0.88
+
+# Imps.
+habitat scrape -256,-100 13
+landmark wild-idol -254.4,-94.4 -20 1.03
+landmark waste-clinker -257.4,-110 5 0.94
+landmark waste-crag -248.6,-108.3 -174 1.05
+
+# Imps.
+habitat scrape -262,-134 13
+landmark wild-bones -256.8,-129.8 -21 1.21
+landmark wild-bones -262.4,-138.6 -44 1
+landmark waste-cart -254.6,-137.4 111 1.01
+
+# Imps.
+habitat scrape -273,-175 13
+landmark wild-idol -265.3,-175.2 1 0.97
+landmark wild-cage -268.3,-167.8 25 1.16
+landmark waste-clinker -272.7,-164.8 -156 0.94
+
+# Imps.
+habitat scrape -234,-206 14
+landmark waste-crag -230.1,-199.9 -166 1.03
+landmark wild-idol -234.7,-210.2 3 0.89
+landmark wild-bones -229.6,-209.6 -61 1.16
+
+# Imps.
+habitat scrape -174,-196 13
+landmark wild-idol -167.1,-200 -12 0.86
+landmark wild-idol -174.6,-191 26 0.99
+
+# Imps.
+habitat scrape -175,-145 14
+landmark wild-cage -180.7,-152.5 19 1.07
+landmark wild-bones -174.9,-138.9 55 1.3
+landmark waste-crag -186.7,-145.3 133 0.98
+
+# Imps.
+habitat scrape -128,-132 14
+landmark wild-idol -129.5,-123.7 18 0.95
+landmark waste-cart -131.9,-139.2 -6 1.06
+landmark waste-clinker -119.7,-127.6 -76 0.92
+landmark waste-clinker -125.8,-124 83 1.13

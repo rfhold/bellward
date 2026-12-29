@@ -154,6 +154,9 @@ impl Frame {
         self.piece(i, key, sway, rests, &|f, sway| {
             let first = f.solid.len();
             f.stand_parts(i, a, damage, sway, sort);
+            if a.lift > 0. {
+                f.raise(first, a.lift);
+            }
             if a.lift < 0. {
                 for v in &mut f.solid[first..] {
                     v.position[1] += a.lift;
@@ -164,7 +167,7 @@ impl Frame {
             }
             if f.world.wide && a.kind == Body::Post {
                 use crate::terrain::{Area, TERRAIN};
-                let district = TERRAIN.area(a.at);
+                let district = TERRAIN.flora(a.at);
                 if !matches!(district, Area::Haunted | Area::Tundra) {
                     return;
                 }

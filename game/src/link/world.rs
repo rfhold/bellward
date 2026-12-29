@@ -1,12 +1,13 @@
 //! A saved world while it runs: who lives in it, what their authors ask, and when it is kept.
 //! `before` and `after` stand around every tick and never wait for anything.
 use super::{
+    folk,
     goods::{Ages, Goods},
     moment::{self, Country, Moment, Strange, newcomer},
     places,
     race::Standing,
     script::{STAYS, Script, Shared, Talk},
-    sheet::{self, Folder, Ground, Sheet, clock},
+    sheet::{self, Folder, Ground, School, Sheet, clock},
     shelves,
     spar::{Job, Opponent, Ring},
     told::Tale,
@@ -17,7 +18,9 @@ use crate::{
         spots, way,
     },
     sim::{
-        DT, Pad, Part, Play, Server, Snapshot, WORLD, items,
+        DT, Pad, Part, Play, Server, Snapshot, WORLD,
+        bell::Pupil,
+        items,
         rules::{Event, START_RUNES},
         start::START,
     },
@@ -30,7 +33,7 @@ use bellward_mind::{Draft, Mind, Problem};
 use glam::Vec2;
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io,
     sync::{Arc, Mutex, mpsc},
     thread::JoinHandle,
@@ -85,6 +88,7 @@ struct Soul {
     /// Something was written that must not get lost.
     urgent: bool,
     spot: Spot,
+    calm: folk::Calm,
 }
 /// Where a body keeps to, and since which tick.
 #[derive(Default)]
@@ -233,6 +237,7 @@ impl World {
         }
         parts.extend(sheets.iter().map(newcomer));
         let moment = ground_file.moment.take().unwrap_or_else(Moment::new);
+        let known: BTreeSet<_> = moment.people.keys().cloned().collect();
         let room = room.unwrap_or(parts.len());
         let (mut server, ages, strange, unknown) =
             moment.wake_seeded(parts, room, ground_file.seed);
@@ -249,6 +254,13 @@ impl World {
         let mut bots = Bots::default();
         bots.hands = cores.min(HANDS);
         bots.bonds.parties = ground_file.parties.clone();
+        for folk in folk::ALL.iter() {
+            let here = |n: &String| sheets.iter().any(|s| s.planted && s.name == *n);
+            let band: Vec<_> = folk.band().into_iter().filter(here).collect();
+            if band.len() > 1 {
+                bots.bonds.parties.gather(band);
+            }
+        }
         let mut friends = |name: &str, all| bots.bonds.friends.insert(name.into(), all);
         friends(&ground_file.player, ground_file.friends.clone());
         for s in &mut sheets {
@@ -275,12 +287,31 @@ impl World {
             kept.import(&sheet.name, std::mem::take(&mut sheet.kept));
             let seed = u64::from(ground_file.seed ^ sheet::seed(&sheet.name));
             let printed = sheet.script.as_ref().map_or(0, |s| s.printed);
+            let folk = folk::find(&sheet.name).filter(|_| sheet.planted);
             let mind = match sheet.script.take() {
+                // Theirs comes from the game each time, so it never gets old in a save.
+                _ if folk.is_some() => folk.unwrap().mind(seed),
                 Some(saved) => Mind::restore(saved, since),
                 None => Mind::new(seed),
             };
             let lead = Shared::new(mind, since);
-            let brain = Box::new(Script::new(lead.clone()));
+            if !known.contains(&sheet.name) {
+                play.fighters[id].pupil = sheet.school.map(|s| Pupil::new(s == School::First));
+            }
+            let mut brain = Script::new(lead.clone());
+            if let Some(folk) = folk {
+                brain = brain.aloud();
+                play.fighters[id].keeper = folk.keeper();
+                if folk.role == folk::Role::Outlaw {
+                    brain = brain.away(folk::GONE);
+                    play.fighters[id].outlaw = true;
+                    play.fighters[id].reputation = -3;
+                }
+                if !known.contains(&sheet.name) {
+                    folk.stock(&mut play.fighters[id]);
+                }
+            }
+            let brain = Box::new(brain);
             bots.add(id, Temper::default(), seed as u32, brain);
             // Lines go on being counted from the last life.
             let line = printed;
@@ -293,12 +324,18 @@ impl World {
                 printed: vec![],
                 urgent: false,
                 spot: Spot::default(),
+                calm: Default::default(),
             });
         }
         bots.spread();
 
         let settings = Settings {
             port,
+            branch: Some(match ground_file.more.get("branch") {
+                Some(Value::String(id)) => id.clone(),
+                Some(_) => return Err(io::Error::other("Expected a public string branch ID")),
+                None => format!("{name}:{}", ground_file.seed),
+            }),
             yardsticks: (brains::NAMES.iter())
                 .filter(|n| **n != "careful")
                 .map(|n| n.to_string())
@@ -415,7 +452,12 @@ impl World {
         if play.fighters.iter().any(|f| f.name == part.name) {
             return None;
         }
+        let new = !self.strange.away.contains_key(&part.name);
         let id = moment::enter(server, part, &mut self.strange)?;
+        let sheet = self.windows.iter().find(|s| s.name == part.name);
+        if let Some(school) = sheet.and_then(|s| s.school).filter(|_| new) {
+            server.field().1.fighters[id].pupil = Some(Pupil::new(school == School::First));
+        }
         let marked = self.ground.admins.contains(&part.name);
         server.field().1.mark(id, marked);
         // The number was somebody else's.
@@ -727,10 +769,15 @@ impl World {
         let people: Vec<_> = (self.souls.iter())
             .map(|o| (o.id, o.sheet.name.clone()))
             .collect();
+        let folk: Vec<_> = (self.souls.iter())
+            .filter(|o| o.sheet.planted)
+            .map(|o| o.id)
+            .collect();
         let player = &self.ground.player;
         let mut woken = vec![];
         for w in &words {
-            let mut all = answers(w, &people, player, self.partner, s);
+            let mut all = answers(w, &people, &folk, player, self.partner, s);
+            let planted = folk.contains(&w.by);
             self.partner = partner(w, &all, player, self.partner, s);
             if !w.signal {
                 let (mut askers, mut first) = (vec![], vec![]);
@@ -748,7 +795,7 @@ impl World {
                     *left > 0
                 });
                 let mut asked = vec![];
-                if w.text.contains('?') {
+                if w.text.contains('?') && !planted {
                     asked.extend(w.heard.iter().copied().filter(|&i| {
                         (names.get(i)).is_some_and(|n| !n.is_empty() && named(&w.text, n))
                     }));
@@ -922,6 +969,21 @@ impl World {
         }
         (self.souls, self.urgent, self.saved) = (souls, world, last);
         self.goods.tick(server);
+        if self.tick.is_multiple_of(60) {
+            let (actors, play) = server.field();
+            for soul in self.souls.iter_mut().filter(|o| o.sheet.planted) {
+                let most = play.most_health(soul.id);
+                soul.calm.heal(&mut actors[soul.id].hp, most);
+            }
+        }
+        if self.tick.is_multiple_of(folk::RESTOCK) {
+            let play = server.field().1;
+            for soul in self.souls.iter().filter(|o| o.sheet.planted) {
+                if let Some(folk) = folk::find(&soul.sheet.name) {
+                    folk.deliver(&mut play.fighters[soul.id]);
+                }
+            }
+        }
     }
     /// The world file as it is now.
     fn moment(&self, server: &Server) -> Paper {
@@ -1047,11 +1109,13 @@ fn partner(
 fn answers(
     w: &Spoken,
     people: &[(usize, String)],
+    folk: &[usize],
     player: &str,
     partner: Option<(usize, u32)>,
     s: &Snapshot,
 ) -> Vec<usize> {
-    if w.signal {
+    // A greeting at a stall must not cost a turn. Whoever asked one of them is woken by the answer.
+    if w.signal || folk.contains(&w.by) {
         return vec![];
     }
     let hears = |p: &&(usize, String)| w.heard.contains(&p.0);
@@ -1074,7 +1138,14 @@ fn answers(
         let nearest = all.iter().min_by(|a, b| far(a.0).total_cmp(&far(b.0)));
         return nearest.map(|p| p.0).into_iter().collect();
     }
-    match w.heard[..] {
+    // Two who talk beside a stall are still among themselves.
+    let mut heard: Vec<_> = (w.heard.iter().copied())
+        .filter(|i| !folk.contains(i))
+        .collect();
+    if heard.is_empty() {
+        heard.clone_from(&w.heard);
+    }
+    match heard[..] {
         [only] if !w.party => vec![only],
         _ => vec![],
     }

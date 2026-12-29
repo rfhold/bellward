@@ -80,6 +80,8 @@ fn hp(f: &Fighter, p: &Actor) -> f32 {
 }
 
 struct Body {
+    revision: u32,
+    reputation: i8,
     life: u32,
     who: String,
     mob: bool,
@@ -113,6 +115,8 @@ impl Body {
             }),
         )?;
         let mut body = Self {
+            revision: f.trade.revision,
+            reputation: f.reputation,
             life: f.life,
             who,
             mob: mob.is_some(),
@@ -351,6 +355,38 @@ impl Facts {
         server.play_step(pads);
         let s = server.snapshot();
         let play = s.play.as_ref().unwrap();
+        for judgment in &play.judgments {
+            self.log
+                .record("incident", None, json!({"resolution": judgment}))?;
+        }
+        for (slot, f) in self.bodies.iter_mut().zip(&play.fighters) {
+            let Some(body) = slot.as_mut().filter(|b| !b.mob && b.life == f.life) else {
+                continue;
+            };
+            if body.reputation != f.reputation {
+                self.log.record(
+                    "reputation",
+                    Some(&body.who),
+                    json!({
+                        "before":body.reputation,"after":f.reputation
+                    }),
+                )?;
+                body.reputation = f.reputation;
+            }
+            if body.revision != f.trade.revision {
+                body.revision = f.trade.revision;
+                if !f.trade.note.is_empty() {
+                    self.log.record(
+                        "trade",
+                        Some(&body.who),
+                        json!({
+                            "revision":body.revision,"note":f.trade.note,
+                            "peer":f.trade.deal.as_ref().map(|d|&d.name)
+                        }),
+                    )?;
+                }
+            }
+        }
         for &change in play.trace.changes() {
             match change {
                 Change::Health {

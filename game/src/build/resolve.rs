@@ -55,6 +55,8 @@ pub struct House {
 }
 /// Height of the floor above the start of a storey, and the thickness of an upper floor.
 const FLOOR: f32 = 0.1;
+/// How far the posts of a low deck stand over its boards.
+const MOORING: f32 = 0.42;
 const SLAB: f32 = 0.22;
 /// Courses that stay when a wall goes low.
 const LOW: u8 = 2;
@@ -481,7 +483,8 @@ pub fn resolve(plan: &Plan) -> House {
             });
         }
         let roof = cover(&mut out, storey, of(s + 1), level);
-        steps(&mut out, storey, level);
+        // Nobody lays a door stone into the water.
+        steps(&mut out, storey, level, bed == 0.);
         for prop in &storey.props {
             let at = prop.at * CELL;
             let indoors = on(&storey.rooms, at);
@@ -575,7 +578,30 @@ fn floors(out: &mut House, storey: &Storey, below: Option<&Storey>, level: u8, b
             });
         }
     }
-    let Some(below) = below else { return };
+    let Some(below) = below else {
+        // A deck in the water stands on posts that end above its boards.
+        if bed < 0. {
+            let points: BTreeSet<Point> = (border(&decks).iter())
+                .flat_map(|(e, _)| [e.0, e.1])
+                .collect();
+            for p in points {
+                let inward: Vec2 = (0..8)
+                    .map(|i| Vec2::from_angle((i as f32 + 0.5) * TAU / 8.) * 0.2)
+                    .filter(|d| on(&decks, metres(p) + *d))
+                    .sum();
+                let at = metres(p) + inward.normalize_or_zero() * 0.12;
+                out.parts.push(Part {
+                    recipe: Recipe::Post(((base + FLOOR + MOORING - bed) * 100.).round() as i32),
+                    low: None,
+                    cut: Cut::Keep,
+                    at: vec3(at.x, bed, at.y),
+                    turn: 0.,
+                    level,
+                });
+            }
+        }
+        return;
+    };
     let floor = |p: Vec2| on(&rooms, p) || on(&decks, p);
     let mut rails: Vec<(Edge, Vec2)> = border(&decks);
     // Around a stair hole every side but the last step gets a rail, in rooms too.
@@ -865,7 +891,7 @@ fn battlements(out: &mut House, storey: &Storey, next: &Storey, open: &Cells, le
     .build(out);
 }
 /// A stone before every outer door, and light that falls out of the windows.
-fn steps(out: &mut House, storey: &Storey, level: u8) {
+fn steps(out: &mut House, storey: &Storey, level: u8, stones: bool) {
     if level > 0 {
         return;
     }
@@ -886,7 +912,7 @@ fn steps(out: &mut House, storey: &Storey, level: u8) {
                     continue;
                 }
                 match hole {
-                    Hole::Door | Hole::Open => {
+                    Hole::Door | Hole::Open if stones => {
                         let at = p + n * (half + 0.3);
                         out.parts.push(Part {
                             recipe: Recipe::Prop(Kind::Step),

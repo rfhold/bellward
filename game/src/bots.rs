@@ -6,14 +6,17 @@
 pub mod arena;
 pub mod bonds;
 pub mod brains;
+mod decision;
 mod orders;
 mod parrots;
 mod sight;
 pub mod spots;
+mod tactics;
 mod view;
 pub mod way;
 use crate::sim::{DT, Pad, Server, Snapshot, items, stay};
 pub use bonds::{Bond, Bonds, Friends, Parties};
+pub use decision::{Decision, Flank, Perception, Response, Tactics};
 pub use orders::{Buttons, Change, Goods, Hands, Once, Orders, Target, Walk, Word};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -164,6 +167,8 @@ impl Fault {
     }
 }
 pub trait Brain: Send + Sync {
+    /// Trial settings for the built-in fighters. Scripts retain their own policy.
+    fn tactics(&mut self, _trial: Tactics) {}
     /// Look, then change the orders. Orders that stay as they are go on.
     fn think(&mut self, view: &View, orders: &mut Orders, dice: &mut Dice) -> Result<(), Fault>;
     /// Whether it goes on as a ghost. The others lie there until somebody revives them.
@@ -175,6 +180,11 @@ pub trait Brain: Send + Sync {
     /// The one I practise against, for scripts.
     fn rival(&self) -> Option<usize> {
         None
+    }
+    /// Whether its texts are spoken aloud. Only for people of the game itself: whoever has an author
+    /// talks through that author, whatever the script sends.
+    fn voice(&self) -> bool {
+        false
     }
     /// This number belongs to somebody else from now on.
     fn forget(&mut self, _id: usize) {}
@@ -204,6 +214,8 @@ pub struct Report {
 
 struct Bot {
     id: usize,
+    fallback: bool,
+    last_thought: Option<u32>,
     temper: Temper,
     brain: Box<dyn Brain>,
     orders: Orders,
@@ -265,6 +277,7 @@ impl Bot {
             return Some(thought);
         }
         view.events = std::mem::take(&mut self.events);
+        self.last_thought = Some(s.tick);
         view.know(then, &*self.brain, bonds);
         let mut report = |reason, message, line, orders: &Orders| {
             thought.reports.push(Report {
@@ -277,9 +290,12 @@ impl Bot {
                 orders: orders.clone(),
             });
         };
+        self.orders.response = None;
         if let Err(fault) = (self.brain).think(view, &mut self.orders, &mut self.dice) {
             report(Reason::Failed, fault.message, fault.line, &self.orders);
             self.brain = Box::new(brains::Careful::default());
+            self.brain.tactics(self.body.trial);
+            self.fallback = true;
             self.orders = Orders::default();
         }
         if let Some(message) = self.orders.ask.take() {
@@ -454,6 +470,8 @@ impl Bots {
         let mut dice = Dice::new(seed.wrapping_mul(31).wrapping_add(id as u32));
         self.bots.push(Bot {
             id,
+            fallback: false,
+            last_thought: None,
             temper: Temper { reaction, ..temper },
             brain,
             orders: Orders::default(),
@@ -465,6 +483,15 @@ impl Bots {
     }
     pub fn is_empty(&self) -> bool {
         self.bots.is_empty()
+    }
+    /// Select the controls to compare for one entrant before the trial begins.
+    pub fn set_tactics(&mut self, id: usize, trial: Tactics) -> bool {
+        let Some(bot) = self.bots.iter_mut().find(|b| b.id == id) else {
+            return false;
+        };
+        bot.body.trial = trial;
+        bot.brain.tactics(trial);
+        true
     }
     pub fn plays(&self, id: usize) -> bool {
         self.bots.iter().any(|b| b.id == id)
@@ -650,6 +677,12 @@ impl Bots {
     }
     /// One pad for each character. Those without a bot stand still.
     pub fn pads(&mut self, s: &Snapshot) -> Vec<Pad> {
+        self.pads_traced(s, &[]).0
+    }
+    /// One tick, in bot order. No history is retained. An empty selection disables sampling.
+    /// Missing or unconscious bots without a view produce no row.
+    pub fn pads_traced(&mut self, s: &Snapshot, selected: &[usize]) -> (Vec<Pad>, Vec<Decision>) {
+        let mut rows = Vec::new();
         let slowest = self.bots.iter().map(|b| ticks(b.temper.reaction)).max();
         let slowest = slowest.unwrap_or(0) as usize;
         let who: Vec<_> = self.bots.iter().map(|b| b.id).collect();
@@ -678,17 +711,21 @@ impl Bots {
         let (mut texts, mut wishes) = (vec![], vec![]);
         for (b, thought) in self.bots.iter_mut().zip(thoughts) {
             let Some(thought) = thought else { continue };
+            if selected.contains(&b.id) {
+                rows.push(Decision::capture(s, b, &thought));
+            }
             self.reports.extend(thought.reports);
             let more = self.reports.len().saturating_sub(REPORTS);
             self.reports.drain(..more);
             for word in thought.words {
                 let word = match word {
                     Word::Text(text) => {
-                        texts.push((b.id, text, To::Near));
+                        let voice = b.brain.voice();
+                        texts.push((b.id, text, To::Near, voice));
                         continue;
                     }
                     Word::Party { text, at } => {
-                        texts.push((b.id, text, To::Party(at)));
+                        texts.push((b.id, text, To::Party(at), false));
                         continue;
                     }
                     word => word,
@@ -714,16 +751,20 @@ impl Bots {
         if let Some(ways) = self.ways.as_mut() {
             ways.work(&s.actors);
         }
-        for (by, text, to) in texts {
+        for (by, text, to, aloud) in texts {
+            let voice = if aloud { Voice::Public } else { Voice::Signal };
             // Too much is not spoken, and the handbook says so.
-            let _ = self.say(s, by, &text, to, Voice::Signal);
+            let _ = self.say(s, by, &text, to, voice);
         }
         for (by, wish) in wishes {
             // A script was told already, from what it could see.
             let _ = self.bond(s, by, wish);
         }
         self.parrots(s, &mut pads);
-        pads
+        for row in &mut rows {
+            row.finish(pads[row.who]);
+        }
+        (pads, rows)
     }
 }
 

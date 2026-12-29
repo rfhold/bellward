@@ -334,12 +334,14 @@ local function add(kind_of, name, run, value)
 end
 -- The prelude puts the names of the game's events here, and what to say about old words.
 kit.events, kit.gone_events, kit.gone = {}, {}, {}
+-- Earlier scripts may already use these names for globals.
+kit.optional = {}
 setmetatable(api, {
 	__index = function(_, name)
 		if kit.gone[name] then
 			fail(kit.gone[name])
 		end
-		return nil
+		return kit.optional[name]
 	end,
 })
 function api.on(name, run)
@@ -404,6 +406,9 @@ end
 -- The names for "did you mean".
 function kit.known()
 	local all = names(api)
+	for name in raw_pairs(kit.optional) do
+		all[#all + 1] = name
+	end
 	for _, lib in { "string", "table", "math", "utf8", "bit32" } do
 		for name in raw_pairs(api[lib]) do
 			all[#all + 1] = lib .. "." .. name

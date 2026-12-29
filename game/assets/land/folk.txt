@@ -1,0 +1,620 @@
+# People of the game itself. `world plant NAME` puts them into a saved world, see src/link/folk.rs.
+# folk NAME BODY X,Z LOOKS_AT_X,Z shop|guard|teacher|warden|steward|herald|outlaw ITEMS_WORN
+#   hello TEXT         said to whoever comes near, once in a while
+#   sell ID COINS[/PIECES] xSTOCK
+#   buy ID COINS/PIECES
+#   post X,Z           a guard walks from one to the next, beginning at its own place
+#   say TEXT           a teacher tells every pupil, a steward every visitor, line by line
+#   gift ID COUNT xSTOCK   for every pupil once
+#   ring X,Z RADIUS    here a teacher spars with whoever steps in, or this is the inside of a fort
+#   holds ID xSTOCK    an outlaw carries it, and loses it when it falls
+#   toll COINS         an outlaw takes that for the road, or what stands under `buy`
+
+# Village square
+folk Odette 2 37.6,0.0 38.0,3.0 shop K06 L06 M03 O01
+hello Something warm to eat, or something for a bad day?
+sell T01 2 x6
+sell T02 2 x4
+sell T04 2 x3
+sell T40 1/2 x6
+sell T42 1 x3
+sell T30 1/2 x4
+buy Z38 1/4
+buy Z40 1/2
+buy Z41 1/3
+buy Z42 1/4
+buy Z09 1/4
+buy T12 1/2
+buy T11 1/2
+buy T18 1/3
+buy T19 1/2
+
+folk Corwin 3 53.9,11.4 53.9,14.4 shop J07 K07 L07 M02 O04
+hello Good leather keeps the rain and the wolves out.
+sell J07 2 x2
+sell K07 4 x2
+sell L07 3 x2
+sell N01 2 x2
+sell M01 2 x2
+sell O01 2 x1
+sell R08 3 x2
+sell U01 1 x4
+buy Z22 1/2
+buy Z23 1/1
+buy Z24 1/1
+buy Z11 1/1
+buy Z13 1/3
+buy Z02 1/4
+buy Z06 1/4
+buy Z28 2/1
+
+folk Isolde 4 43.2,4.6 43.8,7.6 shop J06 K06 L06 M05 O03
+hello Runes, pages and a little advice. The advice is free.
+sell R01 1/10 x80
+sell R02 1/10 x80
+sell R03 1/10 x80
+sell R04 1/10 x80
+sell R05 1/10 x80
+sell R06 1/10 x80
+sell R07 1/10 x80
+sell F01 4 x2
+sell G01 5 x2
+sell X04 8 x1
+buy W05 2/1
+buy W04 3/1
+buy W03 3/1
+buy W01 4/1
+buy W02 6/1
+buy Z10 3/1
+buy Z27 1/3
+buy Z48 1/2
+
+# Smithy
+folk Garrick 1 61.0,16.2 60.4,19.0 shop K07 L07 N02 M04 I16
+hello Bring ore and I pay. Bring coin and I sell.
+sell A01 3 x3
+sell A02 6 x2
+sell B01 2 x3
+sell H01 3 x2
+sell J01 3 x2
+sell K01 5 x2
+sell L01 4 x2
+sell K02 10 x1
+buy Y01 1/3
+buy Y02 1/3
+buy Y03 1/2
+buy Y09 1/3
+buy Y06 2/1
+buy Y04 1/1
+buy Y05 2/1
+buy V06 1/1
+buy V04 2/1
+buy V07 3/1
+
+# Village square, the blue stall
+folk Wenna 2 50.2,-0.6 50.2,2.4 shop J07 K07 L07 M01 O02
+hello Bows, arrows and honest tools. Mind the edges.
+sell C01 4 x2
+sell D01 1/10 x60
+sell D02 1/6 x36
+sell I01 2 x3
+sell I02 2 x3
+sell I11 2 x2
+sell I21 1 x2
+sell I31 2 x2
+buy U05 1/4
+buy Z14 1/6
+buy Z32 1/4
+buy Z25 1/2
+buy Z12 1/1
+buy Z03 1/6
+
+# In front of the inn
+folk Maud 4 33.4,-8.4 33.8,-5.6 shop K06 L06 M03 N01
+hello Welcome to Bellward. The square is just down the road, and the smith is east of it.
+sell T31 2 x4
+sell T33 3 x2
+sell T43 1 x4
+sell T41 1 x4
+sell T40 1/2 x6
+buy T14 1/1
+buy T13 1/2
+buy T25 1/4
+buy Z40 1/2
+buy Z39 1/2
+
+# Village watch
+folk Aldous 1 47.2,6.6 52.0,6.6 guard A04 H04 J04 K04 L04 M04
+hello Keep your blade sheathed inside the village.
+post 34.0,-3.6
+post 40.6,-7.0
+
+folk Brenna 2 50.6,-2.6 54.0,-2.0 guard A04 H04 J04 K04 L04 M04
+hello If somebody hurts you here, I will see it.
+post 55.0,8.6
+post 57.0,16.6
+
+folk Tobin 3 35.0,9.6 33.0,12.0 guard A04 H04 J04 K04 L04 M04
+hello Quiet night. Let us keep it that way.
+post 40.0,20.0
+post 46.0,24.0
+
+folk Sela 4 77.5,-3.6 74.5,-1.0 guard A04 H04 J04 K04 L04 M04
+hello The castle is open. Behave, and it stays open.
+
+folk Hamon 1 79.6,3.4 76.0,2.0 guard A04 H04 J04 K04 L04 M04
+hello Castle watch. Walk on in.
+
+# First Bell. Nobody can hurt these people, see src/sim/bell.rs.
+folk Fenna 2 236.6,-83.2 238.0,-86.0 teacher K06 L06 M03
+hello Awake at last! Welcome to First Bell. Five yards, one lesson each, and then you ring the bell.
+say Hemp grows by the pond and heartleaf across the path. Pick some. You will need it further on.
+say I lay flour at your feet. Pick it up and bake bread at the stove or the fire. It fills you, and it mends you.
+gift Z39 3 x60
+
+folk Joris 3 244.6,-74.4 241.6,-74.4 teacher K07 L07 N02 M04
+hello Good hands make good tools. This is the yard for crafts.
+gift Z02 2 x60
+say I lay two hemp at your feet. They make a rope at the workbench, with the needle on your belt. A log makes a whistle.
+say The rocks behind the forge give stone, and with ore the furnace gives metal. That can wait.
+
+folk Marit 4 236.6,-61.4 239.4,-61.4 shop K06 L06 M05 O03
+hello Everything has its price. Give me hemp, heartleaf or stone, and take a potion for it. The chest beside me keeps what you put in, and every chest in the land opens to it.
+sell T01 1 x6
+sell T02 1 x6
+buy Z02 1/1
+buy Z05 1/1
+buy Y18 1/1
+buy U05 1/1
+buy I33 1/1
+
+folk Roderic 1 250.5,-55.0 246.0,-56.0 teacher A01 H01 J01 K01 L01 M01
+hello Step into the ring when you are ready. Nobody gets hurt in here.
+say I lay a buckler at your feet. Pick it up and wear it. I swing slowly. Hold the shield up when the blade comes, or roll away.
+say Then hit me. As hard as you like.
+gift H01 1 x6
+ring 254.0,-55.0 6.6
+
+folk Elowen 2 236.2,-45.4 239.2,-45.4 teacher J06 K06 L06 M05 O03
+hello Runes are words the world still listens to. You carry a hundred of each.
+say Cast any spell, at the sky if you like. Pages in a book teach you the larger ones.
+say When all lessons are done, go to the bell in the east corner and ring it. The gate is yours then.
+
+folk Ansgar 1 237.0,-22.6 238.6,-17.0 warden A05 H05 J05 K05 L05 M05
+hello First Bell lies behind us. It is for those who have not rung the bell yet.
+
+folk Ysolde 4 243.0,-22.6 241.4,-17.0 warden A05 H05 J05 K05 L05 M05
+hello Safe roads. The village is west of here, down the hill.
+
+# The Oath Ring. Nobody can hurt the steward and the herald.
+folk Osric 3 -169.0,155.1 -169.0,160.0 steward J07 K07 L07 M04 N02 O04
+hello Welcome to the Oath Ring. Here a quarrel over a trade ends with one winner and no grave.
+say Bring somebody to this table and put into a trade what each of you would risk. Then choose the rules, and both agree.
+say I lock both sides in the chest beside me. The winner gets it all. The loser walks away with everything else.
+say Leave the ring and you lose. If the time runs out it is a draw, and both take back their own.
+
+folk Linnea 4 -174.2,149.6 -177.0,144.0 herald J06 K06 L06 M05 O03
+hello The seats are free, and nobody can touch you up there. Take a place and watch.
+
+folk Merek 1 -181.6,156.0 -181.6,161.0 guard A04 H04 J04 K04 L04 M04
+hello Fight inside the ring, by the rules, or not at all.
+post -189.6,152.6
+
+folk Runa 2 -172.4,157.4 -172.4,162.0 guard A04 H04 J04 K04 L04 M04
+hello The steward's table is beside me. Whoever wants to duel begins there.
+post -162.6,158.6
+
+# Sandgate, the market on the desert road
+folk Samira 2 -200.3,77.6 -200.3,81.0 shop K06 L06 M03 O03
+hello Dates, stew and shade. The desert has two of them only here.
+sell Z44 1/2 x16
+sell T30 1/2 x6
+sell T45 3 x3
+sell T43 1 x4
+sell T01 2 x4
+buy T14 1/1
+buy T12 1/2
+buy T25 1/4
+buy Z45 1/4
+buy Z40 1/2
+
+folk Farid 3 -207.5,92.1 -207.5,95.5 shop J06 K06 L06 M02 O04
+hello Feel that weave! Cloth for the heat, capes for the night.
+sell K06 3 x2
+sell L06 3 x2
+sell O04 5 x1
+sell M02 3 x2
+sell N01 2 x2
+sell U02 2 x4
+buy Z28 2/1
+buy Z13 1/3
+buy Z22 1/2
+buy Z30 1/1
+buy Z25 1/2
+
+folk Yusra 4 -213.0,92.1 -213.0,95.5 shop J06 K06 L06 M05 O03
+hello What stings you can also heal you. I buy the first and sell the second.
+sell T01 2 x4
+sell T02 2 x4
+sell T03 3 x4
+buy Z29 2/1
+buy Z31 1/2
+buy Y16 1/2
+buy Y11 4/1
+buy Y13 5/1
+
+folk Idris 1 -192.2,80.6 -187.0,84.6 guard A04 H04 J04 K04 L04 M04
+hello Welcome to Sandgate. Trade is free, trouble is not.
+
+folk Tamar 2 -197.4,88.0 -192.0,88.0 guard A04 H04 J04 K04 L04 M04
+hello The Oath Ring lies south of here, along the forest. Settle your quarrels there.
+
+folk Bahir 3 -210.4,89.4 -210.4,94.0 guard A04 H04 J04 K04 L04 M04
+hello Drink before you go on. The next water is far.
+post -204.6,79.8
+post -211.6,95.6
+
+folk Nesta 4 -227.4,79.0 -234.0,75.4 guard A04 H04 J04 K04 L04 M04
+hello West of these towers you are on your own.
+
+# The Toll Fort on the road to the tundra. Whoever pays one of the two takers may pass.
+folk Gorm 1 103.81,-270.27 109.15,-263.90 outlaw A03 H02 J02 K07 L07 M04
+hello This road is ours. Two coins or goods. Trade with me, or walk around the fort.
+toll 2
+ring 91.6,-280.4 11.5
+buy V04 1/1
+buy Y06 1/1
+buy Z28 1/1
+buy Z22 1/2
+buy T01 1/1
+buy T31 1/1
+buy Z11 1/2
+holds V04 x2
+holds T31 x2
+
+folk Vigdis 2 79.39,-290.53 74.05,-296.90 outlaw A02 H02 J07 K07 L07 M04
+hello You leave the cold, we take the toll. Two coins or goods. Trade with me, or walk around the fort.
+toll 2
+ring 91.6,-280.4 11.5
+buy V04 1/1
+buy Y06 1/1
+buy Z28 1/1
+buy Z22 1/2
+buy T01 1/1
+buy T31 1/1
+buy Z11 1/2
+holds V04 x1
+holds T31 x2
+
+folk Orm 3 95.58,-271.20 100.63,-270.37 outlaw A02 H02 J07 K07 L07 M04
+hello Pay at the gate.
+ring 91.6,-280.4 11.5
+holds Z22 x3
+holds T30 x2
+
+folk Hakon 1 87.42,-289.82 82.57,-290.43 outlaw A02 H02 J07 K07 L07 M04
+hello Pay at the gate.
+ring 91.6,-280.4 11.5
+post 86.69,-281.37
+holds Z22 x2
+holds V01 x3
+
+folk Ragna 4 87.93,-277.90 100.30,-270.74 outlaw C02 D02 J07 K07 L07 M01 N01
+hello Pay at the gate.
+ring 91.6,-280.4 11.5
+post 83.65,-277.28
+holds T01 x1
+holds Z25 x6
+
+folk Skadi 2 94.71,-282.93 82.90,-290.06 outlaw C02 D02 J07 K07 L07 M01 N01
+hello Pay at the gate.
+ring 91.6,-280.4 11.5
+holds T01 x1
+holds Z28 x1
+
+# Millbrook, the farm village in the meadows
+folk Perrin 1 129.0,-165.6 128.4,-162.0 shop K06 L06 M03
+hello Flour from this mill, bread from this flour. Bring me wheat!
+sell T40 1/2 x10
+sell Z39 1 x8
+sell T42 1 x4
+sell T43 1 x4
+buy Z38 1/4
+buy Z40 1/2
+buy Z41 1/3
+buy Z09 1/4
+
+folk Hollis 3 117.8,-157.4 119.4,-154.6 shop J07 K07 L07 M03
+hello A lasso, a whistle and patience. Wild horses graze west of here.
+sell I32 4 x3
+sell I33 4 x3
+sell U01 1 x6
+sell Z38 1/2 x16
+buy Z13 1/3
+buy Z02 1/4
+buy Z22 1/2
+buy Z24 1/1
+
+folk Edda 2 137.6,-172.2 144.0,-172.0 guard A04 H04 J04 K04 L04 M04
+hello Welcome to Millbrook. The road goes on to the tundra, and it gets worse.
+post 124.0,-161.4
+
+folk Rorik 1 127.6,-154.6 124.0,-146.0 guard A04 H04 J04 K04 L04 M04
+hello Keep to the road north of here. Outlaws hold a fort across it.
+post 121.0,-174.4
+
+# Stilltown in the swamp
+folk Nerys 4 -435.0,43.0 -434.6,46.0 shop J06 K06 L06 M05 O01
+hello Something for the bite, or something for the nerves? Swamp herbs I always buy.
+sell T04 1 x8
+sell T01 2 x6
+sell T02 2 x6
+sell T03 3 x6
+sell T44 1 x4
+buy Z46 1/3
+buy Z48 1/2
+buy Z08 1/4
+buy Z29 1/2
+buy Z42 1/4
+buy Z05 1/4
+
+folk Bastian 1 -425.2,59.4 -422.0,59.4 shop J07 K07 L07 M02 O01
+hello The ferry waits for more people. A tablet from me is faster and stays dry.
+sell S09 2 x3
+sell S06 3 x2
+sell S07 3 x2
+sell S08 3 x2
+sell S10 3 x2
+sell U01 1 x4
+buy Z03 1/4
+buy T20 1/2
+buy T16 1/2
+
+folk Cade 3 -433.0,46.6 -442.0,47.0 guard A04 H04 J04 K04 L04 M04
+hello Mind the boards. What falls in here is gone, or it has teeth.
+post -428.4,44.4
+
+folk Ilse 2 -416.0,49.4 -406.0,49.4 guard A04 H04 J04 K04 L04 M04
+hello Stay on the boards after dark, and leave the spider woods alone.
+post -421.6,51.6
+
+# The Trappers' Post in the tundra
+folk Solveig 2 -83.8,-355.0 -83.2,-351.8 shop J07 K07 L07 M03 N01 O05
+hello Furs in, furs out. You look cold, and I have a cape for that.
+sell O05 8 x1
+sell O04 5 x2
+sell M03 2 x3
+sell M07 6 x1
+sell N01 2 x3
+sell K07 4 x1
+sell T42 1 x6
+buy Z24 1/1
+buy Z23 1/1
+buy Z22 1/2
+buy Z11 1/1
+buy Z12 1/1
+buy Z13 1/3
+buy Z25 1/2
+
+folk Einar 1 -83.0,-344.6 -85.4,-337.0 guard C02 D03 J08 K07 L07 M03 N01 O05
+hello Close the gap behind you. The wolves know the way here.
+post -89.2,-351.6
+
+folk Dagny 4 -67.4,-355.2 -60.0,-360.0 guard C02 D03 J07 K07 L07 M03 N01 O04
+hello Bears sleep in the caves west of here. Troll tracks mean you turn around.
+post -73.4,-350.2
+
+# Lantern Watch at the edge of the Haunted forest
+folk Anselm 3 -425.40,-125.70 -422.00,-122.50 shop J06 K06 L06 M05 O03
+hello Come into the light. Who walks on from here should be ready to die, or better, ready not to.
+sell T01 2 x8
+sell T02 2 x4
+sell T04 2 x4
+sell X04 8 x1
+sell T40 1/2 x6
+buy Z48 1/2
+buy Z32 1/4
+buy Z33 1/2
+buy Z34 1/2
+buy Z26 1/1
+buy Z27 1/1
+
+folk Leofric 1 -416.80,-112.60 -419.50,-105.00 guard A04 H04 J04 K04 L04 M04
+hello Last chest, last lamp, last sane people. After us only the dead.
+post -412.90,-120.80
+
+folk Matilda 2 -427.40,-123.20 -434.50,-130.00 guard A04 H04 J04 K04 L04 M04
+hello They do not like the light. Stay in it as long as you can.
+post -426.70,-118.40
+
+folk Cuthbert 3 -414.10,-120.40 -419.50,-122.00 guard A04 H04 J04 K04 L04 M04
+hello The howling is far away tonight. It was not yesterday.
+post -421.90,-113.40
+
+# North Watch on the road into the hills
+folk Oswin 1 16.26,-81.49 9.65,-95.57 guard A04 H04 J04 K04 L04 M04
+hello This is North Watch. Rest by the fire and use the chest. Behind this gate nobody hears you call.
+post 14.78,-88.36
+
+folk Hild 2 10.29,-80.50 15.92,-70.30 guard A04 H04 J04 K04 L04 M04
+hello South lies the village, an easy walk. North come the hills, and then the tundra.
+
+folk Wystan 3 22.70,-76.14 18.49,-72.13 guard A04 H04 J04 K04 L04 M04
+hello Turn right at the big fork for Millbrook. Straight on, outlaws hold the road and want a toll.
+post 18.52,-70.68
+
+# Smugglers' Cove on the beach. They trade with anybody, also with those whom other shops turn away.
+folk Vesna 2 -125.10,162.90 -118.00,162.70 shop J08 K07 L07 M01 O03
+hello No names, no questions. I buy what others will not look at.
+anybody
+sell S01 3 x2
+sell S02 3 x2
+sell S04 3 x2
+sell S11 4 x2
+sell B03 5 x2
+sell D03 1/4 x40
+sell Z29 3 x4
+sell T01 3 x6
+sell M06 12 x1
+buy V01 3/1
+buy V02 1/1
+buy W01 3/1
+buy W02 5/1
+buy W03 2/1
+buy W04 2/1
+buy W05 1/1
+buy P02 1/1
+buy Y04 1/2
+buy Z35 1/1
+
+folk Dario 1 -112.80,166.10 -112.60,170.00 shop J07 K06 L06 M01
+hello Fresh off the boat, and nobody saw the boat. What do you need?
+anybody
+sell T35 1/2 x12
+sell T38 1 x6
+sell Z43 1/3 x12
+sell T02 3 x4
+sell U01 1 x6
+buy T15 1/2
+buy T21 1/1
+buy T25 1/5
+buy Z10 2/1
+buy Z31 1/3
+
+folk Silas 3 -115.20,161.60 -112.00,166.00 guard A03 J07 K07 L07 M01 N01
+hello Put your blade away and you are welcome, whatever they say about you.
+
+folk Renna 2 -106.20,161.20 -98.00,152.00 guard A03 J07 K07 L07 M01 O03
+hello You did not see a cave here. If you did, buy something.
+
+folk Tova 2 -119.00,179.50 -119.00,190.00 guard A03 J07 K07 L07 M01 N01
+hello The tide takes the boat out tonight, and me with it. That is what I say every night.
+post -119.20,169.40
+
+# Ember Fort in the wasteland. The goblin smiths call once and then attack.
+folk Grisk 7 -294.80,-138.37 -292.33,-131.09 outlaw A04 H03 K03 L03 M04 N02
+hello Smiths only! You smell like no smith. Out!
+ring -294,-147 11.5
+holds V07 x3
+
+folk Snag 7 -291.44,-138.92 -292.33,-131.09 outlaw A03 H03 K02 L02 M04 N02
+hello No road here. Our fire, our metal!
+ring -294,-147 11.5
+holds V07 x2
+holds U04 x4
+
+folk Murga 7 -300.60,-146.61 -300.77,-148.30 outlaw A04 K03 L07 M04 N02
+hello Do not touch the anvil!
+ring -294,-147 11.5
+post -299.09,-145.66
+holds V05 x2
+
+folk Rukka 7 -293.39,-146.96 -293.57,-148.65 outlaw A03 H02 K07 L07 M04 N02
+hello The metal is hot and so am I. Go!
+ring -294,-147 11.5
+post -291.45,-145.66
+holds V05 x1
+holds V07 x2
+
+folk Drozz 7 -295.10,-150.81 -297.42,-150.86 outlaw A05 J09 K04 L04 M04 N02
+hello This is my forge. You leave, or you go in it.
+ring -294,-147 11.5
+holds V08 x1
+holds V01 x2
+
+folk Zib 7 -290.74,-154.28 -288.21,-163.70 outlaw C02 D02 K07 L07 M03 N01
+hello Zib sees you. Zib shoots you.
+ring -294,-147 11.5
+post -291.35,-150.50
+holds Z25 x8
+holds V04 x3
+
+# Sunken Fort in the desert. These raiders call once and then attack.
+folk Nadira 2 -325.60,136.20 -322.60,144.00 outlaw A04 H04 J07 K03 L03 M04 O03
+hello The sand took this fort from the kings, and I took it from the sand. Go!
+ring -326,135 12
+post -328.00,135.60
+holds V01 x3
+holds Z10 x2
+
+folk Kasim 3 -324.40,141.60 -322.60,151.00 outlaw A03 H03 J07 K02 L02 M04
+hello This gate is shut to you.
+ring -326,135 12
+holds V02 x2
+holds T31 x2
+
+folk Layla 2 -320.60,141.50 -322.60,151.00 outlaw A03 H02 J07 K07 L07 M03
+hello One more step and the scorpions eat well.
+ring -326,135 12
+holds Z29 x3
+holds Z44 x6
+
+folk Jabir 1 -335.40,135.80 -342.00,135.00 outlaw A03 H02 J02 K07 L07 M03
+hello The wall is broken. We are not.
+ring -326,135 12
+holds U04 x3
+holds S08 x1
+
+folk Harun 3 -316.80,133.20 -322.60,147.00 outlaw C02 D02 K07 L07 M03 N01
+hello I can hit a camel's ear from here.
+ring -326,135 12
+post -317.10,128.40
+holds Z27 x6
+holds V04 x2
+
+folk Safiya 2 -331.00,138.40 -338.00,135.00 outlaw C02 D02 J07 K07 L07 M03
+hello The stairs are ours too.
+ring -326,135 12
+post -331.20,141.60
+holds Z28 x2
+holds V02 x1
+
+# Frost Keep in the tundra. These raiders want no toll. They call once and then attack.
+folk Torvald 1 29.65,-368.00 25.34,-357.33 outlaw A03 H03 J03 K02 L02 M04
+hello This keep is ours, and so is whatever you carry. Turn around.
+ring 28,-368 11.5
+holds Z28 x2
+holds T01 x1
+holds V01 x3
+
+folk Sigrun 2 24.27,-360.07 24.13,-352.48 outlaw A02 H02 J02 K07 L07 M03
+hello Not one step closer. This is Frost Keep.
+ring 28,-368 11.5
+holds Z22 x4
+holds V04 x1
+
+folk Ulf 3 27.57,-359.66 24.13,-352.48 outlaw A02 H02 J02 K07 L07 M03
+hello Wrong way, stranger. Go back to the road.
+ring 28,-368 11.5
+holds T31 x2
+
+folk Ketil 3 36.39,-366.11 41.58,-364.61 outlaw A03 H02 J07 K07 L07 M03
+hello I see you at the breach. Go away.
+ring 28,-368 11.5
+holds Z22 x3
+holds T30 x2
+
+folk Bjarni 1 23.44,-368.72 24.92,-365.57 outlaw A02 H02 J07 K07 L07 M03
+hello Nobody asked you in.
+ring 28,-368 11.5
+post 23.73,-370.71
+holds V01 x4
+
+folk Thyra 4 27.71,-364.36 24.92,-365.57 outlaw A02 H02 J07 K07 L07 M03
+hello Leave while we are still warm.
+ring 28,-368 11.5
+post 31.35,-366.55
+holds Z11 x3
+
+folk Astrid 2 22.45,-362.27 24.61,-354.42 outlaw C02 D02 J07 K07 L07 M03 N01
+hello One more step and I let go of the string.
+ring 28,-368 11.5
+post 22.28,-365.72
+holds Z25 x8
+
+folk Ylva 4 31.74,-363.98 39.64,-365.10 outlaw C02 D02 J07 K07 L07 M03 N01
+hello My arrow is quicker than you.
+ring 28,-368 11.5
+post 30.62,-362.40
+holds Z25 x8
+holds Z28 x1

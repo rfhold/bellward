@@ -73,6 +73,9 @@ pub enum Kind {
     Ore,
     /// Arrowheads and feathers, which go into arrows by the handful.
     Fletching,
+    Coin,
+    /// No spell takes it.
+    Soul,
 }
 impl Kind {
     /// Held in one hand to work with. As a weapon it is no better than a fist.
@@ -92,7 +95,7 @@ impl Kind {
     pub fn counted(self) -> bool {
         matches!(
             self,
-            Self::Rune | Self::Potion | Self::Fletching | Self::Arrow
+            Self::Rune | Self::Potion | Self::Fletching | Self::Arrow | Self::Coin | Self::Soul
         )
     }
 }
@@ -121,7 +124,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 293] = [
+pub const ITEMS: [Item; 295] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -445,6 +448,8 @@ pub const ITEMS: [Item; 293] = [
     item("Z46", "Swamp herbs", Slot::Pack, Kind::Material, 1),
     item("Z47", "Lichen", Slot::Pack, Kind::Material, 1),
     item("Z48", "Nightshade", Slot::Pack, Kind::Material, 1),
+    item("Z49", "Old World Coin", Slot::Pack, Kind::Coin, 1),
+    item("Z50", "Soul rune", Slot::Pack, Kind::Soul, 1),
 ];
 
 impl Item {
@@ -845,6 +850,9 @@ impl Gear {
         if kind.counted()
             && let Some(stack) = self.pack.iter_mut().find(|t| t.item == thing.item)
         {
+            if kind == Kind::Coin && stack.count.checked_add(thing.count).is_none() {
+                return Err(thing);
+            }
             stack.count = stack.count.saturating_add(thing.count);
             return Ok(());
         }
@@ -1135,6 +1143,8 @@ impl Gear {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Pick {
+    /// Ring the bell of First Bell. See `sim::bell`.
+    Bell,
     Mount(super::mounts::Order),
     Caravan(ItemIndex),
     /// Drop from a `Gear::worn` slot.
@@ -1366,7 +1376,7 @@ pub(crate) fn settle(
                 && reaches(land.solid, at, lift, p, lift)
                 && land
                     .solid
-                    .is_none_or(|w| foot::reached(p, foot::storey(w.stand(p, lift))))
+                    .is_none_or(|w| foot::reached(p, foot::storey_at(p, w.stand(p, lift))))
         })
         .unwrap_or(at);
     let lift = land.solid.map_or(0., |solid| solid.stand(at, lift));
@@ -1519,7 +1529,8 @@ mod tests {
         Iron arrowheads, Steel arrowheads, Mithril arrowheads, Adamant arrowheads, Linen, \
         Parchment, Hide, Thick hide, Pelt, Horn, Silver hair, Black feather, Silk, Venom, \
         Shell plates, Shell, Bones, Skull, Pale cloth, Blood vial, Ice, Boulder, Wheat, \
-        Flour, Honey, Milk, Mushrooms, Coconut, Dates, Cactus, Swamp herbs, Lichen, Nightshade";
+        Flour, Honey, Milk, Mushrooms, Coconut, Dates, Cactus, Swamp herbs, Lichen, Nightshade, \
+        Old World Coin, Soul rune";
 
     #[test]
     fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {
@@ -1534,6 +1545,22 @@ mod tests {
         let mut all: Vec<_> = ITEMS.iter().map(|i| i.name).collect();
         all.sort();
         assert!(all.windows(2).all(|w| w[0] != w[1]));
+    }
+    #[test]
+    fn old_world_coins_stack_and_drop_without_loss() {
+        let mut g = Gear::default();
+        let coin = index("Z49").unwrap();
+        let pile = |count| Thing {
+            count,
+            ..Thing::new(coin)
+        };
+        assert!(g.pick_up(pile(2)).unwrap().is_empty());
+        assert!(g.pick_up(pile(3)).unwrap().is_empty());
+        assert_eq!(g.pack, [pile(5)]);
+        assert_eq!(g.pick_up(pile(u16::MAX)), Err(pile(u16::MAX)));
+        assert_eq!(g.drop_pick(Pick::DropPack(0)), Some(pile(1)));
+        assert_eq!(g.drop_pick(Pick::DropStack(0)), Some(pile(4)));
+        assert!(g.pack.is_empty());
     }
     #[test]
     fn arrowheads_and_feathers_pile_up_and_ore_does_not() {

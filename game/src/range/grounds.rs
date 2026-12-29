@@ -19,6 +19,7 @@ use bellward_effects::sim::{
     Spell::*,
     WORLD,
     beasts::{Button, Place},
+    bell,
     items::{
         self, BLINK_RING, ITEMS, Kind, MAIN, OFF, Pick as Choice, RINGS, RUNE_PILE, RUNES, Shelf,
         Slot, book_limit, element,
@@ -26,6 +27,7 @@ use bellward_effects::sim::{
     mounts::{self, Order as MountOrder},
     rules::BLINK_TICKS,
     teleport::{self, CIRCLES},
+    trade,
 };
 use bellward_effects::{
     bots::{
@@ -42,13 +44,15 @@ use std::{
     sync::Mutex,
 };
 
-pub const HUMANS: [&str; 6] = [
+/// The last one only stands for planted people.
+pub const HUMANS: [&str; 7] = [
     "Reed Cutter",
     "Potter",
     "Drover",
     "Ferryman",
     "Ratcatcher",
     "Hearth Tender",
+    "Goblin Smith",
 ];
 pub const DRILLS: [&str; 10] = [
     "Rest", "Beam", "Orb", "Wind", "Guard", "Inferno", "Sword", "Ice", "Fire", "Heal",
@@ -149,6 +153,7 @@ pub fn reason(why: Refusal) -> String {
         Refusal::Tired => "Not enough stamina".into(),
         Refusal::PackFull => "Your pack is full".into(),
         Refusal::BookFull => "No room in that book".into(),
+        Refusal::Bell(why) => why.text().into(),
         Refusal::SelfCast(e) => format!("{} does nothing on yourself", BASES[e]),
         Refusal::Needless(4) => "Your health is already full".into(),
         Refusal::Needless(_) => "You are dry and warm".into(),
@@ -432,6 +437,13 @@ pub struct Session {
     pub disconnected: Option<String>,
     /// What the player types and hears.
     pub chat: crate::chat::Chat,
+    pub trade: Option<crate::ui::trade::Panel>,
+    /// The chest that is open.
+    pub store: Option<crate::ui::chest::Window>,
+    /// The window at a shopkeeper.
+    pub shop: Option<crate::ui::shop::Window>,
+    /// The window at the table of the Oath Ring.
+    pub stake: Option<crate::ui::stake::Window>,
     /// Of a capture scene, which has no saved world.
     pub race: Option<Standing>,
     /// Seconds that P has been held over nobody.
@@ -498,6 +510,10 @@ impl Default for Session {
             remote: None,
             disconnected: None,
             chat: default(),
+            trade: None,
+            store: None,
+            shop: None,
+            stake: None,
             race: None,
             leaving: None,
             walk: default(),
@@ -624,6 +640,10 @@ impl Session {
         self.paused = false;
         self.log.clear();
         self.chat = default();
+        self.trade = None;
+        self.store = None;
+        self.shop = None;
+        self.stake = None;
         self.tip = 0.;
         self.slots = DEFAULT;
         self.keys = default();
@@ -773,6 +793,12 @@ impl Session {
                 }
                 Event::Lost { item, lost, how } => how.words(item, lost),
                 Event::NewCircle(i) => format!("You know the {} circle now", CIRCLES[i].name),
+                Event::Lesson(step) => format!("Done: {}", step.text()),
+                Event::Duel(turn) => turn.text().into(),
+                Event::Rang { souls: 0 } => "The gate is open to you".into(),
+                Event::Rang { souls } => {
+                    format!("The gate is open to you. You carry {souls} soul runes")
+                }
                 Event::TeleportBroke(to, why) => {
                     format!("Your teleport broke: {}", why.words(to))
                 }
@@ -1521,6 +1547,7 @@ impl Session {
     }
     fn draw_inputs(&mut self, g: &mut Range) {
         let mut pad = self.pad;
+        self.pad.trade = None;
         if let Some(id) = self.lasso {
             pad.pick = Some(Choice::Mount(MountOrder::Lasso(id)));
         }
@@ -1666,6 +1693,10 @@ impl Session {
             self.denied = None;
             self.noted = None;
             self.chat.typing = None;
+            self.trade = None;
+            self.store = None;
+            self.shop = None;
+            self.stake = None;
         }
         let travelled = |e: &Event| matches!(e, Event::Teleported { .. });
         let travelled = fighter.events.iter().any(travelled);
@@ -2097,6 +2128,36 @@ fn station_key(p: &mut Session, g: &Range) {
         p.visit(g, bench);
     }
 }
+/// Whether the key for things opens the chest here: nothing lies underfoot and no station is near.
+fn chest_key(g: &Range) -> bool {
+    let s = g.server.snapshot();
+    let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
+    trade::at_chest(me.at, me.lift)
+        && play.reachable(me.at, me.lift).is_none()
+        && play.bench(me).is_none()
+}
+/// Whether the key for things rings the bell of First Bell here.
+fn bell_key(g: &Range) -> bool {
+    let s = g.server.snapshot();
+    let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
+    s.controlled().pupil.is_some()
+        && bell::at_bell(me.at, me.lift)
+        && play.reachable(me.at, me.lift).is_none()
+}
+/// The shopkeeper to whom the key for things goes here. What is underfoot and a station are nearer.
+fn shop_key(g: &Range) -> Option<usize> {
+    let s = g.server.snapshot();
+    let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
+    let free = play.reachable(me.at, me.lift).is_none() && play.bench(me).is_none();
+    crate::ui::shop::keeper(s).filter(|_| free)
+}
+/// With whom somebody could fight for a trade here.
+fn stake_key(g: &Range) -> Option<usize> {
+    let s = g.server.snapshot();
+    let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
+    let free = play.reachable(me.at, me.lift).is_none() && play.bench(me).is_none();
+    crate::ui::stake::rival(s).filter(|_| free)
+}
 
 pub fn input(
     mut game: ResMut<Game>,
@@ -2118,6 +2179,103 @@ pub fn input(
         off: &[],
     };
     p.off = real.down(&p.off);
+    if p.trade.is_some() {
+        p.age(time.delta_secs());
+        if !window.focused || p.away {
+            typed.read().for_each(drop);
+            p.away = !window.focused;
+            return;
+        }
+        let panel = p.trade.as_mut().unwrap();
+        if panel.keys(g, typed.read(), &mut p.pad.trade) {
+            p.trade = None;
+        }
+        p.off
+            .extend(keys.get_just_pressed().map(|&k| Press::Key(k)));
+        p.off
+            .extend(mouse.get_just_pressed().map(|&b| Press::Mouse(b)));
+        return;
+    }
+    if p.store.is_some() {
+        p.age(time.delta_secs());
+        typed.read().for_each(drop);
+        let s = g.server.snapshot();
+        let leaves = [Act::Use, Act::Trade, Act::Pack, Act::Roll];
+        let mut all = leaves.into_iter().chain(WALK);
+        if !crate::ui::chest::open(s)
+            || keys.just_pressed(KeyCode::Escape)
+            || all.any(|act| real.just(act))
+        {
+            p.store = None;
+            (p.off).extend(keys.get_just_pressed().map(|&k| Press::Key(k)));
+        }
+        (p.off).extend(mouse.get_just_pressed().map(|&b| Press::Mouse(b)));
+        let size = Page::size(window.width() / window.height().max(1.));
+        if let Some((w, xy)) = p.store.as_mut().zip(window.cursor_position()) {
+            w.point(size, xy / window.size().max(Vec2::ONE) * size);
+            let one = mouse.just_pressed(MouseButton::Right);
+            if (one || mouse.just_pressed(MouseButton::Left)) && p.pad.trade.is_none() {
+                p.pad.trade = w.click(s, one);
+            }
+        }
+        return;
+    }
+    if p.shop.is_some() {
+        p.age(time.delta_secs());
+        typed.read().for_each(drop);
+        let s = g.server.snapshot();
+        let shop = p.shop.as_mut().unwrap();
+        let leaves = [Act::Use, Act::Trade, Act::Pack, Act::Roll];
+        let mut all = leaves.into_iter().chain(WALK);
+        if !shop.open(s) || keys.just_pressed(KeyCode::Escape) || all.any(|act| real.just(act)) {
+            p.pad.trade = shop.close(s);
+            p.shop = None;
+            (p.off).extend(keys.get_just_pressed().map(|&k| Press::Key(k)));
+            (p.off).extend(mouse.get_just_pressed().map(|&b| Press::Mouse(b)));
+            return;
+        }
+        (p.off).extend(mouse.get_just_pressed().map(|&b| Press::Mouse(b)));
+        let size = Page::size(window.width() / window.height().max(1.));
+        if let Some(xy) = window.cursor_position() {
+            shop.point(size, xy / window.size().max(Vec2::ONE) * size);
+            let less = mouse.just_pressed(MouseButton::Right);
+            if less || mouse.just_pressed(MouseButton::Left) {
+                shop.click(s, less);
+            }
+        }
+        if p.pad.trade.is_none() {
+            p.pad.trade = shop.tick(s);
+        }
+        return;
+    }
+    if p.stake.is_some() {
+        p.age(time.delta_secs());
+        typed.read().for_each(drop);
+        let s = g.server.snapshot();
+        let stake = p.stake.as_mut().unwrap();
+        let leaves = [Act::Use, Act::Trade, Act::Pack, Act::Roll];
+        let mut all = leaves.into_iter().chain(WALK);
+        if !stake.open(s) || keys.just_pressed(KeyCode::Escape) || all.any(|act| real.just(act)) {
+            p.pad.trade = stake.close(s);
+            p.stake = None;
+            (p.off).extend(keys.get_just_pressed().map(|&k| Press::Key(k)));
+            (p.off).extend(mouse.get_just_pressed().map(|&b| Press::Mouse(b)));
+            return;
+        }
+        (p.off).extend(mouse.get_just_pressed().map(|&b| Press::Mouse(b)));
+        let size = Page::size(window.width() / window.height().max(1.));
+        if let Some(xy) = window.cursor_position() {
+            stake.point(size, xy / window.size().max(Vec2::ONE) * size);
+            let less = mouse.just_pressed(MouseButton::Right);
+            if less || mouse.just_pressed(MouseButton::Left) {
+                stake.click(s, less);
+            }
+        }
+        if p.pad.trade.is_none() {
+            p.pad.trade = stake.tick(s);
+        }
+        return;
+    }
     // While somebody types or a cell of the tab Keys waits, the game sees no key at all.
     let (no_key, no_button) = (ButtonInput::default(), ButtonInput::default());
     let typing = window.focused && crate::chat::keys(p, g, typed.read(), &keys);
@@ -2183,6 +2341,40 @@ pub fn input(
     // An animal has no use for them, and says nothing about it.
     let animal = state(g).controlled().beast.is_some();
     let wisp = state(g).controlled().wisp.is_some();
+    if now.just(Act::Use) && !p.paused && g.playing && !animal && !wisp && bell_key(g) {
+        p.pad.pick = Some(Choice::Bell);
+        return;
+    }
+    let store = now.just(Act::Use) && !p.paused && chest_key(g);
+    let keeper = (now.just(Act::Use) && !p.paused && !store)
+        .then(|| shop_key(g))
+        .flatten();
+    let rival = (now.just(Act::Use) && !p.paused && !store && keeper.is_none())
+        .then(|| stake_key(g))
+        .flatten();
+    if (now.just(Act::Trade) || store || keeper.is_some() || rival.is_some())
+        && g.playing
+        && !animal
+        && !wisp
+        && p.chat.typing.is_none()
+        && g.server.snapshot().you() == g.server.snapshot().local
+        && g.server.snapshot().own_health() > 0.
+    {
+        p.let_go(g);
+        p.leave();
+        p.screen = None;
+        p.hud = true;
+        if store {
+            p.store = Some(default());
+        } else if let Some(who) = keeper {
+            p.shop = Some(crate::ui::shop::Window::new(g.server.snapshot(), who));
+        } else if let Some(who) = rival {
+            p.stake = Some(crate::ui::stake::Window::new(g.server.snapshot(), who));
+        } else {
+            p.trade = Some(default());
+        }
+        return;
+    }
     for (screen, _, act, _) in SCREENS {
         if now.just(act) && !animal {
             p.toggle(screen);
@@ -2762,6 +2954,77 @@ mod tests {
             c => (codes[i % codes.len()], Key::Character(c.to_string().into())),
         };
         text.chars().enumerate().map(key).collect()
+    }
+    #[test]
+    fn private_trade_panel_submits_once_without_talking_or_casting() {
+        use KeyCode::*;
+        let mut app = ready(&[], 0);
+        tick(&mut app, &[KeyT], &[]);
+        assert!(session(&app).trade.is_some());
+        write(&mut app, &letters("invite 2"));
+        write(&mut app, &[(Enter, Key::Enter)]);
+        let deal = me(&app).trade.deal.as_ref().unwrap();
+        assert_eq!(deal.who, 2);
+        assert_eq!(
+            deal.life,
+            game(&app).server.snapshot().play.as_ref().unwrap().fighters[2].life
+        );
+        let revision = me(&app).trade.revision;
+        for _ in 0..4 {
+            tick(&mut app, &[Enter], &[]);
+        }
+        assert_eq!(me(&app).trade.revision, revision);
+        assert!(session(&app).pad.trade.is_none());
+        assert!(session(&app).bots.spoken.is_empty());
+        assert!(session(&app).chat.typing.is_none());
+        assert!(session(&app).queued.is_none());
+        write(&mut app, &letters("cancel"));
+        write(&mut app, &[(Enter, Key::Enter), (Escape, Key::Escape)]);
+        assert!(me(&app).trade.deal.is_none());
+        assert!(session(&app).trade.is_none() && game(&app).playing);
+    }
+    #[test]
+    fn the_key_for_things_opens_a_chest_and_a_click_stores() {
+        use KeyCode::*;
+        let mut app = ready(&[], 0);
+        game_mut(&mut app).server = Server::village();
+        tick(&mut app, &[], &[]);
+        tick(&mut app, &[KeyF], &[]);
+        assert!(session(&app).store.is_none());
+        let (actors, _) = game_mut(&mut app).server.stage();
+        actors[0].at = trade::CHESTS[0] + Vec2::Y * 1.6;
+        for _ in 0..3 {
+            tick(&mut app, &[], &[]);
+        }
+        tick(&mut app, &[KeyF], &[]);
+        assert!(session(&app).store.is_some());
+        let coins = items::Thing {
+            count: 8,
+            ..items::Thing::new(items::index("Z49").unwrap())
+        };
+        let (_, play) = game_mut(&mut app).server.stage();
+        play.fighters[0].gear.pack = vec![coins.clone()];
+        let click = |app: &mut App, cell, button| {
+            let size = Page::size(1.6);
+            point(app, crate::ui::chest::cell(size, cell).middle() / size);
+            for _ in 0..3 {
+                tick(app, &[], &[]);
+            }
+            tick(app, &[], &[button]);
+            for _ in 0..4 {
+                tick(app, &[], &[]);
+            }
+        };
+        use crate::ui::chest::Cell;
+        click(&mut app, Cell::Pack(0), MouseButton::Left);
+        assert!(me(&app).gear.pack.is_empty());
+        assert_eq!(me(&app).trade.chest, vec![coins]);
+        click(&mut app, Cell::Chest(0), MouseButton::Right);
+        assert_eq!(me(&app).gear.pack[0].count, 1);
+        assert_eq!(me(&app).trade.chest[0].count, 7);
+        assert!(me(&app).gesture.action.is_none());
+        tick(&mut app, &[KeyF], &[]);
+        assert!(session(&app).store.is_none());
     }
     #[test]
     fn typing_moves_nobody_and_casts_nothing() {

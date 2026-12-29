@@ -1,15 +1,19 @@
 use super::{Done, Stop, ask, no};
 use crate::{door::Ask, server::Shared, tools::WHY};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 const SCRIPT_BYTES: usize = 64 * 1024;
 const VERSIONS: usize = 10;
+const STOP: &str = "-- Yield to Bellward's guard until a new version starts.\nreturn\n";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Read {
     version: Option<u32>,
+    compare_to: Option<u32>,
+    #[serde(default)]
+    diagnostics: bool,
 }
 
 pub async fn read(s: &Shared, who: &str, a: Read) -> Done {
@@ -21,18 +25,64 @@ pub async fn read(s: &Shared, who: &str, a: Read) -> Done {
     if a.version == Some(0) && script.version > 0 {
         return Err(old_ones(no("not_found", "There is no version 0.", "")));
     }
-    if script.version == 0 {
-        return Ok(json!({ "ok": true, "version": 0, "current": 0, "text": "", "versions": [] }));
-    }
-    let versions = ask(s, who, |reply| Ask::Versions {
-        limit: VERSIONS,
-        reply,
-    })
-    .await?;
-    Ok(json!({
+    let versions = if script.version == 0 {
+        Vec::new()
+    } else {
+        ask(s, who, |reply| Ask::Versions {
+            limit: VERSIONS,
+            reply,
+        })
+        .await?
+    };
+    let mut out = json!({
         "ok": true, "version": script.version, "current": script.current,
         "text": script.text, "why": script.why, "versions": versions
-    }))
+    });
+    if let Some(v) = a.compare_to {
+        if v == 0 {
+            return Err(old_ones(no("not_found", "There is no version 0.", "")));
+        }
+        let other = ask(s, who, |r| Ask::ReadScript(Some(v), r))
+            .await
+            .map_err(old_ones)?;
+        let same = script.text == other.text;
+        let equal_lines = script
+            .text
+            .split_inclusive('\n')
+            .zip(other.text.split_inclusive('\n'))
+            .take_while(|(a, b)| a == b)
+            .count();
+        out["comparison"] = json!({
+            "version": v, "same": same, "first_difference": (!same).then_some(equal_lines + 1),
+            "uri": format!("bellward://me/script/{v}")
+        });
+    }
+    if a.diagnostics {
+        let view = ask(s, who, Ask::Look).await?;
+        // A second observation can refer to a newer version than the source.
+        out["runtime"] = view
+            .get("script")
+            .filter(|v| v.is_object() && v.to_string().len() <= super::body::LOOK_BYTES)
+            .cloned()
+            .unwrap_or(Value::Null);
+        let mut logs = s
+            .history
+            .after(who, 0, usize::MAX)
+            .into_iter()
+            .rev()
+            .filter(|e| {
+                matches!(
+                    e.what.kind,
+                    crate::Kind::Failed | crate::Kind::Printed | crate::Kind::Asked
+                )
+            })
+            .take(10)
+            .map(|e| crate::events::item(&e))
+            .collect::<Vec<_>>();
+        logs.reverse();
+        out["logs"] = logs.into();
+    }
+    Ok(out)
 }
 
 fn old_ones(stop: Stop) -> Stop {
@@ -88,26 +138,29 @@ fn check_why(why: &str) -> Result<(), Stop> {
 pub struct Write {
     text: Option<String>,
     bring_back: Option<u32>,
+    #[serde(default)]
+    stop: bool,
     based_on: u32,
     why: String,
 }
 
 pub async fn write(s: &Shared, who: &str, a: Write) -> Done {
     check_why(&a.why)?;
-    let text = match (a.text, a.bring_back) {
-        (Some(text), None) => text,
-        (None, Some(0)) => {
+    let text = match (a.text, a.bring_back, a.stop) {
+        (None, None, true) if a.based_on > 0 => STOP.to_owned(),
+        (Some(text), None, false) => text,
+        (None, Some(0), false) => {
             return Err(old_ones(no("not_found", "There is no version 0.", "")));
         }
-        (None, Some(v)) => {
+        (None, Some(v), false) => {
             let old = ask(s, who, |r| Ask::ReadScript(Some(v), r)).await;
             old.map_err(old_ones)?.text
         }
         _ => {
             return Err(no(
                 "not_allowed",
-                "Not written: give text or bring_back, one of them.",
-                "Send it again with only one of the two.",
+                "Not written: give text, bring_back or stop for a current script.",
+                "Choose one operation.",
             ));
         }
     };
@@ -127,7 +180,7 @@ async fn put(s: &Shared, who: &str, text: String, based_on: u32, why: String) ->
         reply,
     };
     let version = ask(s, who, write).await?;
-    Ok(json!({ "ok": true, "version": version }))
+    Ok(json!({ "ok": true, "version": version, "rollback": (based_on > 0).then_some(based_on) }))
 }
 
 #[derive(Deserialize)]

@@ -2,6 +2,7 @@
 //! The rules, the drawing and the map all ask here, so they agree.
 mod area;
 pub mod cave;
+mod habitat;
 mod relief;
 use crate::{
     build::land::wave,
@@ -9,6 +10,7 @@ use crate::{
 };
 pub use area::{Area, CRATER, FALLS, Footprint, LAVA, Model, TIDE, lava};
 use glam::{Vec2, vec2};
+pub use habitat::{Habitat, Haunt, Within};
 pub use relief::Soil;
 use std::sync::{LazyLock, OnceLock};
 
@@ -145,8 +147,28 @@ impl Landmark {
                 Site::Local(_, radius) => radius,
             }
     }
+    /// How high it stands on a hill.
+    pub fn foot(self) -> f32 {
+        TERRAIN.rest(self.at, self.radius() * 0.6)
+    }
     pub fn place(self, local: Vec2) -> Vec2 {
         self.at + Vec2::from_angle(-self.turn).rotate(local * self.size)
+    }
+}
+/// Raised ground with a flat top that one walks up from every side.
+#[derive(Clone, Copy, Debug)]
+pub struct Hill {
+    pub at: Vec2,
+    /// Metres from the middle to where the top ends, and to where the ground is flat again.
+    pub top: f32,
+    pub foot: f32,
+    pub height: f32,
+}
+impl Hill {
+    /// Its rim wanders in and out by less than this.
+    const STRAY: f32 = 3.;
+    fn covers(&self, p: Vec2) -> bool {
+        p.distance_squared(self.at) < (self.foot + Self::STRAY).powi(2)
     }
 }
 pub struct Terrain {
@@ -154,9 +176,13 @@ pub struct Terrain {
     pub high: Vec2,
     pub grove: [Vec2; 2],
     pub landmarks: Vec<Landmark>,
+    /// The same in the caves, and the lamps there.
+    pub buried: Vec<Landmark>,
+    pub lamps: Vec<Vec2>,
     pub models: Vec<Model>,
     pub districts: Vec<(Area, Vec<Vec2>)>,
     pub trails: Vec<(f32, Vec<Vec2>)>,
+    pub hills: Vec<Hill>,
     pub pools: Vec<Vec<Vec2>>,
     pub coast: Vec<Vec2>,
     still: Vec<bool>,
@@ -174,6 +200,8 @@ pub struct Terrain {
     pub orchard: Vec<Vec2>,
     /// Lamps on posts. The village has its own.
     pub lanterns: Vec<Vec2>,
+    /// Light from fires that have a model of their own.
+    pub fires: Vec<Vec2>,
     /// Low fences, each a line of posts.
     pub fences: Vec<Vec<Vec2>>,
     /// Seats with the turn of their front, in degrees.
@@ -183,8 +211,12 @@ pub struct Terrain {
     pub circles: Vec<(String, Vec2, f32)>,
     /// Animals: kind, how many, and where they stay.
     pub herds: Vec<(Beast, usize, Vec2, f32, f32)>,
+    /// Where one can wade through the river: middle, reach and the way the water runs there.
+    pub fords: Vec<(Vec2, f32, Vec2)>,
     /// Round pieces of other ground: middle and radius.
     pub skins: Vec<(Skin, Vec2, f32)>,
+    /// The homes of herds, which change the land around them.
+    pub habitats: Vec<Habitat>,
     /// Rocks, ancient trees and plants to work at. Common trees and boulders grow by themselves.
     pub spots: Vec<(Sort, Vec2)>,
     pub(crate) clearings: Vec<Vec2>,
@@ -197,6 +229,8 @@ pub struct Terrain {
 }
 /// Cells of the shore map per metre, how far it reaches past the bounds, and what counts as far.
 const FINE: f32 = 2.;
+/// No river is wider than twice this at a ford.
+const BANK_TO_BANK: f32 = 11.;
 const ROOM: f32 = 24.;
 const FAR: f32 = 12.;
 
@@ -232,6 +266,15 @@ pub fn curve(points: &[Vec2], closed: bool) -> Vec<Vec2> {
     out
 }
 /// Is the place inside the outline?
+fn trees(names: &str) -> Option<Vec<Tree>> {
+    let named = |t| match t {
+        "pine" => Some(Tree::Pine),
+        "oak" => Some(Tree::Oak),
+        "gold" => Some(Tree::Gold),
+        _ => None,
+    };
+    names.split(',').map(named).collect()
+}
 pub fn within(rim: &[Vec2], p: Vec2) -> bool {
     let mut inside = false;
     for (i, a) in rim.iter().enumerate() {
@@ -268,9 +311,12 @@ impl Terrain {
             high: Vec2::ZERO,
             grove: [Vec2::ZERO; 2],
             landmarks: vec![],
+            buried: vec![],
+            lamps: vec![],
             models: vec![],
             districts: vec![],
             trails: vec![],
+            hills: vec![],
             pools: vec![],
             coast: vec![],
             still: vec![],
@@ -285,12 +331,15 @@ impl Terrain {
             fields: vec![],
             orchard: vec![],
             lanterns: vec![],
+            fires: vec![],
             fences: vec![],
             benches: vec![],
             scarecrows: vec![],
             circles: vec![],
             herds: vec![],
+            fords: vec![],
             skins: vec![],
+            habitats: vec![],
             spots: vec![],
             clearings: vec![],
             below: vec![],
@@ -332,6 +381,19 @@ impl Terrain {
                 curve(&places(2)?, true),
             )),
             "trail" => self.trails.push((number(1)?, curve(&places(2)?, false))),
+            "hill" => {
+                let (at, top, foot, height) =
+                    (place(words.get(1)?)?, number(2)?, number(3)?, number(4)?);
+                if top < 0. || foot <= top || height <= 0. {
+                    return None;
+                }
+                self.hills.push(Hill {
+                    at,
+                    top,
+                    foot,
+                    height,
+                });
+            }
             "model" => {
                 let name = *words.get(1)?;
                 let color = *words.get(4)?;
@@ -363,21 +425,28 @@ impl Terrain {
                     Footprint::Post(a, number(3)?, low, high)
                 });
             }
-            "landmark" => self.landmarks.push(Landmark {
-                site: match *words.get(1)? {
-                    "tomb" => Site::Tomb,
-                    "caravan" => Site::Caravan,
-                    "urn" => Site::Urn,
-                    "sun-rock" => Site::SunRock,
-                    name => {
-                        let i = self.models.iter().position(|m| m.name == name)?;
-                        Site::Local(i, self.models[i].radius)
-                    }
-                },
-                at: place(words.get(2)?)?,
-                turn: number(3)?.to_radians(),
-                size: number(4)?,
-            }),
+            "landmark" | "buried" => {
+                let all = if words[0] == "buried" {
+                    &mut self.buried
+                } else {
+                    &mut self.landmarks
+                };
+                all.push(Landmark {
+                    site: match *words.get(1)? {
+                        "tomb" => Site::Tomb,
+                        "caravan" => Site::Caravan,
+                        "urn" => Site::Urn,
+                        "sun-rock" => Site::SunRock,
+                        name => {
+                            let i = self.models.iter().position(|m| m.name == name)?;
+                            Site::Local(i, self.models[i].radius)
+                        }
+                    },
+                    at: place(words.get(2)?)?,
+                    turn: number(3)?.to_radians(),
+                    size: number(4)?,
+                })
+            }
             "source" => {
                 let mut line = stray(curve(&places(2)?, false), 0.85);
                 line.pop()?;
@@ -441,16 +510,7 @@ impl Terrain {
             )),
             "wood" => self.woods.push(Wood {
                 share: number(1)?,
-                trees: words
-                    .get(2)?
-                    .split(',')
-                    .map(|t| match t {
-                        "pine" => Some(Tree::Pine),
-                        "oak" => Some(Tree::Oak),
-                        "gold" => Some(Tree::Gold),
-                        _ => None,
-                    })
-                    .collect::<Option<_>>()?,
+                trees: trees(words.get(2)?)?,
                 rim: places(3)?,
             }),
             "field" => self.fields.push(Field {
@@ -476,6 +536,11 @@ impl Terrain {
                 }
             }
             "lantern" => self.lanterns.extend(places(1)?),
+            "lamps" => self.lamps.extend(places(1)?),
+            "glow" => self.fires.extend(places(1)?),
+            "ford" => self
+                .fords
+                .push((place(words.get(1)?)?, number(2)?, Vec2::ZERO)),
             "clearing" => self.clearings.extend(places(1)?),
             "fence" => self.fences.push(places(1)?),
             "bench" => self.benches.push((place(words.get(1)?)?, number(2)?)),
@@ -489,6 +554,12 @@ impl Terrain {
                 place(words.get(2)?)?,
                 number(3)?,
             )),
+            "habitat" => self.habitats.push(Habitat {
+                haunt: Haunt::named(words.get(1)?)?,
+                at: place(words.get(2)?)?,
+                radius: number(3)?,
+                trees: words.get(4).map_or(Some(vec![]), |t| trees(t))?,
+            }),
             "scarecrow" => self.scarecrows.extend(places(1)?),
             "circle" => {
                 self.circles
@@ -517,6 +588,13 @@ impl Terrain {
             let p = middle(i);
             along += self.flow.last().map_or(0., |l| l.0.distance(p));
             self.flow.push((p, along));
+        }
+        for (at, _, run) in &mut self.fords {
+            let far = |p: &(Vec2, f32)| p.0.distance_squared(*at);
+            let near = (self.flow.iter().enumerate()).min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
+            let i = near.map_or(0, |n| n.0);
+            let (a, b) = (i.saturating_sub(1), (i + 1).min(self.flow.len() - 1));
+            *run = (self.flow[b].0 - self.flow[a].0).normalize_or(Vec2::Y);
         }
         let n = ((self.high - self.low + 2. * ROOM) * FINE).ceil();
         self.size = (n.x as usize + 1, n.y as usize + 1);
@@ -589,6 +667,42 @@ impl Terrain {
             }
         }
     }
+    /// How much a hill raises the ground here. Dunes are too low to matter to anybody.
+    pub fn hill(&self, p: Vec2) -> f32 {
+        if self.hills.iter().any(|h| h.covers(p)) {
+            self.soil(p).height
+        } else {
+            0.
+        }
+    }
+    /// Where the foot of something this wide stands on a hill: at the lowest ground below it, so
+    /// that the slope covers its upper side and nothing hangs in the air.
+    pub fn rest(&self, p: Vec2, round: f32) -> f32 {
+        let here = self.hill(p);
+        if here == 0. {
+            return 0.;
+        }
+        (0..8)
+            .map(|i| Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * round)
+            .map(|d| self.hill(p + d))
+            .fold(here, f32::min)
+    }
+    /// Height over the ground, for a hill lifts whoever stands on it. There are none in the caves.
+    pub fn over(&self, p: Vec2, lift: f32) -> f32 {
+        if lift < -0.2 {
+            lift
+        } else {
+            lift - self.hill(p)
+        }
+    }
+    /// The height at another place that is as far over the ground.
+    pub fn follow(&self, from: Vec2, lift: f32, to: Vec2) -> f32 {
+        if lift < -0.2 {
+            lift
+        } else {
+            lift + self.hill(to) - self.hill(from)
+        }
+    }
     pub fn soil(&self, p: Vec2) -> Soil {
         self.relief.at(p)
     }
@@ -611,7 +725,22 @@ impl Terrain {
     }
     /// Depth of the river and the sea. `sim::land::depth` adds the pond.
     pub fn depth(&self, p: Vec2) -> f32 {
-        (self.shore(p) * 0.8).clamp(0., 2.)
+        (self.sounding(p) * 0.8).clamp(0., 2.)
+    }
+    /// How much of a ford is here: 1 in its middle, 0 in the deep river.
+    pub fn shoal(&self, p: Vec2) -> f32 {
+        let far = |&(at, r, run): &(Vec2, f32, Vec2)| {
+            let along = (p - at).dot(run).abs();
+            let beyond = (p.distance(at) - BANK_TO_BANK).max(0.);
+            (1.4 - 0.7 * (along + beyond) / r).clamp(0., 1.)
+        };
+        self.fords.iter().map(far).fold(0., f32::max)
+    }
+    /// The way to the shore as far as the bed goes down on it. It stays low in a ford.
+    pub fn sounding(&self, p: Vec2) -> f32 {
+        let shore = self.shore(p);
+        let shoal = if shore > 0.4 { self.shoal(p) } else { 0. };
+        shore + (shore.min(0.4) - shore) * shoal
     }
     pub fn by_pool(&self, p: Vec2) -> bool {
         let q = ((p - self.low + ROOM) * FINE).round().as_uvec2();
@@ -703,7 +832,7 @@ impl Terrain {
     }
     /// The wood that says how many trees stand here, and which.
     pub fn wood(&self, p: Vec2) -> Option<&Wood> {
-        let area = self.area(p);
+        let area = self.flora(p);
         if area != Area::Road {
             return area.wood();
         }
@@ -742,7 +871,43 @@ pub static TERRAIN: LazyLock<Terrain> = LazyLock::new(|| {
         "\n",
         include_str!("../assets/land/caves.txt"),
         "\n",
-        include_str!("../assets/land/herds.txt")
+        include_str!("../assets/land/herds.txt"),
+        "\n",
+        include_str!("../assets/land/wild.txt"),
+        "\n",
+        include_str!("../assets/land/towns.txt"),
+        "\n",
+        include_str!("../assets/land/bell.txt"),
+        "\n",
+        include_str!("../assets/land/road.txt"),
+        "\n",
+        include_str!("../assets/land/ring.txt"),
+        "\n",
+        include_str!("../assets/land/sandgate.txt"),
+        "\n",
+        include_str!("../assets/land/toll.txt"),
+        "\n",
+        include_str!("../assets/land/keep.txt"),
+        "\n",
+        include_str!("../assets/land/ember.txt"),
+        "\n",
+        include_str!("../assets/land/sunken.txt"),
+        "\n",
+        include_str!("../assets/land/millbrook.txt"),
+        "\n",
+        include_str!("../assets/land/stilltown.txt"),
+        "\n",
+        include_str!("../assets/land/trappers.txt"),
+        "\n",
+        include_str!("../assets/land/lantern.txt"),
+        "\n",
+        include_str!("../assets/land/north.txt"),
+        "\n",
+        include_str!("../assets/land/cove.txt"),
+        "\n",
+        include_str!("../assets/land/finds.txt"),
+        "\n",
+        include_str!("../assets/land/deep.txt"),
     );
     Terrain::parse(OTHER.get().map_or(own, String::as_str)).expect("assets/world.txt")
 });
@@ -782,6 +947,28 @@ mod tests {
             assert!(t.deck(middle).unwrap().1 > 0.4);
         }
         assert!(t.boats.iter().all(|b| t.depth(b.at) > 0.9));
+    }
+    #[test]
+    fn every_ford_can_be_waded_from_bank_to_bank() {
+        let t = &*TERRAIN;
+        assert!(t.fords.len() > 2);
+        for &(at, reach, run) in &t.fords {
+            let across = run.perp();
+            for side in [-1., 1.] {
+                let way = (0..60).map(|k| at + across * side * k as f32 * 0.25);
+                let mut wet = way.clone().take_while(|p| t.shore(*p) > 0.);
+                assert!(
+                    wet.all(|p| t.depth(p) < 0.45),
+                    "deep water in the ford {at}"
+                );
+                let bank = way.clone().find(|p| t.shore(*p) < -0.8);
+                assert!(
+                    bank.is_some_and(crate::sim::foot::walkable),
+                    "no bank at the ford {at}"
+                );
+            }
+            assert!(t.shoal(at + run * reach * 2.1) == 0.);
+        }
     }
     #[test]
     fn land_is_land() {

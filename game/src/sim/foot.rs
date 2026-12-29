@@ -1,7 +1,12 @@
 //! Where one gets on foot from the start: dry ground, bridges, docks and the floors of the houses.
 //! A grave and a newcomer need such a place on foot level, or nobody could walk away from it. What
 //! lies in a house needs one on its own floor.
-use super::{WORLD, land::depth_at, solid::GIRTH, start::START};
+use super::{
+    WORLD,
+    land::depth_at,
+    solid::{self, GIRTH},
+    start::START,
+};
 use crate::build::STOREY;
 use glam::{IVec2, Vec2};
 use std::{collections::VecDeque, sync::LazyLock};
@@ -17,11 +22,18 @@ const FALL: f32 = 0.7;
 
 /// The floor a height belongs to: 0 for foot level.
 pub(super) fn storey(lift: f32) -> usize {
-    if lift < -1.5 {
+    if lift < crate::terrain::cave::FLOOR - 1.2 {
+        9
+    } else if lift < -1.5 {
         8
     } else {
         ((lift - HIGH) / STOREY).ceil().clamp(0., 7.) as usize
     }
+}
+
+/// The same where a hill may carry the ground itself higher than a storey.
+pub(super) fn storey_at(p: Vec2, lift: f32) -> usize {
+    storey(solid::above(Some(&WORLD), p, lift))
 }
 
 struct Foot {
@@ -53,7 +65,9 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
                 continue;
             };
             // From here nothing leads to another storey.
-            if (-0.8..HIGH - FALL).contains(&lift) && foot.open[i] & 1 != 0 {
+            if (-0.8..HIGH - FALL).contains(&solid::above(Some(&WORLD), from, lift))
+                && foot.open[i] & 1 != 0
+            {
                 continue;
             }
             // With the whole body, for low things stand in the way too. Beside a wall or in a narrow
@@ -63,7 +77,7 @@ static FOOT: LazyLock<Foot> = LazyLock::new(|| {
                 continue;
             }
             let ground = WORLD.stand(to, lift);
-            let bit = 1 << storey(ground);
+            let bit = 1 << storey_at(to, ground);
             if foot.open[i] & bit != 0
                 || lift - ground > FALL
                 || ground - lift > FALL
@@ -103,7 +117,7 @@ pub fn nearest(at: Vec2, free: impl Fn(Vec2) -> bool) -> Option<(Vec2, f32)> {
 
 pub(crate) fn dry(at: Vec2, lift: f32, free: impl Fn(Vec2) -> bool) -> Option<(Vec2, f32)> {
     let floor = if crate::terrain::cave::below(at, lift) {
-        crate::terrain::cave::FLOOR
+        crate::terrain::cave::ground(at, lift + 0.5)
     } else {
         0.
     };
@@ -112,14 +126,17 @@ pub(crate) fn dry(at: Vec2, lift: f32, free: impl Fn(Vec2) -> bool) -> Option<(V
         .filter(|p| reached(*p, storey(floor)))
         .find_map(|p| {
             let y = WORLD.stand(p, floor);
-            (storey(y) == storey(floor) && depth_at(p, y) == 0. && WORLD.room(p, y) && free(p))
-                .then_some((p, y))
+            (storey_at(p, y) == storey(floor)
+                && depth_at(p, y) == 0.
+                && WORLD.room(p, y)
+                && free(p))
+            .then_some((p, y))
         })
 }
 
 pub(super) fn landing(solid: &super::Solid, at: Vec2, lift: f32) -> (Vec2, f32) {
     let ground = solid.stand(at, lift);
-    if reached(at, storey(ground)) && depth_at(at, ground) == 0. && solid.room(at, ground) {
+    if reached(at, storey_at(at, ground)) && depth_at(at, ground) == 0. && solid.room(at, ground) {
         (at, ground)
     } else {
         dry(at, lift, |_| true).unwrap_or((at, ground))

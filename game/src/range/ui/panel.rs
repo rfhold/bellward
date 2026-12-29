@@ -88,7 +88,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, all: &[(Spot, Rect)]) {
 }
 
 /// The picture of a thing, with its stack, uses or pages in the corner.
-fn thing(o: &mut Page, r: Rect, t: &Thing, a: f32) {
+pub(super) fn thing(o: &mut Page, r: Rect, t: &Thing, a: f32) {
     let icon = match t.info().kind {
         Kind::Page => Icon::page(t.item, t.uses),
         _ => Icon::item(t.item),
@@ -459,6 +459,7 @@ const HELP: [&[(By, &str)]; 4] = [
         (Of(&[Act::Elements]), "Elements"),
         (Of(&[Act::Invite]), "Invite. Hold: leave"),
         (Of(&[Act::Friend]), "Friend, or not"),
+        (Of(&[Act::Trade]), "Trade, chest"),
         (Of(&[Act::Talk]), "Talk. Tab: to whom"),
     ],
     &[
@@ -579,11 +580,11 @@ impl Note {
         }
     }
 }
-fn item_note(gear: &Gear, index: ItemIndex) -> Note {
+pub(super) fn item_note(gear: &Gear, index: ItemIndex) -> Note {
     Note::new(ITEMS[usize::from(index)].name).say(facts::about(gear, index))
 }
 /// What is inside a book or a bag, and how worn a page is.
-fn contents(mut note: Note, thing: &Thing) -> Note {
+pub(super) fn contents(mut note: Note, thing: &Thing) -> Note {
     if thing.uses > 0 {
         note = note.say(uses(thing.item, thing.uses));
     }
@@ -921,7 +922,9 @@ fn help_lines_fit_their_columns() {
     }
     // The spells below them end above the tabs.
     for column in HELP.chunks(2) {
-        assert!(column.iter().map(|group| group.len()).sum::<usize>() <= 16);
+        let height = panel(Vec2::new(1280., 720.), Screen::Help).h - 2. * ROW;
+        let rows = column.iter().map(|group| group.len()).sum::<usize>();
+        assert!(rows as f32 * 17. + 162. <= height);
     }
     assert_eq!(Of(&WALK).name(&long), "See Keys");
     for line in CLICK.into_iter().chain(PRESS) {

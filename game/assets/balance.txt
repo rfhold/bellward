@@ -469,15 +469,18 @@ Ogre        | Ogre's maul         | 1 | 2
 Zombie      | Linen               | 1 | 70
 Zombie      | Bones               | 1 | 100
 Zombie      | Gravedigger's gloves | 1 | 1
+Zombie      | Old World Coin      | 1 | 50
 Skeleton    | Bones               | 2 | 100
 Skeleton    | Skull               | 1 | 100
 Skeleton    | Iron arrow          | 8 | 100
 Skeleton    | Marrow bow          | 1 | 1
+Skeleton    | Old World Coin      | 1 | 50
 Ghost       | Pale cloth          | 1 | 100
 Ghost       | Shroud cape         | 1 | 1
 Vampire     | Silk                | 2 | 100
 Vampire     | Blood vial          | 1 | 100
 Vampire     | Thirsting blade     | 1 | 2
+Vampire     | Old World Coin      | 1 | 50
 Werewolf    | Pelt                | 1 | 100
 Werewolf    | Linen wrap          | 1 | 50
 Werewolf    | Linen trousers      | 1 | 50

@@ -1,0 +1,37 @@
+# The Trappers' Post: a yard behind a low palisade around the old hut in the tundra. The gate looks
+# south to the road. The ways to the hot spring and to the ice are open.
+model trap-wall 3.1 2.1 -
+box trap-wall -3,-0.35 3,0.3 0 1.9
+model trap-gate 3 5.6 -
+post trap-gate -2.1,0 0.27 0 4.2
+post trap-gate 2.1,0 0.27 0 4.2
+box trap-gate -2.9,-0.2 2.9,0.2 3.4 4.2
+model trap-furs 2.8 2.3 -
+box trap-furs -2.35,-0.85 2.55,0.15 0 1.9
+box trap-furs 0.2,0.8 1.5,1.45 0 0.8
+model trap-stall 2.1 3 -
+box trap-stall -1.6,0.55 1.6,1.3 0 1
+box trap-stall -1.7,-0.85 1.7,-0.5 0 2.7
+post trap-stall -1.6,0.35 0.12 0 2.3
+post trap-stall 1.6,0.35 0.12 0 2.3
+model trap-store 2.6 5.3 975C38
+box trap-store -1.4,-1.3 1.4,1.3 0 1.75
+box trap-store -1.7,-1.55 1.7,1.55 1.75 5
+box trap-store -0.35,1.5 0.35,2.8 0 1.7
+
+trail 1.5 -85.6,-346 -80,-344.8 -74,-347.6 -72,-351.4 -71,-356
+landmark trap-gate -85.5,-342 0 1
+landmark trap-wall -80,-342 0 1
+landmark trap-wall -74,-342 0 1
+landmark trap-wall -68.7,-343.9 40 1
+landmark trap-wall -65.9,-348.8 80 1
+landmark trap-wall -90.5,-343.5 -30 1
+landmark trap-wall -93.9,-347.9 -75 1
+landmark trap-stall -86.2,-355.8 0 1
+landmark trap-store -68.8,-361.6 -12 1
+landmark trap-furs -71.2,-347.2 -20 1
+landmark keep-fire -78.2,-348.2 15 0.85
+landmark tundra-rack -91,-348.6 62 0.95
+landmark tundra-sledge -68.9,-352.6 -28 1
+landmark town-chest -74.8,-353.4 0 1
+glow -85.5,-342.6 -84.9,-354.9 -67.9,-359.8 -78.2,-348.2

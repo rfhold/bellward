@@ -1,13 +1,15 @@
 //! Everything in a world that has a place, as one moment: the land, the things on it, and each
 //! body with its gear, its ghost and its grave. One file holds it, so no thing is lost or doubled.
 //! Spells in flight are not kept. A body lies again as it lay, but one still falling loses its speed.
-use super::{goods::Ages, sheet};
+use super::{folk, goods::Ages, sheet};
 use crate::sim::items::ItemIndex;
 use crate::{
     bots::{Haunt, Runes, point},
     sim::{
         Actor, BENCHES, Beast, Bench, Body as Shape, DT, Fighter, Ghost, Grave, Numbers, Part,
-        Plant as Spot, Server, Skill, Skills, Snapshot, Sort, Station, WORLD, beasts, foot,
+        Plant as Spot, Server, Skill, Skills, Snapshot, Sort, Station, WORLD, beasts,
+        bell::{Pupil, Step},
+        foot,
         ghost::grave_place,
         items::{self, BELT, Gear, ITEMS, Loose, MAIN, OFF, PACK_SLOTS, Page, RINGS, Slot, Thing},
         land::{BREAKUP, Damage, Drop, depth_at},
@@ -245,6 +247,11 @@ pub struct Body {
     pub facing: Vec2,
     pub health: f32,
     pub stamina: f32,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub reputation: i8,
+    /// It still learns in First Bell. Without this it has finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pupil: Option<Learning>,
     /// Seconds left of an Endurance potion.
     #[serde(default, skip_serializing_if = "none")]
     pub endurance: f32,
@@ -255,6 +262,11 @@ pub struct Body {
     pub(crate) powers: crate::sim::Powers,
     /// What it carries, or what lies in its grave: worn by place, and the pack.
     pub worn: BTreeMap<String, Item>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chest: Vec<Item>,
+    /// What the steward of the Oath Ring keeps, and the stake of a duel that goes on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owed: Vec<Item>,
     pub pack: Vec<Item>,
     /// By place, as `items::BELT` names them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -273,6 +285,14 @@ pub struct Body {
     /// How it lies on the ground.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pose: Option<Pose>,
+}
+/// What somebody has done in First Bell, by the words of `bell::Step`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Learning {
+    #[serde(default)]
+    pub first: bool,
+    #[serde(default)]
+    pub done: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Pose {
@@ -321,8 +341,9 @@ fn inside(at: Vec2) -> Vec2 {
 }
 /// No roof is higher.
 fn height(h: f32) -> f32 {
+    use crate::terrain::cave;
     if h.is_finite() {
-        h.clamp(crate::terrain::cave::FLOOR, 90.)
+        h.clamp(cave::FLOOR - cave::DROP, 90.)
     } else {
         0.
     }
@@ -409,6 +430,7 @@ pub struct Strange {
     things: Vec<Lying>,
     worn: BTreeMap<String, BTreeMap<String, Item>>,
     packs: BTreeMap<String, Vec<Item>>,
+    chests: BTreeMap<String, Vec<Item>>,
     experience: BTreeMap<String, BTreeMap<String, f64>>,
     circles: BTreeMap<String, Vec<String>>,
     /// Those who are not here now.
@@ -420,6 +442,7 @@ impl Strange {
         let worn = self.worn.values().flat_map(BTreeMap::values);
         let all = (self.things.iter().map(|l| &l.thing))
             .chain(worn)
+            .chain(self.chests.values().flatten())
             .chain(self.packs.values().flatten());
         // Only what is unknown is worth a word, the rest had no room.
         for item in all.filter(|i| items::index(&i.id).is_none()) {
@@ -552,12 +575,35 @@ impl Body {
             arrives: false,
             facing: a.dir,
             health: a.hp.max(0.),
+            reputation: f.reputation,
+            pupil: f.pupil.map(|p| Learning {
+                first: p.first,
+                done: (Step::ALL.iter().filter(|s| p.has(**s)))
+                    .map(|s| s.word().into())
+                    .collect(),
+            }),
             stamina: f.stamina,
             endurance: seconds(f.endurance),
             meal: (f.meal.peak, f.meal.left),
             powers: f.powers,
             worn,
             pack,
+            chest: f
+                .trade
+                .chest
+                .iter()
+                .map(Item::of)
+                .chain(strange.chests.get(&f.name).into_iter().flatten().cloned())
+                .collect(),
+            owed: (f.trade.owed.iter())
+                .chain(
+                    play.duel
+                        .iter()
+                        .flat_map(|d| Some(&d.stake[d.side(id)?]))
+                        .flatten(),
+                )
+                .map(Item::of)
+                .collect(),
             belt: hung(gear),
             tooled: true,
             experience: learned(&f.name, &f.skills, strange),
@@ -967,7 +1013,7 @@ impl Moment {
                 let y = if c.height.is_finite() { c.height } else { 0. };
                 let mut d = Drop::resting(
                     c.wood,
-                    vec3(at.x, y.clamp(crate::terrain::cave::FLOOR - 2.5, 90.), at.y),
+                    vec3(at.x, y.clamp(crate::terrain::cave::FLOOR - 5.3, 90.), at.y),
                 );
                 d.angle = if c.angle.is_finite() { c.angle } else { 0. };
                 d.age = c.age;
@@ -1046,12 +1092,33 @@ fn restore(
         return false;
     };
     f.gear = wear(who, body, strange);
+    let mut spare = Vec::new();
+    for item in &body.chest {
+        match item.thing(&mut spare) {
+            Some(t) => f.trade.chest.push(t),
+            None => spare.push(item.clone()),
+        }
+    }
+    for item in &body.owed {
+        match item.thing(&mut spare) {
+            Some(t) => f.trade.owed.push(t),
+            None => spare.push(item.clone()),
+        }
+    }
+    if !spare.is_empty() {
+        strange.chests.insert(who.into(), spare);
+    }
     // Without a hammer nobody can forge one. Whoever lived before there were belts gets
     // one too, but only once.
     if !body.tooled && !f.gear.any_tool() {
         f.gear.belt = items::first_belt();
     }
     f.skills = skilled(who, body, strange);
+    f.reputation = body.reputation.clamp(-3, 3);
+    f.pupil = body.pupil.as_ref().map(|p| {
+        let done = p.done.iter().filter_map(|word| Step::named(word));
+        Pupil::resumed(p.first, done)
+    });
     let known = |name: &String| teleport::named(name);
     (body.circles.iter().filter_map(known)).for_each(|i| f.circles |= 1 << i);
     let odd = body.circles.iter().filter(|name| known(name).is_none());
@@ -1080,7 +1147,8 @@ fn restore(
     (a.hp, a.lift) = (health, height(body.height));
     if let Some(ghost) = free.filter(|_| health <= 0.) {
         // Something may stand there that did not when its owner left.
-        let at = grave_place(at, Vec2::Y, actors, &play.graves, &play.land);
+        let learns = f.pupil.is_some();
+        let at = grave_place(at, Vec2::Y, actors, &play.graves, &play.land, learns);
         let mut g = Ghost::new(&a, f, inside(ghost.at), false);
         (g.me.dir, g.me.lift) = (unit(ghost.facing), height(ghost.height));
         g.age = THERE;
@@ -1145,6 +1213,8 @@ pub(super) fn enter(server: &mut Server, part: &Part, strange: &mut Strange) -> 
 }
 /// Somebody leaves it. All that is theirs waits in `strange` until they are back.
 pub(super) fn exit(server: &mut Server, id: usize, strange: &mut Strange) {
+    // The stake must be settled before anything is written down.
+    server.forfeit(id);
     let s = server.snapshot();
     let play = s.play.as_ref().expect("nobody plays here");
     let name = play.fighters[id].name.clone();
@@ -1152,6 +1222,7 @@ pub(super) fn exit(server: &mut Server, id: usize, strange: &mut Strange) {
     // What this game does not know is in the body now.
     strange.worn.remove(&name);
     strange.packs.remove(&name);
+    strange.chests.remove(&name);
     strange.experience.remove(&name);
     strange.away.insert(name, body);
     server.leave(id);
@@ -1167,6 +1238,7 @@ pub fn newcomer(s: &sheet::Sheet) -> Part {
             .filter_map(|id| Some(ITEMS[usize::from(items::index(id)?)].id))
             .collect(),
         runes: START_RUNES,
-        skills: Default::default(),
+        skills: (folk::find(&s.name).filter(|_| s.planted))
+            .map_or_else(Default::default, folk::Folk::skills),
     }
 }

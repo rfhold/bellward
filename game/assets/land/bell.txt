@@ -1,0 +1,70 @@
+# First Bell, the walled headland where new characters begin. The wall closes at the water at both ends.
+# The gate stands open for the path finder and the eye. Who may pass is a rule, not a door.
+model bell-wall 1.6 2.9 -
+box bell-wall -3.1,-0.68 3.1,0.68 0 2.9
+model bell-gate 5 5.3 -
+box bell-gate -4.8,-1.65 -2.1,1.65 0 5.2
+box bell-gate 2.1,-1.65 4.8,1.65 0 5.2
+box bell-gate -2.1,-1.2 2.1,1.2 3.8 5.2
+model bell-warden 1.5 5.6 -
+box bell-warden -1.05,-1.05 1.05,1.05 0 4.5
+model bell-dummy 0.8 2 -
+post bell-dummy 0,0 0.35 0 1.9
+
+# The road from the village: it leaves the meadow road and comes to the gate from the south.
+trail 2 130,-30 146,-24 164,-16 184,-9 204,-6 222,-7 235,-11 240,-18 240,-25 240,-34
+
+# The way through the yards, from the pond to the bell and the gate.
+trail 1.4 237,-93 241,-86 240.5,-74 241.5,-64 240.5,-52 240,-40 240,-34
+trail 1.1 240.5,-46 249,-42 256,-39.5
+trail 1.1 241.5,-58 246,-57
+pool 229,-101 231,-104.5 235,-105 238,-102 237.5,-98.5 234,-97 230.5,-98
+lantern 238.4,-88 243.6,-66 243,-47 243.4,-32 236.6,-32 255.4,-42.6 236.6,-19.5 243.4,-19.5
+# The practice ring is open to the west.
+fence 246.1,-57.9 247.6,-60.4 249.8,-62.3 252.5,-63.3 255.5,-63.3 258.2,-62.3 260.4,-60.4 261.9,-57.9 262.4,-55.0 261.9,-52.1 260.4,-49.6 258.2,-47.7 255.5,-46.7 252.5,-46.7 249.8,-47.7 247.6,-49.6 246.1,-52.1
+landmark bell-dummy 251,-59.5 0 1
+landmark bell-dummy 254.5,-60.4 0 1
+landmark bell-dummy 258,-59 0 1
+landmark town-chest 231,-61 0 1
+model town-bell 3.2 5.9 -
+box town-bell -2.2,-1.35 -1.45,1.35 0.2 4.8
+box town-bell 1.45,-1.35 2.2,1.35 0.2 4.8
+box town-bell -1.1,-1.1 1.1,1.1 1.8 4.8
+landmark town-bell 261,-38.5 0 1
+# What the first lessons need.
+spots hemp 225,-90 227,-91.5 229,-90 225.5,-87.6 231,-91.4
+spots hemp 243.5,-85 245.5,-86.6 247.5,-85
+spots heartleaf 243,-92 246,-90
+spots heartleaf 224.5,-37 226.8,-35.6
+spots sandstone 252,-84 249.2,-87.5 252.5,-87.5
+
+landmark bell-gate 240,-25 0 1
+landmark bell-warden 233.6,-21.8 0 1
+landmark bell-warden 246.4,-21.8 0 1
+landmark bell-wall 232.67,-116.00 -123.7 0.9
+landmark bell-wall 230.00,-112.00 -123.7 0.9
+landmark bell-wall 227.33,-108.00 -123.7 0.9
+landmark bell-wall 225.38,-103.50 -104.0 0.85
+landmark bell-wall 224.12,-98.50 -104.0 0.85
+landmark bell-wall 222.88,-93.50 -104.0 0.85
+landmark bell-wall 221.62,-88.50 -104.0 0.85
+landmark bell-wall 220.75,-83.50 -95.7 0.83
+landmark bell-wall 220.25,-78.50 -95.7 0.83
+landmark bell-wall 219.75,-73.50 -95.7 0.83
+landmark bell-wall 219.25,-68.50 -95.7 0.83
+landmark bell-wall 219.06,-63.25 -88.7 0.91
+landmark bell-wall 219.19,-57.75 -88.7 0.91
+landmark bell-wall 219.31,-52.25 -88.7 0.91
+landmark bell-wall 219.44,-46.75 -88.7 0.91
+landmark bell-wall 220.25,-41.83 -70.9 0.9
+landmark bell-wall 221.75,-37.50 -70.9 0.9
+landmark bell-wall 223.25,-33.17 -70.9 0.9
+landmark bell-wall 225.90,-30.00 -27.8 0.9
+landmark bell-wall 229.70,-28.00 -27.8 0.9
+landmark bell-wall 233.50,-26.00 -27.8 0.9
+landmark bell-wall 246.95,-25.50 12.0 0.9
+landmark bell-wall 251.65,-26.50 12.0 0.9
+landmark bell-wall 256.50,-26.06 -20.6 0.88
+landmark bell-wall 261.50,-24.19 -20.6 0.88
+landmark bell-wall 266.50,-22.31 -20.6 0.88
+landmark bell-wall 271.50,-20.44 -20.6 0.88

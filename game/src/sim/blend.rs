@@ -41,7 +41,9 @@ pub(super) fn effect(old: &Effect, new: &mut Effect, t: f32, ticks: f32) {
         _ => JUMP * ticks,
     };
     if old.a.distance(new.a) < jump {
-        new.a = old.a.lerp(new.a, t);
+        let to = new.a;
+        new.a = old.a.lerp(to, t);
+        new.lift = crate::terrain::TERRAIN.follow(to, new.lift, new.a);
         new.way = turn(old.way, new.way, t);
     }
     if old.b.distance(new.b) < jump {

@@ -1,0 +1,24 @@
+# Three boxes under one straw roof, open to the yard. Whoever keeps horses sleeps beside them.
+yard dirt 0.3,2 5.7,2 6.2,3.9 -0.2,3.9
+storey
+  room dirt upright/field:1 0,0 6,0 6,2 0,2
+  gate 1,2
+  gate 3,2
+  gate 5,2
+  dark 0,1.5 6,1.5
+  roof straw
+  gable upright
+  hurdle 2,0.55 90
+  hurdle 4,0.55 90
+  hay 0.7,0.5 20
+  hay 3.1,0.45 -15
+  trough 4.9,0.4
+  sack 5.6,0.9 30
+  sack 5.65,0.6
+  barrel 3.65,0.35
+  lantern 2,2.4
+  lantern 4,2.4
+  hurdle -0.4,2.7 90
+  hurdle 6.4,2.7 90
+  trough 0.2,3.6 6
+  hay 5.7,3.5 40

@@ -11,15 +11,18 @@ pub const HALF: f32 = 1.5;
 pub const LENGTH: f32 = 4.;
 pub const MINE: Vec2 = vec2(-131., -8.);
 pub const TOMB: Vec2 = vec2(-276., 98.);
+/// The stairs in the yard of the Sunken Fort.
+pub const SUNKEN: Vec2 = vec2(-328., 132.);
 pub const POOL: Vec2 = vec2(-389., -215.);
 pub const HALL: Vec2 = vec2(-318., -190.);
-pub const GREAT: [Vec2; 6] = [
+pub const GREAT: [Vec2; 7] = [
     MINE,
     vec2(-250., -392.),
     vec2(-505., -250.),
     vec2(-452., -8.),
     TOMB,
     vec2(-215., -88.),
+    SUNKEN,
 ];
 pub const SMALL: [Vec2; 4] = [
     vec2(62., -168.),
@@ -59,6 +62,7 @@ pub const WAYS: &[&[Vec2]] = &[
         vec2(-262., 30.),
         vec2(-276., 84.),
     ],
+    &[vec2(-276., 84.), vec2(-300., 92.), vec2(-326., 112.)],
 ];
 pub const HALLS: &[(Vec2, f32)] = &[
     (HALL, 30.),
@@ -69,7 +73,130 @@ pub const HALLS: &[(Vec2, f32)] = &[
     (vec2(-276., 84.), 14.),
     (vec2(-385., -212.), 12.),
     (vec2(-262., 30.), 10.),
+    (GATE, 19.),
+    (vec2(-326., 112.), 11.),
 ];
+/// The middle of the bridge at Deepgate. A gorge crosses the way under it.
+pub const GATE: Vec2 = vec2(-420., -217.);
+/// Half the length and half the width of that bridge.
+pub const BRIDGE: Vec2 = vec2(8.4, 2.3);
+/// How far below the other caves the bottom of the gorge lies.
+pub const DROP: f32 = 2.8;
+/// Metres of a flight of steps, and where the one in the west and the one in the east begin.
+const FLIGHT: f32 = 5.;
+const STARTS: [f32; 2] = [6.2, 5.2];
+const LANDING: f32 = 2.2;
+/// From here to the walls of the gorge lie the steps.
+pub const STEPS: f32 = 4.1;
+
+/// Metres from the rim of the gorge, more than zero inside.
+fn gorge(p: Vec2) -> f32 {
+    let q = p - GATE;
+    if q.length_squared() > 484. {
+        return -1.;
+    }
+    let side = 7. + wave(p * 0.31, 61) * 0.8 - q.x.abs();
+    let ends = (q.y + 15.).min(14. - q.y) + wave(p * 0.27, 67) * 0.7;
+    side.min(ends)
+}
+/// How far the rock lies below the common floor of the caves.
+pub fn drop(p: Vec2) -> f32 {
+    if gorge(p) <= 0. {
+        return 0.;
+    }
+    let q = p - GATE;
+    let along = q.y - STARTS[usize::from(q.x > 0.)];
+    if q.x.abs() < STEPS || !(-LANDING..=FLIGHT).contains(&along) {
+        return DROP;
+    }
+    DROP * (along / FLIGHT).clamp(0., 1.)
+}
+pub fn on_bridge(p: Vec2) -> bool {
+    (p - GATE).abs().cmple(BRIDGE).all()
+}
+/// The floor for somebody whose feet get up to `y`: over the gorge the bridge, or what is under it.
+pub fn ground(p: Vec2, y: f32) -> f32 {
+    if y > FLOOR - 0.6 && on_bridge(p) {
+        FLOOR
+    } else {
+        FLOOR - drop(p)
+    }
+}
+/// Metres from the shore of the lake in the gorge, more than zero in the water.
+pub fn lake(p: Vec2) -> f32 {
+    let shore = GATE.y - 4.4 + wave(p * 0.4, 71) * 0.6;
+    if drop(p) < DROP { -1. } else { shore - p.y }
+}
+/// Depth of the water for feet at this height.
+pub fn depth_at(p: Vec2, lift: f32) -> f32 {
+    if lift < FLOOR - 1. {
+        (lake(p) * 0.45).clamp(0., 2.)
+    } else {
+        depth(p)
+    }
+}
+
+/// What a part of the caves looks like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    Burrow,
+    Mine,
+    Ember,
+    Web,
+    Deep,
+    Ice,
+    Crypt,
+    Fungus,
+    Tomb,
+}
+/// The nearest of these places decides.
+pub const LOOKS: &[(Vec2, Look)] = &[
+    (vec2(-132., -20.), Look::Mine),
+    (vec2(-165., -60.), Look::Mine),
+    (vec2(-205., -98.), Look::Mine),
+    (vec2(-246., -136.), Look::Ember),
+    (vec2(-268., -156.), Look::Ember),
+    (HALL, Look::Web),
+    (vec2(-310., -225.), Look::Web),
+    (vec2(-300., -262.), Look::Web),
+    (vec2(-345., -138.), Look::Web),
+    (POOL, Look::Deep),
+    (GATE, Look::Deep),
+    (vec2(-268., -318.), Look::Ice),
+    (vec2(-250., -372.), Look::Ice),
+    (vec2(-150., -367.), Look::Ice),
+    (vec2(-462., -224.), Look::Crypt),
+    (vec2(-505., -236.), Look::Crypt),
+    (vec2(-395., -78.), Look::Fungus),
+    (vec2(-452., -8.), Look::Fungus),
+    (vec2(-240., -36.), Look::Tomb),
+    (vec2(-262., 30.), Look::Tomb),
+    (vec2(-276., 84.), Look::Tomb),
+    (vec2(-326., 112.), Look::Tomb),
+    (SUNKEN, Look::Tomb),
+    (vec2(62., -183.), Look::Burrow),
+    (vec2(206., -187.), Look::Burrow),
+    (vec2(-118., 143.), Look::Burrow),
+];
+/// The looks at a place with their shares, for one goes over into the next.
+pub fn looks(p: Vec2) -> impl Iterator<Item = (Look, f32)> {
+    let far = LOOKS.iter().map(|(at, _)| at.distance(p));
+    let near = far.fold(f32::MAX, f32::min);
+    let share = move |at: Vec2| (1. - (at.distance(p) - near) / 9.).max(0.);
+    let all: f32 = LOOKS.iter().map(|(at, _)| share(*at)).sum();
+    let shares = LOOKS
+        .iter()
+        .map(move |(at, look)| (*look, share(*at) / all));
+    shares.filter(|(_, share)| *share > 0.)
+}
+pub fn look(p: Vec2) -> Look {
+    let far = |a: &&(Vec2, Look)| a.0.distance_squared(p);
+    LOOKS
+        .iter()
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .unwrap()
+        .1
+}
 
 pub fn mouths() -> impl Iterator<Item = Vec2> {
     GREAT.into_iter().chain(SMALL)
@@ -120,6 +247,8 @@ pub struct Plan {
     /// Opposite corners of horizontal strips. Each is either floor or the first row of rock.
     pub ground: Vec<(Vec2, Vec2)>,
     pub walls: Vec<(Vec2, Vec2)>,
+    /// Cells at the rim of the gorge and beside its steps, with the height of their floor.
+    pub rims: Vec<(Vec2, f32)>,
 }
 impl Plan {
     pub fn contains(&self, c: IVec2) -> bool {
@@ -134,6 +263,7 @@ pub static PLAN: LazyLock<Plan> = LazyLock::new(|| {
         open: vec![false; (SIZE.x * SIZE.y) as usize],
         ground: vec![],
         walls: vec![],
+        rims: vec![],
     };
     let mut cut = |a: Vec2, b: Vec2, r: f32| {
         let lo = cell(a.min(b) - r - 1.);
@@ -170,6 +300,7 @@ pub static PLAN: LazyLock<Plan> = LazyLock::new(|| {
         HALLS[4].0,
         HALLS[5].0,
         HALLS[1].0,
+        HALLS[9].0,
     ]) {
         cut(foot(door) - Vec2::Y * 3., hall, 5.5);
     }
@@ -208,6 +339,17 @@ pub static PLAN: LazyLock<Plan> = LazyLock::new(|| {
             (previous, start) = (kind, x);
         }
     }
+    let (low, high) = (cell(GATE - 22.), cell(GATE + 22.));
+    for z in low.y..=high.y {
+        for x in low.x..=high.x {
+            let c = ivec2(x, z);
+            let floor = |c| FLOOR - drop(middle(c));
+            let lower = |by: &IVec2| plan.contains(c + by) && floor(c + by) < floor(c) - 0.5;
+            if plan.contains(c) && neighbors.iter().any(lower) {
+                plan.rims.push((middle(c), floor(c)));
+            }
+        }
+    }
     plan
 });
 
@@ -216,13 +358,13 @@ mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
     #[test]
-    fn the_six_ways_join_and_the_four_burrows_stand_alone() {
+    fn the_ways_join_and_the_four_burrows_stand_alone() {
         let length = WAYS
             .iter()
             .flat_map(|w| w.windows(2))
             .map(|w| w[0].distance(w[1]))
             .sum::<f32>();
-        assert_eq!(length.round(), 1076.);
+        assert_eq!(length.round(), 1134.);
         let mut all = HashSet::new();
         for door in [MINE].into_iter().chain(SMALL) {
             let mut queue = VecDeque::from([cell(foot(door))]);

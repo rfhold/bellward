@@ -20,7 +20,7 @@ impl Frame {
         for cue in play.cues.iter().filter(|c| c.owner == id && c.age < 43) {
             if matches!(cue.kind, CueKind::Thaw) {
                 self.shed_ice(
-                    pos(cue.at, cue.lift - self.base),
+                    pos(cue.at, self.rise(cue.at, cue.lift)),
                     self.ticks(cue.age) * DT,
                     seed,
                     fighter.start_pose.as_ref(),

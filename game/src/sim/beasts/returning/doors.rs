@@ -39,11 +39,11 @@ pub(super) fn exit(herd: &Herd, from: Vec2) -> Option<(Vec2, f32, Vec2)> {
     {
         return None;
     }
-    let door = |name: &str| {
+    let door = |names: &[&str]| {
         t.landmarks
             .iter()
             .copied()
-            .filter(|m| matches!(m.site, Site::Local(i, _) if t.models[i].name == name))
+            .filter(|m| matches!(m.site, Site::Local(i, _) if names.contains(&t.models[i].name.as_str())))
             .min_by(|a, b| {
                 a.at.distance_squared(at)
                     .total_cmp(&b.at.distance_squared(at))
@@ -59,10 +59,10 @@ pub(super) fn exit(herd: &Herd, from: Vec2) -> Option<(Vec2, f32, Vec2)> {
         }
         Wolf | Ogre | Bear | Goblin => {
             let m = door(match herd.kind {
-                Goblin => "hills-burrow",
-                Wolf => "tundra-den",
-                Bear if t.area(at) == Area::Tundra => "tundra-den",
-                _ => "hills-den",
+                Goblin => &["hills-burrow", "den-dugout", "den-bole"][..],
+                Wolf => &["tundra-den", "den-cleft", "den-snag"],
+                Bear if t.area(at) == Area::Tundra => &["tundra-den", "den-cleft", "den-snag"],
+                _ => &["hills-den", "den-root"],
             })?;
             let p = if cave::ramp(m.at).is_some() {
                 cave::top(m.at)
@@ -77,19 +77,19 @@ pub(super) fn exit(herd: &Herd, from: Vec2) -> Option<(Vec2, f32, Vec2)> {
             } else {
                 ("tundra-crag", vec2(-0.5, 0.4), 2.05)
             };
-            let m = door(name)?;
+            let m = door(&[name])?;
             (m.place(edge), m.place(Vec2::Y) - m.at, high * m.size)
         }
         Owl => {
-            let m = door("haunted-hollow")?;
+            let m = door(&["haunted-hollow"])?;
             (m.place(vec2(0., 1.35)), m.place(Vec2::Y) - m.at, 0.)
         }
         Imp => {
-            let m = door("waste-vent")?;
+            let m = door(&["waste-vent"])?;
             (m.at, from - m.at, 0.74 * m.size)
         }
         Unicorn => {
-            let m = door("meadows-ring")?;
+            let m = door(&["meadows-ring"])?;
             (m.at, m.place(Vec2::Y) - m.at, 0.)
         }
         Horse => {

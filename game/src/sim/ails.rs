@@ -114,7 +114,8 @@ impl Server {
         let n = play.balance.clone();
         let mobs = play.fighters.iter().filter_map(|f| f.beast.as_ref());
         let teeth: Vec<usize> = mobs.filter_map(|b| b.grip).collect();
-        for (id, (f, p)) in play.fighters.iter_mut().zip(&mut s.actors).enumerate() {
+        for (id, p) in s.actors.iter_mut().take(play.fighters.len()).enumerate() {
+            let f = &mut play.fighters[id];
             if f.ails.0.iter().all(Option::is_none) {
                 continue;
             }
@@ -128,12 +129,13 @@ impl Server {
                 f.ails.end(Ail::Hold);
             }
             let bite = PAUSE as f32 * DT * f.suffers(&n);
-            for slot in &mut f.ails.0 {
+            let mut ails = std::mem::take(&mut f.ails);
+            for slot in &mut ails.0 {
                 let Some(b) = slot else { continue };
                 b.left -= 1;
                 b.next = b.next.checked_sub(1).filter(|n| *n > 0).unwrap_or(PAUSE);
                 if b.takes > 0. && b.next == PAUSE {
-                    let amount = p.hp.min(b.takes * bite);
+                    let amount = p.hp.min(play.hostile(b.by, id, p.hp, b.takes * bite));
                     let old = p.hp;
                     p.hurt(amount);
                     play.trace
@@ -149,6 +151,7 @@ impl Server {
                     *slot = None;
                 }
             }
+            play.fighters[id].ails = ails;
         }
     }
 }

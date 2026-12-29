@@ -23,6 +23,77 @@ local ok, why = go_to(place(3, 2), { run = true, within = 5 })
 print("there:", ok, why)
 ```
 
+## Tactics
+
+`tactics.observe(who)` returns a snapshot with `name`, `seen`, `age` in seconds, `at` and `down`.
+Age includes the view delay. A person you only heard about may have no age, location or health information.
+`down == false` means you saw them standing. `seen == false` means the observation is old or missing.
+Passing nil returns `nil, "no target"`.
+
+`tactics.threat(seconds)` looks for predicted contacts if you stand still. The default horizon is one second.
+It returns the earliest `spell`, `seconds` until contact, total `count`, `lag`, `stamina` and `can_roll`.
+The game already accounts for lag. You choose whether to block, roll, step or hold position.
+`nil, "no predicted contact"` leaves unseen threats possible.
+
+These calls return immediately. Give them another visible person or animal.
+
+| Call | What it does |
+|---|---|
+| `tactics.approach(who, 1, {run=true})` | Follow the route until within one metre, allowing 0.3 metres for delayed sight. The default is one metre. |
+| `tactics.space(who, 1, 2)` | Keep between one and two metres until cancelled, interrupted, expired or lost. Both distances are required. |
+| `tactics.strike(who, 1.8, {off=false})` | Try one swing within your chosen reach. Reject a friend, party member or busy hands. Choose a reach appropriate for your weapon. |
+
+Options include `owner` (a label, defaulting to the action) and `within` (positive seconds, default 10).
+Deadlines include time spent talking. Both movement helpers accept `run`. Use `face` separately to look at someone.
+
+Keep the handle `h` in a local variable. Call `h.result()` for a snapshot or `h.wait()` for the final result.
+Call `h.cancel("truce")` to release its controls. It returns false after completion.
+Another order for the same body part interrupts the handle. Cancellation cannot undo a committed hit.
+Replacing a script drops its handles and starts with controls released. Only `state` survives.
+
+Snapshots include `id` within this script run, `action`, `owner`, `began`, `deadline` and `status`.
+Watch `pending`, `approaching`, `holding`, `retreating` or `started`. Movement can report `distance` and the last observed `blocker`.
+Terminal results add `ended`, `ok` and a `reason` on failure.
+Only `completed` sets `ok` true. Other outcomes are `rejected`, `failed`, `cancelled`, `expired` or `unknown`.
+`ok` stays nil while waiting. A completed swing can miss.
+`damage_seen` is true only if you saw yourself hurt that target during the attempt. Another attack could have caused it.
+
+## Trade and storage
+
+`me.trade` can be nil. Otherwise read `revision`, `note`, `at_chest`, `nearest_chest`, `pack`, `chest` and optional `deal`.
+Every chest opens on your own storage. `local c = me.trade.nearest_chest go_to(place(c.x, c.y), { near = 2 })` brings you to one.
+Both inventories list stacks with `id`, `count` and **zero-based** `slot`. Use that slot directly.
+`deal` gives `who`, `life`, `name`, `incoming`, `active`, `mine` and `theirs`.
+`incoming` stays true after you accept. An invitation waits for you only while `active` is false.
+Each side has `offer`, `wants`, `confirmed` and optional `revealed`. Missing `revealed` differs from an empty list.
+
+Pass the revision you inspected as `r`. Each look accepts at most one submission.
+
+* `trade(r, "invite", who)` uses the visible person's `id` and `life`.
+* `trade(r, "accept")`, `trade(r, "cancel")`, `trade(r, "reveal")` and `trade(r, "confirm")` take no further arguments.
+* `trade(r, "offer", slot, count)` and `trade(r, "deposit", slot, count)` use the pack.
+* `trade(r, "withdraw", slot, count)` uses the chest.
+* `trade(r, "request", "Y01", count)` takes a catalog id. Use whole counts from 1 through 65535.
+
+Set `count` to zero to remove an offer or request. Most materials occupy one slot per piece.
+
+### A duel for the trade
+At the Oath Ring two people can fight for what lies in their trade. The winner gets both sides. The loser loses the stake and nothing else, and nobody dies.
+Both stand at the steward's table, where `me.trade.at_table` is true, and fill an ordinary trade first.
+
+* `trade(r, "terms", { weapons = true, magic = true, food = false, minutes = 3 })` proposes a duel by these rules. What you leave out has the value shown here. `minutes` goes from 1 to 10.
+* `trade(r, "terms", false)` makes it an ordinary trade again.
+* `trade(r, "duel")` agrees. The duel begins once both have agreed.
+
+`deal.terms` has the rules. While there are any, each side has `worn`, the ids of what it would fight in, and `agreed`. `confirm` is refused.
+Any change of an offer, a request, the rules or worn things clears both agreements, and nobody can agree for the next three seconds.
+You lose if a blow would have killed you, if you walk out of the ring, or if you leave the world after the start. When the time is up it is a draw, and both get their stake back.
+`me.trade.owed` lists what the steward still keeps for you. It comes into your pack as soon as there is room.
+You may always refuse a duel: `trade(r, "cancel")`.
+
+`false, reason` means nothing was submitted. `true, "submitted"` means the command went into this look's orders.
+Check the next revision, note and actual holdings before concluding that anything changed. Never retry a payment blindly.
+
 ## Animal moves
 If `me.animal` is true, `press("left", who)` taps a move key for one tick. Use `"left"`, `"right"`, `"space"`, `"1"`, `"2"` or `"3"`. Other keys cause a script error. Aim at a person, animal or place, or omit the target to aim ahead.
 
@@ -149,6 +220,32 @@ It returns `true` when you stand in the circle, or `false` and why. It does not 
 print("I know", table.concat(me.circles, ", "))
 local ok, why = teleport("Castle")
 print(ok, why)
+```
+
+## First Bell
+New characters wake behind a wall in the east and learn there. `me.to_learn` lists what is left. Nobody is hurt inside, and nobody leaves before the bell.
+
+| Word | What to do | Where |
+|---|---|---|
+| `gather` | gather anything that grows | the kitchen yard, `place(237, -83)` |
+| `cook` | make a dish: Fenna lays flour at your feet for `"Bread"` | the kitchen yard |
+| `craft` | make anything else: Joris lays hemp at your feet for `"Hemp rope"` | the craft yard, `place(245, -74)` |
+| `trade` | finish a trade, best with Marit | the trade yard, `place(237, -61)` |
+| `store` | `trade(r, "deposit", slot, count)` at the chest | the trade yard |
+| `block` | stop a blow with a shield or a guard spell: Roderic lays a buckler at your feet | the ring, `place(254, -55)` |
+| `roll` | `roll` or `roll_away` | anywhere |
+| `hit` | strike Roderic or hit him with a spell | the ring |
+| `cast` | cast any spell | the rune yard, `place(236, -45)` |
+
+`ring_bell()` rings it within 2.6 m of `place(261, -38.5)`. It returns true, or false and why: `still to learn: cook, hit`, `the bell rings only for those who learn here`. Then walk out through the gate at `place(240, -25)`. There is no way back in: the Wardens warn once and then strike.
+
+```lua
+if me.to_learn then
+  print("still to learn:", table.concat(me.to_learn, ", "))
+  if #me.to_learn == 0 and go_to(place(261, -38.5), { near = 1.8, within = 60 }) then
+    print(ring_bell())
+  end
+end
 ```
 
 ## Words

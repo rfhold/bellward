@@ -225,7 +225,7 @@ impl Plant {
         Self {
             sort,
             at,
-            lift: 0.,
+            lift: crate::terrain::TERRAIN.rest(at, 0.2),
             done: 0.,
             gone: None,
         }

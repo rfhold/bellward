@@ -664,7 +664,13 @@ impl Share {
         }
         for (i, rig) in self.rigs.iter().enumerate() {
             let Some(rig) = rig else { continue };
-            let water = if lift(i) < -1.75 { cave::FLOOR } else { 0. };
+            let water = if lift(i) < cave::FLOOR - 1. {
+                cave::FLOOR - cave::DROP
+            } else if lift(i) < -1.75 {
+                cave::FLOOR
+            } else {
+                0.
+            };
             for &h in &rig.handles {
                 let b = &mut self.world.bodies[h];
                 let p = b.translation();
@@ -808,7 +814,7 @@ fn ground(solid: &Solid, tile: IVec2, underground: bool) -> ColliderBuilder {
     const N: u32 = 4;
     let middle = (tile.as_vec2() + 0.5) * TILE;
     if if underground {
-        middle.distance(cave::POOL) > 9.
+        middle.distance(cave::POOL) > 9. && middle.distance(cave::GATE) > 24.
     } else {
         solid.plain(middle, TILE)
     } {
@@ -828,15 +834,18 @@ fn ground(solid: &Solid, tile: IVec2, underground: bool) -> ColliderBuilder {
         for x in 0..=N {
             let at = (tile.as_vec2() + Vec2::new(x as f32, z as f32) / N as f32) * TILE;
             let height = if underground {
-                cave::FLOOR - cave::depth(at)
+                // Whoever falls on the bridge goes on lying there.
+                let floor = cave::ground(at, cave::FLOOR);
+                floor - cave::depth_at(at, floor)
             } else {
                 solid.floor(at, 0.06) - land::depth(at)
             };
             verts.push(vec3(at.x, height, at.y));
             if x < N && z < N {
                 let (i, row) = (z * (N + 1) + x, N + 1);
-                // Follow the diagonal of the ground mesh on dunes.
-                if crate::terrain::TERRAIN.soil(at).sand > 0. {
+                // Follow the diagonal of the ground mesh on dunes and hills.
+                let soil = crate::terrain::TERRAIN.soil(at);
+                if soil.sand > 0. || soil.height > 0. {
                     indices.extend([[i, i + row, i + row + 1], [i, i + row + 1, i + 1]]);
                 } else {
                     indices.extend([[i, i + row, i + 1], [i + 1, i + row, i + row + 1]]);

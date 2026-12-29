@@ -35,7 +35,7 @@ impl Soil {
     pub(crate) fn at(base: f32, p: Vec2) -> Self {
         if depth_at(p, base) > 0. {
             Self::Water
-        } else if base > 0.03 || wear(p) < 1. {
+        } else if base > 0.03 && crate::terrain::TERRAIN.hill(p) == 0. || wear(p) < 1. {
             Self::Path
         } else {
             Self::Grass

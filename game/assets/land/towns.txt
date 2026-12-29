@@ -1,0 +1,38 @@
+# What towns share. A `town-chest` opens the personal storage of whoever stands at it: see src/sim/trade.rs.
+# One stands in the village and one near every teleport circle.
+model town-chest 1.6 2 -
+box town-chest -1.2,-0.85 1.2,0.72 0 1.3
+landmark town-chest 40,6.5 0 1
+landmark town-chest 92.5,17 0 1
+landmark town-chest 20,36.5 0 1
+landmark town-chest 87.5,46.5 0 1
+landmark town-chest -131.5,14.5 0 1
+landmark town-chest -38.5,-5.5 0 1
+landmark town-chest 156,-203 0 1
+landmark town-chest -28,150 0 1
+landmark town-chest -379,32 0 1
+landmark town-chest -14,-343 0 1
+landmark town-chest -418,-128 0 1
+landmark town-chest -231,64.5 0 1
+
+# The village. A shopkeeper of folk.txt stands beside each stall, for the awning hides who is behind it.
+model town-stall-arms 1.9 2.5 -
+box town-stall-arms -1.5,-0.95 1.5,0.95 0 2.4
+post town-stall-arms 1.85,0.2 0.35 0 1.6
+model town-stall-cloth 1.8 2.5 -
+box town-stall-cloth -1.5,-0.95 1.5,0.95 0 2.4
+model town-stall-food 1.9 2.5 -
+box town-stall-food -1.5,-0.95 1.5,0.95 0 2.4
+post town-stall-food 1.75,0.45 0.45 0 0.8
+model town-post 1.6 2.5 -
+box town-post -0.8,-0.75 0.8,-0.5 0 2.4
+box town-post -0.85,-0.5 -0.65,0.6 0 2.4
+box town-post 0.65,-0.5 0.85,0.6 0 2.4
+box town-post 1.3,-0.4 2.2,0 0 1.4
+model town-board 1.2 2.4 -
+box town-board -1.1,-0.12 1.1,0.12 0 2.3
+landmark town-stall-arms 63.6,16.2 16 1
+landmark town-stall-cloth 51.6,10.6 0 1
+landmark town-stall-food 35.6,-9.4 0 1
+landmark town-post 77.5,-5.4 0 1
+landmark town-board 44.4,8 0 1

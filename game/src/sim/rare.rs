@@ -244,7 +244,7 @@ impl Play {
         }
         let damage = amount * self.suffered(id);
         let p = &mut actors[id];
-        p.hurt(damage);
+        p.hurt(self.hostile(by, id, old, damage));
         p.flinch = 0.15;
         self.fighters[id].hurt = true;
         self.trace.health(id, old, p.hp, by, Via::Equipment(item));

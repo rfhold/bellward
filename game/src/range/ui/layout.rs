@@ -226,8 +226,8 @@ pub fn panel(size: Vec2, screen: Screen) -> Rect {
         Screen::Worn => (SIDE, 236.),
         Screen::Skills => (SIDE, 342.),
         Screen::Elements => (SIDE, 236.),
-        Screen::Keys => (410., TITLE + 462.),
-        Screen::Help => (410., 434. + 2. * ROW),
+        Screen::Keys => (410., TITLE + 480.),
+        Screen::Help => (410., 451. + 2. * ROW),
     };
     Rect::new(size.x - w, size.y - TABS - h + 1., w, h)
 }

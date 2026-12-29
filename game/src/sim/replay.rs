@@ -231,7 +231,9 @@ fn effects(old: &[Effect], new: &[Effect], m: Moment) -> Vec<Effect> {
         let mut e = e;
         if matches!(e.kind, Shot(_)) {
             let run = e.flight / ((e.age / DT).round() + 1.) * m.since as f32;
+            let from = e.a;
             e.a += e.b * run;
+            e.lift = crate::terrain::TERRAIN.follow(from, e.lift, e.a);
             e.flight += run;
         }
         e.age = age;

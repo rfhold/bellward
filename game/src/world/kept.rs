@@ -10,14 +10,15 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3, vec2, vec3};
 
 /// A corner and how it follows the wind. Trees: the way it rises in a gust, and how far it leans with
-/// the piece. Plants: the root, `PLANT` in the second place, and their share of the wind.
+/// the piece. Plants: the root, with `PLANT` on its height, and their share of the wind.
 #[derive(Clone, Copy, Pod, Zeroable, Debug)]
 #[repr(C)]
 pub struct Rooted {
     pub corner: Vertex,
     pub bend: [f32; 4],
 }
-const PLANT: f32 = 1e6;
+/// Added to the height of the ground under the plant.
+const PLANT: f32 = 131072.;
 
 #[derive(Default)]
 pub struct Kept {
@@ -150,7 +151,7 @@ impl Frame {
                     s.solid.iter().map(|v| Rooted {
                         corner: *v,
                         bend: if v.ink[2] == 146. {
-                            [s.at.x, PLANT, s.at.y, s.wind]
+                            [s.at.x, PLANT + s.rise, s.at.y, s.wind]
                         } else {
                             [0.; 4]
                         },

@@ -24,7 +24,7 @@ impl Part {
     pub(super) fn begin(&self) -> (Actor, Fighter) {
         let mut f = Fighter {
             previous_at: self.at,
-            human: self.human % HUMANS,
+            human: self.human % BODIES,
             name: self.name.clone(),
             depth: depth(self.at),
             stamina: Numbers::default().stamina.all,
@@ -49,6 +49,9 @@ impl Part {
 
 /// Bodies to choose from.
 pub const HUMANS: usize = OUTFITS.len() + 1;
+/// The body of a goblin smith. Only planted people have it.
+pub const GOBLIN: usize = HUMANS;
+pub const BODIES: usize = HUMANS + 1;
 
 impl Server {
     /// The small flat field with these people.

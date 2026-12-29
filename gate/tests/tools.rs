@@ -134,6 +134,119 @@ async fn notes_talk_and_attention() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn diagnostics_report_the_observed_version_separately() {
+    let (gate, mut door, t) = idle(quick());
+    let p = gate.port();
+    let answer = async {
+        loop {
+            for asked in door.take(4) {
+                match asked.ask {
+                    Ask::ReadScript(None, reply) => {
+                        reply.ok(Script::default());
+                    }
+                    Ask::Look(reply) => {
+                        reply.ok(json!({"script":{"version":1,"doing":"guarding","failures":[]},"near":["private"]}));
+                        return;
+                    }
+                    _ => panic!("unexpected request"),
+                }
+            }
+            tokio::time::sleep(ms(2)).await;
+        }
+    };
+    let read = good(p, &t, "read_script", json!({"diagnostics":true}));
+    let (_, out) = tokio::join!(answer, read);
+    assert_eq!(out["current"], 0);
+    assert_eq!(out["runtime"]["version"], 1);
+    assert_eq!(out["runtime"]["doing"], "guarding");
+    assert!(!out.to_string().contains("private"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn compare_stop_diagnose_and_restore() {
+    let y = Yard::open(quick());
+    let (p, t) = (y.port(), &y.ash);
+    let changed = good(
+        p,
+        t,
+        "edit_script",
+        json!({"based_on":1,"why":"test","old":"wait(1)","new":"wait(2)"}),
+    )
+    .await;
+    assert_eq!(changed["rollback"], 1);
+    y.record(
+        "Ash",
+        Happening::failed(&Failure {
+            version: 2,
+            line: 2,
+            count: 1,
+            ..Failure::default()
+        }),
+    );
+    y.record("Wren", Happening::new(Kind::Printed, "private"));
+    let read = good(
+        p,
+        t,
+        "read_script",
+        json!({"compare_to":1,"diagnostics":true}),
+    )
+    .await;
+    assert_eq!(read["comparison"]["first_difference"], 2);
+    assert_eq!(read["logs"].as_array().unwrap().len(), 1);
+    assert_eq!(read["logs"][0]["kind"], "failed");
+    assert!(read.get("runtime").unwrap().is_null());
+    let failure = read_json(p, t, read["logs"][0]["uri"].as_str().unwrap()).await;
+    assert_eq!(failure["detail"]["version"], 2);
+    no(
+        p,
+        t,
+        "write_script",
+        "does_not_compile",
+        json!({"text":"oops","based_on":2,"why":"test"}),
+    )
+    .await;
+    no(
+        p,
+        t,
+        "write_script",
+        "stale",
+        json!({"stop":true,"based_on":1,"why":"test"}),
+    )
+    .await;
+    let stopped = good(
+        p,
+        t,
+        "write_script",
+        json!({"stop":true,"based_on":2,"why":"test"}),
+    )
+    .await;
+    assert_eq!(stopped["rollback"], 2);
+    assert!(
+        good(p, t, "read_script", json!({})).await["text"]
+            .as_str()
+            .unwrap()
+            .ends_with("return\n")
+    );
+    good(
+        p,
+        t,
+        "write_script",
+        json!({"bring_back":stopped["rollback"],"based_on":3,"why":"restore"}),
+    )
+    .await;
+    let restored = good(
+        p,
+        t,
+        "read_script",
+        json!({"compare_to":2,"diagnostics":false}),
+    )
+    .await;
+    assert_eq!(restored["version"], 4);
+    assert_eq!(restored["comparison"]["same"], true);
+    assert!(restored.get("runtime").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn schemas_are_strict_and_short() {
     let y = Yard::open(quick());
     let p = y.port();

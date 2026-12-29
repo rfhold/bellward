@@ -5,9 +5,10 @@ use bellward_effects::{
     Range,
     bots::{bonds, spots::a_tool},
     sim::{
-        BENCHES, Fighter, Making, Refusal, Sort, Spot, Station,
+        BENCHES, Fighter, Making, Refusal, Sort, Spot, Station, bell,
         items::ITEMS,
         teleport::{CIRCLES, Travel},
+        trade,
     },
 };
 use bevy::math::{Vec2, Vec3};
@@ -35,6 +36,40 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
     }
     if let Some(bench) = play.bench(&s.actors[s.you()]) {
         return station(o, p, g, bench);
+    }
+    let me = &s.actors[s.you()];
+    if p.store.is_some() || p.shop.is_some() || p.stake.is_some() {
+        return;
+    }
+    if let Some(chest) = trade::chest(me.at, me.lift) {
+        let at = project(
+            &g.frame.uniforms,
+            Vec2::new(o.w, o.h),
+            Vec3::new(chest.x, 2.2, chest.y),
+        );
+        let key = p.keys.name(Act::Use).unwrap_or_else(|| "Use".into());
+        o.rimmed(at.x, at.y, &format!("{key}: open your chest"), SMALL, CREAM);
+        return;
+    }
+    if let Some(pupil) = f.pupil
+        && bell::at_bell(me.at, me.lift)
+    {
+        let at = project(
+            &g.frame.uniforms,
+            Vec2::new(o.w, o.h),
+            Vec3::new(bell::BELL.x, 2.6, bell::BELL.y),
+        );
+        let key = p.keys.name(Act::Use).unwrap_or_else(|| "Use".into());
+        let text = match pupil.left().count() {
+            0 => format!("{key}: ring the bell"),
+            1 => "The bell waits for 1 more lesson".into(),
+            n => format!("The bell waits for {n} more lessons"),
+        };
+        o.rimmed(at.x, at.y, &text, SMALL, CREAM);
+        return;
+    }
+    if super::shop::label(o, p, g) || super::stake::label(o, p, g) {
+        return;
     }
     if let Some(t) = f
         .gathering

@@ -325,7 +325,7 @@ fn graves_find_dry_and_free_ground() {
         vec2(0., 8.),
         vec2(0., 8.1),
     ] {
-        let to = grave_place(at, Vec2::Y, actors, &graves, &Land::default());
+        let to = grave_place(at, Vec2::Y, actors, &graves, &Land::default(), false);
         let g = Grave {
             owner: 0,
             at: to,
@@ -535,7 +535,9 @@ fn graves_of_the_world_lie_in_the_open() {
     let (mut far, mut long) = ((0., String::new()), 0.);
     for (at, _, what) in &all {
         let began = std::time::Instant::now();
-        let to = grave_place(*at, Vec2::Y, actors, &[], land);
+        // The wall of First Bell parts the graves too.
+        let learns = bell::inside(*at);
+        let to = grave_place(*at, Vec2::Y, actors, &[], land, learns);
         long = began.elapsed().as_secs_f32().max(long);
         assert!(fits(to), "{what} at {at}: {to}");
         if to.distance(*at) > far.0 {
@@ -544,7 +546,7 @@ fn graves_of_the_world_lie_in_the_open() {
         // None is nearer that is plainly good for all around it.
         let near = foot::around(*at).take_while(|p| p.distance(*at) < to.distance(*at) - 0.3);
         let better = near.step_by(7).find(|p| {
-            open_ground(&WORLD, *p, Vec2::Y) && {
+            bell::inside(*p) == learns && open_ground(&WORLD, *p, Vec2::Y) && {
                 let dry = (0..60)
                     .all(|i| depth(*p + Vec2::from_angle(i as f32) * (i as f32 * 0.05)) == 0.);
                 dry && actors
@@ -636,6 +638,43 @@ fn a_ghost_takes_the_stairs_and_no_cliff() {
         assert!(
             to.cmpge(WORLD.low).all() && to.cmple(WORLD.high).all(),
             "{to}"
+        );
+    }
+}
+
+#[test]
+fn a_ghost_on_its_way_to_the_grave_floats_over_a_cave_mouth() {
+    let mut s = Server::river(&[part("one", start::START, &[])]);
+    s.state.actors[0].hp = 0.;
+    for _ in 0..30 {
+        s.play_step([Pad::default()]);
+    }
+    s.bury(0);
+    assert!(!ghost(&s).bound);
+    let mut go = |from: Vec2, lift: f32, way: Vec2| {
+        let g = s.state.play.as_mut().unwrap().fighters[0].ghost.as_mut();
+        let g = g.unwrap();
+        (g.me.at, g.me.lift, g.me.locomotion) = (from, lift, Vec2::ZERO);
+        for _ in 0..240 {
+            s.play_step([Pad {
+                movement: way,
+                ..Pad::default()
+            }]);
+            let me = ghost(&s).me;
+            assert!(lift < 0. || me.lift > -0.7, "{from} {way} {me:?}");
+        }
+        ghost(&s).me.lift
+    };
+    for mouth in cave::mouths() {
+        let middle = (cave::top(mouth) + cave::foot(mouth)) / 2.;
+        for i in 0..8 {
+            let way = Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4);
+            go(middle - way * 6., 0., way);
+        }
+        // One that an older game left down there comes up again.
+        assert!(
+            go(cave::foot(mouth), cave::FLOOR, Vec2::ZERO) > -0.7,
+            "{mouth}"
         );
     }
 }

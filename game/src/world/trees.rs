@@ -2,10 +2,10 @@
 //! `landscape.rs`; here are their bark, their limbs and their leaves.
 use crate::{
     draw::*,
-    terrain::{TERRAIN, Tree},
+    terrain::{Area, TERRAIN, Tree},
     world::{ground::PALETTE, wild::Crown},
 };
-use glam::{Vec2, Vec3, vec3};
+use glam::{Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
 
 /// What sets one kind of tree apart from a pine: thickness of the trunk, height and bark.
@@ -15,6 +15,42 @@ pub(crate) struct Habit {
     pub girth: f32,
     pub tall: f32,
     pub bark: [u32; 2],
+    pub form: Form,
+}
+/// How a tree with leaves has grown. Rules and routes do not know it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Form {
+    Round,
+    /// Flat storeys of leaves with air between them.
+    Tiered,
+    /// Low and wide, and heavier on one side.
+    Leaning,
+    /// Leaves hang down in curtains. Only in the swamp.
+    Willow,
+    /// Dead limbs. Only in the haunted forest.
+    Bare,
+}
+impl Form {
+    fn at(at: Vec2, tree: Tree) -> Self {
+        let key = (at.x * 23.).to_bits() as usize ^ (at.y * 41.).to_bits() as usize;
+        let luck = rand(key / 5 % 100_003);
+        match (tree, TERRAIN.flora(at)) {
+            (Tree::Pine | Tree::Fruit, _) => Self::Round,
+            (Tree::Oak, Area::Swamp) if luck < 0.72 => Self::Willow,
+            (Tree::Oak, Area::Haunted) if luck < 0.55 => Self::Bare,
+            _ => [Self::Round, Self::Tiered, Self::Leaning][key / 11 % 3],
+        }
+    }
+    /// Thickness and height, next to those of its kind.
+    fn build(self) -> [f32; 2] {
+        match self {
+            Self::Round => [1., 1.],
+            Self::Tiered => [0.94, 1.14],
+            Self::Leaning => [1.08, 0.86],
+            Self::Willow => [1.16, 0.98],
+            Self::Bare => [0.92, 1.],
+        }
+    }
 }
 impl Frame {
     /// The kind of tree at a place. Cliffs and the training field have pines only.
@@ -30,21 +66,38 @@ impl Frame {
             Tree::Gold => (0.60, 1.08, [0xa09a8e, 0x8f8a82]),
             Tree::Fruit => (0.60, 0.50, [0x6b5a4c, 0x5f5349]),
         };
+        let form = if self.world.wide {
+            Form::at(at, tree)
+        } else {
+            Form::Round
+        };
+        let [wide, high] = form.build();
+        // Pines stay low in the cold and grow tall in the hills.
+        let high = match TERRAIN.flora(at) {
+            Area::Tundra if self.world.wide => high * 0.84,
+            Area::Hills if self.world.wide && tree == Tree::Pine => high * 1.08,
+            _ => high,
+        };
         Habit {
             tree,
-            girth,
-            tall,
+            girth: girth * wide,
+            tall: tall * high,
             bark,
+            form,
         }
     }
 
-    pub(crate) fn leaf_crown(&mut self, t: Crown, tree: Tree) {
+    pub(crate) fn leaf_crown(&mut self, t: Crown, tree: Tree, form: Form) {
+        if form == Form::Bare {
+            return self.dead_limbs(&t);
+        }
         let key = t.key;
         let up = t.turn * UP;
         let pick = |n: usize| rand(key + n);
         let leaf = match tree {
             Tree::Gold => [0xb1812f, 0xa06a2b, 0xbd9540][key / 37 % 3],
             Tree::Fruit => [0x53683c, 0x5d6b3b, 0x4a6340][key / 37 % 3],
+            _ if form == Form::Willow => [0x6a7a38, 0x74803a, 0x5d7038][key / 37 % 3],
             _ => [0x465a35, 0x54602f, 0x3d5639][key / 37 % 3],
         };
         let leaf = rgb(leaf)
@@ -58,6 +111,24 @@ impl Frame {
         let mut clumps: Vec<(f32, f32, f32, f32)> = vec![];
         let start = key as f32;
         match tree {
+            Tree::Gold if form == Form::Tiered => {
+                // Slender, with its leaves in a few small clouds.
+                for i in 0..6 {
+                    let h = i as f32 / 5.;
+                    let out = (0.62 - 0.50 * h) * (0.8 + 0.4 * pick(i * 5));
+                    let r = (0.42 - 0.12 * h) * (0.85 + 0.35 * pick(i * 5 + 1));
+                    clumps.push((2.35 + 1.75 * h, out, start + i as f32 * 2.4, r));
+                }
+            }
+            Tree::Gold if form == Form::Leaning => {
+                // Bushy from low down.
+                for i in 0..11 {
+                    let h = i as f32 / 10.;
+                    let out = (0.86 - 0.66 * h) * (0.75 + 0.5 * pick(i * 5));
+                    let r = (0.50 - 0.16 * h) * (0.85 + 0.35 * pick(i * 5 + 1));
+                    clumps.push((1.35 + 2.3 * h, out, start + i as f32 * 2.4, r));
+                }
+            }
             Tree::Gold => {
                 let n = 9 + key % 3;
                 for i in 0..n {
@@ -82,6 +153,49 @@ impl Frame {
                 }
                 clumps.push((3.55, 0.12, start, 0.50));
             }
+            _ if form == Form::Tiered => {
+                for (row, (y, wide, n)) in [(2.05, 1.42, 5), (2.95, 1.05, 5), (3.75, 0.62, 3)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    for i in 0..n {
+                        let k = row * 50 + i * 5;
+                        let a = start + row as f32 + (i as f32 + 0.6 * pick(k)) * TAU / n as f32;
+                        let r = 0.40 + 0.18 * pick(k + 1);
+                        let y = y + 0.22 * (pick(k + 2) - 0.5);
+                        clumps.push((y, wide * (0.72 + 0.35 * pick(k + 3)), a, r));
+                    }
+                }
+                clumps.push((4.25, 0.10, start, 0.36));
+            }
+            _ if form == Form::Leaning => {
+                for i in 0..9 {
+                    // Most of it lies on one side, the other reaches out with one long bough.
+                    let a = start + 1.9 * (pick(i * 5) - 0.5) * 1.6 + if i > 6 { 3.1 } else { 0. };
+                    let out = if i > 6 {
+                        0.95
+                    } else {
+                        0.35 + 1.35 * pick(i * 5 + 1)
+                    };
+                    let y = 3.35 - 0.62 * out + 0.45 * pick(i * 5 + 2);
+                    clumps.push((y, out, a, 0.46 + 0.30 * pick(i * 5 + 3)));
+                }
+                clumps.push((3.65, 0.25, start, 0.55));
+            }
+            _ if form == Form::Willow => {
+                for i in 0..7 {
+                    let a = start + (i as f32 + 0.5 * pick(i * 5)) * TAU / 7.;
+                    let y = 3.0 + 0.5 * pick(i * 5 + 1);
+                    clumps.push((
+                        y,
+                        0.92 + 0.3 * pick(i * 5 + 2),
+                        a,
+                        0.42 + 0.18 * pick(i * 5 + 3),
+                    ));
+                }
+                clumps.push((3.9, 0.15, start, 0.62));
+                clumps.push((3.6, 0.55, start + 2., 0.5));
+            }
             _ => {
                 // A low ring of uneven boughs with gaps, a second one over it, and a broken top.
                 let n = 6 + key % 2;
@@ -103,6 +217,9 @@ impl Frame {
                 }
                 clumps.push((4.05, 0.22, start, 0.42 + 0.14 * pick(90)));
             }
+        }
+        if form == Form::Willow {
+            self.curtains(&t, leaf);
         }
         let wide = t.spread / 1.0;
         let forks = match tree {
@@ -165,6 +282,81 @@ impl Frame {
                 }
             }
         }
+    }
+
+    /// The hanging leaves of a willow.
+    fn curtains(&mut self, t: &Crown, leaf: Vec3) {
+        if t.bounce > 0. {
+            return;
+        }
+        let up = t.turn * UP;
+        for j in 0..26 {
+            let k = t.key + j * 31 + 700;
+            let axis = t.turn
+                * pos(
+                    circle(t.key as f32 + (j as f32 + 0.7 * rand(k)) * TAU / 26.),
+                    0.,
+                );
+            let side = axis.cross(up);
+            let out = (0.95 + 0.50 * rand(k + 1)) * t.spread.clamp(0.85, 1.2);
+            let top = (t.trunk)(2.95 + 0.55 * rand(k + 2)) + axis * out;
+            let long = (1.15 + 0.85 * rand(k + 3)) * t.scale;
+            let on = |u: f32| {
+                top + axis * 0.24 * (u * 2.2).sin() - up * long * u
+                    + axis * t.gust * 3. * u
+                    + (pos(flat((t.stem)(3.) - (t.trunk)(0.75)), 0.)) * 0.25 * u
+            };
+            let tone = leaf * (0.62 + 0.55 * rand(k + 4));
+            for s in 0..4 {
+                let (a, b) = (on(s as f32 / 4.), on((s + 1) as f32 / 4.));
+                let w = side * 0.12 * (1.15 - s as f32 * 0.18);
+                let c = tone * (1.05 - 0.13 * s as f32);
+                self.face([a - w, a + w * 0.3, b - w * 0.5], c * 0.72, 1.);
+                self.face([a + w, b + w * 0.6, a - w * 0.3], c, 1.);
+                self.face([a - w * 0.3, b + w * 0.6, b - w * 0.5], c * 0.86, 1.);
+            }
+            let w = side * 0.12;
+            self.shadow([top - w, top + w, on(1.)].map(|p| pos(flat(p), p.y.max(0.))));
+        }
+    }
+    /// The limbs of a tree that has no leaves any more.
+    fn dead_limbs(&mut self, t: &Crown) {
+        let up = t.turn * UP;
+        let bark = t.bark * vec3(1.25, 1.2, 1.2);
+        for i in 0..8 {
+            let k = t.key + i * 71 + 300;
+            let high = i as f32 / 7.;
+            let mut at = (t.trunk)(1.55 + 1.95 * high);
+            let axis = t.turn * pos(circle(t.key as f32 + i as f32 * 2.4 + rand(k)), 0.);
+            let side = axis.cross(up);
+            let mut dir = (axis + up * (0.25 + 0.9 * high)).normalize();
+            let mut thick = 0.085 - 0.045 * high;
+            let step = (0.62 - 0.26 * high) * (0.8 + 0.4 * rand(k + 1)) * t.spread;
+            for s in 0..3 {
+                let bent = vec2(rand(k + s * 3 + 2) - 0.5, rand(k + s * 3 + 3) - 0.35) * 1.5;
+                let next = at + dir * step * (1. - 0.16 * s as f32);
+                self.stick(at, next, thick, thick * 0.62, bark);
+                self.shadow(
+                    [at + side * thick, at - side * thick, next].map(|p| pos(flat(p), p.y.max(0.))),
+                );
+                thick *= 0.62;
+                dir = (dir + side * bent.x + up * bent.y).normalize();
+                let twig = next + (dir - side * (rand(k + s + 20) - 0.5) * 2.4) * step * 0.55;
+                self.stick(next, twig, thick * 0.7, 0.006, bark * 0.92);
+                at = next;
+            }
+            // Grey moss hangs from some of them.
+            if rand(k + 30) < 0.6 && t.charred < 0.3 && t.bounce <= 0. {
+                let w = axis * 0.09;
+                let low = at - up * (0.35 + 0.4 * rand(k + 31)) + axis * t.gust * 4.;
+                let c = rgb(0x8d9a86) * (0.8 + 0.4 * rand(k + 32));
+                self.face([at - w, at + w, low], c, 1.);
+                self.face([at - dir * 0.2 - w, at, low + up * 0.16], c * 0.7, 1.);
+            }
+        }
+        let top = (t.stem)(3.68);
+        let tip = top + (up + t.turn * pos(circle(t.key as f32), 0.) * 0.4) * 0.5 * t.scale;
+        self.stick(top, tip, 0.03, 0.006, bark);
     }
 
     /// One mass of leaves: a dark heart under ragged sprays that lie over each other like shingles.
@@ -370,4 +562,46 @@ fn every_kind_of_tree_stands_burns_freezes_and_falls() {
         );
     }
     assert_eq!(seen.len(), 4, "{seen:?}");
+}
+
+/// Swamp and haunted forest have trees of their own, and no wood has only one shape.
+#[test]
+fn every_area_has_its_own_trees() {
+    use crate::sim::{Body, start};
+    use std::collections::BTreeMap;
+    let mut f = Frame::default();
+    f.world.wide = true;
+    let mut found: BTreeMap<(&str, String), usize> = BTreeMap::new();
+    let mut drawn = vec![];
+    for (i, (at, kind)) in start::GROWN.iter().enumerate() {
+        if *kind != Body::Post || TERRAIN.cliff(*at).is_some() {
+            continue;
+        }
+        let habit = f.habit(*at);
+        let name = format!("{:?} {:?}", habit.tree, habit.form);
+        *found.entry((TERRAIN.flora(*at).key(), name)).or_default() += 1;
+        if !drawn.contains(&(habit.tree, habit.form)) {
+            drawn.push((habit.tree, habit.form));
+            let first = f.solid.len();
+            let whole = start::untouched(*at, *kind);
+            f.pine(whole, i * 37, Default::default(), Default::default());
+            let all = f.solid.split_off(first);
+            let top = all.iter().map(|v| v.position[1]).fold(0., f32::max);
+            println!(
+                "{:?} {:?}: {} corners, {top:.1} m",
+                habit.tree,
+                habit.form,
+                all.len()
+            );
+            assert!((2.2..7.).contains(&top));
+        }
+    }
+    println!("{found:#?}");
+    let many = |area: &str, name: &str| found.get(&(area, name.into())).copied().unwrap_or(0);
+    assert!(many("swamp", "Oak Willow") > 30 && many("haunted", "Oak Bare") > 100);
+    for form in ["Round", "Tiered", "Leaning"] {
+        assert!(many("hills", &format!("Oak {form}")) > 20);
+        assert!(many("hills", &format!("Gold {form}")) > 20);
+    }
+    assert_eq!(many("hills", "Oak Willow") + many("hills", "Oak Bare"), 0);
 }

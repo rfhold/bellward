@@ -22,6 +22,7 @@ pub(crate) mod stations;
 #[cfg(feature = "native")]
 pub(crate) mod teleport;
 pub(crate) mod trees;
+mod verge;
 pub(crate) mod water;
 pub(crate) mod weather;
 pub(crate) mod wild;

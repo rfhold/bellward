@@ -231,7 +231,7 @@ impl Frame {
                 return;
             }
         }
-        let tall = habit.tall;
+        let (tall, form) = (habit.tall, habit.form);
         let habit = rand(key + 191);
         let scale = (0.86 + rand(key) * 0.28 + 0.18 * habit) * tall;
         let spread = 1.1 + rand(key + 39) * 0.23 - 0.45 * habit;
@@ -336,7 +336,7 @@ impl Frame {
         if tree == Tree::Pine {
             self.look_crown(shape);
         } else {
-            self.leaf_crown(shape, tree);
+            self.leaf_crown(shape, tree, form);
         }
     }
 
@@ -476,6 +476,16 @@ impl Frame {
         let hot = a.heat.clamp(0., 1.);
         let stone = rgb(0x656977)
             .lerp(rgb(0x827b70), rand(key))
+            .lerp(
+                rgb(match crate::terrain::TERRAIN.flora(a.at) {
+                    crate::terrain::Area::Tundra => 0x8ea3b4,
+                    crate::terrain::Area::Swamp => 0x56603f,
+                    crate::terrain::Area::Haunted => 0x434a60,
+                    crate::terrain::Area::Meadows => 0x8d8368,
+                    _ => 0x656977,
+                }),
+                if self.world.wide { 0.45 } else { 0. },
+            )
             .lerp(rgb(0x9ccffe), a.chill.min(1.));
         if a.hp <= 0. {
             for j in 0..7 {

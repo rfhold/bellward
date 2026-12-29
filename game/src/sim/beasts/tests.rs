@@ -920,6 +920,47 @@ fn animals_run_only_where_they_can() {
     }
 }
 
+/// Its way home cuts the ground that a tree takes, it turns back from there, and all begins again.
+/// A stag once spent a quarter of an hour on this spot.
+#[test]
+fn a_stag_among_trees_finds_its_way_home() {
+    let home = HERDS
+        .iter()
+        .position(|h| h.kind == Beast::Stag && h.at == vec2(0., -24.))
+        .unwrap();
+    let mut s = Server::river_with(&[part("One", vec2(30., -30.), &[])], |k| k == Beast::Stag);
+    let ours: Vec<usize> = animals(s.snapshot())
+        .filter(|(_, _, f)| f.beast.as_ref().unwrap().mind.as_ref().unwrap().home == home)
+        .map(|(i, ..)| i)
+        .collect();
+    // One at a time, or they push each other free.
+    let (stag, other) = (ours[0], ours[1]);
+    let mut slow = vec![];
+    for k in 0..64 {
+        // Seen in play: here, and facing one way after another.
+        let from = vec2(
+            -6.74 + (k % 4) as f32 * 0.03,
+            -54.08 + (k % 4) as f32 * 0.045,
+        );
+        let (actors, _) = s.stage();
+        actors[stag].at = from;
+        actors[stag].dir = Vec2::from_angle(k as f32 * 0.41);
+        actors[other].at = HERDS[home].at;
+        let mut seconds = 0;
+        while s.snapshot().actors[stag].at.distance(HERDS[home].at) > HERDS[home].radius + 2. {
+            for _ in 0..60 {
+                s.play_step([Pad::default()]);
+            }
+            seconds += 1;
+            if seconds == 120 {
+                slow.push((from, s.snapshot().actors[stag].at));
+                break;
+            }
+        }
+    }
+    assert!(slow.is_empty(), "{} of 64 stay away: {slow:?}", slow.len());
+}
+
 #[test]
 fn the_same_seed_gives_the_same_course() {
     let run = || {

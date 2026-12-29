@@ -14,6 +14,7 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 | `stamina_empty` | |
 | `broken` | `what`. Your cast ended early |
 | `done` | `what`. Your cast or blow has taken effect and is over |
+| `outcome` | `result` is the final snapshot of a `tactics` handle. See Verbs. Up to 16 queue per look, subject to normal event limits. |
 | `refused` | `why`, a text like `needs Mining 10` or `the pack is full`, or nil. You tried something that is not possible |
 | `found` | `item` (an id, or nil if there was nothing in it), `count`, `skill`. Your work brought it |
 | `made` | `item`, `count`, `skill`, and `lies` = true if it is on the ground because the pack is full. Your work at a station brought it |
@@ -21,6 +22,9 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 | `dropped` | `item`, `count`. You let go of it |
 | `level` | `skill`, `level`. You have become better |
 | `new_circle` | `circle`. You stand in this teleport circle for the first time and can teleport to it from now on |
+| `lesson` | `what`, a word that was in `me.to_learn`. You have done it in First Bell |
+| `rang` | `souls`, how many soul runes you got. You rang the bell of First Bell, and the gate is open to you |
+| `duel` | `turn`: `called` when you stand on your mark, `begun` when you may fight, then `won`, `lost` or `drawn`. Your duel in the Oath Ring |
 | `teleported` | `to`, the circle in which you stand now, and `by` if somebody of your party took you along |
 | `teleport_broke` | `to`, and `why`, a text like `you were hit`. Your teleport ended too early |
 | `said` | `by`, and `text`, or `word` (`"attack"`, `"coming"`, `"help"`) with `who` or `at`. `party` is true if it came with `tell_party`, and `place` is the place it is about, or nil |

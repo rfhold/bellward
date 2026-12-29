@@ -1,0 +1,19 @@
+# First Bell: the yard for gathering and cooking. A roof on posts, open to the front.
+yard flags 0,1 1,0 5,0 6,1 6,4 5,5 1,5 0,4
+storey
+  room bare hewn/field:1 1,0 5,0 5,2 1,2
+  none 1,0 1,2 5,2 5,0
+  roof moss
+  hearth 3,0.14
+  shelf 1.7,0.14
+  shelf 4.3,0.14
+  table 1.6,1.3 90
+  barrel 4.6,1.5
+  sack 4.5,0.8 20
+  campfire 3,3.4
+  bench 1.5,3.6 90
+  bench 4.5,3.6 90
+  basket 5.3,2.5
+  firewood 0.7,1.4 90
+  lantern 0.6,2.6
+  lantern 5.4,4.2

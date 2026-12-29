@@ -2,7 +2,7 @@ use super::{super::tests::peopled, *};
 use crate::{
     bots::Dice,
     build::storey_at,
-    sim::{Beast, Pad, Server, start::START},
+    sim::{Beast, Pad, Server, bell, start::START},
 };
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -185,6 +185,8 @@ fn walked(all: &[(u32, u32)]) -> (Vec<Run>, Took) {
 /// Whether somebody arrived, or was right to say that there is no way.
 fn fault(run: &Run, (from, to): (u32, u32), way: bool) -> Option<String> {
     let (goal, height) = node(to);
+    // No way goes through the border of First Bell, though its gate stands open.
+    let way = way && !bell::inside(node(from).0) && !bell::inside(goal);
     let fine = match run.ring.filter(|_| !run.no_way) {
         // A tree may stand on the place.
         Some((at, h)) => {

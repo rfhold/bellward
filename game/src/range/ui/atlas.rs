@@ -24,7 +24,7 @@ macro_rules! art {
     };
 }
 /// Items in ID order, then the pages as they wear.
-static ITEM_ART: [(&str, &[u8]); 314] = art!["items":
+static ITEM_ART: [(&str, &[u8]); 316] = art!["items":
     "A01" "A02" "A03" "A04" "A05" "A06" "A07" "A08" "B01" "B02" "B03" "B04" "B05" "B06" "B07" "C01" "C02" "C03" "C04"
     "D01" "D02" "D03" "D04" "D05" "E01" "E02" "E03" "E04" "E05" "F01" "F02" "F03" "F04"
     "G01" "G02" "G03" "G04" "G05" "H01" "H02" "H03" "H04" "H05" "H06" "I01" "I02"
@@ -49,7 +49,7 @@ static ITEM_ART: [(&str, &[u8]); 314] = art!["items":
     "Z01" "Z02" "Z03" "Z04" "Z05" "Z06" "Z07" "Z08" "Z09" "Z10" "Z11" "Z12" "Z13"
     "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z22" "Z23" "Z24" "Z25" "Z26" "Z27" "Z28"
     "Z29" "Z30" "Z31" "Z32" "Z33" "Z34" "Z35" "Z36" "Z37" "Z38" "Z39" "Z40" "Z41" "Z42" "Z43"
-    "Z44" "Z45" "Z46" "Z47" "Z48"
+    "Z44" "Z45" "Z46" "Z47" "Z48" "Z49" "Z50"
     "X01-worn1" "X01-worn2" "X01-worn3" "X02-worn1" "X02-worn2" "X02-worn3"
     "X03-worn1" "X03-worn2" "X03-worn3" "X04-worn1" "X04-worn2" "X04-worn3"
     "X05-worn1" "X05-worn2" "X05-worn3" "X06-worn1" "X06-worn2" "X06-worn3"

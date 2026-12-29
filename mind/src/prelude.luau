@@ -25,7 +25,8 @@ local TOOLS = { axe = true, pickaxe = true, sickle = true, hammer = true, knife 
 for _, name in
 	{ "hurt", "healed", "other_hurt", "other_down", "cast_at_me", "out_of_runes",
 		"stamina_empty", "broken", "done", "refused", "said", "invited", "died", "risen", "level", "found",
-		"dropped", "made", "lost", "new_circle", "teleport_broke", "teleported" }
+		"dropped", "made", "lost", "new_circle", "teleport_broke", "teleported",
+		"lesson", "rang", "duel" }
 do
 	kit.events[name] = true
 end
@@ -107,20 +108,21 @@ local function has(list)
 	end
 	return set
 end
-local BODY = has({ "id", "name", "animal", "at", "speed", "facing", "health", "down", "doing", "weapons",
-	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height", "teleporting" })
+local BODY = has({ "id", "life", "name", "animal", "at", "speed", "facing", "health", "down", "doing", "weapons",
+	"rolling", "chilled", "frozen", "seen", "friend", "party", "ghost", "height", "teleporting", "pupil" })
 local MINE = has({ "id", "name", "at", "speed", "facing", "health", "stamina", "enduring", "poisoned", "runes", "pages",
 	"doing", "weapons", "pack", "can_roll", "own_rest", "broken", "rolling", "wet", "helpless",
 	"ghost", "body", "seen", "down", "height", "most_health", "costs", "most_runes", "skills",
 	"belt", "working", "meal", "fortified", "making", "worn", "counts", "tools", "party", "friends", "friend", "animal",
-	"talking", "teleporting", "circles", "indoors", "saddle", "rope", "wasteland", "stakes" })
+	"talking", "teleporting", "circles", "indoors", "saddle", "rope", "wasteland", "stakes", "trade", "voice",
+	"to_learn" })
 -- Whoever hurts me may be an animal, so it has the fields of a person too. They are empty.
 local ANIMAL = table.clone(BODY)
 ANIMAL.kind, ANIMAL.distance = true, true
 ANIMAL.move, ANIMAL.progress = true, true
 ANIMAL.mount, ANIMAL.wary = true, true
 local VIEW = has({ "time", "lag", "me", "others", "animals", "spells", "wards", "items", "marks", "solids", "spots",
-	"shoals", "stations", "friends", "party", "invited_by", "invited" })
+	"shoals", "stations", "friends", "party", "invited_by", "invited", "duel" })
 
 local function unknown(what, key, fields)
 	if GONE_FIELDS[key] then
@@ -293,6 +295,12 @@ local view_meta = field("view", VIEW, function(self, key)
 	elseif key == "items" or key == "marks" or key == "solids" or key == "spots"
 		or key == "stations" or key == "shoals" then
 		made = placed(raw[key] or {})
+	elseif key == "duel" then
+		-- Most of the time there is none, and an empty one would look like one.
+		if not raw.duel then
+			return nil
+		end
+		made = table.clone(raw.duel)
 	elseif VIEW[key] then
 		made = table.clone(raw[key] or {})
 	else
@@ -480,10 +488,26 @@ end
 -- Three parts of the body work on their own: hands, walk and legs (roll, dash, pick up).
 -- Each has one job. A new job for a part ends the old one.
 local ORDER = { "hands", "walk", "legs" }
+local finished = {}
+kit.events.outcome = true
+local function finish(job, status, reason)
+	local r = job.result
+	r.status, r.reason, r.ended = status, reason, kit.now
+	r.ok = status == "completed"
+	job.done = true
+	table.freeze(r)
+	if #finished < 16 then
+		finished[#finished + 1] = { kind = "outcome", result = r }
+	end
+end
 local function clear(part)
 	local old = slots[part]
 	if old and not old.done then
-		old.done, old.ok, old.why = true, false, "interrupted"
+		if old.result then
+			finish(old, "cancelled", "interrupted")
+		else
+			old.done, old.ok, old.why = true, false, "interrupted"
+		end
 	end
 	slots[part] = nil
 end
@@ -861,6 +885,166 @@ function api.let_go()
 	free()
 	return true
 end
+
+local tactics = {}
+local serial = 0
+local function intention(part, action, o, why, check)
+	local owner, within = o.owner or action, o.within or 10
+	if type(owner) ~= "string" or #owner == 0 or #owner > 64 then
+		fail(action .. " needs an owner of 1 to 64 bytes.")
+	elseif not mark(within) or within <= 0 then
+		fail(action .. " needs positive seconds for `within`.")
+	end
+	serial += 1
+	local r = { id = serial, owner = owner, action = action, began = kit.now,
+		deadline = kit.now + within, status = "pending" }
+	local job = { result = r, check = check }
+	local function cancel(reason)
+		if job.done then return false end
+		if type(reason) ~= "string" or #reason == 0 or #reason > 200 then
+			fail("cancel needs a reason of 1 to 200 bytes.")
+		end
+		finish(job, "cancelled", reason)
+		if part == "walk" then api.stop() else api.let_go() end
+		return true
+	end
+	local handle = table.freeze({
+		id = serial,
+		result = function()
+			return if job.done then r else table.freeze(table.clone(r))
+		end,
+		wait = function()
+			while not job.done do kit.pause() end
+			return r
+		end,
+		cancel = cancel,
+	})
+	if why then
+		finish(job, "rejected", why)
+	else
+		clear(part)
+		slots[part] = job
+	end
+	return handle
+end
+
+function tactics.observe(who)
+	if who == nil then return nil, "no target" end
+	someone(who, "tactics.observe")
+	local data = who[DATA]
+	local seen = rawequal(people[data.id], who) and who.seen
+	return { seen = seen, age = data.observed and math.max(0, view.time - data.observed),
+		at = data.at and copy(data.at), down = data.down, name = data.name }
+end
+
+function tactics.threat(within)
+	local horizon = metres(within, "tactics.threat", 1)
+	local first, count = nil, 0
+	for _, v in sight.spells do
+		if v.owner ~= me and v.meets and v.meets <= horizon then
+			count += 1
+			if not first or v.meets < first.meets then first = v end
+		end
+	end
+	if not first then return nil, "no predicted contact" end
+	return { spell = first, seconds = first.meets, count = count, lag = view.lag,
+		can_roll = me.can_roll, stamina = me.stamina }
+end
+
+local function unavailable(who)
+	if me.ghost then return GHOST end
+	if not who then return "no target" end
+	if not rawequal(people[who.id], who) or not who.seen then return "out of sight" end
+	if not up(who) then return "target down" end
+end
+
+local function move(action, who, near_by, far, given)
+	local o = options(action, given, { owner = "string", within = "number", run = "boolean" })
+	local run = o.run or false
+	someone(who, action)
+	local last, height
+	local function route()
+		last, height = copy(who.at), who.height
+		change.walk = { to = { at = last, near = near_by, height = height } }
+	end
+	local function check(r)
+		local why = unavailable(who)
+		if why then return "failed", why end
+		if told.blocked and told.blocked.by then
+			local by = told.blocked.by[DATA]
+			r.blocker = by.name or by.kind or "somebody"
+		end
+		if told.no_way then return "failed", no_way() end
+		r.distance = apart(me.at, who.at)
+		if far then
+			r.status = if r.distance < near_by then "retreating"
+				elseif r.distance > far then "approaching" else "holding"
+		elseif r.distance <= near_by + 0.3 and math.abs(me.height - who.height) < 1.5 then
+			return "completed"
+		else
+			r.status = "approaching"
+			if apart(who.at, last) > 0.3 or who.height ~= height then route() end
+		end
+	end
+	local why = unavailable(who)
+	local h = intention("walk", action, o, why, check)
+	if not why then
+		change.run = run
+		if far then
+			change.walk = { around = { who = who.id, near = near_by, far = far, turn = 0 } }
+		else
+			route()
+		end
+	end
+	return h
+end
+function tactics.approach(who, near_by, given)
+	return move("approach", who, metres(near_by, "approach", 1), nil, given)
+end
+function tactics.space(who, near_by, far, given)
+	if metres(far, "space") < metres(near_by, "space") then fail("space needs near <= far.") end
+	return move("space", who, near_by, far, given)
+end
+
+function tactics.strike(who, reach, given)
+	local o = options("tactics.strike", given, { owner = "string", within = "number", off = "boolean" })
+	someone(who, "tactics.strike")
+	reach = metres(reach, "tactics.strike")
+	local off = o.off or false
+	local weapons = me.weapons or {}
+	local weapon = (if off then weapons.off else weapons.main) or "punch"
+	local why = unavailable(who)
+	if not why then
+		if who.friend or who.party then why = "friendly target"
+		elseif me.doing or me.rolling or me.helpless or slots.hands and not slots.hands.done then why = "busy"
+		elseif apart(me.at, who.at) > reach then why = "out of reach" end
+	end
+	local function check(r, events)
+		for _, e in events do
+			if e.kind == "other_hurt" and e.by == me and e.who == who and kit.now - r.began >= view.lag then
+				r.damage_seen = true
+			end
+		end
+		if told.broken and told.broken.what == weapon then return "failed", "broken" end
+		if told.done and told.done.what == weapon then return "completed" end
+		if me.ghost then return "failed", GHOST end
+		if me.doing and me.doing.action == weapon then
+			r.status = "started"
+		elseif r.status == "started" then
+			return "unknown", "action ended without confirmation"
+		elseif told.refused then
+			return "rejected", told.refused.why or "refused"
+		elseif who.friend or who.party then
+			return "cancelled", "friendly target"
+		elseif unavailable(who) then
+			return "failed", unavailable(who)
+		end
+	end
+	local h = intention("hands", "strike", o, why, check)
+	if not why then change.hands = { strike = { at = { who = who.id }, off = off } } end
+	return h
+end
+kit.optional.tactics = table.freeze(tactics)
 function api.cast_on_me(element, given)
 	if not ELEMENTS[element] then
 		local all = kit.names(ELEMENTS)
@@ -1042,6 +1226,61 @@ local function known(thing, verb)
 		fail("There is no thing called `" .. kit.show(name) .. "`. bellward://items has all names and ids.")
 	end
 	return found
+end
+
+local TRADE_ARGS = { invite = 1, accept = 0, cancel = 0, reveal = 0, confirm = 0,
+	terms = 1, duel = 0, offer = 2, request = 2, deposit = 2, withdraw = 2 }
+function kit.optional.trade(revision, action, ...)
+	local t = me.trade
+	if not t then return false, "trade unavailable" end
+	if me.ghost then return false, GHOST end
+	if revision ~= t.revision then return false, "stale revision" end
+	if change.trade then return false, "already submitted" end
+	if not TRADE_ARGS[action] or select("#", ...) ~= TRADE_ARGS[action] then
+		return false, "invalid trade command"
+	end
+	local value, count = ...
+	local op = action
+	if action == "invite" then
+		if not someone(value, "trade") or is_animal(value) or not value.seen or not value.life then
+			return false, "no visible trader"
+		end
+		op = { invite = { who = value.id, life = value.life } }
+	elseif action == "terms" then
+		-- nil or false: an ordinary trade again.
+		local rules
+		if value then
+			if type(value) ~= "table" then return false, "invalid rules" end
+			rules = { weapons = true, magic = true, food = false, minutes = 3 }
+			for k, v in value do
+				if type(v) ~= type(rules[k]) then return false, "invalid rules" end
+				rules[k] = v
+			end
+			local n = rules.minutes
+			if not mark(n, 10) or n < 1 or n % 1 ~= 0 then return false, "invalid minutes" end
+		end
+		op = { terms = { rules = rules } }
+	elseif TRADE_ARGS[action] == 2 then
+		local minimum = if action == "offer" or action == "request" then 0 else 1
+		if not mark(count, 65535) or count < minimum or count % 1 ~= 0 then return false, "invalid count" end
+		if action == "request" then
+			local item = type(value) == "string" and #value <= 64 and kit.book(value)
+			if not item or item.id ~= value then return false, "invalid item id" end
+			op = { request = { item = value, count = count } }
+		else
+			if not mark(value) or value < 0 or value % 1 ~= 0 then return false, "invalid slot" end
+			local list = if action == "withdraw" then t.chest else t.pack
+			for _, stack in list do
+				if stack.slot == value and stack.count >= count then
+					op = { [action] = { slot = value, count = count } }
+					break
+				end
+			end
+			if op == action then return false, "missing stack or insufficient quantity" end
+		end
+	end
+	change.trade = { revision = revision, op = op }
+	return true, "submitted"
 end
 function api.recipe(thing)
 	return known(thing, "recipe").recipe
@@ -1652,6 +1891,29 @@ function api.give_up()
 		return me.ghost == "free" or nil
 	end)
 end
+-- The end of the lessons in First Bell.
+function api.ring_bell()
+	if me.ghost then
+		return no(GHOST)
+	elseif not me.to_learn then
+		return no("the bell rings only for those who learn here")
+	elseif #me.to_learn > 0 then
+		return no("still to learn: " .. table.concat(me.to_learn, ", "))
+	end
+	once("ring_bell")
+	local ok, why = soon(function()
+		if not me.to_learn then
+			return true
+		elseif told.refused then
+			return false, told.refused.why
+		end
+		return nil
+	end)
+	if ok == nil then
+		return false, "did not work"
+	end
+	return ok, why
+end
 function api.stay_bound()
 	local ok, why = while_ghost("bound")
 	if not ok then
@@ -1786,10 +2048,14 @@ local function short_text(value)
 	end
 	return text
 end
--- A script does not talk. What it wants to say wakes its author, who finds the words.
+-- A script does not talk. What it wants to say wakes its author, who finds the words. People of the
+-- game have no author, so theirs may. The game checks that too.
 local SAY_TIME = 60
 local wanted
 function api.say(value)
+	if me.voice then
+		return speak_text({ text = short_text(value) })
+	end
 	if not wanted or kit.now - wanted >= SAY_TIME then
 		wanted = kit.now
 		api.ask("your script wants to say: " .. short_text(value))
@@ -1858,10 +2124,10 @@ local function make_room()
 end
 -- When somebody leaves the world, another one can get the number. Whoever is kept under it stays
 -- as it was, and out of sight.
-local function someone_new(id, name)
+local function someone_new(id, name, life)
 	local p = people[id] or parted[id]
 	local was = p and p[DATA].name
-	if was ~= nil and was ~= name then
+	if was ~= nil and was ~= name or life and p and p[DATA].life and life ~= p[DATA].life then
 		kit.forget(id)
 	end
 end
@@ -1882,12 +2148,14 @@ function kit.look(new, events)
 	for _, p in new.others or {} do
 		seen_now[p.id] = true
 		p.last, p.friend, p.party = kit.now, nil, nil
-		someone_new(p.id, p.name)
+		p.observed = new.time - new.lag
+		someone_new(p.id, p.name, p.life)
 		body(p.id)[DATA] = p
 	end
 	for _, p in new.animals or {} do
 		seen_now[p.id] = true
 		p.last = kit.now
+		p.observed = new.time - new.lag
 		body(p.id, animal_meta)[DATA] = p
 	end
 	for _, p in new.known or {} do
@@ -1906,13 +2174,24 @@ function kit.look(new, events)
 		event(e)
 	end
 	-- Whoever stays for a talk loses no time on the way.
-	if me.talking and slots.walk then
+	if me.talking and slots.walk and not slots.walk.result then
 		slots.walk.began += kit.now - (kit.looked or kit.now)
 	end
 	kit.looked = kit.now
 	for _, part in ORDER do
 		local job = slots[part]
-		if job and not job.done then
+		if job and job.result then
+			local status, why
+			if kit.now >= job.result.deadline then
+				status, why = "expired", LATE
+			else
+				status, why = job.check(job.result, events)
+			end
+			if status then
+				finish(job, status, why)
+				if part == "walk" then api.stop() else api.let_go() end
+			end
+		elseif job and not job.done then
 			local ok, why = job.check()
 			if ok == nil and kit.now - job.began > job.limit then
 				ok, why = false, LATE
@@ -1925,6 +2204,8 @@ function kit.look(new, events)
 			end
 		end
 	end
+	for _, e in finished do table.insert(events, e) end
+	table.clear(finished)
 	return events
 end
 -- What changed since the last time, or nil. A new script starts with a body at rest.

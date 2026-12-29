@@ -197,7 +197,13 @@ impl Server {
                     }
                 }
                 let height = if a.below {
-                    stair.unwrap_or(cave::FLOOR)
+                    stair.unwrap_or_else(|| {
+                        cave::ground(from, a.at.y).max(if a.at.y > cave::FLOOR {
+                            cave::FLOOR
+                        } else {
+                            f32::MIN
+                        })
+                    })
                 } else {
                     (a.at.y - 1.).max(0.)
                 };
@@ -225,6 +231,7 @@ impl Server {
                             at: a.at.xz(),
                             height: a.at.y - w.lift,
                         });
+                        play.learnt(w.owner, super::bell::Step::Block);
                         return true;
                     }
                 }
@@ -239,7 +246,7 @@ impl Server {
             let tip = (a.at + step * near).xz();
             let ground = play.land.solid.map_or(0., |solid| {
                 let y = if a.below {
-                    cave::FLOOR
+                    a.at.y.clamp(cave::FLOOR - cave::DROP, cave::FLOOR)
                 } else {
                     (a.at.y + 0.05).max(0.)
                 };
@@ -282,6 +289,7 @@ impl Server {
                 return true;
             }
             if play.fighters[j].guards(&s.actors[j], from) {
+                play.hostile(a.owner, j, s.actors[j].hp, 0.);
                 play.cues
                     .push(Cue::new(CueKind::Block, j, a.at.xz(), from).on(s.actors[j].lift));
                 a.velocity = vec3(-flat.x * 2.2, 1.6, -flat.y * 2.2);
@@ -291,7 +299,7 @@ impl Server {
             }
             play.memory.sources.push((j, from));
             let old = s.actors[j].hp;
-            play.wound(j, &mut s.actors[j], a.damage, flat * 1.6);
+            play.weapon_hit(a.owner, j, &mut s.actors[j], a.damage, flat * 1.6);
             play.trace.health(
                 j,
                 old,

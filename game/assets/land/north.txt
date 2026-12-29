@@ -1,0 +1,34 @@
+# North Watch, the gate over the road into the hills. Whoever comes back from there finds a fire, a bed
+# and a chest behind it.
+model north-gate 4.7 7.4 8e4232
+box north-gate -3.95,-1 -2.5,1 0 3.5
+box north-gate 2.5,-1 3.95,1 0 3.5
+box north-gate -4.3,-1.35 4.3,1.35 3.5 7.2
+model north-tower 3 11.1 8e4232
+box north-tower -1.85,-1.85 1.85,1.85 0 5.2
+box north-tower -2.3,-2.3 2.3,2.3 5.2 7.5
+box north-tower -0.8,1.85 0.8,2.7 0 0.12
+model north-wall 3.1 2.1 -
+box north-wall -3,-0.42 3,0.42 0 2.08
+box north-wall -0.47,0.4 0.47,0.8 0 1.65
+model north-shelter 3.2 3.5 a04e38
+box north-shelter -2.6,-1.5 2.6,-1.25 0 3
+box north-shelter -2.35,-1.25 -0.05,0.75 0 0.55
+box north-shelter 0.87,-0.6 2.13,0.2 0 0.87
+box north-shelter -2.95,-1.75 2.95,1.2 2.7 3.5
+post north-shelter -2.5,1.3 0.12 0 2.6
+post north-shelter 0,1.3 0.12 0 2.6
+post north-shelter 2.5,1.3 0.12 0 2.6
+
+trail 1.5 18.01,-71.99 20.48,-75.88 23.16,-79.42 26.95,-80.37
+landmark north-gate 12.78,-83.98 17.0 1
+landmark north-tower 18.47,-85.72 17.0 1
+landmark north-wall 23.01,-86.75 11.0 1
+landmark north-wall 28.86,-87.12 -3.0 1
+landmark north-wall 6.18,-81.96 17.0 1
+landmark north-wall 1.08,-79.15 33.0 1
+landmark north-shelter 26.15,-82.63 9.0 1
+landmark keep-fire 25.04,-76.02 37.0 0.85
+landmark town-chest 20.28,-80.63 17.0 1
+lantern 11.10,-75.10 14.89,-91.42 21.48,-68.86
+glow 20.19,-83.32 25.04,-76.02

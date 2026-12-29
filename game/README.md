@@ -47,9 +47,12 @@ Left click, right click and **Space** cast the three spells of the queued elemen
 | R | Start again |
 | F5 | Read `assets/balance.txt` again |
 | Enter | Talk. Tab switches between near and party, Enter sends, Esc closes. After a pause it goes on |
+| T | Open [Trade](../docs/bellward/world.md#trade-shops-and-old-world-coins). A chest has its own window: see [Chests](#chests). |
 | Esc / F1 | Pause and resume; it closes an open list or tab first / hide the display |
 
-These are the keys at the start. The Keys tab changes them, and every name of a key on the screen changes with them.
+These are the keys at the start. The Keys tab changes the configurable bindings and their names on screen.
+
+To trade, stand within four metres where you can see each other. Enter commands in the Trade panel. Check both offers and confirm the same revision. Esc hides the panel; `cancel` ends the deal. A dropped item is still free for anyone to take.
 
 A tapped walk goes on while you sprint, dash, talk, drink or look through the tabs. A direction key, a roll, a cast, a ring or work ends it, and so does a fall. If something stands under the cursor, you stop beside it. While you hold the key, you take a way round only if it is short, and otherwise slide along the wall. You can roll and cast meanwhile.
 
@@ -128,15 +131,21 @@ The island has over 420,000 square metres of dry land. You start on River road i
 | Area | What to look for |
 | --- | --- |
 | South beach | Tide pools, coconut palms, a wreck and Smugglers' cave |
-| Flower meadows | Beehives, the orchard, a flower ring and Unicorn hollow |
+| Flower meadows | Beehives, the orchard, a flower ring, Unicorn hollow and [First Bell](#first-bell) in the east |
 | Hill woods | Pine and birch, rapids, Goblin burrow and the ogre camp |
-| Desert | The caravan camp, the oasis and the tomb. The tracks give firmer footing than the sand. Camels keep their speed on both. |
+| Desert | [Sandgate](#sandgate), the [Oath Ring](#the-oath-ring), the oasis and the tomb. The tracks give firmer footing than the sand. Camels keep their speed on both. |
 | Swamp | Huts on stilts, the sinkhole and bridges over black water. Stay on the tracks to avoid the mud. |
 | Snowy tundra | A hot spring, holes in the ice, the trappers' hut, Bear den and the Troll cave. Footprints fade in the snow. |
 | Haunted forest | The graveyard, the crypt and the chapel ruin |
 | Volcanic wasteland | A crater, an old smelter, smoking vents and a stream of lava |
 
-The mine, Troll cave, crypt, sinkhole, tomb and volcanic shaft open into one cave. Walk down the steps for the underground map. More than a kilometre of passages lead past mushrooms, a pool and the hall of the Spider Queen. The other four caves each have one entrance. Things dropped underground stay below. A grave needs clear ground under the sky.
+The mine, Troll cave, crypt, sinkhole, tomb, volcanic shaft and the Sunken Fort open into one cave. Walk down the steps for the underground map. More than a kilometre of passages lead past mushrooms, a pool and the hall of the Spider Queen. Each part has its own look: timber and rails in the mine, embers below the wasteland, webs, ice, crypt, giant mushrooms and the pillars of the desert kings. The other four caves each have one entrance. Things dropped underground stay below. A grave needs clear ground under the sky.
+
+**Deepgate** lies on the way from the pool to the crypt. A stone bridge crosses a gorge with a lake and a waterfall. Two flights of steps south of the bridge lead down to the bottom, and one can walk under the bridge to the water. A low edge keeps everybody from falling in. `src/terrain/cave.rs` holds the shape and the looks. `assets/land/deep.txt` places what stands in the caves with `buried` rows, and its `lamps` rows are warm lights.
+
+**Areas run into each other.** Trees and plants of one area grow up to 20 m into the next, and heather, brambles, rushes, foxglove and bracken grow along the border. The wasteland, the desert and the beach keep their own rim. Broad trees, birches and pines have several shapes, willows grow in the swamp and bare trees in the haunted forest. `src/terrain/area.rs` decides what grows where, `src/world/verge.rs` draws the border and `src/world/trees.rs` the trees.
+
+**The river has three fords** in the hills. Stones and white water mark them. The water there reaches only to the knees, so you can fight in it; in the rest of the river you cannot. In the tundra, ice grows from the banks. A `ford x,z reach` row in `assets/land/hills.txt` makes a ford.
 
 **Keep near the shore.** Mist and a roar warn of the waterfall. Beyond 25 m the current pulls you out to sea and grows stronger. At 50 m you fall. Nobody can revive you there. Your grave washes ashore. The native window uses PipeWire's `pw-cat` for the roar. Set `BELL_SILENT=1` to turn it off.
 
@@ -185,6 +194,162 @@ Make a Lasso from Hemp rope at a workbench. Carry it or put it in your main hand
 Press **M** beside your mount to ride. Move as usual and hold Shift to sprint. You both learn as you ride. Every 300 m up to level 20 your mount gets faster and gains stamina. Pack animals gain a slot at levels 5, 10, 15 and 20. Get off to fight, cast or handle items. Right-click a stack in your pack and choose **Pack** to put it on your nearest mount. Choose **Unload** from **M** to take it back.
 
 Make a Whistle from a Log and choose **Whistle** from **M** to call your mounts within 60 m. **Care** and **Feed** heal wounds and teach Taming. Feed uses Wheat. At zero health you have five minutes to cast Revive or use **M** and a Health potion. After that you lose the mount and its pack falls to the ground.
+
+### Chests
+
+A chest with two glowing stones stands in the village, south-west of the square, and one stands near every teleport circle. Every chest opens on your own 28 slots, wherever you left the things. Nobody else sees them. Step up to one and press **F**. A left click moves a whole stack to the other side, a right click one piece. F, Esc or a step away closes it.
+
+### Shops and the watch
+
+`world plant NAME` puts six shopkeepers and five guards into the village of a saved world. It also brings the people of [First Bell](#first-bell), [Sandgate](#sandgate), [Millbrook](#millbrook), [Stilltown](#stilltown), the [Trappers' Post](#the-trappers-post), [Lantern Watch](#lantern-watch), [North Watch](#north-watch), the [Smugglers' Cove](#the-smugglers-cove), the [Oath Ring](#the-oath-ring), the [Toll Fort](#the-toll-fort), the [Frost Keep](#the-frost-keep), [Ember Fort](#ember-fort) and the [Sunken Fort](#the-sunken-fort). Planted people get their health back by themselves, 20 seconds after the last wound. Run it again after an update: it adds only who is missing. It works while the world is stopped.
+
+Step up to a shopkeeper and press **F**. The number in the corner of an item is its price in Old World Coins. Click goods to ask for them, and click things in your pack to give them. Things that the shop does not buy are dim. The button says the next step: pay, then agree. F, Esc or a step away closes the window and cancels the trade.
+
+| Who | Where | Sells |
+| --- | --- | --- |
+| Odette | Red stall in the square | Potions and simple food |
+| Isolde | Gold stall in the square | Runes, a wand, a book |
+| Wenna | Blue stall in the square | Bows, arrows, tools |
+| Corwin | Beside the market hall | Leather clothes, rune bags, rope |
+| Garrick | South of the smithy | Bronze and iron arms |
+| Maud | In front of the inn | Hot meals |
+
+A new shop has no coins. It pays with goods until customers bring some.
+
+Guards step in when they see somebody strike first. They warn once. A second blow, a kill, or a blow against a shopkeeper or guard starts the fight. A red mark alone does not. Whoever only hits back is safe.
+
+Honest shops trade with nobody who has two or three red marks. Only the [smugglers](#the-smugglers-cove) do. In `folk.txt` the row `anybody` opens a shop to all.
+
+### First Bell
+
+First Bell is a walled headland east of the meadows. New characters of a saved world wake there and learn nine things. The list stands at the upper left until all is done.
+
+| Yard | Teacher | What to do |
+| --- | --- | --- |
+| Kitchen | Fenna | Gather something. Cook something you can eat. |
+| Craft | Joris | Make any one thing. |
+| Trade | Marit | Finish a trade. Put something into the chest. |
+| Practice ring | Roderic | Block a blow, roll, and hit somebody. |
+| Runes | Elowen | Cast a spell. |
+
+Then step up to the great bell and press **F**. The gate lets you out. A player's first character also gets eight Soul runes (`Z50`).
+
+Nobody leaves before the bell and nobody comes back in, also not by teleport or on a mount. Players cannot hurt each other inside. The Wardens warn a stranger in the gate once and then strike hard. `src/sim/bell.rs` has the rules.
+
+A Soul rune has no use yet. It can be traded like any other thing.
+
+The road to the village has a lookout, a shrine with herbs, a wrecked wagon with two goblins near it, and a signpost. `assets/land/road.txt` places them. On the other roads, camps, tower stumps, graves, springs, old statues, arches, giant ribs and wish trees stand beside the way, so that something new comes into sight every 40 m. `assets/land/finds.txt` places those.
+
+### Sandgate
+
+Sandgate is a walled market around the old caravan camp in the desert. The gate faces the road from the forest. The west side is open to the desert road and the teleport circle.
+
+| Who | Where | Sells |
+| --- | --- | --- |
+| Samira | Spice stall by the gate | Food and a potion |
+| Farid | Rug stall in the south | Clothes, a cape, bandages and rope |
+| Yusra | Jar stall in the south | Potions |
+
+Four guards keep the same rules as the watch of the village. `assets/land/sandgate.txt` places the town.
+
+### Millbrook
+
+Millbrook is a farm village on the road through the meadows, before the Toll Fort. It has a cobbled green with a well, a windmill, a stable and two houses.
+
+| Who | Where | Sells |
+| --- | --- | --- |
+| Perrin | Stall beside the well | Bread, pies, soup and flour |
+| Hollis | In front of the stable | Lassos, whistles, rope and wheat |
+
+Perrin buys wheat. Wild horses graze to the west. Two guards keep the same rules as the watch of the village. The chest stands on the east side of the green.
+
+The houses stand in `assets/buildings/town.txt`, everything else in `assets/land/millbrook.txt`.
+
+### Stilltown
+
+Stilltown stands on posts in the swamp. Short trails lead onto its boards from the west and the east. The chest stands near the bell tower.
+
+| Who | Where | Sells |
+| --- | --- | --- |
+| Nerys | In front of the herb house | Potions, antidotes and herb broth |
+| Bastian | By the jetty | Teleport tablets and rope |
+
+Nerys buys swamp herbs. The ferry does not run. Two guards keep the same rules as the watch of the village.
+
+The decks and houses stand in `assets/buildings/town.txt`, everything else in `assets/land/stilltown.txt`.
+
+### The Trappers' Post
+
+A low palisade protects the old hut in the tundra from wolves. The gate looks south to the road. The ways to the hot spring and to the ice holes are open. A chest stands in the yard.
+
+Solveig sells capes, boots and gloves at the stall. Bring hides, pelts, antlers and fleece: they count as payment. Two hunters with bows keep the same rules as the watch of the village.
+
+`assets/land/trappers.txt` places the post.
+
+### Lantern Watch
+
+Lantern Watch is a ring of lamps around the Forest-edge circle. It has the last chest before the Haunted forest. The south gate leads to the swamp, the west gate into the forest. Lamps mark the first part of the trail on both sides.
+
+Anselm the chaplain sells potions, antidotes, bread and one Revive page, and buys bones, skulls, pale cloth and nightshade. Three guards keep the same rules as the watch of the village.
+
+`assets/land/lantern.txt` places the ring.
+
+### North Watch
+
+North Watch is the first shelter on the road into the hills north of the village. The road leads through its gate, and the gate is always open. Behind the wall are a fire, a shelter with bunks and a chest. Three guards keep the same rules as the watch of the village.
+
+`assets/land/north.txt` places it.
+
+### The Smugglers' Cove
+
+The Smugglers' Cove lies on the beach behind three rock stacks, with a dock and a cutter. Vesna has a counter beside the mouth of the cave, which leads down into the caves of the island, and Dario sells from a stall made of half a boat. Both trade with murderers too. Three guards protect them.
+
+`assets/land/cove.txt` places it.
+
+### The Oath Ring
+
+The Oath Ring is an arena between the forest and the desert, south-east of Sandgate. Two people can fight there for what lies in a trade. The winner gets both sides.
+
+1. Stand at the steward's table with the other person, outside the gate, and press **F**. The button always shows the next step.
+2. Click things in your pack to stake them. A right click takes one back. The stake can be empty.
+3. Click the rules to change them: weapons, magic, food and the time limit.
+4. Press **Duel for it** and then **Agree to fight**. The other person must agree too.
+
+Every change clears both agreements and locks the button for three seconds. The window shows what the other person wears. Nobody can change that during the duel.
+
+Both begin with full health after a count of three. Whoever takes a blow that would kill, walks over the line or leaves the world loses. The loser loses only the stake. Nobody dies, and reputation stays as it is. When the time is up it is a draw, and both get their stake back. A stop of the server also returns both stakes.
+
+Without a duel nobody can hurt anybody in the arena, and nobody outside can touch the two who fight. If your pack is full, the steward keeps your things until there is room. `src/sim/duel.rs` has the rules.
+
+### The Toll Fort
+
+Six outlaws hold a wooden fort on the road from the meadows to the tundra. The road runs through both gates. There are three ways past it:
+
+- **Pay.** Trade with Gorm at the north-east gate or Vigdis at the south-west gate. The toll is two Old World Coins, or goods that they take instead. It is good for 30 minutes.
+- **Fight.** Outlaws always carry a red mark, so a fight with them costs no reputation. All they carry falls when they die. They come back after seven minutes.
+- **Walk around.** They leave people outside the walls alone.
+
+Whoever goes in without paying gets a short warning. Whoever runs for the other gate gets almost none. The six call each other to help, and two of them have bows. The west wall has a gap.
+
+`assets/land/toll.txt` places the fort. `src/link/folk/outlaw.luau` has the behavior of the outlaws.
+
+### The Frost Keep
+
+Eight raiders hold a round stone ruin in the tundra, west of the road's end. They take no toll. Whoever comes near hears one warning, and whoever goes inside has a second and a half to leave. There are two ways in: the gate in the south and a breach in the east wall. All eight come to a fight, so bring friends.
+
+Like the outlaws of the Toll Fort, the raiders carry a red mark, drop all they hold, and come back after seven minutes. `assets/land/keep.txt` places the keep.
+
+### Ember Fort
+
+Six goblin smiths forge steel, Mithril and Adamant in the wasteland, on the road to the dragon. The road goes in at the south gate and out at the north-east gate. Ember Fort works like the Frost Keep: one warning, then a fight. The rules of the [Volcanic wasteland](#the-volcanic-wasteland) hold here, so whoever dies also drops their best things.
+
+The smiths are people with a goblin's body. It is the seventh body, and players cannot choose it. In `folk.txt` it has the number 7. `assets/land/ember.txt` places the fort.
+
+### The Sunken Fort
+
+Six raiders hold an old sandstone fort in the desert, west of the tomb. The dunes have covered half of it. There are two ways in: the gate in the south and a gap in the west wall. In the yard, stairs lead down to a hall of the desert kings and on to the caves below the tomb. The raiders fight like those of the Frost Keep.
+
+`assets/land/sunken.txt` places the fort. The stairs are `SUNKEN` in `src/terrain/cave.rs`.
 
 ### Teleport circles
 
@@ -278,7 +443,7 @@ Nobody gets runes or goods for free. A new character starts with a hundred runes
 
 ## Animals
 
-The island starts with 600 mobs of 33 kinds. Stags live in the woods, sheep on the pastures by the farms, and hens in the farm yard. Every mob is a character with its own skeleton. Its own brain, a script or a player uses the same controls.
+The island starts with 602 mobs of 33 kinds. Stags live in the woods, sheep on the pastures by the farms, and hens in the farm yard. Every mob is a character with its own skeleton. Its own brain, a script or a player uses the same controls.
 
 `src/sim/beasts.rs` has one table with a row for each kind: speeds, senses and manners. `assets/balance.txt` holds health, damage, drops and the minutes until another one comes.
 
@@ -311,6 +476,8 @@ The first starts in the world, the second on the small field. Move and sprint as
 Wolves surround their prey and attack in turns. Spiders hang from branches and catch people in webs. Crocodiles hide underwater and lunge. Skeletons guard their ground with a bow or a sword and shield. Ravens steal unattended items. Donkeys turn to kick an attacker.
 
 The four bosses start with two attacks. They add two moves at two thirds of their health and two more at one third. To change how they choose, edit `assets/bosses/NAME.luau` during play. Each script sees `me.phase` and `me.available` and calls `press` like any character script.
+
+Their homes show who lives there: the troll has a larder, the Spider Queen her eggs, the dragon a hoard between crags and old bones, and Dracula his crypt.
 
 | Boss | Sign before the return | Wait | Script |
 | --- | --- | --- | --- |
@@ -493,6 +660,8 @@ Press Ctrl+C in the server terminal to save the world and stop the server. The n
 
 `world add` creates a character with a Luau script. Its author reads and changes the script over MCP while the game runs.
 
+`assets/land/folk.txt` lists the people of the game: name, place, clothes, prices, gifts and what they say. Their scripts are in `src/link/folk/`. They call no model and have no token. Only they may speak from a script, and their words wake no author who did not ask. `cargo test --release --test village` lets them sell, fetch goods and stop a bully. `--test first_bell` sends a pupil through the whole school.
+
 `world run NAME --facts PATH` records a trial in a new private file. Every line is a JSON object with a sequence number, a tick at 60 ticks per second and an event. Hits name the attacker and cause, including a spell carried by water. The file also contains names, places, skills, work and possessions. It leaves out conversation, scripts, tokens and who sits at a window. Keep the file private. Ctrl+C saves the world and ends the log with a count of unexplained health losses. A complete trial should have zero. See [Test A](../gate/README.md) for rosters, reports and the costs of paid sessions.
 
 For an offline check, run `cargo test --release --test trial -- --ignored --nocapture` here. The game runs saved Luau scripts for four minutes each with 25, 50 and 100 characters. Python 3 prepares the rosters and reports. Set `TRIAL_OUTPUT` to a new empty directory to keep the rosters, logs and reports. These runs test the recorder and the reports. Only the owner starts paid sessions.
@@ -502,7 +671,7 @@ cargo run --release --locked -j 3 --bin world -- add yard Ash
 cargo run --release --locked -j 3 --bin world -- run yard
 ```
 
-`add` and `add-player` take `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the first position. Without `--at`, the character appears at the start. Both commands write the token to a file that only you can read.
+`add` and `add-player` take `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the first position. Without `--at`, the character begins as a pupil in [First Bell](#first-bell), if `world plant` brought the teachers before. Otherwise it begins in the village. `--soul later` is for a player's second and later characters: they learn the same but get no Soul runes. With `--at` nobody goes to school. Both commands write the token to a file that only you can read.
 
 ### One local window
 
@@ -562,7 +731,7 @@ People come and go while a world runs. `Server::open_to` in `src/sim/start.rs` b
 
 ### Renderer
 
-The world is lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `src/range/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light.
+The world is lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders. `src/world/spots.rs` gives every rock with ore its own width, height, slant, shade and small stones from one model of its kind, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `src/range/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light.
 
 `src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. Bevy adds the bloom.
 

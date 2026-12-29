@@ -226,6 +226,7 @@ pub enum Act {
     Use,
     Drop,
     Drink,
+    Trade,
     Talk,
     Invite,
     Friend,
@@ -295,7 +296,7 @@ const fn two(a: KeyCode, b: KeyCode) -> Places {
 const fn click(b: MouseButton) -> Places {
     [Some(Press::Mouse(b)), None]
 }
-pub const COUNT: usize = 42;
+pub const COUNT: usize = 43;
 /// Every act, in the order of `Act`, with the keys that it has at first.
 pub static ACTS: [Row; COUNT] = [
     row(Act::Up, "up", "Up", ["Walk up", ""], one(KeyW)),
@@ -460,6 +461,16 @@ pub static ACTS: [Row; COUNT] = [
         ["Drink a potion", ""],
         one(KeyQ),
     ),
+    row(
+        Act::Trade,
+        "trade",
+        "Trade, chest",
+        [
+            "Trade within 4 m",
+            "Use your personal chest where one stands.",
+        ],
+        one(KeyT),
+    ),
     row(Act::Talk, "talk", "Talk", ["Talk", ""], one(Enter)),
     row(
         Act::Invite,
@@ -578,7 +589,7 @@ pub const GROUPS: [(&str, usize); 6] = [
     ("Walk", 9),
     ("Fight", 12),
     ("Hands", 3),
-    ("People", 3),
+    ("People", 4),
     ("Tabs", 6),
     ("Game", 9),
 ];

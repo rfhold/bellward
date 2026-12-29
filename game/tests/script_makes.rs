@@ -12,7 +12,7 @@ use bellward_effects::{
     },
 };
 use bellward_mind::{Draft, Mind, guide};
-use glam::Vec2;
+use glam::{Vec2, vec2};
 
 fn play(s: &Server) -> &Play {
     s.snapshot().play.as_ref().unwrap()
@@ -106,21 +106,15 @@ local ORE = recipe("Bronze bar").needs[1].item
 local function have(id) return me.counts[id] or 0 end
 on("lost", function(e) print(e.how) end)
 
--- A hide of a stag.
+-- A hide lies somewhere on the meadow of the stags.
 while have(HIDE) < 1 do
   local hide = nearest("item", 12, function(i) return i.id == HIDE end)
-  local stag = nearest("animal", 30, function(a) return a.kind == "stag" and not a.down end)
   if hide then
     pick_up(hide)
-  elseif not stag then
-    -- Somewhere on their meadow.
+  else
     local far = place(math.random(-12, 12), math.random(-12, 12))
     go_to(place(0, -24) + far, { near = 2, within = 20 })
     wait(0.2)
-  elseif distance(stag) > 9 then
-    go_to(stag, { near = 7, within = 4, run = true })
-  else
-    cast("bolt", stag)
   end
 end
 print("a hide")
@@ -156,6 +150,12 @@ print(ok, why, done.made, done.lost)
 wait(999)
 "#;
     let mut a = scene(START, 1, text);
+    // Whether somebody new gets a stag is luck, so the hunt is no part of this.
+    a.s.stage().1.items.push(items::Loose {
+        thing: Thing::new(id("Stag hide")),
+        at: vec2(-6., -28.),
+        lift: 0.,
+    });
     let seconds = a.until(1800., |a| a.has("Bronze short sword") == 1);
     a.step(1.);
     println!("{seconds:.0} seconds, {:?}", a.lines());

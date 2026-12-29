@@ -1,0 +1,61 @@
+# The Toll Fort: outlaws hold the road into the tundra. The road runs through both gates. On the west
+# side the palisade is broken, and whoever does not want to pay can also walk around.
+model fort-wall 3.1 3.1 -
+box fort-wall -3,-0.3 3,0.3 0 2.75
+model fort-wall-broken 3.6 3.1 -
+box fort-wall-broken -3,-0.3 -1.05,0.3 0 2.75
+box fort-wall-broken 1.05,-0.3 3,0.3 0 2.75
+box fort-wall-broken 1.3,0.95 3.4,1.5 0 0.36
+model fort-tower 2.5 6.9 -
+box fort-tower -1.55,-1.55 1.55,1.55 0 2.6
+box fort-tower -0.3,-2.25 0.3,-1.55 0 2.6
+box fort-tower -1.5,-1.55 1.5,1.55 3.2 4.2
+model fort-gate 3.8 5.4 -
+box fort-gate -3.6,-0.6 -2.2,0.6 0 4
+box fort-gate 2.2,-0.6 3.6,0.6 0 4
+box fort-gate -2.7,-2.45 -2.1,-0.42 0 2.6
+box fort-gate 2.1,-2.45 2.7,-0.42 0 2.6
+model fort-hall 4.4 4.7 -
+box fort-hall -3.35,-2.4 3.35,2.45 0 2.6
+box fort-hall -3.5,-1.4 3.5,1.4 2.6 4.4
+model fort-toll 1.8 3.1 -
+box fort-toll -0.92,-0.45 0.92,0.45 0 1.15
+post fort-toll -1.5,-0.1 0.13 0 2.6
+post fort-toll -0.7,-0.1 0.12 0 2.35
+
+# Gates, towers and the palisade between them.
+landmark fort-gate 100.63,-270.37 42 1
+landmark fort-gate 82.57,-290.43 -138 1
+landmark fort-tower 92.46,-263.01 42 1
+landmark fort-tower 108.81,-277.73 42 1
+landmark fort-tower 74.39,-283.07 -138 1
+landmark fort-tower 90.74,-297.79 -138 1
+landmark fort-wall 95.73,-265.95 42 1
+landmark fort-wall 105.54,-274.78 42 1
+landmark fort-wall 77.66,-286.02 -138 1
+landmark fort-wall 87.47,-294.85 -138 1
+landmark fort-wall 93.75,-294.45 132 1
+landmark fort-wall 97.77,-289.99 132 1
+landmark fort-wall 101.78,-285.53 132 1
+landmark fort-wall 105.80,-281.07 132 1
+landmark fort-wall 77.40,-279.73 -48 1
+landmark fort-wall-broken 81.42,-275.27 -48 1
+landmark fort-wall 85.43,-270.81 -48 1
+landmark fort-wall 89.45,-266.35 -48 1
+# The yard: a hall, tents, the roast and what they took from others.
+landmark fort-hall 100.79,-281.41 -48 1
+landmark wild-tent 91.59,-269.35 152 1
+landmark wild-tent 80.36,-282.12 102 1
+landmark hills-awning 92.16,-291.13 -48 1
+landmark hills-spit 88.87,-274.17 62 1
+landmark wild-loot 92.28,-290.70 -28 1
+landmark wild-loot 95.28,-289.77 -58 0.9
+landmark wild-cage 88.25,-292.19 -108 1
+# Here one pays, outside each gate.
+landmark fort-toll 105.86,-271.44 30 1
+landmark fort-toll 77.34,-289.36 -150 1
+landmark hills-stakes 98.71,-262.04 28 1
+landmark hills-stakes 112.06,-274.87 64 1
+landmark hills-stakes 85.13,-298.80 -152 1
+landmark hills-stakes 71.65,-286.12 -116 1
+glow 99.67,-268.29 102.80,-271.10 80.40,-289.70 83.53,-292.51 92.79,-261.15 109.14,-275.87 90.41,-299.65 74.06,-284.93 98.03,-280.13 88.87,-274.17

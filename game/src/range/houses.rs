@@ -1,7 +1,7 @@
 //! Draws buildings. `build::resolve` says what is where; equal recipes share one mesh, and each part
 //! is one entity that only changes when the plan does or when someone looks inside.
 use super::*;
-use bellward_effects::terrain::TERRAIN;
+use bellward_effects::terrain::{Area, TERRAIN};
 use bellward_effects::{
     build::{Cut, Part, Place, RANKS, Recipe, TOWN, plan::Hole, shape, storey_at},
     sim::{BENCHES, Snapshot, Station},
@@ -341,7 +341,10 @@ pub fn update(
         .collect();
     let mut any = g.frame.moon_shadows && !g.frame.figures.owners.is_empty();
     // Buildings that hide the player open just like the one the player is in.
-    let level = g.frame.open.map_or(storey_at(me.lift), |o| o.1);
+    let level = g
+        .frame
+        .open
+        .map_or(storey_at(TERRAIN.over(me.at, me.lift)), |o| o.1);
     let now = g.frame.time;
     let mut cut = vec![];
     for (i, b) in town.built.iter_mut().enumerate() {
@@ -450,13 +453,26 @@ pub fn update(
     }
     // What the middle of the picture shows, on the storey of the player.
     let centre = Vec3::new(cam.center.x, 0.8, cam.center.y) + cam.eye * (cam.lift / cam.eye.y);
-    let posts = TERRAIN.lanterns.iter().filter(|_| !session.field);
+    // Pale sand and snow throw back so much light that a lamp on them needs less.
+    let dim = |p: Vec2| {
+        let around = [Vec2::ZERO, Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y];
+        let pale = |d: &Vec2| match TERRAIN.area(p + *d * 7.) {
+            Area::Tundra => 0.76,
+            Area::Beach => 0.6,
+            _ => 0.,
+        };
+        let ground = around.iter().map(pale).sum::<f32>() / around.len() as f32;
+        1. - (0.68 * TERRAIN.soil(p).drift).max(ground)
+    };
+    let posts = (TERRAIN.lanterns.iter().map(|p| (p, 1.5)))
+        .chain(TERRAIN.fires.iter().map(|p| (p, 2.1)))
+        .filter(|_| !session.field);
     let mut all: Vec<Vec4> = posts
-        .filter(|p| p.distance(centre.xz()) < cam.width + 8.)
-        .map(|p| {
+        .filter(|(p, _)| p.distance(centre.xz()) < cam.width + 8.)
+        .map(|(p, high)| {
             let deck = TERRAIN.deck(*p).map_or(0., |d| d.1);
             let flicker = 1. + 0.031 * (g.frame.time * 6. + p.x * 1.7).sin();
-            Vec4::new(p.x, deck + 1.5, p.y, 1.18 * flicker)
+            Vec4::new(p.x, deck + high, p.y, 1.18 * dim(*p) * flicker)
         })
         .collect();
     nearest(&mut all, centre, sky::WIDE);

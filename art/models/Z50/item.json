@@ -1,0 +1,18 @@
+{
+ "id": "Z50",
+ "name": "Soul rune",
+ "triangles": 434,
+ "size_m": [
+  0.104,
+  0.029,
+  0.105
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "Z50 Stone",
+  "Z50 Glyph body",
+  "Z50 Glyph head"
+ ],
+ "attach": null
+}

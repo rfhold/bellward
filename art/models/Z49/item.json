@@ -1,0 +1,12 @@
+{
+ "id": "Z49",
+ "name": "Old World Coin",
+ "triangles": 250,
+ "size_m": [0.2, 0.2, 0.038],
+ "size_basis": "Enlarged so the stamp can be seen on the ground.",
+ "origin": "bottom centre",
+ "slot": "Pack",
+ "parts": ["Old World Coin", "Old World Coin 2"],
+ "attach": null,
+ "icon_camera_deg": {"azimuth": 0, "elevation": 57}
+}

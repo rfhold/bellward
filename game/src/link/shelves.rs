@@ -280,6 +280,9 @@ pub fn look() -> Value {
         "wet": yes, "helpless": yes, "sliding": num,
         "ghost": ghost, "body": or_null(place.clone()),
     }));
+    me["properties"]["trade"] = json!({"type":"object","description":"Private pack, chest, at_chest, revision, note and current deal. Use trade in a script."});
+    me["properties"]["reputation"] = json!({"type":"integer","minimum":-3,"maximum":3});
+    me["properties"]["to_learn"] = json!({"type":"array","items":{"type":"string"},"description":"What you still have to do in First Bell before you can ring its bell. Missing once you have rung it"});
     for (name, field) in [
         ("saddle", &int),
         ("rope", &int),
@@ -294,7 +297,7 @@ pub fn look() -> Value {
         "lag": { "type": "number", "description": "Everything but me is seen this many seconds late" },
         "me": me,
         "others": list(object(json!({
-            "id": int, "name": text, "friend": yes, "party": yes,
+            "id": int, "life": int, "reputation": int, "pupil": yes, "name": text, "friend": yes, "party": yes,
             "at": place, "speed": place, "facing": place,
             "health": num, "down": yes, "doing": doing, "weapons": weapons,
             "rolling": yes, "chilled": yes, "frozen": yes, "ghost": ghost,
@@ -364,6 +367,7 @@ pub fn look() -> Value {
         "solids": list(object(json!({ "at": place, "radius": num }))),
         "friends": names("Whom you call a friend. They are not told. The script does it with befriend and unfriend"),
         "party": names("The others in your party"),
+        "duel": { "type": "object", "description": "The duel in the Oath Ring, if you are within 30 m of it: names, phase (called, begun, over), seconds, rules, stakes, winner" },
         "invited_by": names("Who has invited you into their party and waits for join. It lapses after 60 seconds"),
         "invited": names("Whom you have invited and who has not joined yet"),
         "script": object(json!({

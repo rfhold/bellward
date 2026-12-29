@@ -1,0 +1,52 @@
+# The road from the village to First Bell. Something to see or do stands at least every 40 m.
+model road-mile 0.8 1.3 -
+box road-mile -0.35,-0.25 0.35,0.25 0 1.2
+model road-sign 1.4 3.2 -
+post road-sign 0,0 0.3 0 3
+model road-wreck 3 2.3 -
+box road-wreck -1.6,-0.6 1.6,0.6 0 1.6
+box road-wreck 0.35,0.5 1.15,1.05 0 0.5
+model road-shrine 1.7 3 -
+box road-shrine -1.25,-0.95 1.25,0.95 0 0.16
+box road-shrine -0.95,-0.75 0.95,0.6 0 0.36
+box road-shrine -0.45,0.1 0.45,0.75 0 1.5
+post road-shrine -0.78,-0.56 0.12 0 2.2
+post road-shrine 0.78,-0.56 0.12 0 2.2
+post road-shrine -0.78,0.3 0.12 0 2.2
+post road-shrine 0.78,0.3 0.12 0 2.2
+model road-lookout 2.2 3.2 -
+box road-lookout -1.62,-1.3 1.62,1.3 0 0.2
+box road-lookout -1.62,1.12 1.62,1.28 0 1.15
+box road-lookout -1.6,-1.3 -1.42,1.28 0 1.15
+box road-lookout 1.42,-1.3 1.6,1.28 0 1.15
+post road-lookout 0.7,0.7 0.15 0 1.4
+
+landmark road-mile 110.5,-19 0 1
+# The fork: north to the meadows, east to First Bell.
+landmark road-sign 132.6,-25.4 0 1
+lantern 126.4,-33.2
+# A wagon that came to grief, and who is to blame for it. Nobody has to go near them.
+landmark road-wreck 168,-8 -10 1
+herd goblin 2 171,11 6
+habitat camp 171,11 11 oak
+landmark wild-loot 165.5,9 20 0.9
+landmark wild-tent 177.5,8.5 -16 0.95
+landmark den-dugout 172,20.5 8 0.76
+# A safe place with herbs.
+landmark road-shrine 182,-14.6 0 1
+lantern 185.6,-13.6
+bench 178.2,-15.2 0
+spots heartleaf 178.5,-19 182,-19.5 185.5,-18
+# A view over the sea.
+trail 1.1 226,-7.5 228.5,-2 231,4 232,8
+landmark road-lookout 232,11 0 1
+lantern 229,8.6
+
+# A hill south of the road: middle, radius of the top, radius of the foot, height.
+hill 173,-40 5 20 3
+landmark wild-cairn 174.5,-42 20 1.05
+landmark hills-ledge 183,-34 -40 0.75
+landmark hills-talus 180.5,-30.5 35 1.1
+landmark hills-talus 162,-46 100 1.2
+landmark hills-ledge 163.5,-31.5 60 0.6
+bench 171,-36.5 0

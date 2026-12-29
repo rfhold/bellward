@@ -41,7 +41,7 @@ fn choice(pick: Pick) -> bool {
     let in_book = |i| BOOKS.iter().any(|&(_, max)| i < max);
     match pick {
         Mount(Order::Load(_, slot) | Order::Unload(_, slot)) => slot < PACK_SLOTS,
-        Mount(_) | Possess(_) | Wisp { .. } => true,
+        Mount(_) | Possess(_) | Wisp { .. } | Bell => true,
         DropWorn(i) | Stow(i) => i < 12,
         DropPack(i) | DropStack(i) | Wear(i) | Hang(i) => i < PACK_SLOTS,
         DropSome { place, count } => place < PACK_SLOTS && count > 0,
@@ -150,6 +150,8 @@ impl Keys {
     pub fn continues(&self, previous: Pad) -> bool {
         let p = self.pad;
         self.bond.is_none()
+            && p.trade.is_none()
+            && previous.trade.is_none()
             && !self.cancel
             && !self.fresh
             && !p.roll

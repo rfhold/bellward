@@ -1,0 +1,91 @@
+# Sandgate, the walled market on the desert road. The caravans camped here first, so the west side
+# stands open for their animals and for the old tracks.
+model sand-wall 3.1 3.1 -
+box sand-wall -3,-0.5 3,0.5 0 2.5
+model sand-wall-short 1.7 3.1 -
+box sand-wall-short -1.5,-0.5 1.5,0.5 0 2.5
+model sand-tower 2.4 4.8 -
+box sand-tower -1.62,-1.62 1.62,1.62 0 4.2
+model sand-gate 4.4 5.3 -
+box sand-gate -4.15,-1.2 -1.95,1.2 0 4.1
+box sand-gate 1.95,-1.2 4.15,1.2 0 4.1
+model sand-house 5 4 -
+box sand-house -3.5,-3.3 3.5,3.3 0 0.88
+box sand-house -1.1,3.3 1.1,3.85 0 0.44
+box sand-house -3.1,-2.95 3.1,1.45 0 3.7
+model sand-house-tall 5 6.2 -
+box sand-house-tall -3.5,-3.3 3.5,3.3 0 0.88
+box sand-house-tall -1.1,3.3 1.1,3.85 0 0.44
+box sand-house-tall -3.1,-2.95 3.1,1.45 0 3.7
+box sand-house-tall -2.95,-2.75 0.75,0.65 0 5.9
+post sand-house -1.2,2.66 0.08 0 2.85
+post sand-house 1.2,2.66 0.08 0 2.85
+post sand-house -2.7,2.5 0.3 0 1.68
+post sand-house -2.15,2.85 0.24 0 1.5
+post sand-house 2.7,2.6 0.28 0 1.6
+post sand-house-tall -2.7,2.6 0.28 0 1.6
+post sand-house-tall 2.75,2.5 0.3 0 1.68
+model sand-stall-spice 2.6 3 -
+box sand-stall-spice -1.45,0.42 1.45,1.36 0 1
+post sand-stall-spice -1.4,0.18 0.1 0 2.4
+post sand-stall-spice -1.4,-1.25 0.1 0 2.8
+post sand-stall-spice 1.4,0.18 0.1 0 2.4
+post sand-stall-spice 1.4,-1.25 0.1 0 2.8
+post sand-stall-spice -1.95,0.7 0.36 0 0.7
+post sand-stall-spice -1.9,-0.1 0.36 0 0.7
+post sand-stall-spice 1.95,0.4 0.36 0 0.7
+model sand-stall-rugs 2.6 3 -
+box sand-stall-rugs -1.45,0.42 1.45,1.36 0 1
+post sand-stall-rugs -1.4,0.18 0.1 0 2.4
+post sand-stall-rugs -1.4,-1.25 0.1 0 2.8
+post sand-stall-rugs 1.4,0.18 0.1 0 2.4
+post sand-stall-rugs 1.4,-1.25 0.1 0 2.8
+post sand-stall-rugs 1.85,0.45 0.14 0 1.4
+post sand-stall-rugs 2.25,0.45 0.14 0 1.4
+model sand-stall-jars 2.6 3 -
+box sand-stall-jars -1.45,0.42 1.45,1.36 0 1
+post sand-stall-jars -1.4,0.18 0.1 0 2.4
+post sand-stall-jars -1.4,-1.25 0.1 0 2.8
+post sand-stall-jars 1.4,0.18 0.1 0 2.4
+post sand-stall-jars 1.4,-1.25 0.1 0 2.8
+post sand-stall-jars -1.95,0.5 0.34 0 0.9
+post sand-stall-jars -1.9,-0.3 0.27 0 0.7
+post sand-stall-jars 1.95,0.6 0.3 0 0.8
+post sand-stall-jars 2.0,-0.15 0.36 0 1
+model sand-well 1.9 3 -
+post sand-well 0,0 1.12 0 0.86
+post sand-well -1.3,-1.2 0.1 0 2.7
+post sand-well -1.3,1.2 0.1 0 2.7
+post sand-well 1.3,-1.2 0.1 0 2.7
+post sand-well 1.3,1.2 0.1 0 2.7
+
+# From the north-west corner round to the south-west.
+landmark sand-tower -215.00,60.00 0 1
+landmark sand-tower -200.30,60.00 0 1
+landmark sand-tower -193.20,72.60 0 1
+landmark sand-tower -205.20,97.60 0 1
+landmark sand-tower -219.90,97.60 0 1
+landmark sand-wall -210.65,60.00 -0 1
+landmark sand-wall -204.65,60.00 -0 1
+landmark sand-wall -198.17,63.78 -61 1
+landmark sand-wall -195.33,68.82 -61 1
+landmark sand-wall -193.30,76.88 -91 1
+landmark sand-gate -196.30,82.75 45 1
+landmark sand-wall -200.56,88.34 -117 1
+landmark sand-wall -203.22,93.65 -117 1
+landmark sand-wall -209.55,97.60 -180 1
+landmark sand-wall -215.55,97.60 -180 1
+# Two towers where the road goes on into the desert.
+landmark sand-tower -230.00,71.60 0 1
+landmark sand-tower -230.00,80.70 0 1
+landmark sand-wall-short -230.00,83.75 90 1
+# Houses on their terraces, the market and the well.
+landmark sand-house-tall -208.20,65.00 0 1
+landmark sand-house -200.60,70.50 0 1
+landmark sand-stall-spice -200.30,77.70 0 1
+landmark sand-stall-rugs -207.50,92.20 0 1
+landmark sand-stall-jars -213.00,92.20 0 1
+landmark sand-well -205.40,87.40 0 1
+lantern -203.6,78.2 -202.8,91.4 -210.2,90.4 -226.6,79.4
+glow -192.6,81.8 -197.4,86.4 -200.6,74 -208.2,68.6
+bench -206.5,83.6 0

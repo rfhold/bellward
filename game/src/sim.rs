@@ -6,10 +6,12 @@ pub mod ails;
 pub mod arrow;
 pub mod balance;
 pub mod beasts;
+pub mod bell;
 mod blend;
 pub mod craft;
 mod crowd;
 pub mod doll;
+pub mod duel;
 mod flame;
 pub mod flow;
 pub mod foot;
@@ -28,6 +30,7 @@ pub mod possess;
 mod rare;
 #[cfg(feature = "minds")]
 pub(crate) mod replay;
+mod reputation;
 #[cfg(feature = "minds")]
 pub(crate) use rare::Powers;
 pub mod wisp;
@@ -44,13 +47,14 @@ pub mod stations;
 pub(crate) mod stay;
 pub mod teleport;
 pub(crate) mod trace;
+pub mod trade;
 pub mod webs;
 pub mod work;
 pub use arrow::{Arrow, Rest};
 pub use balance::{Balance, Mishap, Numbers, Recipe};
 pub use beasts::{Beast, Button};
 pub use craft::{Lack, MESS, Make, Making, Mess};
-pub use crowd::{HUMANS, Part};
+pub use crowd::{BODIES, GOBLIN, HUMANS, Part};
 pub(crate) use flame::Parcel;
 pub(crate) use flow::{End, Flow, Frost, Grain};
 pub use ghost::{Ghost, Grave};
@@ -778,7 +782,8 @@ fn ray_disk(a: Vec2, d: Vec2, c: Vec2, r: f32) -> Option<f32> {
 }
 /// Where a line from `a`, on a floor at `lift`, meets a ward.
 pub(crate) fn ward_hit(a: Vec2, d: Vec2, lift: f32, w: Effect) -> Option<(f32, Vec2)> {
-    if !level(lift, w.lift) {
+    let ground = &crate::terrain::TERRAIN;
+    if !level(ground.over(a, lift), ground.over(w.a, w.lift)) {
         return None;
     }
     if matches!(w.kind, Ward(Dome | Shield)) {
@@ -1549,7 +1554,7 @@ impl Server {
                 fx.retain(|v| v.owner != i || v.kind != Wave(Vortex));
                 let mut vortex =
                     Effect::new(Wave(Vortex), i, p.at + d * reach, d, 1.6).stacked(stack);
-                vortex.lift = p.lift;
+                vortex.lift = crate::terrain::TERRAIN.follow(p.at, p.lift, vortex.a);
                 vortex.born = self.state.tick;
                 fx.push(vortex);
             }
@@ -1580,9 +1585,8 @@ impl Server {
                     way *= (t - 0.35).max(0.) / far;
                 }
                 let at = p.at + way;
-                let mut bolt = Effect::new(Hit(s), i, at, d, 2.25)
-                    .stacked(stack)
-                    .on(p.lift);
+                let lift = crate::terrain::TERRAIN.follow(p.at, p.lift, at);
+                let mut bolt = Effect::new(Hit(s), i, at, d, 2.25).stacked(stack).on(lift);
                 let actors = &self.state.actors;
                 let land = self.state.play.as_ref().map(|p| &p.land);
                 let near = land::around(land, actors.len(), at, at, size(stack));
@@ -1590,7 +1594,7 @@ impl Server {
                     let q = &actors[j];
                     q.hp > 0.
                         && q.at.distance(at) <= q.radius() * size(stack)
-                        && solid::reaches(solid, at, p.lift, q.at, q.lift)
+                        && solid::reaches(solid, at, lift, q.at, q.lift)
                 });
                 bolt.born = self.state.tick;
                 for &w in fx.iter().filter(|w| level(w.lift, p.lift)) {
@@ -1628,6 +1632,7 @@ impl Server {
                     _ => 12.,
                 };
                 for hop in 0..4 {
+                    let lift = crate::terrain::TERRAIN.follow(p.at, p.lift, start);
                     let mut target = None;
                     let mut ward = None;
                     let wide = girth(stack, 0.6) + 1.;
@@ -1642,7 +1647,7 @@ impl Server {
                             .and_then(|play| play.fighters.get(j));
                         if j == skip
                             || q.hp <= 0.
-                            || !level(q.lift, p.lift)
+                            || !solid::even(solid, q.at, q.lift, start, lift)
                             || playing && s == Push && q.kind.living()
                             || s == Chain && seen.contains(&j)
                             || s == Beam && body.is_some_and(Fighter::evading)
@@ -1678,7 +1683,7 @@ impl Server {
                             && matches!(w.kind, Ward(_))
                             && w.owner != skip
                     }) {
-                        if let Some((t, n)) = ward_hit(start, dir, p.lift, *w)
+                        if let Some((t, n)) = ward_hit(start, dir, lift, *w)
                             && t < len
                         {
                             len = t;
@@ -1688,7 +1693,7 @@ impl Server {
                     }
                     let mut walled = false;
                     if let Some(w) = solid
-                        && let Some((t, _)) = w.reach(start, dir, len, p.lift)
+                        && let Some((t, _)) = w.reach(start, dir, len, lift)
                     {
                         (len, walled) = (t, true);
                         (target, ward) = (None, None);
@@ -1722,7 +1727,7 @@ impl Server {
                     );
                     ray.stack = stack;
                     ray.thrust = thrust;
-                    ray.lift = p.lift;
+                    ray.lift = lift;
                     if walled {
                         ray.height = WALL_CONTACT;
                     } else if target.is_none() && ward.is_none() {
@@ -1738,7 +1743,8 @@ impl Server {
                             && matches!(s, Beam | Ice | Link)
                         {
                             let q = &self.state.actors[j];
-                            let chest = f.joints(q, self.state.tick)[2].y + q.lift - p.lift;
+                            let chest = f.joints(q, self.state.tick)[2].y + q.lift
+                                - crate::terrain::TERRAIN.follow(start, lift, q.at);
                             ray.height = (chest + if s == Ice { -0.12 } else { 0.09 }).max(0.12);
                         }
                     }
@@ -1915,7 +1921,7 @@ impl Server {
                 let p = &self.state.actors[j];
                 if j != v.owner
                     && p.hp > 0.
-                    && level(p.lift, v.lift)
+                    && solid::even(land.and_then(|l| l.solid), p.at, p.lift, v.a, v.lift)
                     && !(matches!(s, Orb | Spark | Lance) && self.state.evading(j))
                     && let Some(t) =
                         land::wide_ray(land, j, p, v.a, v.b, p.radius() + padding, extra, v.flight)
@@ -1941,7 +1947,9 @@ impl Server {
                 step = (t - BEFORE_WALL).max(0.);
                 (hit_actor, blocked, reflect) = (None, None, None);
             }
+            let from = v.a;
             v.a += v.b * step;
+            v.lift = crate::terrain::TERRAIN.follow(from, v.lift, v.a);
             v.flight += step;
             if let Some((face, j, born)) = blocked {
                 blows.push(rules::Blow {
@@ -2061,7 +2069,12 @@ impl Server {
                 .max(wave.radius());
             for &ward in wards.along(wave.a, wave.a, far) {
                 let Ward(kind) = ward.kind else { continue };
-                if ward.owner == wave.owner || !level(ward.lift, wave.lift) {
+                if ward.owner == wave.owner
+                    || !level(
+                        crate::terrain::TERRAIN.over(ward.a, ward.lift),
+                        crate::terrain::TERRAIN.over(wave.a, wave.lift),
+                    )
+                {
                     continue;
                 }
                 let delta = wave.a - ward.a;
@@ -2185,7 +2198,10 @@ impl Server {
                 }
                 Ray(s) | Tail(s) if v.arrived() && !v.quenched => {
                     if let Some(normal) = v.ward_normal {
-                        extra.push(Effect::new(Ricochet, v.owner, v.b, normal, DT).on(v.lift));
+                        extra.push(
+                            Effect::new(Ricochet, v.owner, v.b, normal, DT)
+                                .on(crate::terrain::TERRAIN.follow(v.a, v.lift, v.b)),
+                        );
                         result = "Ward contact";
                         continue;
                     }
@@ -2230,6 +2246,7 @@ impl Server {
             let land = self.state.play.as_ref().map(|p| &p.land);
             let count = self.state.actors.len();
             let end = if spell == Push { v.b } else { pos };
+            let lift = crate::terrain::TERRAIN.follow(v.a, v.lift, pos);
             let wide = if spell == Push { 3. * v.size() } else { r } + 2.;
             for j in land::around(land, count, pos, end, wide) {
                 let p = &mut self.state.actors[j];
@@ -2297,7 +2314,7 @@ impl Server {
                 {
                     continue;
                 }
-                if v.direct != Some(j) && !solid::reaches(solid, pos, v.lift, p.at, p.lift) {
+                if v.direct != Some(j) && !solid::reaches(solid, pos, lift, p.at, p.lift) {
                     continue;
                 }
                 // The splash of one flame adds nothing to a body another flame already burns.
@@ -2328,14 +2345,15 @@ impl Server {
                 ) && let Some(w) = wards.along(pos, p.at, 2.).find(|w| match w.kind {
                     Ward(Shield) if spell == Strike => w.owner == j,
                     Ward(Dome) if spell == Strike => {
-                        p.at.distance(w.a) <= w.radius() && level(p.lift, w.lift)
+                        p.at.distance(w.a) <= w.radius()
+                            && solid::even(solid, p.at, p.lift, w.a, w.lift)
                     }
                     Ward(_)
                         if (spell != Strike || matches!(w.kind, Ward(Wall)))
                             && dist > 0.0001
                             && w.owner != v.owner =>
                     {
-                        ward_hit(pos, (p.at - pos).normalize_or_zero(), v.lift, **w)
+                        ward_hit(pos, (p.at - pos).normalize_or_zero(), lift, **w)
                             .is_some_and(|(t, _)| t <= dist)
                     }
                     _ => false,
@@ -2367,6 +2385,11 @@ impl Server {
                     continue;
                 }
                 if p.kind.living() {
+                    let heals = matches!(spell, Mend | Revive | Link);
+                    if (self.state.play.as_ref()).is_some_and(|play| play.parted(v.owner, j, heals))
+                    {
+                        continue;
+                    }
                     let most = self.state.play.as_ref().map_or(100., |p| p.most_health(j));
                     // The numbers are for a person. An animal rises with the same share of its health.
                     let healing = self
@@ -2535,6 +2558,7 @@ impl Server {
                         }
                         damage *=
                             play.suffered(j) * play.fighters.get(j).map_or(1., |f| f.stone_skin());
+                        damage = play.hostile(v.owner, j, p.hp, damage);
                         play.fighters[j].hurt |= damage > 0.;
                         if damage > 0. {
                             play.on_hit(v.owner, damage.min(p.hp));

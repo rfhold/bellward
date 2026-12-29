@@ -1,0 +1,10 @@
+# Millbrook, the farm village on the road through the meadows. Its houses stand in buildings/town.txt.
+landmark town-stall-food 126.8,-167.2 0 1
+landmark town-chest 136.4,-163.6 0 1
+landmark meadows-cart 119.6,-178.6 40 1
+landmark meadows-rick 105.4,-171.4 0 1
+landmark meadows-rick 102.6,-168.2 70 0.86
+landmark meadows-fence 104.6,-156 95 1
+landmark meadows-fence 107.4,-152.2 8 1
+landmark meadows-fence 113.4,-151.4 6 1
+lantern 143.6,-172.4 126.6,-157.4 120.4,-171.4

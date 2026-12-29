@@ -139,7 +139,7 @@ impl Frame {
             .filter(|f| f.stopped.is_none() || f.target.is_none() && f.surface.is_none())
             .map(|f| {
                 let v = f.ray;
-                let mut at = pos(v.b, parcel_height(f) + v.lift - self.base);
+                let mut at = pos(v.b, parcel_height(f) + self.rise(v.a, v.lift));
                 if state.play.is_some() && self.posed(owner) {
                     // Fire starts in the palm and joins its straight path after a step.
                     let palm = self.hands[owner][v.hand] - pos(v.a, 1.3);
@@ -353,12 +353,11 @@ impl Frame {
         owners.dedup_by_key(|f| f.0);
         for (owner, lift) in owners {
             // One stream may cross a few steps of a stair. All of it hangs on the height of its caster.
-            let base = state
-                .actors
-                .get(owner)
-                .filter(|a| !self.covered(a.at, a.lift))
-                .map_or(lift, |a| a.lift);
-            self.level(base);
+            let caster = (state.actors.get(owner)).filter(|a| !self.covered(a.at, a.lift));
+            match caster {
+                Some(a) => self.sloped(a.at, a.lift),
+                None => self.level(lift),
+            }
             let mut hot: Option<(Vec2, f32)> = None;
             let mut landings = vec![];
             // Oldest first, so fresh fire paints over the fading pieces.
@@ -373,7 +372,7 @@ impl Frame {
                 let age = self.ticks(state.tick - stop) * DT;
                 hot = Some((f.ray.b, age));
                 let order = f.ray.born as usize;
-                let mut at = pos(f.ray.b, parcel_height(f) + f.ray.lift - base);
+                let mut at = pos(f.ray.b, parcel_height(f) + self.rise(f.ray.a, f.ray.lift));
                 let mut target = f.target;
                 if let Some(a) = target.map(|j| state.actors[j]) {
                     // Fire clings to a character who walks on. A blink leaves it behind to fray.
@@ -396,7 +395,11 @@ impl Frame {
                         let a = &state.actors[j];
                         let character = a.kind.living();
                         let h = if character { a.waist() } else { 0.62 };
-                        (pos(a.at, h + a.lift - base), a.radius(), character)
+                        (
+                            pos(a.at, h + self.rise(a.at, a.lift)),
+                            a.radius(),
+                            character,
+                        )
                     }),
                     power: f.ray.stack,
                 };

@@ -18,7 +18,7 @@ pub(super) fn item(i: ItemIndex) -> String {
 
 pub fn gathering(n: &Balance) -> String {
     let mut o = format!(
-        "# Gathering\n\nEvery piece teaches its skill, and harder things teach more: see `bellward:levels`. Where each kind stands: `bellward:world`.\n\n\
+        "# Gathering\n\nEvery piece teaches its skill, and harder things teach more: see `bellward:levels`. Where each kind stands: `bellward:spots`.\n\n\
          **An empty spot only comes back while nobody is within {FAR} m of it**, neither you nor a ghost. Who waits beside it waits for ever: go to another one and come back later.\n\n\
          ## Tools\n\
          A tool works from your hand or from your belt, not from the pack: `hang(id)`. Better metal works faster.\n\n\

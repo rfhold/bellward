@@ -265,17 +265,21 @@ fn growth() -> Vec<(Vec2, Body)> {
                 let r = |k: usize| rand(key + k);
                 let shift = vec2(r(0), r(1)) * 0.72 + vec2(0.5 * j.rem_euclid(2) as f32, 0.);
                 let p = low + (vec2(i as f32, j as f32) + shift) * PITCH;
-                let Some(wood) = t.wood(p) else { continue };
+                let Some((thick, _)) = t.stand(p) else {
+                    continue;
+                };
                 // Woods come in groups with glades between them, and close the edge of the world.
                 let groups = 1. + 0.55 * crate::build::land::wave(p * 0.09, 11);
                 let edge = (p - t.grove[0]).min(t.grove[1] - p).min_element();
                 let share = if old {
-                    (wood.share * groups).max(
+                    (thick * groups).max(
                         0.9 * (1. - edge / 9.).clamp(0., 1.)
                             * (1. + (edge + 12.) / 12.).clamp(0.45, 1.),
                     )
                 } else {
-                    wood.share * groups * 0.78
+                    // Wide glades and thickets, apart from the small groups.
+                    let glade = 0.7 * crate::build::land::wave(p * 0.037, 13);
+                    thick * (groups + glade).clamp(0.08, 1.75) * 0.78
                 };
                 if r(2) > share
                     || t.shore(p) > -1.3
@@ -325,7 +329,9 @@ fn growth() -> Vec<(Vec2, Body)> {
 }
 /// A tree or a boulder that nothing has touched, for places outside the rules.
 pub(crate) fn untouched(at: Vec2, kind: Body) -> Actor {
-    Actor::new(at, Vec2::X, kind)
+    let mut a = Actor::new(at, Vec2::X, kind);
+    a.lift = TERRAIN.rest(at, a.radius());
+    a
 }
 /// What kind of tree stands here. The same place always has the same kind.
 pub fn species(at: Vec2) -> Tree {
@@ -333,8 +339,8 @@ pub fn species(at: Vec2) -> Tree {
         return Tree::Fruit;
     }
     let key = (at.x * 31.).to_bits() as usize ^ (at.y * 17.).to_bits() as usize;
-    match TERRAIN.wood(at) {
-        Some(w) => w.trees[key / 7 % w.trees.len()],
+    match TERRAIN.stand(at) {
+        Some((_, trees)) => trees[key / 7 % trees.len()],
         None => Tree::Pine,
     }
 }
@@ -381,7 +387,7 @@ impl Server {
     }
     fn settled(mut people: Vec<(Actor, Fighter)>) -> Self {
         people.extend(beasts::settle());
-        Self::populate(people)
+        Self::world_with_reputation(people)
     }
     #[cfg(test)]
     pub(crate) fn river_with(people: &[Part], include: impl Fn(beasts::Beast) -> bool) -> Self {
@@ -389,7 +395,13 @@ impl Server {
         let mobs = beasts::settle()
             .into_iter()
             .filter(|(_, f)| include(f.beast.as_ref().unwrap().kind));
-        Self::populate(people.iter().map(Part::begin).chain(mobs).collect())
+        Self::world_with_reputation(people.iter().map(Part::begin).chain(mobs).collect())
+    }
+    // Arena trials may use the same terrain through `populate`.
+    fn world_with_reputation(people: Vec<(Actor, Fighter)>) -> Self {
+        let mut server = Self::populate(people);
+        server.state.play.as_mut().unwrap().incidents.enabled = true;
+        server
     }
     pub(crate) fn populate(people: Vec<(Actor, Fighter)>) -> Self {
         let mut server = Self::new(super::LIVE);
@@ -484,6 +496,50 @@ mod tests {
                 .collect()
         );
         assert!(bad.is_empty(), "{bad:?}");
+    }
+    #[test]
+    fn what_stands_below_leaves_the_ways_open() {
+        let mut bad = vec![];
+        for m in &TERRAIN.buried {
+            let dry = cave::depth(m.at) <= 0. && cave::lake(m.at) < 0.;
+            let level = (0..8).all(|i| {
+                let p = m.at + Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * 0.6;
+                cave::drop(p) == cave::drop(m.at)
+            });
+            if !dry || !level || !cave::PLAN.under(m.at) || cave::ramp(m.at).is_some() {
+                bad.push(("stands badly", m.at));
+            }
+            if matches!(m.site, crate::terrain::Site::Urn) {
+                continue;
+            }
+            let near = |q: &&crate::terrain::Landmark| q.at != m.at && q.at.distance(m.at) < 0.8;
+            if TERRAIN.buried.iter().any(|q| near(&q)) {
+                bad.push(("two in one place", m.at));
+            }
+        }
+        for way in cave::WAYS {
+            for w in way.windows(2) {
+                let along = (w[1] - w[0]).normalize();
+                for i in 0..(w[0].distance(w[1]) / 2.) as usize {
+                    let p = w[0] + along * i as f32 * 2.;
+                    let open = (-3..=3).any(|k| {
+                        let p = p + along.perp() * k as f32;
+                        foot::reached(p, 8) && WORLD.room(p, cave::FLOOR)
+                    });
+                    if !open {
+                        bad.push(("way shut", p));
+                    }
+                }
+            }
+        }
+        for &(at, _) in cave::HALLS {
+            let mut around =
+                (0..24).map(|i| at + Vec2::from_angle(i as f32 * 0.7) * (0.5 + 0.12 * i as f32));
+            if !around.any(|p| foot::reached(p, 8)) {
+                bad.push(("hall shut", at));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
     #[test]
     fn the_world_is_grown_and_leaves_room() {

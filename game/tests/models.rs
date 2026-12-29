@@ -24,7 +24,8 @@ fn index(id: &str) -> usize {
 #[test]
 fn every_model_loads_whole() {
     let all = models();
-    assert_eq!((all.humans.len(), all.items.len()), (6, ITEMS.len()));
+    // Six for players and the goblin smith.
+    assert_eq!((all.humans.len(), all.items.len()), (7, ITEMS.len()));
     let mut triangles = 0;
     for (item, model) in ITEMS.iter().zip(&all.items) {
         for mesh in model.meshes.iter().chain([&model.under]) {
@@ -50,7 +51,7 @@ fn every_model_loads_whole() {
         }
         assert!(!model.meshes[0].indices.is_empty(), "{}", item.id);
         assert_eq!(model.string.is_some(), item.kind == Kind::Bow);
-        let flexes = if item.kind == Kind::Boots { 6 } else { 1 };
+        let flexes = if item.kind == Kind::Boots { 7 } else { 1 };
         assert_eq!(model.meshes.len(), flexes, "{}", item.id);
     }
     assert!(triangles > 147_594);

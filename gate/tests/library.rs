@@ -29,8 +29,21 @@ async fn resources_listed_and_read() {
     let (p, t) = (y.port(), y.ash.as_str());
     let (_, v) = req(p, t, "resources/list", json!({})).send(p).await;
     let all = v["result"]["resources"].as_array().unwrap();
-    assert_eq!(all.len(), 1);
+    assert_eq!(all.len(), 2);
     assert_eq!(all[0]["uri"], "bellward://spells");
+    assert_eq!(all[1]["uri"], "bellward://me/capabilities");
+    let caps = read_json(p, t, "bellward://me/capabilities").await;
+    assert_eq!(caps["character"], "Ash");
+    assert_eq!(caps["delivery"]["event"], EVENT);
+    assert_eq!(caps["scripts"]["restore"], "write_script.bring_back");
+    let (_, listed) = req(p, t, "tools/list", json!({})).send(p).await;
+    let names: Vec<_> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| &tool["name"])
+        .collect();
+    assert_eq!(caps["tools"], json!(names));
     let (_, v) = req(p, t, "resources/templates/list", json!({}))
         .send(p)
         .await;

@@ -32,7 +32,44 @@ impl Spot {
     }
 }
 /// Buildings by their label in town.txt.
-const BUILDINGS: [(&str, &str, &str); 41] = [
+const BUILDINGS: [(&str, &str, &str); 54] = [
+    (
+        "stilltown",
+        "Stilltown",
+        "A town on stilts in the swamp, with a herbalist and a ferryman",
+    ),
+    ("herbhouse", "the herbalist's house", "In Stilltown"),
+    (
+        "ferryhouse",
+        "the ferry house",
+        "In Stilltown, beside the jetty",
+    ),
+    ("reedhouse", "the reed cutters' house", "In Stilltown"),
+    ("green", "Millbrook", "A farm village with two shops"),
+    ("mill", "the Millbrook mill", "Flour and bread"),
+    ("mill-house", "the mill house", "Beside the mill"),
+    ("mill-cottage", "the mill cottage", "East of the green"),
+    ("stable", "the stable", "Tools for taming horses"),
+    (
+        "bell-kitchen",
+        "the kitchen yard",
+        "In First Bell. Hemp grows there, and a stove and a fire burn for the first meal",
+    ),
+    (
+        "bell-craft",
+        "the craft yard",
+        "In First Bell. A furnace, an anvil and a workbench",
+    ),
+    (
+        "bell-trade",
+        "the trade yard",
+        "In First Bell. A stall and a chest",
+    ),
+    (
+        "bell-runes",
+        "the rune yard",
+        "In First Bell. A rune table and a cauldron",
+    ),
     (
         "inn",
         "the inn",
@@ -204,7 +241,7 @@ const BUILDINGS: [(&str, &str, &str); 41] = [
     ),
 ];
 /// Bridges and docks in the order of world.txt.
-const DECKS: [(Span, &str, &str); 10] = [
+const DECKS: [(Span, &str, &str); 11] = [
     (Span::Wood, "the west bridge", "A wooden bridge to the mine"),
     (
         Span::Stone,
@@ -246,6 +283,11 @@ const DECKS: [(Span, &str, &str); 10] = [
         Span::Wood,
         "the west causeway",
         "Over the western pool in the Swamp",
+    ),
+    (
+        Span::Dock,
+        "the smugglers' dock",
+        "Behind the rocks of the Smugglers' Cove",
     ),
 ];
 const FIELDS: [(Crop, &str, &str); 4] = [
@@ -316,8 +358,49 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
             "Stone steps leading under a gate in the Desert",
         ));
         for (name, x, z, what) in [
+            (
+                "First Bell",
+                240.,
+                -19.,
+                "The gate of the walled school where new characters wake. Only pupils may be inside",
+            ),
+            (
+                "the lookout",
+                232.,
+                13.,
+                "A platform over the eastern sea, on the way to First Bell",
+            ),
+            (
+                "the wayside shrine",
+                182.,
+                -12.,
+                "A quiet place with a bench on the road to First Bell",
+            ),
+            (
+                "the Oath Ring",
+                -177.,
+                158.,
+                "The arena south of the desert road. Two people fight there for what both put into a trade",
+            ),
+            (
+                "Sandgate",
+                -203.,
+                84.,
+                "The walled market of the Desert, with food, cloth and potions",
+            ),
             ("the wreck", -51., 191., "A broken ship on the Beach"),
-            ("the smugglers' cave", -118., 158., "A cave on the Beach"),
+            (
+                "the Smugglers' Cove",
+                -118.,
+                161.,
+                "A cave on the Beach. Its two shops trade with anybody",
+            ),
+            (
+                "North Watch",
+                14.,
+                -78.,
+                "A gate on the road to the Hills, with a fire, beds and a chest",
+            ),
             ("the unicorn hollow", 206., -169., "A hollow in the Meadows"),
             (
                 "the apiary",
@@ -331,10 +414,52 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
             ("the troll cave", -250., -389., "A cave in the frozen north"),
             ("the bear den", -150., -349., "A den in the Tundra"),
             (
+                "Lantern Watch",
+                -419.5,
+                -121.,
+                "The last guards, chest and potions before the Haunted forest",
+            ),
+            (
+                "the Toll Fort",
+                91.6,
+                -280.4,
+                "Outlaws hold it across the road to the Tundra and want a toll",
+            ),
+            (
+                "Frost Keep",
+                28.,
+                -368.,
+                "A ruin in the Tundra full of raiders",
+            ),
+            (
+                "the Sunken Fort",
+                -326.,
+                135.,
+                "A ruin in the Desert full of raiders. Its stairs lead down to the caves below the tomb",
+            ),
+            (
+                "Ember Fort",
+                -294.,
+                -147.,
+                "A forge in the Volcanic waste, held by goblin smiths",
+            ),
+            (
+                "the Trappers' Post",
+                -79.,
+                -350.,
+                "Capes and boots for hides, behind a palisade in the Tundra",
+            ),
+            (
                 "the hot spring",
                 -96.,
                 -361.,
                 "Steam rises from the pool in the snow",
+            ),
+            (
+                "Deepgate",
+                -420.,
+                -217.,
+                "A bridge in the caves between the sinkhole and the crypt",
             ),
             (
                 "the crypt",

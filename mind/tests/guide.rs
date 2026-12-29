@@ -65,7 +65,20 @@ fn every_block_does_what_the_guide_says() {
             }
         }
     }
-    assert_eq!(count, 37);
+    assert_eq!(count, 40);
+}
+#[test]
+fn practice_stops_when_sparring_ends() {
+    let mut world = World::new();
+    world.sparring = Some(FOE);
+    let mut play = example("Spar at sword range", world);
+    play.run(4.).fine();
+    assert!(play.world.casts.iter().any(|c| c == "sword"));
+    play.world.sparring = None;
+    play.run(0.5).fine();
+    assert_eq!(play.world.orders.walk, Walk::Stay);
+    assert_eq!(play.world.orders.hands, Hands::Free);
+    assert_eq!(play.world.orders.face, Target::Ahead);
 }
 fn example(heading: &str, world: World) -> Play {
     let found = blocks("examples").into_iter().find(|b| b.0 == heading);

@@ -209,7 +209,7 @@ pub(super) fn under(
     // Metres from a place to the shadow of the line.
     let aside = |p: Vec2| {
         let along = (p - foot).dot(lean) / lean.length_squared().max(1e-6);
-        p.distance(on(along.clamp(cave::FLOOR, 30.)))
+        p.distance(on(along.clamp(cave::FLOOR - cave::DROP, 30.)))
     };
     let mut around: Vec<(&Actor, [f32; 4])> = vec![];
     if bodies {
@@ -242,7 +242,7 @@ pub(super) fn under(
         return hit.unwrap_or(Spot::ground(foot, 0.));
     };
     if cave::below(me.at, me.lift) {
-        for k in ((cave::FLOOR / PACE) as i32..=(2. / PACE) as i32).rev() {
+        for k in (((cave::FLOOR - cave::DROP) / PACE) as i32..=(2. / PACE) as i32).rev() {
             let h = k as f32 * PACE;
             if let Some(hit) = somebody(h) {
                 return hit;
@@ -251,11 +251,19 @@ pub(super) fn under(
             if let Some(y) = cave::ramp(at).filter(|y| h <= *y) {
                 return Spot::ground(at, y);
             }
+            let y = cave::ground(at, h.min(me.lift) + 0.5);
+            if h <= y && cave::PLAN.under(at) && feet(at, y) {
+                return Spot::ground(at, y);
+            }
         }
         return Spot::ground(on(cave::FLOOR), cave::FLOOR);
     }
     // The storey that open houses show.
-    let shown = usize::from(frame.open.map_or(storey_at(me.lift), |o| o.1));
+    let shown = usize::from(
+        frame
+            .open
+            .map_or(storey_at(TERRAIN.over(me.at, me.lift)), |o| o.1),
+    );
     let mut near: Vec<House> = vec![];
     let touches = |b: &Place| b.is_building() && aside(b.middle()) < b.reach;
     for (i, b) in TOWN.iter().enumerate().filter(|(_, b)| touches(b)) {

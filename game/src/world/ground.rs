@@ -7,7 +7,7 @@ use crate::{
     draw::*,
     sim::{Body, Snapshot, items, land::depth, stay},
     spells::beam::smooth,
-    terrain::{Area, TERRAIN},
+    terrain::{Area, Haunt, TERRAIN, Within},
     world::water::{Lot, Plot},
 };
 use glam::{Vec2, Vec3, vec2, vec3};
@@ -23,6 +23,8 @@ pub(crate) struct World {
     pub(crate) plots: HashMap<(i32, i32), Plot>,
     /// What the land is at whole metres. See `Frame::lay`.
     pub(crate) lay: HashMap<(i32, i32), [f32; 5]>,
+    /// How areas meet at whole metres. See `Frame::blend`.
+    pub(crate) blend: HashMap<(i32, i32), Option<f32>>,
     pub(crate) tiles: HashMap<(i32, i32), crate::world::kept::Tile>,
     /// Cliffs, bridges, fences and the like, by their place in `features::PLACES`.
     pub(crate) built: HashMap<usize, crate::world::kept::Patch>,
@@ -43,6 +45,8 @@ pub(crate) struct Sprig {
     pub reach: f32,
     /// Share of the wind it feels. Weed under water feels none.
     pub wind: f32,
+    /// Height of the hill it stands on.
+    pub rise: f32,
     pub solid: Vec<Vertex>,
 }
 impl Sprig {
@@ -175,6 +179,18 @@ impl Frame {
             return pos(at, 0.007);
         }
         pos(at, BED_LIFT - water)
+    }
+
+    /// Sets what was drawn since `first` on a hill. Shadows and turf follow the slope.
+    pub(crate) fn raise(&mut self, first: usize, foot: f32) {
+        for v in &mut self.solid[first..] {
+            let [x, y, z] = &mut v.position;
+            *y += match v.ink[2] {
+                14. => TERRAIN.hill(vec2(*x, *z)) + 0.02,
+                145. => TERRAIN.hill(vec2(*x, *z)),
+                _ => foot,
+            };
+        }
     }
 
     /// A leaf triangle. `lean` is how far each corner moves in a full wind.
@@ -344,11 +360,23 @@ impl Frame {
     ) -> Sprig {
         let first = self.solid.len();
         paint(self);
+        let mut solid = self.solid.split_off(first);
+        let rise = if self.world.wide {
+            TERRAIN.hill(at)
+        } else {
+            0.
+        };
+        if rise > 0. {
+            for v in &mut solid {
+                v.position[1] += rise;
+            }
+        }
         Sprig {
             at,
             reach,
             wind,
-            solid: self.solid.split_off(first),
+            rise,
+            solid,
         }
     }
     /// Small plants at the foot of a tree or boulder.
@@ -412,8 +440,9 @@ impl Frame {
                 if v.ink[2] == 146. {
                     v.position[0] += shift.x * v.ink[0];
                     v.position[2] += shift.y * v.ink[0];
-                    if v.position[1] > 0. {
-                        v.position[1] *= low;
+                    let high = v.position[1] - s.rise;
+                    if high > 0. {
+                        v.position[1] = s.rise + high * low;
                     }
                 }
                 v
@@ -482,6 +511,15 @@ impl Frame {
         } else {
             Area::Road
         };
+        if let Some(lot) = &lot {
+            out = self.verge(cell, lot);
+        }
+        if lot.is_some()
+            && let Some(home) = TERRAIN.habitat(cell + 0.5)
+            && home.deep > 0.1
+        {
+            return self.at_home(cell, home, moss);
+        }
         if wood < -0.1
             || moss < -0.25
             || matches!(district, Area::Beach | Area::Tundra | Area::Waste)
@@ -502,7 +540,7 @@ impl Frame {
             for n in 0..6 {
                 let k = key + 51 * n;
                 let p = at(130 + n * 2);
-                if wild(p) < 0.27 || TERRAIN.trail(p) < 0.18 {
+                if wild(p) < 0.27 || TERRAIN.trail(p) < 0.18 || wear(p) < 1.02 {
                     continue;
                 }
                 if rand(k + 610) < (blooms - 0.29) * 0.75 {
@@ -595,6 +633,81 @@ impl Frame {
         let p = at(501);
         if rand(key + 500) < 0.065 * edge * turf && dry(p) && wear(p) > 1.1 && wild(p) > 0.4 {
             out.push(self.sprig(p, 0.35, 1., |f| f.flowers(p, key + 510)));
+        }
+        out
+    }
+
+    /// What comes up where a herd lives.
+    fn at_home(&mut self, cell: Vec2, home: Within, moss: f32) -> Vec<Sprig> {
+        use Haunt::*;
+        let mut out = vec![];
+        let lot = Lot::new(cell + 0.5);
+        let key = ((cell.x as i32 + 900) * 331 + cell.y as i32 + 900).unsigned_abs() as usize * 11;
+        // Blades of each clump: how many clumps, how tall, and their two colors.
+        let (many, tall, colors) = match home.habitat.haunt {
+            Camp => (0.25, 0.3, [0x5f6a38, 0x8d7b45]),
+            Den => (0.9, 0.42, [0x55713c, 0x7c8a4a]),
+            Range => (0.42, 0.42, [0xa98a5e, 0xc9b184]),
+            Nest => (0.8, 0.4, [0x4a5a3c, 0x93a08c]),
+            Glade => (2.6, 0.62, [0x7f9c42, 0xc9b45a]),
+            Crag => (0.5, 0.26, [0x7b8450, 0xa39a68]),
+            Graze => (1.7, 0.17, [0x8a9a48, 0xb3a45c]),
+            Graves => (0.8, 0.44, [0x6d6a50, 0x9a8d68]),
+            Court => (1.1, 0.4, [0x5a1f2c, 0x8c2f38]),
+            Howl => (1.8, 0.52, [0x7d93a0, 0xb9c4c0]),
+            Wallow => (1.9, 0.78, [0x65703a, 0x98914e]),
+            Scrape => (0., 0., [0; 2]),
+        };
+        let bare = moss < -0.3;
+        for n in 0..3 {
+            let k = key + n * 23;
+            let p = cell + vec2(rand(k), rand(k + 1));
+            let thick = noise(p * 0.42 + 17.);
+            let share = (many - n as f32) * (0.35 + 1.3 * thick) * if bare { 0.12 } else { 1. };
+            if rand(k + 2) > share || lot.open(p) < 0.25 || TERRAIN.trail(p) < 0.2 {
+                continue;
+            }
+            if TERRAIN.shore(p) > -0.3 || TERRAIN.soil(p).height > 0.001 {
+                continue;
+            }
+            let size = tall * (0.62 + 0.6 * rand(k + 3)) * (0.7 + 0.6 * thick);
+            let c = rgb(colors[0]).lerp(rgb(colors[1]), rand(k + 4));
+            out.push(self.sprig(p, size * 0.6, 1., |f| f.blades(p, size, 6, k, c)));
+        }
+        let p = cell + vec2(rand(key + 80), rand(key + 81));
+        let free = lot.open(p) > 0.4 && TERRAIN.trail(p) > 0.3 && TERRAIN.shore(p) < -0.6;
+        let (ferns, flowers, stones) = match home.habitat.haunt {
+            Den => (0.34, 0., 0.10),
+            Nest => (0.22, 0., 0.02),
+            Glade => (0.04, 0.45, 0.),
+            Howl => (0.1, 0.12, 0.02),
+            Crag => (0., 0.04, 0.30),
+            Range => (0., 0., 0.12),
+            Camp | Graves | Court => (0., 0., 0.07),
+            Scrape => (0., 0., 0.22),
+            Graze | Wallow => (0., 0.02, 0.01),
+        };
+        let luck = rand(key + 82);
+        if !free || TERRAIN.soil(p).height > 0.001 {
+        } else if luck < stones {
+            let stone = rgb(match TERRAIN.area(p) {
+                Area::Waste => 0x4a3d42,
+                Area::Desert | Area::Beach => 0xb98a5c,
+                Area::Tundra => 0x768494,
+                _ => PALETTE.stone,
+            });
+            out.push(self.sprig(p, 0.42, 0., |f| {
+                for n in 0..3 {
+                    let size = [0.2, 0.11, 0.07][n] * (0.7 + 0.7 * rand(key + n + 90));
+                    let q = p + circle(rand(key + 94) * 6.28 + n as f32) * [0., 0.24, 0.29][n];
+                    f.cobble(pos(q, 0.), size, size * 0.62, key + n, stone);
+                }
+            }));
+        } else if !bare && luck < stones + flowers {
+            out.push(self.sprig(p, 0.35, 1., |f| f.flowers(p, key + 95)));
+        } else if !bare && luck < stones + flowers + ferns {
+            let size = 0.3 + 0.2 * rand(key + 96);
+            out.push(self.sprig(p, size, 1., |f| f.fern(p, size, key)));
         }
         out
     }

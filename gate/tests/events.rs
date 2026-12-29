@@ -367,3 +367,113 @@ async fn wait_wakes_and_times_out() {
     let v = good(p, &t, "wait", json!({ "seconds": 1, "since": 1 })).await;
     assert_eq!(v["woke"], false);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wait_preserves_acknowledgement_across_expired_quiet_entries() {
+    let y = Yard::open(quick());
+    y.record("Ash", Happening::new(Kind::Printed, "old"));
+    tokio::time::sleep(ms(500)).await;
+    y.record("Ash", Happening::new(Kind::Risen, "fresh"));
+    let event = good(
+        y.port(),
+        &y.ash,
+        "wait",
+        json!({"seconds":1,"resume":"0","max_age_ms":400}),
+    )
+    .await;
+    assert_eq!(event["since"], 0);
+    assert_eq!(event["cursor"], 2);
+    assert_eq!(event["lost"], false);
+    assert_eq!(event["woke"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wait_and_push_share_replay_and_isolate_forks() {
+    let mut settings = quick();
+    settings.branch = Some("island".into());
+    let mut y = Yard::open(settings);
+    let (p, token) = (y.port(), y.ash.clone());
+    let mut push = stream(p, &token, json!({"cursor":"0"})).await;
+    let start = push.next().await.unwrap()["params"]["cursor"].clone();
+    for _ in 0..11 {
+        y.record("Ash", Happening::new(Kind::Printed, "deposited"));
+    }
+    for _ in 0..2 {
+        y.record(
+            "Ash",
+            Happening::new(Kind::SpokenTo, "Ash?")
+                .by("Wren")
+                .to_party(true),
+        );
+    }
+    let e = push.next_event().await.unwrap();
+    assert_eq!(e["data"]["said"][0]["id"], 12);
+    assert_eq!(e["data"]["said"][1]["id"], 13);
+    let replay = good(p, &token, "wait", json!({"resume":start,"seconds":1})).await;
+    assert_eq!(replay["event_id"], e["eventId"]);
+    assert_eq!(replay["resume"], e["cursor"]);
+    assert_eq!(replay["said"], e["data"]["said"]);
+    assert_eq!(replay["count"], 2);
+    let history = good(p, &token, "history", json!({"since":0})).await;
+    assert_eq!(history["scope"], replay["scope"]);
+    assert_eq!(history["entries"][0]["wakes"], false);
+    assert_eq!(history["entries"][11]["wakes"], true);
+    let resume = json!({"resume":replay["resume"],"seconds":1});
+    let other = good(p, &y.wren, "wait", resume.clone()).await;
+    assert_eq!(other["lost"], true);
+    assert_ne!(other["scope"], replay["scope"]);
+    drop(push);
+    y.stop();
+    y.settings.branch = Some("copy".into());
+    y.start();
+    let fork = good(p, &token, "wait", resume).await;
+    assert_eq!(fork["lost"], true);
+    assert_eq!(fork["woke"], false);
+    assert_eq!(fork["cursor"], 0);
+    assert_ne!(fork["scope"], replay["scope"]);
+    let mut stream = stream(p, &token, json!({"cursor":replay["resume"]})).await;
+    assert_eq!(stream.next().await.unwrap()["params"]["truncated"], true);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gaps_are_explicit_and_recovery_replays_retained_wakes() {
+    let y = Yard::open(quick());
+    let (p, t) = (y.port(), &y.ash);
+    for _ in 0..501 {
+        y.record("Ash", Happening::new(Kind::Printed, "x"));
+    }
+    let h = good(p, t, "history", json!({"since":0})).await;
+    assert_eq!(h["lost"], true);
+    for _ in 0..1001 {
+        y.record("Ash", Happening::new(Kind::Asked, "help"));
+    }
+    let gap = good(p, t, "wait", json!({"since":0,"seconds":1})).await;
+    assert_eq!(gap["lost"], true);
+    assert_eq!(gap["cursor"], 502);
+    let retained = good(p, t, "wait", json!({"resume":gap["resume"],"seconds":1})).await;
+    assert_eq!(retained["lost"], false);
+    assert_eq!(retained["woke"], true);
+    tokio::time::sleep(ms(40)).await;
+    let expired = good(
+        p,
+        t,
+        "wait",
+        json!({"resume":gap["resume"],"max_age_ms":1,"seconds":1}),
+    )
+    .await;
+    assert_eq!(expired["lost"], true);
+    assert_eq!(expired["cursor"], 1502);
+    no(p, t, "wait", "not_allowed", json!({"since":0,"resume":"0"})).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revocation_cancels_a_wait() {
+    let y = Yard::open(quick());
+    let p = y.port();
+    let request = tool(p, &y.ash, "wait", json!({"seconds":30}));
+    let waiting = tokio::spawn(async move { request.send(p).await.1 });
+    tokio::time::sleep(ms(100)).await;
+    y.tokens.revoke("Ash");
+    let v = timeout(ms(2000), waiting).await.unwrap().unwrap();
+    assert_eq!(v["result"]["isError"], true, "{v}");
+}

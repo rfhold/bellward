@@ -81,6 +81,8 @@ pub enum Refusal {
     Possess(possess::Why),
     /// Flying about as a light.
     Wisp(possess::Why),
+    /// Ringing the bell of First Bell.
+    Bell(super::bell::Why),
 }
 /// Circles go by their place in `teleport::CIRCLES`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -99,6 +101,14 @@ pub enum Event {
     Possessed(usize),
     /// It is back in its own body.
     Woke(possess::End),
+    /// It did one of the things that pupils of First Bell have to do.
+    Lesson(super::bell::Step),
+    /// It rang the bell and got so many soul runes.
+    Rang {
+        souls: u16,
+    },
+    /// Its duel in the Oath Ring.
+    Duel(super::duel::Turn),
     /// A held spell ended because the runes of this element ran out.
     RanOut(usize),
     /// A page was used up.

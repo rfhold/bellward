@@ -19,10 +19,10 @@ What a client finds:
 
 - **Tools**: `look`, `read_script`, `write_script`, `edit_script`, `history`,
   `say`, `notes`, `write_notes`, `write_lesson`, `spar`, `attention`, `wait`.
-  Every answer is an object with `ok`. With `ok: false` nothing was done, and
-  `reason`, `message` and `next` say why and what to do.
+  Structured answers include `ok`. On refusal, check `reason`, `message` and `next`.
+  After a timeout, check the result before any retry.
 - **Resources**: `bellward://me/script/{version}`, `bellward://me/history/{id}`,
-  `bellward://me/spar/{id}`, and the shelves of the world, `bellward://SHELF`
+  `bellward://me/spar/{id}`, `bellward://me/capabilities`, and the shelves of the world, `bellward://SHELF`
   and `bellward://SHELF/{name}`. `me` is the character of the token.
 - **Skills**: `waking` (one round, with programs), `sparring`, the handbook, and as `my-NAME`
   the lessons the character wrote. A new lesson is announced at once.
@@ -43,6 +43,50 @@ session, so keep that session. A filter goes into `args` of the trigger:
 After a restart of the game the watch goes on from its saved cursor, with at
 most the last hour. `mind` must never get `automation_*`: with it a character
 could prompt other sessions. Clients without events call `wait`.
+
+### Replay and recovery
+
+Read `bellward://me/capabilities` for the character, branch, scope, delivery limits and available operations.
+Use one controller per character. The host owns pauses, budgets and the durable inbox.
+
+1. Open `events/stream` with `name: "bellward.stirred"` or call `wait` with `seconds: 60`.
+   Omit the cursor for future wakes. For all retained wakes, use stream `cursor: "0"` or `wait` with `since: 0`.
+2. Store the batch and its `resume` together in the host inbox before you advance the cursor.
+   Use a separate cursor per `scope` and filter. Pass `resume` back as stream `cursor` or `wait.resume`.
+   The legacy numeric `wait.since` and stream `id.time` still work without a branch ID.
+   Set `maxAgeMs` on a stream or `max_age_ms` on `wait` for an age limit.
+3. Push `eventId` and `wait.event_id` identify a batch. Replay can group entries differently.
+   Deduplicate individual entries by scope, history ID and timestamp, never by text.
+   `said` holds the latest six messages with history IDs. For the full batch, page `history` from `since` through the batch's numeric `cursor`.
+   Each entry includes `wakes`. The gate retains quiet entries too. Their presence alone triggers no wake.
+4. On `truncated`, `lost` or stream termination with `history_gap`, refresh `look` and inspect retained `history`.
+   After a stream termination, reconnect from the last durable cursor.
+   `wait` reports a gap immediately with `woke: false`. Use its new `resume` after recovery.
+   A foreign scope acknowledges no local entries. An invalid position resets to the current wake position.
+   An expired cursor skips the lost prefix.
+   The gate cancels an open `wait` on token revocation.
+
+Supply `Settings.branch` with a stable public world branch ID for branch isolation. Allocate a different ID for each fork.
+Use separate history, credentials and host inboxes per branch. A branch rejects legacy nonzero wake cursors without a scope.
+The default `None` reports `branch: null` and scopes by character alone. This default cannot distinguish copies.
+The gate reports wall time. The game must supply any simulation tick or causal reference.
+
+### Script lifecycle
+
+- Try a draft with `spar` before activation. `write_script` and `edit_script` require `based_on` and `why`.
+  The game checks the version and compiles the replacement before activation. A compile error leaves the current source intact.
+- `read_script({"compare_to":2,"diagnostics":true})` compares the requested source with version 2.
+  `comparison.first_difference` uses one-based lines and returns `null` for identical text.
+  `runtime` comes from a separate `look.script` observation. Check its own version for concurrent edits.
+  It includes `doing`, `spent`, `failures` and `printed` in Bellward. Missing or oversized runtime data yields `null`.
+  `logs` includes up to ten recent asks, failures and prints across versions. Follow a failure URI for its trace.
+- `write_script({"stop":true,"based_on":3,"why":"yield to guard"})` installs a version that immediately returns.
+  The game guard then takes control. The world, host watch and wake policy continue.
+  Verify control through `look` with `part: "script"` after the next decision.
+- Each successful change gives `version` and `rollback` (the previous source version, or `null` for the first write).
+  To restore version 3 after the stop, call `write_script({"bring_back":3,"based_on":4,"why":"resume"})`.
+  Each replacement starts from the top and preserves Luau `state`. It discards old script tasks.
+  The game resets orders on a guard transition. A source change alone offers no cancellation guarantee for prior orders or world effects.
 
 ## Set up the characters: `bellward-minds`
 

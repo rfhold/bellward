@@ -53,6 +53,14 @@ pub fn clock() -> u64 {
     (SystemTime::now().duration_since(UNIX_EPOCH)).map_or(0, |d| d.as_millis() as u64)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum School {
+    /// The first character of its player, for whom soul runes wait at the end.
+    First,
+    Later,
+}
+
 /// What belongs to the author of a character. Its body is in the `Moment` of the world.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Sheet {
@@ -62,6 +70,12 @@ pub struct Sheet {
     /// A window can join with this character. Its token never opens the script editor.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub window: bool,
+    /// One of the people of the game: see `link::folk`. Nobody writes its script.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub planted: bool,
+    /// It begins as a pupil of First Bell. This counts only until it has come into the world.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub school: Option<School>,
     #[serde(default)]
     pub friends: Friends,
     /// The land that its author knows of.

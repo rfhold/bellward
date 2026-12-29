@@ -27,7 +27,7 @@ From level %low% to %top% it is %whole% hours of bronze work at things of your o
 ## Good ways, alone
 | Skill | Do this |
 |---|---|
-| `mining`, `forestry`, `foraging` | `gather()` in a loop, always at the hardest kind you can work, with the best metal. See `bellward:gathering`, `bellward:world` |
+| `mining`, `forestry`, `foraging` | `gather()` in a loop, always at the hardest kind you can work, with the best metal. See `bellward:gathering`, `bellward:spots` |
 | `arcana` | Hunt animals with `bolt` or `beam` |
 | `strength` | Hunt with a blade or a staff. An axe counts too |
 | `archery` | Hunt with a bow. Arrows are not used up |

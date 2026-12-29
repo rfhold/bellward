@@ -268,6 +268,8 @@ pub struct Frame {
     lights: usize,
     /// Height of the floor that the current thing stands on, and where its pieces begin.
     pub(crate) base: f32,
+    /// Where the base height was measured, for what follows the slope of a hill from there.
+    pub(crate) slope: Option<Vec2>,
     raised: [usize; 4],
     /// The building that the player is in, by its place in `TOWN`, and the storey.
     pub open: Option<(usize, u8)>,
@@ -324,7 +326,7 @@ impl Frame {
         #[cfg(feature = "native")]
         self.figures.clear();
         self.lights = 0;
-        (self.base, self.raised) = (0., [0; 4]);
+        (self.base, self.slope, self.raised) = (0., None, [0; 4]);
         self.enter(state);
         self.bulk = 1.;
         self.hands.clear();
@@ -417,14 +419,15 @@ impl Frame {
             self.cut.clear();
             return;
         }
+        let lift = crate::terrain::TERRAIN.over(me.at, me.lift);
         let mut storey = match self.open {
             Some((_, storey)) => storey,
-            None => crate::build::storey_at(me.lift),
+            None => crate::build::storey_at(lift),
         };
-        while me.lift > f32::from(storey) * STOREY + 1.9 {
+        while lift > f32::from(storey) * STOREY + 1.9 {
             storey += 1;
         }
-        while storey > 0 && me.lift < f32::from(storey) * STOREY - 1.4 {
+        while storey > 0 && lift < f32::from(storey) * STOREY - 1.4 {
             storey -= 1;
         }
         let inside = |p: Vec2| {
@@ -464,7 +467,25 @@ impl Frame {
     /// What is drawn from here on stands on a floor at this height. All drawing code works as if
     /// that floor were at 0.
     pub(crate) fn level(&mut self, lift: f32) {
-        if lift == self.base {
+        self.rebase(lift, None);
+    }
+    /// The same for what reaches far from `at`, where the floor has this height. It keeps to the
+    /// ground of a hill.
+    pub(crate) fn sloped(&mut self, at: Vec2, lift: f32) {
+        let mut hills = crate::terrain::TERRAIN.hills.iter();
+        let near = lift > -0.2 && hills.any(|h| h.at.distance(at) < h.foot + 32.);
+        self.rebase(lift, (self.world.wide && near).then_some(at));
+    }
+    /// How far this floor lies above the one that things are drawn on now.
+    pub(crate) fn rise(&self, at: Vec2, lift: f32) -> f32 {
+        let land = &crate::terrain::TERRAIN;
+        match self.slope {
+            Some(from) => land.over(at, lift) - land.over(from, self.base),
+            None => lift - self.base,
+        }
+    }
+    fn rebase(&mut self, lift: f32, slope: Option<Vec2>) {
+        if lift == self.base && slope == self.slope {
             return;
         }
         let [solid, fx, _mats, lights] = self.raised;
@@ -482,13 +503,18 @@ impl Frame {
                 self.lights = lights;
             }
         }
-        if self.base != 0. {
+        if self.base != 0. || self.slope.is_some() {
+            let (base, slope) = (self.base, self.slope);
+            let rise = |x: f32, z: f32| match slope {
+                Some(at) => crate::terrain::TERRAIN.follow(at, base, vec2(x, z)),
+                None => base,
+            };
             for v in self.solid[solid..].iter_mut().chain(&mut self.fx[fx..]) {
-                v.position[1] += self.base;
+                v.position[1] += rise(v.position[0], v.position[2]);
             }
             #[cfg(feature = "native")]
             for m in &mut self.figures.mats[_mats..] {
-                m[0].w_axis.y += self.base;
+                m[0].w_axis.y += rise(m[0].w_axis.x, m[0].w_axis.z);
             }
         }
         self.raised = [self.solid.len(), self.fx.len(), 0, self.lights];
@@ -496,7 +522,7 @@ impl Frame {
         {
             self.raised[2] = self.figures.mats.len();
         }
-        self.base = lift;
+        (self.base, self.slope) = (lift, slope);
     }
     /// Depth of the water here, for something on the current floor.
     pub(crate) fn depth(&self, at: Vec2) -> f32 {

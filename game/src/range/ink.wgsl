@@ -12,14 +12,21 @@ struct Surface {
     @location(3) south: vec4f,
     @location(4) north: vec4f,
 }
-// Separate the district from bare earth before the corners are interpolated.
+// Separate the two districts and the share of the second from bare earth before the corners are
+// interpolated. See `blend_of` in water.rs.
 fn landscape_vertex(clip:vec4f, p:vec3f, c:vec4f, ink:vec4f) -> Surface {
     var face=Surface(clip,p,c,ink,vec4f(0.),vec4f(0.));
     if ink.z>=147. && ink.z<=151. {
         let site=floor(0.5*ink.x);
         face.ink.x-=site*2.;
-        face.south=select(vec4f(0.),vec4f(1.),vec4f(site)==vec4f(1.,2.,3.,4.));
-        face.north=select(vec4f(0.),vec4f(1.),vec4f(site)==vec4f(5.,6.,7.,8.));
+        let share=floor((site+0.5)/81.);
+        let pair=site-81.*share;
+        let second=floor((pair+0.5)/9.);
+        let first=pair-9.*second;
+        let a=vec4f(1.,2.,3.,4.);
+        let b=vec4f(5.,6.,7.,8.);
+        face.south=mix(select(vec4f(0.),vec4f(1.),vec4f(first)==a),select(vec4f(0.),vec4f(1.),vec4f(second)==a),share/8.);
+        face.north=mix(select(vec4f(0.),vec4f(1.),vec4f(first)==b),select(vec4f(0.),vec4f(1.),vec4f(second)==b),share/8.);
     }
     return face;
 }
@@ -248,7 +255,7 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
         if south.x>0. {
             albedo=mix(albedo,beach(q,lay.x)*vec3f(3.65,3.21,2.7),south.x);
         }
-        albedo=mix(albedo,mix(vec3f(0.18,0.26,0.08),vec3f(0.37,0.43,0.145),streak)*(1.+0.21*chip),south.y*0.84*(1.-dug));
+        albedo=mix(albedo,mix(vec3f(0.18,0.26,0.08),vec3f(0.37,0.43,0.145),streak)*(1.+0.21*chip),south.y*0.84*(1.-dug)*turf);
         albedo=mix(albedo,albedo*vec3f(0.72,0.88,0.92),south.z);
         let peat=mix(vec3f(0.080,0.060,0.040),vec3f(0.15,0.178,0.055),streak);
         albedo=mix(albedo,peat*(0.96+chip*0.46)*(1.-0.56*mud),north.x);
@@ -410,7 +417,12 @@ fn vista(p:vec3f, base:vec3f, kind:i32, mat:f32, normal:vec3f) -> vec3f {
         else {col=earth(p,vec3f(0.,1.,0.),0.20,0.,ember,px);}
     } else if kind==0 {
         let slope=select(-normal,normal,normal.y>0.);
-        col=earth(p,select(vec3f(0.,1.,0.),slope,lay.z<0. || north.w>0.),shade,0.,ember,px);
+        let sand=lay.z<0. || north.w>0.;
+        // A hill is not steep. One side is lit and one is dark all the same, or nobody would see it.
+        let hill=select(smoothstep(0.03,0.25,p.y),0.,sand);
+        let fall=hill*slope.xz/max(slope.y,0.2);
+        let tone=clamp(1.+2.6*dot(fall,normalize(SUN.xz)),0.42,1.75);
+        col=earth(p,select(vec3f(0.,1.,0.),slope,sand),shade,0.,ember,px)*tone;
     } else if kind==145 {
         col=earth(p,normal,shade,mat,ember,px)*mix(1.,0.84+0.26*max(normal.y,0.),mat);
     } else if kind==146 {
@@ -468,7 +480,7 @@ fn surface(p:vec3f, time:f32) -> vec4f {
     return vec4f(distance_of(col,p,vec3f(0.)),alpha);
 }
 // c: metres from shore, share of sea (-1 in a pool), metres down and across the river.
-fn water(p:vec3f, c:vec4f, time:f32, sea:f32) -> vec4f {
+fn water(p:vec3f, c:vec4f, time:f32, sea:f32, shoal:f32) -> vec4f {
     let q=p.xz;
     let still=c.y<0.;
     let salt=max(0.,c.y);
@@ -484,7 +496,7 @@ fn water(p:vec3f, c:vec4f, time:f32, sea:f32) -> vec4f {
     // Everything on the river is carried down it. The sea only drifts.
     let run=vec2f(c.z-time*select(0.62,0.085,still),c.w);
     let tide=q+vec2f(-0.20,0.05)*time;
-    let deep=smoothstep(0.2,1.8,d);
+    let deep=smoothstep(0.2,1.8,d)*(1.-0.85*shoal);
     // Moonlight lies in broad reaches.
     let reach=smoothstep(0.42,0.66,brush(askew(q)*0.13+vec2f(5.,time*0.01)));
     var dash=0.;
@@ -529,8 +541,8 @@ fn water(p:vec3f, c:vec4f, time:f32, sea:f32) -> vec4f {
     let roll=band(rolling-0.5,0.012,0.035)*smoothstep(0.46,0.66,brush(q*1.3+vec2f(time*0.04,1.)))*smoothstep(0.5,1.,d)*(1.-smoothstep(1.8,3.4,d));
     let spray=smoothstep(29.,49.,sea);
     let torrent=spray*smoothstep(0.4,0.69,brush(vec2f(sea*1.3-time*2.9,0.94*dot(q,vec2f(0.91,1.11))))+0.36*spray);
-    let ford=1.-smoothstep(1.2,4.,abs(q.y+202.+(q.x+74.)*0.36));
-    let rapid=ford*(1.-smoothstep(5.,8.,abs(q.x+74.)))*smoothstep(0.30,0.72,brush(run*1.24-time*0.32)+0.18*lace);
+    let race=run*vec2f(0.75,3.4)-vec2f(time*0.7,0.)+vec2f(0.,0.9*brush(run*vec2f(0.5,0.9)));
+    let rapid=smoothstep(0.2,0.95,shoal)*smoothstep(0.1,0.5,d)*max(0.75*smoothstep(0.62,0.80,brush(race)),0.5*smoothstep(0.66,0.80,brush(race*vec2f(1.9,2.1)+5.))*smoothstep(0.35,0.6,lace));
     let foam=0.64*rapid+0.74*torrent+salt*(1.+south.x*1.6)*max(0.22*sheet,0.30*roll);
     let line=max(max(dash*0.60,max(first*0.52,second*0.24)),max(max(0.085*current,0.26*lift),foam));
     let glare=(0.17*sky+0.08*reach)*smoothstep(0.1,0.7,d);
@@ -544,7 +556,21 @@ fn water(p:vec3f, c:vec4f, time:f32, sea:f32) -> vec4f {
     body=mix(body,vec3f(0.09,0.19,0.36),spray);
     let skyward=AIR*1.7+KEY*0.22+ember*0.5;
     let alpha=1.-(1.-line)*(1.-glare)*(1.-veil);
-    let col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);
+    var col=(light*line+skyward*glare*(1.-line)+body*veil*(1.-line)*(1.-glare))/max(alpha,0.001);
+    // Ice grows from the banks in the cold, and floes that broke off drift along.
+    let cold=smoothstep(0.35,0.9,frost);
+    if cold>0. {
+        let rim=0.5+1.9*brush(q*0.55+31.)+0.5*brush(q*2.1);
+        let floe=vec2f(brush(run*0.62+vec2f(3.,11.)),brush(run*2.6));
+        let edge=max(rim*cold-d,(floe.x+0.10*floe.y-0.80+0.06*cold)*5.);
+        let solid=smoothstep(0.,2.*px,edge)*cold;
+        let rift=band(brush(q*0.9+7.)-0.5,0.004,0.018)*smoothstep(0.35,0.6,brush(q*0.6+2.));
+        let sheen=0.80+0.26*smoothstep(0.42,0.62,brush(askew(q)*0.9+5.))-0.34*rift;
+        let thick=1.-0.45*band(edge-0.05,0.03,0.05+px);
+        let crust=vec3f(0.42,0.56,0.70)*(KEY*0.80+FILL*1.1)*sheen*thick+ember*0.4;
+        col=mix(col,crust,solid*0.9);
+        return vec4f(distance_of(col,p,vec3f(0.)),max(alpha,0.92*solid));
+    }
     return vec4f(distance_of(col,p,vec3f(0.)),alpha);
 }
 // True where something between the player and the camera opens up.
@@ -1861,12 +1887,22 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     let slip=mat2x3f(dpdx(p),dpdy(p));
     south=v.south;
     north=v.north;
-    if k>=179 && k<=182 {
+    if k>=179 && k<=184 {
         let q=askew(p.xz);
         let lamp=spill(p);
         if k==182 {
             let pale=mix(c.rgb,vec3f(0.16,0.84,0.68),0.58);
             return vec4f(pale*(0.64+0.40*normal.y+0.09*sin(time*1.3+p.x)),1.);
+        }
+        if k==184 {return vec4f(c.rgb*(0.86+0.14*normal.y),1.);}
+        if k==183 {
+            // Falling water: x goes across from 0 to 1, y up in metres.
+            let fall=vec2f(x*4.6,y*0.42+time*1.35);
+            let foam=0.6*brush(fall*vec2f(1.9,1.))+0.4*brush(fall*vec2f(4.7,1.9)+3.1);
+            let side=min(x,1.-x)*2.;
+            if side<0.34*brush(vec2f(x*3.,y*0.9+time*1.1)) {discard;}
+            let lit=smoothstep(0.40,0.74,foam+0.16*(1.-side));
+            return vec4f(mix(vec3f(0.012,0.115,0.165),vec3f(0.36,0.83,0.86),lit)+lamp*0.07,1.);
         }
         if k==181 {
             if x<0. {discard;}
@@ -1890,7 +1926,7 @@ fn fragment(v: Surface) -> @location(0) vec4f {
         let vein=smoothstep(0.01,0.065,riven.x);
         let ground=mix(vec3f(0.032,0.028,0.049),vec3f(0.11,0.094,0.119),0.42*wash+0.30*riven.y+0.28*fleck);
         let grit=mix(1.,0.54+scatter.y,smoothstep(0.42,0.81,wash));
-        let dim=ground*(0.80+0.20*vein)*grit;
+        let dim=ground*c.rgb*(0.80+0.20*vein)*grit;
         return vec4f(dim*(vec3f(0.24,0.23,0.39)+1.88*lamp)+0.025*lamp,1.);
     }
     if k==14 && p.y < -1.8 && scene.row[3].w>2.5 {
@@ -1934,7 +1970,7 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     if scene.row[3].w>1.5 && (k==0 || k==1 || k==14 || k>=140) {
         if k==141 {return surface(p,time);}
         if k==142 {return haze(p,x,c.a,time);}
-        if k==147 {return water(p,c,time,y);}
+        if k==147 {return water(p,c,time,y,offset);}
         if k==152 {
             if parted(p,1.9) {discard;}
             return vec4f(vista(p,c.rgb,1,x,normal),1.);

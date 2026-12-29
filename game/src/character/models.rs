@@ -6,26 +6,34 @@
 //! `bring_in_models.py` writes the files this module reads.
 use crate::sim::items::ItemIndex;
 use crate::sim::items::{ITEMS, Kind};
+use crate::sim::{BODIES, GOBLIN};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Mat4, Quat, Vec3, Vec4};
 use serde_json::Value;
 use std::{collections::HashMap, sync::OnceLock};
 
-pub const HUMAN_NAMES: [&str; 6] = [
+/// The last one is no choice for players.
+pub const HUMAN_NAMES: [&str; BODIES] = [
     "reed-cutter",
     "potter",
     "drover",
     "ferryman",
     "ratcatcher",
     "hearth-tender",
+    "goblin-smith",
 ];
-pub const HUMAN_FILES: [&[u8]; 6] = [
+/// The goblin smith is built on the ratcatcher and wears everything like that one.
+const fn fitting(human: usize) -> usize {
+    if human == GOBLIN { 4 } else { human }
+}
+pub const HUMAN_FILES: [&[u8]; BODIES] = [
     include_bytes!("../../assets/humans/reed-cutter.glb"),
     include_bytes!("../../assets/humans/potter.glb"),
     include_bytes!("../../assets/humans/drover.glb"),
     include_bytes!("../../assets/humans/ferryman.glb"),
     include_bytes!("../../assets/humans/ratcatcher.glb"),
     include_bytes!("../../assets/humans/hearth-tender.glb"),
+    include_bytes!("../../assets/humans/goblin-smith.glb"),
 ];
 macro_rules! item_files {
     ($($id:literal)*) => {
@@ -58,7 +66,7 @@ const ITEM_FILES: &[(&str, &[u8])] = item_files!(
     "Z01" "Z02" "Z03" "Z04" "Z05" "Z06" "Z07" "Z08" "Z09" "Z10" "Z11" "Z12" "Z13"
     "Z14" "Z15" "Z16" "Z17" "Z18" "Z19" "Z20" "Z21" "Z22" "Z23" "Z24" "Z25" "Z26" "Z27" "Z28"
     "Z29" "Z30" "Z31" "Z32" "Z33" "Z34" "Z35" "Z36" "Z37" "Z38" "Z39" "Z40" "Z41" "Z42" "Z43"
-    "Z44" "Z45" "Z46" "Z47" "Z48"
+    "Z44" "Z45" "Z46" "Z47" "Z48" "Z49" "Z50"
 );
 const PLACEMENTS: &str = include_str!("../../assets/placements.json");
 
@@ -145,7 +153,7 @@ pub struct Slot {
     /// Place of the slot in the item itself.
     pub own: Mat4,
     pub pauldron: bool,
-    pub flex: [Option<Flex>; 6],
+    pub flex: [Option<Flex>; BODIES],
 }
 pub struct Item {
     /// One mesh, or one per human if the item flexes at the ankle.
@@ -420,7 +428,7 @@ fn fits(v: &Value) -> Vec<HashMap<String, Pose>> {
             turn: Mat3::from_cols_array(&floats(&g["turn"])),
         }),
     };
-    v["fits"]
+    let mut all: Vec<HashMap<String, Pose>> = v["fits"]
         .as_array()
         .unwrap()
         .iter()
@@ -428,7 +436,11 @@ fn fits(v: &Value) -> Vec<HashMap<String, Pose>> {
             let states = states.as_object().unwrap();
             states.iter().map(|(s, p)| (s.clone(), pose(p))).collect()
         })
-        .collect()
+        .collect();
+    if all.len() == GOBLIN {
+        all.push(all[fitting(GOBLIN)].clone());
+    }
+    all
 }
 
 /// Corners that stick out in 26 directions.
@@ -514,7 +526,7 @@ fn item(id: &str, data: &'static [u8], v: &Value) -> Item {
             own: Mat4::from_cols_array(&floats(&s["own"])),
             pauldron: s["pauldron"] == true,
             flex: std::array::from_fn(|k| {
-                let f = v["fits"][k][""]["copies"][0][i].get("flex")?;
+                let f = v["fits"][fitting(k)][""]["copies"][0][i].get("flex")?;
                 Some(Flex {
                     twin: width,
                     bone: index(&f[0]),
@@ -609,7 +621,7 @@ fn item(id: &str, data: &'static [u8], v: &Value) -> Item {
     }
     let flexing = slots.iter().any(|s| s.flex[0].is_some());
     let meshes = if flexing {
-        (0..6)
+        (0..BODIES)
             .map(|k| {
                 let mut mesh = mesh.clone();
                 for c in &mut mesh.corners {

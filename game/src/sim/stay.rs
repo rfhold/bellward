@@ -65,6 +65,7 @@ impl Server {
     /// Somebody goes out, and with them all that they cast, shot or dug and that is still there.
     /// Whoever wants to keep what they own has to look at it before.
     pub fn leave(&mut self, id: usize) {
+        self.forfeit(id);
         let s = &mut self.state;
         let Some(play) = &mut s.play else { return };
         let wild = |f: &Fighter| f.beast.as_ref().is_some_and(|b| b.mind.is_some());

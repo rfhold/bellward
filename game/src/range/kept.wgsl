@@ -22,7 +22,8 @@ fn vertex(@builtin(instance_index) instance: u32, @location(0) at: vec3f, @locat
         }
         p.x += shift.x*ink.x;
         p.z += shift.y*ink.x;
-        if p.y > 0. { p.y *= low; }
+        let rise = bend.y - 131072.;
+        if p.y > rise { p.y = rise + (p.y - rise)*low; }
     } else {
         // The place of a piece is not a place but its sway: east, gust, south.
         let sway = get_world_from_local(instance)[3].xyz;

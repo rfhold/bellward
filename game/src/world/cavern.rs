@@ -2,7 +2,10 @@
 use crate::{
     draw::*,
     sim::Snapshot,
-    terrain::cave::{self, FLOOR, HALF, HALL, MINE, PLAN, POOL},
+    terrain::{
+        TERRAIN,
+        cave::{self, DROP, FLOOR, GATE, HALF, HALL, Look, MINE, PLAN, POOL},
+    },
 };
 use glam::{Vec2, Vec3, vec2, vec3};
 use std::f32::consts::TAU;
@@ -11,6 +14,41 @@ const STONE: f32 = 180.;
 const WATER: f32 = 181.;
 const LIGHT: f32 = 182.;
 const FLAT: f32 = 179.;
+const FALL: f32 = 183.;
+/// Shines by itself.
+const PLAIN: f32 = 184.;
+/// The bottom of the gorge.
+const DEEP: f32 = FLOOR - DROP;
+
+/// The color of the floor, as a factor, and the two colors between which the rock changes.
+fn paint(look: Look) -> (Vec3, Vec3, Vec3) {
+    let (floor, dark, pale) = match look {
+        Look::Burrow => (vec3(1.45, 1.05, 0.72), 0x5f4a40, 0x77604c),
+        Look::Mine => (vec3(1.35, 1.12, 0.84), 0x5a4c48, 0x6f6660),
+        Look::Ember => (vec3(1.25, 0.66, 0.58), 0x47323a, 0x6a4038),
+        Look::Web => (vec3(0.88, 0.84, 1.18), 0x4a4159, 0x5d5c78),
+        Look::Deep => (vec3(0.92, 1.12, 1.24), 0x48506a, 0x5c7284),
+        Look::Ice => (vec3(1.7, 2.35, 2.7), 0x6e8ba6, 0xa3c4d6),
+        Look::Crypt => (vec3(1.02, 1.1, 1.0), 0x4e5458, 0x66706b),
+        Look::Fungus => (vec3(0.86, 1.3, 0.98), 0x44564e, 0x56705f),
+        Look::Tomb => (vec3(2.5, 1.85, 1.02), 0x7d6549, 0xa08259),
+    };
+    (floor, rgb(dark), rgb(pale))
+}
+/// The same where one part goes over into the next.
+fn blend(p: Vec2) -> (Vec3, Vec3, Vec3) {
+    cave::looks(p).fold(
+        (Vec3::ZERO, Vec3::ZERO, Vec3::ZERO),
+        |sum, (look, share)| {
+            let one = paint(look);
+            (
+                sum.0 + one.0 * share,
+                sum.1 + one.1 * share,
+                sum.2 + one.2 * share,
+            )
+        },
+    )
+}
 
 fn seed(p: Vec2) -> usize {
     let c = cave::cell(p);
@@ -180,9 +218,11 @@ impl Frame {
         let me = state.self_of(state.you()).at;
         let far = extent + 5.;
         let close = |a: Vec2, b: Vec2| me.distance_squared(me.clamp(a, b)) <= far * far;
+        let gate = me.distance(GATE) < far + 22.;
+        let under = if gate { DEEP } else { FLOOR } - 0.14;
         self.cut_stone(
-            pos(me - far, FLOOR - 0.14),
-            pos(me + far, FLOOR - 0.14),
+            pos(me - far, under),
+            pos(me + far, under),
             rgb(0x100e1a),
             STONE,
         );
@@ -190,9 +230,20 @@ impl Frame {
             if !close(a, b) {
                 continue;
             }
-            self.cut_stone(pos(a, FLOOR), pos(b, FLOOR), Vec3::ONE, FLAT);
+            self.cave_floor(a, b, me, far);
         }
         self.glow(me, me, vec3(0.195, 0.137, 0.097), 5.8);
+        let mut lamps: Vec<Vec2> = TERRAIN.lamps.clone();
+        lamps.retain(|p| p.distance(me) < far + 3.);
+        lamps.sort_by(|a, b| a.distance_squared(me).total_cmp(&b.distance_squared(me)));
+        for p in lamps.into_iter().take(4) {
+            self.glow(p, p, vec3(0.80, 0.42, 0.15), 3.9);
+        }
+        if gate {
+            self.gorge(me, far);
+        }
+        self.buried(me, far);
+        let teal = vec3(0.095, 0.59, 0.51);
         let mut lights = vec![];
         for &(a, b) in &PLAN.walls {
             if !close(a, b) {
@@ -204,8 +255,10 @@ impl Frame {
                     let k = seed(p);
                     let height = 0.61 + 1.65 * rand(k);
                     let r = 0.58 + 0.35 * rand(k + 1);
-                    let tint = rgb(0x514559).lerp(rgb(0x586477), rand(k + 2));
+                    let (_, dark, pale) = blend(p);
+                    let tint = dark.lerp(pale, rand(k + 2));
                     self.outcrop(p, r, height, k, tint);
+                    self.behind(p, k, tint);
                     if rand(k + 3) < 0.14 {
                         let p = p + circle(6.28 * rand(k + 4)) * r * 0.76;
                         self.outcrop(p, 0.3, 0.48, k + 6, tint * 0.64);
@@ -217,8 +270,16 @@ impl Frame {
                             .map(|d| p + d * r)
                             .find(|&q| PLAN.under(q))
                         {
-                            self.fungi(foot, k);
-                            lights.push(foot);
+                            let light = match cave::look(foot) {
+                                Look::Ember => self.embers(foot, k),
+                                Look::Ice => self.ice_teeth(foot, k),
+                                Look::Crypt | Look::Tomb => self.candles(foot, k),
+                                _ => {
+                                    self.fungi(foot, k);
+                                    teal
+                                }
+                            };
+                            lights.push((foot, light));
                         }
                     }
                 }
@@ -239,26 +300,279 @@ impl Frame {
                 play.plants
                     .iter()
                     .filter(|p| p.lift < 0. && p.gone.is_none() && p.at.distance(me) < far)
-                    .map(|p| p.at),
+                    .map(|p| (p.at, teal)),
             );
         }
-        lights.sort_by(|a, b| a.distance_squared(me).total_cmp(&b.distance_squared(me)));
-        for p in lights.into_iter().take(6) {
-            self.glow(p, p, vec3(0.095, 0.59, 0.51), 3.55);
+        let off = |l: &(Vec2, Vec3)| l.0.distance_squared(me);
+        lights.sort_by(|a, b| off(a).total_cmp(&off(b)));
+        for (p, light) in lights.into_iter().take(6) {
+            self.glow(p, p, light, 3.55);
         }
     }
+    /// A strip of the floor in pieces, each corner in the color of its place.
+    fn cave_floor(&mut self, a: Vec2, b: Vec2, me: Vec2, far: f32) {
+        let gorge = (a.y - GATE.y).abs() < 22. && a.x < GATE.x + 22. && b.x > GATE.x - 22.;
+        let long = if gorge { cave::PITCH } else { 2. };
+        let mut x = a.x;
+        while x < b.x {
+            let end = (((x / long).floor() + 1.) * long).min(b.x);
+            let (low, high) = (vec2(x, a.y), vec2(end, b.y));
+            x = end;
+            let middle = (low + high) / 2.;
+            if middle.distance_squared(me) > (far + 2.).powi(2) {
+                continue;
+            }
+            let drop = if gorge { cave::drop(middle) } else { 0. };
+            if drop > 0. && drop < DROP {
+                // Two steps to a cell.
+                let (tint, ..) = blend(middle);
+                for i in 0..2 {
+                    let z = low.y + 0.25 * i as f32;
+                    let h = FLOOR - cave::drop(vec2(middle.x, z + 0.125));
+                    let worn = 0.86 + 0.2 * rand(seed(vec2(0., z)) + i);
+                    self.cut_stone(
+                        pos(vec2(low.x, z), DEEP),
+                        pos(vec2(high.x, z + 0.25), h),
+                        rgb(0x6d7680) * tint * worn,
+                        STONE,
+                    );
+                }
+                continue;
+            }
+            let h = FLOOR - drop;
+            let q = [low, vec2(high.x, low.y), high, vec2(low.x, high.y)];
+            let deep = if drop > 0. {
+                vec3(0.5, 0.66, 0.78)
+            } else {
+                Vec3::ONE
+            };
+            let tint = |p: Vec2| (blend(p).0 * deep).extend(1.);
+            let v = q.map(|p| Vertex::new(pos(p, h), tint(p), FLAT, 0., 0., 0.));
+            self.solid.extend([0, 2, 1, 0, 3, 2].map(|i| v[i]));
+        }
+    }
+    /// The walls of the gorge, its lake and the water that falls into it.
+    fn gorge(&mut self, me: Vec2, far: f32) {
+        for &(at, floor) in &PLAN.rims {
+            if at.distance_squared(me) > far * far {
+                continue;
+            }
+            let k = seed(at);
+            let (_, dark, pale) = blend(at);
+            let tint = dark.lerp(pale, rand(k + 2));
+            let half = cave::PITCH / 2.;
+            self.cut_stone(
+                pos(at - half, DEEP),
+                pos(at + half, floor),
+                tint * 0.8,
+                STONE,
+            );
+            if cave::on_bridge(at) {
+                continue;
+            }
+            let up = floor - DEEP;
+            let low = (0..8).map(|i| circle(i as f32 * TAU / 8.));
+            let low = low.filter(|d| cave::drop(at + *d * 0.7) > FLOOR - floor + 0.5);
+            let low = low.sum::<Vec2>().normalize_or_zero();
+            // Rough rock on the side of the drop, and loose stones along the edge above it.
+            let size = 0.34 + 0.2 * rand(k + 1);
+            let high = up * (0.55 + 0.42 * rand(k));
+            self.outcrop_from(at + low * 0.32, DEEP, size, high, k, tint * 1.15);
+            let size = 0.2 + 0.14 * rand(k + 4);
+            let high = 0.2 + 0.3 * rand(k + 5);
+            self.outcrop_from(at - low * 0.05, floor, size, high, k + 7, pale * 1.1);
+        }
+        let point = |p: Vec2| {
+            let edge = cave::lake(p);
+            Vertex::new(
+                pos(p, DEEP + 0.018),
+                Vec3::ONE.extend(1.),
+                WATER,
+                edge,
+                0.,
+                0.,
+            )
+        };
+        for z in -34..-6 {
+            for x in -18..18 {
+                let a = GATE + vec2(x as f32, z as f32) * 0.5;
+                if cave::lake(a + 0.25) < -0.6 {
+                    continue;
+                }
+                let q = [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y].map(|d| point(a + d * 0.5));
+                self.solid.extend([0, 1, 2, 2, 3, 0].map(|i| q[i]));
+            }
+        }
+        // The fall comes over the north end, in front of the rock.
+        let foot = GATE - Vec2::Y * 13.6;
+        for (from, to, z, top) in [
+            (-1.6, 1.35, -0.38, 1.42),
+            (1.5, 2.8, -0.9, 0.05),
+            (-3.1, -1.8, -0.9, 0.05),
+        ] {
+            let mut last: Option<[Vertex; 2]> = None;
+            for i in 0..=7 {
+                let t = i as f32 / 7.;
+                let h = DEEP + (FLOOR + top - DEEP) * t;
+                let bend = z + 0.55 * (1. - t * t);
+                let now = [(from, 0.), (to, 1.)].map(|(x, u)| {
+                    let at = pos(foot + vec2(x, bend), h);
+                    Vertex::new(at, Vec3::ONE.extend(1.), FALL, u, 0., h)
+                });
+                let now = now.map(|mut v| {
+                    v.ink[1] = h;
+                    v
+                });
+                if let Some([a, b]) = last {
+                    self.solid.extend([a, b, now[1], now[1], now[0], a]);
+                }
+                last = Some(now);
+            }
+            // The brook above it runs out of the rock.
+            if let Some([a, b]) = last.filter(|_| top > 1.) {
+                let back = [(from - 0.25, 0.), (to + 0.2, 1.)].map(|(x, u)| {
+                    let at = pos(foot + vec2(x, z - 2.7), FLOOR + top + 0.2);
+                    Vertex::new(at, Vec3::ONE.extend(1.), FALL, u, a.ink[1] + 2.7, 0.)
+                });
+                self.solid.extend([a, b, back[1], back[1], back[0], a]);
+            }
+        }
+        for i in 0..9 {
+            let t = (self.time * 0.36 + rand(i * 7 + 3)).fract();
+            let at = foot + vec2(6. * rand(i * 13 + 1) - 3., 0.8 + 0.6 * rand(i + 40));
+            let mist = vec3(0.34, 0.66, 0.72).extend(0.15 * (1. - t) * (t * 6.).min(1.));
+            self.halo(pos(at, DEEP + 0.2 + 1.1 * t), 0.5 + 1.1 * t, mist);
+        }
+        let shine = vec3(0.045, 0.36, 0.42);
+        self.glow(foot + vec2(-2., 4.), foot + vec2(2., 4.), shine, 6.5);
+    }
+    /// What stands below. It is lit like the rock around it.
+    #[cfg(feature = "native")]
+    fn buried(&mut self, me: Vec2, far: f32) {
+        // Whoever walks under the bridge must be seen: then only its feet stay.
+        let low = self.base < FLOOR - 0.6;
+        for m in &TERRAIN.buried {
+            if m.at.distance(me) > far + m.radius() {
+                continue;
+            }
+            let over = m.at.distance(GATE) < 1.;
+            let foot = pos(m.at, cave::ground(m.at, FLOOR));
+            let turn = glam::Quat::from_rotation_y(m.turn);
+            for face in Self::model(*m) {
+                if over && low && face.corners.iter().any(|v| v.y > -0.9) {
+                    continue;
+                }
+                let p = face.corners.map(|v| foot + turn * v * m.size);
+                self.face(p, face.color, if face.glow { PLAIN } else { STONE });
+            }
+        }
+    }
+    #[cfg(not(feature = "native"))]
+    fn buried(&mut self, _: Vec2, _: f32) {}
+    /// Bigger rocks behind the wall, darker with every row, so that it does not end in a line.
+    fn behind(&mut self, p: Vec2, k: usize, tint: Vec3) {
+        let ways = (0..8).map(|i| circle(i as f32 * TAU / 8.));
+        let out: Vec2 = ways.filter(|d| PLAN.under(p + *d)).map(|d| -d).sum();
+        let Some(out) = out.try_normalize() else {
+            return;
+        };
+        for (i, (away, size, dim, often)) in [
+            (1.15, 0.85, 0.50, 0.42),
+            (2.5, 1.25, 0.26, 0.22),
+            (4.1, 1.6, 0.12, 0.13),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let k = k + 211 * (i + 1);
+            let at = p + out * away + circle(rand(k + 3) * TAU) * 0.3;
+            let mut near = (0..8).map(|j| circle(j as f32 * TAU / 8.) * (size + 0.4));
+            if rand(k) > often || PLAN.under(at) || near.any(|d| PLAN.under(at + d)) {
+                continue;
+            }
+            // Rock in the south of a passage would hide it.
+            let high = if out.y > 0.3 {
+                0.7
+            } else {
+                1.5 + 0.5 * i as f32
+            };
+            self.outcrop(at, size, high * (0.8 + 0.6 * rand(k + 5)), k, tint * dim);
+        }
+    }
+    /// Cracks in the ground with fire under them.
+    fn embers(&mut self, p: Vec2, k: usize) -> Vec3 {
+        let heat = 0.8 + 0.2 * (self.time * 1.7 + rand(k) * 9.).sin();
+        for i in 0..6 {
+            let j = k + i * 17;
+            let way = circle(i as f32 * 1.05 + rand(j) * 0.7);
+            let (a, b) = (p + way * 0.09, p + way * (0.32 + 0.4 * rand(j + 1)));
+            let side = way.perp() * (0.035 + 0.04 * rand(j + 2));
+            let h = FLOOR + 0.016;
+            let c = rgb(0xff7a2a).lerp(rgb(0xffc252), rand(j + 3)) * heat;
+            self.face([pos(a - side, h), pos(a + side, h), pos(b, h)], c, PLAIN);
+        }
+        self.outcrop(p, 0.13, 0.12, k, rgb(0x33232a));
+        self.halo(
+            pos(p, FLOOR + 0.12),
+            0.8,
+            vec3(1., 0.32, 0.08).extend(0.2 * heat),
+        );
+        vec3(0.78, 0.23, 0.055) * heat
+    }
+    /// Clear ice that grows out of the rock.
+    fn ice_teeth(&mut self, p: Vec2, k: usize) -> Vec3 {
+        for i in 0..5 {
+            let j = k + i * 19;
+            let foot = pos(p + circle(i as f32 * 2.4) * 0.3 * rand(j + 9), FLOOR - 0.03);
+            let lean = circle(rand(j + 1) * TAU) * 0.2;
+            let (r, h) = (0.06 + 0.07 * rand(j + 2), 0.3 + 0.75 * rand(j + 3));
+            let tip = foot + pos(lean, h);
+            let ring = |n: usize| foot + pos(circle(n as f32 * TAU / 5. + rand(j)) * r, 0.);
+            for n in 0..5 {
+                let (a, b) = (ring(n), ring(n + 1));
+                let (c, d) = (a + pos(lean, h) * 0.7, b + pos(lean, h) * 0.7);
+                let tint = rgb(0x8fd0ec) * (0.38 + 0.13 * ((n * 2) % 5) as f32);
+                self.face([a, b, c], tint, PLAIN);
+                self.face([c, b, d], tint, PLAIN);
+                self.face([c, d, tip], tint * 1.35, PLAIN);
+            }
+        }
+        self.halo(pos(p, FLOOR + 0.3), 0.9, vec3(0.3, 0.68, 1.).extend(0.13));
+        vec3(0.17, 0.42, 0.62)
+    }
+    fn candles(&mut self, p: Vec2, k: usize) -> Vec3 {
+        for i in 0..4 {
+            let j = k + i * 23;
+            let at = p + circle(i as f32 * 1.9 + rand(j)) * (0.08 + 0.16 * rand(j + 1));
+            let h = 0.09 + 0.22 * rand(j + 2);
+            let wax = rgb(0xcfc3a4);
+            self.cut_stone(
+                pos(at - 0.035, FLOOR),
+                pos(at + 0.035, FLOOR + h),
+                wax,
+                STONE,
+            );
+            let sway = 0.8 + 0.2 * (self.time * 6. + rand(j) * 40.).sin();
+            self.mote(pos(at, FLOOR + h + 0.06), 0.035 * sway, rgb(0xffcf72), 0.9);
+        }
+        self.halo(pos(p, FLOOR + 0.3), 0.7, vec3(1., 0.52, 0.16).extend(0.2));
+        vec3(0.62, 0.34, 0.12)
+    }
     fn outcrop(&mut self, at: Vec2, size: f32, height: f32, k: usize, color: Vec3) {
+        self.outcrop_from(at, FLOOR, size, height, k, color);
+    }
+    fn outcrop_from(&mut self, at: Vec2, foot: f32, size: f32, height: f32, k: usize, color: Vec3) {
         let tilt = circle(rand(k + 89) * TAU) * size * 0.42;
-        let top = pos(at + tilt, FLOOR + height);
+        let top = pos(at + tilt, foot + height);
         let ring = |i: usize| {
             let i = i % 6;
             let turn = (i as f32 + rand(k + 10) * 0.8) * TAU / 6.;
             let d = circle(turn) * size * (0.88 + 0.22 * rand(k + i * 31));
             [
-                pos(at + d, FLOOR - 0.2),
+                pos(at + d, foot - 0.2),
                 pos(
                     at + 0.78 * d + tilt * 0.4,
-                    FLOOR + height * (0.48 + rand(k + 11 + i) * 0.37),
+                    foot + height * (0.48 + rand(k + 11 + i) * 0.37),
                 ),
             ]
         };

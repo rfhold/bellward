@@ -24,6 +24,8 @@ pub use input::same_choice;
 pub use window::Remote;
 
 const GRACE: u32 = 15 * 60;
+/// For somebody who fights a duel.
+const DUEL_GRACE: u32 = 30 * 60;
 const INTERVAL: u32 = 3;
 const HOLD: u32 = 6;
 /// Samples that may wait for their tick. A longer queue would delay everything the player does.
@@ -169,7 +171,12 @@ impl Seat {
             || f.ails.has(Ail::Poison)
             || a.heat > 0.
             || self.combat.is_some_and(|t| s.tick.wrapping_sub(t) < GRACE);
-        self.expires = s.tick.wrapping_add(if stays { GRACE } else { 0 });
+        let grace = match stays {
+            _ if play.duels(self.id) => DUEL_GRACE,
+            true => GRACE,
+            false => 0,
+        };
+        self.expires = s.tick.wrapping_add(grace);
         let play = server.field().1;
         if let Some(leader) = play.fighters[self.id].ridden {
             play.unbind(leader);

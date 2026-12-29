@@ -59,7 +59,9 @@ const PLAYER: u32 = 0xfff0cf;
 /// The player's own grave.
 const GRAVE: u32 = 0xc3dbe6;
 /// Muted coat colors, in the order of `grounds::HUMANS`.
-const TONES: [u32; 6] = [0x8fc0b4, 0xd59e75, 0xd6c97b, 0x99b3d4, 0xbe9fbe, 0xcd8879];
+const TONES: [u32; 7] = [
+    0x8fc0b4, 0xd59e75, 0xd6c97b, 0x99b3d4, 0xbe9fbe, 0xcd8879, 0x8fa45c,
+];
 
 /// How the map lies: the ground directions of its right and its lower side.
 #[derive(Clone, Copy)]
@@ -156,6 +158,8 @@ pub struct Chart {
     /// Areas from the lowest up, then symbols.
     features: Vec<Feature>,
     scenery: Vec<(Body, Vec2)>,
+    /// The symbols name their things by number, and those begin after the people.
+    people: usize,
     pub large: bool,
 }
 fn scenery(s: &Snapshot) -> impl Iterator<Item = (Body, Vec2)> {
@@ -271,11 +275,13 @@ impl Chart {
         Self {
             features,
             scenery: scenery(s).collect(),
+            people: s.play.as_ref().unwrap().fighters.len(),
             large: false,
         }
     }
     pub fn fits(&self, s: &Snapshot) -> bool {
-        self.scenery.iter().copied().eq(scenery(s))
+        self.people == s.play.as_ref().unwrap().fighters.len()
+            && self.scenery.iter().copied().eq(scenery(s))
     }
     /// A made-up world of 500 by 500 m with 5,000 features, for timing.
     pub fn large(s: &Snapshot) -> Self {
@@ -312,6 +318,7 @@ impl Chart {
         Self {
             features,
             scenery: scenery(s).collect(),
+            people: s.play.as_ref().unwrap().fighters.len(),
             large: true,
         }
     }
@@ -658,6 +665,28 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
         for &(a, b) in &cave::PLAN.ground {
             strip(a, b, 0x6b6977);
         }
+        if me.at.distance(cave::GATE) < reach + 22. {
+            for z in -34..32 {
+                for x in -18..18 {
+                    let at = cave::GATE + Vec2::new(x as f32, z as f32) * 0.5;
+                    let middle = at + 0.25;
+                    let drop = cave::drop(middle);
+                    if drop <= 0. {
+                        continue;
+                    }
+                    let tint = if cave::on_bridge(middle) {
+                        0x9a8f86
+                    } else if cave::lake(middle) > 0. {
+                        0x36767e
+                    } else if drop < cave::DROP {
+                        0x85808c
+                    } else {
+                        0x43424f
+                    };
+                    strip(at, at + 0.5, tint);
+                }
+            }
+        }
         if me.at.distance(cave::POOL) < reach + 7. {
             for z in -10..10 {
                 for x in -13..13 {
@@ -951,7 +980,11 @@ mod tests {
         assert!((area - real).abs() < 0.01 * real, "{area} {real}");
         assert!(of(PATH).len() > 1000 && of(BOARDS).len() > 100);
         // Every building lies where the game has it.
-        for p in TOWN.iter().filter(|p| p.is_building()) {
+        let floors = |p: &&Place| {
+            let mut all = p.site.plan.storeys.iter();
+            p.is_building() && all.any(|s| !s.rooms.is_empty() || !s.decks.is_empty())
+        };
+        for p in TOWN.iter().filter(floors) {
             let all = of(HOUSE);
             assert!(
                 all.iter().any(|c| c.at.distance(p.middle()) < p.reach),

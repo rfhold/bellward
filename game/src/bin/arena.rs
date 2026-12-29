@@ -16,9 +16,17 @@ use std::{collections::BTreeMap, time::Instant};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "minds")]
+    if matches!(args.first().map(String::as_str), Some("trial" | "replay")) {
+        if let Err(e) = trials::main(&args) {
+            eprintln!("arena: {e}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let [left, right, rest @ ..] = &args[..] else {
         eprintln!(
-            "arena SIDE SIDE [FIGHTS] [FIRST SEED] [MOST SECONDS]\nA side is a list such as \
+            "arena SIDE SIDE [FIGHTS] [FIRST SEED] [MOST SECONDS]\nWith minds: arena trial PLAN.json | arena replay RESULTS.jsonl\nA side is a list such as \
              fighter,healer or swordsman@30,healer@30 for people of level 30."
         );
         eprintln!("Brains: {}", NAMES.join(", "));
@@ -105,4 +113,153 @@ fn main() {
         *causes.entry(what).or_insert(0) += 1;
     }
     println!("falls by {causes:?}");
+}
+
+#[cfg(feature = "minds")]
+mod trials {
+    use bellward_effects::{
+        bots::arena::trial::{
+            Match, Policy, Scene, Tape, divergence, fingerprint, record, replay, starts,
+        },
+        sim::{DT, Numbers},
+    };
+    use serde::{Deserialize, Serialize};
+    use std::{
+        collections::BTreeSet,
+        error::Error,
+        fs,
+        io::{BufRead, BufReader, Write},
+        path::Path,
+    };
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "snake_case")]
+    enum Controller {
+        Rust(String),
+        Variant {
+            brain: String,
+            tactics: bellward_effects::bots::Tactics,
+        },
+        Luau {
+            file: String,
+            version: u32,
+        },
+    }
+    impl Controller {
+        fn load(self, dir: &Path) -> std::io::Result<Policy> {
+            Ok(match self {
+                Self::Rust(name) => Policy::Rust(name),
+                Self::Variant { brain, tactics } => Policy::Variant { brain, tactics },
+                Self::Luau { file, version } => Policy::Luau {
+                    source: fs::read_to_string(dir.join(file))?,
+                    version,
+                },
+            })
+        }
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Plan {
+        scene: Scene,
+        sides: Vec<Vec<String>>,
+        seeds: Vec<u32>,
+        ticks: u32,
+        starts: String,
+        old: Controller,
+        new: Controller,
+    }
+
+    #[derive(Serialize, Deserialize, PartialEq)]
+    #[serde(deny_unknown_fields)]
+    struct Build {
+        schema: u32,
+        binary: String,
+        balance: String,
+        tick_hz: u32,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        build: Build,
+        seeds: Vec<u32>,
+        branch: String,
+        tape: Tape,
+    }
+
+    pub fn main(args: &[String]) -> Result<(), Box<dyn Error>> {
+        let [mode, path] = args else {
+            return Err("expected trial PLAN.json or replay RESULTS.jsonl".into());
+        };
+        let binary = fingerprint(fs::read(std::env::current_exe()?)?);
+        let balance = fingerprint(format!("{:?}", *Numbers::default()));
+        let build = || Build {
+            schema: 1,
+            binary: binary.clone(),
+            balance: balance.clone(),
+            tick_hz: DT.recip().round() as u32,
+        };
+        if mode == "replay" {
+            let mut count = 0;
+            for line in BufReader::new(fs::File::open(path)?).lines() {
+                let row: Row = serde_json::from_str(&line?)?;
+                if row.build != build() {
+                    return Err("incompatible build, balance or schema".into());
+                }
+                replay(&row.tape).map_err(|e| format!("row {}: {e}", count + 1))?;
+                count += 1;
+            }
+            if count == 0 {
+                return Err("empty replay".into());
+            }
+            println!("verified {count} input tapes");
+            return Ok(());
+        }
+        let plan: Plan = serde_json::from_slice(&fs::read(path)?)?;
+        if plan.starts != "all"
+            || plan.seeds.is_empty()
+            || plan.seeds.iter().collect::<BTreeSet<_>>().len() != plan.seeds.len()
+        {
+            return Err("require all starts and a nonempty list of distinct seeds".into());
+        }
+        let dir = Path::new(path).parent().unwrap();
+        let old = plan.old.load(dir)?;
+        let new = plan.new.load(dir)?;
+        if old.id() == new.id() {
+            return Err("identical policy identifiers".into());
+        }
+        let mut out = std::io::stdout().lock();
+        for &seed in &plan.seeds {
+            for start in starts(plan.sides.len())? {
+                let fixture = Match {
+                    scene: plan.scene,
+                    sides: plan.sides.clone(),
+                    seed,
+                    start,
+                    ticks: plan.ticks,
+                };
+                for (branch, policy) in [("old", &old), ("new", &new)] {
+                    let tape = record(&fixture, policy, 1)?;
+                    let again = bellward_effects::bots::arena::trial::repeat(&fixture, policy, 2)?;
+                    if let Some(tick) = divergence(&tape, &again) {
+                        return Err(
+                            format!("repeat divergence: {fixture:?} {branch} tick {tick}").into(),
+                        );
+                    }
+                    let row = Row {
+                        build: build(),
+                        seeds: plan.seeds.clone(),
+                        branch: branch.into(),
+                        tape,
+                    };
+                    let bytes = serde_json::to_vec(&row)?;
+                    replay(&serde_json::from_slice::<Row>(&bytes)?.tape)?;
+                    out.write_all(&bytes)?;
+                    out.write_all(b"\n")?;
+                }
+            }
+        }
+        Ok(())
+    }
 }

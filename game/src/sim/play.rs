@@ -177,6 +177,14 @@ pub struct Notice {
 
 #[derive(Clone, Debug, Default)]
 pub struct Fighter {
+    /// It still learns in First Bell. See `sim::bell`.
+    pub pupil: Option<super::bell::Pupil>,
+    /// A Warden or teacher of First Bell, whom nobody can hurt.
+    pub keeper: bool,
+    /// Its red mark never fades, and all in its pack falls with it.
+    pub outlaw: bool,
+    /// Negative is red, positive is protective. One ground symbol per level.
+    pub reputation: i8,
     pub mount: Option<Box<mounts::Mount>>,
     pub wary: u32,
     pub rope: Option<mounts::Rope>,
@@ -220,6 +228,7 @@ pub struct Fighter {
     pub(crate) impulse: Vec3,
     pub tether: Option<Tether>,
     pub gear: Gear,
+    pub trade: super::trade::Trade,
     /// Bow draw, 0 to 1. Zero unless a bow is being drawn.
     pub draw: f32,
     /// Counts up to `PICKUP_TICKS` while reaching for an item.
@@ -395,6 +404,11 @@ pub struct Cue {
 }
 #[derive(Clone, Debug, Default)]
 pub struct Play {
+    pub(super) incidents: super::reputation::Incidents,
+    /// In the Oath Ring.
+    pub duel: Option<super::duel::Duel>,
+    pub verdict: Option<super::duel::Verdict>,
+    pub(crate) judgments: Vec<super::reputation::Judgment>,
     pub(crate) reflected: Vec<(usize, usize, f32)>,
     pub(crate) embers: Vec<rare::Ember>,
     pub fighters: Vec<Fighter>,
@@ -524,6 +538,7 @@ impl Play {
     }
     /// A carried shield stopped this much damage.
     pub(crate) fn parry(&mut self, id: usize, p: &Actor, damage: f32, by: usize) {
+        self.learnt(id, super::bell::Step::Block);
         let f = &mut self.fighters[id];
         if by != id && f.wears(OFF, "H06") {
             self.reflected
@@ -537,14 +552,26 @@ impl Play {
     }
     /// A weapon hit, reduced by armor.
     pub(super) fn wound(&mut self, id: usize, p: &mut Actor, damage: f32, push: Vec2) {
+        self.weapon_hit(id, id, p, damage, push);
+    }
+    pub(super) fn weapon_hit(
+        &mut self,
+        by: usize,
+        id: usize,
+        p: &mut Actor,
+        damage: f32,
+        push: Vec2,
+    ) {
         let n = &self.balance;
         let f = &mut self.fighters[id];
         let stops = f.gear.protection(n);
         f.learn(Skill::Defense, damage.min(p.hp) * stops, n);
-        p.hurt(damage * (1. - stops) * f.suffers(n) * f.stone_skin());
-        if !f.firm() {
+        let damage = damage * (1. - stops) * f.suffers(n) * f.stone_skin();
+        let firm = f.firm();
+        if !firm && !self.parted(by, id, false) {
             p.velocity += push * beasts::yields(p.kind);
         }
+        p.hurt(self.hostile(by, id, p.hp, damage));
         p.flinch = 0.15;
     }
 }
@@ -552,6 +579,8 @@ impl Play {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pad {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trade: Option<super::trade::Command>,
     pub aim: Vec2,
     pub ground: Vec2,
     pub movement: Vec2,
@@ -1006,6 +1035,8 @@ impl Play {
         if let Some(pick) = pad.pick {
             if let items::Pick::Drink(item) = pick {
                 self.drink(id, &mut actors[id], item, tick + 1);
+            } else if pick == items::Pick::Bell {
+                self.ring_bell(id, &p);
             } else if let Some(item) = f.gear.clings(pick) {
                 f.events.push(Event::Refused(Refusal::Clings(item)));
             } else if let Some(old) = f.gear.drop_pick(pick) {
@@ -1057,6 +1088,8 @@ impl Server {
         let person = |f: &Fighter| f.beast.is_none() && f.human == index;
         if let Some(i) = fighters.iter().position(person) {
             fighters[i].human = fighters[0].human;
+            fighters[0].human = index;
+        } else if index == super::GOBLIN {
             fighters[0].human = index;
         }
     }
@@ -1147,6 +1180,7 @@ impl Server {
     }
     fn step_pads(&mut self, mut pads: Vec<Pad>) {
         let s = &mut self.state;
+        super::trade::step(s, &mut pads);
         beasts::think_all(s, &mut pads, &self.controllers);
         let play = s
             .play
@@ -1165,6 +1199,8 @@ impl Server {
         play.touches.clear();
         play.shocks.clear();
         play.trace.clear();
+        play.judgments.clear();
+        play.incidents.begin(s.tick.wrapping_add(1));
         play.memory.sources.clear();
         for (id, (f, a)) in play.fighters.iter_mut().zip(&mut s.actors).enumerate() {
             f.digest(id, a, &n, &mut play.trace);
@@ -1211,6 +1247,7 @@ impl Server {
         mounts::orders(s, &mut pads, &mut self.paths);
         let play = s.play.as_mut().unwrap();
         let before: Vec<_> = s.actors.iter().map(|a| (a.at, a.hp)).collect();
+        let was = play.whereabouts(&s.actors);
         let tick = s.tick;
         let poses: Vec<_> = play
             .fighters
@@ -1594,6 +1631,9 @@ impl Server {
         self.wisps(&wishes);
         self.tend();
         let s = &mut self.state;
+        s.play.as_mut().unwrap().school(&was, &mut s.actors);
+        self.referee(&was);
+        let s = &mut self.state;
         s.follow();
         let land = &mut s.play.as_mut().unwrap().land;
         land.note(&s.actors);
@@ -1848,6 +1888,8 @@ impl Server {
                 self.state.actors[o.id].dir = (o.cmd.aim - p.at).normalize_or(p.dir);
             }
             let wane = f32::from(u8::from(o.echo));
+            let play = self.state.play.as_mut().unwrap();
+            play.learnt(o.id, super::bell::Step::Cast);
             self.cast_part(o.id, o.cmd, o.charge, o.hand, o.stack, wane);
             self.state.actors[o.id].dir = p.dir;
         }
@@ -1865,10 +1907,14 @@ impl Server {
                 matches!(a.kind, Body::Beast(_)) && a.hp > 0. && a.closest(aim).distance(aim) < 0.9
             });
             // What flies is aimed at too.
-            let high = near.fold(1., |high: f32, a| match a.lift - p.lift {
+            let ground = &crate::terrain::TERRAIN;
+            let mine = ground.over(p.at, p.lift);
+            let high = near.fold(1., |high: f32, a| match ground.over(a.at, a.lift) - mine {
                 up if up >= 1.5 => a.waist() + up,
                 _ => high.min(a.waist()),
             });
+            // On a hill the ground at the cursor is higher or lower than here.
+            let high = high + ground.follow(p.at, p.lift, aim) - p.lift;
             arrow::loose(self.state.play.as_mut().unwrap(), id, &p, aim, high, draw);
         }
     }
@@ -1986,6 +2032,7 @@ impl Server {
                     at: p.at + d * ward_hit(p.at, d, p.lift, *w).map_or(dist, |(t, _)| t),
                     height: 1.1 + p.lift - w.lift,
                 });
+                play.learnt(w.owner, super::bell::Step::Block);
                 continue;
             }
             if !s.actors[j].kind.living() {
@@ -2005,6 +2052,7 @@ impl Server {
             }
             if play.fighters[j].guards(&s.actors[j], p.at) {
                 let q = &mut s.actors[j];
+                play.hostile(id, j, q.hp, 0.);
                 let contact = q.at - d * 0.45;
                 if !play.fighters[j].wears(items::CAPE, "O05") {
                     q.velocity += d * hit.push * 0.4;
@@ -2023,7 +2071,7 @@ impl Server {
             } else {
                 damage
             };
-            play.wound(j, &mut s.actors[j], damage, d * hit.push);
+            play.weapon_hit(id, j, &mut s.actors[j], damage, d * hit.push);
             let weapon = match a {
                 Action::Natural(Natural::Butt) if play.fighters[id].wears(items::HEAD, "J09") => {
                     play.fighters[id].gear.item(items::HEAD)
@@ -2090,7 +2138,8 @@ impl Server {
         let harm = source.map_or(1., |(_, _, by, _)| play.harm(by));
         let wards = Wards::of(&s.effects);
         let mut fallen = vec![];
-        for (id, f) in play.fighters.iter_mut().enumerate() {
+        for id in 0..play.fighters.len() {
+            let f = &mut play.fighters[id];
             let p = &mut s.actors[id];
             if p.kind == Body::Gone || Beast::asleep(f) {
                 continue;
@@ -2192,7 +2241,9 @@ impl Server {
             {
                 // The water gives its caster no more than the bare spell.
                 let harm = if by == id { 1. } else { harm };
-                let hurt = p.hp.min(n.healing.water * might * f.suffers(&n) * harm);
+                let hurt = n.healing.water * might * f.suffers(&n) * harm;
+                f.conduct = 26;
+                let hurt = p.hp.min(play.hostile(by, id, p.hp, hurt));
                 let old = p.hp;
                 p.hurt(hurt);
                 play.trace
@@ -2205,10 +2256,10 @@ impl Server {
                 });
                 p.shock = 0.34;
                 p.flinch = 0.15;
-                f.conduct = 26;
                 play.cues
                     .push(Cue::new(CueKind::Shock, id, p.at, at).on(p.lift));
             }
+            let f = &mut play.fighters[id];
             let deaths = std::mem::take(&mut p.deaths);
             if deaths > 0 && play.land.solid.is_some() {
                 fallen.extend(std::iter::repeat_n(id, deaths as usize));

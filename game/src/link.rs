@@ -10,6 +10,7 @@ macro_rules! complain {
 use complain;
 mod chapters;
 pub mod facts;
+pub mod folk;
 pub mod give;
 mod goods;
 mod lore;

@@ -17,7 +17,7 @@ use std::{
 /// Milliseconds that 99 of 100 ticks have to stay under.
 const GOAL: f64 = 14.;
 const PEOPLE: usize = 1000;
-const MOBS: usize = 600;
+const MOBS: usize = 606;
 
 /// One measurement at a time.
 fn alone() -> MutexGuard<'static, ()> {

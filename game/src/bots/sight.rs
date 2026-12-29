@@ -73,7 +73,10 @@ impl Eyes {
     pub fn marked(&self, lift: f32, at: Vec2, height: f32, far: f32) -> bool {
         let distance = self.at.distance(at);
         distance < far
-            && (height - lift).abs() < 1.5
+            && (crate::terrain::TERRAIN.over(at, height)
+                - crate::terrain::TERRAIN.over(self.at, lift))
+            .abs()
+                < 1.5
             && (distance < 3. || self.uncovered(at, height))
     }
     fn uncovered(&self, at: Vec2, lift: f32) -> bool {
@@ -97,6 +100,26 @@ impl Eyes {
 }
 
 impl crate::sim::Snapshot {
+    #[cfg(feature = "minds")]
+    pub(crate) fn visible_reputation(&self, view: usize, id: usize, reach: f32) -> i8 {
+        let f = &self.play.as_ref().unwrap().fighters[id];
+        if view == id || f.reputation == 0 {
+            return f.reputation;
+        }
+        let me = self.self_of(view);
+        let a = &self.actors[id];
+        let eyes = Eyes::new(self.solid().is_some(), me.at, me.lift);
+        if a.kind == crate::sim::Body::Person
+            && f.wisp.is_none()
+            && me.at.distance_squared(a.at) < reach * reach
+            && eyes.uncovered(a.at, a.lift)
+        {
+            f.reputation
+        } else {
+            0
+        }
+    }
+
     /// Only equipment on the body whose eyes are here counts.
     pub fn item_marks(&self, id: usize, reach: f32) -> impl Iterator<Item = Vec2> + '_ {
         let p = self.self_of(id);

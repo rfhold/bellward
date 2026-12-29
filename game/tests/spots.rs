@@ -28,6 +28,7 @@ const HOLD: Pad = Pad {
     own: None,
     pick: None,
     press: None,
+    trade: None,
 };
 const PRESS: Pad = Pad {
     pickup: true,

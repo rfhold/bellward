@@ -9,6 +9,7 @@ use bevy::{
     render::render_resource::BlendState,
 };
 pub mod atlas;
+pub mod chest;
 pub mod demo;
 mod facts;
 pub mod hud;
@@ -17,9 +18,12 @@ pub mod layout;
 mod map;
 pub mod page;
 mod panel;
+pub mod shop;
 mod skills;
+pub mod stake;
 pub mod station;
 mod talk;
+pub mod trade;
 mod work;
 pub use facts::{LOG_TIME, RING_KEYS, chips};
 pub use map::{Lie, REACH};

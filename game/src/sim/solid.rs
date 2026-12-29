@@ -42,9 +42,34 @@ pub(crate) fn level(a: f32, b: f32) -> bool {
     (a - b).abs() < APART
 }
 
+/// Height over the ground, for a hill lifts whoever stands on it. Below the ground there are none.
+pub(crate) fn above(solid: Option<&Solid>, p: Vec2, lift: f32) -> f32 {
+    if solid.is_none() {
+        return lift;
+    }
+    TERRAIN.over(p, lift)
+}
+/// Can things at these two places reach each other, as far as height goes? On a slope the ground
+/// between them rises too.
+pub(crate) fn even(solid: Option<&Solid>, a: Vec2, high_a: f32, b: Vec2, high_b: f32) -> bool {
+    level(above(solid, a, high_a), above(solid, b, high_b))
+}
+/// Does a hill rise between the two, over the straight line from chest to chest?
+fn crest(a: Vec2, high_a: f32, b: Vec2, high_b: f32) -> bool {
+    if high_a.min(high_b) < -0.2 || TERRAIN.hills.is_empty() {
+        return false;
+    }
+    let n = a.distance(b).ceil();
+    (1..n as i32).any(|i| {
+        let t = i as f32 / n;
+        TERRAIN.hill(a.lerp(b, t)) > high_a + (high_b - high_a) * t + AIM
+    })
+}
+
 /// Can something at one place act on something at another: near in height, with no wall between?
 pub(crate) fn reaches(solid: Option<&Solid>, a: Vec2, high_a: f32, b: Vec2, high_b: f32) -> bool {
-    level(high_a, high_b) && solid.is_none_or(|s| s.clear(a, b, high_a.max(high_b)))
+    even(solid, a, high_a, b, high_b)
+        && solid.is_none_or(|s| s.clear(a, b, high_a.max(high_b)) && !crest(a, high_a, b, high_b))
 }
 
 #[derive(Clone, Debug)]
@@ -637,8 +662,17 @@ impl Solid {
         }
     }
     fn terrain(&mut self) {
-        for &site in &TERRAIN.landmarks {
+        let buried = TERRAIN
+            .buried
+            .iter()
+            .map(|m| (*m, cave::ground(m.at, cave::FLOOR)));
+        let landmarks = TERRAIN.landmarks.iter().map(|m| (*m, m.foot()));
+        for (site, foot) in landmarks.chain(buried) {
+            let first = self.columns.len();
             self.landmark(site);
+            for c in &mut self.columns[first..] {
+                (c.low, c.high) = (c.low + foot, c.high + foot);
+            }
         }
         for cliff in &TERRAIN.cliffs {
             for (i, &a) in cliff.rim.iter().enumerate() {
@@ -657,7 +691,7 @@ impl Solid {
         }
         // Lamp posts, benches and the like. Spells pass over them.
         for (at, round) in TERRAIN.posts() {
-            let foot = TERRAIN.deck(at).map_or(0., |d| d.1);
+            let foot = (TERRAIN.deck(at)).map_or_else(|| TERRAIN.rest(at, round), |d| d.1);
             self.columns.push(Column {
                 open: true,
                 ..Column::disc(at, round, (foot, foot + 1.))
@@ -675,8 +709,25 @@ impl Solid {
         }
         for w in TERRAIN.fences.iter().flat_map(|f| f.windows(2)) {
             let side = (w[1] - w[0]).perp().normalize_or_zero() * 0.07;
-            let points = [w[0] - side, w[1] - side, w[1] + side, w[0] + side];
-            self.columns.extend(Column::new(&points, (0., 1.), true));
+            let (middle, long) = (w[0].midpoint(w[1]), w[0].distance(w[1]));
+            // On a hill a fence goes up in short steps.
+            let hill = TERRAIN.hills.iter();
+            let n = if hill
+                .map(|h| h.at.distance(middle) - h.foot)
+                .any(|d| d < long / 2. + 3.)
+            {
+                long.ceil().max(1.)
+            } else {
+                1.
+            };
+            for i in 0..n as usize {
+                let (a, b) = (i as f32 / n, (i + 1) as f32 / n);
+                let (a, b) = (w[0].lerp(w[1], a), w[0].lerp(w[1], b));
+                let (low, high) = (TERRAIN.hill(a), TERRAIN.hill(b));
+                let points = [a - side, b - side, b + side, a + side];
+                let span = (low.min(high), low.max(high) + 1.);
+                self.columns.extend(Column::new(&points, span, true));
+            }
         }
         for deck in &TERRAIN.decks {
             let length = deck.length();
@@ -726,6 +777,14 @@ impl Solid {
         };
         for &(a, b) in &cave::PLAN.walls {
             block(a, b, cave::FLOOR - 0.5, 0., false);
+        }
+        for &(at, floor) in &cave::PLAN.rims {
+            let (a, b) = (at - cave::PITCH / 2., at + cave::PITCH / 2.);
+            block(a, b, cave::FLOOR - cave::DROP - 0.5, floor, false);
+            // Nobody falls over the edge.
+            if !cave::on_bridge(at) {
+                block(a, b, floor, floor + 0.6, true);
+            }
         }
         let half = cave::HALF;
         for door in cave::mouths() {
@@ -876,7 +935,7 @@ impl Solid {
             return y;
         }
         if y < -0.2 && cell.under && cave::PLAN.under(p) {
-            return cave::FLOOR;
+            return cave::ground(p, y);
         }
         let mut best = TERRAIN.soil(p).height;
         for s in cell.slopes.iter().map(|i| &self.slopes[*i as usize]) {
@@ -906,7 +965,10 @@ impl Solid {
         let mut all = vec![self.floor(p, PAVED)];
         if let Some(cell) = self.cell(p) {
             if cell.under && cave::PLAN.under(p) && !(cell.passage && cave::ramp(p).is_some()) {
-                all.push(cave::FLOOR);
+                all.push(cave::ground(p, cave::FLOOR));
+                if cave::on_bridge(p) && cave::drop(p) > 0. {
+                    all.push(cave::FLOOR - cave::drop(p));
+                }
             }
             let slopes = cell.slopes.iter().map(|i| &self.slopes[*i as usize]);
             all.extend(slopes.filter_map(|s| s.height(p)));

@@ -4,11 +4,15 @@ use crate::{grounds::Session, keys::Act};
 use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::{
     Range,
+    link::folk,
     sim::{
         Action::{self, Cast},
-        Pad,
+        Pad, Server,
         Spell::*,
+        bell::{self, Pupil, Step},
+        duel::{self, Rules},
         items::{self, Page as Leaf, Shelf, Thing},
+        trade::{self, Command, Op},
     },
 };
 use bevy::math::Vec2;
@@ -195,6 +199,159 @@ pub fn scene(p: &mut Session, g: &mut Range, name: &str, t: u32) -> bool {
         }
         "pack" => {
             point(p, g, Some(Screen::Pack), Some(Spot::Packed(5)));
+        }
+        // `ui-chest/0` stands at the first chest, `ui-chest/0/open` has it open.
+        "chest" => {
+            let at = trade::CHESTS[things.parse().unwrap_or(0)] + Vec2::new(0.3, 1.7);
+            if t == 0 {
+                let coins = |count| Thing {
+                    count,
+                    ..Thing::new(items::index("Z49").unwrap())
+                };
+                // The practice ground ends before most chests.
+                g.server = Server::village();
+                let (actors, play) = g.server.stage();
+                actors[0].at = at;
+                actors[0].dir = Vec2::NEG_Y;
+                let f = &mut play.fighters[0];
+                f.trade.chest = vec![coins(120)];
+                for id in ["A03", "K04", "I02", "U05"] {
+                    let thing = Thing::new(items::index(id).unwrap());
+                    f.trade.chest.push(thing);
+                }
+            }
+            p.store = (place == "open").then(|| {
+                let mut w = super::chest::Window::default();
+                let size = Page::size(1.6);
+                let over = super::chest::cell(size, super::chest::Cell::Chest(1));
+                w.point(size, over.middle());
+                w
+            });
+        }
+        // `ui-lessons/3` is a pupil at the bell who has done three things.
+        "lessons" => {
+            if t == 0 {
+                g.server = Server::village();
+                let (actors, play) = g.server.stage();
+                actors[0].at = bell::BELL + Vec2::new(0., 2.);
+                actors[0].dir = Vec2::NEG_Y;
+                let done = Step::ALL.into_iter().take(things.parse().unwrap_or(0));
+                play.fighters[0].pupil = Some(Pupil::resumed(true, done));
+            }
+        }
+        // `ui-shop/Garrick` stands before him, `ui-shop/Garrick/open` has begun to buy.
+        "shop" => {
+            let folk = folk::find(things).expect("somebody in folk.txt");
+            if t == 0 {
+                g.server = Server::village();
+                let (actors, play) = g.server.stage();
+                let way = (folk.looks - folk.at).normalize();
+                actors[0].at = folk.at + way * 2.2;
+                actors[0].dir = -way;
+                (actors[1].at, actors[1].dir) = (folk.at, way);
+                let f = &mut play.fighters[1];
+                (f.name, f.human) = (folk.name.clone(), folk.human);
+                f.gear = Default::default();
+                for id in &folk.kit {
+                    f.gear.equip(items::index(id).unwrap());
+                }
+                folk.stock(f);
+                let life = f.life;
+                let sold = folk.sell[0];
+                let slot = f
+                    .gear
+                    .pack
+                    .iter()
+                    .position(|t| t.item == sold.item)
+                    .unwrap();
+                let coin = items::index("Z49").unwrap();
+                let coins = Thing {
+                    count: 14,
+                    ..Thing::new(coin)
+                };
+                let me = &mut play.fighters[0];
+                me.gear.pack = vec![coins];
+                for id in ["Y01", "Y01", "Y01", "U05", "V04", "T01"] {
+                    let _ = me.gear.stow(Thing::new(items::index(id).unwrap()));
+                }
+                let ask = Op::Request {
+                    item: sold.item,
+                    count: 1,
+                };
+                let price = Op::Request {
+                    item: coin,
+                    count: sold.coins,
+                };
+                let begun = [
+                    (0, Op::Invite { who: 1, life }),
+                    (1, Op::Accept),
+                    (1, Op::Reveal),
+                    (0, ask),
+                    (1, Op::Offer { slot, count: 1 }),
+                    (1, price),
+                ];
+                g.server.play_step([Pad::default(); 2]);
+                for (who, op) in begun.into_iter().filter(|_| place == "open") {
+                    let revision = g.server.stage().1.fighters[who].trade.revision;
+                    let mut pads = [0, 1].map(|i| Pad {
+                        aim: g.server.snapshot().actors[1 - i].at,
+                        ..Pad::default()
+                    });
+                    pads[who].trade = Some(Command { revision, op });
+                    g.server.play_step(pads);
+                }
+            }
+            p.shop = (place == "open").then(|| {
+                let mut w = super::shop::Window::new(g.server.snapshot(), 1);
+                let size = Page::size(1.6);
+                let over = super::shop::cell(size, super::shop::Cell::Goods(1));
+                w.point(size, over.middle());
+                w
+            });
+        }
+        // `ui-stake/table` stands there, `/open` has the window with terms, `ui-stake/ring` fights.
+        "stake" => {
+            if t == 0 {
+                g.server = Server::village();
+                let (actors, play) = g.server.stage();
+                let at = duel::TABLE + Vec2::new(0., 2.);
+                (actors[0].at, actors[0].dir) = (at - Vec2::X, Vec2::X);
+                (actors[1].at, actors[1].dir) = (at + Vec2::X, Vec2::NEG_X);
+                let life = play.fighters[1].life;
+                for (f, ids) in (play.fighters.iter_mut()).zip([["A03", "U05"], ["K04", "V04"]]) {
+                    f.gear.pack = ids.map(|id| Thing::new(items::index(id).unwrap())).to_vec();
+                }
+                let rules = Some(Rules::default());
+                let give = |slot| Op::Offer { slot, count: 1 };
+                let mut begun = vec![
+                    (0, Op::Invite { who: 1, life }),
+                    (1, Op::Accept),
+                    (0, give(0)),
+                    (1, give(0)),
+                    (1, give(1)),
+                    (0, Op::Terms { rules }),
+                ];
+                if things == "ring" {
+                    begun.extend([(1, Op::Duel), (0, Op::Duel)]);
+                }
+                g.server.play_step([Pad::default(); 2]);
+                let begun = begun
+                    .into_iter()
+                    .filter(|_| place == "open" || things == "ring");
+                for (who, op) in begun {
+                    for _ in 0..if op == Op::Duel { duel::READ } else { 0 } {
+                        g.server.play_step([Pad::default(); 2]);
+                    }
+                    let revision = g.server.stage().1.fighters[who].trade.revision;
+                    let mut pads = [0, 1].map(|i| Pad {
+                        aim: g.server.snapshot().actors[1 - i].at,
+                        ..Pad::default()
+                    });
+                    pads[who].trade = Some(Command { revision, op });
+                    g.server.play_step(pads);
+                }
+            }
+            p.stake = (place == "open").then(|| super::stake::Window::new(g.server.snapshot(), 1));
         }
         "potion" => {
             point(p, g, Some(Screen::Pack), Some(Spot::Packed(0)));

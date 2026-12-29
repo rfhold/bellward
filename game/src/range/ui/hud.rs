@@ -8,6 +8,7 @@ use bellward_effects::{
     Range,
     sim::{
         Action, Body, Cue, CueKind, Fighter, Ghost, Numbers, Snapshot,
+        bell::Step,
         ghost::{GRAVE_REACH, HOLD_TICKS},
         items::{self, ITEMS, Kind, RINGS},
         play::Find,
@@ -44,6 +45,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     runes_by_the_player(o, p, g, m);
     prompt(o, p, g, f);
     super::invite::paint(o, p, g);
+    lessons(o, f);
     let y = talk(o, p, s);
     log(o, p, y);
     map::paint(o, p, g, m);
@@ -52,6 +54,11 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     banner(o, p, s, &view);
     panel::note(o, p, g, &all);
     panel::dragged(o, p, g);
+    super::trade::paint(o, p, g);
+    super::chest::paint(o, p, g);
+    super::shop::paint(o, p, g);
+    super::stake::herald(o, g);
+    super::stake::paint(o, p, g);
 }
 
 /// Status, health, stamina, and one strip of equal slots.
@@ -566,6 +573,26 @@ fn talk(o: &mut Page, p: &Session, s: &Snapshot) -> f32 {
     y
 }
 
+/// What a pupil of First Bell has still to do, and what is done.
+fn lessons(o: &mut Page, f: &Fighter) {
+    let Some(pupil) = f.pupil else { return };
+    let line = |i: usize| 24. + i as f32 * 16.;
+    o.rim_text(10., line(0), "First Bell", SMALL, BRASS);
+    let mut at = 1;
+    for step in Step::ALL {
+        let (mark, tone) = if pupil.has(step) {
+            ("+", MUTED)
+        } else {
+            ("-", CREAM)
+        };
+        o.rim_text(10., line(at), mark, SMALL, tone);
+        o.rim_text(20., line(at), step.text(), SMALL, tone);
+        at += 1;
+    }
+    if pupil.left().next().is_none() {
+        o.rim_text(10., line(at), "Now ring the bell", SMALL, BRASS);
+    }
+}
 /// What just happened, newest at the bottom.
 fn log(o: &mut Page, p: &Session, y: f32) {
     for (n, (text, age)) in p.log.iter().rev().enumerate() {

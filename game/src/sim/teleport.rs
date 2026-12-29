@@ -294,6 +294,7 @@ impl Play {
                 && f.party == party
                 && f.beast.is_none()
                 && f.ghost.is_none()
+                && f.pupil.is_none()
                 && p.hp > 0.
                 && level(p.lift, me.lift)
                 && p.at.distance(me.at) <= self.balance.teleport.reach

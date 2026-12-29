@@ -103,6 +103,8 @@ impl Parcel {
             self.drift *= 0.82;
         }
         let from = v.b;
+        let ground = &crate::terrain::TERRAIN;
+        let lift = ground.follow(v.a, v.lift, from);
         let mut run = STEP.min(REACH - v.flight);
         let mut normal = None;
         // The flame widens as it flies, and what it touches grows with it.
@@ -117,7 +119,7 @@ impl Parcel {
             };
             if j != v.owner
                 && q.hp > 0.
-                && level(q.lift, v.lift)
+                && solid::even(land.and_then(|l| l.solid), q.at, q.lift, from, lift)
                 && (land.is_none() || (q.at - from).dot(self.dir) - q.radius() <= REACH - v.flight)
                 && let Some(t) = land::wide_ray(
                     land,
@@ -137,7 +139,7 @@ impl Parcel {
         }
         for &w in wards.along(from, from + self.dir * run, 0.) {
             if w.owner != v.owner
-                && let Some((t, n)) = ward_hit(from, self.dir, v.lift, w)
+                && let Some((t, n)) = ward_hit(from, self.dir, lift, w)
                 && t <= run
             {
                 self.target = None;
@@ -148,7 +150,7 @@ impl Parcel {
         }
         let mut walled = false;
         if let Some(solid) = land.and_then(|l| l.solid)
-            && let Some((t, _)) = solid.reach(from, self.dir, run, v.lift)
+            && let Some((t, _)) = solid.reach(from, self.dir, run, lift)
         {
             (run, walled) = (t, true);
             (self.target, self.surface, normal) = (None, None, None);
@@ -158,7 +160,9 @@ impl Parcel {
         others.near.find(from, end, 1.5, &mut close);
         for (k, line) in close.into_iter().map(|k| others.all[k]) {
             let g = &mut effects[k];
-            if land.is_some() && g.owner == v.owner || !level(g.lift, v.lift) {
+            if land.is_some() && g.owner == v.owner
+                || !level(ground.over(g.a, g.lift), ground.over(v.a, v.lift))
+            {
                 continue;
             }
             let counter = land.is_some() && matches!(g.kind, Ray(Ice) | Tail(Ice));
@@ -306,7 +310,7 @@ impl Server {
                     steam = Some(f.ray)
                 }
                 if let Some(at) = f.fanned {
-                    wind = Some((at, f.ray.lift))
+                    wind = Some((at, crate::terrain::TERRAIN.follow(f.ray.a, f.ray.lift, at)))
                 }
                 if let Some(c) = f.target.map(Contact::Actor).or_else(|| {
                     f.surface.and_then(|w| match w.kind {
@@ -358,7 +362,7 @@ impl Server {
                         let mut mist =
                             Effect::new(Steam, i, v.b, (v.b - v.a).normalize_or(Vec2::X), 0.52)
                                 .stacked(v.stack)
-                                .on(v.lift);
+                                .on(crate::terrain::TERRAIN.follow(v.a, v.lift, v.b));
                         mist.born = tick;
                         s.effects.push(mist);
                     }

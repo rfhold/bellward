@@ -42,7 +42,10 @@ fn burns(e: &Effect, w: &Web) -> bool {
     };
     let (axis, to) = (e.b - e.a, w.at - e.a);
     let along = (to.dot(axis) / axis.length_squared().max(1e-6)).clamp(0., 1.);
-    level(e.lift, w.lift) && to.distance(axis * along) < wide
+    level(
+        crate::terrain::TERRAIN.over(e.a, e.lift),
+        crate::terrain::TERRAIN.over(w.at, w.lift),
+    ) && to.distance(axis * along) < wide
 }
 
 impl Server {
@@ -73,7 +76,9 @@ impl Server {
                 let trunk = near.into_iter().any(|j| {
                     let q = &s.actors[j];
                     let gap = q.closest(to).distance(to) - q.radius();
-                    let stands = q.kind.rooted() && q.hp > 0. && level(q.lift, w.lift);
+                    let stands = q.kind.rooted()
+                        && q.hp > 0.
+                        && solid::even(solid, q.at, q.lift, from, w.lift);
                     stands && gap < BALL * 0.5 && (q.at - from).dot(w.way) > 0.
                 });
                 let (step, left) = match wall {
@@ -82,6 +87,7 @@ impl Server {
                     None => (step, w.left - step),
                 };
                 (w.at, w.left) = (from + w.way * step, left);
+                w.lift = crate::terrain::TERRAIN.follow(from, w.lift, w.at);
                 if left <= 0. {
                     w.age = 0;
                 }
@@ -97,10 +103,16 @@ impl Server {
                     && (w.spit.is_some()
                         || q.kind != Body::Beast(Beast::Spider) && !f.is_some_and(Fighter::silk))
                     && q.hp > 0.
-                    && level(q.lift, w.lift)
+                    && solid::even(play.land.solid, q.at, q.lift, w.at, w.lift)
                     && q.closest(w.at).distance(w.at) < reach + q.radius()
                     && (w.spit.is_none() && s.actors[w.owner].kind != Body::Person
-                        || solid::reaches(play.land.solid, from, w.lift, q.at, q.lift))
+                        || solid::reaches(
+                            play.land.solid,
+                            from,
+                            crate::terrain::TERRAIN.follow(w.at, w.lift, from),
+                            q.at,
+                            q.lift,
+                        ))
                     && f.is_some_and(|f| f.doll.is_none() && !f.evading())
             });
             let Some(j) = caught else {

@@ -16,6 +16,7 @@ use rmcp::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::time::Instant;
 
@@ -85,7 +86,7 @@ pub fn gather(s: &Shared, who: &str, from: u64, upto: u64, kinds: &[Kind]) -> Op
         .take(SAID)
         .map(|e| {
             let words = cut(&e.what.text, TEXT).0;
-            json!({ "by": e.what.by, "to": e.what.to(), "their_words": words, "at": iso(e.at) })
+            json!({ "id": e.id, "by": e.what.by, "to": e.what.to(), "their_words": words, "at": iso(e.at) })
         })
         .collect();
     said.reverse();
@@ -95,6 +96,9 @@ pub fn gather(s: &Shared, who: &str, from: u64, upto: u64, kinds: &[Kind]) -> Op
         "count": all.len(),
         "since": from,
         "cursor": upto,
+        "resume": cursor_at(s, who, upto),
+        "scope": scope(s, who),
+        "lost": from < s.history.lost(who),
         "uris": uris,
     });
     if !said.is_empty() {
@@ -103,7 +107,7 @@ pub fn gather(s: &Shared, who: &str, from: u64, upto: u64, kinds: &[Kind]) -> Op
     Some(Stirred {
         // With the time, so that a world taken back to an older save never
         // uses an id again: clients drop ids they have seen.
-        id: format!("{first}-{upto}-{at}"),
+        id: format!("{}-{first}-{upto}-{at}", scope(s, who)),
         at,
         data,
     })
@@ -126,8 +130,7 @@ pub fn item(e: &Entry) -> Value {
     } else {
         "text"
     };
-    let mut v =
-        json!({ "id": e.id, "at": iso(e.at), "kind": e.what.kind, key: cut(&e.what.text, TEXT).0 });
+    let mut v = json!({ "id": e.id, "at": iso(e.at), "kind": e.what.kind, "wakes": e.what.wakes, key: cut(&e.what.text, TEXT).0 });
     if let Some(by) = &e.what.by {
         v["by"] = by.as_str().into();
     }
@@ -148,12 +151,13 @@ pub fn said() -> Value {
         "items": {
             "type": "object",
             "properties": {
+                "id": { "type": "integer", "description": "History entry ID within scope" },
                 "by": { "type": ["string", "null"] },
                 "to": { "type": ["string", "null"], "description": "near or party. Answer the same way." },
                 "their_words": { "type": "string" },
                 "at": { "type": "string" }
             },
-            "required": ["by", "to", "their_words", "at"],
+            "required": ["id", "by", "to", "their_words", "at"],
             "additionalProperties": false
         }
     })
@@ -182,6 +186,9 @@ pub fn list() -> Value {
                 "count": { "type": "integer" },
                 "since": { "type": "integer", "description": "Call history with this since for all of it." },
                 "cursor": { "type": "integer" },
+                "resume": { "type": "string" },
+                "scope": { "type": "string" },
+                "lost": { "type": "boolean" },
                 "uris": { "type": "array", "items": { "type": "string" } },
                 "said": said()
             },
@@ -214,11 +221,20 @@ pub async fn handle(
 
 /// The position after entry `id`. It carries the entry's time, so that it is
 /// not taken for one in another history after an older save was loaded.
-fn cursor_at(s: &Shared, who: &str, id: u64) -> String {
-    match entry_time(s, who, id) {
-        Some(at) => format!("{id}.{at}"),
-        None => id.to_string(),
+pub fn cursor_at(s: &Shared, who: &str, id: u64) -> String {
+    if id == 0 && s.branch.is_none() {
+        return "0".into();
     }
+    let at = entry_time(s, who, id).unwrap_or(0);
+    format!("{id}.{at}.{}", scope(s, who))
+}
+
+pub fn scope(s: &Shared, who: &str) -> String {
+    let namespace = json!([s.branch, who]).to_string();
+    Sha256::digest(namespace)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn entry_time(s: &Shared, who: &str, id: u64) -> Option<u64> {
@@ -227,19 +243,25 @@ fn entry_time(s: &Shared, who: &str, id: u64) -> Option<u64> {
 }
 
 fn position(s: &Shared, who: &str, cursor: &str) -> Option<u64> {
-    let (id, time) = match cursor.split_once('.') {
-        Some((id, time)) => (id.parse().ok()?, Some(time.parse::<u64>().ok()?)),
-        None => (cursor.parse().ok()?, None),
-    };
-    let same = match (time, entry_time(s, who, id)) {
-        (Some(then), Some(at)) => then == at,
-        _ => true,
-    };
-    (same && id <= s.history.newest(who)).then_some(id)
+    let mut parts = cursor.split('.');
+    let id = parts.next()?.parse::<u64>().ok()?;
+    let time = parts.next();
+    match parts.next() {
+        Some(key) if key != scope(s, who) || parts.next().is_some() => return None,
+        None if s.branch.is_some() && id != 0 => return None,
+        _ => {}
+    }
+    if let Some(time) = time {
+        let at = time.parse::<u64>().ok()?;
+        if id > s.history.lost(who) && Some(at) != entry_time(s, who, id) {
+            return None;
+        }
+    }
+    (id <= s.history.newest(who)).then_some(id)
 }
 
 /// Where to begin, and whether something wanted before it is lost.
-fn begin(
+pub fn begin(
     s: &Shared,
     who: &str,
     cursor: Option<&str>,
@@ -250,11 +272,21 @@ fn begin(
     let Some(cursor) = cursor else {
         return (now, false);
     };
-    let Some(at) = position(s, who, cursor) else {
-        return (now, true);
+    // A cursor from another scope cannot acknowledge any local entry.
+    let (mut start, mut lost) = match position(s, who, cursor) {
+        Some(at) => {
+            let start = at.max(s.history.lost(who));
+            (start, start != at)
+        }
+        None if cursor
+            .split('.')
+            .nth(2)
+            .is_some_and(|key| key != scope(s, who)) =>
+        {
+            (s.history.lost(who), true)
+        }
+        None => return (now, true),
     };
-    let mut start = at.max(s.history.lost(who));
-    let mut lost = start != at;
     if let Some(age) = max_age {
         let cutoff = now_ms().saturating_sub(age);
         for e in s.history.after(who, start, usize::MAX) {
@@ -362,6 +394,13 @@ async fn follow(
         let upto = s.history.pace(who).upto;
         if upto > at && Instant::now() >= free {
             let found = gather(s, who, at, upto, kinds);
+            if at < s.history.lost(who) {
+                return out.send("terminated", json!({ "error": {
+                    "code": EXHAUSTED.0,
+                    "message": "History gap. Refresh look and reconnect from the last accepted cursor.",
+                    "data": { "reason": "history_gap" }
+                }})).await;
+            }
             at = upto;
             if let Some(e) = found {
                 out.send(

@@ -131,12 +131,35 @@ impl Frame {
             #[cfg(feature = "native")]
             What::Landmark(i) => self.landmark(TERRAIN.landmarks[i]),
         }
+        let foot = match p.what {
+            #[cfg(feature = "native")]
+            What::Landmark(i) => TERRAIN.landmarks[i].foot(),
+            What::Bench(_) | What::Scarecrow(_) => TERRAIN.rest(p.at, 0.25),
+            _ => 0.,
+        };
+        if foot > 0. {
+            self.raise(first, foot);
+        } else if matches!(p.what, What::Fence(..)) && TERRAIN.hill(p.at) > 0. {
+            for v in &mut self.solid[first..] {
+                v.position[1] += TERRAIN.hill(vec2(v.position[0], v.position[2]));
+            }
+        }
         self.settle(first);
         Patch::new(self.solid.split_off(first), plants)
     }
 
     #[cfg(feature = "native")]
     fn landmark(&mut self, m: crate::terrain::Landmark) {
+        let turn = glam::Quat::from_rotation_y(m.turn);
+        for face in Self::model(m) {
+            let p = face.corners.map(|v| pos(m.at, 0.) + turn * v * m.size);
+            self.face(p, face.color, 1.);
+            if self.faces_light(p) {
+                self.shadow(p.map(|v| v.with_y(v.y.max(0.))));
+            }
+        }
+    }
+    pub(super) fn model(m: crate::terrain::Landmark) -> &'static [crate::models::Facet] {
         use crate::{models::facets, terrain::Site};
         macro_rules! mesh {
             ($file:literal) => {{
@@ -158,7 +181,7 @@ impl Frame {
                 }
             };
         }
-        let mesh = match m.site {
+        match m.site {
             Site::Caravan => mesh!("caravan"),
             Site::Tomb => mesh!("tomb"),
             Site::SunRock => mesh!("sun-rock"),
@@ -166,20 +189,33 @@ impl Frame {
             Site::Local(id, _) => local!(id;
                 "beach-cave" "beach-wreck" "beach-cask" "beach-rock" "beach-coral" "beach-drift"
                 "meadows-hollow" "meadows-ring" "meadows-cart" "meadows-fence" "meadows-rick" "meadows-press"
-                "hills-burrow" "hills-den" "hills-ledge" "hills-talus" "hills-stakes" "hills-awning" "hills-spit"
+                "hills-burrow" "hills-den" "den-dugout" "den-bole" "den-root" "den-snag" "den-cleft" "hills-ledge" "hills-talus" "hills-stakes" "hills-awning" "hills-spit"
                 "swamp-sinkhole" "swamp-hut" "swamp-snag" "swamp-weir" "swamp-knees"
                 "tundra-hut" "tundra-sledge" "tundra-rack" "tundra-crag" "tundra-ice" "tundra-sinter" "tundra-den" "tundra-troll"
                 "haunted-crypt" "haunted-chapel" "haunted-monument" "haunted-wall" "haunted-grave" "haunted-coffin" "haunted-hollow"
+                "wild-altar" "wild-bones" "wild-cage" "wild-cairn" "wild-clawed" "wild-deadfall" "wild-drift" "wild-eggs" "wild-idol"
+                "wild-loot" "wild-nest" "wild-pit" "wild-stumps" "wild-tent" "wild-thorns" "wild-totem" "wild-trough" "wild-web"
+                "bell-wall" "bell-gate" "bell-warden" "bell-dummy"
+                "road-mile" "road-sign" "road-wreck" "road-shrine" "road-lookout"
+                "road-camp" "road-tower" "road-knight" "road-spring" "road-graves" "road-tree" "road-arch" "road-ribs" "waste-hoard" "cave-brood" "cave-larder"
+                "ring-seats" "ring-seats-red" "ring-seats-blue" "ring-wall" "ring-gate" "ring-table" "ring-stake" "ring-fire" "ring-floor"
+                "sand-wall" "sand-wall-short" "sand-tower" "sand-gate" "sand-house" "sand-house-tall"
+                "sand-stall-spice" "sand-stall-rugs" "sand-stall-jars" "sand-well"
+                "fort-wall" "fort-wall-broken" "fort-tower" "fort-gate" "fort-hall" "fort-toll"
+                "ember-wall" "ember-gate" "ember-forge" "ember-casting" "ember-anvil" "ember-rack"
+                "ember-hut" "ember-tower"
+                "sunk-wall" "sunk-low" "sunk-breach" "sunk-gate" "sunk-tower" "sunk-mouth" "sunk-head" "sunk-shade"
+                "keep-wall" "keep-stone" "keep-breach" "keep-tower" "keep-gate" "keep-hall" "keep-fire"
+                "still-bell" "still-ferry" "still-winch"
+                "trap-wall" "trap-gate" "trap-furs" "trap-stall" "trap-store"
+                "watch-wall" "watch-gate" "watch-tower" "watch-shrine" "watch-lamp"
+                "north-gate" "north-tower" "north-wall" "north-shelter"
+                "cove-counter" "cove-stall" "cove-cache" "cove-cutter" "cove-stack" "cove-lamp"
+                "deep-bridge" "deep-king" "deep-seal" "deep-column" "deep-lamp" "deep-spring"
+                "cave-shroom" "cave-crystal" "cave-ice" "mine-rails" "mine-frame" "tomb-pillar"
+                "town-bell" "town-chest" "town-stall-arms" "town-stall-cloth" "town-stall-food" "town-post" "town-board"
                 "waste-smelter" "waste-winch" "waste-cart" "waste-cave" "waste-crag" "waste-clinker" "waste-vent"
             ),
-        };
-        let turn = glam::Quat::from_rotation_y(m.turn);
-        for face in mesh {
-            let p = face.corners.map(|v| pos(m.at, 0.) + turn * v * m.size);
-            self.face(p, face.color, 1.);
-            if self.faces_light(p) {
-                self.shadow(p.map(|v| v.with_y(v.y.max(0.))));
-            }
         }
     }
 
@@ -431,6 +467,7 @@ impl Frame {
         let mut near: Vec<(usize, Vec2)> = TERRAIN
             .lanterns
             .iter()
+            .chain(&TERRAIN.fires)
             .copied()
             .enumerate()
             .filter(|(_, p)| self.shows(*p, 5., 2.4))
@@ -440,6 +477,7 @@ impl Frame {
         let rim = near.get(LIT).map(|l| l.1.distance(focus));
         for (n, (i, at)) in near.into_iter().enumerate() {
             let deck = TERRAIN.deck(at).map_or(0., |d| d.1);
+            let rest = TERRAIN.rest(at, 0.14);
             let t = self.time + i as f32 * 1.7;
             let flicker = 1. + 0.031 * (t * 6.).sin() + 0.02 * (t * 13.1).sin();
             let flame = vec3(1.48, 0.56, 0.133) * flicker;
@@ -449,7 +487,8 @@ impl Frame {
                 let left = rim.map_or(1., |rim| ((rim - at.distance(focus)) / 4.).clamp(0., 1.));
                 self.glow(at, at, shed * 0.92 * power * left, 2.9 * reach);
             }
-            if !self.shows(at, 1.2, 2.4) {
+            // A bowl of fire has its own model.
+            if i >= TERRAIN.lanterns.len() || !self.shows(at, 1.2, 2.4) {
                 continue;
             }
             let first = self.solid.len();
@@ -519,7 +558,14 @@ impl Frame {
                     1.,
                 );
             }
-            self.halo(lamp + self.cam.eye * 0.16, 0.95, flame.extend(0.36));
+            self.halo(
+                lamp + UP * rest + self.cam.eye * 0.16,
+                0.95,
+                flame.extend(0.36),
+            );
+            if rest > 0. {
+                self.raise(first, rest);
+            }
             self.settle(first);
         }
     }

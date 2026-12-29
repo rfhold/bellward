@@ -6,7 +6,7 @@ use bellward_effects::{
     Frame,
     dress::{GHOST, NOBODY, Shape},
     models::{Corner, Mesh as Model, models},
-    sim::{Beast, Snapshot},
+    sim::{BODIES, Beast, Snapshot},
 };
 use bevy::{
     camera::visibility::RenderLayers,
@@ -22,13 +22,14 @@ const SLOTS: MeshVertexAttribute =
 const WEIGHTS: MeshVertexAttribute =
     MeshVertexAttribute::new("Weights", 7719104, VertexFormat::Float32x4);
 /// Cloth dye per human.
-const DYES: [[f32; 3]; 6] = [
+const DYES: [[f32; 3]; BODIES] = [
     [0.045, 0.43, 0.39],
     [0.68, 0.19, 0.074],
     [0.29, 0.40, 0.085],
     [0.16, 0.21, 0.52],
     [0.46, 0.053, 0.088],
     [0.86, 0.42, 0.043],
+    [0.21, 0.105, 0.06],
 ];
 /// Bytes before the first slot: 28 rows and the owners of 4 vectors.
 const HEAD: usize = (28 + OWNERS * 4) * 16;
@@ -36,7 +37,7 @@ const HEAD: usize = (28 + OWNERS * 4) * 16;
 const OWNERS: usize = NOBODY as usize + 1;
 const _: () = assert!(OWNERS == 203);
 type Owners = [[Vec4; 4]; OWNERS];
-const MATERIALS: usize = 7;
+const MATERIALS: usize = BODIES + 1;
 /// How much of a ghost covers what is behind it.
 const VEIL: f32 = 0.74;
 
@@ -228,7 +229,7 @@ pub struct Stock {
     materials: Vec<Handle<Figure>>,
     data: Handle<ShaderBuffer>,
     /// Brightness of plain cloth per human.
-    plain: [f32; 6],
+    plain: [f32; BODIES],
     /// Entities to draw with, those for ghosts and those for the hidden player. The lists grow to the
     /// most that one frame has needed.
     pools: [Vec<Entity>; 3],
@@ -346,7 +347,7 @@ pub fn setup(
         .flat_map(|layer| textures.iter().map(move |t| (layer, t)))
         .map(|(layer, texture)| figures.add(figure(texture, layer)))
         .collect();
-    materials.push(figures.add(figure(&textures[6], Layer::Behind)));
+    materials.push(figures.add(figure(&textures[BODIES], Layer::Behind)));
     commands.insert_resource(Stock {
         meshes: stock,
         materials,
@@ -356,7 +357,12 @@ pub fn setup(
     });
 }
 
-fn appearance(frame: &Frame, s: &Snapshot, plain: &[f32; 6], view: usize) -> (Owners, Option<u8>) {
+fn appearance(
+    frame: &Frame,
+    s: &Snapshot,
+    plain: &[f32; BODIES],
+    view: usize,
+) -> (Owners, Option<u8>) {
     let play = s.play.as_ref().unwrap();
     let mut owners = [[Vec4::ZERO; 4]; OWNERS];
     let mut me = None;
@@ -508,7 +514,7 @@ pub fn update(
             let material = match draw.shape {
                 _ if layer == Layer::Behind => 3 * MATERIALS,
                 Shape::Body { human, .. } => usize::from(human) + MATERIALS * layer as usize,
-                _ => 6 + MATERIALS * layer as usize,
+                _ => BODIES + MATERIALS * layer as usize,
             };
             let material = &stock.materials[material];
             let tag = draw.first | u32::from(draw.owner) << 24;
@@ -625,7 +631,7 @@ mod tests {
             let expected: Vec<_> = std::iter::once(0).chain(900..1000).collect();
             assert_eq!(figs.owners[..VISIBLE], expected);
             assert_eq!(figs.owners.len(), VISIBLE * if dead { 2 } else { 1 });
-            let (owners, me) = appearance(&frame, s.snapshot(), &[1.; 6], 999);
+            let (owners, me) = appearance(&frame, s.snapshot(), &[1.; BODIES], 999);
             assert_eq!(me, Some((figs.owners.len() - 1) as u8));
             for (slot, &id) in figs.owners.iter().enumerate() {
                 assert_eq!(owners[slot][3].x < 0., id & GHOST != 0);
@@ -649,7 +655,7 @@ mod tests {
                 actors[900].at.x += 1.;
                 play.fighters[999].human = 5;
                 paint(&mut frame, s.snapshot());
-                let (owners, me) = appearance(&frame, s.snapshot(), &[1.; 6], 1599);
+                let (owners, me) = appearance(&frame, s.snapshot(), &[1.; BODIES], 1599);
                 assert_eq!(frame.figures.owners.last(), Some(&1599));
                 assert_eq!(me, Some(100));
                 assert_eq!(owners[100][1].y, Beast::Stag.model().span);
@@ -687,7 +693,7 @@ mod tests {
             let picture = start.elapsed().as_secs_f64() * 1e4;
             let start = Instant::now();
             for _ in 0..100 {
-                let (owners, _) = appearance(&frame, state, &[1.; 6], 0);
+                let (owners, _) = appearance(&frame, state, &[1.; BODIES], 0);
                 black_box(upload_frame(&frame, &owners, 0));
             }
             let buffer = start.elapsed().as_secs_f64() * 1e4;

@@ -139,6 +139,92 @@ impl Terrain {
     pub fn area(&self, p: Vec2) -> Area {
         self.relief.area(p)
     }
+    /// The two areas whose ground is painted here, and the share of the second in eighths. Borders
+    /// wander and run into each other over several metres, but only for the eye: what grows and lives
+    /// here goes by `area`. None where nothing may blend: in the middle of the burnt land, and
+    /// the sand of the desert runs out by itself, see `Soil::drift`.
+    pub fn paint(&self, p: Vec2) -> Option<(Area, Area, u8)> {
+        // Other rules hold on burnt land, so its rim stays where it is and only loses its corners.
+        let rim = (0..12).map(|i| {
+            let far = if i % 2 == 0 { 1.9 } else { 1. };
+            self.area(p + Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.) * far)
+        });
+        let (mut burnt, mut other) = (0, None);
+        for area in rim.chain([self.area(p)]) {
+            if area == Area::Waste {
+                burnt += 1;
+            } else {
+                other = Some(area);
+            }
+        }
+        if let Some(other) = other.filter(|a| burnt > 0 && *a != Area::Desert) {
+            let share = (8. * burnt as f32 / 13.).round() as u8;
+            return Some((other, Area::Waste, share));
+        }
+        let hard = |a: Area| matches!(a, Area::Waste | Area::Desert);
+        if hard(self.area(p)) {
+            return None;
+        }
+        let shift = |salt| super::wave(p * 0.07, salt) * 7. + super::wave(p * 0.23, salt + 3) * 5.;
+        let middle = p + vec2(shift(151), shift(173));
+        let around = (0..12).map(|i| {
+            let far = if i % 2 == 0 { 4.5 } else { 2.2 };
+            middle + Vec2::from_angle(i as f32 * std::f32::consts::TAU / 12.) * far
+        });
+        let mut found = [0u8; Area::ALL.len()];
+        for q in around.chain([middle]) {
+            let area = self.area(q);
+            if !hard(area) {
+                found[area as usize] += 1;
+            }
+        }
+        let mut order = Area::ALL;
+        order.sort_by_key(|a| (std::cmp::Reverse(found[*a as usize]), *a as u8));
+        let [first, second] = [order[0], order[1]];
+        let (a, b) = (found[first as usize], found[second as usize]);
+        (a > 0).then(|| {
+            (
+                first,
+                second,
+                (8. * f32::from(b) / f32::from(a + b)).round() as u8,
+            )
+        })
+    }
+    /// Whether the plants here stay as they are: in the old woods, on burnt land, in the desert and
+    /// on the beach.
+    fn settled(&self, p: Vec2, area: Area) -> bool {
+        matches!(area, Area::Waste | Area::Desert | Area::Beach)
+            || p.cmpge(self.grove[0] - 34.).all() && p.cmple(self.grove[1] + 34.).all()
+    }
+    /// The area whose trees and plants grow here. It runs up to 20 m over the border, in tongues and
+    /// patches of its own that do not follow those of the ground.
+    pub fn flora(&self, p: Vec2) -> Area {
+        let here = self.area(p);
+        if self.settled(p, here) {
+            return here;
+        }
+        let shift =
+            |salt| super::wave(p * 0.045, salt) * 15. + super::wave(p * 0.19, salt + 3) * 8.;
+        let there = self.area(p + vec2(shift(187), shift(209)));
+        if there == Area::Road || self.settled(p, there) {
+            here
+        } else {
+            there
+        }
+    }
+    /// The other area on whose border this lies, if it is less than 14 m away.
+    pub fn neighbor(&self, p: Vec2) -> Option<Area> {
+        let here = self.area(p);
+        if self.settled(p, here) {
+            return None;
+        }
+        (0..8)
+            .map(|i| {
+                let far = if i % 2 == 0 { 14. } else { 8. };
+                self.area(p + Vec2::from_angle(i as f32 * std::f32::consts::TAU / 8.) * far)
+            })
+            .find(|a| *a != here && !matches!(a, Area::Waste | Area::Desert | Area::Beach))
+    }
     /// Signed distance from the sea beach, independent of pools and rivers.
     pub fn ocean(&self, p: Vec2) -> f32 {
         self.relief.ocean(p)

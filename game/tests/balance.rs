@@ -8,6 +8,26 @@ use bellward_effects::sim::{
 const REAL: &str = include_str!("../assets/balance.txt");
 
 #[test]
+fn only_skeletons_zombies_and_vampires_supply_old_world_coins() {
+    let b = Balance::read(REAL).unwrap();
+    let coin = items::index("Z49").unwrap();
+    assert!(b.recipe(coin).is_none());
+    assert!(!b.goods.iter().any(|g| g.item == coin));
+    assert!(!b.harvest.contains_key(&coin));
+    for &kind in Beast::ALL {
+        let drops = b
+            .animal(kind)
+            .drops
+            .iter()
+            .any(|d| d.item == coin && d.percent > 0.);
+        assert_eq!(
+            drops,
+            matches!(kind, Beast::Skeleton | Beast::Zombie | Beast::Vampire)
+        );
+    }
+}
+
+#[test]
 fn island_foraging_keeps_the_two_mussel_beds_distinct() {
     for text in [REAL, include_str!("data/balance.txt")] {
         let b = Balance::read(text).unwrap();
@@ -744,8 +764,10 @@ fn everything_in_the_game_can_be_made_or_found() {
     for good in &b.goods {
         have[usize::from(good.item)] = true;
     }
-    // Only `world give` brings the pendant.
-    have[usize::from(items::named("Threefold pendant").unwrap())] = true;
+    // Only `world give` brings the pendant, and only the bell of First Bell gives soul runes.
+    for name in ["Threefold pendant", "Soul rune"] {
+        have[usize::from(items::named(name).unwrap())] = true;
+    }
     for id in items::RELICS {
         let item = usize::from(items::index(id).unwrap());
         assert!(

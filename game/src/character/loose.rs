@@ -57,7 +57,7 @@ fn settle(item: usize) -> Vec<Vec<[Mat4; 2]>> {
             Quat::IDENTITY
         }
         Kind::Material if !matches!(id, "U03" | "U04") => Quat::IDENTITY,
-        Kind::Ore | Kind::Fletching => Quat::IDENTITY,
+        Kind::Ore | Kind::Fletching | Kind::Coin | Kind::Soul => Quat::IDENTITY,
         // The outside of a cape faces up, and so do the backs of the gloves.
         Kind::Cape => Quat::from_euler(EulerRot::YXZ, std::f32::consts::PI, FRAC_PI_2, 0.),
         Kind::Gloves => Quat::from_rotation_y(std::f32::consts::PI) * back,
@@ -196,8 +196,9 @@ impl Frame {
         for a in &play.arrows {
             let Arrow { mut at, dir, .. } = *a;
             let low = play.land.solid.map_or(0., |s| {
+                use crate::terrain::cave;
                 let y = if a.below {
-                    crate::terrain::cave::FLOOR
+                    at.y.clamp(cave::FLOOR - cave::DROP, cave::FLOOR)
                 } else {
                     at.y.max(0.)
                 };

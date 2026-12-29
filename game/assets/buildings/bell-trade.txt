@@ -1,0 +1,13 @@
+# First Bell: the yard for trade and the magical chest.
+yard cobbles 0,1 1,0 5,0 6,1 6,4 5,5 1,5 0,4
+storey
+  stall-blue 1.5,1.2 20
+  stall-gold 4.5,1.2 -20
+  cart 4.8,3.8 30
+  crate 0.8,3.4 10
+  barrel 1.2,3.9
+  sack 0.8,2.6
+  bench 3,4.4 180
+  lantern 3,0.6
+  lantern 0.6,1.8
+  lantern 5.4,2.8

@@ -7,7 +7,7 @@ use bellward_effects::{
     },
     build::{CELL, STOREY, TOWN},
     sim::{
-        Event as Told, Server, Spell, WORLD, foot,
+        Event as Told, Server, Spell, WORLD, bell, foot,
         items::{ITEMS, Pick, Thing},
         land::depth_at,
         start::START,
@@ -211,9 +211,13 @@ fn a_bot_walks_to_every_person_of_the_world() {
     let people = world.snapshot().play.as_ref().unwrap().fighters.len();
     let wrong = each(people - 1, |i| {
         let p = world.snapshot().actors[i + 1];
-        let mut w = Trek::new(START, 0., move |o| o.go_up(p.at, p.lift, 1., true));
+        // Only pupils walk about in First Bell.
+        let learns = bell::inside(p.at);
+        let from = if learns { bell::WAKE } else { START };
+        let mut w = Trek::new(from, 0., move |o| o.go_up(p.at, p.lift, 1., true));
+        w.s.stage().1.fighters[0].pupil = learns.then(|| bell::Pupil::new(true));
         // Long journeys cross sand and water. Allow the same pace as a walk to the cursor.
-        let limit = 120.max((START.distance(p.at) / 1.5).ceil() as u32);
+        let limit = 120.max((from.distance(p.at) / 1.5).ceil() as u32);
         let there = w.run(limit).is_some()
             && !w.no_way()
             && w.me().0.distance(p.at) < 1.4
@@ -223,6 +227,54 @@ fn a_bot_walks_to_every_person_of_the_world() {
     let wrong: Vec<_> = wrong.into_iter().flatten().collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+/// Nothing that was put beside a road stands in it, and none leads into a wall or deep water.
+#[test]
+fn a_bot_walks_along_every_road_without_a_detour() {
+    let roads = &TERRAIN.trails;
+    let wrong = each(roads.len(), |i| {
+        let line = &roads[i].1;
+        let mut t = Trek::new(line[0], 0., |_| ());
+        let mut wrong = vec![];
+        let mut stage = 0.;
+        // Some begin inside a house, and nobody comes back through the gate of First Bell.
+        let house = |p: Vec2| {
+            let near = (0..8).map(|i| p + Vec2::from_angle(i as f32 * 0.785) * 1.5);
+            let mut near = near.chain([p]);
+            near.any(|p| TOWN.iter().any(|b| b.is_building() && b.inside(p, 0)))
+        };
+        let gate = |p: Vec2| p.distance(vec2(240., -25.)) < 12.;
+        for w in line.windows(2) {
+            if house(t.me().0) || house(w[1]) || gate(w[1]) {
+                t = Trek::new(w[1], 0., |_| ());
+                stage = 0.;
+                continue;
+            }
+            stage += w[0].distance(w[1]);
+            let end = w[1] == *line.last().unwrap();
+            if stage < 15. && !end {
+                continue;
+            }
+            let (to, from) = (w[1], t.me().0);
+            let me = t.me();
+            t = Trek::new(me.0, me.1, move |o| o.go(to, 1., false));
+            match t.run(20 + stage as u32) {
+                Some((_, far)) if !t.no_way() && far < stage * 1.25 + 3. => {}
+                got => {
+                    wrong.push(format!(
+                        "road {i}: {from} to {to}, {stage:.0} m: {got:?}, at {}",
+                        t.me().0
+                    ));
+                    t = Trek::new(to, 0., |_| ());
+                }
+            }
+            stage = 0.;
+        }
+        wrong
+    });
+    let wrong: Vec<_> = wrong.into_iter().flatten().collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn a_bot_walks_into_the_middle_of_every_circle() {
     let wrong = each(CIRCLES.len(), |i| {

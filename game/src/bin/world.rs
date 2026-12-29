@@ -4,15 +4,15 @@ use bellward_effects::{
     link::{
         World,
         facts::Facts,
-        give, listen,
+        folk, give, listen,
         race::{Race, Standing},
         rename::rename,
-        sheet::{self, Folder, Ground, Sheet},
+        sheet::{self, Folder, Ground, School, Sheet},
         world::{PORT, ROOM},
     },
     net::Host,
     sim::{
-        DT, HUMANS, Numbers, Skill, WORLD, foot,
+        DT, HUMANS, Numbers, Skill, WORLD, bell, foot,
         items::{ITEMS, Kind, RELICS},
         start::GROWN,
     },
@@ -38,8 +38,9 @@ macro_rules! complain {
 
 const USAGE: &str = "\
 world run NAME [--port N] [--facts PATH] [--listen IP:PORT]
-world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
-world add-player NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z]
+world add NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z] [--soul first|later]
+world add-player NAME CHARACTER [--human N] [--kit fighter|healer|guard] [--at X,Z] [--soul first|later]
+world plant NAME
 world party NAME CHARACTER CHARACTER...
 world race NAME [TEAM CHARACTER...]
 world give NAME CHARACTER ITEM
@@ -78,7 +79,7 @@ fn act(args: &[String]) -> io::Result<()> {
     }
     let known: &[&str] = match plain.first() {
         Some(&"run") => &["port", "facts", "listen"],
-        Some(&"add" | &"add-player") => &["human", "kit", "at"],
+        Some(&"add" | &"add-player") => &["human", "kit", "at", "soul"],
         _ => &[],
     };
     if let Some((name, _)) = options.iter().find(|o| !known.contains(&o.0)) {
@@ -111,9 +112,11 @@ fn act(args: &[String]) -> io::Result<()> {
                 human,
                 option("kit").unwrap_or("fighter"),
                 option("at"),
+                option("soul"),
                 command == "add-player",
             )
         }
+        ["plant", name] => plant(name),
         ["party", name, ref who @ ..] => party(name, who),
         ["race", name] => standing(name),
         ["race", name, team, ref who @ ..] => race(name, team, who),
@@ -198,6 +201,7 @@ fn add(
     human: Option<u16>,
     kit: &str,
     at: Option<&str>,
+    soul: Option<&str>,
     window: bool,
 ) -> io::Result<()> {
     if !sheet::good_name(who) {
@@ -208,10 +212,32 @@ fn add(
     if !["fighter", "healer", "guard"].contains(&kit) {
         return Err(wrong("--kit is fighter, healer or guard"));
     }
-    let start = at.map(place).transpose()?;
+    let asked = match soul {
+        Some(_) if at.is_some() => {
+            return Err(wrong(
+                "Whoever begins at a place of their own does not learn in First Bell",
+            ));
+        }
+        None if at.is_some() => None,
+        None | Some("first") => Some(School::First),
+        Some("later") => Some(School::Later),
+        Some(_) => return Err(wrong("--soul is first or later")),
+    };
     let folder = Folder::open(name, "world add", true)?;
     let (ground, sheets, news) = folder.load()?;
     news.iter().for_each(|line| complain!("{line}"));
+    // Nobody could finish without the teachers, and nobody leaves before that.
+    let school = asked.filter(|_| folk::teach(&sheets));
+    if soul.is_some() && school.is_none() {
+        return Err(wrong(format!(
+            "First Bell has no teachers in {name}. `world plant {name}` brings them"
+        )));
+    }
+    let start = match at {
+        Some(at) => Some(place(at)?),
+        None if school.is_some() => Some(nearby(bell::WAKE)?),
+        None => None,
+    };
     let new = ground.is_none();
     let ground = ground.unwrap_or_else(|| Ground {
         seed: sheet::seed(name),
@@ -230,6 +256,7 @@ fn add(
     let kit = arena::kit(kit).into_iter().map(String::from).collect();
     let mut sheet = Sheet::new(who, human % HUMANS, kit);
     sheet.start = start;
+    sheet.school = school;
     sheet.window = window;
     let tokens = bellward_gate::Tokens::default();
     let token = tokens.make(who)?;
@@ -237,10 +264,28 @@ fn add(
     // The token first: a character without one could never be led.
     let path = folder.save_token(who, token.show())?;
     folder.save(&sheet)?;
-    if let Some(at) = start {
+    if school.is_some() {
+        tell!("{who} begins as a pupil in First Bell");
+    } else if let Some(at) = start {
         tell!("{who} begins at {:.1},{:.1}", at.x, at.y);
+    } else {
+        tell!(
+            "{who} begins in the village. First Bell has no teachers before `world plant {name}`"
+        );
     }
     tell!("{who} lives in {name}. Its token is in {}", path.display());
+    Ok(())
+}
+/// Shopkeepers and guards of the game. Whoever is there already stays as they are.
+fn plant(name: &str) -> io::Result<()> {
+    let folder = Folder::open(name, "world plant", true)?;
+    let (came, news) = folk::plant(&folder, ROOM)?;
+    news.iter().for_each(|line| complain!("{line}"));
+    if came.is_empty() {
+        tell!("Nobody new came to {name}");
+    } else {
+        tell!("{} live in {name} now", came.join(", "));
+    }
     Ok(())
 }
 /// The nearest place to `X,Z` where a newcomer can stand.
@@ -254,6 +299,9 @@ fn place(text: &str) -> io::Result<Vec2> {
         "--at is X,Z with X from {} to {} and Z from {} to {}",
         low.x, high.x, low.y, high.y
     )))?;
+    nearby(at)
+}
+fn nearby(at: Vec2) -> io::Result<Vec2> {
     let free = foot::nearest(at, |p| GROWN.iter().all(|(t, _)| t.distance(p) > 1.2));
     Ok(free.ok_or(wrong("Nobody can stand near there"))?.0)
 }
@@ -440,6 +488,10 @@ fn list(name: &str) -> io::Result<()> {
     for s in sheet::peek(name)? {
         if s.window {
             tell!("{}  human {}  window", s.name, s.human + 1);
+            continue;
+        }
+        if s.planted {
+            tell!("{}  human {}  of the game", s.name, s.human + 1);
             continue;
         }
         let version = (s.script.as_ref())

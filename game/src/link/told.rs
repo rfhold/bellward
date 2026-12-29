@@ -139,6 +139,24 @@ impl Tale {
                     let detail = json!({ "circle": circle });
                     news.push(Happening::new(Kind::Learned, text).detail(detail));
                 }
+                Event::Lesson(step) => {
+                    let text = format!("Done in First Bell: {}", step.text().to_lowercase());
+                    let detail = json!({ "lesson": step.word() });
+                    news.push(Happening::new(Kind::Learned, text).detail(detail));
+                }
+                Event::Duel(turn) => {
+                    let detail = json!({ "duel": turn.word() });
+                    news.push(Happening::new(Kind::Learned, turn.text()).detail(detail));
+                }
+                Event::Rang { souls } => {
+                    let gift = match souls {
+                        0 => String::new(),
+                        n => format!(", and {n} soul runes are yours"),
+                    };
+                    let text = format!("You rang the bell. The gate is open to you{gift}");
+                    let detail = json!({ "souls": souls });
+                    news.push(Happening::new(Kind::Learned, text).detail(detail));
+                }
                 Event::Teleported { to, by: Some(by) } => {
                     let (who, circle) = (name(by), CIRCLES[to].name);
                     let text = format!("{who} took you along to the {circle} circle");

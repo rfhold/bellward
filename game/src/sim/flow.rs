@@ -251,7 +251,7 @@ fn obstacle(
         let q = &s.actors[j];
         if j == owner
             || q.hp <= 0.
-            || !level(q.lift, lift)
+            || !super::solid::even(s.solid(), q.at, q.lift, from, lift)
             || spell == Beam && play.fighters.get(j).is_some_and(Fighter::evading)
         {
             continue;
@@ -405,7 +405,7 @@ impl Server {
                 g.owner,
                 g.stack,
                 from,
-                g.lift,
+                crate::terrain::TERRAIN.follow(g.from, g.lift, from),
                 g.dir,
                 now - was,
                 was,
@@ -422,7 +422,9 @@ impl Server {
             {
                 let at = g.from + g.dir * run;
                 let lift = match self.state.solid() {
-                    Some(solid) => solid.stand(at, g.lift),
+                    Some(solid) => {
+                        solid.stand(at, crate::terrain::TERRAIN.follow(g.from, g.lift, at))
+                    }
                     None => 0.,
                 };
                 frost(&mut self.state.frost, at, lift, g.stack, tick);
@@ -494,7 +496,7 @@ impl Server {
                 let (a, b) = (line[0].at, line[line.len() - 1].at);
                 let mut ray = Effect::new(kind, owner, a, b, DT)
                     .stacked(g.stack)
-                    .on(g.lift);
+                    .on(crate::terrain::TERRAIN.follow(g.from, g.lift, a));
                 ray.hand = g.hand;
                 ray.born = tick;
                 ray.ward_normal = hit.and_then(|h| h.1).map(|(_, n)| n);
@@ -578,8 +580,9 @@ impl Server {
                 let span = p.at.distance(q.at);
                 let dir = (p.at - q.at).normalize_or(g.dir);
                 let s = &self.state;
+                let lift = crate::terrain::TERRAIN.follow(g.from, g.lift, q.at);
                 if let Some((t, c, w)) = obstacle(
-                    s, wards, spell, owner, g.stack, q.at, g.lift, dir, span, q.run,
+                    s, wards, spell, owner, g.stack, q.at, lift, dir, span, q.run,
                 ) {
                     let u = t / span.max(0.0001);
                     line.push(Point {
@@ -674,7 +677,8 @@ impl Server {
             if q.kind == Body::Rock {
                 ray.height = land::ROCK_CONTACT;
             } else if let Some(fighter) = play.fighters.get(j) {
-                let chest = fighter.joints(q, s.tick)[2].y + q.lift - ray.lift;
+                let chest = fighter.joints(q, s.tick)[2].y + q.lift
+                    - crate::terrain::TERRAIN.follow(ray.a, ray.lift, q.at);
                 ray.height = (chest + if f.spell == Ice { -0.12 } else { 0.09 }).max(0.12);
             }
         }
@@ -690,7 +694,7 @@ impl Server {
         let x = (f.ray.contact_ticks as f32 / (self.plasma * 0.5)).min(1.);
         let mut len = BEAM_REACH * 0.5 * x * (2. - x);
         let stack = f.stack.max(w.stack);
-        let lift = f.ray.lift;
+        let lift = crate::terrain::TERRAIN.follow(f.ray.a, f.ray.lift, start.at);
         let hit = obstacle(
             &self.state,
             wards,
@@ -754,13 +758,26 @@ impl Server {
                 let apart = o.spell == Beam
                     && o.source != flows[i].source
                     && !o.ray.quenched
-                    && level(o.ray.lift, flows[i].ray.lift);
+                    && super::solid::even(
+                        self.state.solid(),
+                        o.ray.a,
+                        o.ray.lift,
+                        flows[i].ray.a,
+                        flows[i].ray.lift,
+                    );
                 apart.then(|| flows[i].clash(o)).flatten().map(|at| (j, at))
             });
             let heal = links.iter().find_map(|&j| {
                 let v = &self.state.effects[j];
-                let apart =
-                    v.source != flows[i].source && !v.quenched && level(v.lift, flows[i].ray.lift);
+                let apart = v.source != flows[i].source
+                    && !v.quenched
+                    && super::solid::even(
+                        self.state.solid(),
+                        v.a,
+                        v.lift,
+                        flows[i].ray.a,
+                        flows[i].ray.lift,
+                    );
                 apart
                     .then(|| flows[i].meet(v.a, v.b, 0.14))
                     .flatten()
@@ -779,8 +796,8 @@ impl Server {
             let run = flows[i].cut(at, 1.25);
             stop_grains(grains, &flows[i], run, tick);
             let way = (from - at).normalize_or(Vec2::X);
-            let mut contact =
-                Effect::new(Clash(spell), flows[i].ray.owner, at, way, DT).on(flows[i].ray.lift);
+            let mut contact = Effect::new(Clash(spell), flows[i].ray.owner, at, way, DT)
+                .on(crate::terrain::TERRAIN.follow(flows[i].ray.a, flows[i].ray.lift, at));
             contact.born = tick;
             self.state.effects.push(contact);
         }

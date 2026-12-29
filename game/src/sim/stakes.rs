@@ -177,6 +177,12 @@ impl Play {
             self.trace.item(id, Deed::Dropped, t.item, t.count);
             self.shed(t, p.at, p.lift, actors);
         }
+        if self.fighters[id].outlaw {
+            for t in std::mem::take(&mut self.fighters[id].gear.pack) {
+                self.trace.item(id, Deed::Dropped, t.item, t.count);
+                self.shed(t, p.at, p.lift, actors);
+            }
+        }
     }
 }
 
