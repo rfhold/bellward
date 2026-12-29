@@ -1,0 +1,9 @@
+{
+  "scene": "field",
+  "sides": [["fighter"], ["swordsman"], ["fighter"]],
+  "seeds": [731, 732],
+  "starts": "all",
+  "ticks": 240,
+  "old": {"rust": "fighter"},
+  "new": {"rust": "swordsman"}
+}

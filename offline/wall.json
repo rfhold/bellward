@@ -1,0 +1,9 @@
+{
+  "scene": "wall",
+  "sides": [["fighter"], ["fighter"]],
+  "seeds": [731],
+  "starts": "all",
+  "ticks": 300,
+  "old": {"luau": {"file": "hold.luau", "version": 1}},
+  "new": {"luau": {"file": "roll.luau", "version": 2}}
+}

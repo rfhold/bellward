@@ -1,0 +1,9 @@
+{
+  "scene": "wall",
+  "sides": [["fighter"], ["fighter"]],
+  "seeds": [731],
+  "starts": "all",
+  "ticks": 300,
+  "old": {"rust": "fighter"},
+  "new": {"variant": {"brain": "fighter", "tactics": {"defense": true}}}
+}

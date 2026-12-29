@@ -1,0 +1,9 @@
+{
+  "scene": "field",
+  "sides": [["fighter", "healer"], ["swordsman", "healer"], ["fighter", "guard"]],
+  "seeds": [829],
+  "starts": "all",
+  "ticks": 480,
+  "old": {"rust": "fighter"},
+  "new": {"rust": "swordsman"}
+}
