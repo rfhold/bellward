@@ -37,7 +37,8 @@ macro_rules! fields {
 }
 
 fields! { Pose {
-    reputation: i8, pupil: Option<crate::sim::bell::Pupil>, keeper: bool,
+    reputation: i8,
+    leap: Option<crate::sim::isle::Leap>, pupil: Option<crate::sim::bell::Pupil>, keeper: bool,
     life: u32, human: usize, name: String, party: u32,
     gesture: Hand, aim: Vec2, roll: u32, roll_dir: Vec2,
     depth: f32, wet: f32, frozen: f32, ice_pose: Option<[Vec3; 17]>,
@@ -145,10 +146,12 @@ impl Person {
     }
 
     pub fn draw(&self, later: &Self, part: f32, m: Moment, s: &mut Snapshot) {
+        // Nobody goes up into the cloud, so only a fall below it is this fast.
+        let falls = self.pose.leap.is_some_and(|l| l.below()) && later.pose.leap.is_some();
         if self.life() != later.life()
             || self.actor.kind != later.actor.kind
             || self.actor.at.distance_squared(later.actor.at) > 9.
-            || (self.actor.lift - later.actor.lift).abs() > 1.5
+            || (self.actor.lift - later.actor.lift).abs() > if falls { 6. } else { 1.5 }
         {
             if part >= 1. {
                 later.put(s);
@@ -163,6 +166,7 @@ impl Person {
             later.put(s);
         }
         s.actors[self.id] = self.actor.between(&later.actor, part);
+        self.falls(later, part, s);
         self.reach(later, m, s);
         if self.pose.saddle == later.pose.saddle
             && let (Some(a), Some(b)) = (self.pose.seat, later.pose.seat)
@@ -176,6 +180,17 @@ impl Person {
         ) && a.bound == b.bound
         {
             g.me = a.me.between(&b.me, part);
+        }
+    }
+
+    /// A fall goes on between two pictures.
+    fn falls(&self, later: &Self, part: f32, s: &mut Snapshot) {
+        if let (Some(a), Some(b)) = (self.pose.leap, later.pose.leap)
+            && a.from == b.from
+            && let Some(now) = &mut s.play.as_mut().unwrap().fighters[self.id].leap
+        {
+            let mix = |a: u32, b: u32| (a as f32 + (b as f32 - a as f32) * part).round() as u32;
+            (now.age, now.down) = (mix(a.age, b.age), mix(a.down, b.down));
         }
     }
 
@@ -290,6 +305,7 @@ pub(super) struct Picture {
     graves: Vec<Grave>,
     messes: Vec<Mess>,
     webs: Vec<webs::Web>,
+    pub summons: Vec<beasts::boss::Summon>,
     duel: Option<duel::Duel>,
     verdict: Option<duel::Verdict>,
     pub sights: Sights,
@@ -383,6 +399,12 @@ impl Picture {
                 .iter()
                 .filter(|w| near(w.at, w.lift))
                 .copied()
+                .collect(),
+            summons: p
+                .summons
+                .iter()
+                .filter(|h| near(h.at, h.lift))
+                .cloned()
                 .collect(),
             duel: (p.duel.clone()).filter(|_| close(duel::MIDDLE)),
             verdict: (p.verdict.clone()).filter(|_| close(duel::MIDDLE)),
@@ -482,6 +504,7 @@ impl Picture {
         p.graves.clone_from(&self.graves);
         p.messes.clone_from(&self.messes);
         p.webs.clone_from(&self.webs);
+        p.summons.clone_from(&self.summons);
         p.duel.clone_from(&self.duel);
         p.verdict.clone_from(&self.verdict);
         self.sights.clone().put(s);

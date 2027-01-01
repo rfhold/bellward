@@ -47,6 +47,7 @@ health when cast on yourself             | 8   | 13   | 20
 [holding]
 seconds of rest between two shots        | 0.15
 seconds from a Strike to the next cast   | 0.8
+seconds a Strike warns before it hits    | 0.4
 seconds until a Push is full             | 0.9
 seconds until a Gust bursts              | 0.6
 seconds until an Inferno is full         | 0.85
@@ -146,6 +147,7 @@ Threefold pendant | 3
 # and they are gone when you arrive.
 [teleport]
 seconds of the cast                   | 3
+seconds of the cast to the island     | 30
 runes of each kind alone              | 1
 runes of each kind with mounts        | 3
 runes of each kind with the party     | 7
@@ -242,38 +244,38 @@ Nightshade     | Foraging | 25      | sickle  | 5   | 2 | 10 | nightshade
 # animal | health | minutes until another comes
 [animals]
 Camel     | 500   | 10
-Scorpion  | 450   | 10
+Scorpion  | 300   | 10
 Stag    | 40 | 8
 Sheep   | 25 | 8
 Chicken | 8  | 4
 Donkey    | 375   | 10
-Wolf      | 300   | 12
+Wolf      | 220   | 12
 Raven     | 160   | 6
-Spider    | 380   | 10
-Crocodile | 1075  | 15
-Skeleton  | 150   | 10
-Dragon    | 44000 | 90
+Spider    | 280   | 10
+Crocodile | 600   | 15
+Skeleton  | 78   | 10
+Dragon    | 35000 | 90
 Horse       | 550   | 10
 Ibex        | 400   | 10
 Cow         | 165   | 8
-Bull        | 420   | 10
+Bull        | 340   | 10
 Goat        | 150   | 8
-Unicorn     | 1230  | 15
+Unicorn     | 560   | 15
 Pigeon      | 90    | 6
 Parrot      | 132   | 6
 Owl         | 125   | 6
-Bear        | 1140  | 15
+Bear        | 800   | 15
 Crab        | 115   | 8
 Goblin      | 95    | 8
-Ogre        | 1280  | 15
-Zombie      | 260   | 10
-Ghost       | 625   | 10
-Vampire     | 1700  | 15
-Werewolf    | 1200  | 15
+Ogre        | 720  | 15
+Zombie      | 150   | 10
+Ghost       | 420   | 10
+Vampire     | 880   | 15
+Werewolf    | 700   | 15
 Imp         | 110   | 8
-SpiderQueen | 34500 | 60
-Dracula     | 24000 | 60
-Troll       | 22000 | 45
+SpiderQueen | 29000 | 60
+Dracula     | 18000 | 60
+Troll       | 18000 | 45
 
 # animal | move | damage | stamina | seconds from one to the next
 # What goes on while its key is down takes its stamina again with each round of the clip. The breath burns: its damage is health in a second.
@@ -281,10 +283,11 @@ Troll       | 22000 | 45
 [moves]
 Camel     | kick       | 32  | 16 | 0.5
 Camel     | spit       | 0   | 12 | 3
-Scorpion  | pincers    | 15  | 12 | 4
-Scorpion  | sting      | 18  | 0  | 1
+Scorpion  | pincers    | 8   | 12 | 1.2
+Scorpion  | sting      | 22  | 0  | 1
 Scorpion  | dig        | 0   | 12 | 3
 Scorpion  | emerge     | 0   | 0  | 0
+Scorpion  | sand run   | 8   | 20 | 5
 Stag    | butt | 14 | 0 | 0
 Stag    | leap | 0  | 0 | 0
 Sheep   | butt | 6  | 0 | 0
@@ -297,6 +300,8 @@ Donkey    | stand firm | 0   | 6  | 0
 Donkey    | bray       | 0   | 20 | 6
 Wolf      | bite       | 26  | 0  | 0
 Wolf      | pounce     | 36  | 30 | 2
+Wolf      | grab       | 16  | 25 | 8
+Wolf      | tear       | 9   | 5  | 0
 Wolf      | howl       | 0   | 15 | 15
 Raven     | peck       | 3   | 0  | 0
 Raven     | snatch     | 0   | 0  | 0
@@ -304,17 +309,21 @@ Raven     | take off   | 0   | 10 | 0
 Raven     | land       | 0   | 0  | 0
 Spider    | bite       | 28  | 0  | 0
 Spider    | web        | 0   | 30 | 4
+Spider    | leap       | 16  | 25 | 3
 Spider    | climb      | 0   | 20 | 1
 Spider    | drop       | 38  | 0  | 0
-Crocodile | bite       | 18  | 0  | 0
-Crocodile | roll       | 13  | 12 | 0
-Crocodile | sweep      | 19  | 25 | 1.5
-Crocodile | lunge      | 22  | 35 | 3
+Crocodile | bite       | 14  | 0  | 0
+Crocodile | roll       | 6   | 12 | 0
+Crocodile | sweep      | 16  | 25 | 1.5
+Crocodile | lunge      | 18  | 35 | 3
 Crocodile | dive       | 0   | 15 | 1
-Skeleton  | sword      | 26  | 0  | 0
+Crocodile | surge      | 20  | 15 | 4
+Skeleton  | sword      | 20  | 0  | 0
+Skeleton  | overhead blow | 34 | 20 | 6
+Skeleton  | shield bash | 8 | 10 | 4
 Skeleton  | bow        | 28  | 0  | 0
 Skeleton  | block      | 0   | 0  | 0
-Dragon    | bite       | 47  | 0  | 0
+Dragon    | bite       | 26  | 0  | 0
 Dragon    | breath     | 60  | 20 | 6
 Dragon    | take off   | 0   | 20 | 3
 Dragon    | land       | 23  | 0  | 0
@@ -329,12 +338,14 @@ SpiderQueen | poison spray   | 14 | 15 | 5
 SpiderQueen | eggs           | 5  | 20 | 12
 SpiderQueen | call the brood | 4  | 24 | 15
 Dracula | claw          | 32 | 0  | 0
+Dracula | second claw   | 24 | 0  | 0
 Dracula | drink         | 25 | 10 | 4
 Dracula | bats          | 4  | 18 | 8
 Dracula | mist          | 0  | 12 | 6
 Dracula | call the dead | 7  | 22 | 12
 Dracula | gaze          | 0  | 15 | 9
 Troll | club        | 42 | 0  | 0
+Troll | backhand    | 30 | 0  | 3
 Troll | throw ice   | 28 | 10 | 4
 Troll | ground slam | 38 | 15 | 6
 Troll | roar        | 8  | 12 | 7
@@ -346,16 +357,17 @@ Horse     | burst      | 0   | 26 | 6
 Ibex      | butt       | 26  | 12 | 0.5
 Ibex      | leap       | 0   | 18 | 3
 Cow       | butt       | 14  | 0  | 0
-Bull      | butt       | 28  | 12 | 0.5
-Bull      | charge     | 44  | 26 | 6
-Bull      | stomp      | 22  | 20 | 4
+Bull      | butt       | 16  | 12 | 0.5
+Bull      | charge     | 30  | 26 | 6
+Bull      | stomp      | 14  | 20 | 4
 Goat      | butt       | 12  | 0  | 0
 Goat      | hop        | 0   | 10 | 3
-Unicorn   | ram        | 74  | 15 | 0.5
+Unicorn   | ram        | 30  | 15 | 0.5
 Unicorn   | flash      | 0   | 16 | 7
 # Health restored during one round of Heal.
 Unicorn   | heal       | 90  | 30 | 14
-Unicorn   | kick       | 82  | 18 | 3
+Unicorn   | kick       | 34  | 18 | 3
+Unicorn   | lance      | 36  | 24 | 6
 Pigeon    | take off   | 0   | 10 | 0
 Pigeon    | land       | 0   | 0  | 0
 Parrot    | take off   | 0   | 10 | 0
@@ -367,27 +379,36 @@ Owl       | silent dive | 12 | 14 | 2
 Bear      | swipe      | 78  | 14 | 1
 Bear      | bite       | 74  | 0  | 0
 Bear      | roar       | 0   | 20 | 10
+Bear      | charge     | 45  | 20 | 6
 Crab      | pinch      | 9   | 0  | 0
 Crab      | guard      | 0   | 8  | 0
 Crab      | side step  | 0   | 18 | 2
+Crab      | snap rush  | 9   | 10 | 3
 Goblin    | stab | 12 | 0 | 0
 Goblin    | throw knife | 14 | 12 | 3
 Goblin    | grab | 0 | 0 | 0
-Ogre      | club | 58 | 0 | 0
-Ogre      | throw boulder | 68 | 25 | 6
-Ogre      | ground slam | 49 | 20 | 5
+Goblin    | leaping stab | 14 | 15 | 3
+Goblin    | hop back | 0 | 8 | 2
+Ogre      | club | 50 | 0 | 0
+Ogre      | throw boulder | 56 | 25 | 6
+Ogre      | ground slam | 44 | 20 | 5
+Ogre      | shoulder rush | 46 | 20 | 6
 Zombie    | claw | 19 | 0 | 0
 Zombie    | grab | 12 | 16 | 5
-Ghost     | cold touch | 20 | 0 | 0
+Zombie    | fall at the legs | 14 | 10 | 4
+Zombie    | burrow | 14 | 25 | 4.5
+Ghost     | cold touch | 14 | 0 | 0
 Ghost     | wail | 0 | 18 | 6
 Ghost     | pass | 0 | 15 | 4
-Vampire   | claw | 82 | 0 | 0
-Vampire   | drink | 79 | 20 | 5
-Vampire   | mist | 0 | 18 | 4
+Ghost     | haunt | 14 | 18 | 3
+Vampire   | claw | 26 | 0 | 0
+Vampire   | drink | 30 | 20 | 6
+Vampire   | mist | 0 | 18 | 7
 Vampire   | bat | 0 | 15 | 8
 Vampire   | land | 0 | 0 | 0
-Werewolf  | claws | 59 | 0 | 0
-Werewolf  | leap | 70 | 20 | 3
+Vampire   | swoop | 32 | 15 | 5
+Werewolf  | claws | 26 | 0 | 0
+Werewolf  | leap | 34 | 20 | 3
 Werewolf  | howl | 0 | 12 | 12
 Werewolf  | change | 0 | 0 | 3
 Imp       | fire dart | 12 | 0 | 0
@@ -403,11 +424,15 @@ SpiderQueen | poison spray | poison | 5 | 4
 Dracula | gaze | hold | 2 | 0
 Troll | throw ice | slow | 3 | 0
 Zombie | grab | hold | 1.4 | 0
+Zombie | fall at the legs | hold | 1.2 | 0
+Zombie | burrow | hold | 1.2 | 0
 Ghost | cold touch | slow | 3 | 0
+Ghost | wail | slow | 5 | 0
 Camel     | spit    | slow   | 3   | 0
 Scorpion  | pincers | hold   | 1.1 | 0
 Scorpion  | sting   | poison | 4   | 2.5
 Spider | bite | poison | 6   | 3.5
+Spider | leap | poison | 6   | 3.5
 Spider | web  | hold   | 4   | 0
 
 # animal | what it drops | pieces | chance in percent

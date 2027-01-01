@@ -1,17 +1,24 @@
 //! Buildings. A `Plan` says what stands where on a 2 m grid, `resolve` turns it into parts, and each
 //! part is a `Recipe` for a mesh plus a place. Equal recipes share one mesh, in every building.
 //! Nothing here knows about drawing; `src/range/houses.rs` puts the parts on screen.
+pub mod chambers;
 pub mod crafts;
 pub mod grounds;
+pub mod joinery;
 pub mod land;
+pub mod manor;
+pub mod marks;
 pub mod material;
+pub mod outlines;
 pub mod plan;
 pub mod props;
 pub mod resolve;
 pub mod roof;
+pub mod rooms;
 pub mod shape;
 pub mod town;
 pub mod wall;
+pub mod ward;
 pub mod yard;
 
 pub use material::{COVERS, MATERIALS};
@@ -52,7 +59,7 @@ pub enum Recipe {
     /// Name index in `material::FLOORS`.
     Stairs(u8),
     /// Courses, and whether the cap is on it.
-    Chimney(u8, bool),
+    Chimney(u8, material::Flue),
     Prop(props::Kind),
     Bank(yard::Bank),
     Paving(yard::Paving),
@@ -64,20 +71,27 @@ pub enum Recipe {
 }
 impl Recipe {
     pub fn mesh(&self) -> shape::Mesh {
+        self.mesh_in(material::Wear::Kept)
+    }
+    pub fn mesh_in(&self, wear: material::Wear) -> shape::Mesh {
         let mut m = shape::Mason::new(7);
+        m.wear = wear;
         match self {
             Recipe::Run(run) => run.build(&mut m),
             Recipe::Corner(corner) => corner.build(&mut m),
             Recipe::Gable(gable) => gable.build(&mut m),
             Recipe::Roof(roof) => roof.build(&mut m),
             Recipe::Floor(floor) => floor.build(&mut m),
-            Recipe::Rail(length) => props::rail(&mut m, *length as f32 / 100.),
+            Recipe::Rail(length) => props::rail(&mut m, *length as f32 / 100., 0.02),
             Recipe::Rope(length) => crafts::ropes(&mut m, *length as f32 / 100.),
             Recipe::Post(height) => props::post(&mut m, *height as f32 / 100.),
             Recipe::Beam(length) => props::plate(&mut m, *length as f32 / 100.),
             Recipe::Stairs(kind) => props::stairs(&mut m, *kind),
-            Recipe::Chimney(courses, cap) => props::chimney(&mut m, *courses, *cap),
-            Recipe::Prop(kind) => kind.build(&mut m),
+            Recipe::Chimney(courses, flue) => props::chimney(&mut m, *courses, *flue),
+            Recipe::Prop(kind) => {
+                kind.build(&mut m);
+                outlines::fit(*kind, &mut m.mesh);
+            }
             Recipe::Bank(bank) => bank.build(&mut m),
             Recipe::Paving(paving) => paving.build(&mut m),
             Recipe::Treads(treads) => treads.build(&mut m),
@@ -85,6 +99,6 @@ impl Recipe {
             Recipe::Mound(mound) => mound.build(&mut m),
             Recipe::Plant(plant, variant) => plant.build(&mut m, *variant),
         }
-        m.mesh.layered()
+        m.mesh.weathered(wear).layered()
     }
 }

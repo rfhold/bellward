@@ -66,7 +66,7 @@ for side in (-1, 1):
 
 walls += [block(0, .015, 4.08, 6.68, 1.92, 1.19, 'Honey'),
           block(0, -.035, 5.27, 7.08, 2.14, .29, 'Oxide'),
-          block(0, -.035, 5.56, 7.44, 2.41, .43, 'Lime')]
+          *[block((i-2)*1.49+d, -.035, 5.56, 1.47, 2.41+.06*(i == 2), .43+h, ('Lime', 'Dust')[i % 2]) for i, d, h in ((0, 0, 0), (1, .02, -.03), (2, 0, .05), (3, -.02, 0), (4, 0, -.04))]]
 for i in range(3):
     walls.append(block((i-1)*2.14, 1.912, 4.08, 2.14, 1.874, .94))
     walls.append(block((i-1)*1.96, 1.84, 5.02, 1.96, 1.59, .43, 'Dust'))
@@ -80,6 +80,9 @@ for side in (-1, 1):
                                    ((0, z), (.255, z+.047), (.45, 5.07), (.14, 5.07))]
                                   for y in (-.936, -1.047)], 'Patina' if i < 5 else 'Oxide'))
 
+    for i in range(5):
+        x, z = .62 + i*.3, 4.2 + i*.06
+        relief.append(Solid.loft([[vec(side*(x+dx), y, h) for dx, h in ((0, z+.42), (0, z+.04), (.14, z-.02), (.285, z+.09), (.285, z+.5))] for y in (-1.03, -1.1)], ('Oxide', 'Wear')[i % 2]))
 t.add('full/steps', stairs)
 t.add('full/stone', walls)
 t.add('full/relief', relief)

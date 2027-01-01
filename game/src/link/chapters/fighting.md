@@ -35,10 +35,10 @@ A roll protects only in its first part, a quarter of a second. A dash is short a
 
 - `danger(seconds)` is a spell in the air that will reach you. Roll to the **side** when `danger(0.3)` finds one.
 - Against rings (`nova burst frost gust`) get out of their reach. Against `inferno` go to the side while it is gathered: `who.doing.action` is `"inferno"`.
-- **`strike` cannot be dodged by looking.** It lands before `cast_at_me` tells you, so a roll then is mostly too late. What helps, the best first: a `dome`; a `guard` held toward the caster; running with a new direction several times a second, as it falls where you would be if you went on straight; being out of its reach or behind a wall. Stay out of water. Its caster can neither cast, hit nor guard for %strike% s: answer then.
+- **`strike` marks its place first.** `cast_at_me` tells you at the press, and the bolt falls %warning% s later on that same place, whoever stands there then. Roll or run out of the mark at once. It is set where you would be if you went on straight, so do not simply run on. A `dome`, or a `guard` held toward the caster, stops it too. Stay out of water. Its caster can neither cast, hit nor guard for %strike% s after the press: answer then.
 
 ```lua
--- Rolls through shots, and meets storm with a dome, a guard or a zigzag.
+-- Rolls through shots, and leaves the mark of a strike.
 when(function() return danger(0.3) ~= nil end, function()
   local ball = danger(0.4)
   if ball and me.can_roll and distance(ball.speed, place(0, 0)) > 1 then
@@ -49,15 +49,13 @@ on("cast_at_me", function(e)
   if e.spell ~= "strike" then
     return
   end
-  if can_cast("dome") then
-    cast("dome", me, { hold = 3 })
+  if me.can_roll then
+    roll_away(e.by)
   elseif can_cast("guard") and me.stamina > 40 then
     cast("guard", e.by, { hold = 1.5 })
   else
-    for _ = 1, 6 do
-      walk(place(math.random() - 0.5, math.random() - 0.5), { run = true })
-      wait(0.25)
-    end
+    walk(place(math.random() - 0.5, math.random() - 0.5), { run = true })
+    wait(0.5)
     stop()
   end
 end)
@@ -67,7 +65,7 @@ end
 ```
 
 ## A whole fight
-Uses what cannot be dodged: `nova` and `burst` close, `strike` from the Strike page further off. It fights `sparring()` and whoever hits it, but nobody of the party.
+Uses `nova` and `burst` close, as nobody rolls through them, and `bolt` further off. `strike` from the Strike page is only for who cannot leave its mark: anybody else rolls out of it, and you stand there with bound hands. When it is hurt it heals itself first. It fights `sparring()` and whoever hits it, but nobody of the party.
 
 ```lua
 state.fight = state.fight or {}
@@ -84,6 +82,11 @@ when(function() return danger(0.25) ~= nil end, function()
     roll(place(-ball.speed.y, ball.speed.x))
   end
 end)
+-- Who cannot leave the mark of a strike: frozen, slowed, or bound to a spell.
+local bound = { inferno = true, shield = true, revive = true, strike = true }
+local function held(p)
+  return p.frozen or p.chilled or (p.doing ~= nil and bound[p.doing.action] == true)
+end
 while true do
   local who = nearest("person", 20, foe)
   if not who then
@@ -91,15 +94,17 @@ while true do
     wait(0.3)
   else
     local far = distance(who)
-    if far < 3.6 and can_cast("nova") and safe("nova") then
+    if me.health < 75 and (me.own_rest or 0) <= 0 then
+      cast_on_me("life")
+    elseif far < 3.6 and can_cast("nova") and safe("nova") then
       cast("nova")
     elseif far < 3.6 and can_cast("burst") and safe("burst") then
       cast("burst")
-    elseif far < 9 and can_cast("strike") and safe("strike", who) then
+    elseif far < 9 and held(who) and can_cast("strike") and safe("strike", who) then
       cast("strike", who)
     elseif far < 1.8 and me.weapons.main ~= "punch" then
       strike(who)
-    elseif far > 5 and can_cast("bolt") and safe("bolt", who) then
+    elseif far > 3.6 and can_cast("bolt") and safe("bolt", who) then
       follow(who, 3)
       cast("bolt", who)
     else

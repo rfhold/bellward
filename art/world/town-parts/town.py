@@ -1,7 +1,7 @@
 """Shared pieces of what stands in towns and at their gates."""
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / '_kit'))
-from shape import *
+from hand import *
 
 R = random.Random(4111)
 colors = {
@@ -11,28 +11,29 @@ colors = {
     'Red': (164, 54, 44), 'Cream': (228, 210, 172), 'Blue': (54, 88, 128), 'Pale': (196, 208, 214),
     'Green': (74, 110, 66), 'Straw': (214, 178, 96), 'Purple': (104, 70, 126), 'Rope': (184, 152, 104),
     'Apple': (188, 56, 42), 'Leek': (120, 152, 76), 'Bread': (196, 132, 70), 'Cheese': (232, 192, 96), 'Fish': (138, 160, 170),
-    'Paper': (232, 218, 184), 'Ink': (70, 56, 52), 'glow rune': (112, 214, 232), 'glow lamp': (255, 190, 92)}
+    'Moss': (94, 116, 66), 'Paper': (232, 218, 184), 'Ink': (70, 56, 52), 'glow rune': (112, 214, 232), 'glow lamp': (255, 190, 92), 'glow fire': (255, 164, 66), 'glow core': (255, 226, 140), 'leaf turf': (104, 122, 70)}
 
 
-def post(x, y, h, r=.09, z=-.2, m='Beam'): return Solid.box((r*2, r*2, h-z), m, (x, y, z))
+def post(x, y, h, r=.09, z=-.2, m='Beam'):
+    if not WORN: return Solid.box((r*2, r*2, h-z), m, (x, y, z))
+    return beam((x, y, z), (x, y, h), r*2, r*2, m, up=(0, 1, 0))
 
 
 def awning(wide, front, back, low, high, names, n=7, drop=.26):
-    """Striped cloth from the high back to the low front, with a scalloped edge."""
-    out = []
-    w = wide/n
+    """Striped cloth that sags between the high back and the low front, with a round scalloped edge."""
+    out, w = [], wide/n
+    def at(x, v):
+        u = x/wide+.5; belly = math.sin(math.pi*v)
+        return vec(x, front+(back-front)*v, low+(high-low)*v-belly*(.05+.13*math.sin(math.pi*u))-.03*abs(math.sin(math.pi*u*2)))
     for i in range(n):
-        x0, x1 = -wide/2+i*w, -wide/2+(i+1)*w-.004
-        sag = -.07*math.sin(math.pi*(i+.5)/n)
-        mid, zm = (front+back)/2, (low+high)/2+.1+sag
-        top = [vec(x0, front, low), vec(x1, front, low), vec(x1, mid, zm), vec(x0, mid, zm), vec(x1, back, high), vec(x0, back, high)]
-        V = top+[p-vec(0, 0, .05) for p in top]
-        m = names[i % len(names)]
-        F = [(0, 1, 2, 3), (3, 2, 4, 5), (9, 8, 7, 6), (11, 10, 8, 9), (1, 0, 6, 7), (2, 1, 7, 8), (4, 2, 8, 10), (5, 4, 10, 11), (3, 5, 11, 9), (0, 3, 9, 6)]
-        out.append(Solid.mesh(V, F, m))
-        P = [vec(x0, front, low-.05), vec(x1, front, low-.05), vec(x1, front, low-drop*.7), vec((x0+x1)/2, front, low-drop-.06), vec(x0, front, low-drop*.7)]
-        V = P+[p+vec(0, .035, 0) for p in P]
-        out.append(Solid.mesh(V, [(4, 3, 2, 1, 0), (5, 6, 7, 8, 9)]+[(k, (k+1) % 5, 5+(k+1) % 5, 5+k) for k in range(5)], m))
+        x0, m = -wide/2+i*w, names[i % len(names)]
+        def camber(u): return .022*math.sin(math.pi*u)
+        out.append(sheet(lambda u, v: at(x0+.002+u*(w-.004), v)+vec(0, 0, camber(u)), 2, 5, lambda a, b, m=m: tone(m, (1.04, .97)[a]*(.94, .98, 1., 1.03, 1.06)[b]), .045, (0, 0, 1)))
+        q = R.uniform(.94, 1.06)
+        def flap(u, v, x0=x0):
+            p = at(x0+.004+u*(w-.008), 0)
+            return p+vec(0, -.03*math.sin(math.pi*u)*v-.012, -.03-v*drop*(.5+.5*math.sin(math.pi*u)))
+        out.append(sheet(lambda u, v: flap(u, (0, .74, 1.)[round(v*2)]), 4, 2, lambda a, b, m=m, q=q: tone(m, q*(.92 if b == 0 else .68)), .03))
     return out
 
 
@@ -40,12 +41,15 @@ def stall(t, names, wide=3.):
     """Counter, four posts and an awning. The seller stands behind it, toward +Y.
     The camera looks down from the front, so the counter juts out from under the cloth."""
     h = wide/2
-    frame = [post(s*(h-.1), y, z) for s in (-1, 1) for y, z in ((-.18, 2.12), (1.25, 2.55))]
-    frame += [beam((-h, -.18, 2.1), (h, -.18, 2.1), .12, .12, 'Beam'), beam((-h, 1.25, 2.52), (h, 1.25, 2.52), .12, .12, 'Beam')]
-    top = [Solid.box((wide-.3, .24, .07), ('Plank', 'Oak')[i % 2], (0, -1.2+i*.25, .92)) for i in range(4)]
-    front = [Solid.box((.3, .06, .84), ('Oak', 'Plank')[i % 2], (-h+.36+i*(wide-.72)/8, -1.27, .06)) for i in range(9)] + [post(s*(h-.22), -1.2, .92, .06) for s in (-1, 1)]
+    frame = [post(s*(h-.1), y, z) for s in (-1, 1) for y, z in ((-.18, 2.1), (1.25, 2.46))]
+    frame += [beam((-h, -.18, 2.02), (h, -.18, 2.02), .12, .12, 'Beam', end='End'), beam((-h, 1.25, 2.36), (h, 1.25, 2.36), .12, .12, 'Beam', end='End')]
+    frame += [beam((s*(h-.1), -.18, 1.5), (s*(h-.52), -.18, 2.), .07, .07, 'Oak') for s in (-1, 1)]
+    t.add('full/rope', [p for s in (-1, 1) for y, z in ((-.18, 1.9), (1.25, 2.2)) for p in wound((s*(h-.1), y, z), (s*(h-.1), y, z+.2), .135, 'Rope', 3, .06)])
+    top = [Solid.box((wide-.3+R.uniform(-.05, .05), .24, .07), ('Plank', 'Oak')[i % 2], (R.uniform(-.02, .02), -1.2+i*.25, .92)) for i in range(4)]
+    front = [Solid.box((.3, .06, .84-R.uniform(0, .03)), tone(('Oak', 'Plank')[i % 2], R.uniform(.88, 1.06)), (-h+.36+i*(wide-.72)/8, -1.27, .06)) for i in range(9)] + [post(s*(h-.22), -1.2, .92, .06) for s in (-1, 1)]
+    front += [beam((-h+.2, -1.34, z), (h-.2, -1.34, z), .05, .1, 'Beam') for z in (.24, .76)]
     t.add('full/frame', frame); t.add('full/top', top); t.add('full/front', front)
-    t.add('full/cloth', awning(wide+.4, -.32, 1.5, 2.14, 2.72, names, drop=.2))
+    t.add('full/cloth', awning(wide+.4, -.32, 1.5, 2.14, 2.72, names, drop=.24))
 
 
 def crate(x, y, z, w=.5, d=.4, h=.24, m='Plank'):
@@ -61,8 +65,11 @@ def heap(x, y, z, w, d, size, m, n=11):
 
 
 def lantern(x, y, z, k=1.):
-    return [Solid.box((.24*k, .24*k, .3*k), 'glow lamp', (x, y, z)), Solid.box((.32*k, .32*k, .06*k), 'Iron', (x, y, z-.06*k)),
-            Solid.loft([[vec(x+a*.18*k, y+b*.18*k, z+.3*k) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [vec(x, y, z+.5*k)]], 'Iron')]
+    """A flame behind glass in an iron cage, with a wide hat and a ring."""
+    out = [Solid.box((.2*k, .2*k, .3*k), 'glow lamp', (x, y, z)), Solid.box((.32*k, .32*k, .06*k), 'Iron', (x, y, z-.06*k))]
+    out += [Solid.cube((.035*k, .035*k, .3*k), 'Iron', (x+a*.12*k, y+b*.12*k, z)) for a in (-1, 1) for b in (-1, 1)]
+    out.append(Solid.loft([[vec(x+a*r*k, y+b*r*k, z+h*k) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for r, h in ((.2, .29), (.2, .33), (.09, .45))]+[[vec(x, y, z+.55*k)]], lambda i, q: tone('Iron', 1.25 if i == 0 else 1.), cap0='Iron'))
+    return out
 
 
 def disc(at, r, thick, m, axis='Y', n=10, face=None):

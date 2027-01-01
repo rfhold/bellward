@@ -8,6 +8,7 @@ storey
   stub 0.7,3.8
   pillar 5.3,3.8
   altar 4.6,2.3 90
+  altarware 4.6,2.3 90 0.98
   tomes 4.6,2.3 90 0.9
   lantern 2,0.4
   lantern 4,0.4

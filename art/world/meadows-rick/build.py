@@ -10,7 +10,8 @@ parts = [tube([(0,0,-.1),(.11,0,3.68)], [.093,.07], 'Pole')]
 for z, radius, height, mat in [(-.15,1.49,1.69,'Dry'),(1.06,1.53,1.34,'Gold'),(2.09,1.15,1.27,'Straw')]:
     rows = [[ring(k*math.tau/14, radius*w*r.uniform(.93,1.04), z+h*height+r.uniform(-.088,.088))
              for k in range(14)] for h,w in [(0,.95),(.28,1),(.73,.79),(1,.67 if z<2 else .26)]]
-    parts.append(Solid.loft(rows, lambda i,k: 'Wet' if i==0 and z<0 else mat))
+    q = [r.uniform(.86, 1.12) for _ in range(14)]
+    parts.append(Solid.loft(rows, lambda i,k: tone('Wet' if i==0 and z<0 else mat, q[k]*(.8 if i==0 else (1., 1.06)[i-1]))))
     for i in range(19):
         a = i*2.4
         p = ring(a,radius*.77,z+height*.63)

@@ -130,7 +130,7 @@ def columns(J, wide, top, mid, back, deep, middle=True):
     return J
 
 
-def cape(m, part, J, rows, low, paint, middle=True, folds=.012, thick=.004, rough=.003, top='Chest', bend=(.07, .16), train=None):
+def cape(m, part, J, rows, low, paint, middle=True, folds=.012, thick=.004, rough=.003, top='Chest', bend=(.07, .16), train=None, alike=False):
     """A cloak that falls from the shoulders. rows: (height, half width, z at the sides, z behind); the last one takes its heights from low, one for each column. Weights follow the joints of columns(). bend: how far above the joint Hem the cloth begins to follow it, and over which height.
     train: (heights, one for each column, and span): below them the cloth follows the middle joint Hem, and Hem.L and Hem.R carry what is between; so it bends twice."""
     n = len(low); u = np.linspace(-1, 1, n); g, W = [], []; hi, half = J['Cloak.L'][1][1], J['Hem.L'][1][1]; end = min(low)
@@ -146,7 +146,7 @@ def cape(m, part, J, rows, low, paint, middle=True, folds=.012, thick=.004, roug
                 g_ = min(1, max(0, (train[0][j] - yy) / train[1])); e_ = z.pop('Hem', 0.); r_ = .5 + .5 * max(-1, min(1, a * 1.6)); z['Hem.L'] = z.get('Hem.L', 0) + e_ * r_; z['Hem.R'] = z.get('Hem.R', 0) + e_ * (1 - r_); z = {b: v * (1 - g_) for b, v in z.items()}; z['Hem'] = g_
             w.append({b: v for b, v in z.items() if v > .02})
         W.append([{b: v / sum(q_.values()) for b, v in q_.items()} for q_ in w])
-    sheet(m, part, g, W, paint, thick, rough=rough)
+    sheet(m, part, g, W, paint, thick, rough=rough, alike=alike)
 
 
 def outer(c, n, middle=(0, .02)):
@@ -175,10 +175,11 @@ def hang(R, J, low, stiff=60, drag=7, wind=.6, most=70, middle=True, pads=(), fl
     return out
 
 
-def drape(s, table, J, low, model, part='Cloak', pads=(), also=None, trail=5., fall=(20., 15.), hold=(4., 1.5), drag=5., wind=(2.2, 3.2), wave=(1.2, 3.), floor=.03, spread=(0., 0.), most=3.5, drop=1., kink=180.):
+def drape(s, table, J, low, model, part='Cloak', pads=(), also=None, trail=5., fall=(20., 15.), hold=(4., 1.5), drag=5., wind=(2.2, 3.2), wave=(1.2, 3.), floor=.03, spread=(0., 0.), most=3.5, drop=1., kink=180., flow={}, begins={}):
     """Wraps a table so that the cloak of columns() hangs in the world and not on the turn of the chest: when the body bends it falls over the back, bends at the joints Hem and trails on the ground.
     Pairs are (upper, lower half). trail: degrees that it hangs behind the plumb line, fall: pull to its hang (1/s2), hold: pull to its place on the chest, wind: push for each m/s of a gait, wave: how much a gait shakes it, the lower half later;
     spread: how far the side columns part, with the bend of the body; most: m/s; drop: share of the lower half of the side columns that the cloth uses, see train of cape(), the rest may point into the ground. kink: largest angle between the middle Hem and each side one, in degrees, so that the cloth does not turn over. In the end the corners of the mesh are held above the ground."""
+    # flow: {clip: (to the left, ahead)}, where the air comes from in a loop that does not go ahead, for each m/s; begins: {clip: (other clip, seconds)}, whose cloth a clip starts with.
     R = s.rig; at = R.at; cols = ('.L', '.R', ''); sgn = {'.L': 1, '.R': -1, '': 0}; tip = {c: np.array([at['Hem' + c][0] * 1.03, low, at['Hem' + c][2] * 1.1]) for c in cols}
     d1 = {c: at['Hem' + c] - at['Cloak' + c] for c in cols}; d2 = {c: tip[c] - at['Hem' + c] for c in cols}; L1, L2 = ({c: np.linalg.norm(d[c]) for c in cols} for d in (d1, d2)); caps_ = [(j, np.array(a, float) - at[j], np.array(b, float) - at[j], r) for j, a, b, r in pads]
     verts = np.concatenate([x['v'] for x in model.parts[part]]); wts = [w for x in model.parts[part] for w in x['w']]; share = {j: np.array([w.get(j, 0.) for w in wts]) for j in {j for w in wts for j in w}}
@@ -224,7 +225,7 @@ def drape(s, table, J, low, model, part='Cloak', pads=(), also=None, trail=5., f
                 f = q / sub; W = {j: A[0][j] * (1 - f) + C[0][j] * f for j in A[0]}; P = {j: A[1][j] * (1 - f) + C[1][j] * f for j in A[1]}; Y = base(W); U = W['Chest']; bent = max(0., min(1., (1 - U[1, 1]) / .5)); ph = 2 * pi * ((i - 1 + f) / m) if loop else 0.
                 if x is None: x = {c: [np.array(v) for v in first[c]] if first else [P['Cloak' + c] + Y @ d1[c], P['Cloak' + c] + Y @ (d1[c] + d2[c]), np.zeros(3), np.zeros(3)] for c in cols}
                 for c in cols:
-                    a, b, va, vb = x[c]; root = P['Cloak' + c]; ahead = Y[:, 2] * [1, 0, 1]; sidew = Y[:, 0] * sgn[c]; w = -ahead * go; g = ph * 2 - .9 * (c == '') - .5 * (c == '.R')
+                    a, b, va, vb = x[c]; root = P['Cloak' + c]; ahead = Y[:, 2] * [1, 0, 1]; sidew = Y[:, 0] * sgn[c]; w = -ahead * go if name not in flow else -(Y[:, 0] * [1, 0, 1] * flow[name][0] + ahead * flow[name][1]) * go; g = ph * 2 - .9 * (c == '') - .5 * (c == '.R')
                     fa = fall[0] * (root + Y @ d1[c] + sidew * spread[0] * bent - a) + hold[0] * (root + U @ d1[c] - a) - drag * va + w * wind[0] + np.array([0, wave[0] * go * sin(g), 0])
                     fb = fall[1] * (a + Y @ d2[c] + sidew * spread[1] * bent - b) + hold[1] * (a + U @ d2[c] - b) - drag * vb + w * wind[1] * (.45 if c and drop < 1 else 1) + np.array([0, wave[1] * go * sin(g - 1.5), 0]) * (.5 if c and drop < 1 else 1)
                     va, vb = va + fa * dt, vb + fb * dt; na, nb = settle_(W, P, c, a + va * dt, b + vb * dt); va, vb = (v * min(1, most / (np.linalg.norm(v) or 1)) for v in ((na - a) / dt, (nb - b) / dt)); x[c] = [na, nb, va, vb]
@@ -262,10 +263,11 @@ def drape(s, table, J, low, model, part='Cloak', pads=(), also=None, trail=5., f
         fn, n, loop, more = table[name]; m = n - 1; after = 'Falling' if name == 'Rising' and 'Falling' in table else 'Standing'
         if name != after: bake(after)
         first = None if name == 'Standing' else state[after][-1] if after == 'Falling' else state[after][0]
+        if name in begins: after, at_ = begins[name]; bake(after); first = state[after][round(at_ * 30)]
         x, B = swing(name, None if loop else first); state[name] = x; q = [turns(*B[i], x[i]) for i in range(n)]
         if loop: q[m] = q[0]
         else:
-            q[0] = dict(done[after][1][-1 if after == 'Falling' else 0])
+            q[0] = dict(done[after][1][round(begins[name][1] * 30) if name in begins else -1 if after == 'Falling' else 0])
             if name != 'Falling':
                 goal = done['Standing'][1][0]
                 for i in range(n): f = smooth((i - (m - 12)) / 12); q[i] = {j: between(q[i][j], goal[j], f) for j in q[i]}

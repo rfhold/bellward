@@ -22,8 +22,8 @@ Runs when it happens. `e.by` is the person who did it. An animal can butt you. T
 | `dropped` | `item`, `count`. You let go of it |
 | `level` | `skill`, `level`. You have become better |
 | `new_circle` | `circle`. You stand in this teleport circle for the first time and can teleport to it from now on |
-| `lesson` | `what`, a word that was in `me.to_learn`. You have done it in First Bell |
-| `rang` | `souls`, how many soul runes you got. You rang the bell of First Bell, and the gate is open to you |
+| `lesson` | `what`, a word that was in `me.to_learn`. You have done it on the island in the sky |
+| `rang` | `souls`, how many soul runes you got. You rang the bell of the island in the sky, and it carries you down |
 | `duel` | `turn`: `called` when you stand on your mark, `begun` when you may fight, then `won`, `lost` or `drawn`. Your duel in the Oath Ring |
 | `teleported` | `to`, the circle in which you stand now, and `by` if somebody of your party took you along |
 | `teleport_broke` | `to`, and `why`, a text like `you were hit`. Your teleport ended too early |

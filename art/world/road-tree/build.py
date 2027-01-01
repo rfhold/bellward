@@ -16,8 +16,10 @@ for x, y, z in tips:
 t.add('full/leaves', leaves)
 rib = []
 for i, (x, y, z) in enumerate(((-1.1, -.42, 2.75), (-.75, -.3, 2.6), (.6, -.34, 2.62), (1.15, -.4, 2.85), (.05, -.72, 2.85), (.35, -.62, 2.75))):
-    rib.append(Solid.box((.09, .02, .75+.12*(i % 3)), ('Red', 'Cream', 'Blue', 'Straw', 'Purple', 'Green')[i], (x, y, z-.8-.12*(i % 3))))
-t.add('full/ribbons', rib+[Solid.box((.78, .78, .1), 'Red', (0, .02, 1.2)), Solid.box((.76, .76, .06), 'Cream', (0, .02, 1.42))])
+    h = .8+.12*(i % 3)
+    rib.append(sheet(lambda u, v: vec(x+(u-.5)*.1+.05*math.sin(v*5+i), y-.04*math.sin(v*6+i), z-h*v), 1, 5, lambda a, b: tone(('Red', 'Cream', 'Blue', 'Straw', 'Purple', 'Green')[i], (1.1, .95)[b % 2]), .015))
+t.add('full/turf', tufts(R, [(math.cos(a)*.95, math.sin(a)*.95) for a in (.9, 2.2, 3.5, 4.7)])+moss(R, [(.3, .25, .3, .3), (-.38, -.1, .5, .24)]))
+t.add('full/ribbons', rib+wound((.0, .03, 1.12), (-.02, .035, 1.32), .43, 'Red', 2, .1)+wound((-.03, .04, 1.36), (-.04, .04, 1.44), .41, 'Cream', 1, .07))
 t.add('full/lamps', [q for x, y, z in ((-.95, -.45, 1.75), (.9, -.45, 1.9)) for q in [Solid.box((.02, .02, .8), 'Rope', (x, y, z+.2))]+lantern(x, y, z-.15, .7)])
 t.add('full/gifts', [tube([(-.35, -1., 0), (-.35, -1., .14), (-.35, -1., .2)], [.1, .16, .14], 'Brass', 8), lump(R, (.14, .14, .13), 9, 'Apple').moved(-.35, -1., .24), Solid.box((.3, .2, .12), 'Oak', (.35, -1.02, 0))])
 t.save()

@@ -3,7 +3,9 @@ use crate::{
     bots::{Bond, Bonds},
     link::race::Standing,
     sim::replay::{self, Moment},
-    sim::{Action, Pad, Server, Snapshot, items::Pick, mounts::Order},
+    sim::{
+        Action, Pad, Server, Snapshot, beasts::boss::Summon, isle::Leap, items::Pick, mounts::Order,
+    },
 };
 use bellward_gate::Token;
 use std::{collections::VecDeque, io, net::SocketAddr, sync::Arc};
@@ -132,6 +134,8 @@ impl Remote {
     fn accept(&mut self, server: &mut Server, bonds: &mut Bonds, next: Arc<Picture>) {
         let last = self.pictures.back().unwrap();
         let changed = last.turn != next.turn || last.slots != next.slots;
+        let falls = |s: &Snapshot| s.play.as_ref()?.fighters[s.you()].leap;
+        let shown = falls(server.snapshot()).filter(|_| !changed);
         if changed {
             self.wish = None;
             self.pending.clear();
@@ -156,6 +160,18 @@ impl Remote {
         }
         for keys in self.pending.iter().take(REPLAY) {
             server.predict(keys.pad);
+        }
+        // The world falls on while inputs are late, and then takes them all at once. The own body waits
+        // for it then, for nobody falls back up. This tick brings it one further.
+        if let Some(shown) = shown {
+            let step = u32::from(self.pending.len() < REPLAY);
+            let behind = |l: &Leap| l.from == shown.from && l.age + step < shown.age;
+            for _ in 0..REPLAY {
+                if !falls(server.snapshot()).is_some_and(|l| behind(&l)) {
+                    break;
+                }
+                server.predict(Pad::default());
+            }
         }
         self.pictures.push_back(next);
         while self.pictures.len() > DELAY as usize + 2 {
@@ -276,8 +292,40 @@ pub(super) fn draw_others(history: &VecDeque<Arc<Picture>>, shown: u32, s: &mut 
             now.put(s);
         }
     }
+    s.play.as_mut().unwrap().summons = helpers(earlier, later, at, part);
     s.play.as_mut().unwrap().land.note(&s.actors);
     at
+}
+
+/// Helpers walk between two pictures, at the same time as the people whom they bite. One that only
+/// the later picture has is shown from then on, for nobody knows where it was before.
+fn helpers(earlier: &Picture, later: &Picture, at: u32, part: f32) -> Vec<Summon> {
+    let ago = later.tick.saturating_sub(at.max(earlier.tick));
+    let past = later.tick.saturating_sub(earlier.tick);
+    let between = |(i, h): (usize, &Summon)| {
+        // Those that were called together keep their order. If one of them is out of sight in one
+        // of the pictures, the nearest is most likely the same.
+        let twin = |o: &Summon| (o.owner, o.kind, o.age) == (h.owner, h.kind, h.age);
+        let old = |e: &&Summon| (e.owner, e.kind, e.age + past) == (h.owner, h.kind, h.age);
+        let twins = later.summons.iter().filter(|o| twin(o)).count();
+        let nth = later.summons[..i].iter().filter(|o| twin(o)).count();
+        let mut olds = earlier.summons.iter().filter(old);
+        let was = if olds.clone().count() == twins {
+            olds.nth(nth)
+        } else {
+            let far = |e: &Summon| e.at.distance_squared(h.at);
+            olds.min_by(|a, b| far(a).total_cmp(&far(b)))
+        };
+        let mut now = h.clone();
+        if let Some(e) = was {
+            now.age -= ago;
+            now.at = e.at.lerp(h.at, part);
+            now.lift = e.lift + (h.lift - e.lift) * part;
+        }
+        (was.is_some() || ago == 0).then_some(now)
+    };
+    let all = later.summons.iter().enumerate();
+    all.filter_map(between).collect()
 }
 
 /// Fire, blows, numbers and the own arm. Each belongs to somebody and keeps to the time of its body.

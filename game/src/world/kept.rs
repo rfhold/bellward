@@ -4,10 +4,13 @@
 use crate::{
     draw::*,
     sim::{Snapshot, stay},
+    spells::gale::{Settling, remember_winds, settling},
+    world::breath,
     world::ground::{Sprig, World},
 };
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3, vec2, vec3};
+use std::collections::HashMap;
 
 /// A corner and how it follows the wind. Trees: the way it rises in a gust, and how far it leans with
 /// the piece. Plants: the root, with `PLANT` on its height, and their share of the wind.
@@ -19,6 +22,10 @@ pub struct Rooted {
 }
 /// Added to the height of the ground under the plant.
 const PLANT: f32 = 131072.;
+/// The order of a soft piece stands above this bit of its number.
+const SOFT: u32 = 56;
+/// So many orders there are.
+pub const SOFTS: usize = 4;
 
 /// The wind of spells over the whole picture, on a square grid. Plants read it on the graphics card.
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -40,7 +47,7 @@ impl Default for Air {
 impl Air {
     /// Repeated in `shader` and kept.wgsl of the renderer.
     pub const SIDE: usize = 128;
-    fn measure(&mut self, state: &Snapshot, cam: Camera) {
+    fn measure(&mut self, state: &Snapshot, cam: Camera, past: &Settling) {
         let (half, deep) = (cam.width * 0.5, cam.width * 0.5 / (cam.ratio * cam.eye.y));
         // Room for the river bed and the hills, as in `round`.
         let far = half.hypot(deep) + 4.;
@@ -54,7 +61,9 @@ impl Air {
         (self.from, self.step) = ((from * step).to_array(), step);
         let last = Self::SIDE as f32 - 1.;
         let mut done = vec![];
-        for (at, reach) in crate::world::ground::windy(state) {
+        let wails = breath::wails(state);
+        let circles = crate::world::ground::windy(state, past).into_iter();
+        for (at, reach) in circles.chain(breath::chilled(&wails)) {
             let low = ((at - reach) / step - from).floor().max(Vec2::ZERO);
             let high = ((at + reach) / step - from).ceil().min(Vec2::splat(last));
             if low.cmpgt(high).any() {
@@ -67,7 +76,10 @@ impl Air {
                     let i = z * Self::SIDE + x;
                     if !std::mem::replace(&mut done[i], true) {
                         let at = (from + vec2(x as f32, z as f32)) * step;
-                        self.nodes[i] = crate::world::ground::wind(state, at).to_array();
+                        let wind = crate::world::ground::wind(state, at)
+                            + settling(past, state.tick, state.lag, at)
+                            + breath::chill(&wails, at);
+                        self.nodes[i] = wind.to_array();
                     }
                 }
             }
@@ -87,10 +99,23 @@ pub struct Kept {
     pub reset: bool,
     /// Where people stand, who push plants aside. The last number is 1 for each of them.
     pub people: [[f32; 4]; 8],
+    /// Places with frost on the plants: middle, how far it reaches, and how much of it is left.
+    pub frost: [[f32; 4]; 16],
     pub air: Air,
     last: u64,
 }
 impl Kept {
+    /// A piece with soft edges, drawn before all effects of the frame and in this order, 0 first.
+    pub(crate) fn send_soft(&mut self, corners: Vec<Rooted>, order: u64) -> u64 {
+        self.last += 1;
+        let id = self.last | (order + 1) << SOFT;
+        self.fresh.push((id, corners));
+        id
+    }
+    /// The order of a soft piece, or nothing for a solid one.
+    pub fn soft(id: u64) -> Option<usize> {
+        ((id >> SOFT) as usize).checked_sub(1)
+    }
     pub(crate) fn send(&mut self, corners: Vec<Rooted>) -> u64 {
         self.last += 1;
         self.fresh.push((self.last, corners));
@@ -135,23 +160,44 @@ pub(crate) struct Tile {
 }
 const TILE: i32 = 8;
 
+/// The lowest and the highest ground of tiles on raised land. It never changes.
+pub(crate) type Heights = HashMap<(i32, i32), (f32, f32)>;
+
 /// The tiles round the middle of a picture, and how far each lies out of it.
-fn round(cam: Camera) -> impl Iterator<Item = ((i32, i32), f32)> {
+fn round(cam: Camera, heights: &mut Heights) -> impl Iterator<Item = ((i32, i32), f32)> {
     let (right, forward) = (flat(cam.right), flat(cam.eye).normalize());
     let half = cam.width * 0.5;
     let deep = half / (cam.ratio * cam.eye.y);
     let size = TILE as f32;
     let round = size * 0.71;
-    let far = ((half.hypot(deep) + round + size) / size).ceil() as i32;
+    let lean = flat(cam.eye).length() / cam.eye.y;
+    let high = crate::terrain::TERRAIN.summit(cam.center, half.hypot(deep) + 2. * size) * lean;
+    let far = ((half.hypot(deep) + high + round + size) / size).ceil() as i32;
     let here = (cam.center / size).floor().as_ivec2();
     let side = -far..=far;
     let ids = (side.clone()).flat_map(move |x| side.clone().map(move |z| (here.x + x, here.y + z)));
     ids.map(move |id| {
-        let d = (vec2(id.0 as f32, id.1 as f32) + 0.5) * size - cam.center;
+        let middle = (vec2(id.0 as f32, id.1 as f32) + 0.5) * size;
+        let d = middle - cam.center;
+        // High land stands further up the screen.
+        let (low, top) = if high > 0. {
+            let (low, top) = *heights.entry(id).or_insert_with(|| {
+                let at = [(0., 0.), (-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+                let all = at.map(|(x, z)| {
+                    let p = middle + vec2(x, z) * size;
+                    crate::terrain::TERRAIN.soil(p).height
+                });
+                let most = all.into_iter().fold(0f32, f32::max);
+                (all.into_iter().fold(most, f32::min), most)
+            });
+            (low * lean, top * lean)
+        } else {
+            (0., 0.)
+        };
         // The bed of the river lies low, so more of it shows at the top of the screen.
         let out = (d.dot(right).abs() - half - 0.5)
-            .max(d.dot(forward) - deep - 0.5)
-            .max(-d.dot(forward) - deep - 3.2)
+            .max(d.dot(forward) - top - deep - 0.5)
+            .max(low - d.dot(forward) - deep - 3.2)
             - round;
         (id, out)
     })
@@ -160,6 +206,10 @@ fn round(cam: Camera) -> impl Iterator<Item = ((i32, i32), f32)> {
 #[cfg(feature = "native")]
 fn bound(state: &Snapshot) -> Option<Vec2> {
     let play = state.play.as_ref()?;
+    let me = state.you();
+    if crate::terrain::TERRAIN.sky(state.actors.get(me)?.at) {
+        return Some(crate::sim::isle::LANDING);
+    }
     let mut casts = (play.fighters.iter().enumerate()).filter_map(|(i, f)| Some((i, f.travel?)));
     let (_, t) = casts.find(|&(i, t)| {
         i == state.you() || t.party && play.company(i, &state.actors).contains(&state.you())
@@ -234,7 +284,8 @@ impl Frame {
         let size = TILE as f32;
         let mut tiles = std::mem::take(&mut self.world.tiles);
         let mut ahead = None;
-        for (id, out) in round(self.cam) {
+        let mut heights = std::mem::take(&mut self.world.heights);
+        for (id, out) in round(self.cam, &mut heights) {
             if out > 0. {
                 // One tile a frame is laid before it comes into sight.
                 if out < size * 0.8 && !tiles.contains_key(&id) {
@@ -247,6 +298,7 @@ impl Frame {
             self.patch(state, &mut tile.patch);
             tiles.insert(id, tile);
         }
+        self.world.heights = heights;
         if let Some(id) = ahead {
             let tile = self.tile(id);
             tiles.insert(id, tile);
@@ -282,18 +334,26 @@ impl Frame {
             return;
         };
         let here = std::mem::replace(&mut self.cam.center, at);
+        let width = self.cam.width;
+        if at == crate::sim::isle::LANDING {
+            // It is seen from high above first.
+            self.cam.width = crate::world::isle::AFAR * 1.15;
+            self.cam.center -= flat(self.cam.eye) * 6.;
+        }
         let underground = std::mem::take(&mut self.underground);
         let shown = self.kept.shown.len();
         let solid = self.solid.len();
         let (fx, lights) = self.mark();
         // Not everybody arrives in the middle.
-        let tiles = round(self.cam).filter(|(_, out)| *out < INSIDE);
+        let mut heights = std::mem::take(&mut self.world.heights);
+        let tiles = round(self.cam, &mut heights).filter(|(_, out)| *out < INSIDE);
         let tiles = tiles.filter_map(|(id, out)| match self.world.tiles.get(&id) {
             None => Some((false, out, id)),
             // Laid ahead of this picture, but not sent yet.
             Some(tile) => tile.patch.sent.is_none().then_some((true, out, id)),
         });
         let next = tiles.min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        self.world.heights = heights;
         if let Some((_, _, id)) = next {
             let laid = self.world.tiles.remove(&id);
             let mut tile = laid.unwrap_or_else(|| self.tile(id));
@@ -328,7 +388,7 @@ impl Frame {
         if let Some(i) = plant {
             self.crop(state, play, i);
         }
-        self.cam.center = here;
+        (self.cam.center, self.cam.width) = (here, width);
         self.underground = underground;
         self.kept.shown.truncate(shown);
         self.solid.truncate(solid);
@@ -347,9 +407,11 @@ impl Frame {
     }
     pub(crate) fn keep_people(&mut self, state: &Snapshot) {
         self.kept.shown.clear();
+        remember_winds(&mut self.settling, state);
         if self.kept.on {
-            self.kept.air.measure(state, self.cam);
+            self.kept.air.measure(state, self.cam, &self.settling);
         }
+        self.kept.frost = crate::spells::frost::cold_places(state, self.cam.center);
         let people = state.play.iter().flat_map(|p| &p.fighters);
         let mut places: Vec<_> = (people.zip(&state.actors))
             .filter(|(f, a)| !stay::empty(a, f))
@@ -404,10 +466,10 @@ mod tests {
         use crate::sim::{
             Part,
             items::{Pick, Thing},
-            teleport::{CIRCLES, INSIDE},
+            teleport::{self, CIRCLES, INSIDE},
         };
         // The first of them is the player, who casts or is taken along.
-        for (to, caster) in (1..CIRCLES.len()).flat_map(|to| [(to, 0), (to, 1)]) {
+        for (to, caster) in (1..teleport::rings().len()).flat_map(|to| [(to, 0), (to, 1)]) {
             let part = |x: f32| Part {
                 name: String::new(),
                 at: CIRCLES[0].at + vec2(x, 0.),
@@ -573,7 +635,9 @@ mod tests {
                     };
                     let low = node(0, 0).lerp(node(1, 0), m.x);
                     let got = low.lerp(node(0, 1).lerp(node(1, 1), m.x), m.y);
-                    let want = crate::world::ground::wind(s.snapshot(), p);
+                    let v = s.snapshot();
+                    let want = crate::world::ground::wind(v, p)
+                        + super::settling(&f.settling, v.tick, v.lag, p);
                     // Whirls and the middle of a ring turn faster than the grid can tell.
                     let near =
                         (node(0, 0) - node(1, 1)).length() + (node(1, 0) - node(0, 1)).length();
@@ -585,6 +649,39 @@ mod tests {
             }
             println!("{spell:?}: {windy} in the wind, {calm} calm");
             assert!(windy > 20 && calm > 9600, "{spell:?}: {windy} {calm}");
+        }
+    }
+
+    /// What it costs to choose the tiles of a picture at the pit, with heights asked anew and kept.
+    #[test]
+    #[ignore = "a measurement"]
+    fn what_the_choice_of_tiles_costs() {
+        let mut world = Server::world();
+        world.stage().0[0].at = vec2(-225., -138.);
+        let mut f = Frame::default();
+        f.cam.zoom = 0.395;
+        f.cam.update(LIVE, world.snapshot());
+        let mut cam = f.cam;
+        let mut kept = super::Heights::new();
+        let (mut anew, mut again) = (vec![], vec![]);
+        for turn in 0..2000 {
+            cam.center.x = -225. + (turn % 50) as f32 * 0.07;
+            let one = |h: &mut super::Heights| {
+                let t = std::time::Instant::now();
+                let sum: f32 = super::round(cam, h).map(|(_, out)| out).sum();
+                (t.elapsed().as_secs_f64() * 1e6, sum)
+            };
+            let (a, b) = (one(&mut super::Heights::new()), one(&mut kept));
+            assert_eq!(a.1, b.1);
+            anew.push(a.0);
+            again.push(b.0);
+        }
+        for (name, mut t) in [("anew", anew), ("kept", again)] {
+            t.sort_by(f64::total_cmp);
+            println!(
+                "TILES {name}: median {:.1} us, 99% {:.1} us",
+                t[1000], t[1980]
+            );
         }
     }
 

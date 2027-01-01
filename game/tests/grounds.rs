@@ -271,12 +271,17 @@ fn a_rolling_target_can_evade_projectiles_and_beams_but_wind_topples_it() {
     }
 }
 #[test]
-fn only_a_roll_under_way_gets_you_through_a_strike() {
-    // The tick on which the roll starts, if any. The bolt falls within the first ten.
-    for (start, safe) in [(Some(0), true), (None, false), (Some(12), false)] {
+fn only_a_roll_before_the_bolt_gets_you_out_of_a_strike() {
+    // The tick on which the roll starts, if any. The bolt falls 24 ticks after the press.
+    for (start, safe) in [
+        (Some(0), true),
+        (Some(12), true),
+        (None, false),
+        (Some(28), false),
+    ] {
         let mut s = fixed::sandbox(35);
         let away = -target(&s, 1).normalize();
-        for tick in 0..16 {
+        for tick in 0..34 {
             let a = target(&s, 0);
             s.play_step([
                 Pad {
@@ -428,7 +433,7 @@ fn water_freezes_and_fire_thaws_and_conduction_reaches_swimmers() {
     );
     let p = cast(vec2(-1., -6.), Cast(Strike));
     let h = hp(&s, 5);
-    run(&mut s, p, 5);
+    run(&mut s, p, 26);
     assert!(hp(&s, 5) <= h - 18.);
 }
 #[test]

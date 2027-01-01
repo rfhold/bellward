@@ -5,7 +5,12 @@ mod fixed;
 use bellward_effects::{
     bots::{Bots, Temper, way},
     link::script::{Script, Shared},
-    sim::{Action, Pad, Part, Server, Spell, WORLD, items::Pick, start::START, teleport::CIRCLES},
+    sim::{
+        Action, Pad, Part, Server, Spell, WORLD,
+        items::Pick,
+        start::START,
+        teleport::{CIRCLES, rings},
+    },
     terrain::TERRAIN,
 };
 use bellward_mind::{Draft, Mind};
@@ -95,7 +100,7 @@ print(me.runes.arcane, me.runes.wind, me.runes.fire, #me.circles)"#;
     let mut w = Scene::new(START, text);
     w.step(44.);
     let mut hope = vec![];
-    for c in CIRCLES.iter() {
+    for c in rings().iter() {
         hope.extend([format!("came {} nil", c.name), "true nil".into()]);
     }
     hope.push("9 9 20 11".into());
@@ -104,7 +109,7 @@ print(me.runes.arcane, me.runes.wind, me.runes.fire, #me.circles)"#;
     said.sort();
     hope.sort();
     assert_eq!(said, hope);
-    assert!(w.at().distance(CIRCLES.last().unwrap().at) < 0.1);
+    assert!(w.at().distance(rings().last().unwrap().at) < 0.1);
     // With the party, whoever stands near comes along.
     let mut w = Scene::new(START, "print(teleport(\"bridge\", \"party\"))");
     w.band();

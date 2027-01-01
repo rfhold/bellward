@@ -1,8 +1,9 @@
 mod fixed;
 use bellward_effects::{
     LIVE, Range,
+    plume::{Plume, Show},
     sim::{
-        BOOK, Command, DT, DURATION, HERO,
+        BOOK, BURST_RADIUS, Command, DT, DURATION, HERO,
         Kind::*,
         Server,
         Spell::{self, *},
@@ -10,6 +11,9 @@ use bellward_effects::{
 };
 use glam::{Vec2, vec2};
 
+fn flat(v: glam::Vec3) -> Vec2 {
+    vec2(v.x, v.z)
+}
 fn cast(spell: Spell, aim: Vec2) -> Command {
     Command {
         pressed: true,
@@ -190,46 +194,44 @@ fn open_guard_has_no_invisible_side_for_the_cursor_to_hit() {
     }
 }
 
+/// Whether no bolt is left. Small arcs may still crawl over whoever is shocked.
+fn calm(g: &Range) -> bool {
+    let shocked = |p: glam::Vec3| {
+        let all = g.server.snapshot().actors.iter();
+        let mut all = all.filter(|a| a.shock > 0.);
+        all.any(|a| a.at.distance(vec2(p.x, p.z)) < 1.4)
+    };
+    strokes(g).iter().all(|&(p, _)| shocked(p))
+}
+/// The pieces of all strokes of lightning: middle, and light of the channel.
+fn strokes(g: &Range) -> Vec<(glam::Vec3, f32)> {
+    let all = g.frame.plumes.iter();
+    all.filter(|p| p.show == Show::Bolt as u32 as f32)
+        .map(|p| (p.at, p.lit))
+        .collect()
+}
+
 #[test]
-fn burst_hand_lights_follow_the_caster_but_the_wave_stays_put() {
+fn a_burst_stays_where_it_was_cast_while_the_caster_walks_on() {
     let mut game = Range::default();
     game.select(LIVE);
     let origin = game.server.snapshot().actors[0].at;
     game.server.step(cast(Burst, origin + Vec2::X), None);
-    for tick in 0..18 {
-        game.server.step(
-            Command {
-                movement: Vec2::Y,
-                ..cast(Burst, origin + if tick < 8 { Vec2::X } else { -Vec2::X })
-            },
-            None,
-        );
+    let walk = Command {
+        movement: Vec2::Y,
+        ..Command::idle(Burst, origin + Vec2::X)
+    };
+    for tick in 0..14 {
+        game.server.step(walk, None);
+        game.update(0., 1.6);
+        let all = strokes(&game);
+        assert!(!all.is_empty(), "tick {tick}");
+        let far = |p: &glam::Vec3| vec2(p.x, p.z).distance(origin);
+        assert!(all.iter().all(|(p, _)| far(p) < BURST_RADIUS + 0.9));
+        assert!(all.iter().any(|(p, _)| far(p) < 1.2));
     }
-    game.update(0., 1.6);
     let s = game.server.snapshot();
-    assert!(
-        s.effects
-            .iter()
-            .any(|v| matches!(v.kind, Wave(Burst)) && v.a == origin)
-    );
-    let actor = s.actors[0];
-    assert!(actor.at.distance(origin) > 1.);
-    let mut points = vec![];
-    for quad in game.frame.fx.windows(6).step_by(3) {
-        // The outer palm glow spans 1.9 units. Target glows are larger.
-        if quad[0].ink[2] == 12.
-            && quad[1].ink[0] == 0.
-            && (glam::Vec3::from(quad[0].position).distance(quad[1].position.into()) - 1.9).abs()
-                < 0.001
-        {
-            let p = (glam::Vec3::from(quad[0].position) + glam::Vec3::from(quad[2].position)) * 0.5;
-            let center = p - game.frame.cam.eye * 0.04;
-            points.push(vec2(center.x, center.z));
-        }
-    }
-    assert_eq!(points.len(), 2);
-    assert!(points.iter().all(|p| p.distance(actor.at) < 0.93));
-    assert!(points[0].distance(points[1]) > 0.85);
+    assert!(s.actors[0].at.distance(origin) > 0.8);
 }
 
 #[test]
@@ -269,11 +271,13 @@ fn strike_leaves_only_char_and_wards_leave_the_ground_clean() {
     for scene in [6, 32, 33] {
         game.select(scene);
         game.update(0., 1.6);
-        assert!(game.frame.fx.iter().any(|v| v.ink[2] == 6.));
+        assert!(!strokes(&game).is_empty());
         game.seek(65);
         game.update(0., 1.6);
-        assert!(!game.frame.fx.iter().any(|v| v.ink[2] == 6.));
-        assert_eq!(game.frame.fx.iter().any(|v| v.ink[2] == 36.), scene == 6);
+        assert!(calm(&game));
+        let burnt = game.frame.plumes.iter();
+        let burnt = burnt.filter(|p| p.show == Show::Scar as u32 as f32).count();
+        assert_eq!(burnt > 0, scene == 6);
     }
     let mut sim = fixed::new(LIVE);
     let target = sim.snapshot().actors[1].at;
@@ -301,12 +305,7 @@ fn moving_and_turning_does_not_drag_burst_channels() {
     }
     let channels = |g: &mut Range| {
         g.update(0., 1.6);
-        g.frame
-            .fx
-            .iter()
-            .filter(|v| v.ink[2] == 6.)
-            .map(|v| v.position)
-            .collect::<Vec<_>>()
+        strokes(g)
     };
     for tick in 1..15 {
         still.server.step(Command::idle(Burst, Vec2::Y), None);
@@ -333,16 +332,7 @@ fn swinging_chain_leaves_old_segments_at_their_world_positions() {
     let mut sample = |aim| {
         game.server.step(cast(Chain, aim), None);
         game.update(0., 1.6);
-        let mut centers = vec![];
-        for panel in game.frame.fx.windows(6).step_by(3) {
-            if panel[0].ink[2] == 6. && panel[0].ink[0] == 0. && panel[1].ink[0] == 0. {
-                centers.push((
-                    (glam::Vec3::from(panel[0].position) + glam::Vec3::from(panel[1].position))
-                        * 0.5,
-                    panel[0].color[3],
-                ));
-            }
-        }
+        let centers = strokes(&game);
         (centers, game.server.snapshot().actors[1].hp)
     };
     let (before, hp) = sample(aim);
@@ -352,16 +342,14 @@ fn swinging_chain_leaves_old_segments_at_their_world_positions() {
     assert_eq!(hp, next_hp);
     let left_over = |pts: &[(glam::Vec3, f32)]| {
         pts.iter()
-            .filter(|(p, opacity)| {
-                *opacity < 0.5 && before.iter().any(|(q, _)| q.distance(*p) < 1e-4)
-            })
+            .filter(|(p, light)| *light < 0.5 && before.iter().any(|(q, _)| q.distance(*p) < 1e-4))
             .count()
     };
-    assert!(left_over(&after) >= 6);
+    assert!(left_over(&after) >= 4);
     assert!(
         after
             .iter()
-            .any(|(p, opacity)| *opacity > 0.8 && p.x < origin.x - 1.)
+            .any(|(p, light)| *light > 0.5 && p.x < origin.x - 1.)
     );
     for _ in 0..6 {
         let (points, hp_now) = sample(away);
@@ -378,18 +366,14 @@ fn chain_restrikes_are_repeatable_and_end_on_release() {
     let mut stroke = |tick| {
         game.seek(tick);
         game.update(0., 1.6);
-        game.frame
-            .fx
-            .iter()
-            .filter(|v| v.ink[2] == 6.)
-            .map(|v| v.position)
-            .collect::<Vec<_>>()
+        strokes(&game)
     };
     let first = stroke(32);
     assert!(!first.is_empty());
     assert_ne!(first, stroke(40));
     assert_eq!(first, stroke(32));
-    assert!(stroke(134).is_empty());
+    stroke(134);
+    assert!(calm(&game));
 }
 
 #[test]
@@ -422,6 +406,13 @@ fn electric_flinch_preserves_walk_facing_and_cast() {
     }
 }
 
+/// Whether a blow stirs the light in a raised guard. Its normals grow longer there.
+fn stirred(f: &bellward_effects::Frame) -> bool {
+    let guard = f.fx.iter().filter(|v| v.ink[2] == 9.);
+    let long = guard.map(|v| glam::Vec3::from_slice(&v.color[..3]).length());
+    long.fold(0., f32::max) > 1.2
+}
+
 #[test]
 fn forward_shield_rests_before_contact_and_recovers_under_hold() {
     let mut game = Range::default();
@@ -437,7 +428,7 @@ fn forward_shield_rests_before_contact_and_recovers_under_hold() {
         game.seek(tick);
         game.update(0., 1.6);
         let fx = &game.frame.fx;
-        assert_eq!(fx.iter().any(|v| v.ink[2] == 34.), flared, "tick {tick}");
+        assert_eq!(stirred(&game.frame), flared, "tick {tick}");
         let surface: Vec<_> = fx
             .iter()
             .filter(|v| v.ink[2] == 9.)
@@ -566,8 +557,8 @@ fn a_late_guard_does_not_show_a_false_nova_impact() {
             );
         }
         game.update(0., 1.6);
-        let shield = game.frame.fx.iter().find(|v| v.ink[2] == 9.).unwrap();
-        assert_eq!(shield.ink[3] >= 0., expected);
+        assert!(game.frame.fx.iter().any(|v| v.ink[2] == 9.));
+        assert_eq!(stirred(&game.frame), expected);
     }
 }
 
@@ -719,6 +710,43 @@ fn spellbook_order_and_cast_modes() {
     }
 }
 
+/// The pieces of gas and light of these kinds. Kinds that come in two runs count with both.
+fn gas(g: &Range, kinds: &[Show]) -> Vec<Plume> {
+    let of = |p: &&Plume| {
+        kinds.iter().any(|&k| {
+            let runs = if k == Show::Burst { 2. } else { 1. };
+            let first = f32::from(k as u8);
+            (first..first + runs).contains(&p.show)
+        })
+    };
+    g.frame.plumes.iter().filter(of).copied().collect()
+}
+fn finite(g: &Range) -> bool {
+    let fx = g.frame.fx.iter();
+    let mut fx = fx.flat_map(|v| v.position.iter().chain(&v.color).chain(&v.ink));
+    fx.all(|x| x.is_finite())
+        && g.frame.plumes.iter().all(|p| {
+            let places = [p.at, p.x, p.y, p.tint, p.hollow];
+            let rest = [
+                p.deep, p.age, p.heat, p.cover, p.worn, p.seed, p.lit, p.open,
+            ];
+            places.iter().all(|v| v.is_finite()) && rest.iter().all(|x| x.is_finite())
+        })
+}
+fn dark(g: &Range) -> bool {
+    g.frame.fx.is_empty() && g.frame.plumes.is_empty() && g.frame.uniforms[3][2] == 0.
+}
+/// Whether arcane drops fly where the beam of the first caster ends.
+fn sparks_at(g: &Range) -> bool {
+    let s = g.server.snapshot();
+    let mut rays = s.effects.iter();
+    let Some(ray) = rays.find(|v| v.kind == Ray(Beam) && v.power >= 1.) else {
+        return false;
+    };
+    let near = |p: &Plume| vec2(p.at.x, p.at.z).distance(ray.b) < 1.2;
+    gas(g, &[Show::Drop]).iter().any(near)
+}
+
 #[test]
 fn beam_charge_contact_and_cooling_follow_the_timeline() {
     let mut g = Range::default();
@@ -726,26 +754,24 @@ fn beam_charge_contact_and_cooling_follow_the_timeline() {
     for tick in 0..=DURATION {
         g.update(0., 16. / 9.);
         assert_eq!(g.server.snapshot().tick, tick);
-        let core = g.frame.fx.iter().any(|v| v.ink[2] == 24.);
-        let contact = g.frame.fx.iter().any(|v| v.ink[2] == 27.);
-        assert_eq!(contact, (21..=136).contains(&tick), "impact at {tick}");
+        // The jet comes apart as long as the rules keep its tail.
+        let jet = !gas(&g, &[Show::Flow]).is_empty();
         let heat = g.frame.solid.iter().find(|v| v.ink[2] == 25.).unwrap().ink[3];
-        assert_eq!(core, (19..=136).contains(&tick), "core at {tick}");
+        assert_eq!(
+            sparks_at(&g),
+            (21..=132).contains(&tick),
+            "impact at {tick}"
+        );
+        assert_eq!(jet, (19..=150).contains(&tick), "jet at {tick}");
         assert_eq!(heat > 0., (22..=151).contains(&tick), "heat at {tick}");
         if (12..=18).contains(&tick) {
-            assert!(!g.frame.fx.is_empty());
+            // It is drawn in before it leaves.
+            assert!(gas(&g, &[Show::Shred]).len() > 10, "charge at {tick}");
         }
         if tick > 152 {
-            assert!(g.frame.fx.is_empty());
-            assert_eq!(g.frame.uniforms[3][2], 0.);
+            assert!(dark(&g), "left at {tick}");
         }
-        assert!(g.frame.fx.iter().all(|v| {
-            v.position
-                .iter()
-                .chain(&v.color)
-                .chain(&v.ink)
-                .all(|x| x.is_finite())
-        }));
+        assert!(finite(&g));
         g.advance();
     }
 }
@@ -779,7 +805,7 @@ fn beam_debris_is_repeatable_and_specific_to_stone() {
         g.server.step(cast(Beam, rival), None);
     }
     g.update(0., 1.6);
-    assert!(g.frame.fx.iter().any(|v| v.ink[2] == 27.));
+    assert!(sparks_at(&g));
     assert!(chips(&g).is_empty() && !dust(&g));
 }
 
@@ -909,7 +935,12 @@ fn poses_can_be_replayed_at_any_speed() {
     for (scene, tick) in HERO.into_iter().enumerate() {
         game.select(scene);
         game.update(0., 1.67);
-        let expected = bytemuck::cast_slice::<_, u8>(&game.frame.fx).to_vec();
+        // The strokes, and the gas that most spells are made of.
+        let drawn = |g: &Range| {
+            let gas = bytemuck::cast_slice::<_, u8>(&g.frame.plumes);
+            [bytemuck::cast_slice::<_, u8>(&g.frame.fx), gas].concat()
+        };
+        let expected = drawn(&game);
         assert!(!expected.is_empty(), "{scene}");
         game.seek(0);
         game.playing = true;
@@ -918,10 +949,7 @@ fn poses_can_be_replayed_at_any_speed() {
             game.update(DT * 4., 1.67)
         }
         assert_eq!(game.server.snapshot().tick, tick);
-        assert!(
-            expected == bytemuck::cast_slice::<_, u8>(&game.frame.fx),
-            "{scene}"
-        );
+        assert!(expected == drawn(&game), "{scene}");
         for v in game.frame.solid.iter().chain(&game.frame.fx) {
             assert!(
                 v.position
@@ -1192,71 +1220,74 @@ fn distant_shield_still_gets_the_full_reflection() {
 }
 
 #[test]
-fn sweeping_a_live_beam_leaves_embers_at_their_emission_points() {
+fn sweeping_a_live_beam_leaves_drops_at_their_emission_points() {
     let mut game = Range::default();
     game.select(LIVE);
     game.playing = false;
     let origin = game.server.snapshot().actors[0].at;
+    // Where each was thrown from, and with what push. That never changes while it flies.
+    let left = |game: &mut Range| {
+        game.update(0., 1.6);
+        let mut all = gas(game, &[Show::Drop]);
+        all.retain(|p| p.at.x < origin.x - 1. && p.cover > 0.2);
+        all.iter().map(|p| p.hollow).collect::<Vec<_>>()
+    };
     for _ in 0..30 {
         game.server.step(cast(Beam, origin - Vec2::X), None);
     }
+    let before = left(&mut game);
+    assert!(before.len() >= 5, "{}", before.len());
     game.server.step(cast(Beam, origin + Vec2::Y), None);
-    game.update(0., 1.6);
-    assert!(game.frame.fx.iter().any(|v| v.ink[2] == 31.
-        && v.color[1] < 0.01
-        && v.position[0] < origin.x - 2.
-        && v.color[3] > 0.2));
+    let after = left(&mut game);
+    assert!(after.len() >= 5, "{}", after.len());
+    assert!(after.iter().all(|p| before.contains(p)));
+    // The jet itself has turned.
+    let jets = gas(&game, &[Show::Flow]);
+    assert!(!jets.is_empty() && jets.iter().all(|p| p.at.x > origin.x - 1.));
     for _ in 0..21 {
         game.server.step(cast(Beam, origin + Vec2::Y), None);
     }
-    game.update(0., 1.6);
-    assert!(
-        !game
-            .frame
-            .fx
-            .iter()
-            .any(|v| v.ink[2] == 31. && v.color[1] < 0.01 && v.position[0] < origin.x - 2.)
-    );
+    assert!(left(&mut game).is_empty());
 }
 
 #[test]
-fn arcane_embers_rise_without_retracing_the_cast() {
+fn arcane_drops_fall_without_retracing_the_cast() {
     let mut game = Range::default();
-    for (scene, tick) in [(0, 137), (1, 22), (2, 36)] {
+    for (scene, tick) in [(0, 137), (1, 24), (2, 26)] {
         game.select(scene);
-        let mut embers = |tick| {
+        let mut drops = |tick| {
             game.seek(tick);
             game.update(0., 1.6);
-            game.frame
-                .fx
-                .iter()
-                .filter(|v| v.ink[2] == 31.)
-                .collect::<Vec<_>>()
-                .as_chunks::<6>()
-                .0
-                .iter()
-                .map(|quad| {
-                    let p = (glam::Vec3::from(quad[0].position)
-                        + glam::Vec3::from(quad[2].position))
-                        * 0.5;
-                    (quad[0].ink[3], p)
-                })
-                .collect::<Vec<_>>()
+            let all = gas(&game, &[Show::Drop]);
+            all.iter().map(|p| (p.hollow, p.at)).collect::<Vec<_>>()
         };
-        let first = embers(tick);
-        let second = embers(tick + 3);
-        assert_eq!(first, embers(tick));
-        let mut tracked = 0;
-        for (seed, p) in first {
-            if let Some((_, q)) = second.iter().find(|(id, _)| *id == seed) {
-                assert!(
-                    q.y > p.y && q.distance(p) < 0.06,
-                    "scene {scene}: {p} -> {q}"
-                );
-                tracked += 1;
-            }
+        let (first, second) = (drops(tick), drops(tick + 3));
+        let third = drops(tick + 6);
+        assert_eq!(first, drops(tick));
+        let find =
+            |all: &[(glam::Vec3, glam::Vec3)], id| all.iter().find(|d| d.0 == id).map(|d| d.1);
+        let (mut tracked, mut bend, mut most) = (0, 0., 0f32);
+        for (id, p) in first {
+            let (Some(q), Some(r)) = (find(&second, id), find(&third, id)) else {
+                continue;
+            };
+            // None jumps, and none turns back to where it came from.
+            most = most.max(q.distance(p)).max(r.distance(q));
+            let (a, b) = (flat(q - p), flat(r - q));
+            assert!(a.dot(b) >= -1e-4, "scene {scene}: {p} -> {q} -> {r}");
+            assert!(p.y >= 0. && q.y >= 0. && r.y >= 0.);
+            bend += (r.y - q.y) - (q.y - p.y);
+            tracked += 1;
         }
+        println!("scene {scene}: {tracked} drops, {most} m in 3 ticks, bend {bend}");
         assert!(tracked >= 5, "scene {scene}: {tracked}");
+        // The fastest leave a burst at 14 m/s.
+        assert!(most < 0.75, "scene {scene}: {most}");
+        // Thrown every way at first, they fall.
+        assert!(
+            bend < -0.005 * tracked as f32,
+            "scene {scene}: {bend} of {tracked}"
+        );
     }
 }
 
@@ -1295,37 +1326,28 @@ fn nova_slows_reaches_the_target_once_and_cannot_hurt_its_caster() {
 
 #[test]
 fn nova_lifts_above_its_ground_wave_and_clears() {
+    const LIP: f32 = 188.;
     let mut g = Range::default();
     g.select(2);
     for tick in 0..=65 {
         g.seek(tick);
         g.update(0., 1.6);
-        assert!(g.frame.fx.iter().all(|v| {
-            v.position
-                .iter()
-                .chain(&v.ink)
-                .chain(&v.color)
-                .all(|f| f.is_finite())
-        }));
+        assert!(finite(&g));
+        let lip = g.frame.fx.iter().any(|v| v.ink[2] == LIP);
         if tick == HERO[2] {
-            assert!(
-                g.frame
-                    .fx
-                    .iter()
-                    .any(|v| v.ink[2] == 28. && v.position[1] > 0.72)
-            );
-            assert!(g.frame.fx.iter().any(|v| v.ink[2] == 30.));
-            assert_eq!(
-                g.frame.uniforms[6][2],
-                g.server.snapshot().effects[0].radius()
-            );
-            assert!(g.frame.uniforms[7][3] < 0.);
-        } else if (33..=40).contains(&tick) {
-            assert!(!g.frame.fx.is_empty());
-            assert!(g.frame.fx.iter().all(|v| v.ink[2] == 31.));
+            let surges = gas(&g, &[Show::Surge]);
+            assert!(surges.iter().any(|p| p.at.y > 0.3));
+            assert!(lip);
+            // The light of the wave runs where the wave hurts.
+            let rows = &g.frame.uniforms;
+            let lights = (0..rows[3][2] as usize).map(|i| (rows[4 + 2 * i], rows[5 + 2 * i]));
+            let rings: Vec<_> = lights.filter(|l| l.1[3] < 0.).map(|l| l.0[2]).collect();
+            assert_eq!(rings, [g.server.snapshot().effects[0].radius()]);
+        } else if (47..=50).contains(&tick) {
+            // The wave on the ground goes first, the rest hangs on for a moment.
+            assert!(!lip && !g.frame.plumes.is_empty(), "at {tick}");
         } else if tick >= 58 {
-            assert_eq!(g.frame.uniforms[3][2], 0.);
-            assert!(g.frame.fx.is_empty());
+            assert!(dark(&g), "left at {tick}");
         }
     }
 }
@@ -1480,11 +1502,13 @@ fn fire_does_not_bridge_two_directions_or_reactivate_on_recast() {
     game.update(0., 1.6);
     let mut new = false;
     let mut old = false;
-    for v in &game.frame.fx {
-        if v.ink[2] != 100. {
-            continue;
-        }
-        let delta = vec2(v.position[0], v.position[2]) - a;
+    for p in game
+        .frame
+        .plumes
+        .iter()
+        .filter(|p| (2. ..4.).contains(&p.show))
+    {
+        let delta = vec2(p.at.x, p.at.z) - a;
         new |= delta.y > 1.8;
         old |= delta.x > 3.65;
         assert!(delta.x < 0.91 || delta.y < 0.48);
@@ -1565,23 +1589,23 @@ fn released_fire_keeps_moving_in_world_space_without_damage() {
     for _ in 0..24 {
         turned.server.step(cast(Fire, goal), None)
     }
-    for tick in 1..=45 {
+    for tick in 1..=48 {
         game.server.step(Command::idle(Fire, goal), None);
         turned.server.step(Command::idle(Fire, Vec2::Y * 6.), None);
         assert_eq!(game.server.snapshot().actors[1].hp, hp);
-        if matches!(tick, 5 | 45) {
+        if matches!(tick, 5 | 48) {
             let trails = |g: &mut Range| {
                 g.update(0., 1.6);
                 g.frame
-                    .fx
+                    .plumes
                     .iter()
-                    .filter(|v| v.ink[2] == 100.)
-                    .map(|v| v.position)
+                    .filter(|p| (2. ..4.).contains(&p.show))
+                    .map(|p| p.at)
                     .collect::<Vec<_>>()
             };
             let arms = trails(&mut game);
             assert_eq!(arms, trails(&mut turned));
-            assert_eq!(arms.is_empty(), tick == 45);
+            assert_eq!(arms.is_empty(), tick == 48);
         }
     }
 }

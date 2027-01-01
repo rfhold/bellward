@@ -24,13 +24,26 @@ const PERCHES: usize = 64;
 const DIVES: f32 = 4.;
 
 impl Me<'_> {
-    fn number(&self, mine: impl Fn(What) -> bool) -> Option<usize> {
+    pub(super) fn number(&self, mine: impl Fn(What) -> bool) -> Option<usize> {
         self.row.moves.iter().position(|m| mine(m.what))
     }
     /// The key that takes it to this place.
     pub(super) fn key(&self, to: Place) -> Option<Button> {
         let there = |w: What| matches!(w, What::Go(place) if place == to);
         self.number(there).map(|i| self.row.moves[i].button)
+    }
+    /// The key that brings it down from the air. For the dragon that is a blow.
+    pub(super) fn down(&self) -> Option<Button> {
+        let mut moves = self.row.moves.iter();
+        let lands = moves.find(|m| m.from == Place::Air && m.clip == Clip::Landing);
+        let key = self.key(Place::Ground).or(lands.map(|m| m.button));
+        key.filter(|_| self.clears())
+    }
+    /// Nothing stands below it where it would come down. Only the dragon is big enough to care.
+    pub(super) fn clears(&self) -> bool {
+        let solid = self.scene.play.land.solid;
+        let flies = self.b.kind == super::Beast::Dragon && self.b.place == Place::Air;
+        !flies || solid.is_none_or(|s| s.room(self.p.at, self.b.base()))
     }
     /// Metres around the end of its thread on which it can drop.
     pub(super) fn drop_range(&self) -> f32 {
@@ -72,6 +85,9 @@ impl Mind {
     }
     /// What a hunter does with nobody around.
     pub(super) fn prowl(&mut self, me: &Me, how: &Fierce) {
+        if self.steals(me) {
+            return;
+        }
         let away = me.p.at.distance(me.herd.at) > me.herd.radius;
         let ground = me.b.place == Place::Ground;
         let spins = me.key(Place::Thread).is_some() && me.b.kind != super::Beast::SpiderQueen;
@@ -106,6 +122,9 @@ impl Mind {
         if b.place == Place::Ground && b.free() && b.rest == 0 {
             if std::mem::take(&mut self.hide) {
                 out.pad.press = me.key(Place::Under);
+            } else if b.kind.strong() {
+                // It climbs only in a fight, and is down for something else.
+                self.left = 0;
             } else if self.left > 60 && me.leads(Place::Thread) {
                 out.pad.press = me.key(Place::Thread);
             }
@@ -132,7 +151,7 @@ impl Mind {
     }
     /// Whether it goes for a thing now, or brings one home.
     pub(super) fn steals(&mut self, me: &Me) -> bool {
-        if !matches!(me.row.temper, Temper::Thief) {
+        if !matches!(me.row.temper, Temper::Thief) && me.b.kind != super::Beast::Goblin {
             return false;
         }
         let home = me.herd.at;

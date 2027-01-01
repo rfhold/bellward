@@ -6,6 +6,9 @@
 //! runes are paid on arrival, so a broken cast costs nothing. Those of its party who stand near
 //! enough by then come along. The numbers are in the balance.
 //!
+//! The last row is the island in the sky. It has no ring of stones and nobody finds it: only a pupil
+//! has its tablet, which takes nobody along and costs nothing but time. See `sim::bell`.
+//!
 //! What an interface shows, all public and read only:
 //! - `CIRCLES`: name, tablet, color, sigil and place of each
 //! - `Fighter::knows`: whether it has stood in a circle
@@ -100,13 +103,17 @@ impl Circle {
             .map(outline)
             .collect::<Option<_>>()?;
         let key = name.replace(' ', "-");
-        let (_, at, turn) = TERRAIN.circles.iter().find(|c| c.0 == key)?;
+        let ring = TERRAIN.circles.iter().find(|c| c.0 == key);
+        let (at, turn) = match ring {
+            Some((_, at, turn)) => (*at, *turn),
+            None => (TERRAIN.piece("wake").filter(|_| is_island(tablet))?, 0.),
+        };
         Some(Self {
             name,
             tablet,
             color,
             sigil,
-            at: *at,
+            at,
             turn: Vec2::from_angle(-turn.to_radians()),
         })
     }
@@ -130,6 +137,17 @@ impl Circle {
         })
     }
 }
+fn is_island(tablet: ItemIndex) -> bool {
+    items::ITEMS[usize::from(tablet)].id == items::ISLAND
+}
+/// The place of the island in the sky in `CIRCLES`, after all that stand in the world.
+pub fn island() -> usize {
+    CIRCLES.len() - 1
+}
+/// The circles that one can stand in.
+pub fn rings() -> &'static [Circle] {
+    &CIRCLES[..island()]
+}
 /// The circle to which this item leads.
 pub fn of(tablet: ItemIndex) -> Option<usize> {
     CIRCLES.iter().position(|c| c.tablet == tablet)
@@ -142,12 +160,12 @@ pub fn named(name: &str) -> Option<usize> {
 }
 /// Metres from here to the cleared ground of a circle, below 0 on it.
 pub(crate) fn gap(p: Vec2) -> f32 {
-    let gaps = CIRCLES.iter().map(|c| c.at.distance(p) - CLEAR);
+    let gaps = rings().iter().map(|c| c.at.distance(p) - CLEAR);
     gaps.fold(f32::INFINITY, f32::min)
 }
 /// The circle in which somebody stands here on the ground.
 pub fn inside(p: Vec2) -> Option<usize> {
-    CIRCLES.iter().position(|c| c.at.distance(p) < INSIDE)
+    rings().iter().position(|c| c.at.distance(p) < INSIDE)
 }
 
 /// Why a teleport does not begin, or what ended it. Nothing was spent.
@@ -168,6 +186,9 @@ pub enum Why {
     Runes(u16),
     /// It wanted to take a party along and has none.
     Alone,
+    /// To the island, of somebody who has rung the bell there, or who is there.
+    Learned,
+    There,
     Moved,
     Acted,
     Hit,
@@ -185,12 +206,15 @@ impl Why {
             Why::Busy => "your hands are busy".into(),
             Why::Walking => "you have to stand still".into(),
             Why::Water => "you stand in water".into(),
+            Why::Waste if to == island() => "it stays dark in the wasteland".into(),
             Why::Waste => "you cannot teleport out of the wasteland".into(),
             Why::Tablet => format!("needs a {name} teleport tablet"),
             Why::Unknown => format!("you have never stood in the {name} circle"),
             Why::Runes(1) => "needs 1 Arcane rune and 1 Wind rune".into(),
             Why::Runes(n) => format!("needs {n} Arcane runes and {n} Wind runes"),
             Why::Alone => "you are in no party".into(),
+            Why::Learned => "the island is behind you".into(),
+            Why::There => "you are on the island".into(),
             Why::Moved => "you moved".into(),
             Why::Acted => "you did something else".into(),
             Why::Hit => "you were hit".into(),
@@ -253,7 +277,10 @@ impl Play {
         mounts: bool,
     ) -> Result<(), Why> {
         let f = &self.fighters[id];
-        let need = if mounts && !party {
+        let island = to == island();
+        let need = if island {
+            0
+        } else if mounts && !party {
             self.balance.teleport.mounts
         } else {
             self.balance.teleport.runes(party)
@@ -266,9 +293,14 @@ impl Play {
             (helpless || f.saddle.is_some(), Why::Helpless),
             (f.bursting(), Why::Walking),
             (f.depth > 0.1, Why::Water),
+            (island && f.pupil.is_none(), Why::Learned),
+            (island && TERRAIN.sky(p.at), Why::There),
             (f.gear.count(CIRCLES[to].tablet) == 0, Why::Tablet),
             // The training field is not in the world.
-            (!f.knows(to) || self.land.solid.is_none(), Why::Unknown),
+            (
+                !island && !f.knows(to) || self.land.solid.is_none(),
+                Why::Unknown,
+            ),
             (party && f.party == 0, Why::Alone),
             (
                 !f.endless && RUNES.iter().any(|e| runes[*e] < need),
@@ -340,6 +372,14 @@ impl Play {
             }
             _ => None,
         };
+        // Nobody comes along to the island.
+        let wish = wish.map(|w| {
+            if w.0 == island() {
+                (w.0, false, false)
+            } else {
+                w
+            }
+        });
         let moves = pad.movement != Vec2::ZERO || f.bursting() || f.blink_cd == rules::BLINK_TICKS;
         let acts = pad.action.is_some()
             || pad.own.is_some()
@@ -363,7 +403,8 @@ impl Play {
                     (_, true) => Err(Why::Busy),
                     _ => Ok(()),
                 });
-            let span = self.balance.teleport.cast;
+            let n = self.balance.teleport;
+            let span = if to == island() { n.island } else { n.cast };
             match ready {
                 Ok(()) => {
                     self.halt(id, p, Why::Acted);
@@ -511,14 +552,7 @@ struct Search {
     next: usize,
 }
 
-/// The circle nearest to where people begin who do not go to school.
-fn village() -> usize {
-    let far = |c: &Circle| c.at.distance(super::start::START);
-    let near = |a: &usize, b: &usize| far(&CIRCLES[*a]).total_cmp(&far(&CIRCLES[*b]));
-    (0..CIRCLES.len()).min_by(near).unwrap()
-}
-/// The beginning of a tick: carries out the casts that are done, and takes to the village who skips
-/// the school. Gives everybody who arrived.
+/// The beginning of a tick: carries out the casts that are done. Gives everybody who arrived.
 pub(super) fn arrive(
     s: &mut Snapshot,
     physics: &mut Option<Box<Physics>>,
@@ -527,12 +561,7 @@ pub(super) fn arrive(
     let play = s.play.as_mut().unwrap();
     let (mut arrived, mut searches) = (vec![], vec![]);
     for id in 0..play.fighters.len() {
-        let asks = pads.get(id).and_then(|p| p.pick) == Some(Pick::SkipSchool);
-        let skips = asks && play.may_skip(id, &s.actors[id]);
-        let (to, light, who) = if skips {
-            play.fighters[id].pupil = None;
-            (village(), ALONE, vec![id])
-        } else {
+        let (to, light, who) = {
             let Some(t) = play.fighters[id].travel.filter(|t| t.age >= t.span) else {
                 continue;
             };
@@ -557,12 +586,18 @@ pub(super) fn arrive(
                 }
                 play.fighters[j].mount.as_mut().unwrap().following = !comes;
             }
-            let need = if t.mounts && !t.party {
+            let need = if t.to == island() {
+                0
+            } else if t.mounts && !t.party {
                 play.balance.teleport.mounts
             } else {
                 play.balance.teleport.runes(t.party)
             };
             let f = &mut play.fighters[id];
+            if t.to == island() {
+                // The next jump ends here.
+                f.back = Some((s.actors[id].at, s.actors[id].lift));
+            }
             for element in RUNES.into_iter().filter(|_| !f.endless) {
                 f.gear.spend_runes(element, need);
             }
@@ -613,7 +648,7 @@ pub(super) fn arrive(
 }
 impl Pad {
     /// Of all wishes only what is held down goes along, and that does nothing until it is let go.
-    fn move_by(&mut self, way: Vec2) {
+    pub(super) fn move_by(&mut self, way: Vec2) {
         *self = Self {
             aim: self.aim + way,
             ground: self.ground + way,
@@ -626,7 +661,7 @@ impl Pad {
 }
 impl Fighter {
     /// Ends everything that was tied to the old place. Work ends with the hands, in the same tick.
-    fn uproot(&mut self, at: Vec2, lift: f32, held: Option<Action>) {
+    pub(super) fn uproot(&mut self, at: Vec2, lift: f32, held: Option<Action>) {
         self.saddle = None;
         self.seat = None;
         (self.previous_at, self.fell, self.depth) = (at, (at, lift), 0.);

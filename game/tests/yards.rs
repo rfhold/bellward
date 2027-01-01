@@ -18,7 +18,9 @@ fn read(text: &str) -> Plan {
 #[test]
 fn soil_meets_every_outer_wall_and_leaves_the_doors_open() {
     for place in TOWN.iter().filter(|p| p.is_building()) {
-        let Some(ground) = place.site.plan.storeys.first() else {
+        // Solid walls hold the ground off as rooms do.
+        let plan = place.site.plan.whole();
+        let Some(ground) = plan.storeys.first() else {
             continue;
         };
         let banks: Vec<_> = place

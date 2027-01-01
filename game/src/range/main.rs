@@ -1,4 +1,4 @@
-use bellward_effects::{LIVE, Range, Vertex};
+use bellward_effects::{LIVE, Range};
 use bevy::{
     app::ScheduleRunnerPlugin,
     asset::{RenderAssetUsages, uuid_handle},
@@ -11,8 +11,8 @@ use bevy::{
     prelude::*,
     render::{
         render_resource::{
-            AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError, TextureFormat,
-            TextureUsages, VertexFormat,
+            AsBindGroup, ColorWrites, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+            TextureFormat, TextureUsages, VertexFormat,
         },
         storage::ShaderBuffer,
         view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk},
@@ -30,34 +30,47 @@ mod company;
 mod course;
 mod crafts;
 mod deaths;
+mod duels;
 mod figures;
 mod gather;
+mod glows;
 mod grounds;
 mod houses;
 mod kept;
 mod keys;
+mod launcher;
 mod lineup;
+mod looks;
+mod nearby;
+mod plumes;
 mod rebalance;
 mod roar;
 mod rules_demo;
 mod sky;
+mod strokes;
 mod ui;
 mod worlds;
 
 const INK: Handle<Shader> = uuid_handle!("02e9ecd1-bc03-4e26-802c-828f21963f37");
+/// Drawn by `kept`; what is painted anew with every frame lies in `strokes`.
 const STROKE: MeshVertexAttribute =
     MeshVertexAttribute::new("Ink", 7719102, VertexFormat::Float32x4);
 
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 struct Ink {
     #[uniform(0)]
-    rows: [Vec4; 28],
+    rows: [Vec4; bellward_effects::ROWS],
     #[storage(3, read_only)]
     sky: Handle<ShaderBuffer>,
     #[texture(4)]
+    #[sampler(6)]
     moon: Handle<Image>,
+    #[texture(7)]
+    nearby: Handle<Image>,
     #[texture(5, sample_type = "float", filterable = false)]
     ground: Handle<Image>,
+    #[storage(8, read_only)]
+    strokes: Handle<ShaderBuffer>,
     transparent: bool,
 }
 impl Material for Ink {
@@ -86,12 +99,14 @@ impl Material for Ink {
         layout: &MeshVertexBufferLayoutRef,
         _: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        desc.vertex.buffers = vec![layout.0.get_layout(&[
-            Mesh::ATTRIBUTE_POSITION.at_shader_location(0),
-            Mesh::ATTRIBUTE_COLOR.at_shader_location(1),
-            STROKE.at_shader_location(2),
-        ])?];
+        let number = strokes::NUMBER.at_shader_location(0);
+        desc.vertex.buffers = vec![layout.0.get_layout(&[number])?];
         desc.primitive.cull_mode = None;
+        // What is painted over the ground leaves its mark, see `bend` in plume.wgsl.
+        let targets = desc.fragment.iter_mut().flat_map(|f| &mut f.targets);
+        for target in targets.flatten().filter(|t| t.blend.is_some()) {
+            target.write_mask = ColorWrites::COLOR;
+        }
         Ok(())
     }
 }
@@ -111,6 +126,7 @@ struct Capture {
     completed: usize,
 }
 fn main() {
+    lineup::invite();
     worlds::check_scene();
     rebalance::first();
     let mut app = App::new();
@@ -178,6 +194,9 @@ fn main() {
         })
         .insert_resource(bench)
         .add_systems(Update, bench_frame.before(render));
+        if std::env::var_os("RANGE_PASSES").is_some() {
+            app.add_plugins(bevy::render::diagnostic::RenderDiagnosticsPlugin);
+        }
     } else {
         app.add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -199,6 +218,7 @@ fn main() {
     let mut game = Game::default();
     session.sides = bouts::wish();
     session.animal = beasts::wish();
+    session.launcher = launcher::wish();
     session.world = worlds::wish(&mut game.0, &over);
     session.remote = worlds::remote(&mut game.0, &mut session.bots.bonds, &over);
     app.add_plugins((
@@ -207,6 +227,9 @@ fn main() {
         MaterialPlugin::<houses::Masonry>::default(),
         MaterialPlugin::<kept::Grown>::default(),
         MaterialPlugin::<ui::Paint>::default(),
+        nearby::NearbyPlugin,
+        strokes::StrokesPlugin,
+        plumes::PlumePlugin,
     ))
     .insert_resource(game)
     .insert_resource(session)
@@ -230,6 +253,7 @@ fn main() {
             grounds::input
                 .before(render)
                 .run_if(not(resource_exists::<Capture>)),
+            launcher::doors.before(render).after(grounds::input),
             pace,
             render,
             (figures::update, houses::update, kept::update, ui::update).after(render),
@@ -240,6 +264,7 @@ fn main() {
 /// `RANGE_BENCH="9,-1,0.4;44,6,0.8"` plays at these places and zooms without a window and prints how
 /// long the frames take. A fourth number runs east at that pace. `station/anvil,0.8` begins with that
 /// scene in place of `x,z`. `RANGE_SHOTS=path` saves a picture of live play now and then.
+/// `RANGE_PASSES=1` adds how long each pass takes on the graphics card, which slows the frame a little.
 #[derive(Resource)]
 struct Bench {
     places: Vec<([f32; 4], Option<String>)>,
@@ -270,12 +295,21 @@ impl Bench {
         })
     }
 }
+/// `again:90/Fire` starts the scene anew every 90 frames. In `chains/` people cast for as long as it runs.
+fn again(scene: &str) -> (&str, Option<u32>) {
+    if let Some((every, name)) = scene.strip_prefix("again:").and_then(|s| s.split_once('/')) {
+        return (name, every.parse().ok());
+    }
+    (scene, scene.starts_with("chains/").then_some(u32::MAX))
+}
 fn bench_frame(
     mut b: ResMut<Bench>,
     mut game: ResMut<Game>,
     mut session: ResMut<grounds::Session>,
     mut commands: Commands,
     capture: Res<Capture>,
+    passes: Res<bevy::diagnostic::DiagnosticsStore>,
+    strokes: Res<strokes::Strokes>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let took = b.last.elapsed().as_secs_f32() * 1000.;
@@ -291,7 +325,7 @@ fn bench_frame(
         if let Some(name) = &scene {
             session.field = false;
             session.reset(g);
-            session.study(g, name, 0);
+            session.study(g, again(name).0, 0);
         } else {
             g.server.stage().0[0].at = Vec2::new(x, z);
         }
@@ -300,6 +334,9 @@ fn bench_frame(
         b.times.clear();
     } else if k > Bench::WARM {
         b.times.push(took);
+    }
+    if let Some((name, Some(every))) = scene.as_deref().map(again) {
+        session.study(g, name, k as u32 % every);
     }
     if pace > 0. && k > Bench::WARM {
         g.server.stage().0[0].at.x += pace * took / 1000.;
@@ -318,10 +355,32 @@ fn bench_frame(
             at(0.5),
             at(0.99),
             at(1.),
-            g.frame.solid.len(),
+            strokes.used(0),
             g.frame.figures.owners.len(),
             g.frame.figures.draws.len()
         );
+        // The moon's camera and the player's share the names of their passes, in this order.
+        let mut all = vec![];
+        for d in (passes.iter()).filter(|d| d.path().as_str().ends_with("/elapsed_gpu")) {
+            let (mut parts, mut frames, mut last, mut i) = (vec![], 0., None, 0);
+            for m in d.measurements() {
+                if last != Some(m.time) {
+                    (last, i) = (Some(m.time), 0);
+                    frames += 1.;
+                }
+                if parts.len() == i {
+                    parts.push(0.);
+                }
+                parts[i] += m.value;
+                i += 1;
+            }
+            parts.iter_mut().for_each(|p| *p /= frames);
+            all.push((parts.iter().sum::<f64>(), d.path().as_str(), parts));
+        }
+        all.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (ms, name, parts) in all {
+            println!("PASS {ms:.3} ms {name} {parts:.3?}");
+        }
     }
     b.frame += 1;
 }
@@ -341,14 +400,23 @@ fn setup(
     mut materials: ResMut<Assets<Ink>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    sky: Res<sky::Sky>,
+    (sky, mut strokes): (Res<sky::Sky>, ResMut<strokes::Strokes>),
+    mut buffers: ResMut<Assets<ShaderBuffer>>,
     capture: Option<ResMut<Capture>>,
 ) {
     shaders
         .insert(INK.id(), Shader::from_wgsl(ink(), "ink.wgsl"))
         .unwrap();
     let mut camera = commands.spawn((
-        Camera3d::default(),
+        Camera3d {
+            // The effects pass reads how far away things are.
+            depth_texture_usages: (TextureUsages::RENDER_ATTACHMENT
+                | TextureUsages::TEXTURE_BINDING)
+                .into(),
+            ..default()
+        },
+        nearby::Reads,
+        plumes::Smokes,
         Tonemapping::None,
         DebandDither::Disabled,
         Msaa::Sample4,
@@ -375,19 +443,18 @@ fn setup(
         camera.insert(RenderTarget::Image(capture.target.clone().into()));
     }
     for transparent in [false, true] {
-        let mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::default(),
-        );
+        let (mesh, data) = strokes.add(&mut meshes, &mut buffers);
         commands.spawn((
             Layer(transparent),
-            Mesh3d(meshes.add(mesh)),
+            Mesh3d(mesh),
             NoFrustumCulling,
             MeshMaterial3d(materials.add(Ink {
-                rows: [Vec4::ZERO; 28],
+                rows: [Vec4::ZERO; bellward_effects::ROWS],
                 sky: sky.data.clone(),
                 moon: sky.moon.clone(),
+                nearby: sky.nearby.clone(),
                 ground: sky.ground.clone(),
+                strokes: data,
                 transparent,
             })),
         ));
@@ -412,10 +479,12 @@ fn capture_frame(
                 let t = (frame - offset) as u32;
                 if t == 0 {
                     session.field = ![
-                        "town/", "world/", "walk/", "goal/", "work/", "herd/", "station/",
+                        "town/", "world/", "walk/", "goal/", "work/", "herd/", "slope/", "fight/",
+                        "duel/", "station/", "launcher",
                     ]
                     .iter()
                     .any(|scene| name.starts_with(scene));
+                    session.launcher = None;
                     session.reset(g);
                     session.overlay(*overlay);
                     session.roofless = name.ends_with("/off");
@@ -468,25 +537,14 @@ fn capture_frame(
             );
     }
 }
-fn write_vertices(mesh: &mut Mesh, vertices: &[Vertex]) {
-    mesh.insert_attribute(
-        Mesh::ATTRIBUTE_POSITION,
-        vertices.iter().map(|v| v.position).collect::<Vec<_>>(),
-    );
-    mesh.insert_attribute(
-        Mesh::ATTRIBUTE_COLOR,
-        vertices.iter().map(|v| v.color).collect::<Vec<_>>(),
-    );
-    mesh.insert_attribute(STROKE, vertices.iter().map(|v| v.ink).collect::<Vec<_>>());
-}
 /// The main shader with the light of buildings in its place.
 fn ink() -> String {
     let (start, rest) = include_str!("ink.wgsl")
         .split_once("// SKY")
         .expect("SKY in ink.wgsl");
-    format!("{start}{}\n//{rest}", sky::TEXT)
+    format!("{start}{}\n//{rest}", sky::text())
 }
-type RenderKey = (u32, f32, f32, f32, usize);
+type RenderKey = (u32, f32, f32, f32, usize, usize);
 /// From one picture to the next without the focus. The world catches up on every tick.
 const BEHIND: Duration = Duration::from_millis(50);
 /// Waiting for the screen would hold up the world while another window covers this one.
@@ -503,14 +561,16 @@ fn pace(mut window: Single<&mut Window>) {
 fn render(
     mut state: ResMut<Game>,
     (time, window): (Res<Time<Real>>, Option<Single<&Window>>),
-    mut meshes: ResMut<Assets<Mesh>>,
+    (mut meshes, mut buffers): (ResMut<Assets<Mesh>>, ResMut<Assets<ShaderBuffer>>),
+    mut strokes: ResMut<strokes::Strokes>,
     mut materials: ResMut<Assets<Ink>>,
-    mut layers: Query<(&Layer, &Mesh3d, &MeshMaterial3d<Ink>, &mut Visibility)>,
+    mut layers: Query<(&Layer, &MeshMaterial3d<Ink>, &mut Visibility)>,
     mut previous: Local<Option<RenderKey>>,
     mut session: ResMut<grounds::Session>,
     capture: Option<Res<Capture>>,
     mut plain: Local<Option<bool>>,
     mut sea: Local<roar::Sea>,
+    mut plumes: ResMut<plumes::Plumes>,
 ) {
     let audible = window.is_some() && capture.is_none() && state.0.playing;
     sea.listen(audible, state.0.server.snapshot());
@@ -523,6 +583,7 @@ fn render(
         g.frame.cam.zoom,
         aspect,
         session.human,
+        session.launcher.as_ref().map_or(0, |l| l.drawn),
     );
     if !g.playing && session.remote.is_none() && *previous == Some(key) {
         return;
@@ -531,15 +592,17 @@ fn render(
     // RANGE_PLAIN sends everything with every frame, to compare.
     g.frame.kept.on = !*plain.get_or_insert_with(|| std::env::var_os("RANGE_PLAIN").is_some());
     session.draw(g, time.delta_secs(), aspect);
-    for (layer, mesh, mat, mut visible) in layers.iter_mut() {
-        let v = if layer.0 { &g.frame.fx } else { &g.frame.solid };
-        *visible = if v.is_empty() {
+    plumes.read(&g.frame);
+    let painted = [&mut g.frame.solid, &mut g.frame.fx];
+    strokes.hand_over(painted, &mut meshes, &mut buffers);
+    for (layer, mat, mut visible) in layers.iter_mut() {
+        let empty = strokes.used(layer.0 as usize) == 0;
+        *visible = if empty {
             Visibility::Hidden
         } else {
             Visibility::Visible
         };
-        if !v.is_empty() {
-            write_vertices(&mut meshes.get_mut(&mesh.0).unwrap(), v);
+        if !empty {
             materials.get_mut(&mat.0).unwrap().rows = g.frame.uniforms.map(Vec4::from_array);
         }
     }

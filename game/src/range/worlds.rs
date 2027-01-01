@@ -11,6 +11,7 @@ use bellward_effects::{
         world::PORT,
     },
     net::Remote,
+    sim::Server,
 };
 use bellward_mind::{Draft, Mind};
 use std::sync::{
@@ -33,6 +34,15 @@ pub fn check_scene() {
         }
     } else if has("--cert") || has("--token") {
         stop("--cert and --token require --connect");
+    }
+    if has("--launcher") {
+        for flag in ["--connect", "--world", "--as", "--bots", "--port"] {
+            if has(flag) {
+                stop(&format!("Choose either --launcher or {flag}"));
+            }
+        }
+    } else if has("--island") {
+        stop("--island requires --launcher");
     }
     if let Some(flag) = ["--world", "--connect"].into_iter().find(|flag| has(flag)) {
         for key in [
@@ -97,18 +107,18 @@ pub fn wish(g: &mut Range, over: &Over) -> Option<World> {
     if after("--bots").is_some() {
         stop("--bots and --world do not go together");
     }
-    let opened = listen(over.0.clone()).and_then(|()| World::open(&name, "range", port, true));
-    match opened {
-        Ok((world, server)) => {
-            for line in &world.news {
-                warn!("{line}");
-            }
-            info!("{name} is open at {}", world.url());
-            g.server = server;
-            Some(world)
-        }
-        Err(e) => stop(&e.to_string()),
+    let (world, server) = open(&name, port, over).unwrap_or_else(|e| stop(&e));
+    g.server = server;
+    Some(world)
+}
+pub fn open(name: &str, port: u16, over: &Over) -> Result<(World, Server), String> {
+    let opened = listen(over.0.clone()).and_then(|()| World::open(name, "range", port, true));
+    let (world, server) = opened.map_err(|e| e.to_string())?;
+    for line in &world.news {
+        warn!("{line}");
     }
+    info!("{name} is open at {}", world.url());
+    Ok((world, server))
 }
 fn stop(why: &str) -> ! {
     eprintln!("{why}");

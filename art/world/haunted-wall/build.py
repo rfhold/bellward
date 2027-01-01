@@ -11,4 +11,5 @@ for i, n in enumerate([4,3,3,2,1]):
 blocks.append(stone(-2.3,0,1.43,1.23,.81,.18,'Lime'))
 blocks.extend(ivy(-2.32,-.39,1.56,8))
 t.add('full/wall', blocks)
+t.add('full/turf', H.tufts(R, [(-2.6, -.5), (-1.2, -.45), (.4, -.45), (1.8, -.45), (2.6, .2), (-.4, .45)])); 
 t.save()

@@ -11,14 +11,18 @@
 //! `%dash` dashes out of it, `%out` lets it run out of runes,
 //! `%still`, `%down` and `%stone` hold it for close looks, `%foe` holds it on a character before letting go.
 //! `shot/Bolt*3%ward` throws Bolt or Inferno at a character, here behind a raised guard.
-//! `%stop` rolls out of the cast at three quarters.
+//! `%stop` rolls out of the cast at three quarters. `%still` keeps who is struck in place and
+//! `%pair` puts a second one beside them. `fires` throws three Infernos and holds two streams at once.
 //! From the left: Ratcatcher, Hearth Tender, Reed Cutter, Potter, Drover, Ferryman.
 use crate::grounds::{FORMS, label};
 use bellward_effects::{
     LANTERNS, Range,
-    build::{STOREY, TOWN},
+    bots::{Bots, Brain, Dice, Fault, Orders, Temper, View, Walk},
+    build::{STOREY, TOWN, material::Wear, town::GUEST},
+    link::folk,
     sim::{
-        Action, Action::*, Body, Hand, Numbers, Pad, Spell, WORLD, flow, items, teleport::CIRCLES,
+        Action, Action::*, Body, Hand, Numbers, Pad, Part, Server, Spell, WORLD, beasts::Beast,
+        flow, items, teleport::CIRCLES,
     },
 };
 use bevy::math::Vec2;
@@ -29,7 +33,7 @@ use std::sync::{
 
 const PLACES: [f32; 6] = [0., 1., 2., 3., -2., -1.];
 
-fn action(name: &str) -> Option<Action> {
+pub fn action(name: &str) -> Option<Action> {
     let spells = FORMS.iter().flatten().copied().map(Cast);
     spells
         .chain([Sword, Knife, Axe, Pick, Punch, Staff, Wand, Bow, Block])
@@ -362,6 +366,15 @@ fn shot(g: &mut Range, spec: &str, t: u32) {
         }
         actors[0].at = me;
         actors[1].at = foe;
+        if mode == "pair" {
+            actors[2].at = foe + Vec2::new(0.9, 0.9);
+        }
+        if matches!(mode, "still" | "pair") {
+            // No push moves who wears this, so a picture shows how well they are seen.
+            for id in 1..3 {
+                g.server.equip(id, "O05");
+            }
+        }
     }
     let cast = Numbers::default().cast_ticks(Spell::Orb, power);
     let hold = match (name, mode) {
@@ -385,9 +398,646 @@ fn shot(g: &mut Range, spec: &str, t: u32) {
         ..Pad::default()
     };
     g.server.play_step([p, rival]);
+    // Staging costs a tick, so only when somebody is about to die.
+    let weak = (g.server.snapshot().actors[1..3].iter()).any(|a| a.hp < 50.);
+    if weak && matches!(mode, "still" | "pair") {
+        let (actors, _) = g.server.stage();
+        for (i, at) in [(1, foe), (2, foe + Vec2::new(0.9, 0.9))] {
+            if i == 1 || mode == "pair" {
+                (actors[i].at, actors[i].velocity, actors[i].hp) = (at, Vec2::ZERO, 100.);
+            }
+        }
+    }
 }
+/// Six people hold Chain on each other, to measure what it costs.
+fn chains(g: &mut Range, t: u32) {
+    let place = |i: usize| {
+        let turn = std::f32::consts::TAU * i as f32 / 6.;
+        Vec2::new(3.4 * turn.cos(), 2.6 * turn.sin())
+    };
+    // Only once: `stage` moves time on, which starts held spells anew.
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = if i < 6 {
+                place(i)
+            } else {
+                Vec2::new(16., i as f32)
+            };
+            a.hp = 90000.;
+        }
+    }
+    let pads: Vec<_> = (0..6)
+        .map(|i| Pad {
+            aim: place((i + 2) % 6),
+            ground: place((i + 2) % 6),
+            power: 1,
+            action: Some(Cast(Spell::Chain)),
+            ..Pad::default()
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+/// Three Infernos and two streams at once, from the left at people on the right.
+fn fires(g: &mut Range, t: u32) {
+    let from = [
+        (-4.2, -1.6),
+        (-4.6, 1.2),
+        (-1.2, 3.6),
+        (-1.4, -3.2),
+        (-2.4, 0.2),
+    ];
+    let to = [(1.4, -1.8), (0.4, 1.6), (4., 2.6), (4., -3.2), (3.4, 0.2)];
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = from
+                .get(i)
+                .map_or(Vec2::new(16., 10. + i as f32), |&p| p.into());
+            a.hp = 100.;
+        }
+        actors[5].at = to[4].into();
+    }
+    let pads: Vec<_> = (0..5)
+        .map(|i| Pad {
+            aim: to[i].into(),
+            ground: to[i].into(),
+            power: [1, 2, 1, 1, 2][i],
+            action: if i < 3 {
+                (t < 48 + 5 * i as u32).then_some(Cast(Spell::Inferno))
+            } else {
+                (8..84).contains(&t).then_some(Cast(Spell::Fire))
+            },
+            ..Pad::default()
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+/// Two Novas, a stream of Orbs and two Beams that meet, all at once among the same people.
+/// `bolt/stand/2/-3` lets a Strike fall on the player there, `bolt/roll/2/-3` lets them roll out of
+/// its mark after 0.2 s. `world/bolt/...` does it out in the world, a fourth number is the power.
+fn bolt(g: &mut Range, spec: &str, t: u32) {
+    const PRESS: u32 = 10;
+    // It starts anew every 90 ticks.
+    let t = t % 90;
+    let mut parts = spec.split('/');
+    let rolls = parts.next() == Some("roll");
+    let mut next = |or: f32| parts.next().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let at = Vec2::new(next(0.), next(0.));
+    let power = next(1.) as u8;
+    let from = at + Vec2::new(-4.4, 1.7);
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = match i {
+                0 => at,
+                1 => from,
+                _ => at + Vec2::new(15., i as f32),
+            };
+            (a.lift, a.hp) = (WORLD.stand(a.at, 0.), 100.);
+        }
+        g.frame.cam.lift = actors[0].lift;
+    }
+    let pads = vec![
+        Pad {
+            aim: from,
+            ground: from,
+            movement: if rolls && t >= PRESS + 12 && t < PRESS + 40 {
+                Vec2::new(1., 0.25).normalize()
+            } else {
+                Vec2::ZERO
+            },
+            roll: rolls && t == PRESS + 12,
+            ..Pad::default()
+        },
+        Pad {
+            aim: at,
+            ground: at,
+            power,
+            action: (t == PRESS).then_some(Cast(Spell::Strike)),
+            ..Pad::default()
+        },
+    ];
+    g.server.play_step(pads);
+}
+/// `burst/tap/0/0` lets a Burst go among four people, the last of them stands just out of its reach, and
+/// starts anew every 90 ticks. `burst/hold/0/0` holds it. A fourth number is the power, and
+/// `world/burst/...` does it out in the world.
+fn burst(g: &mut Range, spec: &str, t: u32) {
+    const PRESS: u32 = 10;
+    let mut parts = spec.split('/');
+    let holds = parts.next() == Some("hold");
+    let mut next = |or: f32| parts.next().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let at = Vec2::new(next(0.), next(0.));
+    let power = next(1.) as u8;
+    let t = if holds { t } else { t % 90 };
+    // `stage` moves time on, and a Burst hits on one tick only.
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        let there = [(0., 0.), (2.3, 0.4), (-3.1, 2.2), (4.6, -1.7)];
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = at
+                + there
+                    .get(i)
+                    .map_or(Vec2::new(16., i as f32), |p| Vec2::from(*p));
+            a.lift = WORLD.stand(a.at, 0.);
+            a.hp = 900.;
+        }
+        g.frame.cam.lift = actors[0].lift;
+    }
+    let mut pads = vec![Pad::default(); 4];
+    let on = if holds { PRESS..370 } else { PRESS..PRESS + 1 };
+    pads[0] = Pad {
+        aim: at + Vec2::new(0.3, 2.),
+        ground: at,
+        power,
+        action: on.contains(&t).then_some(Cast(Spell::Burst)),
+        ..Pad::default()
+    };
+    pads[1..].iter_mut().for_each(|p| p.aim = at);
+    g.server.play_step(pads);
+}
+/// `cure/Link/0/0`, `cure/Mend/0/0` and `cure/Revive/0/0` show healing on people who need it: somebody
+/// wounded who walks, two wounded and one healthy, or somebody who lies dead. A fourth number is the
+/// power. `world/cure/...` does it out in the world.
+fn cure(g: &mut Range, spec: &str, t: u32) {
+    const PRESS: u32 = 10;
+    let mut parts = spec.split('/');
+    let spell = parts.next().unwrap_or("Mend");
+    let mut next = |or: f32| parts.next().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let at = Vec2::new(next(0.), next(0.));
+    let power = next(1.) as u8;
+    let (spell, from, to, until): (_, _, &[(f32, f32, f32)], u32) = match spell {
+        "Link" => (Spell::Link, (-1.7, 0.5), &[(1.2, -0.3, 30.)], 110),
+        // The same for longer, and with both on their feet.
+        "Long" | "Moving" => (Spell::Link, (-1.7, 0.5), &[(1.2, -0.3, 30.)], 340),
+        "Revive" => (Spell::Revive, (-1.2, 0.5), &[(1.1, -0.2, 0.)], PRESS + 1),
+        _ => (
+            Spell::Mend,
+            (0., 0.),
+            &[(2.2, 0.5, 8.), (-1.9, -1.2, 12.), (0.9, -2.2, 100.)],
+            130,
+        ),
+    };
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            let (x, y, hp) = match i {
+                0 => (from.0, from.1, 100.),
+                i if i <= to.len() => to[i - 1],
+                _ => (15., i as f32, 100.),
+            };
+            a.at = at + Vec2::new(x, y);
+            (a.lift, a.hp) = (WORLD.stand(a.at, 0.), hp);
+        }
+        g.frame.cam.lift = actors[0].lift;
+        if spell == Spell::Revive {
+            // The dead have come to rest.
+            (0..90).for_each(|_| g.server.play_step([Pad::default(); 2]));
+        }
+    }
+    let one = g.server.snapshot().actors[1].at;
+    let goal = if spell == Spell::Link {
+        one
+    } else {
+        at + Vec2::from(from)
+    };
+    let mut pads = vec![Pad::default(); to.len() + 1];
+    pads[0] = Pad {
+        aim: if spell == Spell::Mend {
+            at + Vec2::Y
+        } else {
+            one
+        },
+        ground: goal,
+        power,
+        action: (PRESS..until).contains(&t).then_some(Cast(spell)),
+        ..Pad::default()
+    };
+    for (i, p) in to.iter().enumerate() {
+        pads[i + 1].aim = at + Vec2::new(0.6 * p.0, p.1 + 2.);
+    }
+    if spell == Spell::Link {
+        let way = Vec2::from_angle(t as f32 * 0.035 - 0.9);
+        (pads[1].movement, pads[1].aim) = (way * 0.45, one + way);
+    }
+    if spec.starts_with("Moving") {
+        // Both walk to and fro, turn on their heels and stop.
+        let steps = [
+            (0., 1.),
+            (-1., -0.2),
+            (1., 0.7),
+            (0., 0.),
+            (1., -0.5),
+            (-0.4, -1.),
+        ];
+        let step = |k: usize| 0.75 * Vec2::from(steps[k % 6]).normalize_or_zero();
+        let k = t as usize / 42;
+        (pads[0].movement, pads[1].movement) = (step(k), step(k + 2));
+        pads[1].aim = one + step(k + 2);
+    }
+    g.server.play_step(pads);
+}
+/// `cures/4`: four wounded people close together, two hold Mend and two hold Heal. `cures/beam`: a Heal
+/// meets a Beam. `cures/free`: a Heal that has nobody. `cures/one`: four wounded people under one Mend.
+/// `cures/gold`: a held Revive among them. `cures/many`: three heal the same person. `cures/fight`: healing
+/// among Beam, Fire and Orb. A number after it is the power, as in `cures/ring/3`.
+fn cures(g: &mut Range, kind: &str, t: u32) {
+    use Spell::*;
+    let (kind, power) = kind
+        .split_once('/')
+        .map_or((kind, 1), |(k, p)| (k, p.parse().unwrap_or(1)));
+    type Part = ((f32, f32), Option<Spell>, usize);
+    let parts: &[Part] = match kind {
+        "beam" => &[((-2.6, 0.4), Some(Link), 1), ((2.6, -0.2), Some(Beam), 0)],
+        "free" => &[((-2.6, 0.4), Some(Link), 1), ((9., -9.), None, 0)],
+        "one" | "gold" => &[
+            ((0., 0.), Some(if kind == "one" { Mend } else { Revive }), 0),
+            ((1.8, 0.9), None, 0),
+            ((-1.7, 1.1), None, 0),
+            ((1.3, -1.9), None, 0),
+            ((-1.6, -1.6), None, 0),
+        ],
+        "many" => &[
+            ((0.4, 0.2), None, 0),
+            ((-2.6, 0.9), Some(Link), 0),
+            ((3.0, 1.0), Some(Link), 0),
+            ((0.2, -2.8), Some(Link), 0),
+        ],
+        "fight" => &[
+            ((-0.4, 0.4), None, 0),
+            ((-3.0, 1.0), Some(Link), 0),
+            ((-1.4, -1.5), Some(Mend), 2),
+            ((3.4, 0.7), Some(Beam), 0),
+            ((3.0, -1.4), Some(Fire), 2),
+            ((2.6, 2.6), Some(Orb), 1),
+        ],
+        // Everybody heals the next.
+        "ring" => &[
+            ((-1.6, 0.9), Some(Link), 1),
+            ((1.5, 1.1), Some(Link), 2),
+            ((1.7, -1.2), Some(Link), 3),
+            ((-1.5, -1.3), Some(Link), 0),
+        ],
+        _ => &[
+            ((-1.3, 0.8), Some(Mend), 1),
+            ((1.4, -0.7), Some(Mend), 0),
+            ((1.7, 1.3), Some(Link), 3),
+            ((-1.6, -1.2), Some(Link), 2),
+        ],
+    };
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            let far = ((15., i as f32), None, 0);
+            let ((x, y), ..) = parts.get(i).copied().unwrap_or(far);
+            let tough = kind == "fight" && i > 2;
+            (a.at, a.hp) = (Vec2::new(x, y), if tough { 900. } else { 35. });
+            a.lift = WORLD.stand(a.at, 0.);
+        }
+        g.frame.cam.lift = actors[0].lift;
+    }
+    let pads: Vec<_> = (parts.iter())
+        .map(|&(_, spell, to)| {
+            let goal = match kind {
+                "free" => Vec2::new(3., 0.),
+                _ => Vec2::from(parts[to].0),
+            };
+            Pad {
+                aim: goal,
+                ground: goal,
+                power,
+                action: spell.filter(|_| t >= 10).map(Cast),
+                ..Pad::default()
+            }
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+/// `novas/3/1`: a held Nova at that place, with one person in the open and one under a dome.
+/// `world/nova/3/1` does the same out in the world.
+/// `meet/blink`, `meet/shock` (Strike into the pond), `meet/frost` (Chain on somebody in frost).
+fn meet(g: &mut Range, kind: &str, t: u32) {
+    const PRESS: u32 = 10;
+    let there: &[(f32, f32)] = match kind {
+        "shock" => &[(-0.6, -1.4), (0.8, -5.2), (2.6, -6.2), (-1.6, -6.0)],
+        _ => &[(-2.6, 0.4), (2.0, 0.6), (3.0, -0.8)],
+    };
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = (there.get(i)).map_or(Vec2::new(16., i as f32), |p| Vec2::from(*p));
+            a.lift = WORLD.stand(a.at, 0.);
+            a.hp = 900.;
+            if kind == "frost" && i > 0 {
+                (a.chill, a.grip) = (3., 0);
+            }
+        }
+        g.server.equip(0, "P08");
+    }
+    let foe = Vec2::from(there[1]);
+    let goal = match kind {
+        "blink" => Vec2::new(1.4, 0.9),
+        "shock" => Vec2::new(0.6, -4.4),
+        _ => foe,
+    };
+    let spell = match kind {
+        "shock" => Some(Spell::Strike),
+        "frost" => Some(Spell::Chain),
+        _ => None,
+    };
+    let mut pads = vec![Pad::default(); there.len()];
+    pads[0] = Pad {
+        aim: goal,
+        ground: goal,
+        power: 1,
+        ring: (kind == "blink" && t == PRESS).then_some(0),
+        action: spell.filter(|_| (PRESS..PRESS + 40).contains(&t)).map(Cast),
+        ..Pad::default()
+    };
+    g.server.play_step(pads);
+}
+/// `ward/Guard/Orb` raises Guard, Wall or Dome and throws something at it: any spell, `Sword`, `Bow` or
+/// `none`. `Guard/break` has too little stamina left. Then the place x and y, and the power of both.
+fn ward(g: &mut Range, spec: &str, t: u32) {
+    const RAISE: u32 = 8;
+    const BLOW: u32 = 60;
+    const LOWER: u32 = 140;
+    let mut parts = spec.split('/');
+    let shield = parts.next().and_then(action);
+    let blow = parts.next().unwrap_or("none");
+    let mut next = |or: f32| parts.next().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let at = Vec2::new(next(0.), next(0.));
+    let power = next(1.) as u8;
+    let breaks = blow == "break";
+    let with = action(if breaks { "Orb" } else { blow });
+    let close = with.is_some_and(|a| matches!(a, Sword | Knife | Axe | Punch));
+    let me = at + Vec2::new(-1., 0.1);
+    let way = Vec2::from_angle(0.36);
+    let far = match shield {
+        Some(Cast(Spell::Dome)) => 2.55,
+        Some(Cast(Spell::Wall)) => 1.7,
+        _ => 1.18,
+    };
+    let foe = me + way * if close { far + 0.35 } else { far + 3. };
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = match i {
+                0 => me,
+                1 => foe,
+                _ => at + Vec2::new(16., i as f32),
+            };
+            a.lift = WORLD.stand(a.at, 0.);
+            a.hp = 900.;
+        }
+        play.fighters[0].stamina = if breaks { 1. } else { 900. };
+        // No strength comes back.
+        play.fighters[0].winded = 90.;
+        play.fighters[1].endless = true;
+        g.frame.cam.lift = actors[0].lift;
+        // Whoever strikes from close by has to stay where they are.
+        g.server.equip(1, "O05");
+        if with == Some(Bow) {
+            g.server.equip(1, "C01");
+            g.server.equip(1, "D03");
+        }
+    }
+    let begin = match with {
+        Some(Cast(s)) if s.lasting() => BLOW - 14,
+        // The longest take more time than there is before the blow, and land later.
+        Some(Cast(s)) => (BLOW - 6).saturating_sub(Numbers::default().cast_ticks(s, power)),
+        Some(Bow) => BLOW - 48,
+        _ => BLOW - 14,
+    };
+    let end = match with {
+        Some(Cast(Spell::Inferno)) => BLOW,
+        // It shoots when the hand lets go.
+        Some(Bow) => BLOW - 4,
+        _ => BLOW + 40,
+    };
+    let mine = Pad {
+        aim: me + way * 1.7,
+        ground: me + way * 1.7,
+        power,
+        action: shield.filter(|_| (RAISE..LOWER).contains(&t)),
+        ..Pad::default()
+    };
+    let goal = if matches!(shield, Some(Cast(Spell::Dome))) {
+        me + way * 0.9
+    } else {
+        me
+    };
+    let theirs = Pad {
+        aim: goal,
+        ground: goal,
+        power,
+        action: with.filter(|_| (begin..end).contains(&t)),
+        ..Pad::default()
+    };
+    g.server.play_step([mine, theirs]);
+}
+/// Four Domes that overlap and six Guards. Two people throw an Orb and a Beam at them.
+fn wards(g: &mut Range, t: u32) {
+    let place = |i: usize| {
+        let at = [
+            (-2.3, -1.2),
+            (0.9, -1.8),
+            (-1.2, 1.4),
+            (2.2, 1.0),
+            (-5.6, 1.6),
+            (5.6, -0.9),
+        ];
+        at.get(i)
+            .map_or(Vec2::new(16., i as f32), |p| Vec2::from(*p))
+    };
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = place(i);
+            a.hp = 900.;
+        }
+        play.fighters.iter_mut().for_each(|f| f.stamina = 900.);
+    }
+    let pads: Vec<_> = (0..6)
+        .map(|i| {
+            let goal = place([4, 5, 4, 5, 2, 3][i]);
+            let start = 8 + 5 * i as u32;
+            let throws = (80..120).contains(&t);
+            Pad {
+                aim: goal,
+                ground: goal,
+                power: 1,
+                action: match i {
+                    0..4 if (start..start + 4).contains(&t) => Some(Cast(Spell::Dome)),
+                    4 if throws => Some(Cast(Spell::Beam)),
+                    5 if throws => Some(Cast(Spell::Orb)),
+                    _ => (t >= 40).then_some(Cast(Spell::Shield)),
+                },
+                ..Pad::default()
+            }
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+/// Heal, Beam and a stream of fire side by side, over the same distance.
+fn trio(g: &mut Range, t: u32) {
+    use Spell::*;
+    let row = |i: usize| [0., -2.7, 3.3][i];
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            (a.at, a.hp) = match i {
+                0..3 => (Vec2::new(-1.6, row(i)), 900.),
+                3 => (Vec2::new(1.6, row(0)), 10.),
+                4 | 5 => (Vec2::new(1.6, row(i - 3)), 9000.),
+                _ => (Vec2::new(16., i as f32), 100.),
+            };
+            a.lift = WORLD.stand(a.at, 0.);
+        }
+        g.frame.cam.lift = actors[0].lift;
+    }
+    let pads: Vec<_> = (0..3)
+        .map(|i| Pad {
+            aim: Vec2::new(1.6, row(i)),
+            ground: Vec2::new(1.6, row(i)),
+            power: 1,
+            action: (10..330)
+                .contains(&t)
+                .then_some(Cast([Link, Beam, Fire][i])),
+            ..Pad::default()
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+/// Six people close together, each with another spell. They are all lit at once.
+fn mixed(g: &mut Range, t: u32) {
+    use Spell::*;
+    let place = |i: usize| {
+        let turn = std::f32::consts::TAU * i as f32 / 6.;
+        Vec2::new(3.6 * turn.cos(), 2.8 * turn.sin())
+    };
+    // Only once: `stage` moves time on, which starts held spells anew.
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = if i < 6 {
+                place(i)
+            } else {
+                Vec2::new(16., i as f32)
+            };
+            a.lift = WORLD.stand(a.at, 0.);
+            // Two are wounded, the others outlast everything.
+            a.hp = if matches!(i, 1 | 3) { 60. } else { 900. };
+        }
+        g.frame.cam.lift = actors[0].lift;
+    }
+    let spells = [Chain, Mend, Beam, Burst, Fire, Link];
+    let pads: Vec<_> = (0..6)
+        .map(|i| {
+            let goal = place((i + 2) % 6);
+            Pad {
+                aim: goal,
+                ground: goal,
+                power: 1,
+                action: (t >= 6 + 3 * i as u32).then_some(Cast(spells[i])),
+                ..Pad::default()
+            }
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+fn novas(g: &mut Range, spec: &str, t: u32) {
+    let at: Vec<f32> = spec.split('/').filter_map(|v| v.parse().ok()).collect();
+    let at = Vec2::new(at[0], at[1]);
+    let off = [Vec2::ZERO, Vec2::new(2.9, 1.2), Vec2::new(-3.4, 0.9)];
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = at + off.get(i).map_or(Vec2::new(14., i as f32), |&p| p);
+            (a.lift, a.hp) = (WORLD.stand(a.at, 0.), 100.);
+        }
+        g.frame.cam.lift = actors[0].lift;
+    }
+    let pads: Vec<_> = (0..3)
+        .map(|i| Pad {
+            aim: at + if i == 2 { Vec2::new(-1., 0.) } else { off[1] },
+            ground: at,
+            action: match i {
+                0 => (t >= 30).then_some(Cast(Spell::Nova)),
+                2 => Some(Cast(Spell::Dome)),
+                _ => None,
+            },
+            ..Pad::default()
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+fn arcanes(g: &mut Range, t: u32) {
+    let from = [
+        (-2.6, -1.4),
+        (1.6, 1.4),
+        (-4.4, 2.4),
+        (-4.2, 0.2),
+        (4.2, 0.2),
+    ];
+    let to = [(0., 0.), (0., 0.), (3.4, 2.8), (4.2, 0.2), (-4.2, 0.2)];
+    if t == 0 {
+        let (actors, play) = g.server.stage();
+        play.items.clear();
+        for (i, a) in actors.iter_mut().enumerate() {
+            a.at = from
+                .get(i)
+                .map_or(Vec2::new(16., 10. + i as f32), |&p| p.into());
+            a.hp = 100.;
+        }
+        actors[5].at = to[2].into();
+    }
+    let pads: Vec<_> = (0..5)
+        .map(|i| Pad {
+            aim: to[i].into(),
+            ground: to[i].into(),
+            power: [1, 2, 1, 1, 2][i],
+            action: match i {
+                0 | 1 => (20 + 8 * i as u32..70)
+                    .contains(&t)
+                    .then_some(Cast(Spell::Nova)),
+                2 => (t < 84).then_some(Cast(Spell::Orb)),
+                _ => (8..84).contains(&t).then_some(Cast(Spell::Beam)),
+            },
+            ..Pad::default()
+        })
+        .collect();
+    g.server.play_step(pads);
+}
+/// `GROUNDS_GUEST=noble` puts a plan that stands nowhere on empty land for this run,
+/// `noble+snowy` with some wear. The scenes then find it as `town/guest`.
+pub fn invite() {
+    let Ok(plans) = std::env::var("GROUNDS_GUEST") else {
+        return;
+    };
+    let (name, wear) = plans.split_once('+').unwrap_or((&plans, ""));
+    let row = format!("\nguest={name} {GUEST_LAND} 0\n");
+    let wear = Wear::named(wear).unwrap_or_default();
+    let _ = GUEST.set((row, wear));
+}
+const GUEST_LAND: &str = "203,-118";
 /// `town/inn` looks into a building, `town/inn/1` into its upper floor, `town/inn//3/8` with the
 /// player 3 m right of and 8 m below its middle. The player stands on the nearest free place there.
+/// `town/inn/over` has the closed building below the middle and the player in the air.
+/// With `GROUNDS_SIZE=3200x2600` and zoom 0.5 a cut of 1600x1000+800+1557 shows it at play zoom.
 fn town(g: &mut Range, spec: &str) {
     let mut parts = spec.split('/');
     let name = parts.next().unwrap();
@@ -395,7 +1045,15 @@ fn town(g: &mut Range, spec: &str) {
         .iter()
         .find(|p| p.label == name)
         .expect("a building in town.txt");
-    let storey: usize = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let floor = parts.next().unwrap_or_default();
+    if floor == "over" {
+        let (eye, lift) = (g.frame.cam.eye, 28.);
+        let eye2 = Vec2::new(eye.x, eye.z);
+        let at = eye2 * ((lift - 3.5) / eye.y) - eye2.normalize() * 12.;
+        put(g, 0, place.middle() + at, lift);
+        return;
+    }
+    let storey: usize = floor.parse().unwrap_or(0);
     let mut next = || parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.);
     let middle = place.middle() + Vec2::new(next(), next());
     let height = storey as f32 * STOREY + 0.1;
@@ -493,6 +1151,332 @@ fn walk(g: &mut Range, spec: &str, t: u32) {
     drop(now);
     g.server.play_step([p, Pad::default()]);
 }
+/// Walks from one stop to the next.
+struct Tour {
+    stops: Vec<(Vec2, f32)>,
+    next: usize,
+}
+impl Brain for Tour {
+    fn think(&mut self, _: &View, orders: &mut Orders, _: &mut Dice) -> Result<(), Fault> {
+        if orders.walk == Walk::Stay && orders.once.is_empty() {
+            if let Some(&(at, lift)) = self.stops.get(self.next) {
+                orders.go_up(at, lift, 0.4, false);
+            }
+            self.next += 1;
+        }
+        Ok(())
+    }
+}
+/// `town/castle/live/8.3/13/0` stands at a place of the castle's grid with a height, with everybody
+/// who lives there. `town/castle/live/tour` walks from the street through the yard, the hall and all
+/// rooms, and once round on the walls.
+fn court(g: &mut Range, spec: &str, t: u32) {
+    static BOTS: Mutex<Option<Bots>> = Mutex::new(None);
+    let mut bots = BOTS.lock().unwrap();
+    let house = TOWN.iter().find(|p| p.label == "castle").unwrap();
+    let cell = |x: f32, z: f32| house.site.to_world(Vec2::new(x, z) * 2.);
+    let touring = spec == "tour";
+    if t == 0 {
+        let n = numbers(&spec.replace('/', ":")).unwrap_or_default();
+        let at = match n[..] {
+            [x, z, ..] => cell(x, z),
+            _ => cell(8.2, 30.),
+        };
+        let me = Part {
+            name: "Guest".into(),
+            at,
+            dir: Vec2::X,
+            human: 0,
+            kit: vec![],
+            runes: 0,
+            skills: Default::default(),
+        };
+        let lives = |f: &&folk::Folk| f.at.distance(cell(8., 11.)) < 24.;
+        let people = folk::ALL.iter().filter(lives).map(|f| Part {
+            name: f.name.clone(),
+            at: f.at,
+            dir: (f.looks - f.at).normalize(),
+            human: f.human,
+            kit: f.kit.clone(),
+            runes: 0,
+            skills: Default::default(),
+        });
+        let all: Vec<_> = std::iter::once(me).chain(people).collect();
+        g.server = Server::river(&all);
+        if let Some(&lift) = n.get(2) {
+            put(g, 0, at, WORLD.stand(at, lift));
+        }
+        *bots = Some(Bots::default());
+        let stops = [
+            // Street, gate, yard, and the rooms at the ground.
+            (8., 24., 0),
+            (8., 14.6, 0),
+            (9.4, 11.8, 0),
+            (12.4, 11., 0),
+            (13.2, 16., 0),
+            (12.6, 5.4, 0),
+            (9.7, 8., 0),
+            (8., 2.6, 0),
+            (9.6, 11.4, 0),
+            (4.6, 13.6, 0),
+            (5.5, 12.6, 0),
+            // Terrace and hall, then up the great tower.
+            (5.5, 8.6, 1),
+            (8., 7., 1),
+            (8., 5., 1),
+            (10.4, 5.2, 1),
+            (8., 7.4, 1),
+            (3.8, 8.2, 1),
+            (2.4, 3.3, 1),
+            (2.6, 3.4, 2),
+            (2.4, 2.8, 3),
+            (3., 2.6, 4),
+            (1.8, 3.4, 5),
+            (3.4, 2.6, 6),
+            // Down again and once round on the walls.
+            (3.3, 2.2, 1),
+            (8.5, 0.9, 1),
+            (12., 0.5, 1),
+            (14.2, 1.5, 1),
+            (14.5, 14.6, 1),
+            (13.6, 16.8, 1),
+            (11., 16.5, 1),
+            (8.5, 16.9, 1),
+            (5.6, 18.4, 1),
+            (4.8, 17., 2),
+            (3., 16.5, 1),
+            (0.5, 12., 1),
+            (5.5, 8.6, 1),
+        ];
+        let brain = Tour {
+            stops: stops
+                .map(|(x, z, storey)| (cell(x, z), storey as f32 * STOREY))
+                .to_vec(),
+            next: 0,
+        };
+        let bots = bots.as_mut().unwrap();
+        bots.add(0, Temper::default(), 1, Box::new(brain));
+    }
+    let pads = match bots.as_mut() {
+        Some(bots) if touring => bots.pads(g.server.snapshot()),
+        _ => vec![Pad::default()],
+    };
+    g.server.play_step(pads);
+}
+/// `town/mansion/fight/0.6` lets six players come through the gate and fight the master of the
+/// house, who begins with that share of his health. `back` shows him return after his death,
+/// `walk` one player on the way from the graveyard trail into the hall, `rooms` one in all other
+/// rooms while he is dead, and `empty` the hall without him.
+fn hunt(g: &mut Range, share: &str, t: u32) {
+    let house = TOWN.iter().find(|p| p.label == "mansion").unwrap();
+    let cell = |x: f32, z: f32| house.site.to_world(Vec2::new(x, z) * 2.);
+    let master = Body::Beast(Beast::Dracula);
+    // Two swords, a knife, a bow and two wands.
+    const KITS: [&[&str]; 6] = [
+        &["A04", "H04", "J04", "K04", "L04", "M04"],
+        &["A03", "H03", "J04", "K04", "L04", "M04"],
+        &["B03", "J04", "K04", "L04", "M04"],
+        &["C01", "D01", "J06", "K06", "L06", "M03"],
+        &["F02", "G02", "J07", "K07", "L07", "M01"],
+        &["F02", "G02", "J07", "K07", "L07", "M01"],
+    ];
+    if share == "walk" {
+        static STEP: Mutex<usize> = Mutex::new(0);
+        let mut step = STEP.lock().unwrap();
+        let drive = [
+            [-508., -216.5],
+            [-515., -211.],
+            [-523., -208.5],
+            [-530., -207.5],
+            [-536., -205.5],
+        ];
+        let rooms = [
+            [8.8, 22.4],
+            [7.4, 20.2],
+            [6.1, 18.6],
+            [6., 13.],
+            [7.6, 11.9],
+            [9.5, 10.6],
+        ];
+        let way: Vec<Vec2> = (drive.into_iter().map(Vec2::from))
+            .chain(rooms.into_iter().map(|[x, z]| cell(x, z)))
+            .collect();
+        if t == 0 {
+            g.server = Server::river(&[Part {
+                name: "Hunter".into(),
+                at: Vec2::new(-502., -221.),
+                dir: Vec2::NEG_X,
+                human: 0,
+                kit: KITS[0].to_vec(),
+                runes: 0,
+                skills: Default::default(),
+            }]);
+            g.server.endless(0, true);
+            *step = 0;
+        }
+        let me = g.server.snapshot().actors[0].at;
+        if way.get(*step).is_some_and(|p| p.distance(me) < 0.6) {
+            *step += 1;
+        }
+        let movement = way
+            .get(*step)
+            .map_or(Vec2::ZERO, |p| (*p - me).normalize_or_zero());
+        let aim = way.get(*step).copied().unwrap_or(cell(9.75, 8.));
+        g.server.play_step([Pad {
+            movement,
+            aim,
+            ground: aim,
+            ..Pad::default()
+        }]);
+        return;
+    }
+    // Both without him: the empty hall for `RANGE_BENCH`, and a walk through all rooms.
+    if share == "empty" || share == "rooms" {
+        static BOTS: Mutex<Option<Bots>> = Mutex::new(None);
+        let mut bots = BOTS.lock().unwrap();
+        if t == 0 {
+            g.server = Server::river(&[Part {
+                name: "Hunter".into(),
+                at: cell(9.4, 8.4),
+                dir: Vec2::NEG_Y,
+                human: 0,
+                kit: KITS[0].to_vec(),
+                runes: 0,
+                skills: Default::default(),
+            }]);
+            g.server.endless(0, true);
+            let him = g.server.stage().0.iter_mut().find(|a| a.kind == master);
+            let him = him.expect("the master is at home");
+            (him.at, him.hp) = (cell(60., 9.), 0.);
+            let tour = [
+                (12.2, 3., 0.),
+                (7.4, 2.9, 0.),
+                (2., 3.6, 0.),
+                (1.4, 8.9, 0.),
+                (3.5, 12.4, 0.),
+                (16.5, 11.6, 0.),
+                (6.2, 14.2, 0.),
+                (6.4, 14.7, STOREY),
+                (2.2, 9.6, STOREY),
+                (9.5, 2.5, STOREY),
+                (1.7, 6.5, 2. * STOREY),
+            ];
+            let stops = tour.map(|(x, z, lift)| (cell(x, z), lift));
+            *bots = Some(Bots::default());
+            let brain = Tour {
+                stops: stops.to_vec(),
+                next: 0,
+            };
+            let bots = bots.as_mut().unwrap();
+            bots.add(0, Temper::default(), 1, Box::new(brain));
+        }
+        let pads = match bots.as_mut() {
+            Some(bots) if share == "rooms" => bots.pads(g.server.snapshot()),
+            _ => vec![Pad::default()],
+        };
+        g.server.play_step(pads);
+        return;
+    }
+    if share == "back" {
+        if t == 0 {
+            // How long he stays away, then the same again up to two seconds before his return.
+            let away = |stop: Option<usize>| {
+                let mut server = Server::river(&[Part {
+                    name: "Hunter".into(),
+                    at: cell(8., 11.5),
+                    dir: Vec2::NEG_Y,
+                    human: 0,
+                    kit: KITS[0].to_vec(),
+                    runes: 0,
+                    skills: Default::default(),
+                }]);
+                let id = server
+                    .snapshot()
+                    .actors
+                    .iter()
+                    .position(|a| a.kind == master);
+                let id = id.expect("the master is at home");
+                server.stage().0[id].hp = 0.;
+                let mut ticks = 0;
+                while stop.is_none_or(|n| ticks < n) {
+                    server.play_step([Pad::default()]);
+                    ticks += 1;
+                    let gone = ticks > 1200 && server.snapshot().actors[id].kind == master;
+                    if stop.is_none() && gone {
+                        break;
+                    }
+                }
+                (server, ticks)
+            };
+            let (_, ticks) = away(None);
+            g.server = away(Some(ticks - 120)).0;
+        }
+        g.server.play_step([Pad::default()]);
+        return;
+    }
+    if t == 0 {
+        let people: Vec<_> = (KITS.iter().enumerate())
+            .map(|(i, kit)| Part {
+                name: format!("Hunter{i}"),
+                at: cell(5.5 + (i % 2) as f32, 13.6 + (i / 2) as f32 * 0.7),
+                dir: Vec2::NEG_Y,
+                human: i,
+                kit: kit.to_vec(),
+                runes: 0,
+                skills: Default::default(),
+            })
+            .collect();
+        g.server = Server::river(&people);
+        (0..6).for_each(|i| g.server.endless(i, true));
+        let share: f32 = share.parse().unwrap_or(1.);
+        let him = g.server.stage().0.iter_mut().find(|a| a.kind == master);
+        him.expect("the master is at home").hp *= share;
+    }
+    let s = g.server.snapshot();
+    let him = s.actors.iter().find(|a| a.kind == master).map(|a| a.at);
+    let foe = him.unwrap_or(cell(9.75, 8.));
+    let pads: Vec<_> = (0..6u32)
+        .map(|i| {
+            let me = &s.actors[i as usize];
+            let (way, far) = ((foe - me.at).normalize_or(Vec2::NEG_Y), foe.distance(me.at));
+            let side = way.perp() * if i % 2 == 0 { 1. } else { -1. };
+            let (near, most) = if i < 3 { (1.3, 1.9) } else { (7., 9.) };
+            let inside = house.site.to_plan(me.at).y / 2. < 12.4;
+            let beat = t + i * 17;
+            let movement = if !inside {
+                (cell(6., 11.6) - me.at).normalize_or_zero()
+            } else if far > most {
+                way
+            } else if far < near {
+                (side - way).normalize()
+            } else {
+                side * 0.5
+            };
+            let action = match i {
+                0 | 1 => Sword,
+                2 => Knife,
+                3 => Bow,
+                _ => Cast(Spell::Orb),
+            };
+            let pressed = match i {
+                0..=2 => far < 2.6 && beat % 45 < 6,
+                3 => beat % 100 < 80,
+                _ => beat % 90 < 50,
+            };
+            Pad {
+                aim: foe,
+                ground: foe,
+                movement,
+                sprint: far > most + 3.,
+                roll: beat % 170 == 0 && far < 4.,
+                action: (inside && pressed).then_some(action),
+                power: 1 + u8::from(i == 4),
+                ..Pad::default()
+            }
+        })
+        .collect();
+    g.server.play_step(pads);
+}
 /// `world/circle/Mine` stands in a teleport circle, with these words after it: `by:3:-1` that far
 /// from its middle, `cast:1.5` so many seconds after a tablet was taken in hand, which is past the
 /// arrival from 3 on, `to:Abbey` for another goal, `party` with five others around, `other` if
@@ -569,12 +1553,59 @@ pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
         shot(g, spec, t);
         return true;
     }
+    if let Some(spec) = name.strip_prefix("novas/") {
+        novas(g, spec, t);
+        return true;
+    }
+    if name == "arcanes" {
+        arcanes(g, t);
+        return true;
+    }
+    if name == "chains/6" {
+        chains(g, t);
+        return true;
+    }
+    if name == "chains/mixed" {
+        mixed(g, t);
+        return true;
+    }
+    if let Some(kind) = name.strip_prefix("meet/") {
+        meet(g, kind, t);
+        return true;
+    }
+    if let Some(spec) = name
+        .strip_prefix("ward/")
+        .or_else(|| name.strip_prefix("world/ward/"))
+    {
+        ward(g, spec, t);
+        return true;
+    }
+    if name == "wards" {
+        wards(g, t);
+        return true;
+    }
+    if name == "trio" {
+        trio(g, t);
+        return true;
+    }
+    if name == "fires" {
+        fires(g, t);
+        return true;
+    }
     if let Some(spec) = name.strip_prefix("swing/") {
         swing(g, spec, t);
         return true;
     }
     if let Some(spec) = name.strip_prefix("act/") {
         act(g, spec, t);
+        return true;
+    }
+    if let Some(share) = name.strip_prefix("town/mansion/fight/") {
+        hunt(g, share, t);
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("town/castle/live/") {
+        court(g, spec, t);
         return true;
     }
     if let Some(spec) = name.strip_prefix("town/") {
@@ -588,6 +1619,38 @@ pub fn scene(g: &mut Range, name: &str, t: u32) -> bool {
     if let Some(spec) = name.strip_prefix("world/circle/") {
         circle(g, spec, t);
         return true;
+    }
+    if let Some(spec) = name
+        .strip_prefix("bolt/")
+        .or_else(|| name.strip_prefix("world/bolt/"))
+    {
+        bolt(g, spec, t);
+        return true;
+    }
+    if let Some(spec) = name
+        .strip_prefix("burst/")
+        .or_else(|| name.strip_prefix("world/burst/"))
+    {
+        burst(g, spec, t);
+        return true;
+    }
+    if let Some(spec) = name
+        .strip_prefix("cure/")
+        .or_else(|| name.strip_prefix("world/cure/"))
+    {
+        cure(g, spec, t);
+        return true;
+    }
+    if let Some(kind) = name.strip_prefix("cures/") {
+        cures(g, kind, t);
+        return true;
+    }
+    if let Some(spec) = name.strip_prefix("world/nova/") {
+        novas(g, spec, t);
+        return true;
+    }
+    if name.starts_with("world/cast/") || name.starts_with("world/look/") {
+        return false;
     }
     if let Some(spec) = name.strip_prefix("world/") {
         let mut parts = spec.split('/').filter_map(|v| v.parse().ok());

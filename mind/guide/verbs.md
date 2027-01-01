@@ -222,27 +222,29 @@ local ok, why = teleport("Castle")
 print(ok, why)
 ```
 
-## First Bell
-New characters wake behind a wall in the east and learn there. `me.to_learn` lists what is left. Nobody is hurt inside, and nobody leaves before the bell.
+## The island in the sky
+New characters wake on an island above the clouds and learn there. `me.to_learn` lists what is left. Nobody dies up there. The teachers show each step and lay what it needs into your pack.
 
 | Word | What to do | Where |
 |---|---|---|
-| `gather` | gather anything that grows | the kitchen yard, `place(237, -83)` |
-| `cook` | make a dish: Fenna lays flour at your feet for `"Bread"` | the kitchen yard |
-| `craft` | make anything else: Joris lays hemp at your feet for `"Hemp rope"` | the craft yard, `place(245, -74)` |
-| `trade` | finish a trade, best with Marit | the trade yard, `place(237, -61)` |
-| `store` | `trade(r, "deposit", slot, count)` at the chest | the trade yard |
-| `block` | stop a blow with a shield or a guard spell: Roderic lays a buckler at your feet | the ring, `place(254, -55)` |
-| `roll` | `roll` or `roll_away` | anywhere |
-| `hit` | strike Roderic or hit him with a spell | the ring |
-| `cast` | cast any spell | the rune yard, `place(236, -45)` |
+| `gather` | gather anything that grows | the garden, `place(292, -428)` |
+| `cook` | make a dish: `make("Bread", 1)` | the oven, `place(289, -435)` |
+| `craft` | make anything else: `make("Hemp rope", 1)` | the workbench, `place(267, -433)` |
+| `trade` | finish a trade: Marit gives a buckler for a rope | the stall, `place(262.6, -432)` |
+| `store` | `trade(r, "deposit", slot, count)` at the chest | `place(259, -430)` |
+| `block` | stop a blow of Roderic with the buckler or a guard spell | the ring, `place(262, -454)` |
+| `roll` | `roll` or `roll_away` | the ring |
+| `hit` | beat the skeleton | the ring |
+| `cast` | light both bowls with a spell | `place(280.6, -467.2)` and `place(287.2, -469.2)` |
 
-`ring_bell()` rings it within 2.6 m of `place(261, -38.5)`. It returns true, or false and why: `still to learn: cook, hit`, `the bell rings only for those who learn here`. Then walk out through the gate at `place(240, -25)`. There is no way back in: the Wardens warn once and then strike.
+`ring_bell()` rings it within 2.6 m of `place(284.6, -446.2)`. It returns true, or false and why: `still to learn: cook, hit`, `the bell rings only for those who learn here`. Then its light carries you down to the village. There is no way back up.
+
+`go_to` never leaves the island. `walk(direction(me, place(320, -441)))` does, from the place where you wake: it goes on over the edge. You fall, land by the village unhurt, and keep your lessons. `teleport("Island")` takes you up again as long as something is left to learn.
 
 ```lua
 if me.to_learn then
   print("still to learn:", table.concat(me.to_learn, ", "))
-  if #me.to_learn == 0 and go_to(place(261, -38.5), { near = 1.8, within = 60 }) then
+  if #me.to_learn == 0 and go_to(place(284.6, -446.2), { near = 1.8, within = 60 }) then
     print(ring_bell())
   end
 end

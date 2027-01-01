@@ -504,7 +504,7 @@ mod tests {
             let dry = cave::depth(m.at) <= 0. && cave::lake(m.at) < 0.;
             let level = (0..8).all(|i| {
                 let p = m.at + Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * 0.6;
-                cave::drop(p) == cave::drop(m.at)
+                cave::ground(p, cave::FLOOR) == cave::ground(m.at, cave::FLOOR)
             });
             if !dry || !level || !cave::PLAN.under(m.at) || cave::ramp(m.at).is_some() {
                 bad.push(("stands badly", m.at));
@@ -517,18 +517,16 @@ mod tests {
                 bad.push(("two in one place", m.at));
             }
         }
-        for way in cave::WAYS {
-            for w in way.windows(2) {
-                let along = (w[1] - w[0]).normalize();
-                for i in 0..(w[0].distance(w[1]) / 2.) as usize {
-                    let p = w[0] + along * i as f32 * 2.;
-                    let open = (-3..=3).any(|k| {
-                        let p = p + along.perp() * k as f32;
-                        foot::reached(p, 8) && WORLD.room(p, cave::FLOOR)
-                    });
-                    if !open {
-                        bad.push(("way shut", p));
-                    }
+        for (a, b, ..) in cave::legs() {
+            let along = (b - a).normalize();
+            for i in 0..=(a.distance(b) / 2.) as usize {
+                let p = a + along * i as f32 * 2.;
+                let open = (-6..=6).any(|k| {
+                    let p = p + along.perp() * k as f32 * 0.5;
+                    foot::reached(p, 8) && WORLD.room(p, cave::FLOOR)
+                });
+                if !open {
+                    bad.push(("way shut", p));
                 }
             }
         }

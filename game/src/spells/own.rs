@@ -1,253 +1,350 @@
-//! An element cast on oneself, for 0.75 seconds: turns of air, low warm tongues, or ribbons of life.
+//! An element cast on oneself, for 0.75 seconds. Fire starts in the hands and runs over hem and shoulders,
+//! life rises as clear mist, and wind shows only by cloth, hair, grass and the water it takes along.
 use crate::{
     draw::*,
+    plume::Show,
     sim::{DT, Snapshot, play::Cue},
     spells::{
-        air::{PALE, STREAK, Soil},
         beam::smooth,
-        blaze::TATTER,
-        healing::{BRIGHT, Body, GLOW, LEAF, SPRING, hump},
+        healing::{Body, LIGHT, hump},
     },
 };
-use glam::{Vec3, vec3, vec4};
+use glam::{Vec3, vec3};
 use std::f32::consts::TAU;
 
 const LASTS: f32 = 45.;
-const AIR: Vec3 = vec3(0.58, 0.82, 0.76);
-const DROP: Vec3 = vec3(0.40, 0.92, 1.10);
-const WARM: Vec3 = vec3(1.05, 0.42, 0.10);
-const STEAM: Vec3 = vec3(0.86, 0.80, 0.74);
+const STEAM: Vec3 = vec3(0.74, 0.70, 0.66);
+const WATER: Vec3 = vec3(0.42, 0.66, 0.80);
+
+fn flat3(v: Vec3) -> Vec3 {
+    v.with_y(0.).normalize_or(Vec3::Z)
+}
 
 impl Frame {
     pub(crate) fn own(&mut self, cue: Cue, state: &Snapshot, element: usize, level: u8) {
         let t = self.ticks(cue.age) / LASTS;
-        let Some(body) = Body::of(state, cue.owner).filter(|_| t < 1.) else {
+        if t >= 1. {
             return;
-        };
-        let level = usize::from(level.clamp(1, 3));
-        let wet = cue.amount > 0.1;
-        let foot = pos(state.actors[cue.owner].at, 0.05);
-        let seed = cue.owner * 107;
+        }
+        let level = level.clamp(1, 3);
         match element {
-            1 => self.own_fire(body, foot, t, level, wet, seed),
-            4 => self.own_life(body, foot, t, level, seed),
-            5 => self.own_wind(body, foot, t, level, wet, seed),
+            1 => self.own_fire(&cue, state, t, level),
+            4 => self.own_life(&cue, state, t, level),
+            5 => self.own_wind(&cue, state, t, level),
             _ => {}
         }
     }
 
-    fn own_wind(&mut self, body: Body, foot: Vec3, t: f32, level: usize, wet: bool, seed: usize) {
-        let full = 0.75 + 0.25 * level as f32;
-        self.glow(flat(foot), flat(foot), AIR * (0.16 * hump(t)), 1.3);
-        // One broad turn of air climbs the body, at higher levels a second one after it. Like a Gust it
-        // shows by the dust it carries.
-        let tint = Soil::at(self.base, flat(foot)).tint().lerp(PALE, 0.72);
-        // Dust jumps from the feet at once, so that the cast answers before the air has climbed.
-        let n = 5 + 2 * level;
+    /// Fire bursts out of both hands, runs down over the clothes, round the hem and up behind the shoulders.
+    fn own_fire(&mut self, cue: &Cue, state: &Snapshot, t: f32, level: u8) {
+        let Some(play) = &state.play else { return };
+        let actor = &state.actors[cue.owner];
+        let j = play.fighters[cue.owner].joints(actor, state.tick);
+        let (bulk, at) = (actor.bulk(), flat(j[0]));
+        let seed = cue.owner * 107 + 5000 + state.tick.saturating_sub(cue.age) as usize % 977 * 13;
+        let rank = usize::from(level - 1);
+        let now = t * LASTS * DT;
+        let (right, eye) = (self.cam.right, self.cam.eye);
+        let side = right;
+        let face = j[3] + UP * (0.10 * bulk);
+        let chest = j[0].lerp(j[2], 0.6);
+        let peak = (1. - now / 0.11).max(0.);
+        let on = smooth(now / 0.03) * smooth((1. - t) * 2.2) * (0.62 + 0.6 * peak);
+        self.fire_glow(
+            at,
+            at,
+            Vec3::X * ([0.70, 0.95, 1.75][rank] * on),
+            [1.1, 1.45, 2.3][rank] * bulk,
+        );
+        // A flame ends below the chin, and a little higher out beside the shoulders.
+        let above = self.cam.up;
+        let under = |root: Vec3, half: f32| {
+            let to = face - root;
+            let free = smooth((to.dot(right).abs() / bulk - 0.16) / 0.14);
+            let room = (to.dot(above) + 0.02 * bulk).max(0.08 * bulk) / 1.66;
+            half.min(room * (1. + 0.35 * free))
+        };
+        let hands = [j[10], j[16]];
+        for (h, hand) in hands.into_iter().enumerate() {
+            let p = hand + eye * 0.12;
+            // It breaks out of the palm as small torn flames, each its own way.
+            for i in 0..5 + 2 * rank {
+                let k = seed + 300 + h * 97 + i * 41;
+                let u = (now - 0.07 * rand(k)) / (0.15 + 0.12 * rand(k + 1));
+                if !(0. ..1.).contains(&u) {
+                    continue;
+                }
+                let way = side * (1.8 * (rand(k + 2) - 0.5)) + UP * (0.5 + 0.7 * rand(k + 3));
+                let half = (0.055 + 0.05 * rand(k + 4)) * (0.6 + 0.6 * smooth(u * 3.)) * bulk;
+                let from = hand + eye * 0.05 + way * (0.5 * half + 0.20 * u);
+                let mut f = self.jet(k, from, way, half, 1.6, 0.12 + 0.6 * u);
+                (f.heat, f.cover) = (1.35 - 0.5 * u, smooth(u * 8. + 0.4) * (1. - u * u));
+                (f.worn, f.deep) = (0.25 + 0.6 * u, 0.10);
+                (f.hollow, f.open) = (face, 0.30 * bulk);
+                self.gas(f);
+            }
+            for i in 0..2 + 2 * rank {
+                let k = seed + 400 + h * 211 + i * 37;
+                let v = side * (4. * (rand(k) - 0.5)) + UP * (0.5 + 2.6 * rand(k + 1));
+                self.spark(
+                    p,
+                    v,
+                    now - 0.05 * rand(k + 2),
+                    0.5,
+                    0.012 + 0.012 * rand(k + 3),
+                );
+            }
+        }
+        // Tongues that sit on the cloth: broad where they join at the hem, then up along the dress, each as
+        // high as it likes. Here and there none starts, so they never close to a wreath.
+        let body = Body::of(state, cue.owner);
+        let tongues = [11, 14, 19][rank];
+        let (low, high) = (0.255, [0.20, 0.31, 0.62][rank]);
+        for i in 0..tongues {
+            let Some(body) = body else { break };
+            let c = seed + 1200 + i * 131;
+            if rand(c) < 0.16 {
+                continue;
+            }
+            let angle = TAU * (0.382 * i as f32 + 0.25 * rand(c + 1));
+            let late = 0.03 + 0.15 * rand(c + 2);
+            let u = (now - late) / (0.40 + 0.14 * rand(c + 3));
+            if !(0. ..1.).contains(&u) {
+                continue;
+            }
+            let out =
+                (body.wrap(0, 0.3, angle, 1.) - body.wrap(0, 0.3, angle, 0.)).normalize_or(side);
+            let front = smooth(out.dot(flat3(eye)) * 1.6);
+            // What burns before the body stays lower, so that one still sees who it is.
+            let tall = high
+                * (0.45 + 0.75 * rand(c + 4))
+                * (1. - [0.45, 0.45, 0.22][rank] * front)
+                * smooth(u * 3.2);
+            let steps = 3 + rank + usize::from(rank == 2);
+            for n in 0..steps {
+                let k = c + 7 + n * 17;
+                let up = (n as f32 + 0.5 * rand(k)) / steps as f32;
+                let s = low + 0.07 * rand(c + 5) + tall * up;
+                let root = body.wrap(0, s.min(0.72), angle + 0.35 * (rand(k + 1) - 0.5), 0.52);
+                let half = (0.185 - 0.085 * up + 0.05 * rand(k + 2)) * bulk * [0.9, 1., 1.15][rank];
+                let half = half * (0.65 + 0.35 * smooth(u * 5.));
+                let half = if rank == 2 { under(root, half) } else { half };
+                let age = (now * (1.1 + 0.5 * rand(k + 3)) + rand(k + 4)).fract();
+                let at = root + self.cam.up * (0.62 * half);
+                let mut p = self.billow(Show::Lick, k, at, half, age);
+                // Narrow and leaning with the cloth.
+                p.x *= 1.30 - 0.55 * up;
+                p.y += side * (0.22 * half * (rand(k + 5) - 0.5)) - out * (0.12 * half);
+                p.heat = 1.75 - 0.45 * up - 0.75 * smooth(u * 1.25);
+                p.cover =
+                    smooth(u * 9. + 0.2) * (1. - smooth((u - 0.5) / 0.5)) * (1. - 0.22 * front);
+                (p.worn, p.deep) = (0.10 + 0.20 * up + 0.45 * smooth((u - 0.4) / 0.6), 0.12);
+                (p.hollow, p.open) = (face, [0.34, 0.34, 0.25][rank] * bulk);
+                self.gas(p);
+                if n + 1 == steps && i % 3 == 0 {
+                    let v = out * 0.7 + UP * (1.6 + 1.2 * rand(k + 9));
+                    self.spark(root, v, now - late - 0.08, 0.5, 0.013);
+                }
+            }
+        }
+        // The strongest stands on the shoulders too.
+        for i in 0..if rank == 2 { 26 } else { 0 } {
+            let k = seed + 4200 + i * 53;
+            let u = (now - 0.08 - 0.16 * rand(k)) / (0.34 + 0.14 * rand(k + 1));
+            if !(0. ..1.).contains(&u) {
+                continue;
+            }
+            let arm = if i % 2 == 0 { j[14] } else { j[8] };
+            let out = (arm - j[2]).with_y(0.).normalize_or(side);
+            let root = arm + out * (0.12 * rand(k + 2)) - UP * (0.30 * rand(k + 3).powi(2) - 0.02);
+            let half = under(root, (0.15 + 0.10 * rand(k + 4)) * bulk);
+            let age = (now * 1.3 + rand(k + 5)).fract();
+            let mut p = self.billow(Show::Lick, k, root + self.cam.up * (0.66 * half), half, age);
+            (p.heat, p.deep) = (1.65 - 0.7 * u, 0.12);
+            p.cover = smooth(u * 7.) * (1. - smooth((u - 0.5) / 0.5));
+            p.worn = 0.15 + 0.5 * u;
+            (p.hollow, p.open) = (face, 0.20 * bulk);
+            self.gas(p);
+        }
+        self.shimmer(
+            chest + UP * (0.5 * bulk),
+            0.6 * bulk,
+            0.5 * on.min(1.),
+            seed,
+        );
+        // What was wet leaves as steam: from shoulders, back and hem, past the face and not before it.
+        let wet = cue.amount > 0.1;
+        let n = if wet { 5 + 3 * usize::from(level) } else { 2 };
         for i in 0..n {
-            let k = seed + 700 + i * 37;
-            let d = pos(circle(TAU * (i as f32 + 0.7 * rand(k)) / n as f32), 0.);
-            let s = (t * (2.2 + 0.8 * rand(k + 1))).min(1.);
-            let run = 1. - (1. - s) * (1. - s);
-            let p = foot + d * (0.22 + (0.38 + 0.22 * rand(k + 2)) * full * run) + UP * 0.10;
-            let r = (0.12 + 0.10 * rand(k + 3) + 0.10 * run) * full;
-            let a = (0.34 + 0.06 * level as f32) * smooth(t * 26.) * (1. - s);
-            self.dust(p, d * (1.2 * (1. - s)), r, tint, a, k);
-        }
-        for i in 0..level.min(2) {
-            let k = seed + i * 331;
-            let late = 0.24 * i as f32;
-            let s = ((t - late) / (1. - late)).clamp(0., 1.);
-            // It leaps up and then slows.
-            let head = 1.42 * (1. - (1. - (s * 1.05).min(1.)).powf(1.9));
-            let start = 2.4 + 2.5 * i as f32;
-            let long = (0.92 - 0.2 * i as f32) * (0.4 + 0.6 * smooth(s * 3.));
-            let path = |v: f32| {
-                // It opens over the shoulders, so that the face stays clear.
-                let swell = 1.75 + 0.35 * full + 0.35 * i as f32 + 1.5 * smooth((v - 0.55) / 0.35);
-                let sway = 0.16 * (v * 9. + k as f32).sin();
-                body.wrap(0, v, start + 5.4 * v, swell + sway) + UP * (v - 1.).max(0.)
-            };
-            let shut = |v: f32| smooth(v * 6.) * smooth((1.10 - v) / 0.35);
-            let fade = smooth((1. - s) * 3.) * smooth(s * 18.);
-            let eye = self.cam.eye;
-            // Two torn sheets of unlike width lie over each other and drift apart.
-            for (wide, a, lag) in [(0.42, 0.88, 0.), (0.24, 0.66, 0.13)] {
-                let c = tint.lerp(PALE, 2. * lag).extend(a * fade);
-                let phase = rand(k + 3) * 40. + lag * 30.;
-                self.strip(30, c, STREAK, phase, |u| {
-                    let v = head - lag - long * (1. - u);
-                    let along = path(v + 0.02) - path(v - 0.02);
-                    let uneven = 0.72 + 0.28 * (u * 8. + k as f32 + lag * 20.).sin();
-                    let w = eye.cross(along).normalize_or_zero() * (wide * full * uneven);
-                    (path(v), w * shut(v) * hump(u.powf(1.3)))
-                });
+            let k = seed + 900 + i * 67;
+            let u = (t * LASTS * DT - 0.12 - 0.26 * rand(k)) / (0.30 + 0.22 * rand(k + 1));
+            if !(0. ..1.).contains(&u) {
+                continue;
             }
-            for j in 0..5 + 2 * level {
-                let k = k + 40 + j * 29;
-                let v = head - long * (0.06 + 0.80 * rand(k));
-                let way = (path(v + 0.03) - path(v - 0.03)) * 8.;
-                let p = path(v) + way * (0.05 * (rand(k + 1) - 0.5));
-                let r = (0.11 + 0.15 * rand(k + 2)) * full;
-                self.dust(p, way, r, tint, 0.34 * fade * shut(v), k);
+            // More of it on one side, and never two alike beside the head.
+            let hand = if rand(k + 8) < 0.64 { 1. } else { -1. };
+            let high = 0.25 + 0.85 * rand(k + 2);
+            let root = pos(at, high * bulk) + side * (hand * (0.20 + 0.10 * rand(k + 3)) * bulk);
+            let way = UP + side * (hand * 0.28 * rand(k + 4));
+            let p = root + way * ((0.35 + 0.35 * rand(k + 5)) * (1. - (1. - u).powi(2)));
+            let half = (0.13 + 0.11 * rand(k + 6)) * (0.7 + 0.9 * u);
+            let show = 0.27 * smooth(u * 5.) * (1. - u).powf(1.4);
+            self.dust(p, way, half, STEAM, show, k);
+        }
+    }
+
+    /// The clear mist of a Heal climbs from the hem to the chest and goes in there.
+    fn own_life(&mut self, cue: &Cue, state: &Snapshot, t: f32, level: u8) {
+        let Some(body) = Body::of(state, cue.owner) else {
+            return;
+        };
+        let seed = cue.owner * 107 + 6000;
+        let rank = usize::from(level - 1);
+        let size = [1.0, 1.2, 1.45][rank];
+        let (right, eye) = (self.cam.right, self.cam.eye);
+        let chest = body.chest();
+        let (at, high) = (flat(chest), chest.y.max(0.5));
+        let on = smooth(t * 6.) * smooth((1. - t) * 2.5);
+        self.glow(at, at, LIGHT * (0.42 * on * size), 0.9 * size);
+        // The body itself takes it up, as under a Heal.
+        if self.soothed[cue.owner][1] < 0.5 {
+            let had = self.soothed[cue.owner][0].max(0.);
+            self.soothed[cue.owner] = [had.max(on), 0.];
+        }
+        // Puffs of it start at the feet, climb close to the clothes and draw together at the chest.
+        let now = t * LASTS * DT;
+        let n = [15, 18, 25][rank];
+        for i in 0..n {
+            let k = seed + i * 83;
+            let share = (i as f32 + rand(k)) / n as f32;
+            let u = (now - 0.30 * share) / (0.32 + 0.14 * rand(k + 1));
+            if !(0. ..1.).contains(&u) {
+                continue;
             }
+            let hand = if i % 2 == 0 { 1. } else { -1. };
+            let wide = hand * (0.06 + 0.24 * rand(k + 2)) * size * (1. - 0.62 * smooth(u));
+            let from = 0.08 + 0.36 * rand(k + 3);
+            let y = from + (0.92 * high - from) * smooth(0.15 + 0.85 * u);
+            let deep = if i % 3 == 0 { 0.30 } else { -0.24 };
+            let half = (0.20 + 0.13 * rand(k + 4)) * size.sqrt() * (0.8 + 0.4 * u);
+            let gold = 0.10 * rand(k + 5) + 0.10 * u + 0.04 * rank as f32;
+            let place = pos(at, y) + right * wide + eye * deep;
+            let mut p = self.balm(k, place, half, 0.95 - 0.35 * u, gold);
+            // Upright and drawn out, each leaning its own way toward the chest.
+            let lean = 0.35 * (rand(k + 6) - 0.5) - 0.3 * hand * u;
+            p.x = right * (0.72 * half * if rand(k + 7) < 0.5 { -1. } else { 1. });
+            p.y = (self.cam.up + right * lean) * (1.55 * half);
+            let thin = if deep > 0. { 0.34 } else { 0.62 } * [1.5, 1.1, 1.][rank];
+            (p.cover, p.worn) = (thin * hump(u.powf(0.8)), 0.16 + 0.45 * u);
+            (p.hollow, p.open) = (body.head(), 0.26);
+            self.gas(p);
         }
-        // Dust and leaves turn at the feet.
-        for i in 0..4 + 3 * level {
-            let k = seed + i * 41;
-            let u = (t * 1.2 - 0.25 * rand(k)).clamp(0., 1.);
-            let d = pos(circle(TAU * rand(k + 1) + 5. * u), 0.);
-            let p = foot + d * (0.42 + 0.35 * u) + UP * (0.9 * u * u * rand(k + 2));
-            self.leaf(p, 0.05 + 0.03 * rand(k + 3), 9. * u + k as f32, hump(u), k);
+        // Grains of light go the same way.
+        for i in 0..2 + 2 * usize::from(level) {
+            let k = seed + 700 + i * 61;
+            let u = (t * 1.35 - 0.35 * rand(k)).clamp(0., 1.);
+            let x = (rand(k + 1) - 0.5) * 1.1 * size * (1. - 0.75 * u);
+            let y = 0.1 + (0.25 * rand(k + 2) + 0.75 * u) * high;
+            let p = pos(at, y) + right * x + eye * 0.35;
+            self.grain(p, 0.007 + 0.007 * rand(k + 3), 0.08, 0.8 * hump(u));
         }
-        if !wet {
+        let lit = smooth((t - 0.35) * 3.) * smooth((1. - t) * 3.);
+        self.blush(
+            chest + eye * 0.25,
+            0.26 * size,
+            vec3(0.42, 0.76, 0.24),
+            0.45 * lit,
+        );
+    }
+
+    /// Nobody sees the wind itself. Cloth and hair whip round, the grass lies down in gusts, and the water
+    /// in the clothes goes with it.
+    fn own_wind(&mut self, cue: &Cue, state: &Snapshot, t: f32, level: u8) {
+        let Some(body) = Body::of(state, cue.owner) else {
+            return;
+        };
+        let seconds = t * LASTS * DT;
+        let much = [0.85, 1.1, 1.4][usize::from(level - 1)];
+        let seed = cue.owner * 107 + 7000;
+        let first = TAU * rand(seed + state.tick.saturating_sub(cue.age) as usize % 977);
+        // It goes once round the body, in beats, and lets go.
+        let beat = 0.74 + 0.16 * (seconds * 23.).sin() + 0.10 * (seconds * 37. + 1.).sin();
+        let pull = 0.42 * much * smooth(seconds / 0.06) * smooth((1. - t) * 2.6) * beat;
+        let toward = circle(first + 7.5 * seconds);
+        self.whirl_cloth(state, cue.owner, toward * pull);
+        self.own_gusts(state, cue, level, seconds);
+        if cue.amount <= 0.1 {
             return;
         }
-        for i in 0..14 + 8 * level {
+        for i in 0..10 + 8 * usize::from(level) {
             let k = seed + i * 59;
-            // Drops leave the clothes as the air passes them.
-            let high = rand(k);
-            let since = t * LASTS * DT - 0.08 - 0.30 * high;
-            if !(0. ..0.42).contains(&since) {
+            let start = 0.05 + 0.34 * rand(k);
+            let since = seconds - start;
+            if !(0. ..0.45).contains(&since) {
                 continue;
             }
-            let turn = TAU * rand(k + 1) + 2.2 * high;
-            let from = body.wrap(i, high * 0.92, turn, 1.05);
-            let axis = body.wrap(i, high * 0.92, turn, 0.);
-            let out = (from - axis).normalize_or(Vec3::X);
-            let v = out * (1.5 + 1.3 * rand(k + 2)) + out.cross(UP) * -0.9 + UP * 0.8;
-            let p = from + v * since - UP * (4.4 * since * since);
-            if p.y < 0.03 {
-                continue;
+            // Off the lee side, where the cloth flies at that moment.
+            let way = circle(first + 7.5 * start + 1.1 * (rand(k + 1) - 0.5));
+            let from = body.wrap(i, 0.15 + 0.65 * rand(k + 2), 0., 0.) + pos(way * 0.30, 0.);
+            let v = pos(
+                way * (2.2 + 3.0 * rand(k + 3)) * much,
+                0.3 + 1.2 * rand(k + 4),
+            );
+            let (p, _) = Self::thrown(from, v, since, 0.02);
+            let left = smooth((0.45 - since) * 9.);
+            self.crumb(p, (0.012 + 0.012 * rand(k + 5)) * left, WATER, k);
+            // A little spray beside the drops.
+            if i % 3 == 0 {
+                let u = since / 0.3;
+                if u < 1. {
+                    let mut g = self.rag(k, p, v, [0.10 + 0.10 * u, 2.2], u, WATER * 1.3);
+                    (g.cover, g.worn) = (0.30 * (1. - u), 0.35 + 0.5 * u);
+                    self.gas(g);
+                }
             }
-            let now = v - UP * (8.8 * since);
-            let a = smooth(since * 30.) * smooth((0.42 - since) * 9.);
-            self.flare(p, now * 0.034, 0.013, DROP.extend(0.9 * a));
-            self.mote(p, 0.014, DROP, 0.6 * a);
         }
     }
+}
 
-    fn own_fire(&mut self, body: Body, foot: Vec3, t: f32, level: usize, wet: bool, seed: usize) {
-        let force = smooth(t * 7.) * smooth((1. - t) * 2.4);
-        let full = 0.85 + 0.15 * level as f32;
-        self.glow(
-            flat(foot),
-            flat(foot),
-            WARM * (0.75 * force * full),
-            1.5 * full,
-        );
-        let chest = body.chest() - self.cam.eye * 0.3;
-        self.halo(chest, 0.95 * full, WARM.extend(0.26 * force));
-        // Low tongues lean round the legs. None climbs above the knee.
-        let n = 9 + 3 * level;
-        for i in 0..n {
-            let k = seed + i * 23;
-            let turn = TAU * (i as f32 + 0.5 * rand(k)) / n as f32 + 1.9 * t;
-            let d = pos(circle(turn), 0.);
-            let beat = 0.7 + 0.3 * (self.time * (6. + 3. * rand(k + 1)) + TAU * rand(k)).sin();
-            let tall = (0.46 + 0.30 * rand(k + 2)) * full * beat * force;
-            let root = foot + d * (0.33 + 0.14 * rand(k + 3)) * full;
-            let lean = (UP + d.cross(UP) * -0.32 - d * 0.12) * tall;
-            let r = (0.13 + 0.06 * rand(k + 4)) * force * full;
-            if r > 0.015 {
-                let c = vec4(
-                    3.4 - 0.8 * rand(k + 5),
-                    r,
-                    2.4 + 1.6 * rand(k),
-                    lean.length(),
-                );
-                let w = self.across(lean) * r;
-                let phase = rand(k + 1) * 40.;
-                self.card(root + lean * 0.5, lean * 0.5, w, c, TATTER, phase);
-            }
-        }
-        // Warmth rises: a few glowing flecks, and steam where the clothes were wet.
-        for i in 0..5 + 4 * level {
-            let k = seed + i * 31;
-            let u = (t * 1.3 - 0.35 * rand(k)).clamp(0., 1.);
-            let p = body.wrap(i, 0.05 + 0.85 * u, TAU * rand(k + 1) + 1.6 * u, 1.35);
-            self.flare(p, UP * 0.06, 0.018, (WARM * 1.7).extend(0.85 * hump(u)));
-        }
-        // Steam leaves shoulders and hem in wisps, never two alike, and bends away from the face.
-        let (count, thick) = if wet { (4 + level, 0.46) } else { (2, 0.24) };
-        let (right, eye) = (self.cam.right, self.cam.eye);
-        for i in 0..count {
-            let k = seed + i * 67;
-            let s = ((t - 0.30 * rand(k)) / (0.62 + 0.30 * rand(k + 1))).clamp(0., 1.);
-            if s <= 0. || s >= 1. {
-                continue;
-            }
-            let high = if i % 5 < 2 {
-                0.74
-            } else {
-                0.22 + 0.30 * rand(k + 2)
-            };
-            let turn = TAU * (i as f32 * 0.618 + 0.3 * rand(k + 3));
-            let root = body.wrap(0, high, turn, 1.15);
-            // Off to the side it already stands on, most of them with the draft to the left.
-            let side = (root - body.wrap(0, high, turn, 0.)).dot(right);
-            let drift = if side > 0.10 { 0.17 } else { -0.27 } * (0.6 + 0.8 * rand(k + 4));
-            let rise = (0.55 + 0.75 * rand(k + 5)) * full;
-            let curl = 0.09 + 0.10 * rand(k + 6);
-            let path = |u: f32| {
-                let v = u * (0.35 + 0.65 * smooth(s * 1.4));
-                let bend = drift * v.powf(0.8) + curl * (v * 5.2 + 3. * s + k as f32).sin() * v;
-                root + right * bend + UP * (rise * v + 0.35 * s)
-            };
-            let wide = (0.11 + 0.13 * rand(k + 7)) * (0.7 + 0.8 * s);
-            let c = STEAM.extend(thick * hump(s) * (0.6 + 0.6 * rand(k + 8)));
-            self.strip(12, c, STREAK, rand(k + 9) * 40., |u| {
-                let along = path(u + 0.03) - path((u - 0.03).max(0.));
-                let w = eye.cross(along).normalize_or_zero() * wide * (0.35 + 0.9 * u);
-                (path(u) - eye * 0.25, w)
-            });
-            let p = path(0.7) - eye * 0.25;
-            self.fog(p, wide * 1.1, STEAM, 0.45 * c.w, k);
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::Server;
+    use glam::Vec2;
+
+    fn stage() -> (Server, Frame) {
+        let s = Server::grounds(35);
+        let mut f = Frame::default();
+        let n = s.snapshot().actors.len();
+        f.gusts.resize(n, [0.; 4]);
+        f.whirls.resize(n, [0.; 2]);
+        (s, f)
     }
-
-    fn own_life(&mut self, body: Body, foot: Vec3, t: f32, level: usize, seed: usize) {
-        let full = 0.8 + 0.2 * level as f32;
-        self.glow(flat(foot), flat(foot), GLOW * (0.55 * hump(t)), 1.3 * full);
-        let tones = [SPRING, LEAF, SPRING.lerp(BRIGHT, 0.5)];
-        let n = 2 + level;
-        for i in 0..n {
-            let k = seed + i * 47;
-            let late = 0.16 * i as f32 / n as f32;
-            let s = ((t - late) / (1. - late)).clamp(0., 1.);
-            let turn = TAU * i as f32 / n as f32 + 0.6 * rand(k);
-            let head = 0.92 * smooth(s * 1.45);
-            // From a wide turn at the feet up to the chest, where it goes in.
-            let path = |u: f32| {
-                let v = head - (0.75 - 0.35 * s) * (1. - u);
-                let near = smooth(v / 0.78);
-                body.wrap(
-                    i,
-                    v,
-                    turn + 4.2 * v,
-                    (2.25 - 1.95 * near * near) * full.sqrt(),
-                )
-            };
-            let a = 0.80 * smooth(s * 8.) * smooth((1. - s) * 3.);
-            let wide = 0.15 * full;
-            self.breath_ribbon(i as f32 * 2.3, tones[i % 3], path, |u| {
-                let v = head - (0.75 - 0.35 * s) * (1. - u);
-                (a * smooth(v * 9.), wide * (1. - 0.5 * smooth(v / 0.8)))
-            });
+    /// Many blows at one moment are strong, but they are not a wind that somebody lets run over themselves.
+    #[test]
+    fn many_pushes_are_no_wind_of_ones_own() {
+        let (s, mut f) = stage();
+        for _ in 0..8 {
+            f.tug(s.snapshot(), 0, Vec2::X * 1.4);
         }
-        for i in 0..5 + 4 * level {
-            let k = seed + i * 61;
-            let u = (t * 1.3 - 0.35 * rand(k)).clamp(0., 1.);
-            let swell = (1.9 - 1.5 * u) * full;
-            let p = body.wrap(i, 0.8 * u, TAU * rand(k + 1) + 3. * u, swell);
-            self.breath_leaf(p, 0.06, 2. * u + k as f32, tones[i % 3], hump(u));
+        assert!(f.gusts[0][0] > 10.);
+        assert_eq!(f.whirls[0], [0.; 2]);
+    }
+    /// A Push that hits somebody in their own wind takes nothing from it, in either order.
+    #[test]
+    fn a_push_does_not_end_the_wind_of_ones_own() {
+        let (own, push) = (Vec2::new(0.1, 0.4), Vec2::new(-0.9, 0.2));
+        for first in [true, false] {
+            let (s, mut f) = stage();
+            if first {
+                f.whirl_cloth(s.snapshot(), 0, own);
+            }
+            f.tug(s.snapshot(), 0, push);
+            if !first {
+                f.whirl_cloth(s.snapshot(), 0, own);
+            }
+            assert_eq!(f.whirls[0], own.to_array());
+            assert_eq!(f.gusts[0][..2], push.to_array());
         }
-        // Where they went in, the chest takes up the light.
-        let lit = smooth((t - 0.35) * 3.) * smooth((1. - t) * 3.);
-        self.halo(
-            body.chest() - self.cam.eye * 0.2,
-            0.75 * full,
-            GLOW.extend(0.5 * lit),
-        );
     }
 }

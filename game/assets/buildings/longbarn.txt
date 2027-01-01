@@ -42,3 +42,6 @@ storey
   barrel 6.5,4.4
   bush 11.4,0.7
   grass 10.6,4.4
+  louvre 2,2
+  louvre 5,2
+  louvre 9,2

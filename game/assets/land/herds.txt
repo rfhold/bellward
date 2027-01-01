@@ -108,16 +108,16 @@ herd werewolf 4 -484,-217 10
 herd owl 4 -513,-215 10
 herd owl 4 -398,-151 9
 herd owl 4 -549,-155 11
-herd dracula 1 -505,-236 7 below
+herd dracula 1 -549.9,-227.2 5
 
 # Volcanic wasteland
 herd imp 3 -191,-88 10
 herd imp 3 -256,-100 9
-herd imp 3 -262,-134 9
+herd imp 3 -268,-128 9
 herd imp 3 -273,-175 9
 herd imp 3 -234,-206 10
 herd imp 3 -174,-196 9
-herd imp 3 -175,-145 10
+herd imp 3 -175,-143 10
 herd imp 3 -128,-132 10
 herd raven 4 -204,-52 11
 herd raven 3 -305,-202 12
@@ -129,7 +129,7 @@ herd spider 5 -262,-150 7 below
 herd spider 5 -301,-261 7 below
 herd spider 6 -385,-212 9 below
 herd spider 5 -355,-117 7 below
-herd spider 6 -452,-8 9 below
+herd spider 6 -450,-26 9 below
 herd spider 5 -262,30 8 below
 herd skeleton 4 -165,-60 7 below
 herd skeleton 4 -262,-330 7 below

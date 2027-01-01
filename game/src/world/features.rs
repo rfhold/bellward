@@ -16,6 +16,10 @@ pub(crate) enum What {
     /// Four by four metres of turf on top of a cliff.
     Top(usize, Vec2),
     Adit(Vec2, Vec2),
+    /// The lower or the upper wall of the pit, and the first of its pieces.
+    Bowl(usize, usize),
+    Claw(usize),
+    Cooling(usize),
     Deck(usize),
     /// Which fence, and which of its rails.
     Fence(usize, usize),
@@ -35,6 +39,7 @@ pub(crate) struct Place {
 }
 pub(crate) static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
     let mut out = crate::world::cliff::places();
+    out.extend(crate::world::pit::places());
     let mut add = |what, at, reach, tall| {
         out.push(Place {
             what,
@@ -68,11 +73,15 @@ pub(crate) static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
         add(What::Scarecrow(i), *at, 1.2, 2.4);
     }
     #[cfg(feature = "native")]
-    for (i, c) in crate::sim::teleport::CIRCLES.iter().enumerate() {
+    for (i, c) in crate::sim::teleport::rings().iter().enumerate() {
         add(What::Circle(i), c.at, 4., 1.3);
     }
     #[cfg(feature = "native")]
     for (i, m) in TERRAIN.landmarks.iter().enumerate() {
+        // `isle/land.rs` draws those of the sky, in the light of day.
+        if TERRAIN.sky(m.at) {
+            continue;
+        }
         let tall = match m.site {
             crate::terrain::Site::Local(id, _) => TERRAIN.models[id].height,
             _ => 6.,
@@ -122,6 +131,9 @@ impl Frame {
             What::Wall(cliff, from) => self.cliff_wall(cliff, from),
             What::Top(cliff, at) => plants = self.cliff_top(cliff, at),
             What::Adit(at, out) => self.adit(at, out),
+            What::Bowl(wall, from) => self.bowl(wall, from),
+            What::Claw(i) => self.claw(TERRAIN.claws[i], i),
+            What::Cooling(i) => self.cooling(&TERRAIN.cooling[i], i),
             What::Deck(i) => self.deck(&TERRAIN.decks[i], i),
             What::Fence(i, j) => self.fence(i, j),
             What::Bench(i) => self.bench(i),
@@ -212,9 +224,17 @@ impl Frame {
                 "north-gate" "north-tower" "north-wall" "north-shelter"
                 "cove-counter" "cove-stall" "cove-cache" "cove-cutter" "cove-stack" "cove-lamp"
                 "deep-bridge" "deep-king" "deep-seal" "deep-column" "deep-lamp" "deep-spring"
+                "cave-husk" "cave-legs" "cave-funnel" "cave-wrapped" "cave-cocoon" "cave-giant" "cave-blocks" "cave-cap" "cave-fallen"
+                "cave-frozen" "deep-wardens" "cave-crane" "cave-root"
+                "cave-work" "mine-chute" "ember-crown" "ice-web" "frost-beacon" "pool-organ" "kings-hand"
+                "goblin-totem" "goblin-toll" "goblin-pot" "sink-tree" "tomb-beetle" "tomb-king" "tomb-loot"
+                "cove-hull" "bear-log"
+                "isle-bell" "isle-cradle" "isle-tree" "isle-crag" "isle-lamp" "isle-oven" "isle-brazier" "workbench"
+                "cave-hoist" "cave-boat" "cave-fall" "cave-sand" "cave-well"
                 "cave-shroom" "cave-crystal" "cave-ice" "mine-rails" "mine-frame" "tomb-pillar"
                 "town-bell" "town-chest" "town-stall-arms" "town-stall-cloth" "town-stall-food" "town-post" "town-board"
                 "waste-smelter" "waste-winch" "waste-cart" "waste-cave" "waste-crag" "waste-clinker" "waste-vent"
+                "waste-rib" "waste-rib-low" "waste-rib-tip" "waste-tusk" "waste-skull" "waste-melt" "waste-fallen"
             ),
         }
     }

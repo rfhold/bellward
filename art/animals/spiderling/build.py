@@ -1,5 +1,5 @@
 """Spiderling. blender -b -t 1 --factory-startup --python-exit-code 1 -P build.py
-Drawn at the size of the spider and made SMALL times as large at the end: a pale round abdomen on thin legs."""
+Drawn at the size of the spider and made SMALL times as large at the end: a round rust abdomen with two dark bands, on thin legs. All eyes."""
 import pathlib
 import sys
 
@@ -13,7 +13,9 @@ import shape
 from shape import color, ring, tube
 
 SMALL = .182
-PALE, CREAM, DUN, BROWN, DARK, EYE = color(188, 170, 134), color(202, 186, 150), color(138, 118, 92), color(106, 86, 66), color(70, 56, 46), color(20, 16, 16)
+# the young of the queen: her rust and wine below, but a pale back and pale shins, for something so small is lost on a dark floor, and it bites
+HOAR = color(206, 190, 162)
+BAND, COPPER, RUST, UMBER, EYE = color(190, 170, 142), color(168, 98, 72), color(134, 70, 54), color(50, 35, 39), color(254, 172, 52)
 
 
 class Model(shape.Model):
@@ -27,24 +29,25 @@ J = {'Hips': (None, (0, .37, .12)), 'Abdomen': ('Hips', (0, .40, .04)), 'Head': 
 TOES = ((.58, .86), (.95, .40), (.93, -.20), (.64, -.84))
 LEGS = many.legs(J, [((.085, .345, .250), TOES[0], (.34, .700), (.77, .29)), ((.095, .345, .190), TOES[1], (.34, .670), (.77, .27)), ((.095, .345, .130), TOES[2], (.34, .640), (.77, .26)), ((.085, .345, .070), TOES[3], (.32, .700), (.78, .30))])
 
+Model.tones = (.95, .98, 1., 1.03)
 m = Model(5)
 SIX = ((0, 0), (.16, .86), (.62, 1), (1, 0))
-m.shell('Body', [ring(a, b, w, SIX) for a, b, w in (((.030, .430), (.035, .335), .050), ((.120, .490), (.125, .275), .138), ((.230, .500), (.230, .280), .128), ((.345, .470), (.345, .320), .074))], {'Hips': 1}, lambda c, n, i: (BROWN if n[1] < -.2 else BROWN * 1.08 if abs(c[0]) < .06 else DUN, 1), rough=.004)
-m.shell('Head', tube([(.050, .380, .310), (.054, .355, .385), (.040, .285, .410)], (.044, .048, .024), 4, False, (0, 1, .3)), {'Head': 1}, lambda c, n, i: (DARK, 1), mirror=True, caps=(0, .02))
-for x, y, z, r in ((.034, .440, .362, .024), (.070, .470, .318, .017)): m.shell('Eyes', tube([(x, y, z - r), (x * 1.1, y + r * .2, z + r)], (r,), 4), {'Head': 1}, lambda c, n, i: (EYE, 0), mirror=True)
-m.shell('Palps', tube([(.070, .360, .330), (.110, .400, .430), (.115, .230, .520)], (.022, .024), 3), {'Palps': 1}, lambda c, n, i: (DUN, 1), mirror=True)
+m.shell('Body', [ring(a, b, w, SIX) for a, b, w in (((.030, .430), (.035, .335), .050), ((.120, .490), (.125, .275), .138), ((.230, .500), (.230, .280), .128), ((.345, .470), (.345, .320), .074))], {'Hips': 1}, lambda c, n, i: (UMBER if n[1] < -.2 else HOAR if n[1] > .7 else RUST, 1), rough=.004)
+m.shell('Head', tube([(.050, .380, .310), (.054, .355, .385), (.040, .285, .410)], (.052, .058, .030), 4, False, (0, 1, .3)), {'Head': 1}, lambda c, n, i: (UMBER, 1), mirror=True, caps=(0, .02))
+for x, y, z, r in ((.042, .462, .372, .044), (.092, .492, .318, .030)): m.shell('Eyes', tube([(x, y, z - r), (x * 1.1, y + r * .2, z + r)], (r,), 4), {'Head': 1}, lambda c, n, i: (EYE, 0), mirror=True)
+m.shell('Palps', tube([(.070, .360, .330), (.110, .400, .430), (.115, .230, .520)], (.022, .024), 3), {'Palps': 1}, lambda c, n, i: (RUST, 1), mirror=True)
 EGG = ((0, 0), (.06, .52), (.30, .92), (.62, .96), (.92, .50), (1, 0))
 
 
 def pelt(c, n, i):
-    if n[1] < -.4: return DUN, 1
-    if n[1] > .45 and abs(c[0]) < (0, .085, .055, .085, 0)[min(i, 4)]: return (BROWN if i != 2 else DUN) * 1.05, 1
-    return (PALE, CREAM, PALE, CREAM, DUN)[min(i, 4)], 1
+    if n[1] < -.4: return RUST, 1
+    if n[1] < .2: return RUST * .86, 1
+    return (HOAR, HOAR, UMBER, HOAR * .9, RUST)[min(i, 4)], 1
 
 
-m.shell('Abdomen', [ring(a, b, w, EGG) for a, b, w in (((.050, .440), (.045, .360), .040), ((-.040, .570), (-.020, .265), .180), ((-.160, .635), (-.140, .205), .262), ((-.290, .610), (-.270, .215), .250), ((-.400, .510), (-.380, .285), .150))], {'Abdomen': 1}, pelt, rough=.006, caps=(0, .05))
-femur, shin, foot = (lambda c, n, i: (PALE, 1)), (lambda c, n, i: (DUN, 1)), (lambda c, n, i: ((CREAM * .9, BROWN)[min(i, 1)], 1))
-ROWS = (('Femora', ((-.05, .024, 0), (.45, .038, 0), (1., .026, 0)), 0, .016), ('Tibiae', ((-.04, .024, 0), (1., .023, 0)), 0, 0), ('Feet', ((-.04, .020, 0), (.40, .019, 0)), 0, 0))
+m.shell('Abdomen', [ring(a, b, w, EGG) for a, b, w in (((.050, .440), (.045, .360), .040), ((-.040, .570), (-.020, .265), .180), ((-.160, .635), (-.140, .205), .262), ((-.290, .610), (-.270, .215), .250), ((-.400, .510), (-.380, .285), .150))], {'Abdomen': 1}, pelt, rough=.004, caps=(0, .05))
+femur, shin, foot = (lambda c, n, i: (RUST, 1)), (lambda c, n, i: (BAND, 1)), (lambda c, n, i: (UMBER, 1))
+ROWS = (('Femora', ((-.05, .032, 0), (.45, .050, 0), (1., .036, 0)), 0, .016), ('Tibiae', ((-.04, .036, 0), (1., .030, 0)), 0, 0), ('Feet', ((-.04, .027, 0), (.40, .025, 0)), 0, 0))
 for i, toe in enumerate(TOES, 1):
     pts = [np.array(J[f'{b}{i}.L'][1]) for b in ('Coxa', 'Knee', 'Foot')] + [np.array([toe[0], 0, toe[1]])]
     for j, (part, row, _, bow) in enumerate(ROWS):

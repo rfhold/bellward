@@ -143,7 +143,7 @@ pub(super) fn stride(
                 let f = f.unwrap();
                 let pace = match &f.mount {
                     Some(m) if f.ridden.is_none() => m.pace(b.kind, p.at, cmd.sprint),
-                    _ => b.pace(cmd.sprint, p.depth()),
+                    _ => b.pace(cmd.sprint, p.depth(), Beast::wild(f)),
                 };
                 (pace, grip)
             }

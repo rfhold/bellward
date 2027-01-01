@@ -6,13 +6,14 @@ use super::{
     land::Soil,
     material::*,
     plan::{
-        Cells, Edge, Hole, Plan, Point, Prop, QUARTERS, Stairs, Storey, Top, Wall, border, covers,
-        edge, step, way,
+        Cells, Edge, Hole, Light, Plan, Point, Prop, QUARTERS, Stairs, Storey, Top, Wall, border,
+        covers, edge, step, way,
     },
     props::Kind,
     roof::{Limits, Roof, convex, split},
     shape::*,
     wall::{Band, Corner, Gable, Run, Sill, sill},
+    yard::chance,
 };
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,6 +53,7 @@ pub struct Lamp {
 pub struct House {
     pub parts: Vec<Part>,
     pub lamps: Vec<Lamp>,
+    pub wear: Wear,
 }
 /// Height of the floor above the start of a storey, and the thickness of an upper floor.
 const FLOOR: f32 = 0.1;
@@ -84,7 +86,11 @@ impl Floor {
             };
             m.column(shape, (under, top), color * bed, 0.);
         }
+        if self.kind == floor("fill").unwrap() {
+            return;
+        }
         if long == 0. {
+            shapes.iter().for_each(|shape| trodden(m, shape, color));
             return;
         }
         let ends = shapes.iter().flatten();
@@ -101,13 +107,75 @@ impl Floor {
                 let part = rectangle(vec2(x + gap, z + gap), vec2(end - gap, z + deep - gap));
                 for shape in &shapes {
                     let part = overlap(part.clone(), shape);
-                    if !part.is_empty() {
-                        m.column(&part, (FLOOR - 0.05, FLOOR), color, 0.);
+                    if part.is_empty() {
+                        continue;
+                    }
+                    // Worn round at the edges. The sides below them lie in the joint.
+                    let small = inset(&part, if long > 2. { 0.018 } else { 0.035 });
+                    let ring = |of: &[Vec2], y: f32| -> Vec<Vec3> {
+                        of.iter().map(|p| vec3(p.x, y, p.y)).collect()
+                    };
+                    let (a, b) = (ring(&part, FLOOR - 0.03), ring(&small, FLOOR));
+                    let under = b.iter().sum::<Vec3>() / b.len() as f32 - Vec3::Y;
+                    m.face(&b, under, color, 0.);
+                    for i in 0..a.len() {
+                        let k = (i + 1) % a.len();
+                        m.face(&[a[i], a[k], b[k], b[i]], under, color * 1.12, 0.);
                     }
                 }
                 x = end;
             }
             z += deep;
+        }
+    }
+}
+/// What lies on a floor of earth: patches where feet have been, flat stones and lost straw.
+fn trodden(m: &mut Mason, shape: &[Vec2], color: Vec3) {
+    let low = shape.iter().copied().reduce(Vec2::min).unwrap_or_default();
+    let high = shape.iter().copied().reduce(Vec2::max).unwrap_or_default();
+    let size = high - low;
+    let spots = (size.x * size.y * 1.4) as usize;
+    for i in 0..spots {
+        let at = low + size * vec2(m.random(0., 1.), m.random(0., 1.));
+        let turn = m.random(0., TAU);
+        let (outline, top, color) = match i % 6 {
+            0..3 => {
+                let (long, wide) = (m.random(0.35, 0.8), m.random(0.2, 0.45));
+                let blob = (0..8).map(|k| {
+                    let d = Vec2::from_angle(TAU * k as f32 / 8.) * m.random(0.8, 1.15);
+                    at + Vec2::from_angle(turn).rotate(d * vec2(long, wide))
+                });
+                let blob: Vec<Vec2> = blob.collect();
+                let shade = if i % 2 == 0 { 0.94 } else { 1.05 };
+                (hull(blob), m.random(0.002, 0.012), color * shade)
+            }
+            3 => {
+                let r = m.random(0.14, 0.30);
+                let stone = (0..6).map(|k| {
+                    let d = Vec2::from_angle(turn + TAU * k as f32 / 6.);
+                    at + d * r * m.random(0.8, 1.2)
+                });
+                let stone: Vec<Vec2> = stone.collect();
+                (
+                    hull(stone),
+                    m.random(0.018, 0.032),
+                    tone(STONE).lerp(color * 1.15, 0.6) * m.random(0.92, 1.05),
+                )
+            }
+            _ => {
+                let d = Vec2::from_angle(turn);
+                let (a, b) = (d * m.random(0.12, 0.28), d.perp() * 0.022);
+                let wisp = vec![at - a - b, at + a - b, at + a + b, at - a + b];
+                (
+                    wisp,
+                    m.random(0.034, 0.05),
+                    tone(0xb89a5c).lerp(color, 0.3) * m.random(0.85, 1.05),
+                )
+            }
+        };
+        let part = overlap(outline, shape);
+        if part.len() > 2 {
+            m.column(&part, (FLOOR - 0.045, FLOOR - 0.04 + top), color, 0.);
         }
     }
 }
@@ -168,6 +236,8 @@ struct Walls<'a> {
     /// Courses left at both points of the edges of broken walls.
     worn: BTreeMap<Edge, (u8, u8)>,
     rooms: &'a Cells,
+    /// Here a wall runs into the next building and needs no end of its own.
+    ends: BTreeSet<Point>,
     base: f32,
     level: u8,
 }
@@ -290,7 +360,7 @@ impl Walls<'_> {
             });
         }
         for (p, runs) in touching {
-            if self.through(p).is_none() {
+            if self.through(p).is_none() && !self.ends.contains(&p) {
                 self.corner(out, p, runs);
             }
         }
@@ -327,8 +397,14 @@ impl Walls<'_> {
         // Equal corners get equal recipes, however they are turned.
         let ways = walls.iter().fold(0u8, |bits, w| bits | 1 << w.0);
         let turn = (0..8).min_by_key(|&r| ways.rotate_right(r)).unwrap();
+        let near = walls.iter().fold(0u8, |bits, w| {
+            let d = way(w.0);
+            let hole = self.holes.get(&(2 * p.0 + d.x, 2 * p.1 + d.y));
+            bits | u8::from(hole.is_some_and(|h| h.size().0 > 0.4)) << w.0
+        });
         let corner = Corner {
             ways: ways.rotate_right(turn),
+            near: near.rotate_right(turn),
             bands,
             sill: walls.iter().map(|w| w.1.sill).max().unwrap(),
             thick: (walls.iter().map(|w| w.1.thick()).fold(0., f32::max) * 100.).round() as i32,
@@ -373,7 +449,7 @@ fn bands(wall: Wall) -> Vec<Band> {
     out
 }
 /// Both cells of a stair, and the edge where it arrives.
-fn flight(s: &Stairs) -> ([Point; 2], Edge) {
+pub(super) fn flight(s: &Stairs) -> ([Point; 2], Edge) {
     let next = step(s.cell, s.way, 1);
     let (x, z) = next;
     let arrival = match s.way {
@@ -421,7 +497,11 @@ fn lines(edges: &[(Edge, Vec2)]) -> Vec<(Vec2, Vec2, Vec2)> {
 }
 
 pub fn resolve(plan: &Plan) -> House {
-    let mut out = House::default();
+    let plan = &plan.whole();
+    let mut out = House {
+        wear: plan.wear,
+        ..House::default()
+    };
     let none = Storey {
         top: Top::None,
         ..Storey::default()
@@ -433,6 +513,8 @@ pub fn resolve(plan: &Plan) -> House {
     } else {
         0.
     };
+    let lights = lights(plan);
+    let mut roofs = vec![];
     for (s, storey) in plan.storeys.iter().enumerate() {
         let level = s as u8;
         let base = s as f32 * STOREY;
@@ -458,13 +540,14 @@ pub fn resolve(plan: &Plan) -> House {
             .collect();
         Walls {
             edges,
-            holes: &storey.holes,
+            holes: &lights[s],
             worn: storey
                 .walls
                 .iter()
                 .filter_map(|(e, w)| Some((*e, w.worn?)))
                 .collect(),
             rooms: &storey.rooms,
+            ends: BTreeSet::new(),
             base,
             level,
         }
@@ -482,15 +565,20 @@ pub fn resolve(plan: &Plan) -> House {
                 level,
             });
         }
-        let roof = cover(&mut out, storey, of(s + 1), level);
+        roofs.push(cover(&mut out, storey, of(s + 1), level));
         // Nobody lays a door stone into the water.
-        steps(&mut out, storey, level, bed == 0.);
+        steps(&mut out, storey, &lights[s], level, bed == 0.);
         for prop in &storey.props {
             let at = prop.at * CELL;
             let indoors = on(&storey.rooms, at);
             let laid = on(&super::land::floors(storey), at);
             let floor = if laid { FLOOR } else { 0. };
-            let at = vec3(at.x, base + floor + prop.lift, at.y);
+            let roof = roofs[s].as_ref().filter(|_| prop.kind.perched());
+            let foot = match roof.and_then(|r| r.height(at)) {
+                Some(high) => STOREY + high,
+                None => floor,
+            };
+            let at = vec3(at.x, base + foot + prop.lift, at.y);
             let turn = prop.turn.to_radians();
             let recipe = match prop.kind {
                 Kind::Plant(plant) => {
@@ -508,6 +596,11 @@ pub fn resolve(plan: &Plan) -> House {
             } else {
                 Cut::Keep
             };
+            let level = if prop.kind.towers() {
+                plan.storeys.len() as u8
+            } else {
+                level
+            };
             out.parts.push(Part {
                 recipe,
                 low: None,
@@ -516,7 +609,7 @@ pub fn resolve(plan: &Plan) -> House {
                 turn,
                 level: level + u8::from(prop.kind.hung()),
             });
-            if let Some((lamp, power)) = prop.kind.lamp() {
+            if let Some((lamp, power)) = prop.kind.lamp().filter(|_| !plan.wear.is_empty()) {
                 out.lamps.push(Lamp {
                     at: at + glam::Quat::from_rotation_y(turn) * lamp,
                     power,
@@ -524,16 +617,80 @@ pub fn resolve(plan: &Plan) -> House {
                     inside: indoors && !prop.kind.shines(),
                 });
             }
-            // A furnace needs one too, unless its smoke has a stack of its own.
-            let stack = |p: &Prop| p.kind == Kind::Craft(Craft::Stack);
+        }
+    }
+    for (s, storey) in plan.storeys.iter().enumerate() {
+        // A furnace needs one too, unless its smoke has a stack of its own.
+        let own = |p: &Prop| p.kind == Kind::Craft(Craft::Stack);
+        let own = storey.props.iter().any(own);
+        for prop in &storey.props {
             let furnace = prop.kind == Kind::Craft(Craft::Furnace);
-            if prop.kind == Kind::Hearth || furnace && !storey.props.iter().any(stack) {
-                chimney(&mut out, plan, prop, s, &roof);
+            let great = prop.kind == Kind::Craft(Craft::Greathearth);
+            if prop.kind == Kind::Hearth || great || furnace && !own {
+                chimney(&mut out, plan, prop, s, &roofs);
             }
         }
     }
+    stacks(&mut out);
     out.parts.extend(super::grounds::beside(plan));
     out
+}
+/// The openings of each storey, with a light for every window that the plan leaves open. Few are
+/// bright, and most of those are below, where people still sit. The place alone decides, so an edit
+/// changes no other window.
+fn lights(plan: &Plan) -> Vec<BTreeMap<Point, Hole>> {
+    let one = |s: usize, p: Point, hole: Hole| {
+        if hole.light() != Some(Light::Any) {
+            return hole;
+        }
+        let luck = chance(p.0, p.1, 211 + s as i32) + if s > 0 { 0.12 } else { 0. };
+        hole.with(match luck {
+            _ if plan.wear.is_empty() => Light::Dark,
+            t if t < 0.34 => Light::Lit,
+            t if t < 0.64 => Light::Dim,
+            t if t < 0.82 && matches!(hole, Hole::Window(_)) => Light::Shut,
+            _ => Light::Dark,
+        })
+    };
+    (plan.storeys.iter().enumerate())
+        .map(|(s, storey)| {
+            storey
+                .holes
+                .iter()
+                .map(|(p, h)| (*p, one(s, *p, *h)))
+                .collect()
+        })
+        .collect()
+}
+/// Tells each roof where chimneys come through.
+fn stacks(out: &mut House) {
+    let found: Vec<(Vec3, f32, f32)> = (out.parts.iter())
+        .filter_map(|p| match p.recipe {
+            Recipe::Chimney(_, Flue::Inner) => None,
+            Recipe::Chimney(courses, _) => Some((p.at, p.turn, f32::from(courses) * COURSE)),
+            _ => None,
+        })
+        .collect();
+    for part in &mut out.parts {
+        let Recipe::Roof(roof) = &mut part.recipe else {
+            continue;
+        };
+        for &(at, turn, tall) in &found {
+            let p = (at - part.at).xz();
+            if (at.y - part.at.y).abs() < 0.1
+                && let Some(y) = roof.height(p)
+            {
+                let y = roof.height(p + leaning(y, tall, turn)).unwrap_or(y);
+                let p = ((p + leaning(y, tall, turn)) * 100.).round().as_ivec2();
+                roof.stacks.push((p.x, p.y));
+            }
+        }
+    }
+}
+/// How far a chimney that is turned like this has moved at a height.
+fn leaning(y: f32, tall: f32, turn: f32) -> Vec2 {
+    let lean = super::props::lean(y, tall);
+    (glam::Quat::from_rotation_y(turn) * vec3(lean.x, 0., lean.y)).xz()
 }
 /// `bed` is the height where posts on the ground end.
 fn floors(out: &mut House, storey: &Storey, below: Option<&Storey>, level: u8, bed: f32) {
@@ -548,7 +705,14 @@ fn floors(out: &mut House, storey: &Storey, below: Option<&Storey>, level: u8, b
     let rooms = keep(&storey.rooms, |p| !open(p));
     // A gallery may be given as one outline with a room in its middle.
     let decks = keep(&storey.decks, |p| !open(p) && !on(&storey.rooms, p));
+    // The core of a solid wall is as high as its walls are when they go low.
+    let core = floor("fill").map(usize::from);
     for kind in (0..FLOORS.len()).filter(|k| is_laid(*k as u8)) {
+        let up = if Some(kind) == core {
+            f32::from(LOW) * COURSE - 0.1
+        } else {
+            0.
+        };
         for cells in [&rooms, &decks] {
             let some: Cells = cells
                 .iter()
@@ -572,7 +736,7 @@ fn floors(out: &mut House, storey: &Storey, below: Option<&Storey>, level: u8, b
                 }),
                 low: None,
                 cut: Cut::Keep,
-                at: vec3(at.x, base, at.y),
+                at: vec3(at.x, base + up, at.y),
                 turn: 0.,
                 level,
             });
@@ -709,8 +873,8 @@ fn cover(out: &mut House, storey: &Storey, next: &Storey, level: u8) -> Option<R
     }
     match storey.top {
         Top::None => None,
-        Top::Flat => {
-            battlements(out, storey, next, &open, level);
+        Top::Flat(floor) => {
+            battlements(out, (storey, next), &open, level, floor);
             None
         }
         Top::Skirt(cover) => {
@@ -720,11 +884,23 @@ fn cover(out: &mut House, storey: &Storey, next: &Storey, level: u8) -> Option<R
         }
         Top::Pitched(named, hip) => {
             let pick = |limits: &Limits| {
-                named
+                let own = storey.covers.iter().find(|(c, _)| {
+                    let p = metres(*c) + Vec2::splat(CELL / 2.);
+                    super::roof::convex_holds(limits, p)
+                });
+                (own.map(|c| c.1))
+                    .or(named)
                     .or_else(|| cover_of(mostly(limits)?))
                     .unwrap_or_default()
             };
-            let roof = Roof::over(&open, &next.rooms, hip, &pick);
+            let mut roof = Roof::over(&open, &next.rooms, hip, &pick);
+            roof.brows = (storey.brows.iter())
+                .map(|p| (*p * CELL * 100.).round().as_ivec2())
+                .map(|p| (p.x, p.y))
+                .collect();
+            if let Some(high) = storey.lean {
+                roof.lean(high);
+            }
             for end in roof.gables() {
                 let along = (end.b - end.a).normalize();
                 let wall = storey.walls.iter().find(|(e, _)| {
@@ -821,13 +997,28 @@ fn props_up(out: &mut House, storey: &Storey, open: &Cells, level: u8) {
 fn cover_of(material: u8) -> Option<u8> {
     super::material::cover(MATERIALS[usize::from(material)].cover)
 }
-fn battlements(out: &mut House, storey: &Storey, next: &Storey, open: &Cells, level: u8) {
+fn battlements(
+    out: &mut House,
+    (storey, next): (&Storey, &Storey),
+    open: &Cells,
+    level: u8,
+    laid: Option<u8>,
+) {
     let stone = floor("flag").unwrap();
     let plank = floor("plank").unwrap();
     let mut edges = BTreeMap::new();
     let mut kind = plank;
+    let mut rails = vec![];
     for (e, n) in border(open) {
         if on(&next.rooms, middle(e) + n * 0.1) || next.walls.contains_key(&e) {
+            continue;
+        }
+        // Stairs from the yard arrive here, or another building goes on.
+        if storey.gaps.contains(&e) || storey.stairs.iter().any(|s| flight(s).1 == e) {
+            continue;
+        }
+        if storey.rails.contains(&e) {
+            rails.push((e, n));
             continue;
         }
         let Some(wall) = storey.walls.get(&e) else {
@@ -854,9 +1045,30 @@ fn battlements(out: &mut House, storey: &Storey, next: &Storey, open: &Cells, le
             },
         );
     }
+    // Where the plan leaves out the wall below, the next building begins.
+    let ends = (border(open).into_iter())
+        .filter(|(e, n)| !storey.walls.contains_key(e) && !on(&storey.rooms, middle(*e) + *n * 0.1))
+        .flat_map(|(e, _)| [e.0, e.1])
+        .filter(|p| (0..8).filter(|w| edges.contains_key(&edge(*p, *w))).count() == 1)
+        .collect();
     let mut top = Storey::default();
+    if !rails.is_empty() {
+        kind = stone;
+    }
+    let kind = laid.unwrap_or(kind);
     top.decks = open.iter().map(|(p, c)| (*p, (c.0, kind))).collect();
     let base = f32::from(level + 1) * STOREY;
+    for (a, b, n) in lines(&rails) {
+        let at = a - n * 0.08;
+        out.parts.push(Part {
+            recipe: Recipe::Rail((a.distance(b) * 100.).round() as i32),
+            low: None,
+            cut: Cut::Keep,
+            at: vec3(at.x, base + FLOOR, at.y),
+            turn: facing((b - a).normalize()),
+            level: level + 1,
+        });
+    }
     let moved: Cells = top.decks;
     let (x, z) = (
         moved.keys().map(|p| p.0).min().unwrap(),
@@ -885,17 +1097,18 @@ fn battlements(out: &mut House, storey: &Storey, next: &Storey, open: &Cells, le
         holes: &BTreeMap::new(),
         worn: BTreeMap::new(),
         rooms: open,
+        ends,
         base,
         level: level + 1,
     }
     .build(out);
 }
 /// A stone before every outer door, and light that falls out of the windows.
-fn steps(out: &mut House, storey: &Storey, level: u8, stones: bool) {
+fn steps(out: &mut House, storey: &Storey, holes: &BTreeMap<Point, Hole>, level: u8, stones: bool) {
     if level > 0 {
         return;
     }
-    for (&(x, z), &hole) in &storey.holes {
+    for (&(x, z), &hole) in holes {
         let p = vec2(x as f32, z as f32) / 2. * CELL;
         for (e, wall) in &storey.walls {
             if middle(*e).distance(p) > 0.1 {
@@ -923,11 +1136,13 @@ fn steps(out: &mut House, storey: &Storey, level: u8, stones: bool) {
                             level,
                         });
                     }
-                    Hole::Window | Hole::Lancet => {
+                    Hole::Window(l) | Hole::Lancet(l) | Hole::Tall(l)
+                        if matches!(l, Light::Lit | Light::Dim) =>
+                    {
                         let at = p + n * (half + 0.55);
                         out.lamps.push(Lamp {
                             at: vec3(at.x, 1.35, at.y),
-                            power: 0.3,
+                            power: if l == Light::Lit { 0.3 } else { 0.12 },
                             level,
                             inside: false,
                         });
@@ -939,7 +1154,7 @@ fn steps(out: &mut House, storey: &Storey, level: u8, stones: bool) {
     }
 }
 /// From the hearth through every storey above it and out of the roof.
-fn chimney(out: &mut House, plan: &Plan, prop: &Prop, from: usize, roof: &Option<Roof>) {
+fn chimney(out: &mut House, plan: &Plan, prop: &Prop, from: usize, roofs: &[Option<Roof>]) {
     let turn = prop.turn.to_radians();
     let back = Vec2::from_angle(-turn).rotate(vec2(0., 0.32));
     let at = prop.at * CELL + back;
@@ -948,7 +1163,7 @@ fn chimney(out: &mut House, plan: &Plan, prop: &Prop, from: usize, roof: &Option
         top += 1;
         let _ = next;
         out.parts.push(Part {
-            recipe: Recipe::Chimney(COURSES, false),
+            recipe: Recipe::Chimney(COURSES, Flue::Inner),
             low: None,
             cut: Cut::Keep,
             at: vec3(at.x, top as f32 * STOREY, at.y),
@@ -956,36 +1171,27 @@ fn chimney(out: &mut House, plan: &Plan, prop: &Prop, from: usize, roof: &Option
             level: top as u8,
         });
     }
-    let storey = &plan.storeys[top];
-    let over = if top == from {
-        roof.as_ref().and_then(|r| r.height(at))
-    } else {
-        match storey.top {
-            Top::Skirt(cover) => {
-                let next = plan.storeys.get(top + 1);
-                let taller = next.map(|n| n.rooms.clone()).unwrap_or_default();
-                Roof::skirt(&storey.rooms, &taller, cover).height(at)
-            }
-            Top::Pitched(..) => {
-                let next = plan.storeys.get(top + 1);
-                let taller = next.map(|n| n.rooms.clone()).unwrap_or_default();
-                let open = keep(&storey.rooms, |p| !on(&taller, p));
-                let Top::Pitched(named, hip) = storey.top else {
-                    unreachable!()
-                };
-                let edge = |_: &Limits| {
-                    named
-                        .or_else(|| cover_of(storey.walls.values().next()?.material))
-                        .unwrap_or_default()
-                };
-                Roof::over(&open, &taller, hip, &edge).height(at)
-            }
-            _ => None,
-        }
+    // Over the roof it steps aside from ridges and hips, so that it never cuts through a cap. It
+    // leans, so its foot goes to where that brings it out at the right place.
+    let roof = roofs[top].as_ref();
+    let out_at = roof.map_or(at, |r| r.beside(at));
+    let over = roof.and_then(|r| r.height(out_at)).unwrap_or(0.6);
+    let courses = ((over + 1.7) / COURSE).ceil() as u8;
+    let at = out_at - leaning(over, f32::from(courses) * COURSE, turn);
+    let storey = &plan.storeys[from];
+    let craft = |c: Craft| storey.props.iter().any(|p| p.kind == Kind::Craft(c));
+    let mut count = [0; MATERIALS.len()];
+    for wall in storey.walls.values() {
+        count[usize::from(wall.material)] += 1;
+    }
+    let most = (0..count.len()).max_by_key(|&i| count[i]).unwrap_or(0);
+    let flue = match plan.storeys[top].flue.or(storey.flue) {
+        Some(flue) => flue,
+        None if craft(Craft::Furnace) => Flue::Forge,
+        None => MATERIALS[most].flue,
     };
-    let courses = ((over.unwrap_or(0.6) + 1.) / COURSE).ceil() as u8;
     out.parts.push(Part {
-        recipe: Recipe::Chimney(courses, true),
+        recipe: Recipe::Chimney(courses, flue),
         low: None,
         cut: Cut::Keep,
         at: vec3(at.x, (top + 1) as f32 * STOREY, at.y),

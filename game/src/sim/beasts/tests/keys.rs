@@ -225,6 +225,8 @@ fn mark(kind: Beast, clip: Clip, blow: Blow) -> Vec2 {
     let tip = kind.model().tip(clip);
     let [rear, front] = kind.model().reach;
     match blow.way {
+        // At somebody behind it, to whom it turns.
+        Way::Front if clip == Clip::Backhand => -Vec2::X * (tip.unwrap_or(front) + blow.reach),
         Way::Front => Vec2::X * (tip.unwrap_or(front) + blow.reach + blow.far * 0.6),
         Way::Rear => -Vec2::X * (tip.unwrap_or(-rear) + blow.reach),
         Way::Round => Vec2::Y * (blow.reach * 0.7 + blow.far.min(8.) * 0.6),
@@ -240,6 +242,11 @@ pub(super) fn try_it(kind: Beast, number: usize) {
     let kit: &[&'static str] = if casts { &["G04"] } else { &[] };
     let mut t = Led::possessed(kind, kit);
     t.bring(m.from);
+    match m.needs {
+        Some(Action::Bow) => arm(&mut t.s, &["C01", "D01"]),
+        Some(_) => arm(&mut t.s, &["A01", "H01"]),
+        None => {}
+    }
     let from = t.me().at;
     match m.what {
         What::Hoof(Hoof::Burst) => {
@@ -292,8 +299,22 @@ pub(super) fn try_it(kind: Beast, number: usize) {
             t.wait(90);
             assert!(t.me().at.distance(from) > 0.2 * row.paces[1], "{name}");
         }
+        What::Hop(far) => {
+            let dir = t.me().dir;
+            t.tap(m.button);
+            t.wait(90);
+            let back = (from - t.me().at).dot(dir);
+            assert!((back - far).abs() < 0.3, "{name} goes {back:.2} m back");
+            assert!(t.body().free(), "{name} never ends");
+        }
         What::Blow(blow) => {
             let at = from + mark(kind, m.clip, blow);
+            if m.clip == Clip::Claw {
+                // It follows another one.
+                t.aim = at;
+                t.tap(m.button);
+                assert!(t.until(90, |t| t.body().links()), "{name}");
+            }
             t.put(at);
             (t.aim, t.key) = (at, Some(m.button));
             let hit = t.until(500, |t| t.other().hp < 100.);
@@ -619,9 +640,11 @@ fn bones_gather_once_unless_a_push_scatters_them() {
         t.wait(60);
         assert!(t.play().fighters[0].doll.is_some());
         if push {
+            // At the bones, wherever the body fell.
+            let there = t.me().at;
             t.them = Pad {
-                aim: from,
-                ground: from,
+                aim: there,
+                ground: there,
                 power: 1,
                 action: Some(Action::Cast(Spell::Push)),
                 ..Default::default()
@@ -643,7 +666,7 @@ fn bones_gather_once_unless_a_push_scatters_them() {
             assert!(most > 0.7, "{most}");
             continue;
         }
-        assert_eq!(t.me().hp, whole(kind) * 0.5);
+        assert_eq!(t.me().hp, whole(kind) * 0.25);
         let up = |t: &Led| {
             let f = &t.play().fighters[0];
             f.doll.is_none() && f.recovery == 0
@@ -789,6 +812,69 @@ fn the_roll_after_a_lunge_goes_on_with_its_key() {
     let round = (kind.model().length(Clip::Roll) / DT) as usize;
     t.wait(round * 2);
     assert!(rolls(&t) && t.holds(), "one round, and the key is down");
+}
+/// A wolf next to a person, and it has just got hold of them.
+fn grabbed(kit: &[&'static str]) -> Led {
+    let mut t = Led::new(Beast::Wolf, kit);
+    let grab = (Beast::Wolf.row().moves.iter())
+        .find(|m| m.name == "grab")
+        .unwrap();
+    let What::Blow(blow) = grab.what else {
+        panic!("the grab is a blow");
+    };
+    let at = t.me().at + mark(Beast::Wolf, grab.clip, blow);
+    t.put(at);
+    (t.aim, t.key) = (at, Some(grab.button));
+    assert!(t.until(120, Led::holds), "no hold");
+    t
+}
+#[test]
+fn a_wolf_hangs_on_to_a_person_and_tears() {
+    let mut t = grabbed(&[]);
+    let (at, hp) = (t.other().at, t.other().hp);
+    let (mut away, mut hurts) = (0_f32, 0);
+    for k in 0..200 {
+        t.key = t.key.filter(|_| k < 60);
+        t.tick();
+        hurts += usize::from(t.play().touches.iter().any(|x| x.id == 1 && x.amount > 0.));
+        away = away.max(t.other().at.distance(at));
+        assert!(t.play().fighters[1].doll.is_none(), "it throws them over");
+    }
+    assert!(hurts >= 2 && t.other().hp < hp, "{hurts} rounds");
+    assert!(!t.holds(), "it never lets go");
+    assert!((0.03..0.8).contains(&away), "jerked {away} m");
+}
+#[test]
+fn whoever_pulls_or_strikes_back_is_out_of_the_teeth() {
+    let mut t = grabbed(&[]);
+    let mut ticks = 0;
+    while t.holds() && ticks < 200 {
+        t.them.roll = ticks % 8 < 4;
+        t.tick();
+        ticks += 1;
+    }
+    assert!(ticks < 100, "{ticks} ticks of pulling");
+
+    let mut t = grabbed(&[]);
+    let (me, (_, play)) = (t.me(), t.s.stage());
+    let n = play.balance.clone();
+    let most = play.fighters[0].most_health(&n);
+    play.fighters[0].jolt(&me, most * 0.1, 10_000, &n);
+    t.wait(3);
+    assert!(!t.holds(), "a hard hit does not open its teeth");
+}
+#[test]
+fn a_shield_that_strikes_drives_somebody_back() {
+    let mut t = Led::new(Beast::Skeleton, &[]);
+    arm(&mut t.s, &["A01", "H01"]);
+    let at = t.me().at + Vec2::X * 1.1;
+    t.put(at);
+    t.aim = at;
+    let hp = t.other().hp;
+    t.tap(Button::Two);
+    t.wait(70);
+    let far = t.other().at.distance(at);
+    assert!(t.other().hp < hp && far > 0.5, "{far} m");
 }
 /// Each of those that strike with the whole body, and somebody next to what is in the way.
 #[test]
@@ -1079,5 +1165,31 @@ fn a_snap_goes_after_whoever_gives_way() {
             kind.name()
         );
         assert!((0.25..0.9).contains(&(far - still)), "{}", kind.name());
+    }
+}
+#[test]
+fn a_hard_hit_breaks_a_wind_up_but_not_that_of_a_bear() {
+    for (kind, button) in [
+        (Beast::Spider, Button::Left),
+        (Beast::Goblin, Button::Left),
+        (Beast::Imp, Button::Left),
+        (Beast::Crocodile, Button::Two),
+        (Beast::Zombie, Button::One),
+        (Beast::Bear, Button::One),
+    ] {
+        let mut t = Led::new(kind, &[]);
+        t.tap(button);
+        t.wait(8);
+        let me = t.me();
+        let (_, play) = t.s.stage();
+        let n = play.balance.clone();
+        assert!(
+            play.fighters[0].beast.as_ref().unwrap().act.is_some(),
+            "{kind:?}"
+        );
+        let most = play.fighters[0].most_health(&n);
+        play.fighters[0].jolt(&me, most * 0.3, 10_000, &n);
+        let breaks = play.fighters[0].stagger > 0;
+        assert_eq!(breaks, kind != Beast::Bear, "{kind:?}");
     }
 }

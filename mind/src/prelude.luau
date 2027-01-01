@@ -1891,7 +1891,7 @@ function api.give_up()
 		return me.ghost == "free" or nil
 	end)
 end
--- The end of the lessons in First Bell.
+-- The end of the lessons on the island in the sky.
 function api.ring_bell()
 	if me.ghost then
 		return no(GHOST)

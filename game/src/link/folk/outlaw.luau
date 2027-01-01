@@ -7,8 +7,13 @@ local DEEP = 7 -- metres from the middle where a warning is over
 local COIN = cfg.coin
 local RAID = cfg.toll == 0 and next(cfg.takers) == nil -- nobody here takes a toll
 local paid, met = {}, {}
+-- Nobody watches the way during a fight.
+function trespasses(p)
+	return distance(MIDDLE, p) < INSIDE and not (paid[p.name] and paid[p.name] > view.time)
+end
 
 local function against(who, line)
+	wanted[who.name] = view.time
 	if not foe then
 		foe = who.name
 		if line then
@@ -30,7 +35,7 @@ local function struck(by, victim)
 	elseif distance(home, by) > LEASH then
 		return
 	end
-	paid[by.name] = nil
+	paid[by.name], wanted[by.name] = nil, view.time
 	if victim ~= me then
 		against(by)
 	elseif not foe then
@@ -66,14 +71,17 @@ on("said", function(e)
 	elseif cfg.band[e.by.name] then
 		local word, name = string.match(e.party and e.text or "", "^(%a+) (.+)$")
 		if word == "paid" then
-			paid[name] = view.time + PASS
+			paid[name], wanted[name] = view.time + PASS, nil
 		elseif word == "hailed" then
 			met[name] = met[name] or {}
 			met[name].hailed = met[name].hailed or view.time
 		elseif word == "attack" then
 			paid[name] = nil
-			if not foe and e.place and distance(home, e.place) < LEASH then
-				foe, sought = name, e.place
+			if e.place and distance(home, e.place) < LEASH then
+				wanted[name] = view.time
+				if not foe then
+					foe, sought = name, e.place
+				end
 			end
 		end
 	elseif cfg.toll > 0 and not foe and e.text and not e.party and distance(e.by) < 6 then
@@ -132,7 +140,7 @@ end
 local function settle(t)
 	if pending and t and not t.deal then
 		if t.note == "Trade completed" then
-			paid[pending] = view.time + PASS
+			paid[pending], wanted[pending] = view.time + PASS, nil
 			tell_party("paid " .. pending)
 			say(pending .. " has paid. Let them through!")
 		end

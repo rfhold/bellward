@@ -22,7 +22,7 @@ use tokio::{
 };
 
 const HOST: &str = "world.bellward";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const HELLO: Duration = Duration::from_secs(12);
 // A transfer between two books identifies both books and all their pages.
 const MAX_KEYS: usize = 4096;

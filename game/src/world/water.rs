@@ -5,7 +5,7 @@ use crate::{
     draw::*,
     sim::{
         land::depth,
-        teleport::{CIRCLES, FLOOR},
+        teleport::{FLOOR, rings},
     },
     terrain::{Area, Cliff, Deck, FALLS, Field, Skin, TERRAIN, Tree, to_rim},
     world::ground::{PALETTE, Sprig, noise, outside_tarn, wear},
@@ -31,7 +31,12 @@ pub(crate) struct Lot {
 static POSTS: LazyLock<Vec<(Vec2, f32)>> = LazyLock::new(|| {
     let mut all = TERRAIN.posts();
     all.extend(TERRAIN.landmarks.iter().map(|m| (m.at, m.radius() * 0.83)));
-    for c in CIRCLES.iter() {
+    // The horns reach far past the skull.
+    let skulls = TERRAIN.landmarks.iter().filter(|m| {
+        matches!(m.site, crate::terrain::Site::Local(id, _) if TERRAIN.models[id].name == "waste-skull")
+    });
+    all.extend(skulls.map(|m| (m.at, 6.6)));
+    for c in rings().iter() {
         all.push((c.at, FLOOR));
         let middle = |foot: [Vec2; 8]| foot.iter().sum::<Vec2>() / 8.;
         all.extend(c.stones().map(|foot| (middle(foot), 0.42)));
@@ -117,7 +122,7 @@ fn survey(p: Vec2) -> [f32; 5] {
         wood += ((share - 0.10) / 0.5).clamp(0., 1.) / 9.;
     }
     let fields = TERRAIN.fields.iter().map(|f| -f.inside(p));
-    let beds = CIRCLES.iter().map(|c| p.distance(c.at) - FLOOR);
+    let beds = rings().iter().map(|c| p.distance(c.at) - FLOOR);
     let till = fields.chain(beds).fold(4., f32::min).max(-4.);
     let (mut grit, mut moss) = (0f32, 0f32);
     for (skin, at, r) in &TERRAIN.skins {
@@ -281,7 +286,7 @@ impl Frame {
 
     /// One square metre of the training field or the world.
     pub(crate) fn plot(&mut self, cell: Vec2) -> Plot {
-        if self.world.wide && TERRAIN.ocean(cell + 0.5) > FALLS + 4. {
+        if self.world.wide && (TERRAIN.sky(cell) || TERRAIN.ocean(cell + 0.5) > FALLS + 4.) {
             return Plot::default();
         }
         let mut plants = self.plant(cell);
@@ -329,6 +334,9 @@ impl Frame {
     /// Ground and bed.
     fn floor(&mut self, cell: Vec2) {
         use crate::terrain::cave;
+        if TERRAIN.pit.as_ref().is_some_and(|b| b.hides(cell)) {
+            return;
+        }
         if cave::mouths().any(|m| (cave::top(m) - cell).abs().max_element() < 5.) {
             for i in 0..16 {
                 let low = cell + vec2((i % 4) as f32, (i / 4) as f32) * 0.25;
@@ -344,7 +352,7 @@ impl Frame {
             return;
         }
         let near = |c: &&crate::sim::teleport::Circle| c.at.distance(cell + 0.5) < FLOOR + 1.;
-        if let Some(c) = CIRCLES.iter().find(near) {
+        if let Some(c) = rings().iter().find(near) {
             return self.paved(cell, c.at);
         }
         let corners = [vec2(0., 0.), vec2(1., 0.), vec2(1., 1.), vec2(0., 1.)];
@@ -466,6 +474,10 @@ impl Frame {
         }
         if matches!(district, Area::Tundra | Area::Waste) {
             let p = at(125);
+            // The dragon keeps its floor clear.
+            if (TERRAIN.pit.as_ref()).is_some_and(|b| b.inside(p)) {
+                return;
+            }
             if rand(key) < 0.13 && moss > -0.33 && lot.open(p) > 0.34 {
                 let ash = district == Area::Waste;
                 let c = if ash { rgb(0x504043) } else { rgb(0x768494) };
@@ -475,7 +487,8 @@ impl Frame {
                         let q = p + circle(rand(key + i + 30) * TAU) * (i as f32 * size);
                         let s = size * scale;
                         f.cobble(
-                            pos(q, TERRAIN.soil(q).height),
+                            // `sprig` lifts it by the hill.
+                            pos(q, TERRAIN.soil(q).height - TERRAIN.hill(p)),
                             s,
                             s * 0.66,
                             key + i,

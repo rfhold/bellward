@@ -13,7 +13,7 @@ use bellward_effects::{
     net::Host,
     sim::{
         DT, HUMANS, Numbers, Skill, WORLD, bell, foot,
-        items::{ITEMS, Kind, RELICS},
+        items::{ITEMS, Kind, RELICS, SEAL},
         start::GROWN,
     },
 };
@@ -215,7 +215,7 @@ fn add(
     let asked = match soul {
         Some(_) if at.is_some() => {
             return Err(wrong(
-                "Whoever begins at a place of their own does not learn in First Bell",
+                "Whoever begins at a place of their own does not learn on the island in the sky",
             ));
         }
         None if at.is_some() => None,
@@ -230,7 +230,7 @@ fn add(
     let school = asked.filter(|_| folk::teach(&sheets));
     if soul.is_some() && school.is_none() {
         return Err(wrong(format!(
-            "First Bell has no teachers in {name}. `world plant {name}` brings them"
+            "The island in the sky has no teachers in {name}. `world plant {name}` brings them"
         )));
     }
     let start = match at {
@@ -265,12 +265,12 @@ fn add(
     let path = folder.save_token(who, token.show())?;
     folder.save(&sheet)?;
     if school.is_some() {
-        tell!("{who} begins as a pupil in First Bell");
+        tell!("{who} begins as a pupil on the island in the sky");
     } else if let Some(at) = start {
         tell!("{who} begins at {:.1},{:.1}", at.x, at.y);
     } else {
         tell!(
-            "{who} begins in the village. First Bell has no teachers before `world plant {name}`"
+            "{who} begins in the village. The island in the sky has no teachers before `world plant {name}`"
         );
     }
     tell!("{who} lives in {name}. Its token is in {}", path.display());
@@ -392,6 +392,9 @@ fn hand(name: &str, who: &str, item: &str) -> io::Result<()> {
     )))?;
     if ITEMS[usize::from(item)].kind == Kind::Relic {
         let what = ITEMS[usize::from(item)].name;
+        if ITEMS[usize::from(item)].id == SEAL {
+            return Err(wrong(format!("Only guards have the {what}")));
+        }
         return Err(wrong(format!(
             "The {what} comes with the mark of the world: world admin {name} {who}"
         )));

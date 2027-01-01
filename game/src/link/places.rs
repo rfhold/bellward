@@ -2,7 +2,7 @@
 //! plans of the town and from the terrain.
 use crate::{
     build::TOWN,
-    sim::{foot, land::POND, start::START, teleport::CIRCLES},
+    sim::{foot, land::POND, start::START, teleport::rings},
     terrain::{Crop, Span, TERRAIN},
 };
 use glam::Vec2;
@@ -32,7 +32,7 @@ impl Spot {
     }
 }
 /// Buildings by their label in town.txt.
-const BUILDINGS: [(&str, &str, &str); 54] = [
+const BUILDINGS: [(&str, &str, &str); 59] = [
     (
         "stilltown",
         "Stilltown",
@@ -45,6 +45,11 @@ const BUILDINGS: [(&str, &str, &str); 54] = [
         "In Stilltown, beside the jetty",
     ),
     ("reedhouse", "the reed cutters' house", "In Stilltown"),
+    (
+        "mansion",
+        "Dracula's mansion",
+        "West of the graveyard, at the end of a long drive. He is at home",
+    ),
     ("green", "Millbrook", "A farm village with two shops"),
     ("mill", "the Millbrook mill", "Flour and bread"),
     ("mill-house", "the mill house", "Beside the mill"),
@@ -53,22 +58,22 @@ const BUILDINGS: [(&str, &str, &str); 54] = [
     (
         "bell-kitchen",
         "the kitchen yard",
-        "In First Bell. Hemp grows there, and a stove and a fire burn for the first meal",
+        "In the Old Bell. Hemp grows there, and a stove and a fire still burn",
     ),
     (
         "bell-craft",
         "the craft yard",
-        "In First Bell. A furnace, an anvil and a workbench",
+        "In the Old Bell. A furnace, an anvil and a workbench",
     ),
     (
         "bell-trade",
         "the trade yard",
-        "In First Bell. A stall and a chest",
+        "In the Old Bell. A stall and a chest",
     ),
     (
         "bell-runes",
         "the rune yard",
-        "In First Bell. A rune table and a cauldron",
+        "In the Old Bell. A rune table and a cauldron",
     ),
     (
         "inn",
@@ -127,7 +132,27 @@ const BUILDINGS: [(&str, &str, &str); 54] = [
     (
         "castle",
         "the castle",
-        "Walls, a yard and three floors, east of the village",
+        "Terrace, great hall and great tower, east of the village",
+    ),
+    (
+        "castle-gate",
+        "the castle gate",
+        "A gatehouse with a tower, where the street from the village ends",
+    ),
+    (
+        "castle-yard",
+        "the castle yard",
+        "Stable, smithy and well behind the castle gate",
+    ),
+    (
+        "castle-north",
+        "the north wall of the castle",
+        "One walks on it from the terrace to the gatehouse",
+    ),
+    (
+        "castle-south",
+        "the south wall of the castle",
+        "With the round tower, above the shooting range",
     ),
     (
         "headframe",
@@ -359,22 +384,22 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
         ));
         for (name, x, z, what) in [
             (
-                "First Bell",
+                "the Old Bell",
                 240.,
                 -19.,
-                "The gate of the walled school where new characters wake. Only pupils may be inside",
+                "The open gate of the walled headland that was a school once",
             ),
             (
                 "the lookout",
                 232.,
                 13.,
-                "A platform over the eastern sea, on the way to First Bell",
+                "A platform over the eastern sea, on the way to the Old Bell",
             ),
             (
                 "the wayside shrine",
                 182.,
                 -12.,
-                "A quiet place with a bench on the road to First Bell",
+                "A quiet place with a bench on the road to the Old Bell",
             ),
             (
                 "the Oath Ring",
@@ -459,13 +484,13 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
                 "Deepgate",
                 -420.,
                 -217.,
-                "A bridge in the caves between the sinkhole and the crypt",
+                "A bridge in the caves, on the way to the quarry of the old masons",
             ),
             (
                 "the crypt",
                 -505.,
                 -247.,
-                "Beneath the graveyard in the Haunted forest",
+                "Stairs under the graveyard in the Haunted forest lead down into the caves",
             ),
             (
                 "the ruined chapel",
@@ -484,7 +509,7 @@ static ALL: LazyLock<Vec<Spot>> = LazyLock::new(|| {
             all.push(spot(name, Vec2::new(x, z), what));
         }
     }
-    for c in CIRCLES.iter() {
+    for c in rings().iter() {
         // The list is made once and stays.
         let name = format!("the {} circle", c.name).leak();
         let what = format!(
@@ -533,7 +558,7 @@ mod tests {
             assert!(foot::walkable(s.at), "{}", s.name);
             assert_eq!(find(s.name).unwrap().at, s.at, "{}", s.name);
         }
-        for c in CIRCLES.iter() {
+        for c in rings().iter() {
             let spot = find(&format!("{} circle", c.name.to_lowercase())).unwrap();
             assert!(spot.at.distance(c.at) < 0.1, "{}", c.name);
         }

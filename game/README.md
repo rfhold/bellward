@@ -109,6 +109,7 @@ The game saves your five slots, the choices at the top of the Help tab and the k
 * A dash is shorter than a roll and does not protect you. Both cut a cast short.
 * Press Ctrl up to 0.2 seconds early and the roll starts as soon as it can. Press an action during a roll or dash and it starts at the end.
 * With free hands you turn toward your running direction. Any action turns you back.
+* A Strike marks its place for 0.4 seconds before it falls. The mark follows nobody: run or roll out of it.
 * Roll under beams, small orbs and swords, and through a Strike that lands meanwhile. Knives and wind can still hit you. A blink cancels a charge.
 * Aim Heal at a wounded character and hold. It locks onto the first character it reaches and follows them while either of you moves. It lets go when you release, get interrupted, or lose reach or a clear line for a third of a second. Mend restores nearby living characters over time. Revive raises fallen characters within 4.1 metres at half health after a short delay.
 * Walk into the shallows and swim toward the center. Lightning conducts through the water.
@@ -131,17 +132,21 @@ The island has over 420,000 square metres of dry land. You start on River road i
 | Area | What to look for |
 | --- | --- |
 | South beach | Tide pools, coconut palms, a wreck and Smugglers' cave |
-| Flower meadows | Beehives, the orchard, a flower ring, Unicorn hollow and [First Bell](#first-bell) in the east |
+| Flower meadows | Beehives, the orchard, a flower ring, Unicorn hollow and the Old Bell in the east |
 | Hill woods | Pine and birch, rapids, Goblin burrow and the ogre camp |
 | Desert | [Sandgate](#sandgate), the [Oath Ring](#the-oath-ring), the oasis and the tomb. The tracks give firmer footing than the sand. Camels keep their speed on both. |
 | Swamp | Huts on stilts, the sinkhole and bridges over black water. Stay on the tracks to avoid the mud. |
 | Snowy tundra | A hot spring, holes in the ice, the trappers' hut, Bear den and the Troll cave. Footprints fade in the snow. |
 | Haunted forest | The graveyard, the crypt and the chapel ruin |
-| Volcanic wasteland | A crater, an old smelter, smoking vents and a stream of lava |
+| Volcanic wasteland | [The dragon pit](#the-dragon-pit), an old smelter, smoking vents and a stream of lava |
 
-The mine, Troll cave, crypt, sinkhole, tomb, volcanic shaft and the Sunken Fort open into one cave. Walk down the steps for the underground map. More than a kilometre of passages lead past mushrooms, a pool and the hall of the Spider Queen. Each part has its own look: timber and rails in the mine, embers below the wasteland, webs, ice, crypt, giant mushrooms and the pillars of the desert kings. The other four caves each have one entrance. Things dropped underground stay below. A grave needs clear ground under the sky.
+An island hangs in the sky in the north-east corner of the map, where no land and no sea reaches. `assets/land/isle.txt` has its pieces, ways, brooks and loose rocks; `src/terrain/isle.rs` reads them, `src/sim/isle.rs` has the fall and `src/world/isle.rs` draws sky, clouds, fall and the land far below. Whoever steps over the edge falls and lands unharmed by the village. New characters [wake up there](#the-island-in-the-sky).
 
-**Deepgate** lies on the way from the pool to the crypt. A stone bridge crosses a gorge with a lake and a waterfall. Two flights of steps south of the bridge lead down to the bottom, and one can walk under the bridge to the water. A low edge keeps everybody from falling in. `src/terrain/cave.rs` holds the shape and the looks. `assets/land/deep.txt` places what stands in the caves with `buried` rows, and its `lamps` rows are warm lights.
+The mine, Troll cave, crypt, sinkhole, tomb, volcanic shaft and the Sunken Fort open into one cave. Walk down the steps for the underground map. 1.3 kilometres of passages with five loops lead round the hall of the Spider Queen, so nobody has to cross it. Each part has its own rock, floor, main light and landmark: timber and rails in the mine, pillars of basalt below the wasteland, webs, ice, snow, dripstone at the pool, giant mushrooms, camps of goblins behind stakes, a tree in the sinkhole, a dry river, the yard and the quarry where the masons of Deepgate cut their kings, and the painted halls of the desert kings. The other four caves each have one entrance. Things dropped underground stay below. A grave needs clear ground under the sky.
+
+**The hall of the Spider Queen** has three mouths. Silk that grows thicker, prey wrapped at the walls and the skins that she shed announce her at each. On the way from the volcanic shaft the skins grow, and the last one stands over the passage like a gate. A funnel of silk full of glowing eggs marks the back wall.
+
+**Deepgate** lies on the way from the pool to the quarry below the crypt. A stone bridge crosses a gorge with a lake and a waterfall. Two flights of steps south of the bridge lead down to the bottom, and one can walk under the bridge to the water. A low edge keeps everybody from falling in. `src/terrain/cave/shape.rs` holds the outlines of ways and rooms, rock that was left standing, raised floors and looks, and `src/terrain/cave.rs` cuts the cells from them. `src/world/cavern/rock.rs` turns the edge of these cells into closed blocks, low before the eye and tall behind, and has the table of main lights. `src/world/cavern/crag.rs` has one `Crag` row for each `Look`: which form its rock has, how high it stands and how much lies at its foot. `form.rs` and `stone.rs` draw the forms: slabs with overhangs, ice, snow, sawn courses, the dressed wall of Deepgate, earth with roots, hewn rock behind boards, slag, pillars of basalt, stone worn round by water, beds of an old river, brackets of fungus, vines, the stakes of goblins, and the painted walls of the desert kings. `src/world/cavern/ground.rs` says which floor lies where and what is strewn on it, and `slabs.rs` draws the floors that are laid or cracked, calm in the middle and rough at the walls. `paint` in `cavern.rs` has the two tones of each look, and `WORK` the lamps of the quarry, away from which it is dark. `spring` draws the water in the unicorn hollow. A new part of the caves needs a `Look`, points in `LOOKS`, two tones, a `Crag` row, a floor, one light and one landmark. `silk.rs` draws the silk of the queen, bones and leg marks, and `weave.rs` the curtains, ropes, wrapped prey and eggs along the walls. `WOVEN` in it says how much silk hangs where. `tests/cave.rs` looks for places from which one could shoot at the queen or the troll without an answer, and `tests/queen.rs` lets six scripts fight her. Floor and rock are built once for each tile. Floors may rise by 0.7 m in steps that one walks up, and animals live only on the common floor. `assets/land/deep.txt` places what stands in the caves with `buried` rows, and its `lamps` rows are warm lights.
 
 **Areas run into each other.** Trees and plants of one area grow up to 20 m into the next, and heather, brambles, rushes, foxglove and bracken grow along the border. The wasteland, the desert and the beach keep their own rim. Broad trees, birches and pines have several shapes, willows grow in the swamp and bare trees in the haunted forest. `src/terrain/area.rs` decides what grows where, `src/world/verge.rs` draws the border and `src/world/trees.rs` the trees.
 
@@ -159,16 +164,28 @@ Mithril and Adamant now lie only in the wasteland. Dotted circles on the map div
 | 100 to 78 m | The best 6 stacks |
 | 78 to 56 m | The best 10 stacks |
 | 56 to 30 m | The best 15 stacks and your best worn piece |
-| Inside 30 m | Everything except the admin relics and the Threefold pendant |
+| Inside 30 m | Everything except the admin relics, the Watch seal and the Threefold pendant |
 
 The game ranks things by the level they need. Plain stones rank last. No teleport takes you out, even with a party. The caves below the wasteland follow the usual rules. Scripts see the ring in `me.wasteland` and the item ids in `me.stakes`.
+
+#### The dragon pit
+
+The way leads down through the ribs of a dead dragon into the burning bowl where the living one guards its gold. Outside the ash is cold and quiet. Only the floor of the pit is hot, and it grows hotter toward the walls. The edge of the rim lies close to the ring of 30 m: whoever goes over it loses everything at death.
+
+- From the southern adit a trail climbs past claw marks to a look-out on the rim. It passes a half-melted shield and a broken lance, meets the trail from Ember Fort at the skull, and goes down a ramp under the ribs, above the hoard. The skull points the way, and the outer half of the broken rib lies on the ramp.
+- In the east the lava breaks through the rim. A path beside it leads level to the floor.
+- A pair of tusks marks each way out: the foot of the ramp and the gap in the east.
+- One can drop from the rim except where tall columns stand on it. Nobody climbs back up the walls.
+- Two blocks of molten basalt on the floor give cover from the breath.
+
+The `pit` row in `assets/land/waste.txt` holds the shape, with six numbers for each direction, and `claw` rows are the marks. `src/terrain/pit.rs` makes the ground and the walls that stop people, `src/world/pit.rs` draws them as two closed rows of columns, each with its own width and height. `CROWNS` in the first are the tall groups of columns; the south has none, for there the wall stands before the eye. What an old save kept inside a wall comes to the nearest open place (`settled` in `src/link/moment.rs`). Heights below the ground belong to the caves, so the floor lies level with the land and the rim rises round it. `tests/pit.rs` walks every way in and out.
 
 ### River road
 
 | Area | Where | What stands there |
 | --- | --- | --- |
 | Village | middle | Inn, square, market, smithy, watchtower, houses, barn, pond |
-| Castle | east | The castle on its rise above the village |
+| Castle | east | The castle on its terrace, at the end of the village street |
 | Mine | north-west, across the bridge | Headframe, smelter, miners' row, cliffs |
 | Abbey | north, between mine and village | A ruin with its graves |
 | Timber camp | south-west | Sawmill, lodge, huts, tree houses |
@@ -201,7 +218,7 @@ A chest with two glowing stones stands in the village, south-west of the square,
 
 ### Shops and the watch
 
-`world plant NAME` puts six shopkeepers and five guards into the village of a saved world. It also brings the people of [First Bell](#first-bell), [Sandgate](#sandgate), [Millbrook](#millbrook), [Stilltown](#stilltown), the [Trappers' Post](#the-trappers-post), [Lantern Watch](#lantern-watch), [North Watch](#north-watch), the [Smugglers' Cove](#the-smugglers-cove), the [Oath Ring](#the-oath-ring), the [Toll Fort](#the-toll-fort), the [Frost Keep](#the-frost-keep), [Ember Fort](#ember-fort) and the [Sunken Fort](#the-sunken-fort). Planted people get their health back by themselves, 20 seconds after the last wound. Run it again after an update: it adds only who is missing. It works while the world is stopped.
+`world plant NAME` puts six shopkeepers and five guards into the village of a saved world. It also brings the teachers of the [island in the sky](#the-island-in-the-sky), the people of [Sandgate](#sandgate), [Millbrook](#millbrook), [Stilltown](#stilltown), the [Trappers' Post](#the-trappers-post), [Lantern Watch](#lantern-watch), [North Watch](#north-watch), the [Smugglers' Cove](#the-smugglers-cove), the [Oath Ring](#the-oath-ring), the [Toll Fort](#the-toll-fort), the [Frost Keep](#the-frost-keep), [Ember Fort](#ember-fort) and the [Sunken Fort](#the-sunken-fort). Planted people get their health back by themselves, 20 seconds after the last wound. Run it again after an update: it adds only who is missing. It works while the world is stopped.
 
 Step up to a shopkeeper and press **F**. The number in the corner of an item is its price in Old World Coins. Click goods to ask for them, and click things in your pack to give them. Things that the shop does not buy are dim. The button says the next step: pay, then agree. F, Esc or a step away closes the window and cancels the trade.
 
@@ -216,29 +233,35 @@ Step up to a shopkeeper and press **F**. The number in the corner of an item is 
 
 A new shop has no coins. It pays with goods until customers bring some.
 
-Guards step in when they see somebody strike first. They warn once. A second blow, a kill, or a blow against a shopkeeper or guard starts the fight. A red mark alone does not. Whoever only hits back is safe.
+Guards step in when they see somebody strike first. They warn once. A second blow, a kill, or a blow against a shopkeeper or guard starts the fight. A red mark alone does not. Whoever only hits back is safe. A guard never strikes through somebody who did nothing, so a bystander close by can make it hold back.
+
+Every guard carries a Watch seal (`Z51`). With it a guard never loses reputation. It cannot be dropped, traded, stolen or given, and players cannot get one.
 
 Honest shops trade with nobody who has two or three red marks. Only the [smugglers](#the-smugglers-cove) do. In `folk.txt` the row `anybody` opens a shop to all.
 
-### First Bell
+### The island in the sky
 
-First Bell is a walled headland east of the meadows. New characters of a saved world wake there and learn nine things. The list stands at the upper left until all is done.
+New characters of a saved world wake on an island above the clouds and learn nine things there. The present step stands at the upper left. A longer hint follows when nothing happens for 20 seconds.
 
-| Yard | Teacher | What to do |
+| Place | Teacher | What to do |
 | --- | --- | --- |
-| Kitchen | Fenna | Gather something. Cook something you can eat. |
-| Craft | Joris | Make any one thing. |
-| Trade | Marit | Finish a trade. Put something into the chest. |
-| Practice ring | Roderic | Block a blow, roll, and hit somebody. |
-| Runes | Elowen | Cast a spell. |
+| Garden | Fenna | Gather something. Bake bread at the oven. |
+| Works | Joris | Make a rope at the workbench. |
+| Works | Marit | Trade the rope for a buckler. Put something into the chest. |
+| Ring | Roderic | Block a blow, roll, and beat a skeleton. |
+| Bowls | Elowen | Light both bowls with a spell. |
 
-Then step up to the great bell and press **F**. The gate lets you out. A player's first character also gets eight Soul runes (`Z50`).
+Then step up to the bell and press **F**. Its light carries you down to the village. A player's first character also gets eight Soul runes (`Z50`). There is no way back up.
 
-A player can also click **Skip the school** under the list, and click again to confirm. That takes the character to the Castle circle, a short walk south of the village, at once, without Soul runes and for good. Scripts have no such command.
+Whoever steps, rolls or is pushed over the edge falls and lands by the village, unhurt. Lessons are kept. A pupil who left early has an Island teleport tablet. It needs no runes and is not used up. It takes 30 seconds of standing still and leads back up. The next jump ends where the tablet was used. The tablet cannot be dropped, traded, staked, stored or lost, and it is gone once the bell has rung. What a lesson needs lies ready at its place, also for whoever comes back with nothing. It is lent until the lesson is done: it cannot be dropped, stored or given away, and it stays on the island when its pupil leaves.
 
-Nobody walks out before the bell and nobody comes back in, also not by teleport or on a mount. Players cannot hurt each other inside. The Wardens warn a stranger in the gate once and then strike hard. `src/sim/bell.rs` has the rules.
+On the island nobody can hurt another person, and nobody dies. Whoever is no pupil cannot come up. `src/sim/bell.rs` has the lessons, `src/sim/isle.rs` the jump. `assets/land/isle.txt` places the island.
 
 A Soul rune has no use yet. It can be traded like any other thing.
+
+### The Old Bell
+
+The walled headland east of the meadows was the school before the island. Its gate stands open, and Ansgar and Ysolde sit by it. Saved worlds of that time move their teachers and pupils up to the island once.
 
 The road to the village has a lookout, a shrine with herbs, a wrecked wagon with two goblins near it, and a signpost. `assets/land/road.txt` places them. On the other roads, camps, tower stumps, graves, springs, old statues, arches, giant ribs and wish trees stand beside the way, so that something new comes into sight every 40 m. `assets/land/finds.txt` places those.
 
@@ -447,7 +470,7 @@ Nobody gets runes or goods for free. A new character starts with a hundred runes
 
 The island starts with 602 mobs of 33 kinds. Stags live in the woods, sheep on the pastures by the farms, and hens in the farm yard. Every mob is a character with its own skeleton. Its own brain, a script or a player uses the same controls.
 
-`src/sim/beasts.rs` has one table with a row for each kind: speeds, senses and manners. `assets/balance.txt` holds health, damage, drops and the minutes until another one comes.
+`src/sim/beasts.rs` has one table with a row for each kind: speeds, senses and manners. `assets/balance.txt` holds health, damage, drops and the minutes until another one comes. An animal that a person controls has the same health and damage as a wild one.
 
 | | Health | Another comes after | Drops |
 | --- | --- | --- | --- |
@@ -456,7 +479,7 @@ The island starts with 602 mobs of 33 kinds. Stags live in the woods, sheep on t
 | Chicken | 8 | 4 min | 5 feathers |
 
 * On River road an animal watches whoever comes near. It runs from hits, from spells and arrows close by, from anybody who comes too close, and with a neighbor that runs. Walking gets you closer than running.
-* In the Desert a camel answers a blow with a kick or a spit that slows you. A scorpion waits under loose sand, then comes up to seize and sting.
+* In the Desert a camel answers a blow with a kick or a spit that slows you. A scorpion waits under loose sand, comes up, seizes and then stings.
 * A stag that you corner or hit from close by may turn and butt. A sheep seldom does, and a hen never.
 * A dead animal lies for 7 seconds. Then it fades and its drops lie on the ground. Stags, sheep and chickens return when nobody is near. You can watch all 30 other kinds return. A cow walks out of a barn, an owl flies from a hollow tree, and the surf leaves a crab on the beach.
 * Break a spider's egg sac, block a goblin burrow with a rock or burn a zombie's grave to delay the next one. You can also take a skeleton's skull, drop a Ward rune on a vampire's coffin or freeze an imp's vent. Each delay adds half the usual wait, once per death.
@@ -475,11 +498,58 @@ cargo run --release --locked -j 3 --bin range -- --as chicken --bots 1v1
 
 The first starts in the world, the second on the small field. Move and sprint as usual. The moves of the kind lie on **left click**, **right click**, **Space**, **1**, **2** and **3**, and **F** lets it eat. Point at the health bar to read them. Some moves go on for as long as you hold the key. Its moves take the place of spells and items, so those bars stay away.
 
-Wolves surround their prey and attack in turns. Spiders hang from branches and catch people in webs. Crocodiles hide underwater and lunge. Skeletons guard their ground with a bow or a sword and shield. Ravens steal unattended items. Donkeys turn to kick an attacker.
+Wolves come in from the side and attack in turns. Spiders hang from branches and catch people in webs. A wolf also grabs hold and tears twice: pull free with the roll key, or hit it hard. Crocodiles hide underwater and lunge. Skeletons with a sword and shield run down whoever backs away, strike overhead and push with the shield up close. Others shoot with a bow, and step aside if a trunk stands in the way. The bones of a skeleton gather once, after less than two seconds, and it stands again with a quarter of its health. Nothing hurts them while they do, but a push scatters dead bones for good. An ogre throws boulders at a distance and rushes with its shoulder from up to 8 m. Ravens steal unattended items. Donkeys turn to kick an attacker.
 
-The four bosses start with two attacks. They add two moves at two thirds of their health and two more at one third. To change how they choose, edit `assets/bosses/NAME.luau` during play. Each script sees `me.phase` and `me.available` and calls `press` like any character script.
+The other common mobs have an answer to distance as well:
 
-Their homes show who lives there: the troll has a larder, the Spider Queen her eggs, the dragon a hoard between crags and old bones, and Dracula his crypt.
+| Mob | What it does | Your chance |
+| --- | --- | --- |
+| Spider | Throws a web first and leaps up to 5 m at whoever is caught | Tear free or roll before the leap lands |
+| Goblin | One goes in, stabs and hops back while the others throw knives. One alone keeps away until you hurt it, and it still steals. | Fight them one at a time |
+| Imp | Blinks to where you will be and bursts, then blinks away | Roll as it appears |
+| Bear | Stands up, then charges up to 10 m. It roars only up close and turns to you first, but the roar hits everybody within 5 m, also behind it. No hit staggers it, and it gives no pause to whoever sprints from its blow. | Two seconds to read the charge |
+| Crocodile | Surges up to 11 m out of the water, then hurries back. On the way it snaps once at whoever stands in its path. | Hit it on land, but not from the front |
+| Zombie | Falls at your legs, or digs its way to you from up to 12 m. Both hold you for 1.2 s. It rises once, with a quarter of its health. | It is slow to get up after either, and slower than a sprint |
+| Scorpion | Its pincers hold you, and the sting follows 0.4 s later. Over sand it runs up to 14 m under the surface. | A hard hit opens the pincers. The moving sand shows where it comes up. |
+| Ghost | Goes through walls and people and comes out up to 12 m away, mostly behind you. Its wail slows for 5 s. | It shows itself 0.7 s before it strikes |
+| Vampire | Circles and waits. It turns to mist when you cast, and swoops up to 14 m as a bat. It drinks only from whoever stands still or is held. | Keep moving. Any fair hit stops the drinking. |
+| Werewolf | One drives you while the others wait in your way and leap when you come toward them. The first one howls. | The leap takes 1.1 s. The change into a wolf is a moment to strike. |
+| Crab | Leaves you alone until you hurt it. Then it comes sideways, fast, and rushes the last 6 m. After a pinch it shuts its pincers against the next spell from the front. | It turns slowly behind its pincers, so go round it |
+| Bull | Leaves you alone until you hurt it. Then it paws the ground for 1.5 s and charges up to 16 m, a little past you. No hit stops it. | Stand before a tree, a rock or a wall: it stands dazed for 2 s if it runs into one |
+| Unicorn | Keeps 7.5 m away, blinds you with a flash and runs at you with its horn. Its kick is for whoever stands behind it. | One fair hit ends its healing |
+
+Bears, crocodiles and vampires that went home heal there, but they stand up at once to whoever goes on hurting them.
+
+Fierce mobs follow the same rules, except for the four bosses:
+
+* A blow turns with you and aims at the place where you will be when it lands. Walking aside or round a mob is no way out. A roll, a sprint begun in time, a wall or a trunk is.
+* It keeps its direction only for the last 0.07 to 0.2 s: longer for a heavy blow, shorter for a quick one. The game works this out from the clip, so a new move needs no numbers for it.
+* Shots and leaps aim ahead by the time that they fly. Whoever changes direction late is not hit.
+* One hit that takes at least 8% of the health, and at least 12 points, breaks a blow that is still being wound up, except that of a bear or the charge of a bull. After that the mob is safe from it for 4.5 s.
+* At most one or two of a kind attack you hand to hand at the same time. Archers shoot without waiting for a turn.
+* A mob that is hurt follows you up to 18 m past its limit, but never more than twice as far as the limit. If it cannot reach you, it takes cover. When it gives up, it runs home and heals 20% of its health each second.
+
+The four bosses aim in the same way. What they notice by themselves has not changed, but one that is hurt goes for whoever hurt it up to 44 m away, within the bounds of its home. If it cannot get there it takes cover. After the third time without an attack in between it goes home and heals. The spider queen stays on her thread for 6 s at most, and for 2.5 s if she is hurt there. Then she comes down and goes on fighting. Ordinary spiders wait on theirs as long as they like.
+
+The four bosses start with two attacks. They add two moves at two thirds of their health and two more at one third. They fight on their feet: they go round you with their eyes on you, come in for one to three blows, and get out again or stand for a moment. That moment is yours. They go for whoever misses a blow, heals, casts or runs out of breath, but only 0.2 to 0.45 s after it can be seen.
+
+| Boss | How it fights | Blows in a row | Chance to hit back |
+| --- | --- | --- | --- |
+| Troll | Patient. Stands his ground, turns slowly with you and whirls round at whoever stays behind him. Roars and slams when two or more are near. Blasts do not throw him over | Mostly one or two | Long, after the club |
+| Dracula | Waits for a mistake, then claws with both hands. Steps aside and feints more than anybody | One or two. Three only if you made a mistake | About a second, longer after more claws. Once thrown over, he stands firm for some seconds |
+| Spider Queen | Never stands. Comes in from the side for a stab, goes up her thread when pressed | Mostly one | Short, longer after a web that caught somebody. Whoever gets free of a web is safe from the next one for 6 s. Blasts do not throw her over |
+| Black dragon | Comes on and never dodges. Dives, or lands on somebody | Mostly one or two | The longest, after a blow or a landing |
+
+`src/sim/beasts/duel.rs` decides when they go where, and has one `Style` row with the distance, the waits and the habits of each. Their scripts decide which move comes. To change that, edit `assets/bosses/NAME.luau` during play. A script presses a key, or nothing if it wants to come closer first. Besides `me.phase` and `me.available` it sees:
+
+* `me.foe`: whom it fights. `far` is the distance in metres. `behind`, `casting`, `healing`, `blocking`, `rolling`, `swung`, `tired` and `standing` are true or false, and so is `above`: the dragon has to take off to reach them.
+* `me.close`: how many foes stand close to it.
+* `me.around`: how many foes are within 5 m.
+* `me.string`: how many blows of this string it has struck.
+
+Scripts that do not use these still work. If a script fails, the boss goes on with a random move that fits.
+
+Their homes show who lives there: the troll has a larder, the Spider Queen her eggs, the dragon a hoard in its [pit](#the-dragon-pit) below the bones of a larger one, and Dracula a mansion in the west of the forest.
 
 | Boss | Sign before the return | Wait | Script |
 | --- | --- | --- | --- |
@@ -488,7 +558,7 @@ Their homes show who lives there: the troll has a larder, the Spider Queen her e
 | Spider Queen | Webs spread through the passages | 60 min | `spiderqueen.luau` |
 | Black dragon | A shadow crosses the crater | 90 min | `dragon.luau` |
 
-`src/sim/beasts/mind.rs` is the brain. `fight.rs` chooses a move and `moves.rs` plays it on the same controls as yours. `herds.rs` handles places, drops and the return, `ground.rs` knows where an animal may walk, `pose.rs` and `model.rs` play the clips, and `rig.rs` lists the parts of a falling body. `src/character/beast.rs` draws them. `cargo test --release --lib tick_cost -- --ignored --nocapture` prints what they add to a tick.
+`src/sim/beasts/mind.rs` is the brain. `fight.rs` chooses a move and `moves.rs` plays it on the same controls as yours. `herds.rs` handles places, drops and the return, `ground.rs` knows where an animal may walk, `pose.rs` and `model.rs` play the clips, and `rig.rs` lists the parts of a falling body. `src/character/beast.rs` draws them, and `src/character/beast/carriage.rs` fits each body to the slope, leans it into turns and shows hits. That part is only for the eye: the server neither runs nor sends it. `cargo test --release --lib tick_cost -- --ignored --nocapture` prints what they add to a tick.
 
 ### The mark of the world
 
@@ -517,9 +587,40 @@ Walk into a building, or behind one that hides you, and it opens up at the floor
 
 A building is a text file in `assets/buildings/`: rooms, walls, openings, stairs, roof and furniture on a 2 m grid, with straight and 45 degree walls. The commands are listed at the top of `src/build/plan.rs`. `town.txt` says what stands where, turned by any angle; add a new plan's name to `PLANS` in `src/build/town.rs`.
 
-Everything else follows from the plan: corners, sill beams and stone ledges between materials, gables, valleys, chimneys, rails, posts, battlements and door stones. A wall material is one row of `MATERIALS` in `src/build/material.rs` with a family (hard, framed or loose), a rank and a way to lay it. The joins look only at family and rank, so a new row works with every other material at once. `tests/buildings.rs` checks every pair.
+Animals stay out of houses, and whoever is under a roof is safe from them. A line `lair dracula` in a plan makes that one house the home of the kinds named there: they walk and hunt in all its rooms at the ground, and nobody is sheltered from them inside. Other animals still stay out. Upper floors do not belong to a lair. Neither do the stairs up to them: whoever lives there and is thrown onto the stairs or a wall gets up beside them, on its own floor.
 
-`ruin field 6 2 0,0 5,0` makes a broken wall that goes from six courses down to two. `roof violet skirt` lays a ledge of roof round a narrower storey. `ground water` lets a building stand in the river or the sea. `hang` leaves out the posts under a storey.
+Everything else follows from the plan: corners, sill beams and stone ledges between materials, gables, valleys, chimneys, rails, posts, battlements and door stones. A wall material is one row of `MATERIALS` in `src/build/material.rs` with a family (hard, framed or loose), a rank and a way to lay it. The joins look only at family and rank, so a new row works with every other material at once. `tests/buildings.rs` checks every pair. A row with `paint` gets doors and half open shutters in that color; a shutter without room is left out.
+
+`basalt` is dark dressed stone; a wall of it that ends in the open gets a cornice. `tall` is a high pointed window with lead bars, `lancet` a small one. The crafts `railing`, `irongate`, `pier`, `buttress` and `buttress-dark` go with them. What only the mansion has is in `src/build/manor.rs` for the great hall and the drive, and in `src/build/chambers.rs` with one large thing for each other room. `tests/lair.rs` lets a party of five fight its master there.
+
+Roofs are one row of `COVERS` each. `cut` gives the parts their shape, `cap` says how much lighter or darker the ridge is than the slope, `high` limits how tall the roof gets, and `hand` says how rough the hand was that cut the parts, from 0 for metal sheets to 1 for split wood.
+
+| Cover | Parts |
+| --- | --- |
+| `russet` | small clay tiles with a curved back and round ends |
+| `shake`, `moss` | narrow split wood with straight, uneven ends and a few cuts of grain; `moss` is old and green |
+| `slate` | even flat slabs with straight ends |
+| `violet` | thick pointed tiles with a crease down the middle |
+| `raven` | small dark scales on a steep roof |
+| `copper` | long sheets with raised seams |
+| `board` | planks from ridge to eave with battens |
+| `straw` | one deep soft coat with ragged straps at the eaves, a short second coat under a tied roll on the ridge, and a collar round each chimney |
+
+`src/build/roof.rs` lets the ridge sag and the eaves sweep out, and paints sun, weather and moss over the whole slope in broad strokes. The parts of a large roof stand out only at eaves, ridges and worn patches. Under the parts lies a dark layer, so that a gap never shows the wall. `cover straw 6,1` gives the wing over that cell another covering, and `brow 2.5,4` lets the eave swing up over a door. Where two wings of one covering meet, a strip of it fills the valley. A chimney steps aside from ridges and hips and stands in a foot of lead. `roof russet`, a wall of `frame` and the great mug `tankard` at the corner make the inn. `lean 1.4` keeps a wing that leans on a taller wall below that many metres, ends it in front of the wall and lays a weather board over the joint, as at the inn's kitchen.
+
+The wall below decides what a chimney looks like: `field`, `pots`, `brick`, `plain`, `forge` or `noble`, or say it with `flue pots`. The place of a window decides whether it is bright, dim, dark or shut, so that no wall shines all over; `window-lit`, `-dim`, `-dark`, `-shut` and `-cold` choose it, also for `lancet` and `tall`.
+
+Furniture and goods are kinds in `src/build/props.rs`, larger or rarer things crafts in `src/build/crafts.rs`. Both take their legs, planks, vessels, cloth and wheels from `src/build/joinery.rs`, with worn edges and the tones of the walls around them. A lantern keeps a small dark hat, so that its glass is the brightest thing on a street from above. The solids of furniture come from its mesh. `src/build/outlines.rs` holds the exact outline and height of each kind, and the mesh is drawn into it, so a new shape never moves anyone who stands beside it.
+
+`src/build/marks.rs` holds what a building is known by from afar: clock tower, vanes, trade signs, antlers, pennants, the abbey window. They stand on the roof and go with it. `src/build/rooms.rs` holds the one large thing that tells what a room is for, such as the tun, the chandelier or the sea map, and the rugs. A rug takes a dye and a weave, as in `rug-red-star`: `diamonds`, `stripes`, `checks`, `braid`, `star`, `frames`, `zigzag` or `hide`.
+
+`wear snowy` changes a whole building: `mossy`, `snowy`, `sandy`, `burnt` or `ruined`. The last two put out its lights and open holes in the roof that show the rafters.
+
+`ruin field 6 2 0,0 5,0` makes a broken wall that goes from six courses down to two. `roof violet skirt` lays a ledge of roof round a narrower storey. `ground water` lets a building stand in the river or the sea. `hang` leaves out the posts under a storey. On a flat roof `rail 0,4 6,4` puts a low rail in place of battlements, and `gap` leaves out one edge of either. Battlements also leave room where a flight of stairs arrives. `roof flat slab` names its floor. `fill rough 0,0 1,0 1,5 0,5` is a wall of solid stone: it carries a roof or a walk, but it is no room.
+
+Stairs of `slab` fill their cells from side to side, so several beside each other are one broad flight; put `cheek-1` to `cheek-4` along its open sides. Stairs of `oak` have closed steps and a rail on both sides.
+
+A building opens as a whole, so a large place is better made of several. The castle is five plans on one grid: `castle` with hall and great tower, `castle-gate`, `castle-north`, `castle-south` and `castle-yard`. What only the castle has is in `src/build/ward.rs`. `tests/castle.rs` checks that the plans meet, that no roof, board or chimney goes into a wall, a rail, a walk or a room of another building, that no floor ends in the open, and that the yard can be seen from the usual view. `tests/ways.rs` walks into every part and all the way round on the walls.
 
 Props for one trade, such as a miner's cart or a wizard's globe, are in `src/build/crafts.rs`. `tests/buildings.rs` walks through every plan and names each door, bed or stair that nobody can reach.
 
@@ -527,7 +628,7 @@ The ground follows too. Every outer wall gets a bank of soil with stones and wee
 
 | Line | Choices |
 | --- | --- |
-| `ground SOIL`, `yard SOIL`, `path SOIL WIDTH` | `dirt`, `grass`, `gravel`, `mulch`, `tilled`, `flags`, `cobbles`; paths also `steps` and `planks`; `ground` also `water` |
+| `ground SOIL`, `yard SOIL`, `path SOIL WIDTH` | `dirt`, `grass`, `gravel`, `mulch`, `tilled`, `flags`, `cobbles`; a yard of `cobbles fitted` shows no soil in its joints; paths also `steps` and `planks`; `ground` also `water` |
 | `bed PLANTS EDGING` | `flowers`, `herbs`, `shrubs`, `greens`, `mixed`, `bare`; held by `stones`, `logs`, `boards` or `open` |
 | Single plants, placed like furniture | `bush`, `grass`, `flowers-gold`, `lavender`, `cabbage`, `leek`, `ivy` |
 
@@ -537,7 +638,7 @@ Paths and yards wander off the lines you give them: the rim strays, the width ch
 
 Each part is a recipe plus a place. Equal recipes share one mesh across all buildings, and an edit replaces only the parts it changes.
 
-Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town/inn//3/8` moves the player 3 m right and 8 m down from its middle.
+Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town/inn//3/8` moves the player 3 m right and 8 m down from its middle. `town/inn/over` shows it closed from outside; use `GROUNDS_SIZE=3200x2600` with zoom 0.5 and cut out `1600x1000+800+1557` for the size it has in play. `GROUNDS_GUEST=noble` puts a plan that stands nowhere on empty land for one run, `noble+snowy` with wear, and `town/guest/over` shows it. `samples` has every wall and floor, `covers` every roof, `noble` the parts of a dark, rich house.
 
 ## Where things are
 
@@ -561,13 +662,15 @@ Capture scenes: `town/inn` shows a building, `town/inn/1` its upper floor, `town
 
 Scenes and benchmarks can replace the characters on screen. To protect saved worlds, the game refuses `--world` when `GROUNDS_SEQUENCE`, `GROUNDS_POSE` or `RANGE_BENCH` is set.
 
-Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty. `src/range/lineup.rs` and `src/range/casts.rs` list scenes for streams, shots and gathered or held casts, `src/range/rules_demo.rs` and `src/range/ui/demo.rs` for rules and the interface, such as `swing/Ice*3` and `cast/Push*3%full`.
+Set `RANGE_CAPTURE` to a file prefix and `GROUNDS_SEQUENCE` to scenes in the form `name,frames,zoom,yaw,overlay`, separated by semicolons. Each frame saves as a numbered PNG without opening a window. Use a spell or weapon label as the name and add `*2` or `*3` for more runes. The overlay is `hits`, `hud` or empty. `src/range/lineup.rs` and `src/range/casts.rs` list scenes for streams, shots and gathered or held casts, `src/range/rules_demo.rs` and `src/range/ui/demo.rs` for rules and the interface, such as `swing/Ice*3` and `cast/Push*3%full`. `fires` and `arcanes` show many casters at once. `novas/3/1` and `world/nova/-20/-345` hold a Nova at a place, beside somebody under a Dome. `ward/Wall/Orb` raises a shield (`Guard`, `Wall` or `Dome`) and lets an attack strike it; `/x/y/power` may follow, and `none` or `break` can stand in place of the attack. `wards` shows four Domes and six Guards at once. `bolt/stand/0/0` and `bolt/roll/0/0` let a Strike fall on the player there, who stands or rolls out of its mark; `world/bolt/stand/-40/-330/3` does it in the snow with three runes. It starts anew every 90 pictures. `cure/Link/0/0`, `cure/Mend/0/0` and `cure/Revive/0/0` heal people who need it, `world/cure/Mend/-40/-330/3` does it in the snow with three runes. `cures/4` shows four healers close together, `cures/beam` a Heal against a Beam and `cures/free` a Heal that has nobody. In `chains/6` six people hold Chain on each other, and in `chains/mixed` each of the six casts another spell. `meet/blink` breaks off an Orb by a blink, `meet/shock` sends lightning through water and `meet/frost` through a frozen body. `shot/Orb%stop` interrupts an Orb.
 
 ```sh
 RANGE_CAPTURE=/tmp/beam GROUNDS_SEQUENCE="Beam*3,40,1,0,hud" cargo run --release --locked -j 3 --bin range
 ```
 
-`RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. A scene can stand in place of `x,z`, such as `station/anvil/make:Iron sword/count:9,0.8`. Use `RANGE_BENCH=company/hundred,0.395` for a view of 100 equipped visitors around you. The last line includes the number of bodies and meshes drawn. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card.
+`RANGE_BENCH="9,-1,0.395;0,2,0.79,7.15"` plays without a window at each place `x,z,zoom` and prints frame times. A fourth number moves the player east at that pace. A scene can stand in place of `x,z`, such as `station/anvil/make:Iron sword/count:9,0.8`. Use `RANGE_BENCH=company/hundred,0.395` for a view of 100 equipped visitors around you. `again:90/Fire,0.8` starts a scene anew every 90 frames, and people in `chains/` cast for as long as it runs. The last line includes the number of bodies and meshes drawn. `RANGE_SHOTS=/tmp/live` also saves pictures of live play, which blends between ticks as captures do not. `RANGE_PLAIN=1` sends the whole world with every frame instead of keeping it on the graphics card. `RANGE_PASSES=1` adds the time of each pass on the graphics card. The scene `bots-6v6/7` is a fight with many spells.
+
+`RANGE_LOOK` turns parts of the light off to compare pictures and times. It names what stays on: `contact` for the shade where things touch the ground, `soft` for shadows that soften with distance, `rim` for the sky on the upper edges of bodies. `RANGE_LOOK=none` turns all three off; without it all are on.
 
 The scene `work/slate/belt:I07/hold:4` works at the first slate with a pickaxe from the belt. `src/range/gather.rs` lists its other words, such as `gone`, `level:20` and `tab:skills`.
 
@@ -577,7 +680,13 @@ The scene `goal/37.4:-5.6/26:-15:0.1/run/25.3:-18.2:2.8` starts at the first pla
 
 The scene `line/K03+L03/A01+J02@Sword.7%run` lines up the six humans in chosen gear, holding a tick of an action. `lay/I11+Y03` lays items on the ground and `ui-holds/I11+Y03/1` shows them in the pack. `ui-list/S01/0` opens the list of a thing there. `src/range/lineup.rs` lists the variants. A lineup stands still, and a picture is drawn anew only if the tick, zoom or yaw changes: give each lineup in a sequence a slightly different zoom.
 
-The scene `beast/stag/run` shows one animal beside a human on the small field. In place of `run` it takes `stand`, `eat`, `walk`, `trot`, `leap`, `strike`, `hurt`, `fall`, `rise`, `dead`, `drops`, `frozen` or `burn`. `left`, `right`, `space`, `1`, `2` and `3` hold that key of the mob, `scatter` pushes its dead bones apart, and `beast/skeleton/left/C01+D01` puts a bow and arrows into its hands. `herd/-46/64` puts you among the animals of the world. `herd/-46/64/run` runs east there, and `herd/-46/64/hit` throws fire at the nearest one.
+The scene `beast/stag/run` shows one animal beside a human on the small field. In place of `run` it takes `stand`, `eat`, `walk`, `trot`, `leap`, `strike`, `hurt`, `fall`, `rise`, `dead`, `drops`, `frozen` or `burn`. `left`, `right`, `space`, `1`, `2` and `3` hold that key of the mob, `scatter` pushes its dead bones apart, and `beast/skeleton/left/C01+D01` puts a bow and arrows into its hands. `herd/-46/64` puts you among the animals of the world. `herd/-46/64/run` runs east there, and `herd/-46/64/hit` throws fire at the nearest one. `herd/-268/-196/to:-278:-207:-291:-208` walks along these points without meeting small animals, and `herd/-312/-195/duel:3` fights the nearest boss from its third stage on. `slope/wolf/up/162/-49` lets a mob walk up the hill there; `down`, `along`, `round`, `turn` and `stand` do the rest. `duel/goblin/roll/162/-49/3` lets a player roll away from three goblins there; `circle` walks round them, `back` only backs away, `close` walks up to them and stands still, and `maul` swings the ogre's maul at them. `boss/troll/right/6/18/8` lets a boss use that key against somebody 8 m before it. One more number at the end puts the same boss at rest beside it.
+
+`fight/wolf/circle/-455/-325` is a real fight at that place against a player at the level of the kind who walks round it. `roll` in place of `circle` rolls away from each blow, `near` comes close and stands.
+
+`cargo test --release --test mob_duels -- --ignored --nocapture table` lets scripted players fight a wolf, a skeleton and an ogre: three who back away, one who dodges, one who circles and two who step or sprint aside. `SEEDS=100` sets the number of fights and `KINDS=bear,zombie` other mobs. `COUNT=3` sets how many of them there are. `--test mob_aim` counts for each move how many of the blows that begin in reach hit somebody who stands, circles, casts, steps aside, sprints or rolls.
+
+`beast/bear/clip/Dash` plays a clip by its name. `band/goblin/3/32/-127` lets three hunt one person there, with `/below` in the cave. `beast/wolf/pack` lets twenty of a kind come, for `RANGE_BENCH`. `beast/wolf/kin` shows the three looks of a kind side by side, `beast/skeleton/kin/C01+D01` those of the archers. `beast/ogre/hurt`, `behind` and `aside` show a hit from the front, from behind and from the side.
 
 `world/circle/Castle/to:Abbey/party/cast:2` stands in the Castle circle with five others, two seconds into a teleport to the Abbey circle. `src/range/lineup.rs` lists its other words, such as `broke:0.2` and `knows:Castle+Mine`.
 
@@ -590,6 +699,24 @@ The scene `beast/stag/run` shows one animal beside a human on the small field. I
 Animals are not part of that script. Build one with `../art/animals/build.sh` and copy its `.glb` to `assets/animals/`.
 
 If a placement changed, also run `tools/sample_placements.py`. It writes the points that `tests/models.rs` compares with the game's own placement.
+
+## Choose a fight
+
+```sh
+cargo run --release --locked -j 3 --bin range -- --launcher
+```
+
+The start screen offers five kinds of fight: **Solo** (against one to three, or free practice), **Teams** (up to six on each side), **Free for all** (three to eight people), **Mobs** (16 kinds of creature and 4 mixed groups) and **Bosses** (troll, Dracula, spider queen, dragon). Behind it stand the chosen people and creatures in the chosen place.
+
+Two clicks begin a fight: a kind, then Start. With keys: `1` to `5` choose the kind, the arrows a row and a cell, and Enter starts. The roles of companions and opponents change with a click or Space. All kinds have a place, your gear, a level, the strength of the bots and the number of runes. Only the player can take a bow, since no brain shoots with one.
+
+Creatures wait in their own area or in the arena, which is the Oath Ring. The dragon and the spider queen are too large for the ring, and crocodiles need water, so they have the training field instead. In such a fight people can hurt each other inside the ring without an oath. Saved and joined worlds keep the rule of the ring.
+
+When a fight is over, the panel tells who won and after how long, and offers it again, a change, or the way back. The pause offers the same. `R` always begins again. If you fall while a companion still stands, the fight goes on, except in a free for all. Dead creatures do not come back.
+
+The last choice of each kind is in `launcher.json` beside the settings. No fight writes into a saved world. With `--island NAME` the screen has one more button, Whole island, which opens that saved world as `--world NAME` does and plays on in it.
+
+`src/bots/fights.rs` holds the fights and finds the places, `src/range/launcher.rs` the input and the end of a fight, `src/range/ui/launcher.rs` the picture. To take pictures, name the cells in the scene: `launcher/Bosses/Against=Dragon/Place=Training field` shows the screen, and `launcher-fight/Teams/Place=Castle yard` plays the fight with a bot in your seat.
 
 ## Bots
 
@@ -673,7 +800,7 @@ cargo run --release --locked -j 3 --bin world -- add yard Ash
 cargo run --release --locked -j 3 --bin world -- run yard
 ```
 
-`add` and `add-player` take `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the first position. Without `--at`, the character begins as a pupil in [First Bell](#first-bell), if `world plant` brought the teachers before. Otherwise it begins in the village. `--soul later` is for a player's second and later characters: they learn the same but get no Soul runes. With `--at` nobody goes to school. Both commands write the token to a file that only you can read.
+`add` and `add-player` take `--human 1` to `6`, `--kit fighter`, `healer` or `guard`, and `--at X,Z` for the first position. Without `--at`, the character begins as a pupil on the [island in the sky](#the-island-in-the-sky), if `world plant` brought the teachers before. Otherwise it begins in the village. `--soul later` is for a player's second and later characters: they learn the same but get no Soul runes. With `--at` nobody goes to school. Both commands write the token to a file that only you can read.
 
 ### One local window
 
@@ -735,7 +862,7 @@ People come and go while a world runs. `Server::open_to` in `src/sim/start.rs` b
 
 The world is lit as lantern dusk. `src/world/ground.rs` holds the palette, turf, path, planting, haze and shadows. `src/world/pond.rs` builds the pond bed, bank, plants and surface. `src/world/wild.rs` shapes the pines and boulders. `src/world/spots.rs` gives every rock with ore its own width, height, slant, shade and small stones from one model of its kind, while `src/world/landscape.rs` handles their damage. Trees, rocks, plants and loose items are built once and redrawn until their state changes. The shading is the "Lantern dusk" block of `src/range/ink.wgsl`, and `src/range/figure.wesl` gives characters and items the same light.
 
-`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and the grass moving beneath it. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` shapes the radial blast and its streaks. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. Bevy adds the bloom.
+`src/spells/magic.rs` builds world-space surfaces and camera-facing strokes. `src/spells/weft.rs` holds what all arcane spells are made of: threads that wind and return, the beam body, the orb, and sparks that fall upward. `src/spells/beam.rs` handles the arcane beam and shared impact effects. `src/spells/orb.rs` draws the bolt, its trail and its hit. `src/spells/stream.rs` draws the beam and the ice stream of the training grounds along the path they flew, which `src/sim/flow.rs` records. `src/spells/blaze.rs` draws fire there, and `src/spells/air.rs` draws wind. `src/spells/lance.rs` and `src/spells/frost.rs` draw the ice spells. `src/spells/held.rs` draws Nova, Burst, Frost, Mend and Revive while you hold them, `src/spells/casting.rs` grows the Orb and the Lance in the hand, and `src/spells/own.rs` draws an element cast on yourself. `src/sim/memory.rs` records what these pictures need. No rule reads it. `src/spells/nova.rs` draws the front of the blast at its true radius and the arms behind it. `src/spells/healing.rs` draws Heal, Mend and Revive in the training grounds. Bevy adds the bloom.
 
 Run `cargo test --locked -j 3 --no-default-features` for the shared simulation and geometry tests. `cargo test --release --test long -- --ignored` plays two hours of random input and checks the rules after every tick.
 

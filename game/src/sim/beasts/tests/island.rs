@@ -29,7 +29,7 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
         let herd = &HERDS[b.mind.as_ref().unwrap().home];
         let below = cave::below(a.at, a.lift);
         assert_eq!(below, herd.lift < 0., "{:?} at {}", b.kind, a.at);
-        let area = if below && !matches!(b.kind, Troll | Dracula) {
+        let area = if below && !matches!(b.kind, Troll) {
             9
         } else {
             TERRAIN.area(a.at) as usize
@@ -48,7 +48,13 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
             b.kind,
             a.at
         );
-        assert_eq!(a.lift, WORLD.stand(a.at, herd.lift));
+        assert_eq!(
+            a.lift,
+            WORLD.stand(a.at, herd.lift),
+            "{:?} at {}",
+            b.kind,
+            a.at
+        );
         if !below {
             assert!(
                 !crate::sim::beasts::returning::by_gate(a.at),
@@ -59,7 +65,7 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
         }
         if b.kind != Crocodile {
             assert!(
-                foot::reached(a.at, foot::storey(a.lift)),
+                foot::reached(a.at, foot::storey_at(a.at, a.lift)),
                 "{:?} unreachable at {}",
                 b.kind,
                 a.at
@@ -84,8 +90,8 @@ fn all_six_hundred_start_in_their_district_and_on_their_floor() {
             Dragon => assert!(a.at.distance(CRATER) < 30.),
             SpiderQueen => assert!(below && a.at.distance(cave::HALL) < 15.),
             Troll => assert!(below && a.at.distance(cave::HALLS[2].0) < 15.),
-            Dracula => assert!(below && a.at.distance(cave::HALLS[3].0) < 15.),
-            // Two at the wreck, for those who come from First Bell.
+            Dracula => assert!(!below && a.at.distance(herd.at) < 15.),
+            // Two at the wreck, for those who come from the Old Bell.
             Goblin => assert!((2..=6).contains(&herd.count)),
             Wolf => assert!((3..=5).contains(&herd.count)),
             _ => {}
@@ -270,4 +276,57 @@ fn dragon_returns_over_the_waterfall_and_lands_at_the_crater() {
         s.play_step([Pad::default()]);
     }
     panic!("still flying at {}", s.snapshot().actors[id].at);
+}
+
+/// Somebody who cannot die keeps it busy for two minutes, on the floor and up on the shelf.
+#[test]
+fn dragon_walks_flies_and_lands_in_its_pit() {
+    let mut s = world();
+    let id = animals(s.snapshot())
+        .find(|(_, a, _)| a.kind == Body::Beast(Beast::Dragon))
+        .unwrap()
+        .0;
+    s.endless(0, true);
+    let pit = TERRAIN.pit.as_ref().unwrap();
+    let (mut flown, mut landed, mut walked, mut air) = (0, 0, 0., false);
+    let mut was = s.snapshot().actors[id].at;
+    for t in 0..120 * 60 {
+        let angle = t as f32 / 60. * 0.25;
+        if t % 240 == 0 {
+            let (actors, play) = s.stage();
+            // It uses every move only when it is badly hurt.
+            actors[id].hp = play.most_health(id) * 0.2;
+            let spoke = pit.spoke(angle);
+            let far = if t % 960 == 720 && spoke.shelf > 1.5 {
+                spoke.back() - 1.5
+            } else {
+                10.
+            };
+            let at = CRATER + Vec2::from_angle(angle) * far;
+            (actors[0].at, actors[0].lift) = (at, WORLD.stand(at, 0.));
+        }
+        s.stage().0[0].hp = 100.;
+        s.play_step([Pad::default()]);
+        let scene = s.snapshot();
+        let a = scene.actors[id];
+        let b = scene.play.as_ref().unwrap().fighters[id]
+            .beast
+            .as_ref()
+            .unwrap();
+        assert!(a.at.distance(CRATER) < 45., "strayed to {}", a.at);
+        if b.place == Place::Ground {
+            landed += usize::from(air);
+            assert!(WORLD.room(a.at, a.lift), "in a wall at {} {}", a.at, a.lift);
+            walked += a.at.distance(was);
+        } else {
+            flown += 1;
+        }
+        air = b.place == Place::Air;
+        was = a.at;
+    }
+    println!("{walked:.0} m on foot, {flown} ticks in the air, {landed} landings");
+    assert!(
+        walked > 20. && flown > 60 && landed > 0,
+        "{walked} {flown} {landed}"
+    );
 }

@@ -1,12 +1,14 @@
 //! Fire. This file reads the snapshot; `blaze.rs` draws each flame.
 use crate::{
     draw::*,
-    sim::{Body, DT, Kind::*, Lull, Parcel, Snapshot, Spell::*, girth, size},
-    spells::beam::smooth,
+    sim::{Body, DT, Effect, Kind::*, Lull, Parcel, Snapshot, Spell::*, girth, size},
+    spells::{beam::smooth, blaze::SCORCH},
 };
 use glam::{FloatExt, Vec2, Vec3, vec3, vec4};
 use std::f32::consts::{PI, TAU};
 
+/// Metres a second that a portion of a stream flies.
+const PACE: f32 = 15.;
 const HEAT: Vec3 = vec3(1.49, 0.34, 0.018);
 
 /// One portion of a fire stream. It keeps the path on which it left the hand.
@@ -64,6 +66,16 @@ pub(crate) struct Landing {
     pub power: u8,
 }
 
+/// Something a portion of a stream left at one place of its way.
+pub(crate) struct Shed {
+    pub from: Vec3,
+    pub dir: Vec3,
+    pub age: f32,
+    pub wide: f32,
+    pub key: usize,
+    pub order: usize,
+}
+
 pub(crate) struct Burst {
     pub at: Vec3,
     /// Full splash radius from the simulation.
@@ -76,6 +88,8 @@ pub(crate) struct Burst {
     pub heavy: bool,
     pub normal: Option<Vec2>,
     pub dir: Vec3,
+    /// Who was struck, or the middle of the blast. The gas opens here first.
+    pub struck: Vec2,
     pub key: usize,
     pub power: u8,
 }
@@ -87,7 +101,8 @@ impl Burst {
 }
 fn shot_radius(heavy: bool, charge: f32, flight: f32, power: u8) -> f32 {
     let r = if heavy {
-        0.34 + charge * (0.23 + 0.25 * smooth(flight / 2.3))
+        // It leaves the hands as large as it was there and swells on its way.
+        0.17 + charge * (0.08 + 0.26 * smooth(flight / 3.2))
     } else {
         0.25
     };
@@ -288,7 +303,91 @@ impl Frame {
                 });
             }
         }
-        self.blaze_character(&licks, heat, trail, actor.heat_power.max(1));
+        let chest = joints[0].lerp(joints[2], 0.6);
+        self.blaze_character(&licks, chest, heat, trail, actor.heat_power.max(1));
+    }
+
+    /// The rules forget a blast long before its smoke is gone, so the picture remembers it. A staged
+    /// study can jump to any tick and must look the same as if it had played, so it keeps nothing.
+    fn remember_blasts(&mut self, state: &Snapshot) {
+        const MOST: usize = 24;
+        let tick = state.tick;
+        let mut ashes = std::mem::take(&mut self.ashes);
+        let keep = state.play.is_some();
+        ashes.retain(|a| keep && a.seen <= tick && a.age(tick) < SCORCH);
+        let hits = |v: &&Effect| matches!(v.kind, Hit(Spark | Inferno));
+        for &blast in state.effects.iter().filter(hits) {
+            let ash = Ash { seen: tick, blast };
+            let same = |a: &&mut Ash| {
+                let b = a.blast;
+                (b.owner, b.kind) == (blast.owner, blast.kind)
+                    && b.a.distance_squared(blast.a) < 0.01
+                    && (a.age(tick) - blast.age).abs() < 0.1
+            };
+            match ashes.iter_mut().find(same) {
+                Some(a) => *a = ash,
+                None => ashes.push(ash),
+            }
+        }
+        ashes.drain(..ashes.len().saturating_sub(MOST));
+        self.ashes = ashes;
+    }
+    fn blasts(&mut self, state: &Snapshot) {
+        self.remember_blasts(state);
+        let ashes = std::mem::take(&mut self.ashes);
+        let mut spared = vec![];
+        for ash in &ashes {
+            let v = ash.blast;
+            if !self.show_cast(v.a, v.lift) {
+                continue;
+            }
+            self.by = v.owner;
+            let age = if ash.seen == state.tick {
+                v.age
+            } else {
+                (ash.age(state.tick) - self.lag * DT).max(v.age)
+            };
+            let whom = v.direct.and_then(|id| state.actors.get(id));
+            let away = whom.map_or(Vec2::ZERO, |a| a.at - v.a);
+            let burst = Burst {
+                struck: v.a + away.clamp_length_max(0.7 * v.radius()),
+                at: pos(v.a, if v.height > 0. { v.height } else { 1.05 }),
+                reach: v.radius(),
+                age,
+                t: age / v.life,
+                flight: v.flight,
+                heavy: v.kind == Hit(Inferno),
+                charge: v.charge,
+                normal: v.ward_normal,
+                dir: pos(v.b.normalize_or(Vec2::X), 0.),
+                key: v.born as usize % 4096 * 53,
+                power: v.stack,
+            };
+            // A flash over everything near, then the light of the flames until they are smoke.
+            let flash = 1. - smooth(age / 0.12);
+            let glow = 1. - smooth(age / if burst.heavy { 0.7 } else { 0.5 });
+            if glow > 0.01 {
+                let c = HEAT * ((1.5 * glow + 1.4 * flash) / v.size().sqrt());
+                self.fire_glow(v.a, v.a, c, burst.reach * (1.5 + 0.7 * flash));
+            }
+            // The gas opens round everybody inside, not only round who was struck.
+            for (i, a) in state.actors.iter().enumerate() {
+                let near = a.at.distance(v.a) < 1.25 * burst.reach && (a.lift - v.lift).abs() < 1.;
+                if age < 0.6
+                    && near
+                    && a.kind.living()
+                    && spared.len() < 16
+                    && !spared.contains(&i)
+                    && !self.covered(a.at, a.lift)
+                {
+                    spared.push(i);
+                    let middle = pos(a.at, a.waist() + self.rise(a.at, a.lift));
+                    self.spared.push(middle.extend(1.15 * a.bulk()));
+                }
+            }
+            self.blaze_burst(&burst);
+        }
+        self.ashes = ashes;
     }
 
     pub(crate) fn fire(&mut self, state: &Snapshot) {
@@ -358,6 +457,7 @@ impl Frame {
                 Some(a) => self.sloped(a.at, a.lift),
                 None => self.level(lift),
             }
+            self.by = owner;
             let mut hot: Option<(Vec2, f32)> = None;
             let mut landings = vec![];
             // Oldest first, so fresh fire paints over the fading pieces.
@@ -420,12 +520,33 @@ impl Frame {
                     self.fire_glow(flat(a.at), flat(b.at), HEAT * 0.4, 1.85);
                 }
             }
+            for f in state.fire_history.iter().filter(|f| f.ray.owner == owner) {
+                let v = f.ray;
+                let key = v.born as usize % 8192 * 97 + owner * 41;
+                let place = 1.6 + 7. * rand(key + 90);
+                if f.quenched || v.flight < place || self.covered(v.a, v.lift) {
+                    continue;
+                }
+                let back = v.flight - place;
+                let since = f.stopped.map_or(0., |t| self.ticks(state.tick - t) * DT);
+                let high = 1.3 - 0.09 * place + 0.012 * place * place + self.rise(v.a, v.lift);
+                self.blaze_shed(&Shed {
+                    from: pos(v.b - f.dir * back, high),
+                    dir: pos(f.dir, 0.),
+                    age: back / PACE + since,
+                    wide: (0.06 + 0.1 * place) * v.size().powf(0.88),
+                    key,
+                    order: v.born as usize,
+                });
+            }
             self.blaze_stream(&flames);
         }
+        self.blasts(state);
         for &v in &state.effects {
             if !self.show_cast(v.a, v.lift) {
                 continue;
             }
+            self.by = v.owner;
             match v.kind {
                 Shot(s @ (Spark | Inferno)) => {
                     let heavy = s == Inferno;
@@ -441,31 +562,21 @@ impl Frame {
                     self.fire_glow(v.a, tail, HEAT * 1.15, 1.35 + ball.radius);
                     self.blaze_ball(&ball);
                 }
-                Hit(s @ (Spark | Inferno)) => {
-                    let burst = Burst {
-                        at: pos(v.a, if v.height > 0. { v.height } else { 1.05 }),
-                        reach: v.radius(),
-                        age: v.age,
-                        t: v.progress(),
-                        flight: v.flight,
-                        charge: v.charge,
-                        heavy: s == Inferno,
-                        normal: v.ward_normal,
-                        dir: pos(v.b.normalize_or(Vec2::X), 0.),
-                        key: v.born as usize % 4096 * 53,
-                        power: v.stack,
-                    };
-                    let fade = 1. - smooth(burst.t);
-                    // A larger blast lights more ground, so it rises over a few frames and spreads thinner.
-                    let wide = v.size();
-                    let rise = 1. / wide + (1. - 1. / wide) * smooth(v.age / 0.12);
-                    let c = HEAT * (1.35 * fade * rise / wide.sqrt());
-                    self.fire_glow(v.a, v.a, c, burst.reach * 1.35);
-                    self.blaze_burst(&burst);
-                }
                 _ => {}
             }
         }
+    }
+}
+
+/// A blast that has been seen, with the tick at which it was seen last.
+pub(crate) struct Ash {
+    seen: u32,
+    blast: Effect,
+}
+impl Ash {
+    /// Seconds since it went off.
+    fn age(&self, tick: u32) -> f32 {
+        self.blast.age + (tick - self.seen) as f32 * DT
     }
 }
 

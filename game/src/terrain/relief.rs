@@ -188,8 +188,7 @@ impl Relief {
             let rise = (0.5 + 0.5 * drift.sin()).powf(1.6);
             let swell = 0.5 + 0.5 * wave(p * 0.045, 133);
             let height = if crater {
-                let ring = (p.distance(super::CRATER) - 62. + wave(p * 0.06, 71) * 2.).abs();
-                foothold * smooth(1. - ring / 16.) * (0.92 + 0.4 * swell)
+                t.pit.as_ref().map_or(0., |b| b.height(p))
             } else {
                 sand * foothold * (0.4 * swell + (0.6 + 0.4 * swell) * rise)
             };

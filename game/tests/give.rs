@@ -68,6 +68,7 @@ fn a_thing_is_given_saved_and_still_worn() {
     for relic in items::RELICS {
         refused(&["give", "yard", "Ash", relic], "world admin");
     }
+    refused(&["give", "yard", "Ash", items::SEAL], "Only guards");
     given(&["admin", "yard"], "Nobody");
     given(&["admin", "yard", NEWCOMER], "Possession tablet");
     given(&["admin", "yard", NEWCOMER], "Wisp lantern");

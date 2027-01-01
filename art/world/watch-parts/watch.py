@@ -37,6 +37,9 @@ def candle(x, y, z, h=.22):
 
 def flag(x, y, top, w, h):
     """A blue cloth with a lantern on it."""
+    if WORN:
+        at = lambda rows, m: Solid.loft([[vec(x+a*w, y-.1+d, top-h*.62+b*w) for a, b in rows] for d in (.05, 0)], m)
+        return H.drape(R, x, y-.02, top, w, h, 'Blue', 'Gold', rod='Iron')+[at([(-.12, 0), (.12, 0), (.18, .22), (.12, .42), (-.12, .42), (-.18, .22)], 'Gold'), at([(-.2, .45), (.2, .45), (.05, .66), (-.05, .66)], 'Bronze'), at([(-.16, -.09), (.16, -.09), (.16, -.03), (-.16, -.03)], 'Bronze')]
     P = [vec(x-w/2, y, top), vec(x-w/2, y, top-h*.86), vec(x, y, top-h), vec(x+w/2, y, top-h*.86), vec(x+w/2, y, top)]; k = len(P)
     V = P+[p+vec(0, .04, 0) for p in P]
     return [Solid.mesh(V, [tuple(range(k)), tuple(range(2*k-1, k-1, -1))]+[(j, i, k+i, k+j) for i in range(k) for j in ((i+1) % k,)], 'Blue'),

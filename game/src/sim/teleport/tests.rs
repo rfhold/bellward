@@ -15,7 +15,7 @@ fn inked(c: &Circle, p: Vec2) -> bool {
 
 #[test]
 fn every_row_of_the_file_makes_a_circle() {
-    assert_eq!((CIRCLES.len(), TERRAIN.circles.len()), (11, 11));
+    assert_eq!((rings().len(), TERRAIN.circles.len()), (11, 11));
     for (name, id, color, at) in [
         ("Meadows", "S06", 0xe893b6, vec2(150., -205.)),
         ("Beach", "S07", 0xf08a72, vec2(-34., 148.)),
@@ -38,13 +38,19 @@ fn every_row_of_the_file_makes_a_circle() {
     );
     for (i, c) in CIRCLES.iter().enumerate() {
         let tablet = &ITEMS[usize::from(c.tablet)];
-        assert_eq!(tablet.kind, items::Kind::Tablet);
+        let high = i == island();
+        let kind = if high {
+            items::Kind::Relic
+        } else {
+            items::Kind::Tablet
+        };
+        assert_eq!(tablet.kind, kind);
         assert_eq!(tablet.name, format!("{} teleport tablet", c.name));
         assert_eq!(
             (of(c.tablet), named(&c.name.to_uppercase())),
             (Some(i), Some(i))
         );
-        assert_eq!(inside(c.at), Some(i));
+        assert_eq!(inside(c.at), Some(i).filter(|_| !high));
     }
     // Every tablet leads somewhere.
     let tablets = (0..ITEMS.len() as items::ItemIndex)
@@ -261,7 +267,7 @@ fn the_stones_of_the_rule_are_those_of_the_model() {
 /// something is found, or where animals graze.
 #[test]
 fn nothing_is_built_over() {
-    for c in CIRCLES.iter() {
+    for c in rings().iter() {
         let near =
             |p: Vec2, by: f32| assert!(c.at.distance(p) > CLEAR + by, "{} stands on {p}", c.name);
         for i in 0..4000 {

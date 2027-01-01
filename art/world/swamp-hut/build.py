@@ -2,6 +2,7 @@
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "_kit"))
 from shape import *
+import hand as H
 
 r = random.Random(812)
 t = Thing('swamp-hut', {
@@ -9,7 +10,7 @@ t = Thing('swamp-hut', {
     'Cedar': (145, 105, 71), 'Sap': (172, 134, 86), 'Cord': (183, 149, 95),
     'Lake': (52, 95, 94), 'Edge': (75, 124, 112), 'Pitch': (34, 35, 32),
     'Rush': (159, 128, 74), 'Gold': (176, 144, 84), 'Dry': (192, 156, 96),
-    'Rain': (124, 104, 63), 'Soot': (79, 72, 62), 'Coal': (234, 159, 72)})
+    'Rain': (124, 104, 63), 'Soot': (79, 72, 62), 'glow coal': (234, 159, 72)})
 
 frame, wall, porch, roof = [], [], [], []
 for x in (-2, 0, 2):
@@ -45,7 +46,7 @@ porch.append(beam((-.49,-1.51,1.31),(.49,-1.51,2.6),.09,.1,'Oak'))
 for x in (-1.27,1.27):
     porch.append(Solid.box((.8,.09,.73),'Pitch',(x,-1.45,1.85)))
     for dx in (-.23,0,.23):
-        porch.append(Solid.box((.17,.04,.49),'Coal',(x+dx,-1.51,1.99)))
+        porch.append(Solid.box((.17,.04,.49),'glow coal',(x+dx,-1.51,1.99)))
     for z in (1.85,2.6):
         porch.append(beam((x-.49,-1.53,z),(x+.49,-1.53,z),.19,.11,'Lake'))
 
@@ -55,22 +56,16 @@ def course(k, lift):
     return [vec(s*w, .025+u*d, 2.88 + 1.89*k + lift)
             for s,u in ((-1,-1),(1,-1),(1,1),(-1,1))]
 
-for i in range(5):
-    lo, hi = i*.192, i*.192+.219
-    hi = min(hi,.982)
-    rings = [course(lo,0), course(lo,.235), course(hi,.134)]
-    roof.append(Solid.loft(rings, ('Rain','Rush','Gold','Rush','Dry')[i]))
-    for a,b in zip(rings[1], rings[1][1:]+rings[1][:1]):
-        n = round((b-a).length/.42)
-        for j in range(n):
-            p = a.lerp(b,(j+.5)/n)
-            if r.random() < .45:
-                roof.append(tube([p-vec(0,0,r.uniform(.26,.36)),p-vec(0,0,.06)], [.21,.143],
-                                 r.choice(('Rain','Rush','Gold')),4,turn=.785))
+low, top = course(0, .03), course(.985, .03)
+roof.append(Solid.loft([course(.01, -.06), course(.98, -.04)], 'Rain'))
+for i in range(4):
+    a, b = low[i], low[(i+1) % 4]
+    roof += H.thatch(r, (a, b, top[i], top[(i+1) % 4]), 4, 'Rush', 'Gold', .23, .42)
+    roof.append(H.ridge(r, a.lerp(top[i], .0)+UP*.1, top[i]+UP*.14, .13, 'Dry', .5))
 for x in (-1.16,0,1.16):
     for s in (-1,1):
-        roof.append(beam((x,.025+s*2.28,3.18),(x,.025,4.99),.076,.084,'Oak'))
-roof.append(beam((-1.65,.025,4.972),(1.65,.025,4.972),.31,.22,'Peat'))
+        roof.append(beam((x,.025+s*2.3,3.24),(x,.025,5.07),.08,.09,'Oak'))
+roof.append(H.ridge(r, (-1.62,.025,4.95), (1.62,.025,4.95), .2, 'Gold', .5))
 for x in (-1.18,0,1.18):
     roof.append(Solid.box((.118,.332,.25),'Cord',(x,.025,4.854)))
 for node, parts in [('piles',frame),('siding',wall),('porch',porch),('thatch',roof)]:

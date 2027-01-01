@@ -13,5 +13,6 @@ for i in range(5):
     x = -1.05+i*.5
     goods.append(tube([(x, -.38, 2.0), (x+.02, -.4, 1.84), (x, -.4, 1.58), (x, -.4, 1.43)], [.02, .07, .05, 0], 'Fish' if i % 2 else 'Leek', 6))
 goods += [lump(R, (.6, .5, .62), 11, 'Straw').moved(1.75, -.75, .28), lump(R, (.55, .5, .5), 11, 'Rope').moved(1.8, -.1, .22)]
+goods += [lump(R, (.13, .13, .13), 8, 'Apple').moved(1.75+math.cos(a)*.13, -.75+math.sin(a)*.12, .6) for a in (0, 1.6, 3.1, 4.7)]
 t.add('full/goods', goods)
 t.save()

@@ -11,7 +11,7 @@ use bellward_effects::{
         Spell::*,
         items::{ITEMS, Pick, Thing, index},
         land::depth_at,
-        teleport::CIRCLES,
+        teleport::rings,
         *,
     },
     terrain::{TERRAIN, cave},
@@ -335,7 +335,7 @@ impl Game {
             let _ = play.fighters[id]
                 .gear
                 .stow(Thing::new(index("U05").unwrap()));
-            for c in CIRCLES.iter() {
+            for c in rings().iter() {
                 let gear = &mut play.fighters[id].gear;
                 if gear.count(c.tablet) == 0 {
                     let _ = gear.stow(Thing::new(c.tablet));
@@ -358,7 +358,7 @@ impl Game {
         // For a teleport it stands still, but does not always hold out.
         let begins = dice.one_in(400);
         if begins || f.travel.is_some() && !dice.one_in(600) {
-            let tablet = CIRCLES[dice.below(CIRCLES.len())].tablet;
+            let tablet = rings()[dice.below(rings().len())].tablet;
             let party = dice.one_in(2);
             return Pad {
                 aim: me + Vec2::X,

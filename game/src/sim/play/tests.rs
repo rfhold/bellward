@@ -797,7 +797,8 @@ fn every_item_can_be_reached_and_taken_on_any_seed() {
     for seed in [0, 7, 35, 36, 99, 1234] {
         let s = Server::sandbox(seed);
         let play = s.state.play.as_ref().unwrap();
-        let placed = items::ITEMS.len() - 1 - items::RELICS.len() - 28;
+        // The seal of the watch lies nowhere either.
+        let placed = items::ITEMS.len() - 1 - items::RELICS.len() - 1 - 29;
         assert_eq!(play.items.len(), placed);
         assert!(play.items.iter().all(|l| {
             l.info().id != items::THREEFOLD

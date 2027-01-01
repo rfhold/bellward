@@ -17,6 +17,6 @@ goods = [g.moved(0, -.58, 0) for g in goods]
 for i in range(5):
     x = -1.15+i*.56
     m = ('Blue', 'Red', 'Straw', 'Purple', 'Green')[i]
-    goods.append(Solid.box((.44, .05, .7-.08*(i % 2)), m, (x, -.4, 1.32+.08*(i % 2))))
+    goods += drape(R, x, -.4, 2.06, .46, .74-.1*(i % 2), m, 'Cream', 1, .04, .04, None)
 t.add('full/goods', goods)
 t.save()

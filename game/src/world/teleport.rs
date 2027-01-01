@@ -3,7 +3,7 @@
 use crate::{
     draw::*,
     models::{Facet, facets, item_facets},
-    sim::teleport::{CIRCLES, Circle},
+    sim::teleport::{CIRCLES, Circle, rings},
 };
 use glam::{Vec2, Vec3, vec2};
 use std::sync::LazyLock;

@@ -1,4 +1,4 @@
-# Every material once, meeting the next one at a slant, with a different one on top.
+# Every wall material once, meeting the next one at a slant, with a different one on top.
 storey
   wall dress 0,0 2,0
   wall mud 2,0 4,2
@@ -9,11 +9,27 @@ storey
   wall rough 12,2 14,2
   wall earth 14,2 16,0
   wall round 16,0 18,0
+  wall pale 0,5 2,5
+  wall frame 2,5 4,7
+  wall basalt 4,7 6,7
+  wall weathered 6,7 8,5
+  wall lime 8,5 10,5
+  wall glass 10,5 12,7
+  wall brick/rough:2 12,7 14,7
+  wall frame/field:2 14,7 16,5
+  wall basalt/dress:2 16,5 18,5
+  window 0.5,0 5.5,2 8.5,0 13.5,2 16.5,0 9.5,5
+  lancet 0.5,5
+  tall 5.5,7 17.5,5
+  door 13.5,7
   roof none
   lantern 3,2.4
   lantern 9,1
   lantern 13,3
   lantern 17,1
+  lantern 3,7.6
+  lantern 9,6.4
+  lantern 13,8
 storey
   wall hewn 0,0 2,0
   wall brick 2,0 4,2

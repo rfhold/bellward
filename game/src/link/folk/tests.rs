@@ -7,7 +7,9 @@ fn everybody_can_stand_there_and_has_a_script_that_compiles() {
         f.mind(1);
         assert!(!f.hello.is_empty() && f.hello.len() <= 200, "{}", f.name);
         assert_eq!(f.role == Role::Shop, !f.sell.is_empty(), "{}", f.name);
-        for p in [f.at].iter().chain(&f.posts) {
+        // On the island a post is the bowl that a teacher aims at.
+        let posts = f.posts.iter().filter(|_| !f.schools());
+        for p in [f.at].iter().chain(posts) {
             let (at, _) = foot::nearest(*p, |_| true).unwrap();
             if at.distance(*p) >= 0.6 {
                 wrong.push(format!("{} at {p}: {at} is free", f.name));
@@ -24,7 +26,8 @@ fn everybody_can_stand_there_and_has_a_script_that_compiles() {
 fn no_shop_sells_for_less_than_it_or_another_pays() {
     // Outlaws take goods too, but never give a coin for them.
     let shops = || ALL.iter().filter(|f| f.role == Role::Shop);
-    let buys = || shops().flat_map(|f| &f.buy);
+    // Marit trades once with each pupil.
+    let buys = || shops().filter(|f| !f.schools()).flat_map(|f| &f.buy);
     for (f, s) in ALL.iter().flat_map(|f| f.sell.iter().map(move |s| (f, s))) {
         for b in buys().filter(|b| b.item == s.item) {
             let (sold, paid) = (s.coins * b.pieces, b.coins * s.pieces);
@@ -63,6 +66,12 @@ fn a_shop_begins_full_without_a_coin_and_deliveries_come_into_the_chest() {
             ..Thing::new(coin)
         });
         folk.deliver(&mut f);
+        if folk.schools() {
+            // Pupils wait for nothing, and it costs nothing.
+            assert_eq!(count(&f.gear.pack, sold.item), sold.stock);
+            assert_eq!(count(&f.gear.pack, coin), 9);
+            continue;
+        }
         assert_eq!(
             count(&f.trade.chest, sold.item),
             sold.pieces.min(sold.stock)

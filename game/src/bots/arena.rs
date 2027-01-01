@@ -208,6 +208,11 @@ fn arrange(seed: u32, entrants: Vec<Entrant>, wall: bool) -> (Server, Bots) {
             .zip(s.play.as_ref().unwrap().fighters.iter().cloned());
         server = Server::populate(people.collect());
     }
+    let bots = enlist(&mut server, seed, entrants);
+    (server, bots)
+}
+/// Those who stand there already get their minds, and learn who is on their side.
+pub(crate) fn enlist(server: &mut Server, seed: u32, entrants: Vec<Entrant>) -> Bots {
     let mut bots = Bots::default();
     let sides: Vec<_> = entrants.iter().map(|e| e.side).collect();
     let mut packs: BTreeMap<(u8, &str), (Beast, Vec<usize>)> = BTreeMap::new();
@@ -228,7 +233,7 @@ fn arrange(seed: u32, entrants: Vec<Entrant>, wall: bool) -> (Server, Bots) {
             bots.add(id, e.temper, seed, brain);
         }
     }
-    (server, bots)
+    bots
 }
 
 /// One fight, as fast as it goes. The same seed and the same entrants give the same outcome.
@@ -612,6 +617,9 @@ impl Score {
             deaths: vec![],
             before: vec![(false, None); sides.len()],
         }
+    }
+    pub fn people(&self) -> &[Tally] {
+        &self.people
     }
     /// Sides with somebody on their feet, or whose bones will get up again.
     pub fn standing(&self, server: &Server) -> Vec<u8> {

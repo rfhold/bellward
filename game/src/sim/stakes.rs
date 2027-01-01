@@ -178,7 +178,12 @@ impl Play {
             self.shed(t, p.at, p.lift, actors);
         }
         if self.fighters[id].outlaw {
-            for t in std::mem::take(&mut self.fighters[id].gear.pack) {
+            let pack = &mut self.fighters[id].gear.pack;
+            let (bound, loose) = std::mem::take(pack)
+                .into_iter()
+                .partition(|t| t.info().kind == Kind::Relic);
+            *pack = bound;
+            for t in Vec::<Thing>::from(loose) {
                 self.trace.item(id, Deed::Dropped, t.item, t.count);
                 self.shed(t, p.at, p.lift, actors);
             }

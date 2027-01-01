@@ -34,7 +34,7 @@ def hull(long, wide, high, m='Tar', inner='Hull', n=9):
     for i in range(n):
         for k in range(5):
             V = [S[i][k], S[i+1][k], S[i+1][k+1], S[i][k+1], I[i][k], I[i+1][k], I[i+1][k+1], I[i][k+1]]
-            c = m if k in (1, 2, 3) else ('Pitch' if (i+k) % 3 == 0 else m)
+            c = tone('Plum', (.95, 1.05)[i % 2]) if k in (0, 4) else tone(m, (.92, 1.08, 1.)[(i+k) % 3])
             out.append(Solid([([V[j] for j in f], q) for f, q in (((0, 3, 2, 1), c), ((4, 5, 6, 7), inner), ((0, 1, 5, 4), c), ((1, 2, 6, 5), c), ((2, 3, 7, 6), c), ((3, 0, 4, 7), c))]))
         for k in (0, 5): out.append(beam(S[i][k]*.5+I[i][k]*.5, S[i+1][k]*.5+I[i+1][k]*.5, .16, .1, 'Grey'))
     return out

@@ -1,5 +1,5 @@
-# First Bell, the walled headland where new characters begin. The wall closes at the water at both ends.
-# The gate stands open for the path finder and the eye. Who may pass is a rule, not a door.
+# The Old Bell, the walled headland that was the school before the island in the sky. The wall closes at the
+# water at both ends. The gate stands open for everybody.
 model bell-wall 1.6 2.9 -
 box bell-wall -3.1,-0.68 3.1,0.68 0 2.9
 model bell-gate 5 5.3 -
@@ -29,7 +29,7 @@ landmark town-chest 231,-61 0 1
 model town-bell 3.2 5.9 -
 box town-bell -2.2,-1.35 -1.45,1.35 0.2 4.8
 box town-bell 1.45,-1.35 2.2,1.35 0.2 4.8
-box town-bell -1.1,-1.1 1.1,1.1 1.8 4.8
+box town-bell -1.45,-1.1 1.45,1.1 1.8 4.8
 landmark town-bell 261,-38.5 0 1
 # What the first lessons need.
 spots hemp 225,-90 227,-91.5 229,-90 225.5,-87.6 231,-91.4

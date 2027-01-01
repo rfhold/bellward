@@ -188,7 +188,7 @@ def striped(ground, band, rows):
 
 def donkey():
     """Pack frame of two crossed pairs of boards on a folded blanket, a basket on each side."""
-    c = Coat(glb('donkey'), ('Body', 'Head', 'Jaw', 'Legs')); m = Tack(c, 71); y = .86; A = (-68, -45, -24, -8, 8, 24, 45, 68)
+    c = Coat(glb('donkey'), ('Body', 'Muscles', 'Head', 'Jaw', 'Legs')); m = Tack(c, 71); y = .86; A = (-68, -45, -24, -8, 8, 24, 45, 68)
     m.drape('Saddle', y, (-.235, -.20, -.02, .15, .185), A, .020, striped(UNDYED, OCHRE * .8, (0, 3)))
     seat = c.round(y, 0, 0)[1]
     for z in (-.150, .110):
@@ -212,7 +212,7 @@ def donkey():
 
 def horse():
     """Leather saddle with a low pommel over a dark blue blanket, two bags behind it."""
-    c = Coat(glb('horse'), ('Body', 'Head', 'Jaw', 'Legs')); m = Tack(c, 73); y = 1.10; A = (-78, -50, -24, 0, 24, 50, 78)
+    c = Coat(glb('horse'), ('Body', 'Muscles', 'Head', 'Jaw', 'Legs')); m = Tack(c, 73); y = 1.10; A = (-78, -50, -24, 0, 24, 50, 78)
     rug = m.drape('Saddle', y, (-.250, -.215, -.02, .20, .235), A, .015, striped(INDIGO, UNDYED * .75, (0, 3)))
     B = (-54, -28, 0, 28, 54); tall = (.080, .098, .056, .046, .066, .108, .100); side = (.03, .85, 1, .85, .03)
     m.drape('Saddle', y, (-.205, -.170, -.095, .035, .115, .165, .190), B, lambda i, j: .024 + (tall[i] - .024) * side[j] - .008 * (j == 2 and 1 < i < 5), lambda c_, n, i: (OLD * (1.0 if n[1] > .8 else .85) if 0 < i < 5 else OLD * .68, 0), low=.008, base=rug)
@@ -234,7 +234,7 @@ def horse():
 
 def camel():
     """Blanket over the hump, on it a padded seat between two arches of wood; two large woven bags behind."""
-    c = Coat(glb('camel'), ('Body', 'Head', 'Jaw', 'Legs')); m = Tack(c, 79); y = 1.66; A = (-80, -48, -22, 0, 22, 48, 80)
+    c = Coat(glb('camel'), ('Body', 'Muscles', 'Head', 'Jaw', 'Legs')); m = Tack(c, 79); y = 1.66; A = (-80, -48, -22, 0, 22, 48, 80)
     rug = m.drape('Saddle', y, (-.300, -.255, -.12, .02, .16, .270, .300), A, .026, striped(MADDER, OCHRE, (0, 5)))
     B = (-40, -22, 0, 22, 40); tall = (.060, .070, .056, .056, .070, .060); side = (.35, .92, 1, .92, .35)
     m.drape('Saddle', y, (-.150, -.115, -.04, .06, .135, .170), B, lambda i, j: .030 + tall[i] * side[j], lambda c_, n, i: (FELT * (1.1 if n[1] > .8 else .95) if 0 < i < 4 else LEATHER, 0), low=.012, base=rug)
@@ -253,7 +253,7 @@ def camel():
 
 def ibex():
     """Light saddle: a small pad of leather on felt, girth and breast strap."""
-    c = Coat(glb('ibex'), ('Body', 'Head', 'Jaw', 'Legs')); m = Tack(c, 83); y = .70; A = (-72, -50, -28, -9, 9, 28, 50, 72)
+    c = Coat(glb('ibex'), ('Body', 'Muscles', 'Head', 'Jaw', 'Legs')); m = Tack(c, 83); y = .70; A = (-72, -50, -28, -9, 9, 28, 50, 72)
     m.drape('Saddle', y, (-.170, -.145, -.02, .125, .150), A, .013, striped(FELT, OCHRE * .75, (0, 3)))
     B = (-48, -30, -13, 0, 13, 30, 48); tall = (.050, .058, .034, .030, .046, .062, .056); side = (.03, .62, .94, 1, .94, .62, .03)
     m.drape('Saddle', y, (-.130, -.108, -.055, .025, .075, .105, .122), B, lambda i, j: .019 + (tall[i] - .019) * side[j], lambda c_, n, i: (LEATHER * (1.08 if n[1] > .8 else .95) if 0 < i < 5 else OLD, 0), low=.007)

@@ -4,7 +4,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "town-parts
 from town import *
 
 t = Thing('town-chest', colors)
-base = [Solid.box((2.5, 1.9, .16), 'Dark', (0, 0, -.06)), Solid.box((2.1, 1.5, .14), 'Stone', (0, 0, .1))]
+base = [Solid.box((2.44, 1.84, .13), 'Dark', (0, 0, -.06)), Solid.box((2.1, 1.5, .14), 'Stone', (0, 0, .1))]
+base += [Solid.box((.6, .3, .17), R.choice(('Dark', 'Stone')), (-.945+.63*i, s*.82, -.06)) for i in range(4) for s in (-1, 1)]
 body = []
 for i in range(5):
     body.append(Solid.box((.316, .96, .62), ('Oak', 'Plank')[i % 2], (-.64+i*.32, 0, .24)))
@@ -16,6 +17,7 @@ for i in range(n):
     P = lambda a, r, x: vec(x, -math.cos(a)*r*1.02, .9+math.sin(a)*r*.86)
     V = [P(a0, .5, -.8), P(a1, .5, -.8), P(a1, .5, .8), P(a0, .5, .8), P(a0, .36, -.8), P(a1, .36, -.8), P(a1, .36, .8), P(a0, .36, .8)]
     lid.append(Solid.mesh(V, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (2, 3, 7, 6), (1, 2, 6, 5), (3, 0, 4, 7)], ('Plank', 'Oak')[i % 2]))
+body += [Solid.box((.1, .1, .5), 'Beam', (s*.79, y, .3)) for s in (-1, 1) for y in (-.47, .47)]
 ends = [Solid.loft([[vec(x, -math.cos(math.pi*k/8)*.44, .88+math.sin(math.pi*k/8)*.38) for k in range(9)] for x in (s*.72, s*.785)][::1 if s > 0 else -1], 'Beam') for s in (-1, 1)]
 iron = []
 for x in (-.66, 0, .66):

@@ -84,12 +84,18 @@ pub(super) struct Press {
 /// Seconds in which one way of moving passes into another.
 const BLEND: f32 = 0.16;
 const BOW: f32 = 0.45;
+/// Ticks for which Dracula keeps his feet once somebody has thrown him over.
+const BRACED: u32 = 300;
 /// How much faster than the clip an animal gets up.
 const RISE: f32 = 1.5;
+/// The same for a skeleton that gathers its bones.
+const SPRINGS: f32 = 2.4;
 /// Share of getting up after which it can run again.
 const UP: f32 = 0.62;
 /// Seconds between a leap or a blow and the next one.
 const REST: f32 = 0.35;
+/// The same after a hit has broken its blow.
+const BROKEN: u32 = 36;
 /// Share of the shoulder height that sinks into deep water.
 const FLOAT: f32 = 0.6;
 /// Metres over the floor at which it hangs on its thread, and metres a second on the way there.
@@ -134,6 +140,14 @@ pub struct Animal {
     cycle: f32,
     going: f32,
     running: f32,
+    /// Ticks for which no push throws it over.
+    #[serde(skip)]
+    pub(super) braced: u32,
+    /// Whom a web of this queen held, and for how many ticks none catches them again.
+    #[serde(skip)]
+    pub(super) freed: Vec<(usize, u32)>,
+    /// Share of standing ready for a fight.
+    wary: f32,
     pub act: Option<Act>,
     /// Ticks until the next leap or blow, and until each move of the table can be done again.
     pub rest: u32,
@@ -162,10 +176,15 @@ pub struct Animal {
     pub holds: Option<Thing>,
     /// Seconds since it was hurt.
     hurt: Option<f32>,
+    #[serde(skip)]
+    sore: f32,
+    /// The tick until which no hit can break its blow again.
+    #[serde(skip)]
+    pub(super) steady: u32,
     /// Where it looks, against the way of the body, and where it wants to.
     look: f32,
     pub glance: f32,
-    /// It lies on the other side than in the clips.
+    /// It lies on the other side than in the clips, or strikes with the other hand.
     mirror: bool,
     /// The pose it was in before, how long that takes to fade, and how long it has.
     from: Option<(Vec<Limb>, f32, f32)>,
@@ -183,7 +202,7 @@ pub struct Animal {
     #[serde(skip)]
     pub(crate) born: Vec2,
     #[serde(skip)]
-    pub(super) born_lift: f32,
+    pub(in crate::sim) born_lift: f32,
     /// A fixed roll for this life, independent of the body's index.
     #[serde(skip)]
     pub(crate) lot: usize,
@@ -197,6 +216,12 @@ pub struct Animal {
     pub(crate) mind: Option<Mind>,
     /// See `Beast::asleep`.
     pub(crate) asleep: bool,
+    /// It ran into something hard, and neither walks nor turns until its stagger is over.
+    #[serde(skip)]
+    pub(crate) dazed: bool,
+    /// Blows that began in the follow-through of another one since it last stood free.
+    #[serde(skip)]
+    pub(super) strung: u32,
     pub(crate) bones: Bones,
 }
 fn towards(now: f32, goal: f32, step: f32) -> f32 {
@@ -240,6 +265,9 @@ impl Animal {
             cycle: own(2),
             going: 0.,
             running: 0.,
+            braced: 0,
+            freed: vec![],
+            wary: 0.,
             act: None,
             rest: 0,
             rests: [0; MOST_MOVES],
@@ -257,6 +285,8 @@ impl Animal {
             grip: None,
             holds: None,
             hurt: None,
+            sore: 0.,
+            steady: 0,
             look: 0.,
             glance: 0.,
             mirror: false,
@@ -273,13 +303,15 @@ impl Animal {
             renewed: false,
             mind: None,
             asleep: false,
+            dazed: false,
+            strung: 0,
             bones: Bones::Whole,
         }
     }
     pub fn model(&self) -> &'static Model {
         self.kind.model()
     }
-    fn playing(&self, clip: Clip) -> Option<f32> {
+    pub(crate) fn playing(&self, clip: Clip) -> Option<f32> {
         self.act.filter(|a| a.clip == clip).map(|a| a.time)
     }
     /// Height of the floor under a body that is not on it.
@@ -331,7 +363,7 @@ impl Animal {
         (self.model().water).is_some_and(|line| depth > line * 1.15)
     }
     /// Metres a second that it makes at most.
-    pub(crate) fn pace(&self, sprint: bool, depth: f32) -> f32 {
+    pub(crate) fn pace(&self, sprint: bool, depth: f32, wild: bool) -> f32 {
         let row = self.kind.row();
         let fast = usize::from(sprint);
         match self.place {
@@ -340,7 +372,7 @@ impl Animal {
             Place::Ground if self.playing(Clip::Dig).is_some() => 0.,
             Place::Under => row.swims[fast],
             Place::Ground if self.floats(depth) => row.swims[fast],
-            Place::Ground => row.paces[1 + fast],
+            Place::Ground => row.wild.filter(|_| wild).unwrap_or(row.paces)[1 + fast],
         }
     }
     /// Radians a second.
@@ -396,10 +428,49 @@ impl Animal {
         self.act.as_mut().unwrap().key = key;
         self.from = Some((old, 0.15, 0.));
     }
-    pub fn hurts(&mut self) {
-        if self.hurt.is_none_or(|t| t > 0.2) {
-            self.hurt = Some(0.);
+    /// The same after a blow that has landed. It is a new press of a key.
+    pub(super) fn strings(&mut self, p: &Actor, depth: f32, number: usize) {
+        let claws = |b: &Self| b.act.is_some_and(|a| a.clip == Clip::Claw);
+        let again = claws(self) && !self.mirror;
+        self.pass(p, depth, number);
+        if claws(self) {
+            self.mirror = again;
         }
+        self.act.as_mut().unwrap().key = Some(self.kind.row().moves[number].button);
+        self.strung += 1;
+    }
+    /// It walks on before its arms are down. The next blow still waits a moment.
+    pub(super) fn steps_out(&mut self, p: &Actor, depth: f32) {
+        let old = self.limbs(p, depth);
+        (self.act, self.strung, self.rest) = (None, 0, (REST * 0.5 / DT) as u32);
+        self.from = Some((old, 0.3, 0.));
+    }
+    /// `share` of its whole health is gone. Many small hurts add up to one that shows.
+    pub fn hurts(&mut self, share: f32) {
+        self.sore += share;
+        if self.sore > 0.04 && self.hurt.is_none_or(|t| t > 0.4) {
+            (self.hurt, self.sore) = (Some(0.), 0.);
+        }
+    }
+    /// A hard hit ends the blow that it winds up.
+    pub(super) fn breaks(&mut self, p: &Actor, depth: f32) {
+        let old = self.limbs(p, depth);
+        (self.act, self.rest) = (None, BROKEN);
+        self.from = Some((old, 0.12, 0.));
+        self.hurt = Some(0.);
+    }
+    /// It breaks off a charge, and stands there dazed.
+    pub(super) fn rams(&mut self, p: &Actor, depth: f32) {
+        self.breaks(p, depth);
+        self.dazed = true;
+        if self.model().has(Clip::Dazed) {
+            self.begin(Clip::Dazed);
+        }
+    }
+    /// The end of that. The stagger says when, and not the clip.
+    pub(super) fn comes_to(&mut self) {
+        self.dazed = false;
+        self.act = self.act.filter(|a| a.clip != Clip::Dazed);
     }
     /// Neither wings nor a thread carry it any longer. Along its thread it falls in `carry`.
     fn let_fall(&mut self) {
@@ -426,25 +497,40 @@ impl Animal {
         if limp {
             self.let_fall();
         }
-        // Turning on the spot takes steps too.
-        let feet = m.reach[1].abs().max(m.radius);
+        // Turning on the spot takes steps too. Legs that find the ground one by one take their own,
+        // see `Bearings`.
+        let own = matches!(m.build, super::Build::FourLegs | super::Build::Upright)
+            && !self.kind.strong();
+        let feet = if own {
+            0.
+        } else {
+            m.reach[1].abs().max(m.radius)
+        };
         let speed = (p.speed * WALK).max(turned.abs() / DT * feet * 0.6);
         let calm = m.walk.speed;
         let going = smooth((speed - 0.06 * calm) / (0.5 * calm));
         self.going = towards(self.going, going, DT / BLEND);
         let limit = calm * if self.running > 0.5 { 1.5 } else { 1.8 };
-        self.running = towards(self.running, share(speed > limit), DT / BLEND);
+        let ahead = !self.squares(self.mind.is_some()) || p.locomotion.dot(p.dir) > 0.5 * speed;
+        self.running = towards(self.running, share(speed > limit && ahead), DT / BLEND);
+        let wary = self.doing == Doing::Fighting && m.has(Clip::Ready);
+        self.wary = towards(self.wary, share(wary), DT / BLEND);
         let stride = m.walk.stride + (m.stride(self.run_clip()) - m.walk.stride) * self.running;
         let step = speed * DT / stride;
-        self.cycle = if self.kind == Beast::Crab && p.locomotion.dot(p.dir.perp()) > 0. {
+        let crab = self.kind == Beast::Crab && p.locomotion.dot(p.dir.perp()) > 0.;
+        self.cycle = if crab {
             (self.cycle - step).rem_euclid(1.)
         } else {
             (self.cycle + step).fract()
         };
         let mut over = None;
         let rate = self.stride_rate();
+        self.braced = self.braced.saturating_sub(1);
+        let springs = self.kind == Beast::Skeleton && self.bones == Bones::Gathered
+            || self.kind == Beast::Dracula;
+        let rise = if springs { SPRINGS } else { RISE };
         if let Some(act) = &mut self.act {
-            act.time += DT * if act.clip == Clip::Rising { RISE } else { rate };
+            act.time += DT * if act.clip == Clip::Rising { rise } else { rate };
             if let Some([from, to]) = m.hold(act.clip).filter(|_| act.held)
                 && act.time >= to
             {
@@ -465,10 +551,10 @@ impl Animal {
                 self.stranger = !self.stranger;
             }
             if !self.next_stride() {
-                self.act = None;
+                (self.act, self.strung) = (None, 0);
                 self.rest = (REST / DT) as u32;
             }
-            if clip == Clip::Dig {
+            if matches!(clip, Clip::Dig | Clip::Dazed) {
                 self.rest = 0;
             }
             self.place = leads(m, clip).unwrap_or(self.place);
@@ -485,6 +571,7 @@ impl Animal {
             let round = m.stride(Clip::Swimming);
             self.beat = (self.beat + speed.max(0.35) * DT / round).fract();
         }
+        self.sore = (self.sore - DT * 0.08).max(0.);
         if let Some(t) = &mut self.hurt {
             *t += DT;
             self.hurt = Some(*t).filter(|t| *t < m.length(Clip::Hurt));
@@ -615,9 +702,14 @@ impl Animal {
     }
     pub(crate) fn bat_limbs(&self, p: &Actor) -> Vec<Limb> {
         let m = &*super::BAT;
-        let flying = m.sample(Clip::Flying, self.beat * m.length(Clip::Flying));
-        let pose = flying.mix(&m.round(Clip::Gliding, self.idle), smooth(self.glides));
-        m.limbs(&pose, pos(p.at, 0.), yaw(p.dir))
+        // In a swoop it beats its wings hard, at the height of a chest.
+        let (beat, glides, height) = match self.act.filter(|_| self.swoops()) {
+            Some(act) => ((act.time * 3.).fract(), 0., 1.1),
+            None => (self.beat, self.glides, 0.),
+        };
+        let flying = m.sample(Clip::Flying, beat * m.length(Clip::Flying));
+        let pose = flying.mix(&m.round(Clip::Gliding, self.idle), smooth(glides));
+        m.limbs(&pose, pos(p.at, height), yaw(p.dir))
     }
     fn run_clip(&self) -> Clip {
         if self.kind == Beast::Goblin && self.holds.is_some() {
@@ -632,6 +724,9 @@ impl Animal {
             return m.sample(Clip::Dig, m.length(Clip::Dig));
         }
         let mut pose = m.round(Clip::Standing, self.idle);
+        if self.wary > 0. {
+            pose = pose.mix(&m.round(Clip::Ready, self.idle), smooth(self.wary));
+        }
         if self.bowed > 0. {
             pose = pose.mix(&m.round(Clip::Eating, self.idle), smooth(self.bowed));
         }
@@ -682,7 +777,7 @@ impl Animal {
             if !matches!(act.clip, Clip::Dig | Clip::Emerge) {
                 now.hips.y -= m.raise(act.clip, act.time);
             }
-            if self.mirror && act.clip == Clip::Rising {
+            if self.mirror && matches!(act.clip, Clip::Rising | Clip::Claw) {
                 now = m.mirror(&now);
             }
             let start = match act.clip {
@@ -728,6 +823,17 @@ impl Animal {
             Some((old, len, age)) => middle(old, &live, smooth(age / len)),
             None => live,
         }
+    }
+    /// The limbs of a hurt body without so much of the clip for a blow from the front.
+    pub(crate) fn less_hurt(&self, p: &Actor, depth: f32, limbs: &[Limb], less: f32) -> Vec<Limb> {
+        if self.hurt.is_none() || self.shown.is_some() || self.ice.is_some() || less < 0.02 {
+            return limbs.to_vec();
+        }
+        let calm = Animal {
+            hurt: None,
+            ..self.clone()
+        };
+        middle(limbs, &calm.limbs(p, depth), less)
     }
     /// Stop in this pose.
     pub(crate) fn freeze(&mut self, p: &Actor, depth: f32) {
@@ -783,6 +889,9 @@ impl Animal {
         self.begin(Clip::Rising);
         self.from = Some((old, 0.35, 0.));
         self.doing = Doing::Standing;
+        if self.kind == Beast::Dracula {
+            self.braced = BRACED;
+        }
         dir
     }
 }

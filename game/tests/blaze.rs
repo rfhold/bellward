@@ -2,7 +2,8 @@
 //! Run with `--nocapture` for vertices per frame.
 mod fixed;
 use bellward_effects::{
-    Range, Vertex,
+    Range,
+    plume::{Plume, Show},
     sim::{Action::Cast, Kind::*, LIVE, Pad, Spell, Spell::*, size},
 };
 use glam::Vec2;
@@ -39,6 +40,12 @@ fn drill(
                     next = next.wrapping_mul(1099511628211) ^ u64::from(x.to_bits());
                 }
             }
+            for p in &g.frame.plumes {
+                for x in bytemuck::cast_slice::<Plume, f32>(std::slice::from_ref(p)) {
+                    assert!(x.is_finite(), "{spell:?} tick {t}");
+                    next = next.wrapping_mul(1099511628211) ^ u64::from(x.to_bits());
+                }
+            }
             assert!(
                 pass == 0 || next == hash,
                 "{spell:?} tick {t} repaints differently"
@@ -70,11 +77,27 @@ fn fire_paints_valid_repeatable_geometry() {
     }
 }
 
-/// How far the tips of long tongues lie from `at` on the ground.
-fn tips(fx: &[Vertex], at: Vec2) -> f32 {
-    fx.iter()
-        .filter(|v| v.ink[2] == 108. && v.ink[0] == 1. && v.color[0] > 0.8)
-        .map(|v| Vec2::new(v.position[0], v.position[2]).distance(at))
+/// How far the burning gas of the largest mass spreads to the side of `at`.
+/// The share of the card that the gas fills was measured on the baked sheets.
+fn spread(plumes: &[Plume], at: Vec2) -> f32 {
+    const FILL: [(f32, f32); 6] = [
+        (6., 0.41),
+        (12., 0.50),
+        (18., 0.58),
+        (24., 0.64),
+        (30., 0.70),
+        (36., 0.74),
+    ];
+    plumes
+        .iter()
+        .filter(|p| p.show < Show::Gust as u8 as f32 && p.cover > 0.5)
+        .filter(|p| Vec2::new(p.at.x, p.at.z).distance(at) < p.x.length())
+        .map(|p| {
+            let k = p.age * 63.;
+            let fill = FILL.iter().rfind(|f| f.0 <= k).map_or(0., |f| f.1);
+            // Past the last picture that still burns there is only smoke.
+            if k > 40. { 0. } else { fill * p.x.length() }
+        })
         .fold(0., f32::max)
 }
 
@@ -113,8 +136,7 @@ fn drawn_blast_reaches_the_simulated_radius_at_each_power() {
                     }
                 }
                 if v.age > 0.12 {
-                    // By now the tail of the shot has gone out, so only the blast has tongues.
-                    fire = fire.max(tips(&g.frame.fx, at) / radius);
+                    fire = fire.max(spread(&g.frame.plumes, at) / radius);
                 }
                 if mark > 0. {
                     seen += 1;

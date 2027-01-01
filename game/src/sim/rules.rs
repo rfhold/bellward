@@ -81,7 +81,9 @@ pub enum Refusal {
     Possess(possess::Why),
     /// Flying about as a light.
     Wisp(possess::Why),
-    /// Ringing the bell of First Bell.
+    /// A pupil has had its share of what grows on the island.
+    Share,
+    /// Ringing the bell of the island.
     Bell(super::bell::Why),
 }
 /// Circles go by their place in `teleport::CIRCLES`.
@@ -101,7 +103,7 @@ pub enum Event {
     Possessed(usize),
     /// It is back in its own body.
     Woke(possess::End),
-    /// It did one of the things that pupils of First Bell have to do.
+    /// It did one of the things that pupils on the island in the sky have to do.
     Lesson(super::bell::Step),
     /// It rang the bell and got so many soul runes.
     Rang {
@@ -332,7 +334,7 @@ impl Fighter {
         match h.action? {
             Action::Bow => Some(self.draw),
             Action::Cast(Inferno | Push) => part(h.age, h.full.max(1)),
-            Action::Cast(Orb | Spark | Lance | Gust) => {
+            Action::Cast(Orb | Spark | Lance | Gust | Strike) => {
                 (h.age < h.due).then(|| h.age as f32 / h.due as f32)
             }
             _ => None,

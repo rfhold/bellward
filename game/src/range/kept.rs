@@ -1,6 +1,6 @@
 //! Trees, ground and other fixed pieces of the world, each uploaded once. The graphics card bends them.
 use super::*;
-use bellward_effects::{Air, Rooted};
+use bellward_effects::{Air, Kept, Rooted, SOFTS};
 use bevy::platform::collections::HashMap;
 
 const GROWN: Handle<Shader> = uuid_handle!("5b0f7a52-6a0e-4a83-9a0c-0f6a3c1d7e21");
@@ -14,11 +14,23 @@ pub struct Grown {
     #[storage(3, read_only)]
     sky: Handle<ShaderBuffer>,
     #[texture(4)]
+    #[sampler(6)]
     moon: Handle<Image>,
+    #[texture(7)]
+    nearby: Handle<Image>,
     #[texture(5, sample_type = "float", filterable = false)]
     ground: Handle<Image>,
+    /// The order of a soft piece among the others.
+    soft: Option<usize>,
 }
 impl Material for Grown {
+    fn alpha_mode(&self) -> AlphaMode {
+        self.soft.map_or(AlphaMode::Opaque, |_| AlphaMode::Blend)
+    }
+    /// Only the order of drawing: before the effects, which are at 0, wherever the piece lies.
+    fn depth_bias(&self) -> f32 {
+        self.soft.map_or(0., |i| 1e5 * (i as f32 - SOFTS as f32))
+    }
     fn vertex_shader() -> ShaderRef {
         GROWN.into()
     }
@@ -51,8 +63,8 @@ impl Material for Grown {
 fn shader() -> String {
     let text = ink()
         .replace(
-            "row: array<vec4f, 28>,",
-            "row: array<vec4f, 28>, people: array<vec4f, 8>, air: vec4f, wind: array<vec2f, 16384>,",
+            "row: array<vec4f, 44>,",
+            "row: array<vec4f, 44>, people: array<vec4f, 8>, frost: array<vec4f, 16>, air: vec4f, wind: array<vec2f, 16384>,",
         )
         .replace("var<uniform> scene", "var<storage, read> scene");
     let from = text.find("@vertex").expect("vertex in ink.wgsl");
@@ -64,9 +76,13 @@ fn shader() -> String {
         &text[to..]
     )
 }
+/// Nothing to see: it is there from the start, so that the program for soft pieces is ready when the first one comes.
+#[derive(Component)]
+pub struct Early;
 #[derive(Resource)]
 pub struct Pieces {
     material: Handle<Grown>,
+    soft: [Handle<Grown>; SOFTS],
     data: Handle<ShaderBuffer>,
     all: HashMap<u64, Entity>,
 }
@@ -75,20 +91,37 @@ pub fn setup(
     mut shaders: ResMut<Assets<Shader>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
     mut materials: ResMut<Assets<Grown>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     sky: Res<sky::Sky>,
 ) {
     shaders
         .insert(GROWN.id(), Shader::from_wesl(shader(), "kept.wesl"))
         .unwrap();
-    let data = buffers.add(ShaderBuffer::from(vec![0u8; 36 * 16 + size_of::<Air>()]));
-    let material = materials.add(Grown {
-        data: data.clone(),
-        sky: sky.data.clone(),
-        moon: sky.moon.clone(),
-        ground: sky.ground.clone(),
-    });
+    let data = buffers.add(ShaderBuffer::from(vec![0u8; 68 * 16 + size_of::<Air>()]));
+    let mut grown = |soft| {
+        materials.add(Grown {
+            data: data.clone(),
+            sky: sky.data.clone(),
+            moon: sky.moon.clone(),
+            nearby: sky.nearby.clone(),
+            ground: sky.ground.clone(),
+            soft,
+        })
+    };
+    let (material, soft) = (grown(None), std::array::from_fn(|i| grown(Some(i))));
+    let none = Rooted {
+        corner: bytemuck::Zeroable::zeroed(),
+        bend: [0.; 4],
+    };
+    commands.spawn((
+        Early,
+        Mesh3d(meshes.add(upload(&[none; 3]))),
+        MeshMaterial3d(soft[0].clone()),
+        NoFrustumCulling,
+    ));
     commands.insert_resource(Pieces {
         material,
+        soft,
         data,
         all: default(),
     });
@@ -112,7 +145,10 @@ pub fn update(
     mut pieces: ResMut<Pieces>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut buffers: ResMut<Assets<ShaderBuffer>>,
-    mut placed: Query<(Entity, &mut Transform, &mut Visibility), With<MeshMaterial3d<Grown>>>,
+    mut placed: Query<
+        (Entity, &mut Transform, &mut Visibility),
+        (With<MeshMaterial3d<Grown>>, Without<Early>),
+    >,
 ) {
     let frame = &mut game.0.frame;
     let kept = &mut frame.kept;
@@ -128,7 +164,11 @@ pub fn update(
         }
         let e = commands.spawn((
             Mesh3d(meshes.add(upload(&corners))),
-            MeshMaterial3d(pieces.material.clone()),
+            MeshMaterial3d(
+                Kept::soft(id)
+                    .map_or(&pieces.material, |i| &pieces.soft[i])
+                    .clone(),
+            ),
             NoFrustumCulling,
             Transform::from_translation(shown.get(&id).copied().unwrap_or_default()),
         ));
@@ -159,8 +199,9 @@ pub fn update(
             seen.set_if_neq(Visibility::Hidden);
         }
     }
-    let mut data: Vec<u8> = bytemuck::cast_slice(&frame.uniforms).to_vec();
+    let mut data: Vec<u8> = bytemuck::cast_slice(&frame.uniforms[..]).to_vec();
     data.extend_from_slice(bytemuck::cast_slice(&frame.kept.people));
+    data.extend_from_slice(bytemuck::cast_slice(&frame.kept.frost));
     data.extend_from_slice(bytemuck::bytes_of(&frame.kept.air));
     let _ = buffers.insert(pieces.data.id(), ShaderBuffer::from(data));
 }

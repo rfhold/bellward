@@ -3,7 +3,7 @@
 use super::*;
 use bellward_effects::sim::items::ItemIndex;
 use bellward_effects::{
-    Frame,
+    DYES, Frame,
     dress::{GHOST, NOBODY, Shape},
     models::{Corner, Mesh as Model, models},
     sim::{BODIES, Beast, Snapshot},
@@ -21,22 +21,14 @@ const SLOTS: MeshVertexAttribute =
     MeshVertexAttribute::new("Slots", 7719103, VertexFormat::Uint16x4);
 const WEIGHTS: MeshVertexAttribute =
     MeshVertexAttribute::new("Weights", 7719104, VertexFormat::Float32x4);
-/// Cloth dye per human.
-const DYES: [[f32; 3]; BODIES] = [
-    [0.045, 0.43, 0.39],
-    [0.68, 0.19, 0.074],
-    [0.29, 0.40, 0.085],
-    [0.16, 0.21, 0.52],
-    [0.46, 0.053, 0.088],
-    [0.86, 0.42, 0.043],
-    [0.21, 0.105, 0.06],
-];
-/// Bytes before the first slot: 28 rows and the owners of 4 vectors.
-const HEAD: usize = (28 + OWNERS * 4) * 16;
+/// Bytes before the first slot: the rows of the frame and the owners of 6 vectors.
+const HEAD: usize = (bellward_effects::ROWS + OWNERS * 6) * 16;
 /// Bodies, their ghosts and loose items. `figure.wesl` has the same number.
 const OWNERS: usize = NOBODY as usize + 1;
 const _: () = assert!(OWNERS == 203);
-type Owners = [[Vec4; 4]; OWNERS];
+type Owners = [[Vec4; 6]; OWNERS];
+/// The height of water that is nowhere near.
+const DRY: Vec4 = Vec4::new(-1000., 0., 0., 0.);
 const MATERIALS: usize = BODIES + 1;
 /// How much of a ghost covers what is behind it.
 const VEIL: f32 = 0.74;
@@ -49,6 +41,8 @@ pub enum Layer {
     Veil,
     /// Shows only what is hidden.
     Behind,
+    /// What one sees of oneself, once more over `Behind`, or a limb shows through one's own cape.
+    Own,
 }
 impl From<&Figure> for Layer {
     fn from(f: &Figure) -> Self {
@@ -67,7 +61,10 @@ pub struct Figure {
     #[storage(3, read_only)]
     sky: Handle<ShaderBuffer>,
     #[texture(4)]
+    #[sampler(6)]
     moon: Handle<Image>,
+    #[texture(7)]
+    nearby: Handle<Image>,
     #[texture(5, sample_type = "float", filterable = false)]
     ground: Handle<Image>,
     layer: Layer,
@@ -92,10 +89,12 @@ impl Material for Figure {
             _ => AlphaMode::Blend,
         }
     }
-    /// Only the order of drawing: after the effects, which are at 0.
+    /// Only the order of drawing. The effects are at 0.
     fn depth_bias(&self) -> f32 {
         match self.layer {
-            Layer::Solid | Layer::Behind => 0.,
+            Layer::Solid => 0.,
+            Layer::Behind => -20.,
+            Layer::Own => -10.,
             Layer::Depth => 10.,
             Layer::Veil => 20.,
         }
@@ -129,6 +128,16 @@ impl Material for Figure {
             let depth = d.depth_stencil.as_mut().unwrap();
             depth.depth_write_enabled = Some(false);
             depth.depth_compare = Some(CompareFunction::Less);
+        }
+        if key.bind_group_data == Layer::Own {
+            if let Some(depth) = &mut d.depth_stencil {
+                depth.depth_write_enabled = Some(false);
+                depth.depth_compare = Some(CompareFunction::Equal);
+            }
+            let targets = d.fragment.iter_mut().flat_map(|f| &mut f.targets);
+            for target in targets.flatten() {
+                target.blend = None;
+            }
         }
         if key.bind_group_data == Layer::Depth {
             if let Some(depth) = &mut d.depth_stencil {
@@ -232,7 +241,7 @@ pub struct Stock {
     plain: [f32; BODIES],
     /// Entities to draw with, those for ghosts and those for the hidden player. The lists grow to the
     /// most that one frame has needed.
-    pools: [Vec<Entity>; 3],
+    pools: [Vec<Entity>; 4],
 }
 
 pub fn setup(
@@ -316,6 +325,10 @@ pub fn setup(
         Shape::BareGoblin,
         meshes.add(upload(&Beast::bare_goblin().mesh)),
     );
+    stock.insert(Shape::Bowman, meshes.add(upload(&Beast::bowman().mesh)));
+    for ((kind, bow, which), look) in Beast::kin() {
+        stock.insert(Shape::Kin(kind, bow, which), meshes.add(upload(&look.mesh)));
+    }
     let mut buffer = ShaderBuffer::from(vec![0u8; HEAD]);
     buffer.resize_buffer((HEAD + 128) as u64);
     let data = buffers.add(buffer);
@@ -339,6 +352,7 @@ pub fn setup(
         texture: texture.clone(),
         sky: sky.data.clone(),
         moon: sky.moon.clone(),
+        nearby: sky.nearby.clone(),
         ground: sky.ground.clone(),
         layer,
     };
@@ -348,6 +362,7 @@ pub fn setup(
         .map(|(layer, texture)| figures.add(figure(texture, layer)))
         .collect();
     materials.push(figures.add(figure(&textures[BODIES], Layer::Behind)));
+    materials.extend(textures.iter().map(|t| figures.add(figure(t, Layer::Own))));
     commands.insert_resource(Stock {
         meshes: stock,
         materials,
@@ -364,7 +379,14 @@ fn appearance(
     view: usize,
 ) -> (Owners, Option<u8>) {
     let play = s.play.as_ref().unwrap();
-    let mut owners = [[Vec4::ZERO; 4]; OWNERS];
+    let mut owners = [[
+        Vec4::ZERO,
+        Vec4::ZERO,
+        Vec4::ZERO,
+        Vec4::ZERO,
+        DRY,
+        Vec4::ZERO,
+    ]; OWNERS];
     let mut me = None;
     for (slot, &index) in frame.figures.owners.iter().enumerate() {
         let id = index & !GHOST;
@@ -383,6 +405,8 @@ fn appearance(
                 dye(),
                 Vec4::ZERO,
                 Vec4::new(-(VEIL * frame.presence(g)).max(0.001), key, 1., g.me.lift),
+                DRY,
+                Vec4::ZERO,
             ];
             continue;
         }
@@ -411,10 +435,14 @@ fn appearance(
         };
         owners[slot] = [
             Vec4::new(
-                a.flinch * 5. * (1. - 0.8 * burn),
+                a.flinch * 5. * (1. - 0.8 * burn) + frame.flash[id],
                 body.dampness(),
                 body.frost_cover(),
-                a.heal * bellward_effects::HEAL_WASH,
+                match frame.soothed[id] {
+                    [m, _] if m < 0. => a.heal * bellward_effects::HEAL_WASH,
+                    // Whole numbers say what soothes them: 2 is green, 4 is gold.
+                    [m, gold] => 2. + 2. * gold + m.min(0.99),
+                },
             ),
             cloth,
             Vec4::from_array(frame.character_light[id]),
@@ -424,16 +452,39 @@ fn appearance(
                 tall,
                 a.lift,
             ),
+            {
+                let [x, y] = frame.whirls[id];
+                let level = if body.depth > 0. { a.lift } else { DRY.x };
+                Vec4::new(level, x, y, 0.)
+            },
+            Vec4::from_array(frame.gusts[id]),
         ];
     }
     owners[usize::from(NOBODY)][1].w = 1.;
     (owners, me)
 }
 
+/// Whether a mesh is cloth that a wind can take hold of, see `blown` in `figure.wesl`.
+fn hangs(shape: Shape) -> u32 {
+    use bellward_effects::{
+        models::Region,
+        sim::items::{ITEMS, Kind},
+    };
+    match shape {
+        Shape::Item { item, .. } if ITEMS[usize::from(item)].kind == Kind::Cape => 1,
+        Shape::Body { region, .. } => match region {
+            Region::Skirt => 2,
+            Region::Hair => 3,
+            _ => 0,
+        },
+        _ => 0,
+    }
+}
+
 fn upload_frame(frame: &Frame, owners: &Owners, capacity: u64) -> ShaderBuffer {
     let slots = bytemuck::cast_slice(&frame.figures.mats);
     let mut data: Vec<u8> = Vec::with_capacity(HEAD + slots.len());
-    data.extend_from_slice(bytemuck::cast_slice(&frame.uniforms));
+    data.extend_from_slice(bytemuck::cast_slice(&frame.uniforms[..]));
     data.extend_from_slice(bytemuck::cast_slice(owners.as_flattened()));
     data.extend_from_slice(slots);
     let size = capacity.max(data.len().next_power_of_two() as u64);
@@ -454,7 +505,7 @@ pub fn update(
         Option<&mut RenderLayers>,
         &mut Visibility,
     )>,
-    mut last: Local<Option<(u32, [[f32; 4]; 28])>>,
+    mut last: Local<Option<(u32, bellward_effects::Rows)>>,
 ) {
     let g = &game.0;
     let s = g.view();
@@ -473,6 +524,9 @@ pub fn update(
     let buffer = upload_frame(&g.frame, &owners, capacity);
     let _ = buffers.insert(stock.data.id(), buffer);
 
+    // Stretched out in the air or on the ground, a body lies far behind the shield on its own back.
+    let own = s.play.as_ref().and_then(|p| p.fighters.get(s.you()));
+    let lands = own.is_some_and(|f| f.leap.is_some_and(|l| l.below() && l.busy()));
     // Ghosts, and animals that go away.
     let thin = |owner: u8| owners[usize::from(owner)][3].x < 0.;
     let stock = &mut *stock;
@@ -481,11 +535,13 @@ pub fn update(
             &[Layer::Solid][..],
             &[Layer::Depth, Layer::Veil],
             &[Layer::Behind],
+            &[Layer::Own],
         ][kind];
         let mine = figures.draws.iter().filter(|d| match kind {
             0 => !thin(d.owner),
             1 => thin(d.owner),
-            _ => Some(d.owner) == me && d.shape != Shape::WolfShadow,
+            2 => Some(d.owner) == me && d.shape != Shape::WolfShadow && !lands,
+            _ => Some(d.owner) == me && d.shape != Shape::WolfShadow && !lands && !thin(d.owner),
         });
         let mut n = 0;
         for (draw, &layer) in mine.flat_map(|d| layers.iter().map(move |l| (d, l))) {
@@ -503,7 +559,9 @@ pub fn update(
                     .get(draw.owner as usize)
                     .and_then(|&id| s.play.as_ref()?.fighters.get(id))
                     .is_some_and(|f| {
-                        f.doll.is_none() && f.beast.as_ref().is_some_and(|b| b.human_shape())
+                        // Whoever falls from the sky has a shadow of its own on the ground.
+                        f.leap.is_some_and(|l| l.down == 0)
+                            || f.doll.is_none() && f.beast.as_ref().is_some_and(|b| b.human_shape())
                     })
                 {
                     RenderLayers::default()
@@ -511,13 +569,18 @@ pub fn update(
                     sky::casts()
                 }
             };
-            let material = match draw.shape {
-                _ if layer == Layer::Behind => 3 * MATERIALS,
-                Shape::Body { human, .. } => usize::from(human) + MATERIALS * layer as usize,
-                _ => BODIES + MATERIALS * layer as usize,
+            let texture = match draw.shape {
+                Shape::Body { human, .. } => usize::from(human),
+                _ => BODIES,
+            };
+            let material = match layer {
+                Layer::Behind => 3 * MATERIALS,
+                Layer::Own => 3 * MATERIALS + 1 + texture,
+                _ => texture + MATERIALS * layer as usize,
             };
             let material = &stock.materials[material];
-            let tag = draw.first | u32::from(draw.owner) << 24;
+            debug_assert!(draw.first < 1 << 20);
+            let tag = draw.first | hangs(draw.shape) << 20 | u32::from(draw.owner) << 24;
             n += 1;
             let Some(&entity) = pool.get(n - 1) else {
                 let mut one = commands.spawn((

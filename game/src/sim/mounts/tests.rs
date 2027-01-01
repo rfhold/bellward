@@ -62,7 +62,7 @@ fn tack_and_rider_follow_the_live_skeleton() {
         let draws = &frame.figures.draws;
         let body = draws
             .iter()
-            .find(|d| d.shape == Shape::Beast(kind))
+            .find(|d| matches!(d.shape, Shape::Beast(k) | Shape::Kin(k, ..) if k == kind))
             .unwrap();
         let tack = draws.iter().find(|d| d.shape == Shape::Tack(kind)).unwrap();
         assert_eq!((body.first, body.owner), (tack.first, tack.owner));

@@ -7,7 +7,10 @@ use super::{
     solid::reaches,
     *,
 };
-use crate::sim::items::ItemIndex;
+use crate::{
+    sim::{bell::PLUCKS, items::ItemIndex},
+    terrain::TERRAIN,
+};
 use glam::Vec2;
 
 /// Work that goes on at a spot.
@@ -232,7 +235,10 @@ impl Play {
             let f = &mut self.fighters[id];
             // The tool of the last stroke is not their own.
             (f.eager, f.tool) = (false, None);
-            match f.means(sort, &n) {
+            let means = f.means(sort, &n);
+            let full = f.pupil.is_some_and(|p| p.plucked >= PLUCKS) && TERRAIN.sky(at);
+            let means = if full { Err(Refusal::Share) } else { means };
+            match means {
                 Ok(tool) => {
                     f.tool = tool;
                     let work = n.work(sort);
@@ -291,6 +297,9 @@ impl Play {
         let Some(item) = sort.gives().and_then(items::index) else {
             return;
         };
+        if let Some(p) = f.pupil.as_mut().filter(|_| TERRAIN.sky(at)) {
+            p.plucked = p.plucked.saturating_add(work.pieces as u8);
+        }
         let gain = work.lesson(&n.levels, None) * work.pieces as f64;
         let left = self.give(id, Some(item), work.pieces, sort, gain);
         self.leave(item, left, at, lift, actors);

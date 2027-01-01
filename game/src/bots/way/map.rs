@@ -148,7 +148,9 @@ impl Map {
         let cell = |x: usize| {
             let cell = z * self.wide + x;
             let p = self.middle(cell);
-            if crate::terrain::TERRAIN.ocean(p) > crate::terrain::TIDE {
+            let land = &crate::terrain::TERRAIN;
+            // Nobody is led over the edge of the island in the sky.
+            if land.ocean(p) > crate::terrain::TIDE || land.sky(p) && land.shore(p) > -0.2 {
                 return vec![];
             }
             let bare = solid.bare(p);

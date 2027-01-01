@@ -814,7 +814,7 @@ fn ground(solid: &Solid, tile: IVec2, underground: bool) -> ColliderBuilder {
     const N: u32 = 4;
     let middle = (tile.as_vec2() + 0.5) * TILE;
     if if underground {
-        middle.distance(cave::POOL) > 9. && middle.distance(cave::GATE) > 24.
+        cave::even(middle, TILE)
     } else {
         solid.plain(middle, TILE)
     } {

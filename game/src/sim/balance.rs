@@ -44,6 +44,13 @@ impl Default for Numbers {
     }
 }
 impl Numbers {
+    /// The same, but whatever dies stays dead.
+    #[cfg(feature = "minds")]
+    pub(crate) fn once(&self) -> Self {
+        let mut all = (*self.0).clone();
+        all.animals.iter_mut().for_each(|a| a.back = 1_000_000);
+        all.into()
+    }
     /// From now on new servers and fresh pages go by these.
     pub fn play_by(&self) {
         *GAME.write().unwrap() = self.clone();
@@ -112,6 +119,8 @@ pub struct Levels {
 pub struct Teleport {
     /// Ticks from the cast to the travel.
     pub cast: u32,
+    /// The same for a pupil who goes back to the island in the sky.
+    pub island: u32,
     /// Runes of each of the two elements, for the caster alone and with the party.
     pub alone: u16,
     pub mounts: u16,
@@ -166,6 +175,8 @@ pub struct Holding {
     pub rest: u32,
     /// From the start of a Strike until the hands are free again.
     pub strike: u32,
+    /// From the press of a Strike, which fixes its place, until it hits.
+    pub warning: u32,
     pub push: u32,
     pub gust: u32,
     pub inferno: u32,
@@ -446,6 +457,7 @@ impl Balance {
         match spell {
             Orb | Spark | Lance => by_power(self.casting.shot, power),
             Gust => self.holding.gust,
+            Strike => self.holding.warning,
             _ => Action::Cast(spell).delay(),
         }
     }
@@ -1006,6 +1018,13 @@ impl<'a> Reader<'a> {
     fn teleport(&mut self) -> Option<Teleport> {
         let s = "teleport";
         let cast = self.ticks(s, "seconds of the cast");
+        // Older files have no such line.
+        let has_island = self.line(s, "seconds of the cast to the island") != 0;
+        let island = if has_island {
+            self.ticks(s, "seconds of the cast to the island")
+        } else {
+            Some(30 * 60)
+        };
         let has_mounts = self.line(s, "runes of each kind with mounts") != 0;
         let mut runes = |name| {
             let least = |r: &mut Self, line, text: &str| r.whole(line, text, 1).map(f32::from);
@@ -1021,6 +1040,7 @@ impl<'a> Reader<'a> {
         let reach = self.full(s, "metres round the caster for the party");
         Some(Teleport {
             cast: cast?,
+            island: island?,
             alone: alone?,
             mounts: mounts?,
             party: party?,
@@ -1031,6 +1051,7 @@ impl<'a> Reader<'a> {
         let s = "holding";
         let rest = self.ticks(s, "seconds of rest between two shots");
         let strike = self.ticks(s, "seconds from a Strike to the next cast");
+        let warning = self.ticks(s, "seconds a Strike warns before it hits");
         let push = self.ticks(s, "seconds until a Push is full");
         let gust = self.ticks(s, "seconds until a Gust bursts");
         let inferno = self.ticks(s, "seconds until an Inferno is full");
@@ -1041,6 +1062,7 @@ impl<'a> Reader<'a> {
         Some(Holding {
             rest: rest?,
             strike: strike?,
+            warning: warning?,
             push: push?,
             gust: gust?,
             inferno: inferno?,

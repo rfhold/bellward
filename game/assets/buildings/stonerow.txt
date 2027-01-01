@@ -15,7 +15,7 @@ storey
   counter 3.6,3 90
   shelf 3.3,3.86 180
   barrel 0.4,3.6
-  rug-blue 1.5,3.2
+  rug-blue-checks 1.5,3.2
   sack 0.45,2.9
   lantern 1,4.35
   bench 0.4,4.35
@@ -27,14 +27,16 @@ storey
   pass 2,1.5
   window 0.5,4 1.5,4 2.5,4 3.5,4 4,2.5 0,3.5
   dark 0.5,0
-  roof slate
+  roof russet
   bed-green 0.45,3.2 180
   bed-red 3.55,3.2 180
   chest 1.6,3.6 180
   candle 1.6,3.6 0 0.66
-  rug-green 1.1,2.3
+  rug-green-braid 1.1,2.3
   table 3.65,1.9 90
   chair 3.25,1.9 90
   candle 3.65,1.7 0 0.82
   chest 2.35,3.5 90
-  rug-gold 2.8,2.8
+  rug-gold-stripes 2.8,2.8
+  dormer-clay 1.2,3.1
+  dormer-clay 2.8,3.1

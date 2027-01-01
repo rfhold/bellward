@@ -7,12 +7,39 @@ for _, p in cfg.posts do
 end
 local home = posts[1]
 local blows = {} -- by attacker: { on = victim, first, last, warned }
+local hits = {} -- by attacker and victim: when the last one was
+local FORGET = 20 -- seconds after which a blow no longer counts
 local foe -- the name of whom I fight
 local pest -- an animal that bit me
 local sought -- where the others saw the foe, before I see it myself
-on("died", function() foe, pest = nil, nil end)
+-- Whom else I have a reason to fight, by name, and since when. Only bystanders are spared, or two
+-- enemies side by side would cover each other for ever.
+local wanted = {}
+local trespasses -- (who): reason enough by the script below
+on("died", function() foe, pest, wanted = nil, nil, {} end)
+local function enemy(p)
+	if p.name == foe then
+		return true
+	elseif cfg.folk[p.name] then
+		return false
+	end
+	local since = wanted[p.name]
+	return since ~= nil and view.time - since < FORGET or trespasses ~= nil and trespasses(p)
+end
+-- Whoever has fallen or is far away is none any more. Outlaws remember the others as long as they see them.
+local function forget()
+	for _, p in view.others do
+		if wanted[p.name] then
+			if p.down or p.ghost or distance(home, p) > LEASH then
+				wanted[p.name] = nil
+			elseif cfg.band then
+				wanted[p.name] = view.time
+			end
+		end
+	end
+end
 
--- A sword sweeps through all in front of it. Would a blow from here at the foe meet anybody else?
+-- A sword sweeps through all in front of it. Would a blow from here at the foe meet a bystander?
 -- It reaches 1.9 m and 75 degrees to each side; both are wider here, for people move
 -- while the blade is on its way.
 local REACH, ARC = 2.4, 0
@@ -20,7 +47,7 @@ local function spares(from, who)
 	local fx, fy = who.at.x - from.x, who.at.y - from.y
 	local far = math.sqrt(fx * fx + fy * fy)
 	for _, p in view.others do
-		if p.name ~= foe and not p.down and not p.ghost then
+		if not p.down and not p.ghost and not enemy(p) then
 			local x, y = p.at.x - from.x, p.at.y - from.y
 			local d = math.sqrt(x * x + y * y)
 			if d < REACH and (d < 0.3 or far < 0.1 or (x * fx + y * fy) / (d * far) > ARC) then
@@ -30,7 +57,7 @@ local function spares(from, who)
 	end
 	return true
 end
--- The nearest place around the foe from where only the foe is hit.
+-- The nearest place around the foe from where no bystander is hit.
 local function side(who)
 	local best, least = nil, math.huge
 	for i = 0, 11 do
@@ -48,7 +75,7 @@ local ROOM, BACK = 2, 3.8
 local function crowded(who)
 	local mine, nearer = distance(who), 0
 	for _, p in view.others do
-		if p.name ~= foe and not p.down and not p.ghost then
+		if not p.down and not p.ghost and not enemy(p) then
 			local d = distance(who, p)
 			if d < BACK and (d < mine or d == mine and p.name < me.name) then
 				nearer += 1
@@ -62,7 +89,7 @@ local function clear(who)
 	local fx, fy = who.at.x - me.at.x, who.at.y - me.at.y
 	local far = math.sqrt(fx * fx + fy * fy)
 	for _, p in view.others do
-		if p.name ~= foe and not p.down and not p.ghost then
+		if not p.down and not p.ghost and not enemy(p) then
 			local x, y = p.at.x - me.at.x, p.at.y - me.at.y
 			local along = (x * fx + y * fy) / far
 			if along > 0 and along < far and math.abs(x * fy - y * fx) / far < 1.2 then
@@ -99,6 +126,7 @@ end
 local function fight()
 	local lost = view.time
 	while foe do
+		forget()
 		local who = person(foe)
 		if me.ghost then
 			return over()
@@ -116,7 +144,7 @@ local function fight()
 		end
 		sought = nil
 		if not who or who.down or who.ghost or view.time - lost > 6 or distance(home) > LEASH then
-			blows[foe] = nil
+			blows[foe], hits[foe], wanted[foe] = nil, nil, nil
 			return over()
 		end
 		if not who.seen then

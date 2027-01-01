@@ -26,163 +26,334 @@ post mine-frame -2.65,0 0.28 0 3
 post mine-frame 2.65,0 0.28 0 3
 model tomb-pillar 0.9 3.2 -
 box tomb-pillar -0.6,-0.6 0.6,0.6 0 3
+model cave-husk 2.6 1.9 -
+box cave-husk -0.9,-1.2 0.9,2 0 1.5
+model cave-legs 9 6 -
+post cave-legs -4.9,-3.75 0.3 0 2.4
+post cave-legs -1.9,-3.75 0.3 0 2.4
+post cave-legs 1.9,-3.75 0.3 0 2.4
+post cave-legs 4.8,-3.75 0.3 0 2.4
+model cave-funnel 10 6 -
+box cave-funnel -4.6,-1.1 4.6,1.5 0 2.6
+model cave-wrapped 1.8 2.2 -
+post cave-wrapped 0,0 1 0 1.7
+model cave-cocoon 3.4 3.9 -
+post cave-cocoon -2.4,-0.3 0.7 0 2.6
+post cave-cocoon 2.4,-0.3 0.7 0 2.6
+post cave-cocoon -0.9,-0.1 0.35 0 2.6
+post cave-cocoon 0.25,-0.1 0.35 0 2.6
+post cave-cocoon 1.25,-0.1 0.3 0 2.6
+model cave-giant 5.2 5.4 -
+box cave-giant -3.8,-3.5 4.6,3.3 0 3
+model cave-crane 4 5 -
+box cave-crane -1.7,-1.6 1.7,-0.6 0 2
+post cave-crane 0,-3.4 0.25 0 2.4
+box cave-crane -0.8,1.9 0.8,3.1 0 2
+box cave-crane -3.1,-2.7 -1.5,-1.5 0 1.5
+box cave-crane 1.7,-2.6 2.9,-1.2 0 0.7
+model cave-frozen 6.4 5.6 -
+box cave-frozen -5.6,-3.8 5.6,0.7 0 3.6
+box cave-frozen -1.7,0.7 1.7,2 0 3
+post cave-frozen -1.55,3.5 0.35 0 2
+post cave-frozen 1.55,3.5 0.35 0 2
+post cave-frozen -1.8,4.6 0.3 0 2
+post cave-frozen 1.8,4.6 0.3 0 2
+model deep-wardens 9.4 5.2 -
+box deep-wardens -7.3,-1.65 -3.7,1.05 0 4
+box deep-wardens 5.3,-1.65 8.9,1.05 0 4
+model cave-blocks 3.7 1.7 -
+box cave-blocks -1.9,-0.8 1.9,0.8 0 1.6
+box cave-blocks 2.2,0 3.6,1.2 0 0.8
+box cave-blocks -3.6,-1.1 -2.3,0.3 0 0.6
+model cave-fall 3.2 3.7 -
+box cave-fall -2.9,-1.2 2.9,1 0 3
+model cave-well 1.6 0.7 -
+post cave-well 0,0 1.45 0 0.7
+model cave-root 9.6 5 -
+box cave-root 0,-9.4 3.4,-6.6 0 3
+post cave-root -3.85,0.6 0.85 0 3
+post cave-root -5,-2.6 0.45 0 1.4
+post cave-root 4.3,-0.5 0.5 0 1.6
+post cave-root 0,0.3 2.1 0 0.4
+model cave-work 0.9 2.5 -
+post cave-work 0,0 0.45 0 2
+model mine-chute 3.4 5 -
+box mine-chute -1.7,-1.3 1.7,1.3 0 3.6
+box mine-chute -1.2,1.3 1.2,3 0 0.8
+model cave-hoist 3.8 5.7 -
+box cave-hoist -1.9,-1.3 1.9,1.3 0 3.6
+post cave-hoist -2.9,-0.9 0.95 0 1.6
+model ember-crown 3.2 4.8 -
+post ember-crown 0,0 2 0 3.4
+model ice-web 4 5.2 -
+post ice-web -2.6,-1.9 0.8 0 3
+post ice-web 0,0.7 0.8 0 3
+post ice-web 2.6,-1.8 0.8 0 3
+post ice-web -1.3,-0.6 0.7 0 3
+post ice-web 1.3,-0.6 0.7 0 3
+model frost-beacon 2.1 5.7 -
+post frost-beacon 0,0 1.75 0 3.4
+model pool-organ 3.8 5.2 -
+box pool-organ -3.6,-1.9 3.6,0.6 0 3
+post pool-organ 0,1.7 1.3 0 0.7
+model kings-hand 2.6 5.4 -
+box kings-hand -1.4,-1.8 1.4,2.2 0 3.6
+model cave-cap 3.8 5.6 -
+post cave-cap 0,0 0.95 0 3.4
+post cave-cap 2.6,-1.7 0.3 0 1.5
+post cave-cap -2.4,1.5 0.25 0 1
+model cave-fallen 3.6 4 -
+box cave-fallen -2.2,-1.4 2.6,1.1 0 3
+post cave-fallen -2.6,-0.3 0.95 0 1.6
+model goblin-totem 2.2 5.6 -
+post goblin-totem 0,0 1.1 0 3.6
+post goblin-totem -1.5,1.1 0.2 0 1.7
+post goblin-totem 1.5,1.1 0.2 0 1.7
+model goblin-toll 3.2 5.2 -
+box goblin-toll -1.4,-1.2 1.4,1.2 0 3.6
+post goblin-toll -1.75,1.1 0.3 0 1.6
+post goblin-toll 0.45,1.4 0.45 0 0.6
+model goblin-pot 2.5 4.8 -
+post goblin-pot 0,0 1.75 0 2.4
+model sink-tree 2.9 5.4 -
+post sink-tree 0,0 1.5 0 2.8
+model cave-boat 4.2 4.4 -
+box cave-boat -3.3,-1.3 3.3,1.4 0 1.4
+model tomb-beetle 3.3 5.9 -
+box tomb-beetle -1.75,-1.35 1.75,1.35 0 3.4
+model tomb-king 2 5.6 -
+box tomb-king -1.4,-1.3 1.4,1.6 0 3.6
+model cave-sand 3.4 6.2 -
+post cave-sand 0,0 1.9 0 1.2
+post cave-sand 1.75,-0.55 0.85 0 3
+box cave-sand -2.2,1.4 1,3 0 0.9
+model tomb-loot 1.6 3.9 -
+post tomb-loot 0,0 1.35 0 2.2
+model cove-hull 4.8 5 -
+box cove-hull -3.4,-1.5 3.6,1.5 0 2.4
+post cove-hull -3,1.3 0.5 0 0.8
+model bear-log 4.6 4 -
+box bear-log -3.2,-1.6 3.3,1.5 0 2.3
 
+# The pool.
+buried pool-organ -388.50,-223.40 0 1
 # Deepgate.
 buried deep-bridge -420.00,-217.00 0 1
 buried deep-spring -420.00,-232.90 0 1
+buried deep-wardens -420.80,-233.30 0 1
 buried deep-king -432.20,-225.60 8 0.95
 buried deep-seal -431.60,-221.20 0 1
-buried deep-column -409.80,-222.20 20 1
-buried deep-column -407.60,-226.40 130 1
-buried deep-column -408.50,-208.80 -160 1
+buried deep-column -408.60,-222.20 20 1
+buried deep-column -404.40,-222.40 130 1
+buried deep-column -408.60,-211.40 -160 1
+buried deep-column -404.40,-211.20 60 1
 buried deep-column -431.20,-207.60 75 1
 buried deep-lamp -410.20,-213.40 0 1
 buried deep-lamp -430.40,-212.60 0 1
 buried cave-shroom -417.70,-204.90 10 1
-buried cave-shroom -406.40,-213.40 150 0.8
-buried cave-shroom -433.80,-210.60 60 0.75
+buried cave-shroom -431.40,-203.90 150 0.95
+buried cave-shroom -434.40,-207.20 60 0.75
 buried cave-crystal -420.70,-204.10 0 0.9
-buried cave-crystal -405.80,-220.60 40 1.1
+buried cave-crystal -408.60,-230.20 40 1.2
 buried cave-crystal -411.10,-228.20 80 1
 lamps -426.30,-217.00 -413.70,-217.00 -410.20,-213.00 -430.40,-212.20 -432.20,-223.60
 # The mine: a track with frames that hold the roof.
-buried mine-rails -135.40,-16.94 124.5 1
-buried mine-rails -137.67,-20.24 124.5 1
-buried mine-rails -139.93,-23.54 124.5 1
-buried mine-rails -142.20,-26.83 124.5 1
-buried mine-rails -144.46,-30.13 124.5 1
-buried mine-rails -146.73,-33.43 124.5 1
-buried mine-rails -149.00,-36.72 124.5 1
-buried mine-rails -151.26,-40.02 124.5 1
-buried mine-rails -153.53,-43.31 124.5 1
-buried mine-rails -155.79,-46.61 124.5 1
-buried mine-rails -158.06,-49.91 124.5 1
-buried mine-rails -160.33,-53.20 124.5 1
-buried mine-rails -184.33,-77.39 138 1
-buried mine-rails -187.30,-80.07 138 1
-buried mine-rails -190.27,-82.74 138 1
-buried mine-rails -193.25,-85.42 138 1
-buried mine-rails -196.22,-88.10 138 1
-buried mine-rails -199.19,-90.77 138 1
-buried mine-frame -137.10,-19.42 -145.5 1
-lamps -136.19,-20.04
-buried mine-frame -146.73,-33.43 -145.5 1
-lamps -145.82,-34.05
-buried mine-frame -154.66,-44.96 -145.5 1
-lamps -153.75,-45.58
-buried mine-frame -173.92,-68.03 -132 1
-lamps -173.18,-68.85
-buried mine-frame -185.07,-78.06 -132 1
-lamps -184.33,-78.88
-buried mine-frame -196.22,-88.10 -132 1
-lamps -195.48,-88.91
-buried waste-cart -151.26,-40.02 128.5 0.8
-buried waste-cart -202.16,-93.45 118 0.8
-buried waste-winch -222.50,-98.00 30 1
-buried waste-cart -206.50,-113.50 70 0.8
-lamps -221.00,-99.00
-# Halls of the spiders.
-buried wild-web -294.98,-181.62 70 1
-buried wild-eggs -296.28,-179.37 20 1
-buried wild-web -311.66,-166.33 15 1
-buried wild-eggs -314.25,-166.11 75 1
-buried wild-bones -317.70,-173.00 150 0.9
-buried wild-web -336.77,-174.25 -50 1
-buried wild-eggs -338.07,-176.50 140 1
-buried wild-web -341.67,-183.66 -75 1
-buried wild-eggs -341.89,-186.25 165 1
-buried wild-bones -335.00,-189.70 -30 0.9
-buried wild-web -338.07,-204.05 -125 1
-buried wild-eggs -336.23,-205.89 -145 1
-buried wild-eggs -318.81,-214.17 -98 1
-buried wild-bones -316.22,-206.91 164 0.9
-buried wild-eggs -298.42,-204.19 -42 1
-buried wild-web -308.60,-222.00 40 1
-buried wild-eggs -310.00,-220.40 40 0.9
-buried wild-web -301.40,-263.40 -20 1
-buried wild-eggs -302.80,-261.80 -20 0.9
-buried wild-web -342.00,-141.00 60 1
-buried wild-eggs -343.40,-139.40 60 0.9
-buried wild-eggs -384.40,-203.00 10 0.9
-# Ice, crypt, mushrooms and the tomb of the desert.
-buried cave-ice -233.10,-367.47 45 0.8
-buried cave-ice -241.25,-356.84 -180 0.92
-buried tundra-ice -243.50,-355.54 60 1
-buried cave-ice -258.22,-356.55 -6 1.04
-buried cave-ice -266.44,-366.01 120 1.16
-buried tundra-ice -267.33,-368.46 160 1
-buried cave-ice -265.86,-379.40 -105 0.8
-buried cave-ice -259.27,-386.84 -6 0.92
-buried tundra-ice -257.07,-388.22 -122 1
-buried cave-ice -241.25,-387.16 -180 1.04
-buried cave-ice -234.14,-379.40 -75 1.16
-buried tundra-ice -233.04,-377.04 -25 1
-buried cave-ice -259.00,-346.50 70 0.85
-buried cave-ice -152.50,-359.50 0 0.85
+buried mine-rails -134.83,-16.12 124.5 1
+buried mine-rails -137.09,-19.42 124.5 1
+buried mine-rails -139.36,-22.72 124.5 1
+buried mine-rails -141.62,-26.02 124.5 1
+buried mine-rails -143.88,-29.31 124.5 1
+buried mine-rails -146.15,-32.61 124.6 1
+buried mine-rails -148.42,-35.91 124.6 1
+buried mine-rails -150.69,-39.20 124.6 1
+buried mine-rails -152.96,-42.49 124.6 1
+buried mine-rails -155.23,-45.79 124.6 1
+buried mine-rails -157.50,-49.08 124.6 1
+buried mine-rails -159.77,-52.37 124.7 1
+buried mine-rails -162.11,-55.62 125.9 1
+buried mine-frame -135.85,-17.61 214.5 1
+lamps -134.94,-18.23
+buried mine-frame -149.34,-37.24 214.6 1
+buried mine-frame -162.95,-56.79 215.9 1
+lamps -162.06,-57.43
+buried mine-rails -173.49,-67.62 138 1
+buried mine-rails -176.46,-70.30 138 1
+buried mine-rails -179.44,-72.98 138 1
+buried mine-rails -182.41,-75.65 138 1
+buried mine-rails -185.38,-78.33 138 1
+buried mine-rails -188.35,-81.01 138 1
+buried mine-rails -191.32,-83.69 138 1
+buried mine-rails -194.30,-86.36 138 1
+buried mine-rails -197.27,-89.04 138 1
+buried mine-rails -200.24,-91.71 138.2 1
+buried mine-rails -203.22,-94.38 138.2 1
+buried mine-frame -174.83,-68.83 228 1
+lamps -174.09,-69.64
+buried mine-frame -189.24,-81.81 228 1
+buried mine-frame -203.96,-95.04 228.2 1
+lamps -203.22,-95.86
+buried waste-cart -164.00,-52.00 128.5 0.8
+buried waste-cart -177.00,-64.00 60 0.8
+buried waste-cart -205.50,-93.00 118 0.8
+buried cave-hoist -225.60,-112.30 35 1
+# The Underfire.
+buried ember-crown -244.00,-142.50 0 1
+buried waste-winch -219.00,-119.00 30 0.8
+buried waste-cart -212.50,-115.00 70 0.8
+buried mine-chute -160.50,-63.20 -34.5 1
+lamps -161.90,-61.60
+# The way to the queen: skins that she shed, each larger than the last, and the last one is a gate.
+buried cave-husk -272.00,-151.00 40 0.62
+buried cave-husk -279.50,-161.80 110 0.82
+buried cave-well -264.00,-198.00 0 1
+buried cave-husk -268.50,-193.50 -60 1
+buried cave-legs -291.00,-207.50 18.4 1
+buried wild-eggs -284.00,-165.50 20 0.8
+buried wild-bones -274.00,-185.00 40 0.8
+# Her hall, and its other two mouths.
+buried cave-funnel -338.20,-208.30 38.5 1
+buried cave-wrapped -302.60,-179.80 45 1
+buried cave-wrapped -316.50,-212.40 -5 1
+buried cave-wrapped -343.00,-181.80 100 0.9
+buried wild-eggs -342.00,-199.00 60 1
+buried wild-eggs -333.00,-209.50 -20 0.9
+buried wild-bones -334.00,-180.00 -30 1
+buried wild-bones -307.00,-199.00 150 0.9
+buried cave-husk -347.50,-173.00 75 0.6
+buried cave-husk -316.00,-226.00 10 0.6
+# Larder.
+buried cave-cocoon -363.00,-160.00 0 1
+buried cave-cocoon -368.50,-157.00 60 0.8
+buried wild-bones -358.00,-152.00 20 1
+# Ice.
+buried wild-web -307.50,-267.50 -20 1.1
+buried cave-ice -309.25,-265.40 40 0.9
+buried ice-web -298.40,-262.20 -80 1
+buried cave-ice -298.50,-254.60 -30 0.7
+buried frost-beacon -268.80,-329.50 40 1
+buried tundra-ice -266.50,-337.20 60 0.8
+buried cave-ice -256.00,-337.00 -20 0.8
+buried cave-frozen -230.80,-375.40 -90 0.95
+buried cave-ice -267.00,-358.50 20 1.1
+buried cave-ice -270.00,-358.50 120 0.9
+buried cave-ice -236.00,-390.00 -160 1
+buried cave-ice -243.50,-354.50 170 0.95
+buried tundra-ice -269.00,-367.50 160 1
+buried tundra-ice -236.00,-364.00 -25 1
+buried cave-larder -262.60,-385.60 50 1.05
+buried bear-log -149.20,-374.30 0 1
+buried cave-ice -157.80,-363.80 0 0.8
 buried cave-ice -143.00,-369.00 45 0.85
-buried haunted-coffin -513.00,-242.00 20 1
-buried haunted-coffin -514.60,-235.00 0 1
-buried haunted-coffin -497.00,-243.50 -15 1
-buried haunted-coffin -495.50,-229.50 10 1
-buried deep-column -509.00,-226.60 0 1
-buried deep-column -500.50,-225.60 30 1
-buried deep-column -515.40,-229.60 100 1
-buried deep-column -492.80,-237.00 60 1
-buried haunted-grave -463.60,-228.40 8 1
-buried haunted-grave -468.50,-224.20 -6 1
-buried haunted-grave -474.00,-231.60 4 1
-buried haunted-grave -458.00,-219.20 -10 1
-buried cave-shroom -461.00,-3.00 13 1.15
-buried cave-shroom -444.50,-15.00 128.5 1
-buried cave-shroom -459.50,-16.50 23.5 0.8
-buried cave-shroom -441.50,-3.50 149.5 0.7
-buried cave-shroom -438.00,-30.40 174 0.8
-buried cave-shroom -410.60,-63.40 5.8 0.9
-buried cave-shroom -420.40,-56.20 -62.8 0.7
-buried cave-shroom -391.40,-80.00 140.2 0.85
-buried cave-crystal -464.00,-9.50 48 0.9
-buried cave-crystal -404.00,-73.50 -132 0.9
-buried tomb-pillar -282.00,78.00 0 1
-buried tomb-pillar -282.00,84.50 0 1
-buried tomb-pillar -282.00,91.00 0 1
-buried tomb-pillar -270.00,78.00 0 1
-buried tomb-pillar -270.00,84.50 0 1
-buried tomb-pillar -270.00,91.00 0 1
-buried haunted-coffin -286.50,81.00 90 1
-buried haunted-coffin -265.60,80.50 90 1
-buried urn -284.80,90.00 0 1
-buried urn -267.20,92.20 0 1
-buried urn -268.60,36.60 0 1
-buried urn -255.40,23.40 0 1
-buried tomb-pillar -268.50,25.00 15 1
-buried tomb-pillar -256.00,36.00 15 1
-buried tomb-pillar -331.00,107.00 0 1
+# The masons' yard and the quarry of the kings.
+buried cave-blocks -455.00,-216.50 8 0.9
+buried deep-column -459.00,-226.00 20 1
+buried kings-hand -449.80,-227.60 -8 1
+buried cave-work -446.60,-226.60 60 1
+buried cave-work -453.60,-228.90 -60 1
+lamps -446.90,-226.20 -453.30,-228.40
+buried cave-giant -505.50,-234.00 0 1
+buried cave-crane -494.50,-227.60 -20 1
+buried cave-work -500.60,-229.60 -50 1
+buried cave-work -511.20,-230.20 50 1
+buried cave-work -491.00,-231.80 -90 0.9
+lamps -501.00,-229.90 -510.80,-230.50 -491.50,-231.80
+buried cave-blocks -490.00,-238.50 90 0.85
+buried cave-blocks -519.00,-235.00 20 0.7
+# Mushrooms.
+buried cave-cap -389.60,-88.40 0 1
+buried cave-fallen -360.30,-122.60 25 1
+buried cave-shroom -349.00,-122.00 80 0.8
+buried cave-shroom -461.00,-29.00 13 1.25
+buried cave-shroom -441.50,-31.00 128 1
+buried sink-tree -462.00,-20.50 0 1.1
+buried cave-shroom -438.50,-24.00 174 0.75
+buried cave-shroom -410.60,-63.40 5.8 0.8
+buried goblin-totem -414.30,-65.30 0 1
+buried cave-shroom -448.00,-63.50 40 0.8
+buried cave-crystal -462.00,-12.00 48 0.9
+buried cave-crystal -404.00,-72.00 -132 0.9
+# The dry river and the camp at its bank.
+buried cave-boat -272.50,-73.80 -8 1
+buried wild-bones -296.00,-75.00 30 0.8
+buried goblin-toll -233.40,-41.60 -90 1
+lamps -235.00,-39.90
+# The kings of the desert.
+buried tomb-pillar -281.00,74.00 0 1
+buried tomb-pillar -281.00,80.00 0 1
+buried tomb-pillar -281.00,86.00 0 1
+buried tomb-pillar -281.00,91.00 0 1
+buried tomb-pillar -271.00,74.00 0 1
+buried tomb-pillar -271.00,80.00 0 1
+buried tomb-pillar -271.00,86.00 0 1
+buried tomb-pillar -271.00,91.00 0 1
+buried urn -287.50,77.00 0 1.3
+buried urn -264.50,77.00 0 1.3
+buried urn -287.80,88.00 0 1
+buried tomb-king -264.80,88.00 -72 1
+buried tomb-pillar -267.50,25.00 0 1
+buried tomb-pillar -256.50,25.00 0 1
+buried tomb-pillar -267.50,35.00 0 1
+buried tomb-pillar -256.50,35.00 0 1
+buried urn -271.50,33.00 0 1
+buried tomb-beetle -253.00,30.00 -68 1
+buried tomb-pillar -331.00,107.50 0 1
 buried tomb-pillar -331.00,112.50 0 1
-buried tomb-pillar -331.00,118.00 0 1
-buried tomb-pillar -321.00,107.00 0 1
+buried tomb-pillar -321.00,107.50 0 1
 buried tomb-pillar -321.00,112.50 0 1
-buried tomb-pillar -321.00,118.00 0 1
-buried sunk-head -326.00,104.40 0 1.1
-buried haunted-coffin -334.40,109.50 90 1
-buried haunted-coffin -317.60,110.00 90 1
-buried urn -333.40,115.50 0 1
-buried urn -318.60,115.00 0 1
-buried urn -322.60,104.60 0 1
-lamps -326.00,108.00 -328.00,121.00
-lamps -276.00,78.00 -262.00,26.00
+buried tomb-pillar -321.00,117.50 0 1
+buried sunk-head -326.00,102.50 0 1.1
+buried cave-sand -333.40,116.80 10 1
+buried urn -335.00,110.00 0 1.3
+buried urn -317.00,110.00 0 1.3
+buried urn -317.00,116.00 0 1
+buried tomb-loot -299.40,44.60 45 1
+lamps -326.00,107.00 -328.00,121.00
+lamps -276.00,77.00 -297.00,46.80
 # Small caves.
-buried wild-bones 57.00,-189.50 30 1
+buried goblin-pot 55.40,-186.00 20 1
+buried wild-bones 59.00,-184.60 30 0.8
 buried deep-lamp 69.50,-179.50 0 1
 lamps 69.50,-179.00
 buried cave-crystal 55.50,-181.60 0 0.8
 buried cave-crystal 213.00,-181.00 20 1.1
 buried cave-crystal 197.60,-183.20 70 0.9
-buried cave-shroom 206.50,-195.00 0 0.7
-buried cove-cache -126.40,147.50 20 1
-buried cove-cache -110.40,147.00 -30 1
-buried deep-lamp -124.60,139.60 0 1
-lamps -124.60,140.10
-
-# Lairs: the brood of the queen and the larder of the troll.
-buried cave-brood -318,-203 0 1.15
-buried cave-larder -250,-383.6 0 1.1
+buried cave-root 206.50,-188.50 0 1
+buried cave-shroom 215.00,-194.00 0 0.9
+buried cove-cache -126.40,147.00 20 1
+buried cove-cache -110.40,146.50 -30 1
+buried cove-hull -118.30,137.60 0 1
+lamps -123.00,138.20
+# Something to see at the bends, against the outer wall.
+buried cave-work -150.23,-13.22 170 0.85
+buried waste-cart -163.06,-30.75 125 0.6
+buried cave-shroom -363.21,-141.59 100 0.45
+buried wild-web -376.03,-171.03 116 0.6
+buried cave-crystal -373.62,-185.58 -76 0.75
+buried cave-ice -303.62,-241.84 -116 0.6
+buried cave-crystal -369.73,-238.59 47 0.8
+buried cave-ice -351.22,-253.12 21 0.7
+buried wild-bones -332.22,-249.89 -160 0.6
+buried cave-ice -292.83,-284.78 46 0.7
+buried cave-ice -274.48,-290.11 -127 0.95
+buried tundra-ice -274.08,-309.85 68 0.6
+buried cave-blocks -470.35,-235.36 -15 0.42
+buried cave-shroom -367.17,-108.10 47 0.55
+buried cave-shroom -374.46,-92.43 -136 0.6
+buried cave-shroom -422.09,-42.63 -126 0.5
+buried cave-shroom -434.11,-70.25 3 0.5
+buried cave-crystal -457.23,-49.31 82 0.8
+buried cave-shroom -312.14,-83.69 137 0.5
+buried cave-shroom -324.41,-105.99 -39 0.55
+buried waste-cart -235.53,-91.28 84 0.55
+buried wild-bones -226.27,-72.70 -96 0.6
+buried wild-bones -250.32,-20.77 72 0.6
+buried urn -247.25,-2.93 -111 0.9
+buried tomb-pillar -262.17,9.10 68 0.75
+buried urn -260.11,49.03 -119 0.8
+buried tomb-pillar -277.89,55.97 61 0.7
+buried urn -301.31,88.29 37 0.8
+buried tomb-pillar -304.44,105.47 -133 0.7
+buried urn -286.97,32.31 30 0.7
+buried urn -304.38,63.08 -124 0.8
+buried urn -319.62,74.92 56 0.6
+buried tomb-pillar -328.00,91.53 77 0.65

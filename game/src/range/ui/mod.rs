@@ -14,6 +14,7 @@ pub mod demo;
 mod facts;
 pub mod hud;
 mod invite;
+pub mod launcher;
 pub mod layout;
 mod map;
 pub mod page;

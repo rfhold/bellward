@@ -301,7 +301,8 @@ fn undead_keep_their_first_collapse_and_second_life_across_saves() {
     let mut given = 0;
     for &(id, kind) in &ids {
         let (a, play) = again.stage();
-        assert_eq!(a[id].hp, play.balance.animal(kind).health * 0.5);
+        let share = 0.25;
+        assert_eq!(a[id].hp, play.balance.animal(kind).health * share);
         let b = play.fighters[id].beast.as_ref().unwrap();
         given += super::super::herds::leaves(b, a[id].at, &play.balance).len();
         a[id].hp = 0.;

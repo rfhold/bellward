@@ -11,7 +11,7 @@ flat = [Solid.box((1.1-.05*i, .7-.04*i, .05), m, (0, -.86, .99+.05*i)) for i, m 
 t.add('full/flat', flat)
 hung = []
 for x, m, n in ((-.86, 'Blue', 'Cream'), (0, 'Red', 'Ochre'), (.86, 'Teal', 'Cream')):
-    hung += [Solid.box((.74, .04, .72), m, (x, -1.33, .14)), Solid.box((.5, .05, .46), n, (x, -1.335, .27)), Solid.box((.26, .06, .22), m, (x, -1.34, .39))]
+    hung += drape(R, x, -1.44, .95, .78, .82, m, n, 1, .02, .03, None)+[Solid.loft([[vec(x+a*.2, -1.5-s, .52+b*.22) for a, b in ((-1, 0), (0, -1), (1, 0), (0, 1))] for s in (0, .03)], n), Solid.loft([[vec(x+a*.1, -1.52-s, .52+b*.11) for a, b in ((-1, 0), (0, -1), (1, 0), (0, 1))] for s in (0, .03)], m)]
 t.add('full/hung', hung)
 t.add('full/stand', [tube([(1.8+i*.24, -.5+.1*(i % 2), 0), (1.86+i*.2, -.4, 1.5-.12*i)], [.12, .12], m, 9, cap='Cream') for i, m in enumerate(('Ochre', 'Purple', 'Red'))])
 t.save()

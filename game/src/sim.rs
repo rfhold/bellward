@@ -14,8 +14,10 @@ pub mod doll;
 pub mod duel;
 mod flame;
 pub mod flow;
+pub(crate) mod foe;
 pub mod foot;
 pub mod ghost;
+pub mod isle;
 pub mod items;
 pub mod land;
 mod lull;
@@ -84,6 +86,7 @@ pub(crate) const BEAM_COOLING: f32 = 2.;
 pub const NOVA_TRAVEL: f32 = 0.26;
 pub const NOVA_RADIUS: f32 = 4.25;
 pub const BURST_RADIUS: f32 = 4.1;
+pub const STRIKE_RADIUS: f32 = 1.53;
 const BURST_TICKS: u32 = 5;
 pub(crate) const REVIVE_TICKS: u32 = 47;
 pub const GUARD_ANGLE: f32 = 1.04;
@@ -99,6 +102,19 @@ pub const ORB_INTERVAL: u32 = 27;
 pub(crate) const BEAM_REACH: f32 = 12.;
 
 const BEAM_TRAVEL: f32 = 7.;
+/// Where a Strike falls: at most 10 m off, short of the first wall, and the ground there.
+pub(crate) fn strike_place(solid: Option<&solid::Solid>, p: &Actor, aim: Vec2) -> (Vec2, f32) {
+    let mut way = (aim - p.at).clamp_length_max(10.);
+    let far = way.length();
+    if far > 0.
+        && let Some(w) = solid
+        && let Some((t, _)) = w.reach(p.at, way / far, far, p.lift)
+    {
+        way *= (t - 0.35).max(0.) / far;
+    }
+    let at = p.at + way;
+    (at, crate::terrain::TERRAIN.follow(p.at, p.lift, at))
+}
 pub(crate) fn beam_distance(ticks: u32) -> f32 {
     let remaining = (1. - ticks as f32 / BEAM_TRAVEL).max(0.);
     BEAM_REACH * (1. - remaining * remaining)
@@ -599,7 +615,7 @@ impl Effect {
             Hit(Inferno) => 1.46 + self.charge * 1.42,
             Hit(Spark) => 1.35,
             Hit(Orb) => 1.08,
-            Hit(Strike) => 1.53,
+            Hit(Strike) => STRIKE_RADIUS,
             Ward(Dome) => 2.55,
             Ward(Wall) => 2.85,
             Ward(_) | WardFade => GUARD_REACH,
@@ -1577,15 +1593,10 @@ impl Server {
                 fx.push(wave);
             }
             Strike => {
-                let mut way = (c.aim - p.at).clamp_length_max(10.);
-                let far = way.length();
-                if let Some(w) = solid
-                    && let Some((t, _)) = w.reach(p.at, way.normalize_or(d), far, p.lift)
-                {
-                    way *= (t - 0.35).max(0.) / far;
-                }
-                let at = p.at + way;
-                let lift = crate::terrain::TERRAIN.follow(p.at, p.lift, at);
+                let hand = self.state.play.as_ref().and_then(|p| p.fighters.get(i));
+                let (at, lift) = hand
+                    .and_then(|f| f.gesture.mark)
+                    .unwrap_or_else(|| strike_place(solid, &p, c.aim));
                 let mut bolt = Effect::new(Hit(s), i, at, d, 2.25).stacked(stack).on(lift);
                 let actors = &self.state.actors;
                 let land = self.state.play.as_ref().map(|p| &p.land);

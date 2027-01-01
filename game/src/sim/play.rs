@@ -128,9 +128,17 @@ pub struct Hand {
     pub gather: f32,
     /// Ticks until a held spell pays again.
     pub bill: u32,
+    /// Where a Strike will hit, and the height of the ground there. Fixed at the press.
+    pub mark: Option<(Vec2, f32)>,
 }
 const GATHERING: u32 = u32::MAX;
 impl Hand {
+    /// The place that a Strike in the making warns, and how far it is, 0 to 1.
+    pub fn warns(&self) -> Option<(Vec2, f32, f32)> {
+        let (at, lift) = self.mark?;
+        let waits = self.release == 0 && self.age < self.due;
+        waits.then(|| (at, lift, self.age as f32 / self.due as f32))
+    }
     /// The same hand with the age its pose has. A slow cast waits drawn back until just
     /// before the shot, and a held area spell keeps its arms out.
     pub(crate) fn posed(mut self) -> Self {
@@ -177,10 +185,14 @@ pub struct Notice {
 
 #[derive(Clone, Debug, Default)]
 pub struct Fighter {
-    /// It still learns in First Bell. See `sim::bell`.
+    /// It still learns on the island. See `sim::bell`.
     pub pupil: Option<super::bell::Pupil>,
-    /// A Warden or teacher of First Bell, whom nobody can hurt.
+    /// One of the people of the game whom nobody can hurt.
     pub keeper: bool,
+    /// Where a pupil used the tablet of the island. Its next jump ends there.
+    pub(crate) back: Option<(Vec2, f32)>,
+    /// The skeleton that a pupil has to beat, see `sim::foe`.
+    pub(crate) trial: Option<super::foe::Trial>,
     /// Its red mark never fades, and all in its pack falls with it.
     pub outlaw: bool,
     /// Negative is red, positive is protective. One ground symbol per level.
@@ -311,6 +323,10 @@ pub struct Fighter {
     pub(crate) hinted: u8,
     /// A teleport while it is cast.
     pub travel: Option<Travel>,
+    /// On the way down from the island in the sky.
+    pub leap: Option<super::isle::Leap>,
+    /// How often this body went over the edge of the island in the sky.
+    pub jumps: u32,
     /// The teleport circles it has stood in, a bit for each. See `knows`.
     pub circles: u32,
     /// Its party by number, 0 for none. Only the world says this.
@@ -408,6 +424,9 @@ pub struct Play {
     /// In the Oath Ring.
     pub duel: Option<super::duel::Duel>,
     pub verdict: Option<super::duel::Verdict>,
+    /// People can hurt each other in the ring without an oath. Only a fight that somebody chose on
+    /// the start screen says so, never a saved or a joined world.
+    pub(crate) open_ring: bool,
     pub(crate) judgments: Vec<super::reputation::Judgment>,
     pub(crate) reflected: Vec<(usize, usize, f32)>,
     pub(crate) embers: Vec<rare::Ember>,
@@ -716,7 +735,12 @@ impl Fighter {
     pub fn evading(&self) -> bool {
         (3..=19).contains(&self.roll) || self.in_mist()
     }
-    /// All mobs except the skeleton bring their own clips.
+    /// Whether its hands hold what this move needs. They cannot use it in deep water.
+    pub(crate) fn holds(&self, m: &beasts::Move) -> bool {
+        m.needs
+            .is_none_or(|a| self.depth <= CHEST && self.hand_for(a, false).is_some())
+    }
+    /// All mobs bring their own clips.
     pub(crate) fn clips(&self) -> Option<&Animal> {
         self.beast.as_deref().filter(|b| !b.kind.upright())
     }
@@ -1004,7 +1028,11 @@ impl Play {
             };
             let count = thing.count;
             let f = &mut self.fighters[id];
-            if let Ok(old) = f.gear.pick_up(thing) {
+            let was = f.lends();
+            let taken = f.gear.pick_up(thing);
+            if let Some(item) = f.regains(was) {
+                f.events.push(Event::Refused(Refusal::Clings(item)));
+            } else if let Ok(old) = taken {
                 self.trace.item(id, Deed::Took, item, count);
                 f.tell(Deed::Took, item);
                 f.reaching = 1;
@@ -1024,8 +1052,14 @@ impl Play {
                 f.events.push(Event::Refused(Refusal::PackFull));
             }
         } else if pad.drop
+            && let was = self.fighters[id].lends()
             && let Some(old) = self.fighters[id].gear.drop_held()
         {
+            let f = &mut self.fighters[id];
+            if let Some(item) = f.regains(was) {
+                f.events.push(Event::Refused(Refusal::Clings(item)));
+                return false;
+            }
             self.trace.item(id, Deed::Dropped, old.item, old.count);
             self.fighters[id].tell(Deed::Dropped, old.item);
             self.lay(old, ahead, p.lift, actors);
@@ -1033,20 +1067,27 @@ impl Play {
         }
         let f = &mut self.fighters[id];
         if let Some(pick) = pad.pick {
+            let was = f.lends();
             if let items::Pick::Drink(item) = pick {
                 self.drink(id, &mut actors[id], item, tick + 1);
             } else if pick == items::Pick::Bell {
                 self.ring_bell(id, &p);
-            } else if pick == items::Pick::SkipSchool {
-                // `teleport::arrive` took every pupil away. Nobody else has anything to skip.
             } else if let Some(item) = f.gear.clings(pick) {
                 f.events.push(Event::Refused(Refusal::Clings(item)));
             } else if let Some(old) = f.gear.drop_pick(pick) {
+                if let Some(item) = f.regains(was) {
+                    f.events.push(Event::Refused(Refusal::Clings(item)));
+                    return busy;
+                }
                 self.trace.item(id, Deed::Dropped, old.item, old.count);
                 f.tell(Deed::Dropped, old.item);
                 self.lay(old, ahead, p.lift, actors);
                 busy = true;
             } else if let Some(rest) = f.gear.arrange(pick) {
+                if let Some(item) = f.regains(was) {
+                    f.events.push(Event::Refused(Refusal::Clings(item)));
+                    return busy;
+                }
                 busy |= matches!(
                     pick,
                     items::Pick::Stow(_)
@@ -1184,6 +1225,8 @@ impl Server {
         let s = &mut self.state;
         super::trade::step(s, &mut pads);
         beasts::think_all(s, &mut pads, &self.controllers);
+        self.trials(&mut pads);
+        let s = &mut self.state;
         let play = s
             .play
             .as_mut()
@@ -1245,7 +1288,8 @@ impl Server {
                 *pad = Pad::still(p);
             }
         }
-        let arrived = teleport::arrive(s, &mut self.physics, &mut pads);
+        let mut arrived = teleport::arrive(s, &mut self.physics, &mut pads);
+        arrived.extend(super::isle::leaps(s, &mut self.physics, &mut pads));
         mounts::orders(s, &mut pads, &mut self.paths);
         let play = s.play.as_mut().unwrap();
         let before: Vec<_> = s.actors.iter().map(|a| (a.at, a.hp)).collect();
@@ -1308,7 +1352,7 @@ impl Server {
             f.cooldown = f.cooldown.saturating_sub(1);
             let p = s.actors[id];
             f.advance_burst();
-            let tapped = !pad.sprint && (1..=DASH_TAP).contains(&f.shift) && f.beast.is_none();
+            let tapped = !pad.sprint && (1..=DASH_TAP).contains(&f.shift) && f.clips().is_none();
             f.shift = if pad.sprint { f.shift + 1 } else { 0 };
             for (soon, pressed) in f.soon.iter_mut().zip([pad.roll, tapped]) {
                 *soon = if pressed { EARLY + 1 } else { *soon }.saturating_sub(1);
@@ -1633,7 +1677,7 @@ impl Server {
         self.wisps(&wishes);
         self.tend();
         let s = &mut self.state;
-        s.play.as_mut().unwrap().school(&was, &mut s.actors);
+        s.play.as_mut().unwrap().school(&mut s.actors);
         self.referee(&was);
         let s = &mut self.state;
         s.follow();
@@ -1660,13 +1704,18 @@ impl Server {
             let planted = f.gesture.action == Some(Action::Cast(Shield))
                 && f.gesture.release == 0
                 && pad.action == f.gesture.action;
+            let wild = Beast::wild(f);
             if let Some(b) = f.clips() {
                 // An animal goes where it faces, and turns there in its own time.
-                let aims = b.aims();
+                let aims = b.aims(wild);
                 let goal = aims.map_or(pad.movement, |side| (pad.aim - p.at) * side);
                 let able = b.free() || b.leaping() || aims.is_some();
                 if f.doll.is_none() && f.frozen == 0. && p.hp > 0. && able {
-                    let most = b.turn() * DT * if b.leaping() { 0.3 } else { 1. };
+                    let quick = match aims {
+                        Some(_) => b.follows(pad.aim.distance(p.at), wild),
+                        None => b.turn(),
+                    };
+                    let most = quick * DT * if b.leaping() { 0.3 } else { 1. };
                     let turn = p.dir.angle_to(goal.normalize_or(p.dir)).clamp(-most, most);
                     p.dir = Vec2::from_angle(turn).rotate(p.dir).normalize();
                 }
@@ -1796,6 +1845,8 @@ impl Server {
                         Action::Cast(Push) => n.holding.push,
                         _ => 0,
                     },
+                    mark: (action == Action::Cast(Strike))
+                        .then(|| super::strike_place(play.land.solid, p, pad.ground)),
                     ..Default::default()
                 };
                 *tr = Trigger::default();
@@ -1867,7 +1918,7 @@ impl Server {
                 if age == due || spell.stream() || echo {
                     cmd.spell = spell;
                     if matches!(spell, Wall | Strike | Vortex) {
-                        cmd.aim = pad.ground
+                        cmd.aim = hand.mark.map_or(pad.ground, |m| m.0)
                     }
                     tr.ticks += 1;
                     tr.active = Some(spell);
@@ -1891,7 +1942,7 @@ impl Server {
             }
             let wane = f32::from(u8::from(o.echo));
             let play = self.state.play.as_mut().unwrap();
-            play.learnt(o.id, super::bell::Step::Cast);
+            play.kindle(o.id, p.at, o.cmd.aim);
             self.cast_part(o.id, o.cmd, o.charge, o.hand, o.stack, wane);
             self.state.actors[o.id].dir = p.dir;
         }
@@ -2010,6 +2061,20 @@ impl Server {
                 .then_some((j, diff.length()))
             })
             .collect();
+        if matches!(a, Action::Natural(_)) && !hit.sweep {
+            // A trunk beside the way to its foe takes no blow of a mob. One in between does.
+            let foe = (targets.iter())
+                .filter(|(j, _)| s.actors[*j].kind.living())
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(j, _)| s.actors[*j].at - p.at);
+            if let Some(to) = foe {
+                let way = to.normalize_or(p.dir);
+                targets.retain(|(j, _)| {
+                    let q = &s.actors[*j];
+                    q.kind.living() || way.perp_dot(q.at - p.at).abs() < q.radius()
+                });
+            }
+        }
         targets.sort_by(|a, b| a.1.total_cmp(&b.1));
         // What a body does with its whole weight goes past a tree and a shield to the next one.
         let on = hit.sweep && matches!(a, Action::Natural(_) | Action::Axe);
@@ -2269,11 +2334,11 @@ impl Server {
             let delta = hp - p.hp;
             if delta > 0.0001 {
                 let height = f.crown(p, s.tick);
-                if delta >= 1.
-                    && let Some(b) = f.clips_mut()
-                {
-                    b.hurts();
+                let most = f.most_health(&play.balance);
+                if let Some(b) = f.clips_mut() {
+                    b.hurts(delta / most);
                 }
+                f.jolt(p, delta, s.tick, &n);
                 if let Some(last) = play
                     .cues
                     .iter_mut()
@@ -2395,6 +2460,9 @@ impl Server {
                             .map(|at| (at, solid.stand(at, p.lift)))
                             .filter(|&(at, lift)| solid.clear(before[id].0, at, old_lift.max(lift)))
                             .unwrap_or(f.fell);
+                        let (at, lift) = (f.beast.as_ref())
+                            .and_then(|b| beasts::back_down(b.kind, at, lift))
+                            .unwrap_or((at, lift));
                         for q in &mut from {
                             // The rising pose brings the body over to its feet.
                             q.y += p.lift - lift;
@@ -2411,10 +2479,8 @@ impl Server {
                         }
                         p.dir = b.rise(limbs, p.dir);
                     } else {
-                        let bones = f.beast.as_ref().is_some_and(|b| b.dead > 0.);
-                        let rising = if bones { GATHERS } else { RISE_TICKS };
                         f.start_pose = Some(from);
-                        (f.recovery, f.rising) = (rising, rising);
+                        (f.recovery, f.rising) = (RISE_TICKS, RISE_TICKS);
                         if let Some(b) = &mut f.beast {
                             b.doing = beasts::Doing::Standing;
                         }
@@ -2434,8 +2500,6 @@ impl Server {
 
 /// Ticks for which a cry can be heard. Minds listen only now and then.
 const HEARD: u32 = 30;
-/// Ticks in which dead bones find each other.
-const GATHERS: u32 = 80;
 /// Ticks after which someone gets up however the body lies.
 const LIE_TICKS: u32 = 150;
 /// Metres that lightning goes through water.

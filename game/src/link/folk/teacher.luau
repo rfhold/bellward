@@ -1,52 +1,53 @@
--- A teacher in First Bell. The game writes `cfg` above this: name, post, looks, hello, says, gifts,
--- folk, and ring with radius for whoever spars. Only pupils get lessons.
+-- A teacher on the island in the sky. The game writes `cfg` and lesson.luau above this: name, post,
+-- looks, posts, hello, lessons, folk, and ring with radius for whoever spars.
 local POST, LOOKS = place(cfg.post.x, cfg.post.y), place(cfg.looks.x, cfg.looks.y)
 local RING = cfg.ring and place(cfg.ring.x, cfg.ring.y)
-local PAUSE = 4 -- seconds between two lines
-local BLOWS = 10 -- then a pupil may rest
-local lessons = {} -- by name: { line, at, given, blows, rest }
-table.insert(cfg.says, 1, cfg.hello)
+local FAR = 7 -- metres at which a pupil is spoken to
+local shown = {} -- by step: when it was last shown
+local struck = {} -- by pupil: when the last blow came
 
-local function lesson(p)
-	local l = lessons[p.name]
-	if not l then
-		l = { line = 1, at = -PAUSE, given = false, blows = 0, rest = 0 }
-		lessons[p.name] = l
-	end
-	return l
-end
-local function pupil(p)
-	return p.pupil and not p.ghost and not p.down
-end
-on("said", function(e)
-	if not e.text or not e.by or e.party or not e.by.pupil or distance(e.by) > 6 then
+-- Each thing is shown once to whoever comes, not to everybody again.
+local function show(step)
+	if shown[step] and view.time - shown[step] < 40 then
 		return
 	end
-	-- Whoever asks hears it all again.
-	local l = lessons[e.by.name]
-	local text = string.lower(e.text)
-	local asks = string.find(text, "?", 1, true) or string.find(text, string.lower(cfg.name), 1, true)
-	if asks and l and l.line > #cfg.says and view.time - l.at > 15 then
-		l.line = math.min(2, #cfg.says)
+	shown[step] = view.time
+	wait(1)
+	if step == "cook" then
+		make("Bread", 1)
+	elseif step == "craft" then
+		make("Hemp rope", 1)
+	elseif step == "cast" then
+		local bowl = place(cfg.posts[2].x, cfg.posts[2].y)
+		face(bowl)
+		wait(0.4)
+		cast("bolt", bowl)
+		wait(0.6)
+		let_go()
 	end
-end)
-
-local function spar(p, l)
-	if distance(p) >= 1.75 then
-		if distance(RING, p) < cfg.radius then
-			follow(p, 1.4)
+end
+-- Whoever has waited longest for a blow, and still needs one.
+local function fighter()
+	local best
+	for _, p in view.others do
+		if pupil(p) and distance(RING, p) < cfg.radius and (open(p, "block") or open(p, "roll")) then
+			if not best or (struck[p.name] or 0) < (struck[best.name] or 0) then
+				best = p
+			end
 		end
+	end
+	return best
+end
+local function spar(p)
+	if distance(p) >= 1.75 then
+		follow(p, 1.4)
 		return
 	end
 	stop()
 	face(p)
-	wait(0.6)
+	wait(0.7)
 	strike(p)
-	l.blows += 1
-	if l.blows >= BLOWS then
-		l.blows, l.rest = 0, view.time + 25
-		say("Rest a little, " .. p.name .. ". We go on when you like.")
-	end
+	struck[p.name] = view.time
 	wait(1.8)
 	let_go()
 end
@@ -55,33 +56,19 @@ while true do
 	if me.ghost then
 		wait(2)
 	else
-		local near = nearest("person", 6, pupil)
-		local l = near and lesson(near)
-		local fighter = RING and nearest("person", 14, function(p)
-			return pupil(p) and distance(RING, p) < cfg.radius and lesson(p).rest < view.time
-		end)
-		if near and l.line <= #cfg.says then
-			stop()
-			face(near)
-			if view.time - l.at >= PAUSE then
-				l.at = view.time
-				say(cfg.says[l.line])
-				l.line += 1
-			end
-			wait(0.4)
-		elseif near and not l.given then
-			l.given = true
-			for _, g in cfg.gifts do
-				give(near, g.id, g.count, { within = 8 })
-			end
-		elseif fighter then
-			spar(fighter, lesson(fighter))
+		local step = teach(FAR)
+		if step then
+			show(step)
+		end
+		local foe = RING and fighter()
+		if foe then
+			spar(foe)
 			wait(0.1)
 		elseif distance(POST) > 0.8 then
 			go_to(POST, { near = 0.4, within = 10 })
 		else
-			face(near or LOOKS)
-			wait(0.5)
+			face(nearest("person", FAR, pupil) or LOOKS)
+			wait(0.3)
 		end
 	end
 end

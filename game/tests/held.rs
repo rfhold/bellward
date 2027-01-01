@@ -3,6 +3,7 @@
 mod fixed;
 use bellward_effects::{
     Frame, Vertex,
+    plume::{Plume, Show},
     sim::{Action::Cast, Kind::*, LIVE, Pad, Snapshot, Spell, Spell::*},
 };
 use glam::{Vec2, Vec3};
@@ -26,6 +27,13 @@ fn of(f: &Frame, kind: f32) -> impl Iterator<Item = &Vertex> {
     f.fx.iter().filter(move |v| v.ink[2] == kind)
 }
 
+/// Every piece of a lightning bolt.
+fn bolts(f: &Frame) -> impl Iterator<Item = &Plume> {
+    f.plumes
+        .iter()
+        .filter(|p| p.show == Show::Bolt as u8 as f32)
+}
+
 #[test]
 fn a_held_field_ends_where_its_waves_reach() {
     for spell in [Nova, Burst, Flash, Mend, Revive] {
@@ -42,14 +50,34 @@ fn a_held_field_ends_where_its_waves_reach() {
                 let waves = v.effects.iter();
                 let waves = waves.filter(|e| e.kind == Wave(spell) && e.owner == 0);
                 reach = waves.map(|e| e.radius()).fold(reach, f32::max);
+                if t > 200 && spell == Burst {
+                    // It has no field on the ground. Its arcs come down as far as it reaches.
+                    let f = paint(v);
+                    // Whoever it struck has arcs of their own round the body.
+                    let struck = v.effects.iter().filter(|e| e.kind == Hit(Burst));
+                    let struck: Vec<_> = struck.map(|e| e.a).collect();
+                    assert!(struck.iter().all(|a| a.distance(me) < reach + 0.6));
+                    let ends = bolts(&f).map(|p| Vec2::new(p.at.x, p.at.z));
+                    let ends = ends.filter(|p| struck.iter().all(|a| a.distance(*p) > 1.2));
+                    let ends = ends.map(|p| p.distance(me));
+                    drawn = ends.fold(drawn, f32::max);
+                    far = drawn;
+                    continue;
+                }
                 if t > 200 && t % 7 == 0 {
                     let f = paint(v);
-                    let kind = if spell == Flash { 166. } else { 172. };
-                    drawn = of(&f, kind).next().expect("no field").color[0];
-                    let strokes = if spell == Nova { 173. } else { kind };
+                    let kind = match spell {
+                        Flash => 166.,
+                        Nova => 191.,
+                        _ => 194.,
+                    };
+                    assert!(of(&f, kind).next().is_some(), "no field");
+                    // A wave that is under way is smaller than the field.
+                    drawn = of(&f, kind).map(|v| v.color[0]).fold(0., f32::max);
+                    let strokes = if spell == Nova { 185. } else { kind };
                     for p in of(&f, strokes) {
                         let at = Vec2::new(p.position[0], p.position[2]);
-                        if strokes == 173. {
+                        if strokes == 185. {
                             far = far.max(at.distance(me));
                         }
                     }
@@ -60,6 +88,59 @@ fn a_held_field_ends_where_its_waves_reach() {
             assert!(far < reach + 0.25, "{spell:?} {power}");
         }
     }
+}
+
+/// Whatever a held Nova throws out moves away from the caster or back, and nothing goes round.
+#[test]
+fn the_gas_of_a_held_nova_goes_out_and_back_and_never_round() {
+    use std::collections::HashMap;
+    let mut s = fixed::sandbox(35);
+    let mut paths: HashMap<(u32, u32), Vec<Vec2>> = HashMap::new();
+    for t in 0..305 {
+        s.play_step([hold(Nova, 1), Pad::default()]);
+        if t < 125 {
+            continue;
+        }
+        let me = s.snapshot().actors[0].at;
+        for p in &paint(s.snapshot()).plumes {
+            let at = Vec2::new(p.at.x, p.at.z) - me;
+            // Sheets of masses and shreds. Light and filaments have no path.
+            if (6.5..10.5).contains(&p.show) && at.length() > 0.45 {
+                let key = (p.seed.to_bits(), p.show.to_bits());
+                paths.entry(key).or_default().push(at);
+            }
+        }
+    }
+    let (mut turns, mut along, mut across) = (vec![], 0., 0.);
+    let mut long = vec![];
+    for path in paths.values().filter(|p| p.len() >= 8) {
+        let (mut far, mut aside, mut turned) = (0., 0., 0.);
+        for w in path.windows(2) {
+            let (step, out) = (w[1] - w[0], w[0].normalize());
+            far += step.dot(out).abs();
+            aside += step.dot(out.perp()).abs();
+            turned += w[0].angle_to(w[1]);
+        }
+        along += far;
+        across += aside;
+        turns.push(turned.to_degrees());
+        long.push((far, aside, turned.to_degrees(), path.len()));
+    }
+    long.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (far, aside, turned, ticks) in long.iter().take(5) {
+        println!("{ticks} ticks: {far:.2} m out and back, {aside:.2} m aside, {turned:.0} degrees");
+    }
+    let mean = turns.iter().sum::<f32>() / turns.len() as f32;
+    let most = turns.iter().fold(0f32, |m, t| m.max(t.abs()));
+    let n = turns.len();
+    println!(
+        "{n} pieces: aside {:.2} of the way, mean turn {mean:.1}, most {most:.0}",
+        across / along
+    );
+    assert!(n > 60, "{n} pieces");
+    assert!(across < 0.25 * along, "{across} of {along}");
+    assert!(mean.abs() < 3., "all turn by {mean}");
+    assert!(most < 45., "one goes round by {most}");
 }
 
 #[test]
@@ -90,18 +171,23 @@ fn a_held_shield_moves_all_the_time() {
 fn spell_parts_follow_the_time_between_ticks() {
     type Look = fn(&Frame) -> f32;
     let cases: [(&str, [Option<Spell>; 2], [u32; 2], Look); 4] = [
-        // Age of the contact on a guard, in its own vertices.
+        // How far the weak spot on a guard has closed. A stream keeps it open.
         ("ward contact", [Some(Shield), Some(Beam)], [100, 60], |f| {
-            of(f, 9.).next().map_or(-1., |v| v.ink[3])
+            of(f, 174.).next().map_or(-1., |v| v.color[1])
         }),
         ("heal release", [Some(Link), None], [60, 0], |f| {
-            of(f, 171.).chain(of(f, 12.)).map(|v| v.color[3]).sum()
+            // How much of the cloth is left.
+            let cloth = |p: &&Plume| p.show == Show::Cloth as u8 as f32;
+            f.plumes.iter().filter(cloth).map(|p| p.cover).sum()
         }),
         ("touch of a heal", [Some(Link), None], [60, 0], |f| {
             f.character_light[1][3]
         }),
-        ("chain phase", [Some(Chain), None], [100, 0], |f| {
-            of(f, 6.).map(|v| v.color[3]).fold(0., f32::max)
+        // Bolts jump from tick to tick. What they burn into the ground cools without a jump.
+        ("scars of a chain", [Some(Chain), None], [100, 0], |f| {
+            let scar = |p: &&Plume| p.show == Show::Scar as u8 as f32;
+            let heat = f.plumes.iter().filter(scar).map(|p| p.lit);
+            heat.fold(0., f32::max)
         }),
     ];
     for (name, spells, until, look) in cases {
@@ -143,7 +229,7 @@ fn spell_parts_follow_the_time_between_ticks() {
                     || b <= 0.001
                     || (a - b).abs() < 0.0001
                     || name == "ward contact" && b < a
-                    || name == "chain phase" && b > a
+                    || name == "scars of a chain" && b > a
                 {
                     continue;
                 }
@@ -216,7 +302,11 @@ fn a_held_field_runs_out_under_a_stream() {
         s.stage().0[1].at = me + Vec2::new(-0.3, 3.);
         let runes = &mut s.stage().1.fighters[0].gear.pack[0].runes;
         *runes = runes.map(|_| 3);
-        let (kind, slot) = if spell == Flash { (166., 1) } else { (172., 1) };
+        let (kind, slot) = match spell {
+            Flash => (166., 1),
+            Nova => (191., 1),
+            _ => (194., 1),
+        };
         let (mut last, mut shown, mut hits) = (0f32, vec![], 0);
         for t in 0..420 {
             let stream = Pad {
@@ -228,7 +318,14 @@ fn a_held_field_runs_out_under_a_stream() {
             let before = s.snapshot().actors[0].hp;
             s.play_step([hold(spell, 1), stream]);
             let f = paint(s.snapshot());
-            last = of(&f, kind).map(|v| v.color[slot]).fold(0., f32::max);
+            // Waves are silk of the same kind. The field comes when the first wave has run past it.
+            let field =
+                of(&f, kind).filter(|v| kind != 194. || t > 60 && (2.8..2.9).contains(&v.color[0]));
+            last = if spell == Burst {
+                bolts(&f).map(|p| p.lit).fold(0., f32::max)
+            } else {
+                field.map(|v| v.color[slot]).fold(0., f32::max)
+            };
             hits += usize::from(s.snapshot().actors[0].hp < before);
             shown.push(last);
         }

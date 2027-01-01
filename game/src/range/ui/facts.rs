@@ -225,6 +225,13 @@ pub fn about(gear: &Gear, index: ItemIndex) -> String {
     if let Some(stops) = armor(item) {
         return format!("Stops {stops:.1}% of weapon damage.");
     }
+    if item.id == ISLAND {
+        return format!(
+            "Takes you back to the island in the sky, you alone. Stand still for {} s. It costs no \
+             runes and stays yours until you ring the bell there. In the wasteland it stays dark.",
+            n.teleport.island / 60
+        );
+    }
     if let Some(to) = teleport::of(index) {
         let costs = Why::Runes(n.teleport.alone).words(to);
         let (there, party) = (CIRCLES[to].name, n.teleport.party);
@@ -270,6 +277,9 @@ pub fn about(gear: &Gear, index: ItemIndex) -> String {
             "Lead any creature with your own keys and all of its moves, while your body stands \
              in a trance."
                 .into()
+        }
+        Kind::Relic if item.id == SEAL => {
+            "Whoever keeps the watch never loses its good name.".into()
         }
         Kind::Relic => "Fly about as a small light, through walls and over the sea.".into(),
         Kind::Rune => {

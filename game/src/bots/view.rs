@@ -16,7 +16,7 @@ use crate::sim::{
     size,
     solid::{level, reaches},
     stay,
-    teleport::CIRCLES,
+    teleport::rings,
 };
 use glam::{Vec2, Vec3Swizzles, vec2};
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,9 @@ pub struct View {
     /// What the herald calls out at the Oath Ring, for whoever is near enough to hear.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duel: Option<Bout>,
+    /// Seconds between the press of a Strike and its hit.
+    #[serde(rename = "strike_warning")]
+    pub(super) warning: f32,
     #[serde(skip)]
     pub(super) walls: Walls,
     /// The bodies of the animals, for whatever aims at somebody or walks around them.
@@ -187,7 +190,7 @@ pub struct Me {
     /// -3..-1 red, 0 neutral, 1..3 opposite.
     #[serde(default)]
     pub reputation: i8,
-    /// What I still have to learn in First Bell. None if I have rung its bell or never was there.
+    /// What I still have to learn on the island in the sky. None if I have rung its bell or never was there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_learn: Option<Vec<String>>,
     #[cfg(feature = "minds")]
@@ -371,9 +374,11 @@ impl Doing {
 pub struct Person {
     #[serde(default)]
     pub reputation: i8,
-    /// It learns in First Bell.
+    /// It learns on the island in the sky, and still has to do this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pupil: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub to_learn: Vec<String>,
     #[serde(default)]
     pub life: u32,
     pub id: usize,
@@ -640,11 +645,11 @@ pub enum Event {
     NewCircle {
         circle: Circle,
     },
-    /// I did one of the things that pupils of First Bell have to do.
+    /// I did one of the things that pupils have to do.
     Lesson {
         what: String,
     },
-    /// I rang the bell of First Bell and got so many soul runes.
+    /// I rang the bell of the island and got so many soul runes.
     Rang {
         souls: u16,
     },
@@ -820,6 +825,9 @@ fn speed(s: &Snapshot, f: &crate::sim::Fighter, p: &crate::sim::Actor) -> Vec2 {
     moving.velocity + moving.locomotion
 }
 
+fn to_learn(f: &crate::sim::Fighter) -> Option<Vec<String>> {
+    (f.pupil).map(|p| p.left().map(|s| s.word().into()).collect())
+}
 impl Frame {
     /// `who` looks through it. Trees, rocks and plants are only those near them.
     pub(super) fn of(s: &Snapshot, who: &[usize]) -> Self {
@@ -830,6 +838,7 @@ impl Frame {
             .map(|(id, f, p, ghost, q)| Person {
                 reputation: f.reputation,
                 pupil: f.pupil.is_some(),
+                to_learn: to_learn(f).unwrap_or_default(),
                 life: f.life,
                 id,
                 name: f.name.clone(),
@@ -947,6 +956,23 @@ impl Frame {
                     },
                     age: d.since,
                     meets: None,
+                });
+            }
+        }
+        // The mark of a Strike is a danger from the press on, and all of it is hit at once.
+        for (owner, f) in play.fighters.iter().enumerate() {
+            let h = f.gesture;
+            if let Some((at, height, _)) = h.warns() {
+                frame.spells.push(Flying {
+                    what: Action::Cast(Strike),
+                    owner,
+                    at,
+                    height,
+                    speed: Vec2::ZERO,
+                    size: crate::sim::STRIKE_RADIUS * size(h.power),
+                    shape: Shape::Ring,
+                    age: h.age as f32 * DT,
+                    meets: Some((h.due - h.age) as f32 * DT),
                 });
             }
         }
@@ -1150,6 +1176,9 @@ impl Flying {
                 (side < BODY + self.size && along > 0. && along < axis.length() + BODY)
                     .then_some(0.)
             }
+            Shape::Ring if self.what == Action::Cast(Strike) => {
+                self.meets.filter(|_| to.length() < self.size + BODY)
+            }
             Shape::Ring => {
                 let share = to.length() / self.size;
                 let full = match self.what {
@@ -1199,7 +1228,7 @@ impl View {
         };
         let me = Me {
             reputation: f.reputation,
-            to_learn: (f.pupil).map(|p| p.left().map(|s| s.word().into()).collect()),
+            to_learn: to_learn(f),
             #[cfg(feature = "minds")]
             trade: f.trade.view(&f.gear, p.at, p.lift),
             saddle: f.saddle,
@@ -1253,7 +1282,7 @@ impl View {
             meal: f.meal.peak,
             making: f.making.as_ref().map(spots::Making::of),
             teleporting: f.travel.as_ref().map(Teleporting::of),
-            circles: (0..CIRCLES.len())
+            circles: (0..rings().len())
                 .filter(|i| f.knows(*i))
                 .map(Circle)
                 .collect(),
@@ -1308,6 +1337,7 @@ impl View {
         Self {
             time: now.tick as f32 * DT,
             lag,
+            warning: n.holding.warning as f32 * DT,
             duel: Bout::heard(play, p.at),
             others,
             animals: (bodies.iter())
@@ -1423,13 +1453,17 @@ impl View {
     }
     /// The nearest place on dry ground, in the world one with room for a body.
     pub(super) fn dry(&self, at: Vec2) -> Vec2 {
+        self.dry_on(at, self.me.height)
+    }
+    /// The same on another floor.
+    pub(super) fn dry_on(&self, at: Vec2, height: f32) -> Vec2 {
         let Some(walls) = self.walls.0 else {
             return super::way::dry(at);
         };
         let at = at.clamp(walls.low + 0.5, walls.high - 0.5);
         let around = |i: usize| at + Vec2::from_angle(i as f32 * 2.4) * (0.35 * (i as f32).sqrt());
         let fits = |p: &Vec2| {
-            let lift = walls.stand(*p, self.me.height);
+            let lift = walls.stand(*p, height);
             depth_at(*p, lift) == 0. && walls.room(*p, lift)
         };
         (0..200).map(around).find(fits).unwrap_or(self.me.at)
@@ -1501,7 +1535,12 @@ pub(super) fn notice(events: &mut Vec<Event>, id: usize, before: &Frame, new: &F
         if let Some(d) = p.doing
             && let Some(spell) = d.spell()
             && was.doing.is_none_or(|o| o.since > d.since)
-            && p.faces(me.at, 0.9)
+            && (p.faces(me.at, 0.9)
+                || new.spells.iter().any(|v| {
+                    // Whoever aims ahead of a runner looks past them.
+                    (v.owner, v.what) == (p.id, Action::Cast(Strike))
+                        && v.at.distance(me.at) < v.size + 3.
+                }))
         {
             events.push(Event::CastAtMe { by: p.id, spell });
         }

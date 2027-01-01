@@ -1,10 +1,13 @@
 //! Buildings: plans, automatic joins, and how much an edit rebuilds.
 use bellward_effects::build::{
     CELL, COURSES, House, MATERIALS, Part, Plan, Recipe, STOREY, Site, TOWN,
-    material::Family,
+    material::{Family, Flue},
+    outlines,
     plan::{Hole, Storey, Top, covers, way},
+    props::Kind,
     resolve,
     roof::Side,
+    shape,
     town::{PLANS, plan},
     wall::{Corner, Sill},
 };
@@ -57,8 +60,8 @@ fn every_plan_reads_and_stands_in_the_world() {
             sound(&p.recipe);
             p.low.iter().for_each(sound);
         });
-        // These two show every kind of wall and ground once and have no place in the world.
-        let sheet = ["samples", "paths"].contains(name);
+        // These show every kind of wall, roof and ground once and have no place in the world.
+        let sheet = ["samples", "covers", "noble", "paths"].contains(name);
         assert!(
             sheet || TOWN.iter().any(|p| p.name == *name),
             "{name} stands nowhere"
@@ -153,12 +156,12 @@ fn an_edit_rebuilds_only_what_it_touches() {
     assert_eq!(changed(&before, &resolve(&read(text))), 0);
     for (from, to, most) in [
         ("window 0.5,4 1.5,4", "window 0.5,4", 1),
-        ("rug 2.5,3.1", "rug 2.6,3.1", 1),
+        ("rug-red-star 2.5,3.1", "rug-red-star 2.6,3.1", 1),
         // Its soil, its edging on three sides and its plants.
         ("bed herbs stones 6.9", "bed herbs stones 7.1", 12),
         ("wall hewn 2,2 2,4", "wall hewn 3,2 3,4", 4),
-        // Slate is steeper, so both gables follow the roof.
-        ("roof shake", "roof slate", 3),
+        // Slate is steeper, so both gables and the chimney follow the roof.
+        ("roof russet", "roof slate", 4),
         ("room cobble mud 6,1", "room cobble brick 6,1", 12),
     ] {
         assert!(text.contains(from), "{from}");
@@ -254,7 +257,12 @@ fn open_sides_get_posts_and_upper_edges_get_rails() {
     assert_eq!(count("market", |r| matches!(r, Recipe::Beam(_))), 4);
     assert_eq!(count("market", |r| matches!(r, Recipe::Run(_))), 0);
     assert!(count("inn", |r| matches!(r, Recipe::Rail(_))) >= 3);
-    assert!(count("inn", |r| matches!(r, Recipe::Chimney(_, true))) == 2);
+    assert!(
+        count(
+            "inn",
+            |r| matches!(r, Recipe::Chimney(_, f) if *f != Flue::Inner)
+        ) == 2
+    );
     assert_eq!(
         count("square", |r| matches!(r, Recipe::Rail(_) | Recipe::Post(_))),
         0
@@ -424,7 +432,8 @@ fn open(storey: &Storey, below: Option<&Storey>, p: Vec2, half: f32) -> bool {
     if let Some(below) = below
         && !covers(&storey.rooms, cell)
         && !covers(&storey.decks, cell)
-        && !(below.top == Top::Flat && covers(&below.rooms, cell))
+        && !(matches!(below.top, Top::Flat(_))
+            && (covers(&below.rooms, cell) || covers(&below.fills, cell)))
     {
         return false;
     }
@@ -486,9 +495,13 @@ fn people_can_walk_from_outside_to_every_floor_door_and_bed() {
             if s > 0 && !storey.rooms.values().chain(storey.decks.values()).any(bare) {
                 break;
             }
+            // Its small tower is reached along the wall, from the next plan.
+            if *name == "castle-south" && s == 1 {
+                from.push(spot(vec2(14.5, 8.) * CELL));
+            }
             let hard = blocked(&house, s, wide);
             let free = |p: Spot| !hard.contains(&p) && open(storey, below, place(p), wide);
-            let seen = walk(&free, from, (340, 340));
+            let seen = walk(&free, from, (400, 400));
             if seen.is_empty() {
                 wrong.push(format!("{name}: nobody gets to storey {s}"));
                 break;
@@ -537,4 +550,124 @@ fn people_can_walk_from_outside_to_every_floor_door_and_bed() {
         }
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// A stack that cuts through a cap leaves pieces of it on both sides.
+#[test]
+fn chimneys_keep_clear_of_ridges_and_hips() {
+    let mut wrong = vec![];
+    for (name, _) in PLANS {
+        for part in resolve(&plan(name).unwrap()).parts {
+            let Recipe::Roof(roof) = part.recipe else {
+                continue;
+            };
+            for &(x, z) in &roof.stacks {
+                let p = vec2(x as f32, z as f32) / 100.;
+                for (a, b) in roof.ridges() {
+                    let t = ((p - a).dot(b - a) / a.distance_squared(b)).clamp(0., 1.);
+                    let gap = p.distance(a.lerp(b, t));
+                    if gap < 1.0 {
+                        wrong.push(format!("{name}: {gap:.2} m from a ridge at {p}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// Joints between boards are 3 cm deep, and what stands in the room below shows in them. A high hall has
+/// no boards above it, so there a chain may go on.
+#[test]
+fn nothing_pokes_through_the_floor_above() {
+    const JOINT: f32 = 0.07;
+    let mut wrong = vec![];
+    for (name, _) in PLANS {
+        let plan = plan(name).unwrap();
+        for part in resolve(&plan).parts {
+            let Recipe::Prop(kind) = &part.recipe else {
+                continue;
+            };
+            // The crystal of the beacon fills a lantern room two storeys high.
+            if kind.shines() {
+                continue;
+            }
+            let storey = (part.at.y / STOREY) as usize;
+            let Some(above) = plan.storeys.get(storey + 1) else {
+                continue;
+            };
+            let floor = (storey + 1) as f32 * STOREY + JOINT;
+            let mut laid = above.rooms.clone();
+            laid.retain(|_, (_, floor)| bellward_effects::build::material::is_laid(*floor));
+            let turn = Quat::from_rotation_y(part.turn);
+            let high = (part.recipe.mesh().corners.iter())
+                .map(|c| part.at + turn * Vec3::from(c.position))
+                .filter(|p| covers(&laid, vec2(p.x, p.z) / CELL))
+                .map(|p| p.y)
+                .fold(0., f32::max);
+            if high > floor {
+                wrong.push(format!("{name}: {kind:?} by {:.3} m", high - floor));
+            }
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// The solids come from the meshes: a foot that sticks out pushes whoever stands beside it, also in
+/// a saved world, and a corner that is gone changes the ways that bots and newcomers find.
+#[test]
+fn props_stay_in_their_outlines() {
+    let names = "table bench chair stool counter shelf bed barrel crate sack chest lantern hearth \
+                 campfire well fence anvil cart stall";
+    for name in names.split_whitespace() {
+        let kind = Kind::named(name).unwrap();
+        let rings = outlines::of(kind);
+        assert!(!rings.is_empty(), "{name}");
+        let corners = Recipe::Prop(kind).mesh().corners;
+        for c in &corners {
+            let [x, y, z] = c.position;
+            let out = rings.iter().map(|r| outlines::outside(r.0, vec2(x, z)));
+            let out = out.fold(f32::MAX, f32::min);
+            assert!(
+                y > outlines::OVER || out < 0.003,
+                "{name}: {out} m outside at {x}, {y}, {z}"
+            );
+        }
+        for &(x, z) in rings.iter().flat_map(|r| r.0) {
+            let there = |c: &shape::Corner| c.position[0] == x && c.position[2] == z;
+            assert!(corners.iter().any(there), "{name}: nothing at {x}, {z}");
+        }
+    }
+}
+
+/// The stable in the yard of the castle once vanished: the circle came from the rooms alone.
+#[test]
+fn every_part_lies_in_the_circle_by_which_its_building_is_drawn() {
+    let mut out = vec![];
+    for place in TOWN.iter() {
+        let wear = place.house.wear;
+        let parts = &place.house.parts;
+        let reach = place.drawn(parts.iter().map(|p| p.recipe.mesh_in(wear).space()));
+        for part in parts {
+            let turn = glam::Quat::from_rotation_y(part.turn);
+            let far = [Some(&part.recipe), part.low.as_ref()]
+                .into_iter()
+                .flatten()
+                .flat_map(|r| r.mesh_in(wear).corners)
+                .map(|c| {
+                    let p = turn * glam::Vec3::from(c.position) + part.at;
+                    let p = place.site.to_world(vec2(p.x, p.z));
+                    p.distance(place.middle())
+                })
+                .fold(0., f32::max);
+            if far > reach + 0.01 {
+                out.push(format!(
+                    "{}: {:?} reaches {far:.1} m, drawn to {reach:.1} m",
+                    place.label, part.recipe
+                ));
+            }
+        }
+    }
+    assert!(out.is_empty(), "{out:#?}");
 }

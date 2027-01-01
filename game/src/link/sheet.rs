@@ -73,7 +73,7 @@ pub struct Sheet {
     /// One of the people of the game: see `link::folk`. Nobody writes its script.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub planted: bool,
-    /// It begins as a pupil of First Bell. This counts only until it has come into the world.
+    /// It begins as a pupil on the island in the sky. This counts only until it has come into the world.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub school: Option<School>,
     #[serde(default)]

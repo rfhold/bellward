@@ -113,7 +113,10 @@ pub enum Footprint {
 pub const CRATER: Vec2 = vec2(-225., -150.);
 pub const FALLS: f32 = 50.;
 pub const TIDE: f32 = 25.;
-pub const LAVA: [Vec2; 10] = [
+pub const LAVA: [Vec2; 13] = [
+    vec2(-213., -162.5),
+    vec2(-206.5, -161.5),
+    vec2(-199., -162.),
     vec2(-191., -165.),
     vec2(-185., -167.),
     vec2(-178., -172.),
@@ -126,13 +129,17 @@ pub const LAVA: [Vec2; 10] = [
     vec2(-138., -153.),
 ];
 
+/// How far the lava stands round its source in the pit.
+const LAKE: f32 = 3.7;
+
 /// Signed distance to the bank of the lava stream, positive in the stream.
 pub fn lava(p: Vec2) -> f32 {
     let d = LAVA
         .windows(2)
         .map(|w| super::to_segment(p, w[0], w[1]).0)
         .fold(f32::MAX, f32::min);
-    1.65 + 0.45 * (p.x * 0.63 + p.y * 0.23).sin() - d
+    let wide = 0.45 * (p.x * 0.63 + p.y * 0.23).sin();
+    (1.65 + wide - d).max(LAKE + 1.4 * wide - p.distance(LAVA[0]))
 }
 
 impl Terrain {
@@ -227,6 +234,9 @@ impl Terrain {
     }
     /// Signed distance from the sea beach, independent of pools and rivers.
     pub fn ocean(&self, p: Vec2) -> f32 {
+        if self.sky(p) {
+            return -FALLS;
+        }
         self.relief.ocean(p)
     }
     pub fn current(&self, p: Vec2) -> Vec2 {

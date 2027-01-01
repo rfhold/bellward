@@ -4,7 +4,7 @@ from shape import *
 
 def block(rnd, size, cuts=14, m='rock', flat=.12):
     """Uneven block with broad facets, bottom centre at the origin."""
-    x, y, z = size; s = Solid.box((x, y, z), m)
+    x, y, z = size; s = Solid.cube((x, y, z), m)
     c = vec(0, 0, z * .5)
     for i in range(cuts):
         a = i * 2.4 + rnd.uniform(-.5, .5); t = rnd.uniform(-.1, .35) if i < cuts // 2 else rnd.uniform(.5, 1.6)

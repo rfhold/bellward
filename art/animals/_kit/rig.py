@@ -56,6 +56,7 @@ class Rig:
     def __init__(self, joints, legs, head=None):
         self.parent = {k: p for k, (p, _) in joints.items()}; self.at = {k: np.array(x, float) for k, (_, x) in joints.items()}
         self.names, self.legs, self.short = list(joints), legs, []
+        self.steady = False   # True: a leg whose foot comes level with its top joint does not turn over there
 
     def world(self, R, move):
         W, P = {}, {}
@@ -88,6 +89,14 @@ class Rig:
         first = math.degrees(cmath.phase(want / tip(f)))
         return roll, [first] + [e + b * f for e, b in zip(extra, bend)], miss
 
+    def top(self, leg, goal, roll, pitch):
+        """Turn of the first joint of a leg. The roll about the way ahead has no answer for a foot straight ahead of the joint: near there the shortest turn out of the plane of the leg takes over. The foot is at the same place either way."""
+        a = rz(roll) @ rx(pitch); far = np.linalg.norm(goal); w = min(1., max(0., (.50 + goal[1] / far) / .30))
+        if not self.steady or not w: return a
+        x0 = self.at[leg.bones[-1]][0] - self.at[leg.bones[0]][0]; side = math.hypot(goal[0], goal[1]); down = complex(-math.sqrt(max(side ** 2 - x0 ** 2, 1e-9)), goal[2]); way = complex(goal[1], goal[2]); way *= abs(down) / abs(way)
+        u, v = np.array([x0, way.real, way.imag]) / far, goal / far; x = np.cross(u, v); k = np.array([[0, -x[2], x[1]], [x[2], 0, -x[0]], [-x[1], x[0], 0]])
+        return between(a, (np.eye(3) + k + k @ k / (1 + u @ v)) @ rx(pitch + math.degrees(cmath.phase(way / down))), w * w * (3 - 2 * w))
+
     def solve(self, pose):
         """Local turns of all bones and the way of the hips."""
         R = {k: turn(*pose.turns.get(k, (0, 0, 0))) for k in self.names}
@@ -98,9 +107,9 @@ class Rig:
                 W, P = self.world(R, pose.move); up = self.parent[leg.bones[0]]; F = ry(foot['yaw']) @ rx(foot['pitch']); last = leg.bones[-1]
                 goal = leg.toe + [foot['x'], foot['y'], foot['z']] + F @ (self.at[last] - leg.toe)
                 extra = [0.] * (len(leg.bones) - 2); extra[-1] = foot['fold']
-                roll, a, miss = self.chain(leg.bones[:-1], self.at[last], extra, leg.bend, W[up].T @ (goal - P[leg.bones[0]]))
+                goal = W[up].T @ (goal - P[leg.bones[0]]); roll, a, miss = self.chain(leg.bones[:-1], self.at[last], extra, leg.bend, goal)
                 if miss > 2e-4 and share == 0: self.short.append((name, round(float(miss), 4)))
-                R[leg.bones[0]] = rz(roll) @ rx(a[0]); M = W[up] @ R[leg.bones[0]]
+                R[leg.bones[0]] = self.top(leg, goal, roll, a[0]); M = W[up] @ R[leg.bones[0]]
                 for b, q in zip(leg.bones[1:-1], a[1:]): R[b] = rx(q); M = M @ R[b]
                 R[last] = M.T @ F
             if share > 0:

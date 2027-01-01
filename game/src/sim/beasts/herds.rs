@@ -1,7 +1,7 @@
 //! Where animals live, what is left of a dead one, and when the next one comes.
 use super::{
     Beast, Coming,
-    ground::{Ground, pasture, underground},
+    ground::{Ground, den, pasture, underground},
     mind::{Mind, Scene, think, watched},
     pose::{Animal, Bones, Doing, Place},
 };
@@ -30,8 +30,9 @@ const ASTRAY: u32 = 1800;
 const LED: f32 = 6.;
 /// Metres between two animals at the beginning.
 const APART: f32 = 1.3;
-/// Share of its health with which a skeleton stands again, and share of those with a bow.
-const AGAIN: f32 = 0.5;
+/// Share of its health with which a zombie or a skeleton stands again, for a last grab at its foe.
+const AGAIN: f32 = 0.25;
+/// Share of the skeletons with a bow.
 const BOWS: f32 = 0.4;
 
 /// Metres around the middle of mobs that somebody let loose in which they live.
@@ -72,7 +73,7 @@ pub static HERDS: LazyLock<Arc<Vec<Herd>>> = LazyLock::new(|| {
                                     .is_none_or(|body| p.distance(*q) >= size + body.radius())
                             });
                     }
-                    if !pasture(haunt, p) {
+                    if !pasture(haunt, p) && !den(kind, p) {
                         return false;
                     }
                     if !kind.door() && area == crate::terrain::Area::Road {
@@ -127,6 +128,8 @@ fn spot(herd: &Herd, salt: usize, taken: impl Fn(Vec2) -> bool) -> Option<Vec2> 
     all.min_by(|a, b| close(a).total_cmp(&close(b)))
         .or_else(|| herd.spots.iter().copied().find(|&p| !taken(p)))
 }
+/// Share of its health that comes back in a second while it runs home.
+const MENDS: f32 = 0.2;
 /// The body of an animal in full health.
 pub(super) fn body(kind: Beast, at: Vec2, dir: Vec2, lift: f32, n: &Balance) -> Actor {
     let mut out = Actor::new(at, dir, Body::Beast(kind));
@@ -170,7 +173,7 @@ impl Animal {
 /// What a mob with hands has in them: a sword and a shield, or a bow.
 fn arms(kind: Beast, at: Vec2) -> Gear {
     let mut gear = Gear::default();
-    let all: &[&str] = if !kind.upright() {
+    let all: &[&str] = if kind != Beast::Skeleton {
         &[]
     } else if rand(at.x.to_bits() as usize) < BOWS {
         &["C01", "D01"]
@@ -190,8 +193,9 @@ pub(crate) fn settle() -> Vec<(Actor, Fighter)> {
         for k in 0..herd.count {
             let salt = home * 7919 + k * 131;
             let taken = |p: Vec2| {
+                let lift = WORLD.stand(p, herd.lift);
                 out.iter().any(|(a, _)| {
-                    level(a.lift, herd.lift)
+                    level(a.lift, lift)
                         && a.at.distance(p) < APART.max(a.radius() + herd.kind.model().radius)
                 })
             };
@@ -226,7 +230,8 @@ pub(crate) fn think_all(
     let mut scene = Scene::of(s);
     scene.controllers = Some(controllers);
     let thoughts: Vec<_> = (0..=last).map(|id| think(id, &scene, hurt[id])).collect();
-    let fighters = &mut s.play.as_mut().unwrap().fighters;
+    let play = s.play.as_mut().unwrap();
+    let (fighters, n) = (&mut play.fighters, &play.balance);
     for (id, thought) in thoughts.into_iter().enumerate() {
         let (Some(b), Some(mut t)) = (&mut fighters[id].beast, thought) else {
             continue;
@@ -238,6 +243,11 @@ pub(crate) fn think_all(
             && b.place == Place::Ground
         {
             t.pad.press = Some(super::Button::Right);
+        }
+        if t.heals {
+            let all = n.animal(b.kind).health;
+            let p = &mut s.actors[id];
+            p.hp = (p.hp + all * MENDS * crate::sim::DT).min(all.max(p.hp));
         }
         pads[id] = t.pad;
         (b.doing, b.glance, b.asleep) = (t.doing, t.glance, t.asleep);
@@ -264,7 +274,9 @@ impl Server {
                 }
                 continue;
             }
-            let Some(b) = &mut play.fighters[id].beast else {
+            let f = &mut play.fighters[id];
+            let lies = f.doll.is_some();
+            let Some(b) = &mut f.beast else {
                 continue;
             };
             let p = s.actors[id];
@@ -272,6 +284,12 @@ impl Server {
                 b.bones = Bones::Burned;
             }
             if p.hp > 0. {
+                // Nothing hurts bones before they are together.
+                let gathers = lies || b.playing(super::Clip::Rising).is_some() && !b.free();
+                if gathers && b.bones == Bones::Gathered && b.dead > 0. {
+                    s.actors[id].hp = n.animal(b.kind).health * AGAIN;
+                    continue;
+                }
                 b.dead = 0.;
                 if let Some(c) = &mut b.coming {
                     c.age += 1;
@@ -312,6 +330,9 @@ impl Server {
             if p.kind != Body::Gone && gathers > 0. && b.dead >= gathers && b.bones == Bones::Whole
             {
                 b.bones = Bones::Gathered;
+                if let Some(mind) = &mut b.mind {
+                    mind.fight.rises();
+                }
                 s.actors[id].hp = n.animal(kind).health * AGAIN;
                 continue;
             }

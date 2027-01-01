@@ -2,11 +2,15 @@
 use super::{
     CELL, STOREY, grounds,
     land::{Cover, Patch, doors},
+    material::Wear,
     plan::{Edge, Plan, Point, Site, Storey, border},
-    resolve::{House, resolve},
+    resolve::{House, Part, resolve},
 };
-use glam::{Vec2, vec2};
-use std::{cell::Cell, sync::LazyLock};
+use glam::{Vec2, Vec3, Vec3Swizzles, vec2};
+use std::{
+    cell::Cell,
+    sync::{LazyLock, OnceLock},
+};
 
 macro_rules! plans {
     ($($name:literal),* $(,)?) => {
@@ -26,6 +30,10 @@ pub static PLANS: &[(&str, &str)] = &plans![
     "fieldbarn",
     "stilts",
     "castle",
+    "castle-gate",
+    "castle-north",
+    "castle-south",
+    "castle-yard",
     "headframe",
     "smelter",
     "minerow",
@@ -57,7 +65,10 @@ pub static PLANS: &[(&str, &str)] = &plans![
     "bell-runes",
     "green",
     "stable",
+    "mansion",
     "samples",
+    "covers",
+    "noble",
     "paths",
 ];
 
@@ -92,7 +103,7 @@ impl Place {
         };
         // Outlines of the floors, and the walls, some of which stand alone.
         let edges = |s: &Storey| -> Vec<Edge> {
-            let floors = [&s.rooms, &s.decks].into_iter().flat_map(border);
+            let floors = [&s.rooms, &s.decks, &s.fills].into_iter().flat_map(border);
             floors
                 .map(|(e, _)| e)
                 .chain(s.walls.keys().copied())
@@ -136,8 +147,9 @@ impl Place {
         let mut blocks = vec![];
         for b in buildings {
             let to = |p| b.site.to_world(p);
-            patches.extend(grounds::patches(&b.site.plan, to));
-            blocks.extend(grounds::blocks(&b.site.plan, &b.house.parts, to));
+            let plan = b.site.plan.whole();
+            patches.extend(grounds::patches(&plan, to));
+            blocks.extend(grounds::blocks(&plan, &b.house.parts, to));
         }
         grounds::fade(&mut patches, &blocks);
         let bounds = patches.iter().map(|p| p.shape.bounds());
@@ -153,6 +165,7 @@ impl Place {
             house: House {
                 parts: grounds::pave(&patches, &blocks),
                 lamps: vec![],
+                wear: Wear::Kept,
             },
             patches,
             site: Site {
@@ -167,6 +180,33 @@ impl Place {
     }
     pub fn middle(&self) -> Vec2 {
         self.middle
+    }
+    /// Radius of the circle by which it is drawn, from the space of each part's mesh in turn. Its
+    /// rooms alone are not enough: a yard is wider than they are.
+    pub fn drawn(&self, spaces: impl Iterator<Item = [Vec3; 2]>) -> f32 {
+        let far = |(part, space): (&Part, [Vec3; 2])| {
+            let size = space[0].abs().max(space[1].abs()).xz().length();
+            self.site.to_world(part.at.xz()).distance(self.middle) + size
+        };
+        let parts = self.house.parts.iter().zip(spaces).map(far);
+        parts.fold(self.reach, f32::max)
+    }
+    /// The corners of all it may cover on the ground.
+    pub fn bounds(&self) -> (Vec2, Vec2) {
+        let all = self.patches.iter().map(|p| p.shape.bounds());
+        all.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+            .unwrap_or((self.middle - self.reach, self.middle + self.reach))
+    }
+    /// Whether this is a flight of stairs that begins on a storey, or less than `by` metres from it.
+    pub fn on_stairs(&self, p: Vec2, storey: usize, by: f32) -> bool {
+        let p = self.site.to_plan(p);
+        let flights = self.site.plan.storeys.get(storey).map(|s| &s.stairs);
+        flights.into_iter().flatten().any(|s| {
+            super::resolve::flight(s).0.iter().any(|c| {
+                let low = vec2(c.0 as f32, c.1 as f32) * CELL;
+                (p - p.clamp(low, low + CELL)).length() < by
+            })
+        })
     }
     /// Has this storey a floor at this place in the world?
     pub fn inside(&self, p: Vec2, storey: usize) -> bool {
@@ -190,8 +230,15 @@ impl Place {
         Some(vec![world(*p + *n * 0.5), world(*p + *n * 1.9)])
     }
 }
+/// A plan that stands nowhere, put on empty land for a picture: a row as in town.txt, and its wear.
+/// Only the capture tool sets it, before anything looks at `TOWN`.
+pub static GUEST: OnceLock<(String, Wear)> = OnceLock::new();
 pub static TOWN: LazyLock<Vec<Place>> = LazyLock::new(|| {
-    layout(include_str!("../../assets/buildings/town.txt")).expect("assets/buildings/town.txt")
+    let mut text = include_str!("../../assets/buildings/town.txt").to_string();
+    if let Some((row, _)) = GUEST.get() {
+        text += row;
+    }
+    layout(&text).expect("assets/buildings/town.txt")
 });
 /// Buildings first, then the ground they stand on.
 fn layout(text: &str) -> Result<Vec<Place>, String> {
@@ -234,7 +281,11 @@ fn layout(text: &str) -> Result<Vec<Place>, String> {
         let (label, name) = name.split_once('=').unwrap_or((name, name));
         let name = PLANS.iter().find(|p| p.0 == name).ok_or_else(bad)?.0;
         let turn = turn.parse().map_err(|_| bad())?;
-        let mut new = Place::new(name, plan(name)?, place(at)?, turn);
+        let mut what = plan(name)?;
+        if let Some((_, wear)) = GUEST.get().filter(|_| label == "guest") {
+            what.wear = *wear;
+        }
+        let mut new = Place::new(name, what, place(at)?, turn);
         new.label = label.to_string();
         out.push(new);
     }

@@ -3,6 +3,8 @@
 mod area;
 pub mod cave;
 mod habitat;
+pub mod isle;
+pub mod pit;
 mod relief;
 use crate::{
     build::land::wave,
@@ -11,6 +13,8 @@ use crate::{
 pub use area::{Area, CRATER, FALLS, Footprint, LAVA, Model, TIDE, lava};
 use glam::{Vec2, vec2};
 pub use habitat::{Habitat, Haunt, Within};
+pub use isle::Isle;
+pub use pit::{PIECES, Pit};
 pub use relief::Soil;
 use std::sync::{LazyLock, OnceLock};
 
@@ -183,6 +187,12 @@ pub struct Terrain {
     pub districts: Vec<(Area, Vec<Vec2>)>,
     pub trails: Vec<(f32, Vec<Vec2>)>,
     pub hills: Vec<Hill>,
+    pub pit: Option<Pit>,
+    pub isle: Option<Isle>,
+    /// Furrows of a large claw: where it came down and where it let go.
+    pub claws: Vec<[Vec2; 2]>,
+    /// Tongues of lava that cool: half width and middle line. One can walk over them.
+    pub cooling: Vec<(f32, Vec<Vec2>)>,
     pub pools: Vec<Vec<Vec2>>,
     pub coast: Vec<Vec2>,
     still: Vec<bool>,
@@ -285,7 +295,7 @@ pub fn within(rim: &[Vec2], p: Vec2) -> bool {
     }
     inside
 }
-fn to_segment(p: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
+pub(crate) fn to_segment(p: Vec2, a: Vec2, b: Vec2) -> (f32, f32) {
     let t = ((p - a).dot(b - a) / a.distance_squared(b).max(1e-6)).clamp(0., 1.);
     (p.distance(a.lerp(b, t)), t)
 }
@@ -317,6 +327,10 @@ impl Terrain {
             districts: vec![],
             trails: vec![],
             hills: vec![],
+            pit: None,
+            isle: None,
+            claws: vec![],
+            cooling: vec![],
             pools: vec![],
             coast: vec![],
             still: vec![],
@@ -352,6 +366,7 @@ impl Terrain {
             out.read(row).ok_or(format!("bad row: {row}"))?;
         }
         out.bake();
+        out.bake_sky();
         out.relief = relief::Relief::bake(&out);
         Ok(out)
     }
@@ -394,6 +409,38 @@ impl Terrain {
                     height,
                 });
             }
+            "pit" => {
+                let rows = words.get(2..)?.iter().map(|w| w.parse().ok());
+                let rows = rows.collect::<Option<Vec<f32>>>()?;
+                self.pit = Some(Pit::new(place(words.get(1)?)?, &rows)?);
+            }
+            "sky" => {
+                let [low, high] = places(1)?.try_into().ok()?;
+                self.isle = Some(Isle::new(low, high));
+            }
+            "spot" => {
+                let name = words.get(1)?.to_string();
+                self.isle.as_mut()?.spots.push((name, *places(2)?.first()?));
+            }
+            "station" => {
+                let row = (words.get(1)?.to_string(), place(words.get(2)?)?, number(3)?);
+                self.isle.as_mut()?.stations.push(row);
+            }
+            "brook" => {
+                let line = isle::flows(&places(2)?);
+                self.isle.as_mut()?.waters.push((number(1)?, line));
+            }
+            "lump" => {
+                let lump = (*places(3)?.first()?, number(1)?, number(2)?);
+                self.isle.as_mut()?.lumps.push(lump);
+            }
+            "piece" => self.isle.as_mut()?.piece(words.get(1)?, &places(2)?),
+            "way" => {
+                let half = number(2)?;
+                self.isle.as_mut()?.bridge(words[1], half, &places(3)?)?;
+            }
+            "claw" => self.claws.push(places(1)?.try_into().ok()?),
+            "cooling" => self.cooling.push((number(1)?, places(2)?)),
             "model" => {
                 let name = *words.get(1)?;
                 let color = *words.get(4)?;
@@ -667,13 +714,36 @@ impl Terrain {
             }
         }
     }
+    /// The edge of the island in the sky takes the place of the shore there.
+    fn bake_sky(&mut self) {
+        let Some(isle) = &self.isle else { return };
+        let from = self.low - ROOM;
+        let a = ((isle.low - from) * FINE).floor().max(Vec2::ZERO);
+        let b = ((isle.high - from) * FINE).ceil().max(Vec2::ZERO);
+        for z in a.y as usize..=(b.y as usize).min(self.size.1 - 1) {
+            for x in a.x as usize..=(b.x as usize).min(self.size.0 - 1) {
+                let p = from + vec2(x as f32, z as f32) / FINE;
+                self.shore[z * self.size.0 + x] = isle.edge(p).clamp(-FAR, FAR);
+            }
+        }
+    }
     /// How much a hill raises the ground here. Dunes are too low to matter to anybody.
     pub fn hill(&self, p: Vec2) -> f32 {
-        if self.hills.iter().any(|h| h.covers(p)) {
+        if self.hills.iter().any(|h| h.covers(p)) || self.pit.as_ref().is_some_and(|b| b.covers(p))
+        {
             self.soil(p).height
         } else {
             0.
         }
+    }
+    /// The highest that a hill gets near here.
+    pub fn summit(&self, p: Vec2, reach: f32) -> f32 {
+        let hills = (self.hills.iter()).filter(|h| h.at.distance(p) < h.foot + reach);
+        let pit = (self.pit.iter()).filter(|b| b.near(p, reach));
+        hills
+            .map(|h| h.height)
+            .chain(pit.map(Pit::highest))
+            .fold(0., f32::max)
     }
     /// Where the foot of something this wide stands on a hill: at the lowest ground below it, so
     /// that the slope covers its upper side and nothing hangs in the air.
@@ -690,17 +760,18 @@ impl Terrain {
     /// Height over the ground, for a hill lifts whoever stands on it. There are none in the caves.
     pub fn over(&self, p: Vec2, lift: f32) -> f32 {
         if lift < -0.2 {
-            lift
-        } else {
-            lift - self.hill(p)
+            return lift;
         }
+        // Whoever stands on a wall of the pit is as high as the land behind it.
+        let cap = self.pit.as_ref().and_then(|b| b.cap(p));
+        lift - (cap.filter(|h| lift > h - 0.6)).unwrap_or_else(|| self.hill(p))
     }
     /// The height at another place that is as far over the ground.
     pub fn follow(&self, from: Vec2, lift: f32, to: Vec2) -> f32 {
         if lift < -0.2 {
             lift
         } else {
-            lift + self.hill(to) - self.hill(from)
+            self.over(from, lift) + self.hill(to)
         }
     }
     pub fn soil(&self, p: Vec2) -> Soil {
@@ -725,6 +796,9 @@ impl Terrain {
     }
     /// Depth of the river and the sea. `sim::land::depth` adds the pond.
     pub fn depth(&self, p: Vec2) -> f32 {
+        if self.sky(p) {
+            return 0.;
+        }
         (self.sounding(p) * 0.8).clamp(0., 2.)
     }
     /// How much of a ford is here: 1 in its middle, 0 in the deep river.
@@ -750,7 +824,7 @@ impl Terrain {
     }
     /// How much of the water at or near this place is sea: 0 in a river or pool, 1 in the sea.
     pub fn salt(&self, p: Vec2) -> f32 {
-        if self.by_pool(p) {
+        if self.by_pool(p) || self.sky(p) {
             return 0.;
         }
         if !self.coast.is_empty() && p.distance_squared(vec2(94., 80.)) > 42. * 42. {
@@ -832,6 +906,9 @@ impl Terrain {
     }
     /// The wood that says how many trees stand here, and which.
     pub fn wood(&self, p: Vec2) -> Option<&Wood> {
+        if self.sky(p) {
+            return None;
+        }
         let area = self.flora(p);
         if area != Area::Road {
             return area.wood();
@@ -908,6 +985,8 @@ pub static TERRAIN: LazyLock<Terrain> = LazyLock::new(|| {
         include_str!("../assets/land/finds.txt"),
         "\n",
         include_str!("../assets/land/deep.txt"),
+        "\n",
+        include_str!("../assets/land/isle.txt"),
     );
     Terrain::parse(OTHER.get().map_or(own, String::as_str)).expect("assets/world.txt")
 });

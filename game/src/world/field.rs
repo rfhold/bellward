@@ -1,9 +1,10 @@
+use crate::spells::beam::smooth;
 use crate::{
     draw::*,
     sim::{
         Actor, BEAM_WINDUP, Body, Kind, Natural, Snapshot,
         Spell::*,
-        beasts::{Animal, Boss, Clip, What},
+        beasts::{Boss, Clip, What},
     },
 };
 use glam::{Vec2, Vec3, vec2, vec3};
@@ -37,30 +38,31 @@ impl Frame {
         }
     }
     fn rare_effects(&mut self, state: &Snapshot, play: &crate::sim::Play) {
-        use crate::sim::{Action, CueKind, Natural};
+        use crate::sim::{Action, CueKind, DT, Natural};
         for e in &play.embers {
             if self.covered(e.at, e.lift) || !self.shows(e.at, 1., 1.) {
                 continue;
             }
             self.sloped(e.at, e.lift);
-            let color = rgb(0xff6121);
+            // A few small flames that lick where the burst was.
             let fade = (1. - e.age as f32 / 90.).sqrt();
-            self.glow(e.at, e.at, color * fade, 0.74);
-            for k in 0..9 {
-                let u = (self.time * 2.8 + rand(k)).fract();
-                let at = pos(
-                    e.at + circle(2.4 * k as f32) * rand(k + 22) * 0.36,
-                    0.09 + u * 0.46,
-                );
-                self.flare(at, UP * 0.19, 0.07, color.extend(fade * (1. - u)));
-                self.mote(at, 0.08 * (1. - u), rgb(0xffd870), fade);
+            self.fire_glow(e.at, e.at, Vec3::X * (0.55 * fade), 0.74);
+            let seed = (e.at.x * 97. + e.at.y * 53.).abs() as usize % 4096 * 7;
+            for k in 0..4 {
+                let key = seed + k * 41;
+                let left = smooth((fade - 0.25 * rand(key)) / 0.5);
+                let at = e.at + circle(TAU * rand(key + 1)) * (0.30 * rand(key + 2).sqrt());
+                let half = (0.10 + 0.12 * rand(key + 3)) * (0.5 + 0.5 * left);
+                self.lick(pos(at, 0.02), half, 0.9 * left, 0.1, key);
             }
         }
         for c in &play.cues {
-            if c.age >= 16 || self.covered(c.at, c.lift) || !self.shows(c.at, 3., 2.) {
+            let CueKind::Slash(a) = c.kind else { continue };
+            // The ground needs longer to come to rest.
+            let slam = a == Action::Natural(Natural::Slam);
+            if c.age >= 16 && !slam || self.covered(c.at, c.lift) || !self.shows(c.at, 3., 2.) {
                 continue;
             }
-            let CueKind::Slash(a) = c.kind else { continue };
             if state.actors[c.owner].kind != Body::Person {
                 continue;
             }
@@ -68,22 +70,10 @@ impl Frame {
             self.sloped(c.at, c.lift);
             match a {
                 Action::Natural(Natural::Slam) => {
-                    self.ring(
-                        pos(c.at, 0.08),
-                        2.45 * u.sqrt(),
-                        0.115,
-                        color(0xffbf76, 1. - u),
-                        2.,
-                    );
-                    for k in 0..26 {
-                        let at = c.at + circle(k as f32 * 2.4) * u.sqrt() * 2.45;
-                        self.mote(
-                            pos(at, 0.1 + u * (1. - u) * rand(k) * 2.),
-                            0.075,
-                            rgb(0xd89e66),
-                            1. - u,
-                        );
-                    }
+                    let to = c.end - c.at;
+                    let seed = c.owner * 31 + (c.at.x * 97. + c.at.y * 53.).abs() as usize;
+                    let age = self.ticks(c.age) * DT;
+                    self.maul(c.at, to * 0.45, to.length(), age, seed);
                 }
                 Action::Natural(Natural::Butt) | Action::Punch if c.height < 0. => {
                     let claw = a == Action::Punch;
@@ -122,6 +112,7 @@ impl Frame {
             if wide != self.world.wide {
                 self.renew(wide);
             }
+            self.sky(state);
             if self.underground {
                 self.cavern(state, extent as f32);
             } else {
@@ -159,7 +150,19 @@ impl Frame {
             for h in &play.summons {
                 self.level(h.lift);
                 if !self.covered(h.at, h.lift) && self.shows(h.at, 1., 2.) {
-                    self.helper(h, &state.actors[h.owner]);
+                    // It looks away from its owner. One whose owner is out of sight looks at
+                    // whoever is nearest.
+                    let owner = &state.actors[h.owner];
+                    let way = if owner.kind == Body::Gone {
+                        (state.actors.iter().take(play.fighters.len()))
+                            .filter(|q| q.hp > 0. && q.kind != Body::Gone)
+                            .map(|q| q.at - h.at)
+                            .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
+                            .unwrap_or_default()
+                    } else {
+                        h.at - owner.at
+                    };
+                    self.helper(h, way, state);
                 }
             }
             self.rare_effects(state, play);
@@ -184,41 +187,32 @@ impl Frame {
                         self.stick(p - way * 0.26, p - way * 0.14, 0.03, 0.03, rgb(0x654124));
                     }
                     Natural::FireDart => {
-                        for k in 0..8 {
-                            let tail = k as f32 / 8.;
-                            self.mote(
-                                p - way * tail * 0.6,
-                                0.12 * (1. - tail),
-                                rgb(0xffdd69).lerp(rgb(0xfa4914), tail),
-                                1. - tail,
-                            );
+                        // A small Bolt with a short torn tail.
+                        let flown = shot.range - shot.left;
+                        self.fire_glow(shot.at, shot.at, Vec3::X * 0.55, 0.9);
+                        self.comet(p, way, 0.085, flown, 0.95, 1.);
+                        for k in 0..3 {
+                            let u = (self.time * 2.6 + rand(k + shot.owner * 31)).fract();
+                            let v = -way * (1.5 + 2. * rand(k)) + UP * (1.2 * rand(k + 7) - 0.2);
+                            self.spark(p - way * 0.1, v, u * 0.35, 0.36, 0.011);
                         }
-                        self.halo(p, 0.35, rgb(0xff7830).extend(0.5));
                     }
                     _ => {}
                 }
             }
+            self.spat(play, state.tick);
+            self.webs_swept(&play.webs);
             for w in &play.webs {
                 self.sloped(w.at, w.lift);
                 if self.covered(w.at, w.lift) || !self.shows(w.at, 1., 3.) {
                     continue;
                 }
-                let Some((height, range)) = w.spit else {
-                    self.web(w, play.land.solid);
-                    continue;
-                };
-                for k in 0..5 {
-                    let tail = k as f32 * 0.095;
-                    let u = 1. - (w.left + tail) / range;
-                    if u < 0. {
-                        break;
-                    }
-                    let y = height + (0.85 - height) * u + 1.3 * u * (1. - u);
-                    let p = pos(w.at - w.way * tail, y);
-                    self.mote(p, 0.105 - 0.018 * k as f32, rgb(0xc7e8ad), 0.9);
-                    self.mote(p + UP * 0.04, 0.034, rgb(0xfffeed), 0.92);
+                match w.spit {
+                    Some((from, range)) => self.gob(w, from, range),
+                    None => self.web(w, play.land.solid),
                 }
             }
+            self.under = self.fx.len();
             for (i, f) in play.fighters.iter().enumerate() {
                 #[cfg(feature = "native")]
                 if !self.figures.selected(i) {
@@ -244,33 +238,28 @@ impl Frame {
                 if a.kind == Body::Gone && !going || self.covered(a.at, a.lift) {
                     continue;
                 }
+                #[cfg(feature = "native")]
+                self.level(self.high(f, a, i == state.you()));
+                #[cfg(not(feature = "native"))]
                 self.level(a.lift);
                 // A herd out of the picture costs nothing. The reach leaves room for shadows.
                 if f.beast.is_some() && !self.shows(a.at, 5., 3.) {
                     continue;
                 }
+                self.spellbound(state, i, a);
+                self.webbed(state, i, a);
                 if let Some(b) = &f.beast {
                     if a.hp > 0.
                         && let Some(What::Boss(skill)) = b.current().map(|m| m.what)
                     {
-                        self.boss_effect(a, b, skill);
+                        self.boss_effect(state, i, a, b, skill);
                     } else if let Some(act) = b.act {
                         let m = b.model();
                         match act.clip {
                             Clip::Mist => {
                                 let strength = (act.time.min(m.length(act.clip) - act.time) * 3.)
                                     .clamp(0., 1.);
-                                for k in 0..50 {
-                                    let at = a.at
-                                        + circle(2.4 * k as f32 + self.time * 2.)
-                                            * (rand(k) * 0.68);
-                                    self.mote(
-                                        pos(at, 0.1 + rand(k + 55) * 0.85),
-                                        0.31 * strength,
-                                        rgb(0xbac3da),
-                                        0.76 * strength,
-                                    );
-                                }
+                                self.cloak(a, strength, act.time, i);
                             }
                             Clip::Boulder
                                 if act.time >= 0.6
@@ -279,30 +268,25 @@ impl Frame {
                                 let (joint, local) = m.by(act.clip);
                                 self.flying_stone(f.limbs(a)[joint].point(local));
                             }
-                            Clip::Wail | Clip::Burst | Clip::Slam => {
-                                let age = act.time - m.hits(act.clip)[0];
-                                if (0. ..0.5).contains(&age) {
-                                    let (range, tone, y) = match act.clip {
-                                        Clip::Wail => (6., 0xb3e5fd, 1.),
-                                        Clip::Burst => (3., 0xff8e35, 0.5),
-                                        _ => (3.8, 0xb29571, 0.15),
-                                    };
-                                    for k in 0..48 {
-                                        let at = a.at
-                                            + circle(k as f32 * TAU / 48.) * (age * 2. * range);
-                                        self.mote(
-                                            pos(at, y + 0.25 * rand(k)),
-                                            0.17,
-                                            rgb(tone),
-                                            1. - age * 2.,
-                                        );
-                                    }
+                            Clip::Wail => {
+                                self.wail(a, act.time - m.hits(act.clip)[0], i);
+                            }
+                            Clip::Burst | Clip::Slam => {
+                                let reach = match b.current().map(|m| m.what) {
+                                    Some(What::Blow(blow)) => blow.reach,
+                                    _ => 0.,
+                                };
+                                if act.clip == Clip::Slam {
+                                    self.quake(a, b, reach, i);
+                                } else {
+                                    self.fire_gust(a, reach, act.time - m.hits(act.clip)[0], i);
                                 }
                             }
                             Clip::Unearth => self.rock(a.at, 0.8, 71, rgb(0x765038)),
                             _ => {}
                         }
                     }
+                    self.furrow(a, b, i, state.tick);
                     if b.buried() {
                         if state.controlled().reveals(
                             &state.actors[state.you()],
@@ -310,40 +294,16 @@ impl Frame {
                             a.lift,
                             play.land.solid,
                         ) {
-                            let c = rgb(0xffda82);
-                            self.ring(
-                                pos(a.at, 0.06),
-                                a.radius().max(0.42),
-                                0.034,
-                                c.extend(0.9),
-                                2.,
-                            );
-                            for side in [-1., 1.] {
-                                self.mote(
-                                    pos(a.at + a.dir.perp() * side * 0.09, 0.15),
-                                    0.052,
-                                    c,
-                                    1.,
-                                );
-                            }
+                            self.lies_in_wait(a.at, a.radius().max(0.42), i * 977);
                         }
                         continue;
                     }
-                    if let Some(act) = b
-                        .act
-                        .filter(|act| matches!(act.clip, Clip::Dig | Clip::Emerge))
-                    {
-                        let progress = act.time / b.model().length(act.clip);
-                        for k in 0..40 {
-                            let u = progress * 2. - rand(k);
-                            if !(0. ..1.).contains(&u) {
-                                continue;
-                            }
-                            let dir = circle(k as f32 * 2.4);
-                            let at = a.at + dir * (0.24 + u * (0.45 + rand(k + 40)));
-                            let y = 0.05 + u * (1. - u) * (0.7 + rand(k + 80));
-                            self.mote(pos(at, y), 0.04 + 0.055 * u, rgb(0xf5cb88), 0.95 - u * 0.9);
-                        }
+                    if b.kind == crate::sim::Beast::Vampire {
+                        self.dark_mist(b, a, i);
+                    }
+                    self.sand_runs(a, b, i);
+                    if b.kind == crate::sim::Beast::Ghost {
+                        self.haunts(a, b, i);
                     }
                 }
                 if f.bats() {
@@ -359,6 +319,8 @@ impl Frame {
                 let joints = f.joints(a, state.tick);
                 self.posed[i] = true;
                 let first = self.solid.len();
+                #[cfg(feature = "native")]
+                let from = [first, self.fx.len(), self.figures.mats.len()];
                 if f.trance.is_some() {
                     for k in 0..3 {
                         let t = self.time * 1.6 + k as f32 * TAU / 3.;
@@ -369,6 +331,12 @@ impl Frame {
                     }
                 }
                 if f.clips().is_some() {
+                    #[cfg(feature = "native")]
+                    match f.beast.as_ref().filter(|b| b.bat()) {
+                        Some(b) => self.great_bat(i, b, a),
+                        None => self.beast(i, f, a),
+                    }
+                    #[cfg(not(feature = "native"))]
                     self.beast(i, f, a);
                 } else {
                     self.equipment(i, &joints, f, a);
@@ -378,7 +346,11 @@ impl Frame {
                 self.burning_character(state, i, &joints);
                 self.rime(state, i, &joints);
                 self.lance_grip(state, i, &joints);
-                self.character_impact(state, i, &joints);
+                self.character_impact(state, i);
+                #[cfg(feature = "native")]
+                if f.leap.is_some() {
+                    self.nearer(from, f, a.at, i == state.you());
+                }
                 // Most characters are out of sight, and their shadows with them.
                 if self.shows(a.at, 4., 2.5) {
                     self.settle(first);
@@ -589,18 +561,20 @@ impl Frame {
             }
         }
     }
-    fn helper(&mut self, h: &crate::sim::beasts::boss::Summon, _owner: &Actor) {
+    fn helper(&mut self, h: &crate::sim::beasts::boss::Summon, _way: Vec2, _state: &Snapshot) {
         let wave = (h.age as f32 * 0.55).sin();
         #[cfg(feature = "native")]
-        let (yaw, time) = {
-            let dir = h.at - _owner.at;
-            (dir.x.atan2(dir.y), self.ticks(h.age) / 60.)
-        };
+        let (yaw, time) = { (_way.x.atan2(_way.y), self.ticks(h.age) / 60.) };
         match h.kind {
             #[cfg(feature = "native")]
             Boss::Bats => self.flying_bat(pos(h.at, 1.5 + 0.13 * wave), yaw, time),
             #[cfg(feature = "native")]
-            Boss::Eggs if h.age < 96 => self.egg(h.at, h.age >= 90, 1.),
+            Boss::Eggs if h.age < 96 => {
+                // What is inside pushes in fits, each stronger than the one before, until it is out.
+                let (broken, t) = (h.age >= 90, self.ticks(h.age) / 90.);
+                let fit = (t * 9.).sin().max(0.) * (t * 52.).sin() * t * t;
+                self.stirring_egg(h.at, broken, 1., if broken { 0. } else { 0.24 * fit });
+            }
             #[cfg(feature = "native")]
             Boss::Eggs | Boss::Brood => self.spiderling(h.at, yaw, time),
             #[cfg(not(feature = "native"))]
@@ -616,6 +590,9 @@ impl Frame {
                     );
                 }
             }
+            #[cfg(feature = "native")]
+            Boss::Dead => self.risen(_state, h),
+            #[cfg(not(feature = "native"))]
             Boss::Dead => {
                 self.line(
                     pos(h.at, 0.1),
@@ -639,95 +616,6 @@ impl Frame {
             _ => {}
         }
     }
-    fn boss_effect(&mut self, p: &Actor, b: &Animal, skill: Boss) {
-        let Some(a) = b.act else { return };
-        let model = b.model();
-        let signal = model
-            .hits(a.clip)
-            .first()
-            .copied()
-            .or_else(|| model.hold(a.clip).map(|h| h[0]))
-            .unwrap_or(0.);
-        let age = a.time - signal;
-        let (color, radius) = match skill {
-            Boss::Ice => (0x8ae5ff, 14.),
-            Boss::Spray => (0x98d347, 7.),
-            Boss::Drink => (0x990219, 2.4),
-            Boss::Gaze => (0xe72756, 11.),
-            Boss::Roar => (0xffdfb8, 8.),
-            Boss::Slam => (0xbba391, 5.),
-            Boss::Mist => (0xbcbcd2, 0.6),
-            Boss::Stone | Boss::Charge => (0x89867e, 0.85),
-            _ => return,
-        };
-        let c = rgb(color);
-        let held = b.boss_hold(a.clip);
-        if age < 0. {
-            if skill == Boss::Ice {
-                self.mote(
-                    pos(p.at + p.dir * 0.6, 2.),
-                    0.35 * (a.time / signal),
-                    c,
-                    0.95,
-                );
-            }
-            return;
-        }
-        if age > 0.5 && !held && skill != Boss::Charge {
-            return;
-        }
-        for i in 0..30 {
-            let t = i as f32 / 30.;
-            let u = (t + age * 2.).fract();
-            let (off, y) = match skill {
-                Boss::Slam | Boss::Roar => (circle(t * TAU) * radius * (age * 3.).min(1.), 0.1),
-                Boss::Mist | Boss::Stone | Boss::Charge => {
-                    (circle(t * TAU + age) * radius, rand(i) * 2.)
-                }
-                Boss::Spray => (
-                    Vec2::from_angle(1.6 * (rand(i) - 0.5)).rotate(p.dir) * u * radius,
-                    1.6 - u,
-                ),
-                Boss::Drink => (p.dir * (1. - u) * radius, 1.4),
-                _ => (p.dir * t * radius, 1.4),
-            };
-            self.mote(
-                pos(p.at + off, y),
-                if skill == Boss::Gaze { 0.04 } else { 0.12 },
-                c,
-                0.76,
-            );
-        }
-    }
-    fn web(&mut self, w: &crate::sim::webs::Web, solid: Option<&crate::sim::Solid>) {
-        let silk = rgb(0xe2e2da);
-        if w.left > 0. {
-            let tip = pos(w.at, 0.82);
-            self.mote(tip, 0.13, silk, 0.85);
-            for k in 0..6 {
-                let d = circle(k as f32 * 2.4);
-                let end = pos(w.at - w.way * 0.48 + d * 0.2, 0.84 + d.y * 0.15);
-                self.line(tip, end, 0.012, silk.extend(0.65));
-            }
-            return;
-        }
-        let open = (w.age as f32 / 9.).min(1.);
-        let radius = crate::sim::webs::WIDE * open;
-        let strand = |i: usize, ring: f32| {
-            let dir = circle((i % 9) as f32 * TAU / 9.);
-            let at = w.at + dir * radius * ring * (0.82 + 0.18 * rand(i % 9));
-            let ground = solid.map_or(w.lift, |s| s.floor(at, w.lift + 0.32));
-            pos(at, (ground - w.lift).clamp(-0.28, 0.28) + 0.045)
-        };
-        for i in 0..9 {
-            self.line(strand(i, 0.), strand(i, 1.), 0.012, silk.extend(0.75));
-            for j in 1..4 {
-                let r = j as f32 * 0.29;
-                self.line(strand(i, r), strand(i + 1, r), 0.009, silk.extend(0.64));
-            }
-        }
-    }
-
     fn lanterns(&mut self) {
         let [power, reach] = crate::world::ground::PALETTE.lantern;
         for (i, at) in LANTERNS.into_iter().enumerate() {

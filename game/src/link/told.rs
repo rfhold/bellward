@@ -140,7 +140,7 @@ impl Tale {
                     news.push(Happening::new(Kind::Learned, text).detail(detail));
                 }
                 Event::Lesson(step) => {
-                    let text = format!("Done in First Bell: {}", step.text().to_lowercase());
+                    let text = format!("Learned on the island: {}", step.text().to_lowercase());
                     let detail = json!({ "lesson": step.word() });
                     news.push(Happening::new(Kind::Learned, text).detail(detail));
                 }
@@ -153,7 +153,8 @@ impl Tale {
                         0 => String::new(),
                         n => format!(", and {n} soul runes are yours"),
                     };
-                    let text = format!("You rang the bell. The gate is open to you{gift}");
+                    let text =
+                        format!("You rang the bell. It brings you down to the village{gift}");
                     let detail = json!({ "souls": souls });
                     news.push(Happening::new(Kind::Learned, text).detail(detail));
                 }

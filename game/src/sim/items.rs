@@ -56,7 +56,8 @@ pub enum Kind {
     Bag,
     Page,
     Tablet,
-    /// Answers only to whoever has the mark of the world, and nobody lets go of it.
+    /// Nobody lets go of it. Two answer only to whoever has the mark of the world. The tablet of
+    /// the island and the seal of the watch need no mark.
     Relic,
     Potion,
     Material,
@@ -124,7 +125,7 @@ pub type ItemIndex = u16;
 const _: () = assert!(ITEMS.len() <= ItemIndex::MAX as usize);
 
 /// Sorted by ID. A catalog index is stable for as long as the ID set is.
-pub const ITEMS: [Item; 295] = [
+pub const ITEMS: [Item; 297] = [
     item("A01", "Bronze short sword", Slot::Main, Kind::Sword, 1),
     item("A02", "Iron sword", Slot::Main, Kind::Sword, 2),
     item("A03", "Steel side sword", Slot::Main, Kind::Sword, 3),
@@ -317,6 +318,7 @@ pub const ITEMS: [Item; 295] = [
         Kind::Tablet,
         1,
     ),
+    item(ISLAND, "Island teleport tablet", Slot::Pack, Kind::Relic, 1),
     item(POSSESSION, "Possession tablet", Slot::Pack, Kind::Relic, 1),
     item(LANTERN, "Wisp lantern", Slot::Pack, Kind::Relic, 1),
     item("T01", "Health potion", Slot::Pack, Kind::Potion, 1),
@@ -450,6 +452,7 @@ pub const ITEMS: [Item; 295] = [
     item("Z48", "Nightshade", Slot::Pack, Kind::Material, 1),
     item("Z49", "Old World Coin", Slot::Pack, Kind::Coin, 1),
     item("Z50", "Soul rune", Slot::Pack, Kind::Soul, 1),
+    item(SEAL, "Watch seal", Slot::Pack, Kind::Relic, 1),
 ];
 
 impl Item {
@@ -537,6 +540,11 @@ pub const THREEFOLD: &str = "Q08";
 /// Things for whoever has the mark of the world.
 pub const POSSESSION: &str = "S90";
 pub const LANTERN: &str = "S91";
+/// It takes a pupil back to the island in the sky. See `sim::bell`.
+pub const ISLAND: &str = "S12";
+/// Every guard has it, and nobody else. Whoever carries it never loses reputation.
+pub const SEAL: &str = "Z51";
+/// What the mark of the world brings.
 pub const RELICS: [&str; 2] = [POSSESSION, LANTERN];
 /// Health, stamina, endurance and antidote.
 pub const POTIONS: [&str; 4] = ["T01", "T02", "T03", "T04"];
@@ -1143,7 +1151,7 @@ impl Gear {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Pick {
-    /// Ring the bell of First Bell. See `sim::bell`.
+    /// Ring the bell of the island in the sky. See `sim::bell`.
     Bell,
     Mount(super::mounts::Order),
     Caravan(ItemIndex),
@@ -1209,8 +1217,6 @@ pub enum Pick {
         page: usize,
         into: Shelf,
     },
-    /// Leave First Bell for the village without its lessons. See `sim::bell`.
-    SkipSchool,
 }
 /// A book: the one in the off hand, or one at a place in the pack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1537,7 +1543,8 @@ mod tests {
     #[test]
     fn raw_things_and_tools_have_the_names_of_the_balance_sheet() {
         let new = |id: &str| ("I".."J").contains(&id) || id > "Y";
-        let ours: Vec<_> = (ITEMS.iter().filter(|i| new(i.id)))
+        // The seal of the guards is no thing of the balance sheet.
+        let ours: Vec<_> = (ITEMS.iter().filter(|i| new(i.id) && i.id != SEAL))
             .map(|i| i.name)
             .collect();
         // The first iron tool comes after both bronze ones.

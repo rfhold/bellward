@@ -4,6 +4,7 @@ use crate::{
     build::{
         STOREY, TOWN,
         land::{LAND, Shape, to_segment},
+        town::Place,
     },
     sim::{
         WORLD, foot,
@@ -14,7 +15,7 @@ use crate::{
     terrain::{TERRAIN, cave},
 };
 use glam::{IVec2, Vec2, ivec2};
-use std::sync::LazyLock;
+use std::{collections::HashSet, sync::LazyLock};
 
 /// The ground on which a kind goes of its own will.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +34,11 @@ const BANK: f32 = 0.6;
 const WALL: f32 = 0.4;
 const TRUNK: f32 = 0.6;
 const CLEAR: f32 = 12.;
+/// Metres that whoever lives in a house keeps from its stairs.
+const STAIRS: f32 = 0.35;
+/// How high above its own floor it is lost, and how high a step can be on its way back.
+const LOST: f32 = 0.5;
+const STEEP: f32 = 0.7;
 /// Depth of the water through which hunters go, and metres from the water that belong to its bank.
 const SHOAL: f32 = 0.3;
 const BANKS: f32 = 6.;
@@ -70,7 +76,25 @@ fn housed(p: Vec2) -> bool {
         near && (t.inside(p, 0) || around(p, WALL).any(|q| t.inside(q, 0)))
     })
 }
-/// A bit for each haunt, by cell.
+/// The building in which this kind lives, if its walls or eaves are here.
+fn lair(kind: Beast, p: Vec2) -> bool {
+    LAIRS.iter().any(|t| {
+        t.site.plan.lair.contains(&kind)
+            && t.middle().distance(p) < t.reach + EAVES
+            && (0..t.site.plan.storeys.len()).any(|s| roofed(t, p, s))
+    })
+}
+static LAIRS: LazyLock<Vec<&Place>> = LazyLock::new(|| {
+    let all = TOWN.iter().filter(|t| t.is_building());
+    all.filter(|t| !t.site.plan.lair.is_empty()).collect()
+});
+/// Under a room of this storey or its eaves.
+fn roofed(t: &Place, p: Vec2, storey: usize) -> bool {
+    t.inside(p, storey) || around(p, EAVES).any(|q| t.inside(q, storey))
+}
+/// A bit for each haunt, by cell. Four higher ones for the same ground in a lair, which is open only
+/// to those who live there.
+const INDOORS: u8 = 4;
 static OPEN: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let n = size();
     let cells = (0..n.y).flat_map(|z| (0..n.x).map(move |x| ivec2(x, z)));
@@ -85,12 +109,16 @@ static OPEN: LazyLock<Vec<u8>> = LazyLock::new(|| {
             let water = land::depth(p);
             let edge = p.cmplt(WORLD.low + 2.).any() || p.cmpgt(WORLD.high - 2.).any();
             let bank = !edge && TERRAIN.shore(p) > -BANKS && !deck && (foot || water > 0.);
-            if !foot && !bank || housed(p) {
+            let housed = housed(p);
+            // The map knows no storeys: whoever walked up there would not find down again.
+            let lair = |t: &&Place| roofed(t, p, 0) && !t.on_stairs(p, 0, STAIRS);
+            if !foot && !bank || housed && !LAIRS.iter().any(lair) {
                 return 0;
             }
-            Haunt::Meadow.bit(foot && !deck && !wet(p))
+            let bits = Haunt::Meadow.bit(foot && !deck && !wet(p))
                 | Haunt::Prowl.bit(foot && (deck || water < SHOAL))
-                | Haunt::Bank.bit(bank)
+                | Haunt::Bank.bit(bank);
+            if housed { bits << INDOORS } else { bits }
         })
         .collect();
     for (at, _) in GROWN.iter() {
@@ -121,18 +149,22 @@ pub fn open(p: Vec2) -> bool {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ground {
     haunt: Haunt,
+    /// Who it is, if that matters: a lair is open to its own animals only.
+    kind: Option<Beast>,
     world: bool,
     below: bool,
 }
 impl Ground {
     const MEADOW: Self = Self {
         haunt: Haunt::Meadow,
+        kind: None,
         world: true,
         below: false,
     };
     pub fn of(kind: Beast, land: &Land) -> Self {
         Self {
             haunt: kind.row().haunt,
+            kind: Some(kind),
             world: land.solid.is_some(),
             below: false,
         }
@@ -147,7 +179,10 @@ impl Ground {
             return underground(p);
         }
         if self.world {
-            return index(cell(p)).is_some_and(|i| OPEN[i] & self.haunt.bit(true) != 0);
+            let bit = self.haunt.bit(true);
+            return index(cell(p)).is_some_and(|i| {
+                OPEN[i] & bit != 0 || OPEN[i] & bit << INDOORS != 0 && self.lives(p)
+            });
         }
         p.abs().max_element() < EDGE - 0.5
             && match self.haunt {
@@ -156,9 +191,66 @@ impl Ground {
                 Haunt::Bank => p.distance(POND) < POOL + BANKS,
             }
     }
-    /// Whether whoever stands here is out of its reach, behind the walls of a house.
+    /// Whether a leap may end here, on land where it does not go else.
+    pub fn beyond(self, p: Vec2) -> bool {
+        let land = Self {
+            haunt: Haunt::Prowl,
+            ..self
+        };
+        self.free(p) || land.free(p)
+    }
+    /// Whether this is the house it lives in.
+    fn lives(self, p: Vec2) -> bool {
+        self.kind.is_some_and(|kind| lair(kind, p))
+    }
+    /// Whether it got onto the stairs or the upper floor of its own house, or onto something that
+    /// stands there. It does not go there by itself, see `OPEN`.
+    pub fn strays(self, p: Vec2, lift: f32) -> bool {
+        self.world
+            && !self.below
+            && self.lives(p)
+            && (!self.free(p) || lift - WORLD.stand(p, 0.) > LOST)
+    }
+    /// The next place on the way from there back to its own floor, down the stairs as somebody walks them. The
+    /// nearest place as the crow flies may lie behind their wall.
+    pub fn way_down(self, from: Vec2, lift: f32) -> Option<Vec2> {
+        let mut seen = HashSet::from([(cell(from), foot::storey(lift))]);
+        // Each place with the one before it on the way.
+        let mut all = vec![(from, lift, 0)];
+        let mut i = 0;
+        while let Some(&(at, height, _)) = all.get(i) {
+            if i > 0 && !self.strays(at, height) {
+                let mut way = vec![i];
+                while let Some(&k) = way.last().filter(|k| **k > 0) {
+                    way.push(all[k].2);
+                }
+                // As far along it as a straight line leads.
+                let near = way.iter().rev().skip(1).take(4).map(|k| all[*k].0);
+                let free = |p: &Vec2| WORLD.slide(from, *p, lift).0.distance(*p) < 0.05;
+                return near.clone().take_while(free).last().or(near.clone().next());
+            }
+            for way in (-1..=1).flat_map(|x| (-1..=1).map(move |y| ivec2(x, y))) {
+                let there = cell(at) + way;
+                // With the whole body, which finds room beside a wall only off the middle.
+                let middle = WORLD.low + (there.as_vec2() + 0.5) * PACE;
+                let to = WORLD.slide(at, middle, height).0;
+                let y = WORLD.stand(to, height);
+                if cell(to) == there
+                    && (y - height).abs() < STEEP
+                    && WORLD.room(to, y)
+                    && seen.insert((there, foot::storey(y)))
+                {
+                    all.push((to, y, i));
+                }
+            }
+            i += 1;
+        }
+        None
+    }
+    /// Whether whoever stands here is out of its reach, behind the walls of a house that is not its
+    /// own.
     pub fn shelters(self, p: Vec2) -> bool {
-        self.world && !self.below && !sky(p)
+        self.world && !self.below && !sky(p) && !self.lives(p)
     }
 }
 pub(super) fn underground(p: Vec2) -> bool {
@@ -184,8 +276,7 @@ static ROOFS: LazyLock<Vec<f32>> = LazyLock::new(|| {
                 let Some(i) = index(c) else { continue };
                 let p = WORLD.low + (c.as_vec2() + 0.5) * PACE;
                 for storey in 0..t.site.plan.storeys.len() {
-                    let there = |q: Vec2| t.inside(q, storey);
-                    if there(p) || around(p, EAVES).any(there) {
+                    if roofed(t, p, storey) {
                         out[i] = out[i].max((storey + 1) as f32 * STOREY + ROOF);
                     }
                 }
@@ -221,6 +312,25 @@ static PATHS: LazyLock<Vec<([Vec2; 2], f32)>> = LazyLock::new(|| {
     }
     out
 });
+/// Whether this is a place in the lair of a kind where it can stand.
+pub fn den(kind: Beast, p: Vec2) -> bool {
+    let bit = kind.row().haunt.bit(true) << INDOORS;
+    index(cell(p)).is_some_and(|i| OPEN[i] & bit != 0) && lair(kind, p)
+}
+/// Where somebody who was thrown on the stairs or a wall of the house it lives in gets up: beside
+/// it on its own floor, for it knows no way down. Nothing for everyone else.
+pub(crate) fn back_down(kind: Beast, p: Vec2, lift: f32) -> Option<(Vec2, f32)> {
+    let ground = Ground {
+        haunt: kind.row().haunt,
+        kind: Some(kind),
+        world: true,
+        below: false,
+    };
+    if lift < -1. || !ground.lives(p) || lift < 1. && ground.free(p) {
+        return None;
+    }
+    foot::dry(p, 0., |q| ground.free(q))
+}
 /// Whether a kind with this haunt can live here: no road, no field and not close to the start. A
 /// yard is fine.
 pub fn pasture(haunt: Haunt, p: Vec2) -> bool {

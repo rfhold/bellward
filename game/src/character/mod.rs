@@ -9,5 +9,8 @@ pub mod loose;
 #[cfg(feature = "native")]
 pub mod models;
 pub(crate) mod picking;
+pub(crate) mod recoil;
+#[cfg(feature = "native")]
+mod smith;
 pub mod stance;
 pub(crate) mod strokes;

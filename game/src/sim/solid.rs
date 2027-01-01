@@ -56,7 +56,7 @@ pub(crate) fn even(solid: Option<&Solid>, a: Vec2, high_a: f32, b: Vec2, high_b:
 }
 /// Does a hill rise between the two, over the straight line from chest to chest?
 fn crest(a: Vec2, high_a: f32, b: Vec2, high_b: f32) -> bool {
-    if high_a.min(high_b) < -0.2 || TERRAIN.hills.is_empty() {
+    if high_a.min(high_b) < -0.2 || TERRAIN.hills.is_empty() && TERRAIN.pit.is_none() {
         return false;
     }
     let n = a.distance(b).ceil();
@@ -521,12 +521,14 @@ impl Solid {
                 }
                 Recipe::Stairs(kind) => {
                     // Wooden flights are open below, so that they can stand over each other.
-                    let hollow = matches!(FLOORS[usize::from(*kind)].0, "plank" | "slats");
+                    let name = FLOORS[usize::from(*kind)].0;
+                    let hollow = matches!(name, "plank" | "slats" | "oak");
                     let slope = Slope {
                         at: to(Vec2::ZERO),
                         way: way(Vec2::X),
                         length: 2. * CELL,
-                        half: 0.8,
+                        // Broad flights join side by side.
+                        half: if name == "slab" { 1. } else { 0.8 },
                         base: y,
                         deck: None,
                     };
@@ -584,7 +586,7 @@ impl Solid {
     }
     /// The stones of the teleport circles stop everything, as boulders do. One walks over the floor.
     fn circles(&mut self) {
-        for circle in teleport::CIRCLES.iter() {
+        for circle in teleport::rings() {
             for foot in circle.stones() {
                 let stone = Column::new(&foot, (0., teleport::STONE), false);
                 self.columns
@@ -688,6 +690,11 @@ impl Solid {
                 self.columns
                     .extend(Column::new(&points, (-1., cliff.height), false));
             }
+        }
+        // One can jump into the pit but not climb its walls.
+        for (corners, low, high) in TERRAIN.pit.iter().flat_map(|b| b.blocks()) {
+            self.columns
+                .extend(Column::new(&corners, (low - 0.6, high), false));
         }
         // Lamp posts, benches and the like. Spells pass over them.
         for (at, round) in TERRAIN.posts() {
@@ -957,7 +964,13 @@ impl Solid {
     }
     /// What a body stands on here, when its feet are at `lift` now.
     pub fn stand(&self, p: Vec2, lift: f32) -> f32 {
-        self.surface(p, lift + step(p, lift) + 0.001, SIDEWAYS)
+        // On a hill the ground itself has lifted the feet before they take a step.
+        let feet = if lift > -0.2 {
+            lift.max(TERRAIN.hill(p))
+        } else {
+            lift
+        };
+        self.surface(p, feet + step(p, lift) + 0.001, SIDEWAYS)
     }
 
     /// Every height at which something carries feet here, the ground first.
@@ -1242,7 +1255,7 @@ impl Solid {
         len < 1e-3 || self.reach(a, (b - a) / len, len, lift).is_none()
     }
     /// The same for something wider than a line, which could slip through the joint of two walls.
-    fn passes(&self, a: Vec2, b: Vec2, lift: f32) -> bool {
+    pub(crate) fn passes(&self, a: Vec2, b: Vec2, lift: f32) -> bool {
         let side = (b - a).normalize_or_zero().perp() * 0.1;
         [Vec2::ZERO, side, -side]
             .into_iter()

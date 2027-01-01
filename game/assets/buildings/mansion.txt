@@ -1,0 +1,253 @@
+# The mansion of an old vampire: a great hall three storeys high under its own steep roof, a tower
+# over the stairs at its north-west corner, low wings of unequal length around it. Everything opens
+# to the hall, and every way out of it is a gate for a whole party, because he hunts in all rooms at
+# the ground.
+lair dracula
+ground gravel
+storey
+  room flag basalt 4,4 15,4 15,13 4,13
+  room flag basalt 4,13 8,13 8,17 4,17
+  room plank basalt 1,8 4,8 4,13 1,13
+  room flag basalt 0,2 4,2 4,8 0,8
+  room flag basalt 4,1 10,1 10,4 4,4
+  room plank basalt 10,1 15,1 15,4 10,4
+  room flag basalt 15,9 18,9 18,13 15,13
+  gate 6,17 6,13 4,10 4,6 7,4 13,4 15,11 18,11
+  pass 10,2.5 2.5,8
+  tall 9.5,13 11.5,13 13.5,13 15,5.5 15,7.5
+  tall 1,9.5 1,11.5 2.5,13
+  tall 16.5,13 16.5,9 15,2.5
+  tall-dark 11.5,1 13.5,1
+  slit 0,3.5 0,6.5 5.5,1 7.5,1 4,15.5 8,15.5
+  roof raven
+  stairs plank 0,6 n
+  stairs plank 4,15 n
+  pillar-great 7,6
+  pillar-great 12,6
+  pillar-great 7,11
+  pillar-great 12,11
+  throne 9.5,4.16
+  medallion 9.5,8.5
+  runner 9.5,5.8
+  runner 9.5,11.25
+  runner 9.5,12.25
+  runner 6,16.4
+  runner 6,15.4
+  runner 6,14.4
+  runner 6,13.4
+  runner 6,12.4
+  moonlight 11.5,12.75
+  moonlight 13.5,12.75
+  moonlight-east 14.75,5.5 90
+  moonlight-east 14.75,7.5 90
+  candelabra 8.3,4.7
+  candelabra 10.7,4.7
+  candelabra 4.5,8 90
+  candelabra 14.5,9 90
+  candelabra 7.9,12.5
+  candelabra 14.4,12.4 45
+  banner-red 5.2,4.16 0 2.8
+  banner-red 8.2,4.16 0 2.8
+  banner-red 10.8,4.16 0 2.8
+  banner-red 14.4,4.16 0 2.8
+  banner-red 4.16,7.5 90 2.8
+  banner-red 4.16,8.5 90 2.8
+  banner-red 4.16,11.6 90 2.8
+  chest 5.2,4.5
+  shelf 14.4,4.2
+  arms 4.2,12.2 90
+  bench 12.5,12.6
+  gateway 6,17.26
+  brazier 4.3,18.3
+  brazier 7.7,18.3
+  fountain 6,23 -10
+  wicket 21.35,19.55 90
+  pier 21.35,18.5
+  pier 21.35,20.6
+  railing 21.35,17.8 90
+  railing 21.35,16.8 90
+  railing 21.35,15.8 90
+  railing 21.35,14.8 90
+  railing 21.35,21.3 90
+  railing 21.35,22.3 90
+  railing 21.35,23.3 90
+  railing 21.35,24.3 90
+  pier 21.35,14.1
+  pier 21.35,25
+  deadtree 11,20.6 0
+  deadtree 13.6,19.6 77
+  deadtree 16.2,18.4 154
+  deadtree 18.8,17.4 231
+  deadtree 12.2,24.6 308
+  deadtree 15,23.2 25
+  deadtree 17.8,22 102
+  deadtree 1.6,20 179
+  deadtree 1.4,25.4 256
+  briar 10,15.8 0
+  briar 11.3,15.9 53
+  briar 12.6,15.8 106
+  briar 9.9,17.4 159
+  briar 12.8,17.6 212
+  briar 10,19.4 265
+  briar 12.7,18.6 318
+  briar 15.2,15.9 11
+  briar 16.6,15.8 64
+  briar 18.4,15.9 117
+  briar 19.7,16 170
+  briar 19.6,17.5 223
+  briar 15.3,17.9 276
+  briar 13,24.8 329
+  briar 14.5,24.4 22
+  briar 16.2,22.4 75
+  briar 18.9,21.9 128
+  briar 19.5,23.8 181
+  briar 17,24.6 234
+  briar 0.2,19.3 287
+  briar 1.6,19.4 340
+  briar -0.2,21.5 33
+  briar 1.0,22.8 86
+  briar -0.2,24.4 139
+  briar 2.8,27.6
+  briar 4.6,28.4 80
+  briar 6.6,27.5 20
+  briar 8.8,28.6 140
+  briar 10.6,27.7 200
+  briar 10.6,24.9 60
+  hearth 1.16,10.5 90
+  hearth 12.5,1.16
+  coffin 7,1.16
+  bookwall-ladder 11.08,1.16
+  bookwall 13.93,1.16
+  greatglobe 11.1,3.4 25
+  rug-red-frames 13,2.6
+  banquet 2.6,10.6
+  clock 2,2.16
+  candelabra 3.4,2.5
+  runner 3.5,6 90
+  runner 2.5,6 90
+  runner 1.5,6 90
+  rosecage 16.5,9.72
+  deadbed 16.5,12.84 180
+  mirror 7.84,14.4 -90
+  railing 21.35,13.2 90
+  railing 21.35,12.2 90
+  railing 21.35,11.2 90
+  railing 21.35,9.6 90
+  railing 21.35,8.6 90
+  railing 21.35,6.6 90
+  railing 21.35,1.6 90
+  railing 21.35,0.6 90
+  railing-fallen 21.35,7.6 90
+  railing-fallen 21.35,5.2 90
+  railing-fallen 21.35,3.2 90
+  pier 21.35,10.4
+  pier 21.35,5.9
+  pier 21.35,2.4
+  pier 21.35,-0.1
+  railing 21.35,25.8 90
+  railing 21.35,27.8 90
+  railing 21.35,28.8 90
+  railing-fallen 21.35,26.8 -90
+  pier 21.35,29.6
+  railing 20.55,29.6
+  railing 19.55,29.6
+  railing 18.55,29.6
+  railing 17.55,29.6
+  pier 16.75,29.6
+  railing 15.95,29.6
+  railing 14.95,29.6
+  railing-fallen 13.95,29.6
+  railing 12.95,29.6
+  pier 12.15,29.6
+  railing 11.35,29.6
+  railing 10.35,29.6
+  railing 9.35,29.6
+  railing-fallen 8.35,29.6
+  pier 7.55,29.6
+  railing 6.75,29.6
+  railing 5.75,29.6
+  railing 4.75,29.6
+  railing 3.75,29.6
+  pier 2.95,29.6
+  railing 2.15,29.6
+  railing-fallen 1.15,29.6
+  railing 0.15,29.6
+  pier -0.65,29.6
+storey
+  room bare basalt 4,4 15,4 15,13 4,13
+  room plank basalt 4,1 15,1 15,4 4,4
+  room plank basalt 0,2 4,2 4,8 0,8
+  room plank basalt 1,8 4,8 4,13 1,13
+  room plank basalt 4,13 8,13 8,17 4,17
+  door 4,3.5
+  pass 2.5,8
+  tall 5.5,4 7.5,4 9.5,4 11.5,4 13.5,4
+  tall 9.5,13 11.5,13 13.5,13 15,5.5 15,7.5
+  tall 5.5,1 7.5,1 9.5,1 11.5,1 13.5,1 1,9.5 1,11.5 2.5,13 8,15.5
+  tall-dark 5.5,17
+  tall-lit 6.5,17
+  master 6.5,17.0
+  slit 0,3.5 0,6.5
+  roof raven
+  stairs plank 1,2 e
+  pinnacle 6,16.85
+  dormer-raven 7,2 180
+  dormer-raven 11.5,2 180
+  portrait-old 6.5,1.16
+  portrait-red 8.5,1.16
+  portrait-torn 10.5,1.16
+  portrait-red 14.35,1.16
+  runner 5,2.5 90
+  runner 6,2.5 90
+  runner 7,2.5 90
+  runner 8,2.5 90
+  runner 9,2.5 90
+  runner 10,2.5 90
+  runner 11,2.5 90
+  runner 12,2.5 90
+  runner 13,2.5 90
+  candelabra 4.5,1.5
+  candelabra 14.5,2.4 -90
+  shroud-mirror 13.6,3.5 20
+  fourposter 3.84,10.5 -90
+  shroud-chair 1.8,12.2 140
+  rug-red-diamonds 1.9,10.4
+  candelabra 1.6,8.6
+  gouges 2.5,8.2
+  door-broken 2.3,7.25 12
+  organ 6.7,13.16
+  rug-red-frames 6.4,15
+  shroud-table 7.2,15.9 90
+  shroud-chair 5.7,16.1 200
+  candelabra 7.7,14.7 -90
+  shroud-table 3,5.3 8
+  shroud-mirror 3.5,6.9 -40
+  candelabra 0.5,3.4
+storey
+  room bare basalt 4,4 15,4 15,13 4,13
+  room plank basalt 0,2 4,2 4,8 0,8
+  lancet 0,3.5 0,6.5 1.5,8 1.5,2
+  lancet 9.5,13 13.5,13 15,5.5 15,7.5 15,9.5 15,11.5
+  gable basalt
+  roof raven
+  spire 14.2,12.2
+  needle 2,4.6
+  orrery 2.2,5.5
+  candelabra 3.6,4.5 -90
+  shroud-table 2.4,7.3 6
+  shroud-chair 3.3,6.4 200
+  shroud-mirror 0.7,7.1 40
+  shroud-chair 0.8,5.4 110
+storey
+  room bare basalt 4,6 7,6 7,4 12,4 12,6 15,6 15,11 12,11 12,13 7,13 7,11 4,11
+  tall-lit 8.5,13 9.5,13 10.5,13 15,7.5 15,8.5 15,9.5 4,7.5 4,8.5 4,9.5 8.5,4 9.5,4 10.5,4
+  tall-lit 5.5,11 13.5,11 5.5,6 13.5,6
+  roof raven
+  spire 9.5,8.5
+  pinnacle 9.5,12.85
+  pinnacle 9.5,4.15
+  pinnacle 14.85,8.5
+  rose 9.5,13.16 0 4.9
+  rose 15.16,8.5 90 4.9
+  dormer-raven 13.4,9.9
+  dormer-raven 5.6,9.9

@@ -13,6 +13,7 @@ use crate::{
 use glam::{Vec2, Vec3, vec2};
 
 mod boss;
+mod duel;
 mod island;
 mod keys;
 mod minds;
@@ -89,14 +90,11 @@ fn hp(s: &Server) -> f32 {
 }
 
 #[test]
-fn every_body_but_the_skeleton_has_its_own_gaits() {
+fn every_body_has_its_own_gaits() {
     assert_eq!(Beast::ALL.len(), 33);
     for &kind in Beast::ALL {
         let m = kind.model();
-        assert_eq!(kind.upright(), kind == Beast::Skeleton);
-        if kind.upright() {
-            continue;
-        }
+        assert!(!kind.upright());
         let moves = |clip| {
             let start = m.sample(clip, 0.);
             let later = m.sample(clip, m.length(clip) * 0.31);
@@ -526,7 +524,7 @@ fn an_animal_can_be_played_and_is_refused_what_it_cannot_do() {
         assert_eq!(s.snapshot().effects.len(), effects);
         assert!(gear.pack.is_empty() && b.striking().is_none());
         // Its blow lands and throws nobody's gear about.
-        if kind.upright() {
+        if kind == Beast::Skeleton {
             keys::arm(&mut s, &["A01", "H01"]);
         }
         let (at, dir) = (me(&s).at, me(&s).dir);
@@ -1044,5 +1042,48 @@ fn tick_cost() {
                 "12 characters {name}, {what}: mean {mean:.3} ms, 99% {most:.3} ms, longest {worst:.3} ms"
             );
         }
+    }
+}
+#[test]
+fn a_dead_ogre_stays_down() {
+    let m = Beast::Ogre.model();
+    for push in [Vec3::ZERO, Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+        let mut s = pair(Some(Beast::Ogre), 3., &[]);
+        for _ in 0..5 {
+            step(&mut s, Pad::default());
+        }
+        s.stage().0[1].hp = 0.;
+        s.shove(1, push * m.mass * 1.5);
+        for _ in 0..200 {
+            step(&mut s, Pad::default());
+        }
+        let snap = s.snapshot();
+        let limbs = snap.play.as_ref().unwrap().fighters[1].limbs(&snap.actors[1]);
+        let high = ["Hips", "Chest", "Head"].map(|n| limbs[m.joint(n)].at.y / m.shoulder);
+        assert!(high.iter().all(|h| *h < 0.35), "{push}: {high:?}");
+    }
+}
+
+/// Their files write down when they hit and fly. Without that the game would take the moment when the
+/// head is furthest ahead, and a new movement would change the rules.
+#[test]
+fn stag_sheep_and_chicken_hit_and_leap_at_the_times_of_the_rules() {
+    for (kind, hit, air) in [
+        (Beast::Stag, 16, [12, 19]),
+        (Beast::Sheep, 16, [12, 19]),
+        (Beast::Chicken, 9, [8, 18]),
+    ] {
+        let file: &[u8] = kind.file();
+        let written = |key: &[u8]| file.windows(key.len()).any(|w| w == key);
+        assert!(written(b"\"hits\"") && written(b"\"air\""), "{kind:?}");
+        let model = kind.model();
+        let near = |a: f32, frame: i32| (a - frame as f32 / 30.).abs() < 1e-4;
+        let hits = model.hits(Clip::Striking);
+        assert!(hits.len() == 1 && near(hits[0], hit), "{kind:?} {hits:?}");
+        let [up, down] = model.air(Clip::Leaping);
+        assert!(
+            near(up, air[0]) && near(down, air[1]),
+            "{kind:?} {up} {down}"
+        );
     }
 }

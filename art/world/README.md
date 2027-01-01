@@ -57,6 +57,10 @@ The `fort-*` models are the palisade, a broken piece of it, the tower, the gate,
 
 The `keep-*` models are the wall, a low rest of it, the breach, the tower, the gate, the longhouse and the fire. `keep-parts/keep.py` has the stone courses, rubble, snow caps, antlers and braziers for other ruins in the cold. `game/assets/land/keep.txt` places them.
 
+## The dragon pit
+
+`waste-hoard` is the heap of coins with a crown, a cup, a chest, two swords and a shield, `waste-melt` basalt that fire has melted. `waste-skull`, `waste-rib` and `waste-rib-low` are the bones of a much larger dragon; the low rib is broken short, so that it does not hide who walks under it, and `waste-rib-tip` is the half that lies on the ramp. The other ribs arch high enough to leave the walker free in the picture. A rib arches 7.4 m toward -Y, so that side goes over the ramp. `waste-tusk` stands in pairs at the ways out. `waste-fallen` is what is left of somebody: shield, lance and helm. `waste-parts/bones.py` has the bone and `waste-parts/cinder.py` the stone. The walls and the claw marks are no models: `game/src/world/pit.rs` draws them. `game/assets/land/finds.txt` places the models.
+
 ## Ember Fort
 
 The `ember-*` models are the wall of basalt and scrap iron, the gate, the furnace, the casting bed, an anvil, a rack, a hut and the tower. `ember-parts/ember.py` holds the shared pieces. `game/assets/land/ember.txt` places them. The body of the smiths comes from `art/humans/goblin-smith/build.py`, which changes the finished ratcatcher.
@@ -85,12 +89,38 @@ The `cove-*` models are the counter, the stall, the caches, the cutter, the rock
 
 `game/assets/land/north.txt` and `game/assets/land/cove.txt` place them.
 
+## The island in the sky
+
+`isle-parts/isle.py` holds the pale stone, turf, gold and lanterns. `isle-bell` is the great bell: it hangs 5 m high between four ribs of stone, one of them broken, so that nobody who stands under it is hidden. `isle-cradle` is where one wakes, `isle-crag` rock in steps, `isle-tree` a tree bent by the wind, and `isle-lamp` the lantern at each way. Gold belongs to the bell alone. The rock, turf and bridges of the island itself are drawn by `game/src/world/isle/land.rs`.
+
 ## Caves
 
-`cave-parts/cave.py` holds the colours, rocks, lanterns, mushrooms and crystals for all of them. The `deep-*` models are Deepgate: the bridge, the stone king, his seal, columns, a lamp and the rock of the waterfall. `cave-*`, `mine-*` and `tomb-pillar` stand in the other parts. `cave-larder` belongs to the troll and `cave-brood` to the Spider Queen. The deck of the bridge lies at height 0 and its foot at -2.8. The water is drawn by the game. `game/assets/land/deep.txt` places them.
+`cave-parts/cave.py` holds the colours, rocks, lanterns, mushrooms and crystals for all of them. The `deep-*` models are Deepgate: the bridge, the stone king, his seal, columns, a lamp, the rock of the waterfall and the two wardens with bowls of fire beside it. `cave-*`, `mine-*` and `tomb-pillar` stand in the other parts. `cave-larder` belongs to the troll. `cave-brood`, the older nest of the Spider Queen, stands nowhere at present. `cave-husk` is a skin that she shed, `cave-legs` the largest of them, which stands over the way like a gate with eggs in its shell, `cave-funnel` the great funnel of silk at the back wall of her hall, and `cave-wrapped` prey in silk. `cave-cocoon` is a rope of silk between two fangs of rock with a stag, a man and something small hung on it, in her larder, `cave-well` the quiet well before the gate, `cave-giant` is the head of a king of Deepgate that was never finished, with the masons' scaffold, `cave-crane` their crane, `cave-blocks` lie ready for Deepgate, `cave-frozen` is a mammoth in a frozen waterfall in the troll's hall, and `cave-work` a lamp on three legs that the masons carry to their work.
 
-## First Bell and the road
+Each part of the caves has one landmark that is known from all four directions:
 
-The `bell-*` models are the wall, the gate, the stone Warden and the practice dummy. `bell-parts/bell.py` has their masonry. The line of the wall in `bell.txt` must match `BORDER` in `game/src/sim/bell.rs`; a test compares them.
+| Part | Landmark |
+|---|---|
+| Workings | `mine-chute`, a bin for ore on tall legs with its chute |
+| Cinder Fork | `cave-hoist`, the black wheel with a bucket of hot slag |
+| Underfire | `ember-crown`, leaning pillars of basalt round a vent |
+| Cold Fork | `ice-web`, a frozen web between three fangs of ice |
+| Frost Watch | `frost-beacon`, a beacon with a cold blue fire |
+| Pool | `pool-organ`, dripstone pillars over four basins |
+| Deepgate | `deep-wardens`, two stone wardens beside the fall |
+| Masons' Yard | `kings-hand`, the hand of a stone king on its sledge |
+| Kings' Quarry | `cave-giant`, the head of the same king |
+| Grove | `cave-fallen` and `cave-cap`, a cap on its edge and the great one that still stands |
+| Goblin camp, toll camp, goblin burrow | `goblin-totem`, `goblin-toll`, `goblin-pot` |
+| Sinkhole | `sink-tree`, a tree in the light that falls in |
+| Dry river | `cave-boat`, a stranded boat |
+| Tombs of the desert | `tomb-beetle` with the golden sun, `tomb-king` on his throne, `cave-sand` with a broken obelisk, and `tomb-loot` in the robbers' hole |
+| Smugglers' cave, bear den, unicorn hollow | `cove-hull`, `bear-log`, and `cave-root` over the spring |
+
+`cave-fall`, an older frozen waterfall, stands nowhere at present. `lit` in `cave.py` colors a face by the way it looks, `curve` lays a soft line through points, and `gnarl` makes a twisted root or trunk along one. Keep the last argument of `lit` small on long round forms, or they look like a chess board. `cloth` in `cave.py` gives an open sheet of silk a thickness, for the kit takes only closed forms. The deck of the bridge lies at height 0 and its foot at -2.8. The water is drawn by the game. `game/assets/land/deep.txt` places them.
+
+## The Old Bell and the road
+
+The `bell-*` models are the wall, the gate, the stone Warden and the practice dummy. `bell-parts/bell.py` has their masonry.
 
 The `road-*` models are the signpost, the milestone, the shrine, the wrecked wagon and the lookout. `game/assets/land/road.txt` places them. The finds are the camp, the tower stump, the knight, the spring, the graves, the wish tree, the arch and the ribs. `road-parts/road.py` holds their colours, stones and masonry, and `game/assets/land/finds.txt` places them.

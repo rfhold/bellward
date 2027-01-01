@@ -41,7 +41,7 @@ fn choice(pick: Pick) -> bool {
     let in_book = |i| BOOKS.iter().any(|&(_, max)| i < max);
     match pick {
         Mount(Order::Load(_, slot) | Order::Unload(_, slot)) => slot < PACK_SLOTS,
-        Mount(_) | Possess(_) | Wisp { .. } | Bell | SkipSchool => true,
+        Mount(_) | Possess(_) | Wisp { .. } | Bell => true,
         DropWorn(i) | Stow(i) => i < 12,
         DropPack(i) | DropStack(i) | Wear(i) | Hang(i) => i < PACK_SLOTS,
         DropSome { place, count } => place < PACK_SLOTS && count > 0,

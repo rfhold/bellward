@@ -11,7 +11,7 @@ storey
   door 1.5,3 4.5,4 8.5,3
   window 0.5,3 2.5,3 3.5,4 5.5,4 6.5,3 9,1.5
   dark 0.5,0 7.5,0
-  roof slate
+  roof board
   hearth 2,0.14
   bed-red 0.45,0.75
   chest 0.4,1.75 90
@@ -27,7 +27,7 @@ storey
   chair 3.9,2.2
   chair 3.9,3 180
   candle 3.8,2.6 0 0.82
-  rug-red 4.6,1.7
+  rug-red-stripes 4.6,1.7
   hearth 6.95,0.14
   bed-gold 8.55,0.75
   table 7.3,1.9

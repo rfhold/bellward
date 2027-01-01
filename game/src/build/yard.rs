@@ -78,7 +78,7 @@ impl Bank {
                 let sunk = 0.16 * (1. - self.open(x));
                 let at = vec3(x, y - 0.55 - sunk, 0.08 + 0.13 * row as f32);
                 let size = vec3(half * 1.1, 0.62, m.random(0.3, 0.4));
-                rubble(m, at, size);
+                cobble(m, at, size);
                 x += half;
             }
         }
@@ -163,7 +163,7 @@ impl Bank {
                             half * m.random(0.6, 0.85),
                         );
                         let z = FACE + m.random(-0.05, 0.03) + 0.05 * (0.3 - half);
-                        rubble(m, vec3(x, 0., z), size);
+                        cobble(m, vec3(x, 0., z), size);
                     }
                     x += half * m.random(0.8, 1.15);
                     left -= 1;
@@ -180,12 +180,12 @@ impl Bank {
                     if self.open(x) > 0.9 {
                         let z = FACE + m.random(0.12, 0.34);
                         let size = m.random(0.13, 0.22);
-                        rubble(m, vec3(x, 0., z), vec3(size * 1.2, size * 0.8, size));
+                        cobble(m, vec3(x, 0., z), vec3(size * 1.2, size * 0.8, size));
                         for side in [-1., 1.] {
                             let size = m.random(0.05, 0.1);
                             let at =
                                 vec3(x + side * m.random(0.2, 0.34), 0., z + m.random(-0.05, 0.2));
-                            rubble(m, at, Vec3::splat(size));
+                            cobble(m, at, Vec3::splat(size));
                         }
                     }
                     x += m.random(1.7, 3.4);
@@ -196,7 +196,7 @@ impl Bank {
                 while x < length - 0.2 {
                     let size = m.random(0.05, 0.1);
                     let z = toe * m.random(0.7, 1.);
-                    rubble(m, vec3(x, 0., z), Vec3::splat(size));
+                    cobble(m, vec3(x, 0., z), Vec3::splat(size));
                     x += m.random(0.8, 2.2);
                 }
             }
@@ -205,6 +205,13 @@ impl Bank {
 }
 /// A stone half sunk in the ground. `size` is half its width, its height and half its depth.
 pub fn rubble(m: &mut Mason, at: Vec3, size: Vec3) {
+    boulder(m, at, size, true);
+}
+/// The same without its underside, for the many that lie on the ground.
+fn cobble(m: &mut Mason, at: Vec3, size: Vec3) {
+    boulder(m, at, size, false);
+}
+fn boulder(m: &mut Mason, at: Vec3, size: Vec3, whole: bool) {
     let n = 6;
     let from = m.random(0., TAU);
     let mut ring = |y: f32, by: f32, uneven: f32| -> Vec<Vec3> {
@@ -227,8 +234,14 @@ pub fn rubble(m: &mut Mason, at: Vec3, size: Vec3) {
         ring(1., 0.62, 0.16),
     );
     let color = m.tint(tone(ROCK), 0.1);
-    m.solid(&low, &mid, color, 0.);
-    m.solid(&mid, &top, color, 0.);
+    if whole {
+        m.solid(&low, &mid, color, 0.);
+        m.solid(&mid, &top, color, 0.);
+        return;
+    }
+    m.band(&low, &mid, color);
+    m.band(&mid, &top, color);
+    m.face(&top, at, color, 0.);
 }
 
 /// Side of a square of paving in metres. Its stones repeat, so squares with the same stones share a mesh.
@@ -239,6 +252,8 @@ pub const WHOLE: u8 = 0;
 pub const SUNK: u8 = 1;
 /// A loose stone or pebble, not part of the pattern.
 pub const LOOSE: u8 = 2;
+/// Added to a look: its foot reaches those of its neighbours, so that no soil shows.
+pub const FITTED: u8 = 4;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Paving {
     pub soil: Soil,
@@ -342,17 +357,19 @@ impl Paving {
         let size = 0.035 + 0.115 * m.random(0., 1.).powi(3);
         let at = vec3(at.x, -0.2 * size, at.y);
         let wide = size * m.random(0.95, 1.4);
-        rubble(m, at, vec3(wide, size * 0.8, size));
+        cobble(m, at, vec3(wide, size * 0.8, size));
         if size > 0.075 {
             let d = Vec2::from_angle(m.random(0., TAU)) * size * m.random(1.5, 2.1);
             let small = size * m.random(0.35, 0.55);
-            rubble(m, at + vec3(d.x, 0., d.y), Vec3::splat(small));
+            cobble(m, at + vec3(d.x, 0., d.y), Vec3::splat(small));
         }
     }
     fn stone(&self, m: &mut Mason, shape: &[Vec2], at: Vec2, look: u8) {
         if shape.len() < 3 {
             return;
         }
+        let fitted = look & FITTED != 0;
+        let look = look & !FITTED;
         let (color, high, inset) = match self.soil {
             Soil::Flags => (m.tint(tone(FLAG), 0.09), 0.050, 0.90),
             _ => (m.tint(tone(COBBLE), 0.17), 0.056, 0.74),
@@ -362,25 +379,43 @@ impl Paving {
             let much = if self.soil == Soil::Flags { 0.5 } else { 1. };
             let soil = if m.random(0., 1.) < 0.5 { CLOD } else { MOSS };
             let color = color.lerp(tone(soil), much * m.random(0.25, 0.5));
-            stone(m, shape, at, (0.024, 0.05), 0.84, color);
+            stone(m, shape, at, (0.024, 0.05), 0.84, color, fitted);
         } else {
-            stone(m, shape, at, (high, 0.022), inset, color);
+            stone(m, shape, at, (high, 0.022), inset, color, fitted);
         }
     }
 }
 /// A flat stone with a worn rim. `high` is its height and how much it may tilt per metre.
-fn stone(m: &mut Mason, shape: &[Vec2], at: Vec2, high: (f32, f32), inset: f32, color: Vec3) {
+fn stone(
+    m: &mut Mason,
+    shape: &[Vec2],
+    at: Vec2,
+    high: (f32, f32),
+    inset: f32,
+    color: Vec3,
+    fitted: bool,
+) {
     let slope = vec2(m.random(-1., 1.), m.random(-1., 1.)) * high.1;
     let lift = high.0 * m.random(0.8, 1.2);
     let up = |p: Vec2, y: f32| vec3(p.x, y + slope.dot(p - at), p.y);
     let rim: Vec<Vec3> = shape.iter().map(|p| up(*p, lift * 0.55)).collect();
-    let low: Vec<Vec3> = shape.iter().map(|p| vec3(p.x, -0.02, p.y)).collect();
+    let low: Vec<Vec3> = if fitted {
+        let out = |p: Vec2| p + (p - at).normalize_or_zero() * 0.04;
+        shape
+            .iter()
+            .map(|p| out(*p))
+            .map(|p| vec3(p.x, 0.008, p.y))
+            .collect()
+    } else {
+        shape.iter().map(|p| vec3(p.x, -0.02, p.y)).collect()
+    };
     let top: Vec<Vec3> = shape
         .iter()
         .map(|p| up(at + (*p - at) * inset, lift))
         .collect();
-    m.solid(&low, &rim, color * 0.8, 0.);
-    m.solid(&rim, &top, color, 0.);
+    m.band(&low, &rim, color * if fitted { 0.42 } else { 0.8 });
+    m.band(&rim, &top, color);
+    m.face(&top, vec3(at.x, -1., at.y), color, 0.);
 }
 
 /// Single stones or boards along a path: place, turn in degrees, and half the size along the path
@@ -400,7 +435,7 @@ impl Treads {
             if self.soil == Soil::Steps {
                 let color = m.tint(tone(FLAG), 0.1);
                 let shape = slate(m, at, along, size);
-                stone(m, &shape, at, (0.05, 0.05), 0.88, color);
+                stone(m, &shape, at, (0.05, 0.05), 0.88, color, false);
                 continue;
             }
             let (a, b) = (m.random(0.03, 0.07), m.random(0.03, 0.07));
@@ -478,7 +513,7 @@ impl Rim {
                                 Quat::from_rotation_y(turn),
                                 vec3(p.x, sunk, p.y),
                             );
-                            rubble(m, Vec3::ZERO, size);
+                            cobble(m, Vec3::ZERO, size);
                             m.place = Affine3A::IDENTITY;
                         }
                         left += half * 2. * m.random(0.92, 1.12);

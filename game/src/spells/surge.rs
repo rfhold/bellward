@@ -1,28 +1,26 @@
-//! What a stack of runes adds on top of the larger effect: ribbons, sparks and rims.
+//! What a stack of runes adds on top of the larger effect: ribbons and sparks.
 use crate::{
     draw::*,
     sim::{Effect, Kind::*, Snapshot, Spell, Spell::*},
-    spells::beam::{GOLD, PINK, smooth},
+    spells::beam::smooth,
     spells::magic::FROST,
-    spells::stream::{Path, airway},
+    spells::stream::Path,
 };
 use glam::{Vec3, Vec4, vec3};
 use std::f32::consts::{PI, TAU};
 
-/// Fire and healing have none: they build their own layers.
+/// Fire, healing, arcane, lightning and shields have none: they build their own layers.
 fn tint(s: Spell) -> Option<Vec3> {
     Some(match s {
-        Beam | Orb | Nova => PINK * 1.7 + vec3(0., 0.12, 0.2),
-        Fire | Breath | Spark | Inferno | Link | Revive | Mend => return None,
-        Chain | Strike | Burst => vec3(0.25, 1.05, 2.4),
-        Shield | Wall | Dome => GOLD * 1.5,
+        Beam | Orb | Nova | Fire | Breath | Spark | Inferno | Link | Revive | Mend | Chain
+        | Strike | Burst | Shield | Wall | Dome => return None,
         Push | Vortex | Gust => vec3(0.72, 0.95, 0.8),
         Ice | Lance | Flash => FROST * 1.35,
     })
 }
 fn spell(v: Effect) -> Option<Spell> {
     match v.kind {
-        Ray(s) | Hit(s) | Shot(s) | Wave(s) | Ward(s) => Some(s),
+        Ray(s) | Hit(s) | Shot(s) | Wave(s) => Some(s),
         _ => None,
     }
 }
@@ -73,14 +71,10 @@ impl Frame {
             }
             let extra = usize::from(v.stack) - 1;
             match v.kind {
-                // Lightning adds its own strands.
-                Ray(Chain | Push) => {}
-                // These clear fast; nothing may linger in the middle.
-                Wave(Nova | Burst) => {}
+                Ray(Push) => {}
                 // Wind carries more dust instead.
                 Wave(Gust | Vortex) if state.play.is_some() => {}
-                Ward(Dome) => self.rims(v, c, 1),
-                Ray(Beam | Ice) | Tail(_) if state.play.is_some() => {}
+                Ray(Ice) | Tail(_) if state.play.is_some() => {}
                 Ray(_) => {
                     let ends = vec![pos(v.a, 1.31), pos(v.b, height(v))];
                     self.coil(&Path::new(ends), v.size(), c.extend(1.), extra);
@@ -88,32 +82,8 @@ impl Frame {
                 Shot(_) if v.flight > 1.8 => self.escort(v, c, extra),
                 Hit(_) if v.power > 0. => self.shards(v, c, extra),
                 Wave(_) => self.halos(v, c, extra),
-                Ward(_) => self.rims(v, c, extra),
                 _ => {}
             }
-        }
-        for f in state
-            .flows
-            .iter()
-            .filter(|f| f.stack > 1 && f.spell == Beam)
-        {
-            let Some(c) = tint(f.spell) else { continue };
-            if !self.show_cast(f.ray.a, f.ray.lift) {
-                continue;
-            }
-            let left = if f.held {
-                1.
-            } else {
-                smooth(1. - f.loose / 9.)
-            };
-            let end = pos(f.ray.b, height(f.ray));
-            let path = airway(self, f, end);
-            self.coil(
-                &path,
-                f.ray.size(),
-                c.extend(left),
-                usize::from(f.stack) - 1,
-            );
         }
     }
 
@@ -238,40 +208,6 @@ impl Frame {
             let d = circle(rand(i) * TAU + v.age * swirl * 0.4);
             let p = pos(v.a + d * r * (0.35 + 0.6 * rand(i + 31)), 0.1 + 1.3 * u);
             self.mote(p, 0.035, c, fade * (u * PI).sin());
-        }
-    }
-
-    /// Bright bands climbing a ward.
-    fn rims(&mut self, v: Effect, c: Vec3, extra: usize) {
-        let fade = smooth(v.age / 0.25) * smooth((v.life - v.age) / 0.24);
-        let r = v.radius();
-        let eye = self.cam.eye;
-        for i in 0..extra * 2 {
-            let climb = (self.time * 0.35 + i as f32 / (extra * 2) as f32).fract();
-            let a = fade * (climb * PI).sin() * 0.7;
-            let point = |u: f32| match v.kind {
-                Ward(Wall) => pos(
-                    v.a + v.b.perp() * r * (u * 2. - 1.),
-                    climb * 2.2 * v.size().sqrt(),
-                ),
-                _ => {
-                    let dome = v.kind == Ward(Dome);
-                    let spread = if dome { PI } else { crate::sim::GUARD_ANGLE };
-                    let d = circle(v.b.to_angle() + (u * 2. - 1.) * spread);
-                    let base = if dome {
-                        r
-                    } else {
-                        crate::sim::GUARD_BASE * v.size()
-                    };
-                    let run = base * (climb * PI * 0.5).cos();
-                    let at = v.a + d * run;
-                    pos(at, v.roof(v.a + d * run * 0.999).unwrap_or(0.1))
-                }
-            };
-            self.strip(64, c.extend(a), 40., i as f32, |u| {
-                let d = point((u + 0.01).min(1.)) - point((u - 0.01).max(0.));
-                (point(u), eye.cross(d).normalize_or(UP) * 0.055)
-            });
         }
     }
 }

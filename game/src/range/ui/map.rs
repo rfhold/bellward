@@ -16,7 +16,10 @@ use bellward_effects::{
         land::{self as ground, Soil},
         plan::{Cells, border},
     },
-    sim::{Body, Snapshot, land, stakes, teleport::CIRCLES},
+    sim::{
+        Body, Snapshot, land, stakes,
+        teleport::{CIRCLES, rings},
+    },
     terrain::{CRATER, Crop, Site, Span, TERRAIN, cave},
 };
 use bevy::math::{Vec2, Vec3};
@@ -44,6 +47,8 @@ const TRIANGLE: Vec2 = Vec2::new(5.8, 8.8);
 
 const LAND: u32 = 0x2d3c39;
 const WATER: u32 = 0x294864;
+/// Between the pieces of the island in the sky, and as far round it as this map reaches from there.
+const SKY: u32 = 0x8398bb;
 const SHORE: u32 = 0x74958e;
 const PATH: u32 = 0x655757;
 const PAVED: u32 = 0x777278;
@@ -187,7 +192,14 @@ impl Chart {
                 color,
             ));
         }
+        for piece in TERRAIN.isle.iter().flat_map(|i| &i.pieces) {
+            let color = bellward_effects::terrain::Area::Hills.color();
+            features.push(plot(&piece.rim, color, color));
+        }
         features.extend(open_water());
+        for b in TERRAIN.isle.iter().flat_map(|i| &i.bridges) {
+            features.extend(road(&steps(&b.line), b.half, BOARDS));
+        }
         features.push(water(&outline));
         for c in &TERRAIN.cliffs {
             features.push(plot(&c.rim, ROCK, CLIFF));
@@ -364,6 +376,12 @@ fn water(outline: &[Vec2]) -> Feature {
     }
     Feature::area(all)
 }
+fn aloft(p: Vec2) -> bool {
+    let near = |i: &bellward_effects::terrain::Isle| {
+        p.cmpge(i.low - 44.).all() && p.cmplt(i.high + 44.).all()
+    };
+    TERRAIN.isle.as_ref().is_some_and(near)
+}
 /// The water of the river and the sea, from the same map as the game's.
 fn open_water() -> Vec<Feature> {
     let n = ((TERRAIN.high - TERRAIN.low) / CELL).ceil().as_ivec2() + 24;
@@ -380,22 +398,22 @@ fn open_water() -> Vec<Feature> {
         let (mut fill, mut rim) = (vec![], vec![]);
         for j in by * BLOCK..(by + 1) * BLOCK {
             // Whole cells of a row go together.
-            let mut whole: Option<i32> = None;
+            let mut whole: Option<(i32, u32)> = None;
             for i in bx * BLOCK..=(bx + 1) * BLOCK {
                 let ring = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(x, y)| place(i + x, j + y));
                 let deep = ring.map(|p| TERRAIN.shore(p));
                 let wet = deep.iter().filter(|d| **d > 0.).count();
-                if wet == 4 && i < (bx + 1) * BLOCK {
-                    whole.get_or_insert(i);
-                    continue;
-                }
-                if let Some(first) = whole.take() {
+                let tone = if aloft(ring[0]) { SKY } else { WATER };
+                let goes_on = wet == 4 && i < (bx + 1) * BLOCK;
+                if let Some((first, was)) = whole.filter(|w| !goes_on || w.1 != tone) {
                     let [a, b] = [first, i].map(|i| [place(i, j), place(i, j + 1)]);
-                    join(
-                        &mut fill,
-                        a.map(|p| corner(p, WATER)),
-                        b.map(|p| corner(p, WATER)),
-                    );
+                    let tint = |p| corner(p, was);
+                    join(&mut fill, a.map(tint), b.map(tint));
+                    whole = None;
+                }
+                if goes_on {
+                    whole.get_or_insert((i, tone));
+                    continue;
                 }
                 if wet == 0 || i == (bx + 1) * BLOCK {
                     continue;
@@ -421,7 +439,7 @@ fn open_water() -> Vec<Feature> {
                 }
                 for k in 1..wetted.len() - 1 {
                     let points = [wetted[0], wetted[k], wetted[k + 1]];
-                    fill.extend(points.map(|p| corner(p, WATER)));
+                    fill.extend(points.map(|p| corner(p, tone)));
                 }
                 for pair in cuts.chunks_exact(2) {
                     let [a, b] = [pair[0], pair[1]].map(|p| edge(p, out(p), SHORE_WIDTH, SHORE));
@@ -600,7 +618,7 @@ fn marks(s: &Snapshot, chart: &Chart, lie: Lie, reach: f32) -> Vec<(Mark, Vec2)>
         .collect();
     // The nearer to the lower side, the further in front.
     all.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
-    let circles = CIRCLES.iter().enumerate().filter(|_| !under);
+    let circles = rings().iter().enumerate().filter(|_| !under);
     let seen = circles.filter(|(_, c)| c.at.distance(me) < reach * (1. + 2. * slack) + RING);
     for (i, c) in seen {
         if play.fighters[s.you()].knows(i) {
@@ -663,7 +681,10 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
             strip(a, b, 0x52475c);
         }
         for &(a, b) in &cave::PLAN.ground {
-            strip(a, b, 0x6b6977);
+            // A raised floor is paler.
+            let high = cave::shelf(a + cave::PITCH / 2.);
+            let tint = [0x6b6977, 0x7b7886, 0x8a8793][(high / 0.35).round() as usize];
+            strip(a, b, tint);
         }
         if me.at.distance(cave::GATE) < reach + 22. {
             for z in -34..32 {
@@ -966,6 +987,8 @@ mod tests {
         for c in of(SHORE) {
             assert!(land::depth(c.at) < 0.08, "{} {}", c.at, land::depth(c.at));
         }
+        // Nobody takes the gaps in the island in the sky for water.
+        assert!(of(SKY).len() > 100 && of(WATER).iter().all(|c| !TERRAIN.sky(c.at)));
         // The triangles of the water cover it once.
         let within = |p: Vec2| p.cmpge(TERRAIN.low).all() && p.cmplt(TERRAIN.high).all();
         let area: f32 = (of(WATER).chunks(3))
@@ -975,7 +998,8 @@ mod tests {
         let size = (TERRAIN.high - TERRAIN.low) * 2.;
         let cells = (0..size.x as usize * size.y as usize)
             .map(|i| Vec2::new((i % size.x as usize) as f32, (i / size.x as usize) as f32))
-            .filter(|p| land::depth(TERRAIN.low + (p + 0.5) * 0.5) > 0.);
+            .map(|p| TERRAIN.low + (p + 0.5) * 0.5)
+            .filter(|p| land::depth(*p) > 0. && !aloft(*p));
         let real = cells.count() as f32 * 0.25;
         assert!((area - real).abs() < 0.01 * real, "{area} {real}");
         assert!(of(PATH).len() > 1000 && of(BOARDS).len() > 100);
@@ -996,7 +1020,7 @@ mod tests {
     #[test]
     fn a_circle_is_a_ring_until_somebody_has_stood_in_it() {
         let mut server = Server::world();
-        for (i, circle) in CIRCLES.iter().enumerate() {
+        for (i, circle) in rings().iter().enumerate() {
             server.stage().0[0].at = circle.at + Vec2::new(6., 0.);
             for (known, reach) in [(0, 8.), (1 << i, 8.), (0, 44.), (1 << i, 44.), (0, 2.)] {
                 server.stage().1.fighters[0].circles = known;

@@ -8,6 +8,7 @@ use super::{
     land::depth_at,
     *,
 };
+use crate::terrain::TERRAIN;
 
 /// Metres a second.
 pub const PACE: f32 = 25.;
@@ -107,7 +108,13 @@ impl Server {
         let to = p.at + w.way * DT;
         f.previous_at = p.at;
         if let Some(solid) = play.land.solid {
-            p.at = to.clamp(solid.low, solid.high);
+            let to = to.clamp(solid.low, solid.high);
+            // Nobody flies up to the island in the sky, or down from it.
+            if TERRAIN.sky(to) == TERRAIN.sky(p.at) {
+                p.at = to;
+            } else {
+                w.way = Vec2::ZERO;
+            }
             let floor = solid.stand(p.at, p.lift);
             p.lift += (floor - p.lift).clamp(-FOLLOW * DT, FOLLOW * DT);
         } else {

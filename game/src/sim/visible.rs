@@ -1,5 +1,8 @@
 #[cfg(feature = "minds")]
-use super::{Action, Beast, Command, DT, Pad, Server, Spell, ails::Ail, blend, land, motion, stay};
+use super::{
+    Action, Beast, Command, DT, Pad, Server, Spell, ails::Ail, blend, isle::Fall, land, motion,
+    stay,
+};
 use super::{Actor, Body, Snapshot};
 use crate::terrain::cave::below;
 
@@ -18,7 +21,7 @@ impl Server {
 
     /// The window can move its feet while waiting for the world. Costs, hits, and even
     /// the start of a roll are decisions of the world.
-    pub(crate) fn predict(&mut self, pad: Pad) {
+    pub(crate) fn predict(&mut self, mut pad: Pad) {
         let s = &mut self.state;
         let view = s.you();
         let play = s.play.as_mut().unwrap();
@@ -34,6 +37,19 @@ impl Server {
         if rider.wisp.is_some() {
             self.hover(view, &pad);
             return;
+        }
+        // The world lets somebody fall. From then on the way is fixed.
+        if let Some(leap) = &mut rider.leap {
+            let p = &mut s.actors[view];
+            match leap.step(p, Some(&pad)) {
+                Fall::Busy => {
+                    (p.velocity, p.locomotion) = (glam::Vec2::ZERO, glam::Vec2::ZERO);
+                    return;
+                }
+                Fall::Shaken(false) => pad.aim = p.at + leap.face * 5.,
+                Fall::Shaken(true) => {}
+                Fall::Over => rider.leap = None,
+            }
         }
         let id = rider.saddle.unwrap_or(view);
         play.fighters[id].advance_burst();

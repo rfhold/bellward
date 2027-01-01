@@ -12,9 +12,11 @@ for row in (pathlib.Path(__file__).resolve().parents[4]/'game/assets/circles.txt
         NAMES[tag] = f'{name} teleport tablet'
         SIGIL[tag] = tuple(bytes.fromhex(color)), [[tuple(map(float, p.split(','))) for p in o.split()] for o in outlines.split(';')]
 # For whoever has the mark of the world. An open eye, and no circle.
-NAMES.update(S90='Possession tablet', S91='Wisp lantern', Z50='Soul rune')
+NAMES.update(S90='Possession tablet', S91='Wisp lantern', Z50='Soul rune', Z51='Watch seal')
 LID = [(1,47),(22,27),(50,18),(78,27),(99,47),(84,47),(69,37),(50,32),(31,37),(16,47)]
 SIGIL['S90'] = (196,58,66), [LID, [(x, 100 - z) for x, z in LID][::-1], [(50,38),(59,43),(62,50),(59,57),(50,62),(41,57),(38,50),(41,43)]]
+# For guards: a watchtower with its gate.
+SIGIL['Z51'] = (222,170,78), [[(24,14),(37,14),(37,24),(44,24),(44,14),(56,14),(56,24),(63,24),(63,14),(76,14),(76,38),(68,46),(68,86),(58,86),(58,68),(50,59),(42,68),(42,86),(32,86),(32,46),(24,38)]]
 
 # outline and front face edge, clockwise from the top
 STONE = {
@@ -41,6 +43,7 @@ STONE = {
 STONE['S03'] = tuple([(83 - x, z) for x, z in P][::-1] for P in STONE['S02'])
 STONE['S90'] = tuple([(90 - x, z) for x, z in P][::-1] for P in STONE['S01'])
 STONE['Z50'] = tuple([(78 - x, z) for x, z in P][::-1] for P in STONE['R03'])
+STONE['Z51'] = tuple([(78 - x, z) for x, z in P][::-1] for P in STONE['R02'])
 
 # name: (contour, material, height, bevel, holes)
 GLYPH = {

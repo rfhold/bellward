@@ -17,3 +17,4 @@ storey
   firewood 0.7,1.4 90
   lantern 0.6,2.6
   lantern 5.4,4.2
+  kettle 3.9,1

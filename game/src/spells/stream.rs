@@ -2,22 +2,13 @@
 use crate::{
     draw::*,
     sim::{BEAM_COOLING, BEAM_REACH, DT, Effect, End, Flow, Grain, Snapshot, Spell, flow, size},
-    spells::beam::{PINK, smooth},
+    spells::beam::smooth,
+    spells::crystal::{COLD, Crystal, Cut},
     spells::magic::FROST,
+    spells::plasma::Jet,
 };
-use glam::{Vec3, vec3, vec4};
+use glam::{Vec2, Vec3};
 use std::f32::consts::TAU;
-
-/// Ticks loose plasma takes to neck into blobs, and ticks between two blobs.
-const NECKING: f32 = 9.;
-const BLOBS: f32 = 2.7;
-/// Seconds that mist hangs once it has slowed down.
-const MIST_HANGS: f32 = 0.72;
-/// How much further out the lumps left over lie.
-const SIDES: f32 = 0.35;
-/// Share of the lumps of breath that drop out toward its far end, by level. Most of the
-/// drawing time is there.
-const FAR_LUMPS: [f32; 3] = [0.5, 0.82, 0.91];
 
 /// A line through the air, measured from its start.
 pub(crate) struct Path {
@@ -52,20 +43,6 @@ impl Path {
         let h = (len * 0.03).max(0.02);
         (self.at((d + h).min(len)) - self.at((d - h).max(0.))).normalize_or(Vec3::X)
     }
-    fn nearest(&self, p: Vec3) -> (Vec3, f32) {
-        let mut best = (self.points[0], 0., f32::MAX);
-        for i in 1..self.points.len() {
-            let (a, b) = (self.points[i - 1], self.points[i]);
-            let v = b - a;
-            let t = ((p - a).dot(v) / v.length_squared().max(0.000001)).clamp(0., 1.);
-            let q = a + v * t;
-            let d = q.distance_squared(p);
-            if d < best.2 {
-                best = (q, self.along[i - 1] + v.length() * t, d);
-            }
-        }
-        (best.0, best.1)
-    }
 }
 /// The path of a flow through the air, from the hand to the height where it lands.
 pub(crate) fn airway(frame: &Frame, f: &Flow, end: Vec3) -> Path {
@@ -92,33 +69,8 @@ pub(crate) fn airway(frame: &Frame, f: &Flow, end: Vec3) -> Path {
 }
 
 impl Frame {
-    /// `swell` around a bent path.
-    pub(crate) fn swell_path(
-        &mut self,
-        (fx, lights): (usize, usize),
-        path: &Path,
-        s: f32,
-        fan: bool,
-    ) {
-        if s == 1. {
-            return;
-        }
-        for v in &mut self.fx[fx..] {
-            let p = Vec3::from_array(v.position);
-            let (q, d) = path.nearest(p);
-            let s = if fan {
-                1. + (s - 1.) * (0.2 + 0.8 * smooth(d / 1.7))
-            } else {
-                s
-            };
-            let mut out = q + (p - q) * s;
-            out.y = out.y.max(p.y.min(0.012));
-            v.position = out.to_array();
-        }
-        self.widen_lights(lights, s);
-    }
     /// Light along a path: one bar while it is straight, three once it bends.
-    fn path_glow(&mut self, path: &Path, bend: f32, c: Vec3, r: f32) {
+    pub(crate) fn path_glow(&mut self, path: &Path, bend: f32, c: Vec3, r: f32) {
         let len = path.length();
         let curl = smooth((bend - 0.1) / 0.7);
         if curl < 1. {
@@ -143,6 +95,7 @@ impl Frame {
             if !self.show_cast(f.ray.a, f.ray.lift) {
                 continue;
             }
+            self.by = f.source;
             self.plasma_flow(state, f);
         }
         self.plasma_scraps(state);
@@ -150,8 +103,6 @@ impl Frame {
     }
     fn plasma_flow(&mut self, state: &Snapshot, f: &Flow) {
         let v = f.ray;
-        let age = self.ticks(v.beam_ticks) / 60.;
-        let t = age + 0.048 * (1. - (-age * 18.).exp()) + 0.019 * (age * 8.7).sin();
         let hit = v.power >= 1.;
         let character = v.direct.is_some_and(|i| state.actors[i].kind.living());
         let end = if character {
@@ -159,114 +110,47 @@ impl Frame {
         } else {
             pos(v.b, if v.height > 0. { v.height } else { 1.29 })
         };
-        let mark = self.mark();
         let path = airway(self, f, end);
         let len = path.length();
         if len < 0.05 {
             return;
         }
-        let impact = self.ticks(v.contact_ticks) / 60.;
-        let surge = if hit {
-            (-impact * 11.).exp()
-        } else {
-            (-age * 11.).exp()
-        };
-        let width = if v.ward_normal.is_some() { 0.63 } else { 1. };
-        let scale = width * (1. + 0.12 * surge + 0.033 * (17. * t).sin() + 0.018 * (29. * t).sin());
-        let throb = (0.5 + 0.5 * (t * 11.2 - 4.2).cos()).powi(5);
-        let left = if f.held {
-            1.
-        } else {
-            smooth(1. - f.loose / 24.)
-        };
-        let bend = f.bend();
-        self.path_glow(&path, bend, PINK * scale * 0.81 * left, 1.42);
-        if hit {
-            self.glow(v.b, v.b, PINK * scale * (0.78 + 0.26 * throb), 1.24);
+        let since = if f.held { 0. } else { f.loose };
+        let left = 1. - smooth((since - 3.) / 15.);
+        if left <= 0. {
+            return;
         }
-        if f.held {
-            self.glow(v.a, v.a, PINK * scale * 0.33, 0.84);
-        }
-        // Past 10 the red channel tells the shader how thick the plasma body is.
-        let tint = if v.stack > 1 {
-            vec4(9. + v.size(), 0., 0., 1.)
-        } else {
-            PINK.extend(1.)
-        };
-        let (first, last) = (f.points[0], f.points[f.points.len() - 1]);
-        // Loose matter keeps the pattern it had, so nothing slides along it.
-        let x0 = if f.held {
-            0.
-        } else {
-            (first.run / last.run.max(0.1)).min(1.)
-        };
-        let neck = if f.held {
-            0.
-        } else {
-            smooth(f.loose / NECKING)
-        };
-        let n = if f.held {
-            (20. + 12. * bend).min(56.) as usize
-        } else {
-            96
-        };
-        let mut prev = None;
-        for i in 0..=n {
-            let u = i as f32 / n as f32;
-            let d = u * len;
-            let p = path.at(d);
-            let mut w = scale * 0.65;
-            let mut tint = tint;
-            if !f.held {
-                let born = first.born + (last.born - first.born) * u;
-                // Thin places fade as well as narrow, so the loose ends stay soft.
-                let mut full = 1. - neck * (1. - bead(born, neck));
-                // The end that left the hand is round.
-                full *= smooth(d / (0.5 + 0.6 * neck));
-                if !hit {
-                    full *= 1. - neck * (1. - smooth((len - d) / 0.7));
-                }
-                w *= 0.35 + 0.65 * full;
-                tint.w *= smooth(full * 1.6);
-            }
-            let side = self.cam.eye.cross(path.dir(d)).normalize_or_zero() * w;
-            let x = x0 + (1. - x0) * u;
-            let l = Vertex::new(p - side, tint, 24., x, -1., t);
-            let r = Vertex::new(p + side, tint, 24., x, 1., t);
-            if let Some((a, b)) = prev {
-                self.fx.extend([a, b, l, b, r, l]);
-            }
-            prev = Some((l, r));
-        }
-        if neck > 0. {
-            // The matter from the thin places gathers in round blobs.
-            let fat = |i: usize| {
-                let u = i as f32 / 96.;
-                bead(first.born + (last.born - first.born) * u, neck)
-            };
-            for i in 1..96 {
-                if fat(i) > fat(i - 1) && fat(i) >= fat(i + 1) {
-                    let d = len * i as f32 / 96.;
-                    let round = smooth(neck * 1.6 - 0.4) * smooth(d / 0.4);
-                    self.blob(path.at(d), path.dir(d), 0.46 * round, round);
-                }
-            }
-        }
-        let start = path.at(0.);
-        if f.held {
-            self.beam_star(start + self.cam.eye * 0.13, 0.59 * scale, 1.);
-            if f.open && last.run < BEAM_REACH - 0.01 && !v.quenched {
-                self.beam_star(end, 0.38, 1.);
-            }
-        }
+        let first = smooth(self.ticks(v.beam_ticks) / 3.);
+        self.beam_light(&path, f.bend(), v.size() * left);
+        self.jet_body(&Jet {
+            core: 1.,
+            path: &path,
+            size: v.size() * (0.55 + 0.45 * first),
+            whole: left,
+            loose: smooth(since / 14.),
+            root: f.held,
+            stopped: hit,
+            seed: f.source * 37,
+        });
         let dir = path.dir(len);
-        let side = self.cam.eye.cross(dir).normalize_or_zero();
-        if hit {
-            self.beam_contact(state, v, end, dir, side, scale, surge, throb, impact, 0.);
+        if f.held {
+            self.knot(
+                path.at(0.),
+                path.dir(0.),
+                v.size().sqrt(),
+                1.,
+                f.source * 37 + 5,
+            );
         }
-        self.swell_path(mark, &path, v.size(), false);
+        if f.open && f.points[f.points.len() - 1].run < BEAM_REACH - 0.01 && !v.quenched {
+            self.front(end, dir, v.size(), f.source * 37 + 9);
+        }
+        if hit {
+            let impact = self.ticks(v.contact_ticks) / 60.;
+            self.beam_contact(state, v, end, dir, impact, 0.);
+        }
     }
-    /// The glow at the hand that dies down, and what loose plasma sheds.
+    /// The glow at the hand that dies down, and the sparks that a loose beam sheds.
     fn plasma_scraps(&mut self, state: &Snapshot) {
         for g in state.grains.iter().filter(|g| g.spell == Spell::Beam) {
             let Some(loose) = g.loose else { continue };
@@ -275,37 +159,19 @@ impl Frame {
             }
             let since = self.ticks(state.tick - loose);
             let key = g.born as usize % 8192 * 13 + g.owner * 7;
-            let at = |age: f32| {
-                let run = g.reach(age);
-                let run = g.end.map_or(run, |(_, stop, _)| run.min(stop));
-                pos(g.from + g.dir * run, 1.3)
-            };
-            for j in 0..3 {
+            for j in 0..2 {
                 let k = key + j * 5;
-                let late = rand(k) * 9.;
-                if since >= late {
-                    let p = at((g.age - 0.6 * (since - late)).max(0.));
-                    let off = pos(circle(rand(k + 18) * TAU), rand(k + 36) - 0.5)
-                        * (0.28 * size(g.stack));
-                    self.ember(p + off, PINK, k + 600, (since - late) * DT, 0.31);
+                let late = rand(k) * 10.;
+                if since < late {
+                    continue;
                 }
-            }
-            // A blob that has flown its reach hangs, shrinks and drops.
-            if let Some((tick, run, End::Spent)) = g.end
-                && tick >= loose
-            {
-                let u = self.ticks(state.tick - tick) / flow::PLASMA_LINGER as f32;
-                let fat = bead(g.born as f32, 1.);
-                if u < 1. && fat > 0.72 {
-                    let drift = g.dir * (0.9 * u * (1.6 - u));
-                    let p = pos(g.from + g.dir * run + drift, 1.29 - 0.35 * u * u);
-                    self.blob(
-                        p,
-                        pos(g.dir, 0.),
-                        0.46 * (1. - u * u) * size(g.stack),
-                        1. - smooth((u - 0.5) * 2.),
-                    );
-                }
+                let run = g.reach((g.age - 0.6 * (since - late)).max(0.));
+                let run = g.end.map_or(run, |(_, stop, _)| run.min(stop));
+                let off = pos(circle(rand(k + 18) * TAU), rand(k + 36) - 0.5);
+                let p = pos(g.from + g.dir * run, 1.3) + off * (0.12 * size(g.stack));
+                let push = off * 3. + pos(g.dir, 0.) * 4.;
+                let r = 0.016 + 0.022 * rand(k + 3).powi(2);
+                self.droplet(p, push, (since - late) * DT, 0.36, r);
             }
         }
         let mut owners: Vec<_> = state.grains.iter().map(|g| g.owner).collect();
@@ -326,34 +192,18 @@ impl Frame {
                 .max_by_key(|g| g.born);
             if let Some(g) = last.filter(|g| !held && self.show_cast(g.from, g.lift)) {
                 let left = 1. - smooth(self.ticks(state.tick - g.born) / 9.);
-                let grow = size(g.stack);
-                self.beam_star(
-                    self.hands[owner][g.hand] + self.cam.eye * 0.13,
-                    0.55 * grow * left,
+                let hand = self.hands[owner][g.hand];
+                self.knot(
+                    hand,
+                    pos(g.dir, 0.),
+                    size(g.stack).sqrt(),
                     left,
+                    owner * 37 + 5,
                 );
             }
         }
     }
-    /// A small round body of plasma.
-    fn blob(&mut self, p: Vec3, dir: Vec3, r: f32, alpha: f32) {
-        self.halo(p, r * 1.9, (PINK * 1.5).extend(0.34 * alpha));
-        let n = self.cam.eye.cross(dir).normalize_or(self.cam.right);
-        self.strip(
-            8,
-            PINK.extend(alpha),
-            24.,
-            rand((p.x * 50.) as usize),
-            |u| {
-                let q = 2. * u - 1.;
-                (
-                    p + dir * (q * r),
-                    n * (r * 0.95 * (1. - q * q).max(0.).sqrt()),
-                )
-            },
-        );
-        self.halo(p, r * 0.6, vec4(3.4, 1.7, 2.3, 0.8 * alpha));
-    }
+
     /// Contacts that ended moments ago cool down where they were.
     fn plasma_fade(&mut self, state: &Snapshot) {
         let same = |a: &Effect, b: &Effect| {
@@ -367,6 +217,7 @@ impl Frame {
             if !self.show_cast(v.a, v.lift) {
                 continue;
             }
+            self.by = v.source;
             seen.push(*v);
             if state
                 .flows
@@ -382,28 +233,23 @@ impl Frame {
             } else {
                 pos(v.b, if v.height > 0. { v.height } else { 1.29 })
             };
-            let dir = pos(v.heading(), 0.);
-            let side = self.cam.eye.cross(dir).normalize_or_zero();
-            let mark = self.mark();
-            let light = (1. - smooth(release * 7.)) * 0.82 + (1. - smooth(release * 2.05)) * 0.18;
-            self.glow(v.b, v.b, PINK * light * 0.78, 1.24);
-            self.beam_contact(
-                state,
-                *v,
-                end,
-                dir,
-                side,
-                1.,
-                0.,
-                0.,
-                self.ticks(v.contact_ticks) / 60.,
-                release,
-            );
-            self.swell(mark, end, end, v.size());
+            let impact = self.ticks(v.contact_ticks) / 60.;
+            self.beam_contact(state, *v, end, pos(v.heading(), 0.), impact, release);
         }
     }
 
     pub(crate) fn breath(&mut self, state: &Snapshot) {
+        let mut floes = vec![];
+        self.lee
+            .retain(|l| state.frost.iter().any(|f| (f.born, f.at) == (l.0, l.1[0])));
+        for f in state.flows.iter().filter(|f| f.spell == Spell::Ice) {
+            let Some(n) = f.ray.ward_normal else { continue };
+            for s in state.frost.iter().filter(|s| s.at.distance(f.ray.b) < 1.1) {
+                if self.lee.iter().all(|l| (l.0, l.1[0]) != (s.born, s.at)) {
+                    self.lee.push((s.born, [s.at, f.ray.b, n]));
+                }
+            }
+        }
         for f in &state.frost {
             if !self.show_cast(f.at, f.lift) {
                 continue;
@@ -415,23 +261,53 @@ impl Frame {
             let k = (f.born as usize % 4096) * 7;
             // A few broad patches and many small ones, each a little off its place.
             let r = r * (0.7 + 0.85 * rand(k + 2).powi(2));
-            let turn = pos(circle(rand(k) * TAU), 0.);
             let off = circle(rand(k + 3) * TAU) * (0.3 * rand(k + 4));
-            let p = pos(f.at + off, 0.02);
-            self.card(
-                p,
-                turn * r * 1.25,
-                turn.cross(UP) * r,
-                vec4(1., 1., 1., a),
-                105.,
-                rand(k + 1) * 9.,
-            );
+            let lee = (self.lee.iter())
+                .find(|l| (l.0, l.1[0]) == (f.born, f.at))
+                .map(|l| (l.1[1], l.1[2]));
+            // Before a shield all of it stays on the side it came from.
+            let before = |p: Vec2, room: f32| {
+                lee.map_or(p, |(edge, n)| p + n * (room - (p - edge).dot(n)).max(0.))
+            };
+            self.hoar_patch(before(f.at + off, 0.66 * r), 0.72 * r, grow, a.min(1.), k);
+            if self.depth(f.at) > 0. {
+                continue;
+            }
+            for n in 0..7 {
+                let k = k + 101 + n * 43;
+                let d = pos(circle(TAU * (rand(k) + n as f32 * 0.382)), 0.);
+                let big = (0.5 + 0.8 * rand(k + 1).powi(2)) * smooth(a * 1.6) * size(f.stack);
+                let axis = (d + UP * (0.08 + 0.22 * rand(k + 2))).normalize();
+                let long = 0.34 * big;
+                floes.push(Crystal {
+                    at: pos(
+                        before(
+                            f.at + off + flat(d) * (0.52 * r * rand(k + 3).sqrt()),
+                            0.26 * big,
+                        ),
+                        0.,
+                    ) - axis * (0.5 * long)
+                        + UP * (0.02 * big),
+                    axis,
+                    long,
+                    wide: (0.13 + 0.06 * rand(k + 4)) * big,
+                    roll: 0.,
+                    cut: Cut::Lump,
+                    thin: UP,
+                    seed: k,
+                    crack: 0.,
+                    hoar: 6.50,
+                    cover: 1.,
+                });
+            }
         }
+        self.crystals(floes);
         for f in state.flows.iter().filter(|f| f.spell == Spell::Ice) {
             if !self.show_cast(f.ray.a, f.ray.lift) {
                 continue;
             }
             let v = f.ray;
+            self.by = f.source;
             let path = airway(self, f, crate::spells::magic::stream_end(v));
             let left = if f.held {
                 1.
@@ -439,295 +315,525 @@ impl Frame {
                 smooth(1. - f.loose / 26.)
             };
             self.path_glow(&path, f.bend(), FROST * 0.1 * left, 1.26 * v.size());
-            if f.held {
-                self.breath_root(&path, f);
-            }
             if v.power >= 1. && !v.quenched {
-                self.breath_contact_ice(&path, v);
+                self.breath_contact_ice(&path, v, state.tick);
+            }
+            // Where it meets another stream.
+            let met = (state.grains.iter())
+                .filter(|g| (g.spell, g.owner, g.hand) == (Spell::Ice, v.owner, v.hand))
+                .filter_map(|g| match g.end {
+                    Some((tick, run, End::Clash)) => Some((tick, run, g)),
+                    _ => None,
+                })
+                .max_by_key(|e| e.0);
+            if let Some((tick, run, g)) = met {
+                let left = 1. - smooth(self.ticks(state.tick - tick) / 12.);
+                let q = (run / 8.85).min(1.);
+                let at = pos(g.from + g.dir * run, 1.31 - 0.45 * q * q);
+                self.ice_met(v, at, pos(g.dir, 0.), left);
             }
         }
+        // How far each stream gets, and how high what it hits is: a swimmer lies low.
+        let aims: Vec<_> = (state.flows.iter())
+            .filter(|f| f.spell == Spell::Ice && f.ray.direct.is_some())
+            .map(|f| {
+                let path = airway(self, f, crate::spells::magic::stream_end(f.ray));
+                let low = self.chest(f.ray.b, 1.12).min(path.at(path.length()).y);
+                (f.ray.owner, f.ray.hand, path.length().max(0.3), low)
+            })
+            .collect();
         for (i, g) in state.grains.iter().enumerate() {
             if g.spell == Spell::Ice && self.show_cast(g.from, g.lift) {
-                self.rime_trail(state, g);
                 // The breath between two grains fills the turn between them.
                 let older = state.grains[..i]
                     .iter()
                     .rev()
                     .find(|o| o.spell == g.spell && o.owner == g.owner && o.born + 1 == g.born);
                 let turn = older.map_or(0., |o| g.dir.angle_to(o.dir)).clamp(-0.6, 0.6);
-                self.puff(state, g, turn);
+                let aim = aims.iter().find(|a| (a.0, a.1) == (g.owner, g.hand));
+                self.puff(state, g, turn, aim.map(|a| (a.2, a.3)));
             }
         }
+        self.let_go(state.tick);
     }
-    /// The bright narrow start at the hand.
-    fn breath_root(&mut self, path: &Path, f: &Flow) {
-        let mark = self.mark();
-        let start = path.at(0.);
-        let run = path.length();
-        self.halo(start, 0.24, FROST.extend(0.6));
-        self.halo(start + path.dir(0.) * 0.08, 0.11, vec4(1.1, 1.4, 1.5, 0.7));
-        let reach = run.min(1.9);
-        let (eye, right) = (self.cam.eye, self.cam.right);
-        self.strip(
-            12,
-            vec4(0.34, 0.48, 0.60, 0.42),
-            40.,
-            f.source as f32,
-            |u| {
-                let d = reach * u;
-                let side = eye.cross(path.dir(d)).normalize_or(right);
-                (
-                    path.at(d),
-                    side * ((0.11 + 0.13 * d) * smooth((1. - u) * 2.)),
-                )
-            },
-        );
-        self.swell_path(mark, path, f.ray.size(), true);
+    /// Shards that break where the breath meets a stream. They are thrown back, fall, and melt as they lie.
+    fn ice_met(&mut self, v: Effect, at: Vec3, dir: Vec3, left: f32) {
+        const LIFE: f32 = 0.62;
+        let side = dir.cross(UP).normalize_or(Vec3::X);
+        let parts = 34 + 12 * usize::from(v.stack.max(1));
+        let age = self.ticks(v.beam_ticks) * DT - 0.05;
+        let mut ice = vec![];
+        for j in 0..parts {
+            let t = self.time / LIFE + j as f32 / parts as f32;
+            let (u, k) = (
+                t.fract(),
+                v.owner * 83 + 2900 + j * 31 + (t as usize % 512) * 67,
+            );
+            if u * LIFE > age || left < 0.02 {
+                continue;
+            }
+            let a = circle(TAU * rand(k));
+            let way = side * (1.7 * a.x) - dir * (0.5 + 2.3 * rand(k + 1))
+                + UP * (0.9 * a.y + 2.1 * rand(k + 2));
+            let long = (0.15 + 0.30 * rand(k + 3).powi(2)) * v.size();
+            let long = long * left * (1. - smooth((u - 0.55) / 0.45));
+            // Seconds until it lies. From there on it only slides a little.
+            let sec = LIFE * u;
+            let land = (way.y + (way.y * way.y + 44. * at.y).sqrt()) / 22.;
+            let fly = sec.min(land) + 0.25 * (sec - land).max(0.).min(0.2);
+            let high = at.y + way.y * sec - 11. * sec * sec;
+            let p = (at + way.with_y(0.) * (1.5 * fly)).with_y(high.max(0.05));
+            let turn = 8. * (rand(k + 4) - 0.5) * sec.min(land);
+            let axis = way.with_y(0.).normalize_or(dir) + UP * if sec < land { turn } else { 0.1 };
+            ice.push(Crystal {
+                at: p - axis.normalize_or(UP) * (0.5 * long),
+                axis: axis.normalize_or(UP),
+                long,
+                wide: long * (0.26 + 0.16 * rand(k + 5)),
+                roll: TAU * rand(k + 6) + turn,
+                cut: if j % 3 == 0 { Cut::Spike } else { Cut::Lump },
+                thin: Vec3::ZERO,
+                seed: k,
+                crack: 0.,
+                hoar: 6.10,
+                cover: 1.,
+            });
+        }
+        self.crystals(ice);
     }
-    fn breath_contact_ice(&mut self, path: &Path, v: Effect) {
+    /// Ice that grows out of the target toward the caster for as long as the breath feeds it.
+    fn breath_contact_ice(&mut self, path: &Path, v: Effect, tick: u32) {
         let len = path.length();
         let dir = path.dir(len);
-        let side = self.cam.eye.cross(dir).normalize_or(self.cam.right);
-        let grow = v.size().sqrt();
-        let p = path.at(len) + dir * if v.direct.is_some() { 0.13 } else { 0. };
+        let side = dir.cross(UP).normalize_or(Vec3::X);
+        // Power 1 has 1 in both. Larger ice, and it covers more of him.
+        let (s, big) = (v.size().sqrt(), v.size());
+        let more = usize::from(v.stack.max(1)) - 1;
         let normal = v.ward_normal.map_or(-dir, |n| pos(n, 0.));
-        // Soft puffs roll off the contact and sink.
-        for j in 0..5 {
-            let t = self.time * 1.9 + rand(j + 31);
-            let phase = t.fract();
-            let k = j * 7 + (t as usize % 512) * 41;
-            let kick = normal * (0.1 + 0.35 * rand(k)) + side * (1.1 * (rand(k + 1) - 0.5));
-            let at = p + (kick * smooth(phase * 1.4) - UP * (0.35 * phase * phase)) * grow;
-            let r = (0.2 + 0.2 * rand(k + 2) + 0.18 * phase) * grow;
-            let a = smooth(phase * 5.) * (1. - smooth(phase));
-            self.mist(at, side * (r * 1.3), r, 1., 0.55 * a, rand(k + 3) * 47.);
+        let p = path.at(len) + dir * if v.direct.is_some() { 0.24 } else { 0. };
+        let age = self.ticks(v.contact_ticks) * DT;
+        let seed = v.owner * 83 + v.hand * 7 + v.direct.unwrap_or(99) * 13;
+        let mut ice = vec![];
+        let most = [18, 24, 20][more.min(2)];
+        let big = if more > 1 { 1.30 } else { big };
+        for i in 0..most {
+            let k = seed + i * 37;
+            // It starts where the breath bites and spreads from there.
+            let far = (i as f32 / most as f32).sqrt();
+            let a = circle(i as f32 * 2.4 + rand(k));
+            let grown = smooth((age - 0.04 - 0.75 * far * (0.6 + 0.6 * rand(k + 1))) / 0.16);
+            if grown <= 0. {
+                continue;
+            }
+            let off = side * (0.25 * far * a.x) + UP * (0.58 * far * a.y - 0.08);
+            let axis = normal
+                + side * (1.5 * far * a.x)
+                + UP * (0.25 + 0.7 * far * a.y)
+                + side.cross(normal) * (0.5 * (rand(k + 2) - 0.5));
+            ice.push(Crystal {
+                at: p + off * s
+                    - normal
+                        * if v.ward_normal.is_some() {
+                            -0.05
+                        } else {
+                            0.04 + 0.16 * (far * a.x).abs()
+                        },
+                axis: axis.normalize_or(normal),
+                long: (0.24 + 0.30 * rand(k + 3).powi(2) * (1.25 - far))
+                    * (0.4 + 0.6 * grown)
+                    * big,
+                wide: (0.095 + 0.065 * rand(k + 4)) * grown * big,
+                roll: TAU * rand(k + 5),
+                cut: Cut::Spike,
+                thin: Vec3::ZERO,
+                seed: k,
+                crack: 0.,
+                hoar: 6.30,
+                cover: 1.,
+            });
         }
-        for j in 0..3 {
-            let t = self.time * 2.6 + rand(j + 47);
-            let phase = t.fract();
-            let k = j * 11 + (t as usize % 512) * 29 + 5;
-            let kick = (normal * (0.2 + 0.5 * rand(k)) + side * (rand(k + 1) - 0.5)) * grow;
-            let out = kick * (phase * 0.9) + UP * (phase * (0.5 - 1.1 * phase));
-            self.ice_bit(
-                p + out,
-                kick,
-                0.035 + 0.04 * rand(k + 2),
-                smooth((1. - phase) * 3.),
-                k,
-            );
+        self.bite(seed, tick, v.b, v.lift, ice.clone());
+        self.crystals(ice);
+        // Every moment some shards burst there. Their splinters spray back and drop.
+        let hit = p + normal * (0.20 * s);
+        let mut spray = vec![];
+        let parts = [26, 36, 34][more.min(2)];
+        for j in 0..parts {
+            let t = self.time / 0.30 + j as f32 / parts as f32;
+            let (u, k) = (t.fract(), seed + 900 + j * 31 + (t as usize % 512) * 67);
+            if u * 0.30 > age {
+                continue;
+            }
+            let a = circle(TAU * rand(k));
+            let way =
+                normal * (0.5 + 1.1 * rand(k + 1)) + side * (1.3 * a.x) + UP * (0.55 * a.y + 0.15);
+            let sec = 0.30 * u;
+            let at = hit + way * ((2.4 + 3.4 * rand(k + 2)) * sec * s) - UP * (11. * sec * sec);
+            let long = (0.11 + 0.25 * rand(k + 3).powi(2)) * big * (1. - 0.6 * u * u);
+            let axis = (way + UP * (2. * u * (rand(k + 4) - 0.7))).normalize_or(UP);
+            spray.push(Crystal {
+                at: at.with_y(at.y.max(0.04)) - axis * (0.5 * long),
+                axis,
+                long,
+                wide: long * (0.18 + 0.14 * rand(k + 5)),
+                roll: TAU * rand(k + 6) + 9. * u,
+                cut: if j % 3 == 0 { Cut::Lump } else { Cut::Spike },
+                thin: Vec3::ZERO,
+                seed: k,
+                crack: 0.,
+                hoar: 6.10,
+                cover: 1.,
+            });
+        }
+        self.crystals(spray);
+        // Torn ice dust with them.
+        for j in 0..9 {
+            let t = self.time / 0.24 + j as f32 / 9.;
+            let (u, k) = (t.fract(), seed + j * 7 + (t as usize % 512) * 41);
+            if u * 0.24 > age {
+                continue;
+            }
+            let a = circle(TAU * rand(k));
+            let way = normal * (0.35 + 0.5 * rand(k + 1)) + side * (0.65 * a.x) + UP * (0.55 * a.y);
+            let at = hit + (way * (1. - (1. - u).powi(2)) - UP * (0.25 * u * u)) * (1.0 * s);
+            let half = (0.12 + 0.24 * u) * (0.6 + 0.8 * rand(k + 2)) * big;
+            let x = if j % 2 == 0 {
+                way.normalize_or(UP) * (1.7 * half)
+            } else {
+                self.cam.right * half
+            };
+            let mut m = self.chill(at, x, half, 0.35 + 0.6 * u, k);
+            m.cover = 0.62 * smooth(u * 8.) * (1. - smooth((u - 0.2) / 0.8));
+            m.worn = 0.42 + 0.5 * u;
+            m.tint = COLD.lerp(Vec3::splat(0.9), 0.35) * (2.6 - 1.3 * u);
+            self.gas(m);
         }
     }
-    /// One lit body of mist. Its lit side faces up the screen.
-    fn mist(&mut self, p: Vec3, x: Vec3, r: f32, tone: f32, alpha: f32, phase: f32) {
-        if alpha < 0.022 {
-            return;
-        }
-        let mut y = self.cam.eye.cross(x).normalize_or(self.cam.up) * r;
-        if y.dot(self.cam.up + self.cam.right * 0.5) < 0. {
-            y = -y;
-        }
-        // The paint is round, so the corners of a card would only cost time.
-        let c = vec4(0., 0., 0., alpha);
-        let phase = phase.floor() + 0.99 * tone;
-        let corner = |i: usize| {
-            let d = circle((i as f32 + 0.5) * TAU / 8.);
-            Vertex::new(p + x * d.x + y * d.y, c, 106., 0.5 + 0.5 * d.x, d.y, phase)
-        };
-        for i in 1..7 {
-            self.fx.extend([corner(0), corner(i), corner(i + 1)]);
-        }
-    }
-    /// A small uneven piece of ice with a lit and a shaded side.
-    fn ice_bit(&mut self, p: Vec3, way: Vec3, r: f32, alpha: f32, key: usize) {
-        let x = way.normalize_or(self.cam.right) * r;
-        let y = self.cam.eye.cross(x);
-        // A broken lump: uneven corners round a ridge that sits off the middle.
-        let n = 5 + key % 2;
-        let corner = |i: usize| {
-            let i = i % n;
-            let a = (i as f32 + 0.55 * rand(key + i + 1)) * TAU / n as f32;
-            let far = 0.55 + 0.55 * rand(key + i + 11);
-            p + x * (1.15 * far * a.cos()) + y * (0.85 * far * a.sin())
-        };
-        let ridge = p + x * (0.7 * rand(key + 21) - 0.35) + y * (0.5 * rand(key + 22) - 0.25);
-        let light = (self.cam.up + self.cam.right * 0.5).normalize();
-        for i in 0..n {
-            let (a, b) = (corner(i), corner(i + 1));
-            let face = ((a + b) * 0.5 - ridge).normalize_or(light).dot(light);
-            let lit = smooth(0.5 + 0.6 * face) * (0.8 + 0.2 * rand(key + i + 31));
-            let c = vec3(0.17, 0.33, 0.55).lerp(vec3(0.62, 0.84, 1.02), lit);
-            self.panel([ridge, a, b, b], c.extend(alpha), 107., 0.);
-        }
-    }
-    /// The mist, snow and chips of one grain. They fly on, slow down, sink and settle.
-    fn puff(&mut self, state: &Snapshot, g: &Grain, turn: f32) {
-        let age = g.age;
+    /// One portion of the breath: a fast streak, dense at the hand and torn at its end, and splinters in it.
+    fn puff(&mut self, state: &Snapshot, g: &Grain, turn: f32, aim: Option<(f32, f32)>) {
+        let dip = |run: f32| dip(aim, run);
         let key = g.born as usize % 8192 * 41 + g.owner * 17;
         let grow = size(g.stack);
-        self.flakes(g, key, grow, true);
-        // Stronger breath is more lumps, not larger ones, with a dense heart.
-        let lumps = 2 + usize::from(g.stack);
-        for j in 0..lumps {
+        let (rest, stop) = match g.end {
+            Some((tick, run, _)) => (self.ticks(state.tick - tick) * DT, Some(run)),
+            None => (0., None),
+        };
+        let blocked = matches!(g.end, Some((_, _, End::Struck | End::Clash)));
+        // How far it is to a shield.
+        let edge = (state.flows.iter())
+            .find(|f| (f.spell, f.ray.owner, f.ray.hand) == (Spell::Ice, g.owner, g.hand))
+            .filter(|f| f.ray.ward_normal.is_some())
+            .map(|f| f.ray.a.distance(f.ray.b));
+        // The youngest reaches back to the hand.
+        if g.end.is_none() && g.loose.is_none() && g.age < 2. {
+            for j in 0..2 {
+                let k = key + 300 + j * 7;
+                let long = (0.13 + 0.11 * rand(k)) * grow.sqrt();
+                let way = pos(g.dir, 0.10 * (rand(k + 1) - 0.5));
+                let at = pos(g.from, 1.31 + 0.04 * (rand(k + 2) - 0.5))
+                    + way * (long * (0.9 + 0.5 * j as f32));
+                let mut p = self.blast_of_cold(
+                    at,
+                    way * long,
+                    (0.11 + 0.06 * rand(k + 3)) * grow.sqrt(),
+                    0.10,
+                    k,
+                );
+                p.cover = 0.45;
+                p.worn = 0.50;
+                p.tint = COLD * 1.7;
+                self.gas(p);
+            }
+        }
+        for j in 0..4 + usize::from(g.stack) {
             let k = key + j * 13;
-            let heart = j % 3 == 0;
-            // Evenly spread numbers in place of chance, which clumps the lumps and leaves holes.
-            let even = |step: f32| ((g.born % 4096) as f32 * lumps as f32 + j as f32) * step % 1.;
-            // How far a swing pulls the lumps apart, against the width of the breath there.
-            let gap = turn.abs() * g.reach(age) / lumps as f32;
-            let swung = smooth(gap / (0.045 + 0.055 * g.reach(age)));
-            let part = (j as f32 + 0.5 + (rand(k) - 0.5) * (1. - 0.7 * swung)) / lumps as f32;
+            let part = (j as f32 + rand(k)) / (4 + g.stack) as f32;
             let dir = circle(turn * part).rotate(g.dir);
-            let normal = dir.perp();
-            let a = (age + part).max(0.);
-            let (rest, stop) = match g.end {
-                Some((tick, run, _)) => (self.ticks(state.tick - tick) * DT, Some(run)),
-                None => (0., None),
-            };
-            let blocked = matches!(g.end, Some((_, _, End::Struck | End::Clash)));
-            // Some of it tires early, so the far end is ragged and not a wall.
-            let run = g.reach(a) * (1. - 0.3 * even(0.549_700_5) * (1. - 0.4 * swung));
-            let run = stop.map_or(run, |s| run.min(s));
-            let hang = if blocked { 0.3 } else { MIST_HANGS } * (0.7 + 0.3 * rand(k + 1));
-            let u = rest / hang;
+            let u = rest / if blocked { 0.16 } else { 0.34 };
             if u >= 1. {
                 continue;
             }
-            // Released breath has no pressure behind it, so it thins from the hand on.
-            let slack = g.loose.map_or(0., |t| self.ticks(state.tick - t) * DT);
-            let near = smooth(run * 1.1 + 0.1);
-            let open = 1. + 1.35 * (grow - 1.) * (0.2 + 0.8 * smooth(run / 1.7));
-            let w = (0.075 + run * 0.16 / (1. + run * 0.108)) * open;
-            let shift = (even(0.671_043_6) - 0.5) * if heart { 0.55 } else { 1.8 };
-            let shift = shift * (1. - 0.75 * swung);
-            // Far out the lumps are wide and lie many deep. A share of them drops out there and
-            // the others take over their cover. A swing spreads them, so then more stay.
-            let deep = 1. - smooth(turn.abs() * run / (0.22 * w));
-            let far = smooth((run - 1.3) / 2.7) * (0.85 + 0.15 * smooth(u * 2.));
-            let share = 1. - FAR_LUMPS[usize::from(g.stack.clamp(1, 3)) - 1] * far * deep;
-            // Fewer lumps reach the sides by chance, so those left lie further out.
-            let shift = shift * (1. + SIDES * (1. - share));
-            // Heavy air sinks and then spreads over the ground.
-            let fall = (run / 8.85).powi(2) * 0.42;
-            let h = 1.31 - fall - (0.75 * smooth(u * 1.1)) + (rand(k + 3) - 0.5) * w * 0.8;
-            let billow = if blocked {
-                0.5 * smooth(u) * (rand(k + 7) - 0.5) * 2.
-            } else {
-                0.
-            };
-            let at =
-                g.from + dir * (run + 0.5 * u) + normal * (w * shift * (1. + 0.5 * u) + billow);
-            let r = w
-                * if heart { 0.78 } else { 1. }
-                * grow.powf(-0.3)
-                * (0.8 + 0.5 * rand(k + 5))
-                * (1. + 0.75 * smooth(u));
-            let thin = near
-                * (1. - smooth(u))
-                * (1. - 0.45 * smooth(slack / 0.5))
-                * smooth(a * 0.5)
-                // Slow matter crowds together. Thin it so the plume stays even.
-                * (1. - 0.78 * smooth((run - 2.) / 5.5))
-                // The tip would fade out before its reach.
-                * (1. + 0.5 * smooth((run - 6.) / 1.5));
-            let alpha = if heart { 0.92 } else { 0.46 } * thin;
-            let kept = smooth((share * 1.1 - even(0.819_172_5)) / 0.1);
-            let alpha = kept * (1. - (1. - alpha).powf(1. / share));
-            let long = (0.24 + r * 1.25) * (1. - 0.35 * smooth(u));
-            // In a swing the lumps lean along the plume and reach each other.
-            let r = r.max(1.5 * gap * swung);
-            let lean = circle(1.1 * swung * turn.signum()).rotate(dir);
-            let x = pos(lean, 0.) * long;
-            let tone = (1. - 0.25 * smooth(u * 1.5)) * if heart { 1. } else { 0.74 };
-            self.mist(
-                pos(at, h.max(0.16)),
+            // Some of it tires early, so the end is torn.
+            let run = g.reach((g.age + part).max(0.)) * (1. - 0.38 * rand(k + 1).powi(2));
+            let run = stop.map_or(run, |s| run.min(s));
+            let q = (run / 8.85).min(1.);
+            let half = (0.10 + 0.062 * run) * (0.50 + 1.0 * rand(k + 2).powi(2)) * grow;
+            let off = dir.perp() * ((rand(k + 3) - 0.5) * (0.10 + 0.26 * run) * grow);
+            let h = 1.31 - 0.45 * q * q - dip(run) - 0.35 * u
+                + (rand(k + 4) - 0.5) * (0.08 + 0.20 * run) * grow;
+            let soft = smooth((run - 0.4) / 2.6);
+            // Short and torn. Each goes its own way a little.
+            // Those at the side fly outward.
+            let skew = dir.perp() * (0.45 * (rand(k + 5) - 0.5) + 0.5 * (rand(k + 3) - 0.5));
+            let half = (0.72 * half).max(0.10 * (1. - soft));
+            let long = (half * (2.4 + 2.4 * rand(k + 7))).max(0.24 * (1. - soft));
+            let x = pos(
+                dir + skew * soft,
+                (0.5 * (rand(k + 6) - 0.5)) * soft - 0.10 * q,
+            ) * long;
+            let mut p = self.blast_of_cold(
+                pos(g.from + dir * run + off, h),
                 x,
-                r * 1.05,
-                tone,
-                alpha,
-                rand(k + 6) * 47.,
+                half,
+                0.16 + 0.50 * q + 0.2 * u,
+                k,
             );
+            let near = stop.map_or(0., |s| smooth((run - s + 1.0) / 0.8));
+            p.cover = (0.55 - 0.05 * soft - 0.14 * q) * (1. - smooth(u)) * (1. - 0.92 * near);
+            p.worn = 0.36 + 0.14 * soft + 0.28 * q + 0.30 * u;
+            p.tint = COLD * (1.75 - 0.45 * smooth(run / 4.5));
+            self.gas(p);
         }
-        self.flakes(g, key, grow, false);
+        let whole = aim.map_or(8.85, |a| a.0);
+        for j in 0..4 {
+            let k = key + 1700 + j * 37;
+            let u = rest / 0.30;
+            if u >= 1. {
+                break;
+            }
+            let free = g.reach(g.age + rand(k)) * (1. - 0.24 * rand(k + 1).powi(2));
+            let run = stop.map_or(free, |s| free.min(s - 0.15));
+            let run = edge.map_or(run, |e| run.min(e - 0.45));
+            let last = smooth((run / whole - 0.45) / 0.35) * smooth((whole - 2.5) / 2.);
+            if run < 0.5 || j > 1 && last < 0.25 + 0.5 * rand(k + 6) {
+                continue;
+            }
+            let (mut s, mut v) = (rand(k + 2) - 0.5, rand(k + 3) - 0.5);
+            if j > 1 {
+                // The further ones tear off at the rim and leave the shards free.
+                let out =
+                    glam::vec2(s, v).normalize_or(glam::Vec2::Y) * (0.44 + 0.22 * rand(k + 7));
+                (s, v) = (out.x, out.y);
+            }
+            let q = (run / 8.85).min(1.);
+            let h = 1.31 - 0.45 * q * q - dip(run) + v * (0.10 + 0.22 * run) * grow - 0.5 * u * u;
+            let at = pos(
+                g.from + g.dir * run + g.dir.perp() * (s * (0.10 + 0.28 * run) * grow),
+                h,
+            );
+            let half = (0.09 + 0.085 * run.min(5.)) * (0.6 + 0.8 * rand(k + 4)) * grow;
+            let x =
+                pos(g.dir + g.dir.perp() * (0.8 * s), 0.5 * v) * (half * (1.3 + 0.8 * rand(k + 5)));
+            // Behind the shards of a strong one there is more of it.
+            let at = if g.stack > 2 {
+                at - self.cam.eye * 0.35
+            } else {
+                at
+            };
+            let mut p = self.chill(at, x, half, 0.25 + 0.45 * q + 0.3 * u, k);
+            p.cover = (if g.stack > 2 { 0.66 } else { 0.50 } + if j > 1 { 0.14 } else { 0. })
+                * (1. - smooth(u))
+                * (1. - 0.35 * q);
+            p.worn = 0.36 + 0.30 * q + 0.35 * u;
+            p.tint = COLD * 1.55;
+            self.gas(p);
+        }
+        // What the splinters run into: where the breath of this hand was stopped last.
+        let near = state
+            .grains
+            .iter()
+            .filter(|o| (o.spell, o.owner, o.hand) == (g.spell, g.owner, g.hand));
+        let front = (near.clone())
+            .map(|o| o.end.map_or_else(|| o.reach(o.age), |e| e.1))
+            .fold(0.3, f32::max);
+        let wall = near.filter_map(|o| o.end.filter(|e| matches!(e.2, End::Struck | End::Clash)));
+        let wall = wall
+            .max_by_key(|e| e.0)
+            .filter(|e| state.tick - e.0 < 12)
+            .map(|e| e.1);
+        self.needles(g, key, grow, turn, (aim, edge));
+        self.flakes(g, key, grow, (wall, front), aim);
     }
-    /// Rime that settles under the breath as it passes.
-    fn rime_trail(&mut self, state: &Snapshot, g: &Grain) {
-        if !g.born.is_multiple_of(3) {
+    /// The body of the breath: many thin slivers, close together at the hand, apart at the end.
+    #[allow(clippy::type_complexity)]
+    fn needles(
+        &mut self,
+        g: &Grain,
+        key: usize,
+        grow: f32,
+        turn: f32,
+        (aim, edge): (Option<(f32, f32)>, Option<f32>),
+    ) {
+        let behind = |run: f32| edge.is_some_and(|e| run > e - 0.12);
+        if g.end.is_some() {
             return;
         }
-        let k = g.born as usize % 8192 * 23 + g.owner * 7 + 5;
-        let run = 1.6 + 6.6 * rand(k);
-        let at = g.from + g.dir * run + g.dir.perp() * ((rand(k + 1) - 0.5) * 0.12 * run);
-        // Seconds since the breath came by, and until the grain is forgotten.
-        let since = (0..40)
-            .find(|&i| g.reach(i as f32) >= run)
-            .map_or(-1., |i| g.age - i as f32 - 5.);
-        let left = g.end.map_or(1., |(t, stop, _)| {
-            if stop < run {
-                return 0.;
+        // Small splinters and ice dust fly in it from the hand on and break up its outline.
+        for j in 0..7 {
+            let k = key + 800 + j * 29;
+            let part = rand(k);
+            let run = 0.10 + g.reach(g.age + part) * (0.85 + 0.15 * rand(k + 1));
+            if run > 3.4 || rand(k + 2) < 0.28 * run || behind(run + 0.12) {
+                continue;
             }
-            1. - self.ticks(state.tick - t) / flow::BREATH_LINGER as f32
-        });
-        let a = 0.62 * smooth(since / 16.) * smooth(left * 2.2);
-        if a > 0.02 && self.depth(at) <= 0. {
-            let r = (0.46 + 0.07 * run) * (0.7 + 0.8 * rand(k + 2)) * size(g.stack);
-            let turn = pos(circle(rand(k + 3) * TAU), 0.);
-            let c = vec4(1., 1., 1., a);
-            self.card(
-                pos(at, 0.018),
-                turn * (r * 1.3),
-                turn.cross(UP) * r,
-                c,
-                105.,
-                0.,
+            let (s, v) = (2. * rand(k + 3) - 1., 2. * rand(k + 4) - 1.);
+            let dir = circle(turn * part).rotate(g.dir);
+            let p = pos(
+                g.from + dir * run + dir.perp() * (s * (0.055 + 0.085 * run) * grow),
+                1.31 - dip(aim, run) + v * (0.05 + 0.075 * run) * grow,
             );
+            if j > 3 {
+                let half = 0.024 + 0.036 * rand(k + 5);
+                let mut m = self.blast_of_cold(p, pos(dir, 0.3 * v) * (1.5 * half), half, 0.3, k);
+                m.cover = 0.60;
+                m.worn = 0.50;
+                m.tint = COLD * 2.;
+                self.gas(m);
+                continue;
+            }
+            let axis = pos(dir + dir.perp() * (0.9 * s), 0.7 * v).normalize_or(UP);
+            let long = (0.09 + 0.17 * rand(k + 5).powi(2)) * grow;
+            self.crystal(Crystal {
+                at: p - axis * (0.5 * long),
+                axis,
+                long,
+                wide: long * (0.16 + 0.14 * rand(k + 6)),
+                roll: TAU * rand(k + 7) + 0.3 * g.age,
+                cut: if j % 2 == 0 { Cut::Lump } else { Cut::Spike },
+                thin: Vec3::ZERO,
+                seed: k,
+                crack: 0.,
+                hoar: 6.15,
+                cover: 1.,
+            });
+        }
+        // The youngest starts in the hand.
+        if g.age < 2. && g.loose.is_none() {
+            for j in 0..9 {
+                let k = key + 1400 + j * 31;
+                let run = 0.04 + 0.80 * (j as f32 + rand(k)) / 9.;
+                let (s, v) = (rand(k + 3) - 0.5, rand(k + 4) - 0.5);
+                let p = pos(
+                    g.from + g.dir * run + g.dir.perp() * (s * (0.07 + 0.16 * run) * grow),
+                    1.31 + v * (0.07 + 0.14 * run) * grow,
+                );
+                let axis = pos(g.dir + g.dir.perp() * (0.5 * s), 0.5 * v).normalize_or(UP);
+                let long = (0.10 + 0.16 * rand(k + 5)) * (0.7 + 0.5 * run) * grow;
+                self.crystal(Crystal {
+                    at: p - axis * (0.5 * long),
+                    axis,
+                    long,
+                    wide: long * (0.16 + 0.11 * rand(k + 6)),
+                    roll: TAU * rand(k + 7),
+                    cut: if j % 3 == 0 { Cut::Sliver } else { Cut::Spike },
+                    thin: Vec3::ZERO,
+                    seed: k,
+                    crack: 0.,
+                    hoar: if j % 3 == 0 { 0. } else { 6.10 },
+                    cover: 1.,
+                });
+            }
+        }
+        let n = [10, 14, 13][usize::from(g.stack.clamp(1, 3)) - 1];
+        let loose = if g.stack > 2 { 0.78 } else { 1. };
+        for j in 0..n {
+            let k = key + 500 + j * 23;
+            let part = (j as f32 + rand(k)) / n as f32;
+            let dir = circle(turn * part).rotate(g.dir);
+            let run = g.reach(g.age + part) * (1. - 0.20 * rand(k + 1).powi(2));
+            let far = (run / 8.85).min(1.);
+            if run < 0.15 || rand(k + 2) < 0.30 * far {
+                continue;
+            }
+            let (s, v) = (rand(k + 3) - 0.5, rand(k + 4) - 0.5);
+            let off = dir.perp() * (s * (0.11 + 0.27 * run) * grow);
+            let h = 1.31 - 0.45 * far * far - dip(aim, run) + v * (0.09 + 0.22 * run) * grow;
+            let axis = pos(dir + dir.perp() * (0.35 * s), 0.25 * v - 0.10 * far).normalize_or(UP);
+            // Small at the hand, large where they have room.
+            let room = 0.55 + 0.45 * smooth(run / 1.2);
+            let long = (0.21 + 0.46 * rand(k + 5).powi(2)) * grow * loose * room;
+            if behind(run + 0.5 * long) {
+                continue;
+            }
+            self.crystal(Crystal {
+                at: pos(g.from + dir * run + off, h) - axis * (0.5 * long),
+                axis,
+                long,
+                wide: long * (0.13 + 0.09 * rand(k + 6)),
+                roll: TAU * rand(k + 7) + 0.2 * g.age,
+                // Every third one is deep dark ice, the others are pale.
+                cut: if j % 3 == 2 { Cut::Sliver } else { Cut::Spike },
+                thin: Vec3::ZERO,
+                seed: k,
+                crack: 0.,
+                hoar: if j % 3 == 2 { 0. } else { 6.10 },
+                cover: 1.,
+            });
         }
     }
-    fn flakes(&mut self, g: &Grain, key: usize, grow: f32, inside: bool) {
-        let age = g.age;
-        let across = pos(g.dir.perp(), 0.);
-        let along = pos(g.dir, 0.);
-        let blocked = matches!(g.end, Some((_, _, End::Struck | End::Clash)));
-        // Those inside are drawn first, so the mist covers part of them.
-        // Snow and chips fall out of the breath and lie on the ground for a moment.
-        for j in 0..3 {
+    /// Splinters of ice. They fly with the breath, drop and lie on the ground for a moment.
+    fn flakes(
+        &mut self,
+        g: &Grain,
+        key: usize,
+        grow: f32,
+        (wall, front): (Option<f32>, f32),
+        aim: Option<(f32, f32)>,
+    ) {
+        for j in 0..2 + usize::from(g.stack.max(1)) {
             let k = key + 100 + j * 19;
-            if rand(k + 11) > 0.6 || (rand(k + 12) < 0.55) != inside {
+            let life = 46. + 26. * rand(k);
+            if rand(k + 11) > 0.72 || g.age >= life {
                 continue;
             }
-            let life = 44. + 28. * rand(k);
-            let u = age / life;
-            if u >= 1. {
-                continue;
-            }
-            let lead = (age + rand(k + 1) * 3.).min(flow::BREATH_FLIGHT * 1.15);
-            let run = g.reach(lead) * (0.86 + 0.2 * rand(k + 2));
-            let stop = g.end.filter(|_| blocked).map(|e| e.1);
+            // It is much faster than the torn air round it.
+            let quick = 1.7 + 0.8 * rand(k + 2);
+            let lead = (g.age * quick + rand(k + 1) * 3.).min(flow::BREATH_FLIGHT * 1.15);
+            let free = g.reach(lead) * (0.90 + 0.16 * rand(k + 15));
+            let run = free.min(front);
+            let stop = wall.filter(|s| free > *s - 0.1);
+            // Ticks since it was stopped.
+            let pace = (g.reach(lead) - g.reach(lead - quick)).max(0.12);
+            let stop_age = stop.map_or(0., |s| ((free - s + 0.1) / pace).min(g.age));
             let over = stop.map_or(0., |s| (run - s).clamp(0., 0.7));
-            let run =
-                stop.map_or(run, |s| run.min(s)).min(8.85) - (0.1 + 1.5 * rand(k + 10)) * over;
-            let w = (0.05 + run * 0.13 / (1. + run * 0.108)) * (1. + (grow - 1.) * 0.7);
-            let s = (rand(k + 3) - 0.5) * 1.9;
-            let t = age * DT;
-            let h = 1.3 + 0.25 * (rand(k + 4) - 0.5) + 0.5 * rand(k + 5) * t
-                - (2.1 + 1.6 * rand(k + 6)) * t * t;
-            let p = pos(g.from, h.max(0.035)) + along * run + across * (s * w + over * s);
-            let fade = smooth((1. - u) * 3.) * smooth(run * 2.);
-            let spin = if h > 0.035 {
-                t * (6. + 9. * rand(k + 7))
+            let run = stop.map_or(run, |s| run.min(s - 0.30)).min(8.85)
+                - (0.1 + 1.2 * rand(k + 10)) * over;
+            let s = (rand(k + 3) - 0.5) * 1.7;
+            let t = g.age * DT;
+            let h = 1.3 + 0.2 * (rand(k + 4) - 0.5) + 0.4 * rand(k + 5) * t
+                - (1.5 + 1.7 * rand(k + 6)) * t * t;
+            // What was stopped drops at once.
+            let h = h - dip(aim, run) - 24. * (stop_age * DT).powi(2);
+            let wide = (0.06 + 0.065 * run) * grow;
+            let p = pos(
+                g.from + g.dir * run + g.dir.perp() * (s * (wide + 1.9 * over * rand(k + 12))),
+                h.max(0.025),
+            );
+            let down = h <= 0.025;
+            let tilt = if down { 0. } else { 0.5 * s - 1.1 * t };
+            let axis = pos(g.dir.rotate(circle(s * (0.25 + 3. * over))), tilt).normalize_or(UP);
+            // One is large for many small ones.
+            let long = (0.16 + 0.42 * rand(k + 9).powi(2)) * grow;
+            if stop_age > 1. {
+                continue;
+            }
+            let long = if stop.is_some() && rand(k + 13) < 0.7 {
+                0.45 * long
             } else {
-                rand(k + 8) * TAU
+                long
             };
-            let way =
-                along + self.cam.up * (0.8 * spin.sin()) + self.cam.right * (0.5 * spin.cos());
-            // The largest pieces are four times the smallest, and rare.
-            let r = 0.034 * 4f32.powf(rand(k + 9).powf(1.7)) * grow.powf(0.2);
-            self.ice_bit(p, way, r, fade, k);
+            let left = smooth((1. - g.age / life) * 4.) * smooth(run * 2.);
+            self.crystal(Crystal {
+                at: p - axis * (0.5 * long),
+                axis,
+                long: long * (0.5 + 0.5 * left),
+                wide: long * (0.15 + 0.11 * rand(k + 8)) * left,
+                roll: TAU * rand(k + 7) + if down { 0. } else { 9. * t },
+                cut: Cut::Spike,
+                thin: Vec3::ZERO,
+                seed: k,
+                crack: 0.,
+                hoar: 6.10,
+                cover: 1.,
+            });
         }
     }
 }
-/// How fat loose plasma is at a place, 0 to 1. The place is fixed to the matter.
-fn bead(born: f32, neck: f32) -> f32 {
-    let wave = 0.5 + 0.5 * (born * TAU / BLOBS + 1.3 * (born * 0.37).sin()).cos();
-    let floor = 0.34 * neck;
-    ((wave - floor) / (1. - floor)).max(0.).sqrt()
+
+/// How much lower than its free flight the jet runs, so that it meets what it hits: how far that is, and how high.
+fn dip(aim: Option<(f32, f32)>, run: f32) -> f32 {
+    aim.map_or(0., |(far, low)| {
+        let q = (far / 8.85).min(1.);
+        (1.31 - 0.45 * q * q - low).max(0.) * (run / far).min(1.).powf(1.4)
+    })
 }

@@ -314,7 +314,9 @@ fn stand(s: &mut Server, station: Station) -> &'static Bench {
         .find(|b| {
             b.station == station
                 && (station != Station::Millstones
-                    || TOWN[b.house].label.to_lowercase().contains("wind"))
+                    || TOWN
+                        .get(b.house)
+                        .is_some_and(|h| h.label.to_lowercase().contains("wind")))
         })
         .unwrap();
     let a = &mut s.stage().0[0];

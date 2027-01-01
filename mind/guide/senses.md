@@ -31,7 +31,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 | `teleporting` | nil, or the teleport you cast: `{ to, party, mounts, share }`. `party` and `mounts` are true or false, `share` is how much of it is done, 0 to 1 |
 | `saddle`, `rope` | id of the mount you ride or the animal on your lasso, otherwise nil |
 | `circles` | list of the teleport circles you know, such as `"Castle"` |
-| `to_learn` | list of what you still have to do in First Bell, such as `"cook"`. Empty when only the bell is left, nil once you have rung it. See First Bell in verbs |
+| `to_learn` | list of what you still have to do on the island in the sky, such as `"cook"`. Empty when only the bell is left, nil once you have rung it. See The island in the sky in verbs |
 | `talking` | nil, or the name of whoever talks with you near by. Your body stays for it, see `bellward:talking` |
 | `can_roll`, `rolling`, `broken`, `wet`, `helpless` | true or false. `broken`: the guard gave way |
 | `own_rest` | seconds until `cast_on_me` works again |
@@ -44,7 +44,7 @@ You see what lies about 9 m to each side and 8 m up and down, and into a house o
 ## Persons
 `nearest`, `all`, `person` and events give persons. A person always shows the newest look. If it is out of sight, it keeps the last one, and `seen` is false.
 
-Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `teleporting`, `pupil` (true while they learn in First Bell), `seen`.
+Fields: `id`, `name`, `friend` and `party` (true or false), `at`, `height`, `speed`, `facing`, `health`, `down`, `ghost`, `doing`, `weapons`, `rolling`, `chilled`, `frozen`, `teleporting`, `pupil` (true while they learn on the island in the sky), `seen`.
 
 A `name` stays for ever. An `id` can belong to somebody else later, after a restart of the game or when its owner left the world. So keep names, and compare them: `who.name == "THEIR NAME"`. A name may be empty.
 

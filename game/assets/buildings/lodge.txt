@@ -22,7 +22,10 @@ storey
   bench 5.2,2.5
   candle 4.1,2.1 0 0.82
   candle 5.3,2.1 0 0.82
-  rug-green 4.5,3.2 90
+  rug-green-hide 4.5,3.2 90
+  chandelier 4.7,2.1
+  supper 4.7,2.1 0 0.82
+  trophy 2.1,3.4 90 1.5
   counter 7.3,1.5 90
   shelf 7.86,1.5 -90
   barrel 7.6,0.4
@@ -36,10 +39,13 @@ storey
   bed-blue 0.45,3.25 180
   chest 1.55,3.6 180
   candle 1.55,3.6 0 0.66
-  rug-gold 1,2
+  rug-gold-zigzag 1,2
   bench 3.4,4.3
   lantern 5.35,5.25
   firewood 3.14,4.6 90
   stump 6.4,5.3
   logs 7.6,5.6 12
   ivy 8.14,1 -90
+  antlers 4,5.2
+  antlers 8.2,2 90
+  antlers -0.2,2 -90

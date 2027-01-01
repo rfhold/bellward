@@ -1,6 +1,6 @@
 //! The light of the teleport circles: what rises from them at all times, the ring round whoever
 //! casts, an arrival, and a cast that breaks.
-use super::{CIRCLES, CORE, PLATES, SIGILS, Seat, TABLETS};
+use super::{CIRCLES, CORE, PLATES, SIGILS, Seat, TABLETS, rings};
 use crate::{
     character::strokes::ease,
     draw::*,
@@ -23,6 +23,10 @@ const BROKE: f32 = 34.;
 /// The light round somebody who casts.
 struct Ring {
     at: Vec2,
+    /// Whoever stands within this comes along. 0 leaves the edge out.
+    reach: f32,
+    /// How much of the cast is done.
+    done: f32,
     /// Which sigil.
     to: usize,
     radius: f32,
@@ -52,7 +56,7 @@ impl Frame {
         let part = |t: &Travel| self.ticks(t.age) / t.span as f32;
         let done: Vec<f32> = casts.iter().map(|c| part(&c.2).min(1.)).collect();
         self.level(0.);
-        for (i, c) in CIRCLES.iter().enumerate() {
+        for (i, c) in rings().iter().enumerate() {
             if self.underground || !self.shows(c.at, 4., 2.) {
                 continue;
             }
@@ -79,6 +83,8 @@ impl Frame {
             }
             self.ring_of_light(Ring {
                 at,
+                reach: full,
+                done,
                 to: t.to,
                 radius: full * (0.3 + 0.7 * ease(0., 0.28, done)),
                 light: 0.35 + 0.65 * done,
@@ -179,14 +185,6 @@ impl Frame {
             );
         }
     }
-    /// A sheet of light between two lines, each with the light at its points.
-    fn veil(&mut self, a: &[(Vec3, f32)], b: &[(Vec3, f32)], tone: Vec3) {
-        let corner = |(p, a): (Vec3, f32)| Vertex::new(p, tone.extend(a), 2., 0., 0., 0.);
-        for (a, b) in a.windows(2).zip(b.windows(2)) {
-            let [p, q, r, s] = [a[0], b[0], b[1], a[1]].map(corner);
-            self.fx.extend([p, q, r, p, r, s]);
-        }
-    }
     /// Slow specks of light over a sigil.
     fn motes(&mut self, i: usize, seat: Seat, high: f32, strong: f32) {
         let tone = pale(rgb(CIRCLES[i].color));
@@ -206,7 +204,8 @@ impl Frame {
     fn speck(&mut self, p: Vec3, r: f32, c: Vec4) {
         self.card(p, self.cam.right * r, self.cam.up * r, c, 121., -1.);
     }
-
+    /// Light and clear mist that rise out of the sigil round whoever casts. It fills the ground as far as
+    /// the cast takes people along, and gets denser and higher until it is done.
     fn ring_of_light(&mut self, ring: Ring) {
         let Ring {
             at,
@@ -218,71 +217,9 @@ impl Frame {
             ..
         } = ring;
         let (tone, time) = (rgb(CIRCLES[to].color), self.time);
-        let (heart, wide) = (pale(tone), r > 2.);
-        let some = |a: f32, k: f32| noise(circle(a) * 1.6 * r.sqrt() + vec2(time * 0.4, k));
-        // The ground within shines toward the ring, and light stands on the line.
-        let turns = 56;
-        let rows: Vec<_> = (0..=turns)
-            .map(|k| {
-                let a = k as f32 / turns as f32 * TAU;
-                let p = |far: f32| pos(at + circle(a) * r * far, 0.014);
-                let glow = light * (0.55 + 0.75 * some(a, 3.)) * (1. - lost);
-                [(p(0.45), 0.), (p(0.96), 0.17 * glow), (p(1.13), 0.)]
-            })
-            .collect();
-        for w in rows.windows(2) {
-            self.veil(&w[0], &w[1], tone);
-        }
-        // So close that they are one light also where they stand behind each other.
-        let n = (r * 28.) as usize;
-        for k in 0..n {
-            let a = (k as f32 + 0.6 * rand(k)) / n as f32 * TAU;
-            let tall = high * (0.5 + 0.9 * some(a, 11.));
-            let glow = 0.17 * light * (0.3 + some(a, 5.)) * (1. - lost);
-            let p = pos(at + circle(a) * r, 0.);
-            self.beam_up(p, 0.14 + 0.04 * r, tall, tone.extend(glow));
-        }
-        // Broad strokes that follow each other round it, a wide faint one under each bright one.
-        let n = if wide { 6 } else { 4 };
-        for k in 0..2 * n {
-            let (seed, faint) = (k * 17 + to * 5, k % 2 == 0);
-            let pace = if faint { 0.24 } else { 0.42 };
-            let from = ((k / 2) as f32 + 0.5 * rand(seed)) / n as f32 * TAU + time * pace;
-            let run = TAU / n as f32 * (1.2 + 0.4 * rand(seed + 1)) * (1. - 0.5 * lost);
-            let drift = 1. + lost * (0.08 + 0.2 * rand(seed + 2));
-            let (broad, a) = if faint {
-                (0.17 + 0.08 * rand(seed + 3), 0.34)
-            } else {
-                (0.075 + 0.05 * rand(seed + 3), 0.78)
-            };
-            let broad = broad * if wide { 1.6 } else { 1. };
-            let c = if faint { tone } else { heart };
-            let a = a * light * (0.75 + 0.25 * rand(seed + 4)) * (1. - lost);
-            let off = 0.04 * (rand(seed + 6) - 0.5);
-            self.weave(28, 170., rand(seed + 5) * 9., |u| {
-                let d = pos(circle(from + run * u), 0.);
-                let far = r * drift * (1. + off + 0.018 * (u * 4. + k as f32).sin());
-                let w = d * broad * (0.15 + 0.85 * hump(u.powf(0.8)));
-                (pos(at, 0.02 + 0.12 * lost) + d * far, w, c.extend(a), u)
-            });
-        }
-        // Later others climb over it.
-        let climb = ease(0.45, 1., light) * (1. - lost);
-        for k in 0..if climb > 0.02 { n + 2 } else { 0 } {
-            let seed = k * 23 + to * 3 + 60;
-            let turn = time * (0.5 + 0.2 * rand(seed)) + rand(seed + 1);
-            let u0 = turn.fract();
-            let from = rand(seed + turn as usize % 89 * 7) * TAU + time * 0.5;
-            let run = 1.5 / r.sqrt();
-            let path = |u: f32| {
-                let h = 0.06 + high * (0.8 * u0 + 0.3 * u);
-                pos(at, h) + pos(circle(from + u * run), 0.) * r * (1. + 0.05 * u0)
-            };
-            let a = 0.75 * climb * hump(u0);
-            self.breath_ribbon(rand(seed + 2) * 9., heart, path, |u| {
-                (a * hump(u), 0.06 + 0.022 * r)
-            });
-        }
+        let (heart, here) = (pale(tone), 1. - lost);
+        let gray = Vec3::splat(heart.dot(Vec3::new(0.21, 0.72, 0.07)) * 0.80);
+        let heart = heart.lerp(gray, smoothly(lost * 2.5));
         // A little toward the viewer, so that the caster hides less of it.
         let near = pos(flat(self.cam.eye).normalize(), 0.);
         let seat = Seat {
@@ -293,11 +230,188 @@ impl Frame {
             deep: 0.,
         };
         let shown = ring.sigil * (1. - ease(0., 0.6, lost));
-        self.sigil(to, seat, 0.95 * shown);
-        self.rising(to, seat, 0.2 + 0.5 * high, 0.13 * shown);
-        self.motes(to, seat, 0.5 + high, light * (1. - lost));
-        let glow = light * (1. - lost);
-        self.glow(at, at, tone * 0.75 * glow, r * 1.15);
+        self.sigil(to, seat, 1.05 * shown);
+        self.rising(to, seat, 0.25 + 0.6 * high, 0.20 * shown);
+        self.motes(to, seat, 0.5 + high, light * (1. - 2. * lost).max(0.));
+        self.glow(
+            at,
+            at,
+            tone * 0.62 * light * (1. - 1.6 * lost).max(0.),
+            r * 1.15,
+        );
+        self.edge(&ring, heart);
+        // Inside it only a breath of mist lies on the stones. It stays off the body and the legs.
+        let body = pos(at, 0.75);
+        let n = (7. * r).clamp(8., 30.) as usize;
+        for i in 0..n {
+            let k = to * 71 + i * 61;
+            let pace = time * (0.16 + 0.12 * rand(k)) + rand(k + 1);
+            let (k, u) = (k + pace as usize % 64 * 1301, pace.fract());
+            let d = circle(TAU * rand(k + 2) + 0.3 * u);
+            let far = r * (0.35 + 0.55 * rand(k + 3).sqrt());
+            let half = (0.20 + 0.14 * rand(k + 6)) * r.powf(0.30);
+            let p = pos(at + d * far, 0.05 + 0.06 * here);
+            let cover =
+                0.20 * light * (1. - lost * lost) * smoothly(u * 3.) * smoothly((1. - u) * 3.);
+            self.wafts(
+                k,
+                p,
+                [d.perp() * half * 1.5, d * half],
+                0.05,
+                heart,
+                cover,
+                body,
+            );
+        }
+        // A little of it climbs from the strokes of the sigil, past the traveller and not before them.
+        let rims = &SIGILS[to].rims;
+        let n = (3. + 13. * light * light) as usize;
+        for i in 0..n {
+            let k = to * 97 + 5000 + i * 73;
+            let pace = time * (0.45 + 0.35 * rand(k) + 0.25 * light) + rand(k + 1);
+            let (k, u) = (k + pace as usize % 64 * 1733, pace.fract());
+            let rim = &rims[k % rims.len()];
+            let from = rim[(rand(k + 2) * rim.len() as f32) as usize % rim.len()];
+            let from = flat(seat.at(from, 0.)) - at;
+            let d = from * (0.62 / from.length().max(0.2)).max(1.);
+            let tall = (0.25 + 1.15 * high.min(1.4)) * (0.6 + 0.5 * rand(k + 4));
+            let p = pos(at + d, 0.06 + tall * u * (1. - smoothly(lost * 1.4)));
+            let way = UP * 0.9 + pos(from.perp().normalize_or_zero(), 0.) * 0.45;
+            let half = (0.13 + 0.10 * rand(k + 5)) * (0.8 + 0.5 * u);
+            let c = heart * (1.05 - 0.35 * u);
+            let cover = 0.34 * light.sqrt() * (1. - lost * lost);
+            self.vapor(k, p, way, [half, 2.1], u, c, cover, Some(body));
+        }
+    }
+    /// How far a cast takes people along: light on the stones and a low drift of torn mist that stand still
+    /// right at the edge and thin out inward, in uneven pieces with gaps. They come up one after the other, and
+    /// the light over them gets taller until it is done.
+    fn edge(&mut self, ring: &Ring, heart: Vec3) {
+        let (at, r, lost) = (ring.at, ring.reach, ring.lost);
+        if r <= 0. {
+            return;
+        }
+        let (tone, time) = (rgb(CIRCLES[ring.to].color), self.time);
+        let step = 0.36 * r.powf(0.35);
+        let n = (TAU * r / step).round() as usize;
+        let sinks = 1. - smoothly(lost * 1.3);
+        for i in 0..n {
+            let k = ring.to * 389 + 9000 + i * 97;
+            if rand(k) < 0.13 {
+                continue;
+            }
+            let there = smoothly((ring.done - 0.16 * rand(k + 1)) * 9. + 0.15);
+            let calm = 0.88 + 0.12 * (time * (0.8 + 0.6 * rand(k + 2)) + TAU * rand(k + 3)).sin();
+            let strong = there * calm * ring.light.sqrt() * (0.55 + 0.45 * rand(k + 4));
+            let a = TAU * (i as f32 + 0.9 * (rand(k + 5) - 0.5)) / n as f32;
+            let half = step * (0.42 + 0.55 * rand(k + 6));
+            let deep = (0.26 + 0.34 * rand(k + 7)) * r.powf(0.25);
+            // The light on the stones: brightest right inside the edge, and nothing a little further in.
+            const PARTS: usize = 6;
+            let shine = strong * (1. - 2. * lost).max(0.);
+            let row = |v: usize| {
+                let u = v as f32 / PARTS as f32;
+                let d = circle(a + half * (2. * u - 1.) / r);
+                let some = 0.35 + 1.1 * noise((at + d * r) * 5.3);
+                let ends = (4. * u * (1. - u)).max(0.).sqrt();
+                let c = heart.extend(0.62 * shine * some.min(1.15) * ends);
+                let inner = deep * (0.5 + 0.7 * rand(k + 20 + v)) * (0.35 + 0.65 * ends);
+                [
+                    (r + 0.05, c.truncate().extend(0.)),
+                    (r - 0.05 - 0.05 * rand(k + 30 + v), c),
+                    (r - 0.05 - 0.5 * inner, c * glam::vec4(1., 1., 1., 0.42)),
+                    (r - 0.05 - inner, c.truncate().extend(0.)),
+                ]
+                .map(|(far, c)| Vertex::new(pos(at + d * far, 0.022), c, 2., 0., 0., 0.))
+            };
+            for v in 0..PARTS {
+                let (p, q) = (row(v), row(v + 1));
+                for j in 0..3 {
+                    self.fx
+                        .extend([p[j], q[j], p[j + 1], q[j], q[j + 1], p[j + 1]]);
+                }
+            }
+            let d = circle(a);
+            let tall = (0.16 + 0.85 * ring.high) * (0.45 + 0.85 * rand(k + 8)) * sinks;
+            for s in [-0.5, 0.5] {
+                let p = pos(at + circle(a + s * half / r) * (r - 0.05), 0.02);
+                self.beam_up(p, 0.95 * half, tall, tone.extend(0.21 * shine));
+            }
+            // The mist leans against the edge from inside. On the far side it stands up away from the viewer.
+            let high = (0.13 + 0.10 * rand(k + 9))
+                * (0.9 + 0.5 * ring.high.min(1.2))
+                * (0.35 + 0.65 * sinks);
+            let back = if d.dot(flat(self.cam.eye)) < 0. {
+                1.
+            } else {
+                -1.
+            };
+            let long = d.perp() * (half * (1.3 + 0.5 * rand(k + 10)));
+            let cover = 0.50 * strong * (1. - lost * lost);
+            let p = pos(at + d * (r - 0.55 * high), 0.05 + 0.55 * high);
+            let away = pos(at, 0.75);
+            self.wafts(
+                k + 40,
+                p,
+                [long, d * (back * high)],
+                0.75 * high,
+                heart,
+                cover,
+                away,
+            );
+        }
+    }
+    /// A low torn piece of the mist of a Heal in the color of a circle. `lies` are its halves on the ground.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn wafts(
+        &mut self,
+        k: usize,
+        at: Vec3,
+        lies: [Vec2; 2],
+        high: f32,
+        c: Vec3,
+        cover: f32,
+        body: Vec3,
+    ) {
+        if cover < 0.012 {
+            return;
+        }
+        let mut p = self.balm(k, at, lies[1].length(), 1.05, 0.);
+        p.show += 0.25;
+        (p.x, p.y) = (pos(lies[0], 0.), pos(lies[1], high));
+        (p.tint, p.cover, p.worn, p.deep) = (c, cover.min(1.), 0.26, 0.03);
+        (p.hollow, p.open) = (body, 0.52);
+        self.gas(p);
+    }
+    /// One torn piece of clear mist with the light of a sigil in it.
+    #[allow(clippy::too_many_arguments)]
+    fn vapor(
+        &mut self,
+        k: usize,
+        at: Vec3,
+        way: Vec3,
+        size: [f32; 2],
+        u: f32,
+        c: Vec3,
+        cover: f32,
+        body: Option<Vec3>,
+    ) {
+        let cover = cover * smoothly(u * 4.) * (1. - u * u);
+        if cover < 0.015 {
+            return;
+        }
+        // The mist of a Heal in the color of the circle. What climbs is tall, what creeps is flat.
+        let half = 1.45 * size[0];
+        let rises = way.normalize_or(UP).y.abs();
+        let mut p = self.balm(k, at, half, 1.25 - 0.55 * u, 0.);
+        p.show += 0.25;
+        p.x = self.cam.right * (half * (1.45 - 0.60 * rises));
+        p.y = self.cam.up * (half * (0.75 + 0.70 * rises));
+        (p.tint, p.cover, p.worn) = (c, cover.min(1.), 0.26 + 0.45 * u);
+        if let Some(body) = body {
+            (p.hollow, p.open) = (body, 0.52);
+        }
+        self.gas(p);
     }
     /// The sigil on a tablet in the hands of somebody who casts.
     pub(crate) fn tablet_light(&mut self, t: &Travel, held: Mat4) {
@@ -313,80 +427,113 @@ impl Frame {
         let tone = rgb(CIRCLES[t.to].color);
         self.halo(seat.middle, 0.14 + 0.16 * done, tone.extend(0.5 * done));
     }
-    /// Somebody who has gone from one place to another.
+    /// Somebody who has gone from one place to another. Where they were the mist shoots up and is gone,
+    /// where they are now it comes down over them and runs out over the ground.
     fn travelled(&mut self, cue: &Cue, to: usize) {
         let (age, tone) = (self.ticks(cue.age), rgb(CIRCLES[to].color));
+        let heart = pale(tone);
         let left = 1. - ease(0., CAME, age);
         self.character_light[cue.owner] = tone.lerp(Vec3::ONE, 0.25).extend(0.5 * left).to_array();
-        for (at, lift, span) in [(cue.at, cue.lift, CAME), (cue.end, cue.height, LEFT)] {
+        for (at, lift, span, gone) in [
+            (cue.at, cue.lift, CAME, false),
+            (cue.end, cue.height, LEFT, true),
+        ] {
             self.level(lift);
             if age > span || self.covered(at, lift) || !self.shows(at, 5., 3.) {
                 continue;
             }
-            let t = age / span;
-            self.pillar(at, tone, t, cue.owner);
+            let (t, seed) = (age / span, cue.owner * 131 + usize::from(gone) * 7001);
+
+            for i in 0..26 {
+                let k = seed + i * 79;
+                let u = (age - 9. * rand(k).powi(2)) / (span * (0.35 + 0.4 * rand(k + 1)));
+                if !(0. ..1.).contains(&u) {
+                    continue;
+                }
+                let (d, run) = (circle(TAU * rand(k + 2)), 1. - (1. - u).powi(3));
+                let (p, way, half) = if gone {
+                    // A narrow torn column that pulls itself up and out of the picture.
+                    let d = d * (0.34 * rand(k + 3) * (1. - 0.6 * run));
+                    let high = 0.1 + 1.5 * rand(k + 4) + 2.3 * run;
+                    (
+                        pos(at + d, high),
+                        UP + pos(d * 0.3, 0.),
+                        0.13 + 0.10 * rand(k + 5),
+                    )
+                } else if i < 11 {
+                    // Down along the body.
+                    let d = d * (0.30 + 0.22 * rand(k + 3));
+                    let high = (1.9 * (1. - run) + 0.25) * (0.5 + 0.6 * rand(k + 4));
+                    (
+                        pos(at + d, high),
+                        pos(d * 0.5, 0.) - UP,
+                        0.13 + 0.09 * rand(k + 5),
+                    )
+                } else {
+                    // And out over the ground.
+                    let far = 0.25 + (0.7 + 1.1 * rand(k + 3)) * run;
+                    let way = pos(d + d.perp() * (0.6 * (rand(k + 4) - 0.5)), 0.08);
+                    (
+                        pos(at + d * far, 0.10 + 0.10 * u),
+                        way,
+                        0.15 + 0.13 * rand(k + 5),
+                    )
+                };
+                let long = if gone { 3.0 } else { 2.0 };
+                let c = heart.lerp(tone, 0.5 * rand(k + 6)) * (1.25 - 0.45 * u);
+                let cover = if gone { 0.36 } else { 0.42 };
+                self.vapor(
+                    k,
+                    p,
+                    way,
+                    [half * (0.75 + 0.5 * u), long],
+                    u,
+                    c,
+                    cover,
+                    None,
+                );
+            }
             // One light for all that go together.
             if cue.amount > 0. {
-                let gone = at == cue.end;
-                let from = if gone { cue.amount } else { 1.1 };
-                let end = if gone { cue.amount * 0.72 } else { 2.75 };
+                let r = if gone { cue.amount } else { 1.5 };
                 self.ring_of_light(Ring {
                     at,
+                    reach: if gone { r } else { 0. },
+                    done: 1.,
                     to,
-                    radius: from + (end - from) * ease(0., 0.8, t),
-                    light: (1. - t).powf(1.4),
+                    radius: r,
+                    light: (1. - t).powf(1.6),
                     sigil: if gone { 1. - ease(0., 0.7, t) } else { 0. },
-                    high: 1.1 + 0.9 * t,
-                    lost: ease(0.35, 1., t) * 0.8,
+                    high: if gone { 1.2 + 1.2 * t } else { 0.25 },
+                    lost: if gone { 0. } else { 0.3 * t },
                 });
             }
         }
     }
-    /// What is left for a moment where somebody stood, or stands now.
-    fn pillar(&mut self, at: Vec2, tone: Vec3, t: f32, id: usize) {
-        let a = (1. - t).powi(2);
-        let (right, up) = (self.cam.right, UP);
-        for k in 0..5 {
-            let seed = id * 13 + k;
-            let off =
-                right * (rand(seed) - 0.5) * 0.55 + self.cam.eye * (rand(seed + 5) - 0.5) * 0.3;
-            let high = 0.75 + 0.5 * rand(seed + 9) + 0.5 * t;
-            let p = pos(at, high * 0.86) + off;
-            let c = tone.lerp(pale(tone), rand(seed + 2)).extend(0.42 * a);
-            self.card(
-                p,
-                right * (0.13 + 0.12 * rand(seed + 3)),
-                up * high,
-                c,
-                137.,
-                0.,
-            );
-        }
-        for k in 0..9 {
-            let seed = id * 29 + k * 3;
-            let d = circle(rand(seed) * TAU) * (0.15 + 0.45 * rand(seed + 1) + 0.3 * t);
-            let p = pos(
-                at + d,
-                0.2 + 1.5 * rand(seed + 2) + t * (0.4 + rand(seed + 4)),
-            );
-            self.speck(p, 0.016 + 0.014 * rand(seed + 5), pale(tone).extend(a));
-        }
-    }
+    /// A cast that breaks: the sigil goes out at once, and what had gathered loses its light and sinks.
     fn broken_ring(&mut self, cue: &Cue, to: usize) {
-        let t = self.ticks(cue.age) / BROKE;
+        let age = self.ticks(cue.age);
+        let t = age / BROKE;
         self.level(cue.lift);
         if t >= 1. || self.covered(cue.at, cue.lift) || !self.shows(cue.at, 5., 2.) {
             return;
         }
         let done = cue.shown;
+        // It gutters twice and is out. What stood there goes gray and sinks.
+        let gutter = (1. - age / 13.).max(0.) * if (4. ..7.).contains(&age) { 0.25 } else { 1. };
         self.ring_of_light(Ring {
             at: cue.at,
+            reach: cue.amount,
+            done,
             to,
             radius: cue.amount * (0.3 + 0.7 * ease(0., 0.28, done)),
-            light: (0.35 + 0.65 * done) * (1. - 0.3 * t),
-            sigil: ease(0., 0.75, done),
-            high: (0.12 + done * done) * (1. - t),
-            lost: ease(0., 1., t),
+            light: 0.35 + 0.65 * done,
+            sigil: ease(0., 0.75, done) * gutter,
+            high: 0.12 + done * done,
+            lost: t,
         });
     }
+}
+fn smoothly(t: f32) -> f32 {
+    ease(0., 1., t)
 }

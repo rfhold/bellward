@@ -11,11 +11,12 @@ use crate::sim::{
     ails::{Ail, Bout},
     flame::Parcel,
     items::Loose,
-    play::{Action, Cue, CueKind, Melee, Natural, Touch},
+    play::{Action, Cue, CueKind, Fighter, Melee, Natural, Touch},
     solid::reaches,
     webs::{self, Web},
 };
 use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::f32::consts::TAU;
 
 /// The keys for whoever leads a mob.
 #[derive(
@@ -33,12 +34,47 @@ pub enum Button {
 pub(super) const MOST_MOVES: usize = 8;
 /// Ticks for which teeth hold on: three rounds of the clip, and the way there.
 const GRIP: u32 = 190;
+/// So many times its own weight can one hold that only hangs on.
+const CLINGS: f32 = 1.8;
+/// Seconds until a ghost that haunts somebody is behind them.
+pub(super) const GONE: f32 = 0.5;
+/// Seconds for which a scorpion holds somebody before it stings them.
+pub(super) const POISED: f32 = 0.4;
+/// Seconds of a vampire's swoop in which it is a bat.
+const FLITS: std::ops::Range<f32> = 0.6..1.5;
+/// Metres a second of a foe that it still follows in a swoop.
+const BANKS: f32 = 9.;
+/// Share of its health that breaks a vampire's drinking at one hit.
+const SPILLS: f32 = 0.03;
+/// Radians a second at which a wild bull turns while it charges, and a crab behind its pincers.
+const VEERS: f32 = 0.6;
+const TURNS: f32 = 1.2;
 /// Seconds after a bite in which the teeth close.
 pub(super) const JAWS: f32 = 0.12;
 /// Metres around the bill in which a thing is taken.
 const SNATCH: f32 = 0.6;
 /// Share of the time before a bite in which it only draws back.
 const SNAPS: f32 = 0.55;
+/// Shakes in a round of one that clings, and the metres a second squared with which they jerk.
+const TEARS: f32 = 2.;
+const JERK: f32 = 38.;
+/// Metres a second at which a body throws itself after its blow at least. The strong do not.
+const LUNGES: f32 = 3.8;
+/// Metres that a wild spider darts with a bite, after whoever walks away from it.
+const DARTS: f32 = 1.8;
+/// Share of a wind-up at its end in which a blow keeps its direction, and the seconds that this is.
+const SETTLES: f32 = 0.22;
+const SETTLED: [f32; 2] = [0.07, 0.2];
+/// The same for an arrow, which can be seen on its way as well.
+const NOCKED: f32 = 0.03;
+/// Seconds before the take-off from which a jump keeps its goal.
+const SPRINGS: f32 = 0.1;
+/// Seconds after a hit until it aims the next one of the same clip.
+const AGAIN: f32 = 0.08;
+/// Metres a second at which an aim goes along with a foe: with all who walk, with nobody who sprints.
+pub(super) const WALKER: f32 = 4.8;
+/// Radians a second at which the troll turns to whoever is behind him.
+const WHIRLS: f32 = 6.;
 /// What a person weighs, and the weight from which a push moves a body less.
 const PERSON: f32 = 75.;
 const STEADY: f32 = 200.;
@@ -52,6 +88,8 @@ pub struct Move {
     /// Where the body has to be for it.
     pub from: Place,
     pub what: What,
+    /// Only for a body that holds what does this in the hands of a person.
+    pub needs: Option<Action>,
 }
 impl Move {
     pub(super) const fn new(button: Button, name: &'static str, clip: Clip, what: What) -> Self {
@@ -61,6 +99,13 @@ impl Move {
             clip,
             from: Place::Ground,
             what,
+            needs: None,
+        }
+    }
+    pub(super) const fn needs(self, held: Action) -> Self {
+        Self {
+            needs: Some(held),
+            ..self
         }
     }
     /// The same from another place.
@@ -75,6 +120,8 @@ pub enum What {
     Boss(super::Boss),
     /// A jump the way it goes.
     Leap,
+    /// A jump so many metres back.
+    Hop(f32),
     /// Strikes in the ticks that the clip names.
     Blow(Blow),
     /// Shakes whom it has in its teeth, for as long as the key stays down after the bite.
@@ -132,10 +179,36 @@ pub struct Blow {
     pub sweep: bool,
     /// The most metres that the body jumps with it.
     pub far: f32,
-    /// The most metres that the body goes forward with it, after a foe who gives way.
+    /// The most metres that the body goes forward with it, after a foe who gives way. With `far`
+    /// it is a run and no jump: it can still be steered, and goes on this far past its foe.
     pub step: f32,
     /// The teeth keep hold of whom they meet. See `What::Roll`.
     pub grips: bool,
+}
+impl Blow {
+    /// A run that keeps up with whoever walks away meanwhile. The ogre throws its weight at a place.
+    pub(super) fn hunts(&self, kind: Beast) -> bool {
+        self.runs() && kind != Beast::Ogre
+    }
+    /// Its feet stay on the ground on the way to a foe far off.
+    pub(super) fn runs(&self) -> bool {
+        self.far > 0. && self.step > 0.
+    }
+    /// The most metres that the body goes forward with it after this wind-up.
+    pub(super) fn stride(&self, kind: Beast, wind: f32, wild: bool) -> f32 {
+        if self.far > 0. {
+            return 0.;
+        }
+        if kind.strong() || self.way != Way::Front {
+            return self.step;
+        }
+        let least = if wild && kind == Beast::Spider {
+            DARTS
+        } else {
+            self.step
+        };
+        least.max(wind * (1. - SNAPS) * LUNGES)
+    }
 }
 /// The tables name only what differs from this one.
 pub(super) const BLOW: Blow = Blow {
@@ -181,10 +254,56 @@ pub(super) const fn snap(with: Natural, push: f32, step: f32) -> Move {
 }
 pub(super) const LEAP: Move = Move::new(Button::Space, "leap", Clip::Leaping, What::Leap);
 
+/// A hit that takes this share of its health and this many points at once breaks a blow that is not
+/// down yet. The mob stands dazed for `DAZED` ticks, and no hit does it again before `STEADIES` more.
+const JOLT: (f32, f32) = (0.08, 12.);
+const DAZED: u32 = 30;
+const STEADIES: u32 = 270;
+impl Fighter {
+    pub(crate) fn jolt(&mut self, p: &Actor, amount: f32, now: u32, n: &Balance) {
+        let share = amount / self.most_health(n);
+        // Drinking needs more calm than a blow, and no hit before counts against that.
+        let drinks = (self.beast.as_ref())
+            .is_some_and(|b| b.kind == Beast::Vampire && b.playing(Clip::Drink).is_some());
+        // The same goes for a wild unicorn that heals itself.
+        let heals = Beast::wild(self)
+            && (self.beast.as_ref())
+                .is_some_and(|b| b.kind == Beast::Unicorn && b.playing(Clip::Heal).is_some());
+        let drinks = drinks || heals;
+        let least = if drinks { SPILLS } else { JOLT.0 };
+        if share < least || amount < JOLT.1 || p.hp <= 0. {
+            return;
+        }
+        let (depth, g) = (self.depth, &self.gesture);
+        let arms = matches!(g.action, Some(Action::Sword | Action::Bow)) && g.release == 0;
+        let Some(b) = &mut self.beast else { return };
+        // Nor does one keep hold of somebody then.
+        let clings = (b.kind.clings() || b.kind == Beast::Scorpion) && b.grip.is_some();
+        let open = if b.kind.upright() {
+            arms
+        } else {
+            b.winds_up() || clings || heals
+        };
+        if b.kind.strong() || b.kind == Beast::Bear || now < b.steady && !drinks || !open {
+            return;
+        }
+        b.steady = now + STEADIES;
+        if b.kind.upright() {
+            self.cancel();
+        } else {
+            b.breaks(p, depth);
+        }
+        self.stagger = self.stagger.max(DAZED);
+    }
+}
 /// How far a push throws this body, against a person.
 pub(crate) fn yields(kind: Body) -> f32 {
+    // The troll and the spider queen stand like towers too: no blast throws them over, see `TOWERS`
+    // in `play.rs`.
+    let tower = |b| matches!(b, Beast::Troll | Beast::SpiderQueen);
+    let most = |b: Beast| if tower(b) { 0.19 } else { 1. };
     kind.beast()
-        .map_or(1., |b| (STEADY / b.model().mass).min(1.))
+        .map_or(1., |b| (STEADY / b.model().mass).min(most(b)))
 }
 
 impl Beast {
@@ -192,14 +311,17 @@ impl Beast {
     /// for what stands there.
     pub(super) fn on(self, key: Button, behind: bool, place: Place) -> Option<usize> {
         let all = self.row().moves;
-        let rear =
-            |i: &usize| matches!(all[*i].what, What::Blow(b) if b.way == Way::Rear && !b.sweep);
+        let rear = |i: &usize| {
+            all[*i].clip == Clip::Backhand
+                || matches!(all[*i].what, What::Blow(b) if b.way == Way::Rear && !b.sweep)
+        };
         let mine = |i: &usize| {
             let m = &all[*i];
             // Out of the water it can jump at somebody.
             let surges = place == Place::Under && matches!(m.what, What::Blow(b) if b.far > 0.);
             let swoops = self == Beast::Owl && m.clip == Clip::Dive && place == Place::Ground;
             m.button == key
+                && m.clip != Clip::Claw
                 && (m.from == place || surges || swoops)
                 && !matches!(m.what, What::Roll)
         };
@@ -226,9 +348,22 @@ impl Beast {
             .unwrap_or(if blow.way == Way::Rear { -rear } else { front })
             + blow.reach
     }
+    /// Hangs on to whom it holds and does not take them off their feet.
+    pub(super) fn clings(self) -> bool {
+        self == Beast::Wolf
+    }
+    /// What it does with somebody whom it has, and the seconds until then.
+    pub(super) fn follows_up(self) -> Option<(usize, f32)> {
+        let all = self.row().moves;
+        if self == Beast::Scorpion {
+            return Some((all.iter().position(|m| m.clip == Clip::Sting)?, POISED));
+        }
+        let roll = all.iter().position(|m| matches!(m.what, What::Roll))?;
+        Some((roll, JAWS))
+    }
     /// Uses the gait, equipment and attacks of a person.
     pub(crate) fn upright(self) -> bool {
-        self == Beast::Skeleton
+        false
     }
     /// What a spell of its own takes by the table: at once, or in a second for a stream.
     pub(crate) fn own(self, spell: Spell, n: &Balance) -> Option<f32> {
@@ -239,7 +374,9 @@ impl Beast {
     }
     /// What a weapon in its hands takes by the table. For a bow that is a full draw.
     pub(crate) fn wields(self, weapon: Action, n: &Balance) -> Option<f32> {
-        self.takes(n, |w| matches!(w, What::Arm(a) if a == weapon))
+        let mut all = self.row().moves.iter().zip(&n.animal(self).moves);
+        all.find(|(m, _)| m.needs == Some(weapon))
+            .map(|(_, might)| might.damage)
     }
     fn takes(self, n: &Balance, mine: impl Fn(What) -> bool) -> Option<f32> {
         let mut all = self.row().moves.iter().zip(&n.animal(self).moves);
@@ -258,10 +395,80 @@ impl Animal {
         self.act.filter(|_| blow).map(|a| a.time)
     }
     /// The seconds of a blow in which the whole body goes forward with it.
-    pub(super) fn snaps(&self) -> Option<[f32; 2]> {
-        let steps = matches!(self.current()?.what, What::Blow(blow) if blow.step > 0.);
-        let hit = *self.model().hits(self.act?.clip).first()?;
-        steps.then_some([hit * SNAPS, hit])
+    pub(super) fn snaps(&self, wild: bool) -> Option<[f32; 2]> {
+        let [last, hit] = self.next_hit()?;
+        let from = last + (hit - last) * SNAPS;
+        (self.stride(wild)? > 0.).then_some([from, hit])
+    }
+    /// The hit before this moment of the clip, or its start, and the one that comes.
+    pub(super) fn next_hit(&self) -> Option<[f32; 2]> {
+        let act = self.act?;
+        let hits = self.model().hits(act.clip);
+        let i = hits.iter().position(|h| act.time < *h)?;
+        Some([if i > 0 { hits[i - 1] } else { 0. }, hits[i]])
+    }
+    /// The most metres that the body goes forward with the blow that comes.
+    pub(super) fn stride(&self, wild: bool) -> Option<f32> {
+        let What::Blow(blow) = self.current()?.what else {
+            return None;
+        };
+        let [last, hit] = self.next_hit()?;
+        Some(blow.stride(self.kind, hit - last, wild))
+    }
+    /// The second of the clip from which the blow or shot that comes keeps its direction. A heavy
+    /// one shows it for longer.
+    pub(super) fn settles(&self) -> Option<f32> {
+        let m = self.model();
+        let clip = self.act?.clip;
+        let [last, hit] = self.next_hit()?;
+        let late = ((hit - last) * SETTLES).clamp(SETTLED[0], SETTLED[1]);
+        match self.current()?.what {
+            What::Blow(blow) if blow.far > 0. && !blow.runs() => Some(m.air(clip)[0] - SPRINGS),
+            What::Upright(super::Upright::Arrow | super::Upright::Knife) => Some(hit - NOCKED),
+            What::Blow(_) | What::Upright(_) | What::Web | What::Spit => Some(hit - late),
+            What::Boss(skill) if skill.strikes() => Some(hit - late),
+            _ => None,
+        }
+    }
+    /// Radians a second at which it follows a foe at this distance with a blow. Its feet go along.
+    /// Leaps and shots turn as it always does: whoever runs gets away from the place they aim at.
+    pub(crate) fn follows(&self, far: f32, wild: bool) -> f32 {
+        if wild && self.kind == Beast::Bull && self.galloping() {
+            return VEERS;
+        }
+        if self.playing(Clip::Backhand).is_some() {
+            return WHIRLS;
+        }
+        // Somebody gets round a crab while its pincers are shut.
+        if wild && self.kind == Beast::Crab && self.playing(Clip::Guard).is_some() {
+            return TURNS;
+        }
+        let near = matches!(
+            self.current().map(|m| m.what),
+            Some(What::Blow(blow)) if blow.far == 0. || blow.runs()
+        );
+        if !wild || !near {
+            return self.turn();
+        }
+        // A bat keeps up with a sprint. Only a roll gets out of its way.
+        let rushes = self.kind == Beast::Crab && self.playing(Clip::Pounce).is_some();
+        let pace = if rushes || self.kind == Beast::Vampire && self.playing(Clip::Dash).is_some() {
+            BANKS
+        } else {
+            WALKER
+        };
+        pace / far.max(1.2)
+    }
+    /// On its feet, with a blow or a throw that has not come yet.
+    pub(super) fn winds_up(&self) -> bool {
+        let Some((act, now)) = self.act.zip(self.current()) else {
+            return false;
+        };
+        let m = self.model();
+        let hit = m.hits(act.clip).first().copied().unwrap_or(0.);
+        let up = m.air(act.clip)[0];
+        let end = if up > 0. { hit.min(up) } else { hit };
+        matches!(now.what, What::Blow(_) | What::Upright(_)) && act.time < end
     }
     /// Something else than its feet moves it along the ground.
     pub(crate) fn thrown(&self) -> bool {
@@ -271,7 +478,7 @@ impl Animal {
             || self.sides()
             || self.boss_rush()
             || self
-                .snaps()
+                .snaps(false)
                 .is_some_and(|[from, to]| (from..to).contains(&time))
     }
     /// What it strikes with, for how many seconds already, and how much of the way to the hit is over.
@@ -290,9 +497,15 @@ impl Animal {
         let hit = self.model().hits(m.clip).first().copied().unwrap_or(0.);
         Some((with, act.time, (act.time / hit.max(DT)).min(1.)))
     }
-    /// While a move can still be aimed: 1 if the front turns there, -1 if the rear does.
-    pub(crate) fn aims(&self) -> Option<f32> {
-        if self.kind == Beast::Bull && self.act?.clip == Clip::ChargeStart {
+    /// While a move can still be aimed: 1 if the front turns there, -1 if the rear does. A mob whom
+    /// somebody leads is not `wild`, though it keeps its mind.
+    pub(crate) fn aims(&self, wild: bool) -> Option<f32> {
+        if self.act.is_none() && self.squares(wild) {
+            return Some(1.);
+        }
+        if self.kind == Beast::Bull
+            && (self.act?.clip == Clip::ChargeStart || wild && self.galloping())
+        {
             return Some(1.);
         }
         let side = match self.current()?.what {
@@ -301,7 +514,8 @@ impl Animal {
                 sweep,
                 ..
             }) => {
-                if sweep {
+                // Whoever plays an animal swings the tail as it stands.
+                if sweep && !wild {
                     return None;
                 }
                 -1.
@@ -318,9 +532,17 @@ impl Animal {
             _ => return None,
         };
         let (m, act) = (self.model(), self.act?);
-        let held = m.hold(act.clip).map(|h| h[1]);
-        let until = held.or(m.hits(act.clip).first().copied())?;
-        (act.time < until).then_some(side)
+        // A leap goes where it went off to, even past its foe.
+        let leaps =
+            matches!(self.current()?.what, What::Blow(blow) if blow.far > 0. && !blow.runs());
+        if leaps && wild && self.aloft() {
+            return None;
+        }
+        if let Some([_, until]) = m.hold(act.clip) {
+            return (act.time < until).then_some(side);
+        }
+        let [last, _] = self.next_hit()?;
+        (last == 0. || act.time > last + AGAIN).then_some(side)
     }
     /// It stands so firm that no push moves it.
     pub(crate) fn firm(&self) -> bool {
@@ -328,10 +550,20 @@ impl Animal {
             let what = self.current().map(|m| m.what);
             matches!(what, Some(What::Brace))
         });
-        braced.is_some_and(|act| {
-            let [from, to] = self.model().hold(act.clip).unwrap_or_default();
-            (from * 0.6..=to).contains(&act.time)
-        })
+        self.braced > 0
+            || braced.is_some_and(|act| {
+                let [from, to] = self.model().hold(act.clip).unwrap_or_default();
+                (from * 0.6..=to).contains(&act.time)
+            })
+    }
+    /// Whether it is a bat on its way to a foe. Whatever hits it then counts as always.
+    pub(super) fn swoops(&self) -> bool {
+        self.kind == Beast::Vampire
+            && (self.act).is_some_and(|a| a.clip == Clip::Dash && FLITS.contains(&a.time))
+    }
+    /// A ghost that goes through walls and people and then touches somebody.
+    pub(super) fn haunts(&self) -> bool {
+        self.kind == Beast::Ghost && self.act.is_some_and(|a| a.clip == Clip::Dash)
     }
     /// The number of a move whose clip strikes in this tick.
     fn due(&self) -> Option<usize> {
@@ -393,7 +625,16 @@ impl Server {
             match kind.row().moves[number].what {
                 What::Hoof(hoof) => self.hoof_move(id, kind, number, hoof),
                 What::Boss(skill) => self.boss_move(id, number, skill),
-                What::Blow(blow) => self.mob_blow(id, number, blow),
+                What::Blow(blow) => {
+                    let b = self.state.play.as_ref().unwrap().fighters[id]
+                        .beast
+                        .as_ref();
+                    if b.is_some_and(|b| b.haunts() && b.act.is_some_and(|a| a.time < GONE + 0.1)) {
+                        self.cross(id, super::Upright::Pass);
+                    } else {
+                        self.mob_blow(id, number, blow);
+                    }
+                }
                 What::Wing(super::Wing::Roar) => self.bear_roar(id, number),
                 What::Cry(what, reach) => self.cry(id, kind, what, reach),
                 What::Take => self.snatch(id),
@@ -474,7 +715,10 @@ impl Server {
                 fighters[j].ails.give(ail, Bout::new(left, id, with, takes));
             }
         }
-        if let Some(&j) = met.first().filter(|_| blow.grips) {
+        // One that somebody leads only pinches.
+        let play = self.state.play.as_ref().unwrap();
+        let holds = blow.grips && (kind != Beast::Scorpion || Beast::wild(&play.fighters[id]));
+        if let Some(&j) = met.first().filter(|_| holds) {
             self.seize(id, j, with);
         }
     }
@@ -483,7 +727,9 @@ impl Server {
         let mass = |p: &Actor| p.kind.beast().map_or(PERSON, |b| b.model().mass);
         let (p, q) = (&self.state.actors[id], &self.state.actors[j]);
         let fighters = &mut self.state.play.as_mut().unwrap().fighters;
-        if q.hp <= 0. || mass(q) > mass(p) * 0.8 || fighters[j].firm() {
+        let clings = (p.kind.beast()).is_some_and(|b| b.clings() || b == Beast::Scorpion);
+        let most = mass(p) * if clings { CLINGS } else { 0.8 };
+        if q.hp <= 0. || mass(q) > most || fighters[j].firm() {
             return;
         }
         let bout = Bout::new(GRIP, id, with, 0.);
@@ -523,6 +769,11 @@ impl Server {
             let mass = q.kind.beast().map_or(PERSON, |b| b.model().mass);
             let v = &mut play.fighters[j];
             match &v.doll {
+                // One on its feet is only jerked from side to side.
+                None if kind.clings() => {
+                    let way = (act.time * TAU * TEARS / kind.model().length(Clip::Roll)).cos();
+                    q.velocity += p.dir.perp() * way * JERK * DT;
+                }
                 // The first pull takes it off its feet.
                 None => v.impulse += Vec3::Y * mass * 1.2,
                 Some(doll) => {
@@ -548,7 +799,9 @@ impl Server {
                 amount: old - q.hp,
             });
             play.memory.sources.push((j, p.at));
-            if !act.held {
+            if !act.held && kind.clings() {
+                self.let_go(id, j);
+            } else if !act.held {
                 let side = if act.rounds % 2 == 0 { 1. } else { -1. };
                 let out = (p.dir + p.dir.perp() * side).normalize() * 3.2;
                 play.fighters[j].impulse += Vec3::new(out.x, 2.4, out.y) * mass;

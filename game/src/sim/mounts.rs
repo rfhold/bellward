@@ -116,7 +116,7 @@ impl Fighter {
     fn lesson(&mut self, xp: f64, n: &Balance) {
         self.skills.learn(Skill::Taming, xp, n, &mut self.events);
     }
-    fn note(&mut self, message: &'static str) {
+    pub(super) fn note(&mut self, message: &'static str) {
         self.mount_note = Some((message, 150));
     }
     fn answer(&mut self, why: Option<&'static str>) {

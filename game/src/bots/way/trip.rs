@@ -78,8 +78,12 @@ impl Goal {
             let high = self
                 .height
                 .map_or(n.height / 1.5, |h| (n.height - h).abs() / 0.3);
+            // Nobody goes down into a cave for a place that lies under the sky too, or the other way.
+            let below = |at: Vec2, height: f32| crate::terrain::cave::below(at, height);
+            let other = self.height.is_none()
+                && below(map.at(*i), n.height) != below(map.at(here), me.height);
             // Beside the place itself the floor counts first.
-            (off > NEXT, !mine, high as i32, (off * 1000.) as i32)
+            (other, off > NEXT, !mine, high as i32, (off * 1000.) as i32)
         };
         let all = map.around(self.at, far).filter(fine);
         let mut all: Vec<_> = all.map(|i| (worth(&i), i)).collect();
@@ -200,6 +204,11 @@ impl Trip {
     }
     /// Just on into a direction, round what stands there.
     pub fn plain(guide: &Guide, view: &View, to: Vec2, solids: &[Solid], side: &mut f32) -> Vec2 {
+        // Whoever is told to go this way over the edge of the island in the sky jumps.
+        let sky = &crate::terrain::TERRAIN;
+        if sky.sky(view.me.at) && sky.shore(to) > 0. {
+            return (to - view.me.at).normalize_or_zero();
+        }
         let land = guide.ways.land(guide.actors);
         let here = land.map.here(view.me.at, view.me.height);
         step(&land, here, view.me.at, to, solids, side)

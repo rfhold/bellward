@@ -5,32 +5,48 @@
 //! storey                            starts the next storey, from the ground up
 //!  room plank field 0,0 6,0 6,4 0,4 floor, wall material, then the outline in grid points
 //!  room plank hewn/field:2 ...      timber on a stone foot of two courses
+//!  fill rough 0,4 1,4 1,9 0,9       walls round a solid inside that is no room: thick walls, a terrace
 //!  wall hewn 3,0 3,4                walls inside
 //!  none 0,4 6,4                     takes walls away again
 //!  ruin field 6 2 0,0 5,0           a broken wall: courses left at its first and at its last point
 //!  deck plank 2,4 5,4 5,5 2,5       a floor outside, with rails and posts where they are needed
-//!  gap 2,4.5                        leaves the rail out here
+//!  gap 2,4.5                        leaves the rail or the battlement out here
+//!  rail 0,4 6,4                     a rail instead of battlements along this side of a flat roof
 //!  hang                             no posts under this storey, something else holds it
 //!  door 2.5,4                       an opening in the middle of a wall edge: door, open, pass, arch,
-//!                                   window, dark, slit, lancet, hollow; also gate at a grid point
+//!                                   window, dark, slit, lancet, tall, hollow; also gate at a grid point
 //!  stairs plank 1,1 e               first cell, then the way up; takes two cells
 //!  roof slate hip                   covering, `flat` or `none`; `hip` slopes the ends too, `skirt`
-//!                                   is a low ledge of roof round a narrower storey above
+//!                                   is a low ledge of roof round a narrower storey above;
+//!                                   `flat slab` names the floor of a flat roof
 //!  gable hewn                       material of the pointed ends
+//!  cover straw 6,1                  another covering for the wing of the roof over this cell
+//!  brow 2.5,4                       the eave swings up over this place of a wall
+//!  lean 1.6                         a wing that leans on a taller wall rises no more metres than this, and
+//!                                   ends in front of that wall under a weather board
+//!  window-lit 0.5,4                 also -dim, -dark, -shut and -cold, for window, lancet and tall;
+//!                                   without one of them the place decides
+//!  flue brick                       chimneys over this storey: field, pots, brick, plain, forge, noble
+//!  wear snowy                       the whole building: mossy, snowy, sandy, burnt or ruined
+//!  lair dracula                     these animals go through all rooms at the ground, and nobody is
+//!                                   sheltered from them here; houses without it keep all of them out
 //!  ground gravel                    at the foot of all outer walls; with points, only along that line;
 //!                                   `water` lets walls stand on stones, and all posts reach the bed
 //!  bed flowers stones 0,4.1 2,4.1 2,4.6 0,4.6   plants, what holds it, outline
 //!  path flags 1.2 2.5,4.4 2.5,6     what it is made of, width in metres, points
-//!  yard cobbles 0,4 6,4 6,8 0,8     the same as an area
+//!  yard cobbles 0,4 6,4 6,8 0,8     the same as an area; `cobbles fitted` shows no soil in its joints
 //!  table 2,1.5 90 0.8               a prop: place, turn in degrees, height in metres
+//!  rug-red-star 2,3                cloth has a dye, and a rug a weave: diamonds, stripes, checks, braid,
+//!                                   star, frames, zigzag or hide
 //! ```
 //! x runs to the right and z toward the viewer. Lines between points go straight or at 45 degrees.
 use super::{
     CELL,
     land::{Cover, Soil},
-    material,
+    material::{self, Flue, Wear},
     props::Kind,
 };
+use crate::sim::beasts::Beast;
 use glam::{IVec2, Vec2, ivec2, vec2};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,30 +100,76 @@ pub enum Hole {
     Open,
     /// A wide opening with no door.
     Pass,
-    Window,
-    /// A window with no light behind it.
-    Dark,
+    Window(Light),
     Slit,
     Gate,
     /// A way through under pointed stones, with no door.
     Arch,
     /// A tall pointed window.
-    Lancet,
+    Lancet(Light),
+    /// The same, from knee to ceiling.
+    Tall(Light),
     /// The same with its glass gone.
     Hollow,
 }
-impl Hole {
+/// What is behind a window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Light {
+    /// Chosen by its place, so that few windows of a house are bright.
+    Any,
+    Lit,
+    /// A cloth before a small light.
+    Dim,
+    Dark,
+    /// Behind closed shutters.
+    Shut,
+    /// A pale light that no fire gives.
+    Cold,
+}
+impl Light {
     fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "lit" => Light::Lit,
+            "dim" => Light::Dim,
+            "dark" => Light::Dark,
+            "shut" => Light::Shut,
+            "cold" => Light::Cold,
+            _ => return None,
+        })
+    }
+}
+impl Hole {
+    /// What closes it, if it is a window.
+    pub fn light(self) -> Option<Light> {
+        match self {
+            Hole::Window(l) | Hole::Lancet(l) | Hole::Tall(l) => Some(l),
+            _ => None,
+        }
+    }
+    pub fn with(self, light: Light) -> Self {
+        match self {
+            Hole::Window(_) => Hole::Window(light),
+            Hole::Lancet(_) => Hole::Lancet(light),
+            Hole::Tall(_) => Hole::Tall(light),
+            other => other,
+        }
+    }
+    fn named(name: &str) -> Option<Self> {
+        if let Some((name, light)) = name.split_once('-') {
+            let hole = Hole::named(name).filter(|h| h.light().is_some())?;
+            return Some(hole.with(Light::named(light)?));
+        }
         Some(match name {
             "door" => Hole::Door,
             "open" => Hole::Open,
             "pass" => Hole::Pass,
-            "window" => Hole::Window,
-            "dark" => Hole::Dark,
+            "window" => Hole::Window(Light::Any),
+            "dark" => Hole::Window(Light::Dark),
             "slit" => Hole::Slit,
             "gate" => Hole::Gate,
             "arch" => Hole::Arch,
-            "lancet" => Hole::Lancet,
+            "lancet" => Hole::Lancet(Light::Any),
+            "tall" => Hole::Tall(Light::Any),
             "hollow" => Hole::Hollow,
             _ => return None,
         })
@@ -117,11 +179,12 @@ impl Hole {
         match self {
             Hole::Door | Hole::Open => (0.6, 0., 2.5),
             Hole::Pass => (0.85, 0., 2.5),
-            Hole::Window | Hole::Dark => (0.6, 1., 2.),
+            Hole::Window(_) => (0.6, 1., 2.),
             Hole::Slit => (0.16, 1., 2.5),
             Hole::Gate => (1.5, 0., 3.),
             Hole::Arch => (0.85, 0., 2.5),
-            Hole::Lancet | Hole::Hollow => (0.5, 1., 2.5),
+            Hole::Lancet(_) | Hole::Hollow => (0.5, 1., 2.5),
+            Hole::Tall(_) => (0.55, 0.5, 2.9),
         }
     }
     /// People walk through it.
@@ -133,8 +196,8 @@ impl Hole {
 pub enum Top {
     /// Covering in `material::COVERS`, and whether the ends slope too.
     Pitched(Option<u8>, bool),
-    /// A floor with battlements.
-    Flat,
+    /// A floor with battlements, by its row in `material::FLOORS` if the plan names one.
+    Flat(Option<u8>),
     /// A low slope all round, up to the walls of a narrower storey.
     Skirt(u8),
     None,
@@ -158,15 +221,27 @@ pub struct Stairs {
 pub struct Storey {
     pub rooms: Cells,
     pub decks: Cells,
+    /// Solid parts between walls. Nobody gets in, so they are no rooms.
+    pub fills: Cells,
     pub walls: BTreeMap<Edge, Wall>,
     /// Openings by place in half cells.
     pub holes: BTreeMap<Point, Hole>,
-    /// Deck edges with no rail.
+    /// Edges with no rail or battlement.
     pub gaps: BTreeSet<Edge>,
+    /// Edges of a flat roof that get a rail.
+    pub rails: BTreeSet<Edge>,
     pub stairs: Vec<Stairs>,
     pub props: Vec<Prop>,
     pub top: Top,
     pub gable: Option<u8>,
+    /// Coverings of single wings, by a cell under them.
+    pub covers: Vec<(Point, u8)>,
+    /// Where the eave swings up, in cells.
+    pub brows: Vec<Vec2>,
+    /// How far a wing rises that leans on a taller wall, in metres. It ends in front of that wall.
+    pub lean: Option<f32>,
+    /// The kind of its chimneys, if the plan names one.
+    pub flue: Option<Flue>,
     /// No posts hold this storey up.
     pub hangs: bool,
 }
@@ -175,13 +250,19 @@ impl Default for Storey {
         Self {
             rooms: default(),
             decks: default(),
+            fills: default(),
             walls: default(),
             holes: default(),
             gaps: default(),
+            rails: default(),
             stairs: vec![],
             props: vec![],
             top: Top::Pitched(None, false),
             gable: None,
+            covers: vec![],
+            brows: vec![],
+            lean: None,
+            flue: None,
             hangs: false,
         }
     }
@@ -197,6 +278,9 @@ pub struct Plan {
     /// What the ground is like along all outer walls, and along some of them.
     pub ground: Option<Soil>,
     pub along: BTreeMap<Edge, Soil>,
+    pub wear: Wear,
+    /// The animals that live in it. Its walls shelter nobody from them.
+    pub lair: Vec<Beast>,
 }
 /// A building in the world: any place, any turn.
 #[derive(Clone, Debug)]
@@ -288,6 +372,16 @@ fn line(points: &[Point], closed: bool) -> Result<Vec<Edge>, String> {
 }
 
 impl Plan {
+    /// The same plan with its solid parts among the rooms, for what is built from it.
+    pub fn whole(&self) -> Plan {
+        let mut out = self.clone();
+        for s in &mut out.storeys {
+            for (p, (mask, floor)) in std::mem::take(&mut s.fills) {
+                s.rooms.entry(p).or_insert((0, floor)).0 |= mask;
+            }
+        }
+        out
+    }
     pub fn parse(text: &str) -> Result<Plan, String> {
         let mut plan = Plan::default();
         for (n, row) in text.lines().enumerate() {
@@ -315,6 +409,18 @@ impl Plan {
                 .ok_or(format!("{t} is not a place"))
         }) {
             self.covers.push(cover?);
+            return Ok(());
+        }
+        if word == "wear" {
+            let name = rest.first().copied().unwrap_or_default();
+            self.wear = Wear::named(name).ok_or(format!("no wear {name}"))?;
+            return Ok(());
+        }
+        if word == "lair" {
+            for name in rest {
+                self.lair
+                    .push(Beast::named(name).ok_or(format!("no animal {name}"))?);
+            }
             return Ok(());
         }
         // The ground belongs to the whole plan, so it may come before the first storey.
@@ -367,6 +473,14 @@ impl Plan {
                 s.rooms.extend(fill(&outline, floor(get(0)?)?));
                 for e in line(&outline, true)? {
                     // A wall that is already there serves both rooms.
+                    s.walls.entry(e).or_insert(w);
+                }
+            }
+            "fill" => {
+                let outline = points(1)?;
+                let w = wall(get(0)?)?;
+                s.fills.extend(fill(&outline, floor("fill")?));
+                for e in line(&outline, true)? {
                     s.walls.entry(e).or_insert(w);
                 }
             }
@@ -429,6 +543,7 @@ impl Plan {
                     s.gaps.extend(edges_at(p));
                 }
             }
+            "rail" => s.rails.extend(line(&points(0)?, false)?),
             "stairs" => {
                 let cell = points(1).or_else(|_| {
                     place(get(1)?).map(|p| vec![(p.x.floor() as i32, p.y.floor() as i32)])
@@ -445,7 +560,7 @@ impl Plan {
             }
             "roof" => {
                 s.top = match get(0)? {
-                    "flat" => Top::Flat,
+                    "flat" => Top::Flat(get(1).ok().map(floor).transpose()?),
                     "none" => Top::None,
                     t if get(1) == Ok("skirt") => {
                         Top::Skirt(material::cover(t).ok_or(format!("no roof {t}"))?)
@@ -457,6 +572,17 @@ impl Plan {
                     ),
                 }
             }
+            "cover" => {
+                let of = material::cover(get(0)?).ok_or(format!("no roof {}", rest[0]))?;
+                s.covers.extend(points(1)?.into_iter().map(|p| (p, of)));
+            }
+            "brow" => {
+                for t in &rest {
+                    s.brows.push(place(t)?);
+                }
+            }
+            "lean" => s.lean = Some(get(0)?.parse().map_err(|_| "how high does it lean?")?),
+            "flue" => s.flue = Some(Flue::named(get(0)?).ok_or(format!("no flue {}", rest[0]))?),
             "gable" => s.gable = Some(wall(get(0)?)?.material),
             _ => {
                 if let Some(hole) = Hole::named(word) {

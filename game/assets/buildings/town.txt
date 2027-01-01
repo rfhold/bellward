@@ -13,7 +13,13 @@ smithy 62,10.5 196
 cabin 56.6,29.2 196
 barn 45.5,29 -86
 stilts 25,19 98
-castle 93,-1 -84
+
+# The castle: five plans on one grid. A plan opens to the eye by itself, so the rest stays whole.
+castle 110.033,-9.119 -84
+castle-gate 84.489,-3.522 -84
+castle-north 92.185,-14.304 -84
+castle-south 103.853,7.525 -84
+castle-yard 95.270,3.493 -84
 
 # Mine
 headframe -123,-8 0
@@ -84,6 +90,21 @@ herbhouse -434,39 0
 ferryhouse -416,57 0
 reedhouse -417,39 0
 
+# The mansion between the graveyard and the west coast, its drive from the graveyard trail, and the
+# round before the portal.
+mansion -551,-225 10
+bed bare stones mansion@9.4,15.2 mansion@13.4,15.2 mansion@13.4,19 mansion@9.4,20.6
+bed bare stones mansion@14.6,15.2 mansion@20.2,15.2 mansion@20.2,18.2 mansion@14.6,18.6
+bed bare stones mansion@12.2,23.4 mansion@15.6,21.6 mansion@20.2,21.2 mansion@20.2,24.6 mansion@12.2,25.8
+bed bare stones mansion@1.8,26.7 mansion@11.4,26.7 mansion@11.4,30 mansion@1.8,30
+bed bare stones mansion@9.7,24 mansion@11.4,23.6 mansion@11.4,25.9 mansion@9.7,25.9
+bed bare stones mansion@-1,18.6 mansion@2.4,18.6 mansion@1.5,25.2 mansion@-1,25.2
+path flags 3.4 mansion@6,17.4 mansion@6,21.6
+path flags 3 mansion@8.6,23.6 -536,-205.5 -530,-207.5 -523,-208.5 -515,-211 -508,-216.5 -502,-221
+path flags 1.4 mansion@3.3,21 mansion@3.1,18.4 mansion@1.3,17.2 mansion@-1.1,14.6 mansion@-1.3,8 mansion@-1.1,1.6 mansion@0.6,-0.5 mansion@8,-0.9 mansion@15,-0.7 mansion@17,0.8 mansion@17.2,6 mansion@19,8.2 mansion@19.5,11 mansion@20,14 mansion@20.75,16 mansion@20.6,19
+path flags 1.6 mansion@18.3,11 mansion@19.5,11
+yard flags mansion@3.2,21.6 mansion@4.6,20.2 mansion@7.4,20.2 mansion@8.8,21.6 mansion@8.8,24.4 mansion@7.4,25.8 mansion@4.6,25.8 mansion@3.2,24.4
+
 # The old cart road: from the mine bridge past the abbey and the pond into the village.
 path dirt 2.4 -89.5,-7.5 -78,-6 -62,0 -48,2 -32,8 -21,4.6
 path dirt 2.3 -21,4.2 -19,4.5 -17,4.4 -15,3.5 -13,2.4 -11,2.1 -9,2.4 -7,2.3 -5,1.3 -3,0.3 -1,0.1 1,0.4 3,0.2 5,-0.8 7,-1.9 9,-2.0 11,-1.6 13,-1.9 15,-3.0 17,-4.0 19,-4.0 21,-3.7
@@ -115,7 +136,10 @@ yard dirt -94.0,54.0 -95.9,57.5 -100.9,59.7 -107.1,59.7 -112.1,57.5 -114.0,54.0 
 yard dirt -7.0,90.0 -8.9,93.5 -13.9,95.7 -20.1,95.7 -25.1,93.5 -27.0,90.0 -25.1,86.5 -20.1,84.3 -13.9,84.3 -8.9,86.5
 yard cobbles 78.0,96.0 76.1,100.1 71.1,102.7 64.9,102.7 59.9,100.1 58.0,96.0 59.9,91.9 64.9,89.3 71.1,89.3 76.1,91.9
 # The street from the square to the castle gate, with the cottage and the smithy on its sides.
-path cobbles 3.2 square@6.9,2.5 58,0.8 66,0.2 74,0.4 castle@7,11.3
+path cobbles 3.2 square@6.9,2.5 58,0.8 66,0.2 74,0 castle-gate@8,19.4
+# From the postern to the trail and to the old road.
+path dirt 2 castle@-0.3,2 115.6,-23 119,-23.4 122.4,-23.2
+path dirt 1.6 115.6,-23 111,-26.6 106,-30
 path gravel 1.4 cottage 62,0.4
 path gravel 1.6 smithy 60.4,0.8
 # The old road goes on into the forest.

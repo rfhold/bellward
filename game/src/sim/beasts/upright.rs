@@ -1,8 +1,8 @@
 use super::{Animal, Beast, Clip, Fierce, Place, Temper, What};
 use crate::sim::{
     Actor, DT, Kind, Server,
-    ails::Ail,
-    land, motion,
+    ails::{Ail, Bout},
+    arrow, land, motion,
     play::{Action, Cue, CueKind, Natural, Touch},
     solid::{level, reaches},
     trace::Via,
@@ -11,11 +11,32 @@ use crate::sim::{
 use glam::{Vec2, Vec3Swizzles};
 
 pub(super) const fn hunter(near: f32, far: f32, darts: bool) -> Temper {
+    hunts(near, far, darts, 2)
+}
+/// One goes in, and the others wait.
+pub(super) const fn alone(near: f32, far: f32) -> Temper {
+    hunts(near, far, false, 1)
+}
+/// One drives, and the others cut off the way.
+pub(super) const fn pack(near: f32, far: f32) -> Temper {
+    hunts(near, far, true, 1)
+}
+/// One goes in, steps back after its blow and waits for the next opening.
+pub(super) const fn duellist(near: f32, far: f32) -> Temper {
+    match hunts(near, far, true, 1) {
+        Temper::Fierce(how) => Temper::Fierce(Fierce {
+            pause: [0.8, 1.5],
+            ..how
+        }),
+        calm => calm,
+    }
+}
+const fn hunts(near: f32, far: f32, darts: bool, turns: usize) -> Temper {
     Temper::Fierce(Fierce {
         near,
         far,
         darts,
-        turns: 2,
+        turns,
         ring: 5.,
         pause: [0.35, 0.95],
         roams: 0.24,
@@ -28,6 +49,8 @@ pub enum Upright {
     Knife,
     Boulder,
     Dart,
+    /// From the bow that it holds, by the rules for all arrows.
+    Arrow,
     Wail,
     Pass,
     Mist,
@@ -58,6 +81,7 @@ impl Upright {
             Self::Knife => (1.3..8.).contains(&gap) && ahead > 0.8,
             Self::Boulder => (3.5..15.).contains(&gap) && ahead > 0.8,
             Self::Dart => gap < 11. && ahead > 0.8,
+            Self::Arrow => (2.5..15.).contains(&gap) && ahead > 0.8,
             Self::Wail => gap < WAIL - 0.5,
             Self::Pass => (1.8..6.).contains(&gap),
             Self::Mist => (2.4..8.).contains(&gap),
@@ -68,6 +92,10 @@ impl Upright {
 }
 
 const WAIL: f32 = 6.;
+/// Metres that a wild imp blinks at most.
+pub(super) const BEHIND: f32 = 12.;
+/// Metres that a wild ghost which haunts somebody goes through walls and people at most.
+pub(super) const THROUGH: f32 = 12.;
 const DRAIN: f32 = 38.;
 pub(crate) const SPEED: f32 = 14.;
 
@@ -86,7 +114,8 @@ pub struct Missile {
 
 impl Animal {
     pub fn bat(&self) -> bool {
-        self.kind == Beast::Vampire && self.place == Place::Air && self.act.is_none()
+        let flies = self.place == Place::Air && self.act.is_none();
+        self.kind == Beast::Vampire && (flies || self.swoops())
     }
     pub fn knife_away(&self) -> bool {
         self.kind == Beast::Goblin
@@ -95,6 +124,10 @@ impl Animal {
             })
     }
     pub(super) fn step_due(&self) -> bool {
+        if self.haunts() {
+            let time = self.act.unwrap().time;
+            return (time..time + DT).contains(&super::moves::GONE);
+        }
         let Some(What::Upright(move_)) = self.current().map(|m| m.what) else {
             return false;
         };
@@ -119,11 +152,22 @@ impl Server {
     pub(super) fn upright_move(&mut self, id: usize, number: usize, which: Upright) {
         match which {
             Upright::Change => (),
+            Upright::Arrow => {
+                let play = self.state.play.as_mut().unwrap();
+                let p = self.state.actors[id];
+                let aim = play.fighters[id].beast.as_ref().unwrap().mark;
+                let rise = crate::terrain::TERRAIN.follow(p.at, p.lift, aim) - p.lift;
+                arrow::loose(play, id, &p, aim, 1. + rise, 1.);
+            }
             Upright::Mist | Upright::Pass | Upright::Blink => self.cross(id, which),
             Upright::Wail => {
                 let s = &mut self.state;
                 let play = s.play.as_mut().unwrap();
                 let p = s.actors[id];
+                let f = &play.fighters[id];
+                let kind = f.beast.as_ref().unwrap().kind;
+                let chills = play.balance.animal(kind).moves[number].leaves;
+                let chills = chills.filter(|_| Beast::wild(f));
                 for j in land::around(Some(&play.land), s.actors.len(), p.at, p.at, WAIL + 1.) {
                     let q = s.actors[j];
                     if j == id
@@ -140,6 +184,10 @@ impl Server {
                         f.stamina = (f.stamina - DRAIN).max(0.);
                         f.winded = play.balance.stamina.wait;
                         f.tired |= f.stamina == 0.;
+                        if let Some((ail, left, takes)) = chills {
+                            let with = Action::Natural(Natural::Wail);
+                            f.ails.give(ail, Bout::new(left, id, with, takes));
+                        }
                     }
                 }
             }
@@ -172,18 +220,24 @@ impl Server {
         }
     }
 
-    fn cross(&mut self, id: usize, which: Upright) {
+    pub(super) fn cross(&mut self, id: usize, which: Upright) {
         let s = &mut self.state;
         let p = s.actors[id];
         let play = s.play.as_mut().unwrap();
         let f = &play.fighters[id];
+        let foe = f.beast.as_ref().and_then(|b| b.mind.as_ref()?.prey());
         if f.ails.has(Ail::Hold) || p.fall != 0. {
             return;
         }
+        let wild = Beast::wild(f);
+        let haunts = f.beast.as_ref().unwrap().haunts();
         let to = f.beast.as_ref().unwrap().mark - p.at;
         let limit = match which {
+            Upright::Pass if haunts && wild => THROUGH,
             Upright::Pass => 3.5,
             Upright::Mist => 4.5,
+            // Far enough to come out behind somebody.
+            Upright::Blink if wild => BEHIND,
             _ => 5.,
         };
         let way = to.normalize_or(p.dir);
@@ -227,6 +281,11 @@ impl Server {
                 continue;
             }
             (s.actors[id].at, s.actors[id].lift) = (at, lift);
+            // A ghost comes out with its face to its foe.
+            if let Some(foe) = foe.filter(|_| wild && which == Upright::Pass) {
+                let to = s.actors[foe].at - at;
+                s.actors[id].dir = to.normalize_or(p.dir);
+            }
             play.fighters[id].previous_at = at;
             play.land.stray(id);
             play.cues

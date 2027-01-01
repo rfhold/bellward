@@ -188,6 +188,24 @@ fn death_in_each_ring_loses_exactly_the_marked_things_to_the_ground() {
 }
 
 #[test]
+fn the_seal_of_the_watch_is_lost_in_no_ring_and_by_no_outlaw() {
+    let seal = index(items::SEAL).unwrap();
+    for (distance, outlaw) in [109., 86., 70., 44., 18., 18.]
+        .into_iter()
+        .zip([false, false, false, false, false, true])
+    {
+        let mut s = pair(clearing(distance));
+        let (actors, play) = s.stage();
+        play.seal(0);
+        play.fighters[0].outlaw = outlaw;
+        let actors = actors.to_vec();
+        play.forfeit(0, &actors);
+        assert!(!play.items.is_empty());
+        assert!(play.items.iter().all(|l| l.thing.item != seal));
+        assert_eq!(play.fighters[0].gear.count(seal), 1, "{distance} {outlaw}");
+    }
+}
+#[test]
 fn stone_cannot_protect_a_tool_and_two_hands_hold_only_one_weapon() {
     let mut g = Gear::default();
     let n = Numbers::default();

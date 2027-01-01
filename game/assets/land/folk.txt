@@ -4,7 +4,8 @@
 #   sell ID COINS[/PIECES] xSTOCK
 #   buy ID COINS/PIECES
 #   post X,Z           a guard walks from one to the next, beginning at its own place
-#   say TEXT           a teacher tells every pupil, a steward every visitor, line by line
+#   say TEXT           a steward tells every visitor, line by line
+#   say STEP TEXT      on the island: for whoever has this step of sim/bell.rs open, or is `done` here
 #   gift ID COUNT xSTOCK   for every pupil once
 #   ring X,Z RADIUS    here a teacher spars with whoever steps in, or this is the inside of a fort
 #   holds ID xSTOCK    an outlaw carries it, and loses it when it falls
@@ -145,46 +146,94 @@ hello The castle is open. Behave, and it stays open.
 folk Hamon 1 79.6,3.4 76.0,2.0 guard A04 H04 J04 K04 L04 M04
 hello Castle watch. Walk on in.
 
-# First Bell. Nobody can hurt these people, see src/sim/bell.rs.
-folk Fenna 2 236.6,-83.2 238.0,-86.0 teacher K06 L06 M03
-hello Awake at last! Welcome to First Bell. Five yards, one lesson each, and then you ring the bell.
-say Hemp grows by the pond and heartleaf across the path. Pick some. You will need it further on.
-say I lay flour at your feet. Pick it up and bake bread at the stove or the fire. It fills you, and it mends you.
-gift Z39 3 x60
+# In the castle: at the foot of the wide stairs, at the stall, at the anvil and in the kitchen
+folk Gerwin 3 94.5,-11.7 90.0,-6.0 guard A04 H04 J04 K04 L04 M04
+hello Up the stairs is the great hall. There is room at the table.
+post 93.4,-9.6
+post 104.6,8.2
 
-folk Joris 3 244.6,-74.4 241.6,-74.4 teacher K07 L07 N02 M04
-hello Good hands make good tools. This is the yard for crafts.
-gift Z02 2 x60
-say I lay two hemp at your feet. They make a rope at the workbench, with the needle on your belt. A log makes a whistle.
-say The rocks behind the forge give stone, and with ore the furnace gives metal. That can wait.
+folk Berta 2 97.3,-3.6 92.0,-2.2 shop J07 K07 L07 M02 O04
+hello Rope, tools and arrows for the road. The rune table is in the bastion, by the south wall.
+sell I01 2 x3
+sell I02 2 x3
+sell I11 2 x2
+sell I21 1 x2
+sell N01 2 x2
+sell J07 2 x2
+sell K07 4 x2
+sell L07 3 x2
+buy U05 1/4
+buy Z14 1/6
 
-folk Marit 4 236.6,-61.4 239.4,-61.4 shop K06 L06 M05 O03
-hello Everything has its price. Give me hemp, heartleaf or stone, and take a potion for it. The chest beside me keeps what you put in, and every chest in the land opens to it.
-sell T01 1 x6
-sell T02 1 x6
+folk Wieland 1 92.2,0.1 91.7,1.1 shop K07 L07 N02 M04 I16
+hello Mind the sparks. Bring ore and I pay, or use the furnace yourself.
+sell A01 3 x2
+sell B01 2 x2
+sell H01 3 x1
+buy Y01 1/3
+buy Y02 1/3
+buy Y03 1/2
+buy Y09 1/3
+
+folk Ottilie 4 105.75,-0.12 105.53,-2.21 shop K06 L06 M03 O01
+hello Mind the pot, it is hot. Take a loaf for the walk on the walls.
+sell T31 2 x4
+sell T33 3 x2
+sell T43 1 x4
+sell T40 1/2 x6
+buy T14 1/1
+buy T13 1/2
+buy T25 1/4
+buy Z40 1/2
+
+# The school on the island in the sky. Nobody can hurt these people, see src/sim/bell.rs. Whoever still
+# has the lesson hears its line, at most 12 words, and again if it does not get on.
+folk Fenna 2 291.6,-432.6 294.5,-434.5 teacher K06 L06 M03
+hello Welcome up here! Watch me, then try it yourself.
+say gather Pick some hemp in the field. You will need it soon.
+say cook You have flour. Bake bread at the oven, like this.
+say done Well done. Cross the great root to Joris.
+holds Z39 x12
+
+folk Joris 3 269.2,-431.6 272.0,-430.0 teacher K07 L07 N02 M04
+hello Good hands make good tools.
+say craft You have hemp. Make a rope at the workbench, like this.
+say done A fine rope. Marit will want it.
+holds Z02 x12
+
+folk Marit 4 262.6,-431.8 265.6,-431.0 shop K06 L06 M05 O03
+hello Everything has its price.
+say trade Trade with me: your rope for a buckler.
+say store Put something in the chest. Every other chest shows it too.
+say done Now over the chain bridge. Roderic waits in the ring.
+sell H01 1 x12
+buy U01 1/1
 buy Z02 1/1
 buy Z05 1/1
 buy Y18 1/1
 buy U05 1/1
 buy I33 1/1
 
-folk Roderic 1 250.5,-55.0 246.0,-56.0 teacher A01 H01 J01 K01 L01 M01
-hello Step into the ring when you are ready. Nobody gets hurt in here.
-say I lay a buckler at your feet. Pick it up and wear it. I swing slowly. Hold the shield up when the blade comes, or roll away.
-say Then hit me. As hard as you like.
-gift H01 1 x6
-ring 254.0,-55.0 6.6
+folk Roderic 1 265.5,-453.0 267.8,-449.5 teacher A01 H01 J01 K01 L01 M01
+hello Step into the ring. Nobody dies up here.
+say block Wear a buckler and hold it up when I strike.
+say roll Now roll away from my blade.
+say hit A skeleton comes for you. Block or roll, then strike.
+say done Strong arm. Elowen waits beyond the planks.
+ring 260.5,-455.6 7
 
-folk Elowen 2 236.2,-45.4 239.2,-45.4 teacher J06 K06 L06 M05 O03
-hello Runes are words the world still listens to. You carry a hundred of each.
-say Cast any spell, at the sky if you like. Pages in a book teach you the larger ones.
-say When all lessons are done, go to the bell in the east corner and ring it. The gate is yours then.
+folk Elowen 2 284.3,-466.0 283.0,-462.0 teacher J06 K06 L06 M05 O03
+hello Runes are words the world still listens to.
+say cast Choose a spell and light both bowls, like this.
+say done Both burn. Finish the other lessons, then ring the bell.
+post 280.6,-467.2
 
+# The open gate of the Old Bell, the headland that was the school before.
 folk Ansgar 1 237.0,-22.6 238.6,-17.0 warden A05 H05 J05 K05 L05 M05
-hello First Bell lies behind us. It is for those who have not rung the bell yet.
+hello The Old Bell. Its gate stands open to everybody now.
 
 folk Ysolde 4 243.0,-22.6 241.4,-17.0 warden A05 H05 J05 K05 L05 M05
-hello Safe roads. The village is west of here, down the hill.
+hello Nobody fights behind this wall. Rest as long as you like.
 
 # The Oath Ring. Nobody can hurt the steward and the herald.
 folk Osric 3 -169.0,155.1 -169.0,160.0 steward J07 K07 L07 M04 N02 O04

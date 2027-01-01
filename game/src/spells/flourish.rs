@@ -4,21 +4,11 @@ use crate::{
         DT, Snapshot, Spell,
         play::{Action, Cue, CueKind, Fighter},
     },
-    spells::beam::{GOLD, PINK, smooth},
+    spells::beam::{GOLD, smooth},
 };
 use glam::{Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
-/// One tone per element, in the order of `items::RUNES`.
-const TONES: [Vec3; 7] = [
-    vec3(1.3, 0.55, 1.35),
-    vec3(1.6, 0.62, 0.2),
-    vec3(0.65, 0.75, 1.6),
-    vec3(1.5, 1.05, 0.36),
-    vec3(0.5, 1.35, 0.5),
-    vec3(0.95, 1.15, 1.),
-    vec3(0.5, 1.05, 1.5),
-];
 const WATER: Vec3 = vec3(0.34, 0.84, 1.02);
 
 impl Frame {
@@ -33,7 +23,7 @@ impl Frame {
             }
             let foot = pos(p.at, 0.05);
             if body.doll.is_none() && p.hp > 0. {
-                self.gathering(body, foot, state.tick);
+                self.gathering(id, body, state);
                 self.growing(id, state);
             }
             if body.roll > 0 {
@@ -59,6 +49,7 @@ impl Frame {
             }
             self.broken_cast(cast, age);
         }
+        self.blows_land(state, |cue| by_ice(state, cue));
         for &cue in &play.cues {
             // What follows a body stays at its feet.
             let follows = matches!(cue.kind, CueKind::Own(..) | CueKind::Rise(_));
@@ -78,38 +69,24 @@ impl Frame {
             let seed = cue.owner * 107 + cue.hand * 13;
             let at = pos(cue.at, 0.09);
             match cue.kind {
-                CueKind::Blink if age < 18. => {
-                    let t = age / 18.;
-                    let a = 1. - smooth(t);
-                    let d = pos(cue.end - cue.at, 0.);
-                    let side = self.cam.eye.cross(d).normalize_or(self.cam.right);
-                    for phase in [0., PI] {
-                        self.strip(22, (PINK * 1.6).extend(a * 0.82), 40., phase, |u| {
-                            let v = t + u * (1. - t);
-                            let bias = (v * TAU + phase).sin();
-                            (
-                                at + d * v + UP * (0.81 + 0.35 * bias),
-                                side * (u * PI).sin() * 0.24,
-                            )
-                        });
-                    }
-                    for i in 0..13 {
-                        let u = rand(seed + i);
-                        let p = at + d * u + UP * (rand(i + 9) * 1.38 + t * 0.45);
-                        self.mote(p, 0.06, if i % 3 == 0 { GOLD } else { PINK }, a);
-                    }
-                    for p in [at, at + d] {
-                        self.halo(p + UP * 0.76, 0.89, PINK.extend(a * 0.39));
-                        self.mote(p + UP * 0.76, 0.21 * a, GOLD, a);
+                CueKind::Blink => self.steps_through(state, cue),
+                CueKind::Slash(tool) => self.swipe(cue, tool, state),
+                CueKind::Block if age < 40. => self.parries(cue, seed, state),
+                CueKind::Break if age < 54. => {
+                    // A carried shield holds; only a Guard of light flies to pieces.
+                    // The blow that broke it was blocked in the same tick. The arm is down soon after.
+                    let carried = play.cues.iter().any(|c| {
+                        matches!(c.kind, CueKind::Block) && (c.owner, c.age) == (cue.owner, cue.age)
+                    });
+                    if carried {
+                        self.breaks_up(cue, seed, state);
+                    } else if age < 30. {
+                        self.guard_breaks(cue);
                     }
                 }
-                CueKind::Slash(tool) => self.swipe(cue, tool),
-                CueKind::Block if age < 14. => self.clang(cue, seed),
-                CueKind::Break if age < 30. => self.shatter(cue, seed),
                 CueKind::Own(element, level) if age < 46. => {
                     self.own(cue, state, usize::from(element), level);
                 }
-                CueKind::Hit if cue.impact_age < 11 => self.strike_sparks(cue, seed),
                 CueKind::Rise(power) => self.heal_rise(cue, state, power),
                 CueKind::Drip => {
                     let t = age * DT;
@@ -162,35 +139,8 @@ impl Frame {
                         self.fog(p, 0.15 + 0.2 * t, tint, a * 0.5, i);
                     }
                 }
-                CueKind::Splash if age < 23. => {
-                    let t = age / 23.;
-                    let push = pos(cue.end - cue.at, 0.).clamp_length_max(0.9);
-                    for i in 0..6 {
-                        let d = pos(circle(rand(i + seed) * TAU), 0.);
-                        let h = (0.31 + rand(i + 7) * 0.36) * 4. * t * (1. - t);
-                        let p = at + (d * 0.73 + push) * t + UP * h;
-                        self.flare(
-                            p,
-                            (d * 0.55 + UP * (1. - 2. * t)) * 0.18,
-                            0.03,
-                            WATER.extend(1. - t),
-                        );
-                        self.mote(p, 0.021, WATER, 0.47 * (1. - t));
-                    }
-                    self.strip(40, WATER.extend(0.26 * (1. - t)), 11., age * 0.1, |u| {
-                        let d = pos(circle(TAU * u), 0.);
-                        (at + push * t * 0.36 + d * (0.11 + 0.82 * t), d * 0.065)
-                    });
-                }
-                CueKind::Shock if age < 10. => {
-                    self.filament(
-                        at,
-                        pos(cue.end, 0.19),
-                        0.046,
-                        seed + cue.age as usize / 3,
-                        1. - age / 10.,
-                    );
-                }
+                CueKind::Splash if age < 23. => self.splash(&cue, state, age / 23.),
+                CueKind::Shock if age < 10. => self.conducted(cue),
                 CueKind::Dry | CueKind::Freeze if age < 22. => {
                     let t = age / 22.;
                     for i in 0..9 {
@@ -216,56 +166,23 @@ impl Frame {
         }
     }
 
-    /// Motes drawn in while a cast builds, and a slow ring under a held area spell.
-    fn gathering(&mut self, body: &Fighter, foot: Vec3, tick: u32) {
-        let Some(Action::Cast(spell)) = body.gesture.action else {
+    /// The charge of a Strike in the hands. All other spells gather in `casting` and `lulls`.
+    fn gathering(&mut self, id: usize, body: &Fighter, state: &Snapshot) {
+        let h = body.gesture;
+        if h.action != Some(Action::Cast(Spell::Strike)) || body.progress().is_none() {
             return;
-        };
-        let tint = TONES[spell.element()];
-        let time = self.ticks(tick) * DT;
-        let level = f32::from(body.gesture.power.clamp(1, 3));
-        // Orb and Lance grow in the hand, see `casting`. Fire and wind gather in `lulls`.
-        if let Some(q) = body.progress().filter(|_| {
-            !matches!(
-                spell,
-                Spell::Inferno
-                    | Spell::Spark
-                    | Spell::Push
-                    | Spell::Gust
-                    | Spell::Orb
-                    | Spell::Lance
-            )
-        }) {
-            let reach = 0.62 * (0.8 + 0.2 * level);
-            for i in 0..8 {
-                let u = (time * (1.1 + 0.5 * q) + rand(i + 3)).fract();
-                let turn = rand(i) * TAU + time * 2.6 + u * 2.2;
-                let d = pos(circle(turn), 0.);
-                let r = reach * (1. - 0.82 * u);
-                let at = foot + d * r + UP * (1.12 * (0.35 + rand(i + 9)) + 0.25 * u);
-                let a = (u * PI).sin() * (0.3 + 0.7 * q);
-                self.mote(at, 0.014 + 0.006 * level, tint, 0.8 * a);
-            }
         }
+        let age = self.ticks(h.age);
+        let head = super::healing::Body::of(state, id).map_or(Vec3::splat(99.), |b| b.head());
+        self.charges(
+            id,
+            (age / h.due.max(1) as f32).min(1.),
+            h.power,
+            age * DT,
+            head,
+        );
     }
-    /// A guard bursts into shards.
-    fn shatter(&mut self, cue: Cue, seed: usize) {
-        let t = self.ticks(cue.age) / 30.;
-        let a = 1. - smooth(t);
-        let out = pos((cue.end - cue.at).normalize_or_zero(), 0.);
-        let p = pos(cue.at, 1.) + out * 0.7;
-        let tint = TONES[3];
-        self.halo(p, 0.9 * (1. - t), tint.extend(0.8 * a));
-        for i in 0..26 {
-            let k = seed + i * 17;
-            let angle = rand(k) * TAU;
-            let side = self.cam.right * angle.cos() + self.cam.up * angle.sin();
-            let d = side * (0.4 + rand(k + 2)) + out * 0.7;
-            let q = p + side * 0.35 + d * (1.1 * smooth(t * 1.3)) - UP * (1.3 * t * t);
-            self.flare(q, d * 0.12, 0.05 * (0.5 + rand(k + 5)), tint.extend(a));
-        }
-    }
-    fn swipe(&mut self, cue: Cue, tool: Action) {
+    fn swipe(&mut self, cue: Cue, tool: Action, state: &Snapshot) {
         if tool.tool() {
             let t = self.ticks(cue.age) / 21.;
             if t >= 1. {
@@ -301,95 +218,39 @@ impl Frame {
             );
             return;
         }
-        let (life, span, width) = match tool {
-            Action::Knife if cue.height == 0. => {
-                self.thrust(cue);
-                return;
+        if tool == Action::Knife && cue.height == 0. {
+            self.stabbed(cue);
+        } else {
+            self.smeared(cue, tool, state);
+        }
+    }
+}
+
+/// Whether ice began this blow. Ice bursts where it hits and draws no sparks.
+fn by_ice(state: &Snapshot, cue: &Cue) -> bool {
+    use crate::sim::{Kind::*, Spell::*};
+    let Some(who) = state.actors.get(cue.owner) else {
+        return false;
+    };
+    let since = cue.impact_age as f32 * DT;
+    state
+        .effects
+        .iter()
+        .chain(&state.stream_history)
+        .any(|v| match v.kind {
+            Hit(Lance) => v.direct == Some(cue.owner) && (v.age - since).abs() < 2.5 * DT,
+            // A stream does little at a time. A stronger blow in between starts a count of its own.
+            Ray(Ice) | Tail(Ice) => v.direct == Some(cue.owner) && cue.impact_age >= cue.elapsed,
+            // The front of Frost came by at that moment.
+            Wave(Flash) => {
+                let front = |t: f32| {
+                    let mut then = *v;
+                    then.age = t.max(0.);
+                    then.radius()
+                };
+                let gap = who.gap(v.a);
+                front(v.age - since + 3. * DT) >= gap && front(v.age - since - 3. * DT) <= gap
             }
-            Action::Knife => (7., 1.5, 0.062),
-            Action::Staff => (11., 2.2, 0.11),
-            Action::Wand => (7., 0.8, 0.045),
-            Action::Punch | Action::Bow | Action::Block | Action::Natural(_) => return,
-            Action::Sword => (10., 1.97, 0.094),
-            Action::Axe | Action::Pick => (12., 1.29, 0.14),
-            Action::Cast(_) => return,
-        };
-        let t = self.ticks(cue.age) / life;
-        if t >= 1. {
-            return;
-        }
-        let forward = cue.end - cue.at;
-        let backhand = tool == Action::Knife || tool == Action::Sword && cue.height > 0.;
-        let sign = if (cue.hand == 0) != backhand { 1. } else { -1. };
-        let tint = 0xcdedff;
-        let a = 1. - smooth(t);
-        for edge in [false, true] {
-            let ink = if edge {
-                color(0xfff9df, a)
-            } else {
-                color(tint, a * 0.73)
-            };
-            self.strip(21, ink, if edge { 2. } else { 40. }, 0., |u| {
-                let v = t + u * (1. - t) + 0.29 * smooth(t) - 0.75;
-                let d = circle(v * span * sign).rotate(forward);
-                let p = pos(cue.at + d, 1.03 - v * 0.36);
-                let w = pos(d.normalize_or_zero(), 0.32) * width * (u * PI).sin();
-                if edge {
-                    (p + w * 0.61, w * 0.14)
-                } else {
-                    (p, w)
-                }
-            });
-        }
-    }
-
-    fn thrust(&mut self, cue: Cue) {
-        let t = self.ticks(cue.age) / 6.;
-        if t >= 1. {
-            return;
-        }
-        let d = pos(cue.end - cue.at, 0.);
-        // Two thin lines trail back along the blade from its point.
-        let tip = self.hands[cue.owner][cue.hand] + d * 0.3;
-        for (rise, reach) in [(0.045, 0.5), (-0.045, 0.34)] {
-            self.flare(
-                tip + UP * rise,
-                -d * reach * (1. - t),
-                0.016,
-                color(0xe8f6ff, 0.8 * (1. - t)),
-            );
-        }
-    }
-
-    fn clang(&mut self, cue: Cue, seed: usize) {
-        let t = self.ticks(cue.age) / 14.;
-        let a = 1. - smooth(t);
-        let out = pos((cue.end - cue.at).normalize_or_zero(), 0.);
-        let p = pos(cue.at, 1.1) + out * 0.12;
-        let tint = vec3(1.6, 1.1, 0.42);
-        self.halo(p, 0.5 * a, tint.extend(0.7 * a));
-        for i in 0..11 {
-            let k = seed + i * 31;
-            let angle = rand(k) * TAU;
-            let d = out * 0.6 + self.cam.right * angle.cos() + self.cam.up * angle.sin();
-            let q = p + d * (0.1 + 0.75 * t * (0.5 + rand(k + 1))) - UP * (0.7 * t * t);
-            self.flare(q, d * (0.2 * a), 0.021, tint.extend(a));
-        }
-    }
-
-    fn strike_sparks(&mut self, cue: Cue, seed: usize) {
-        let t = self.ticks(cue.impact_age) / 11.;
-        let tint = vec3(1.33, 0.62, 0.19);
-        let strength = (cue.amount / 25.).clamp(0.24, 1.);
-        let a = strength * (1. - smooth(t));
-        let dir = pos((cue.at - cue.end).normalize_or_zero(), 0.);
-        let center = pos(cue.at, self.chest(cue.at, 1.07)) - dir * 0.26;
-        self.mote(center, 0.17 * a, tint, a);
-        for i in 0..6 {
-            let angle = rand(i + seed) * TAU;
-            let d = dir * 0.71 + self.cam.right * angle.cos() + self.cam.up * angle.sin();
-            let p = center + d * (0.06 + t * 0.58) * strength;
-            self.flare(p, d * (0.27 * a), 0.032, tint.extend(a));
-        }
-    }
+            _ => false,
+        })
 }

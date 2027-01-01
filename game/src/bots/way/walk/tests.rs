@@ -2,7 +2,7 @@ use super::{super::tests::peopled, *};
 use crate::{
     bots::Dice,
     build::storey_at,
-    sim::{Beast, Pad, Server, bell, start::START},
+    sim::{Beast, Pad, Server, start::START},
 };
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -185,8 +185,6 @@ fn walked(all: &[(u32, u32)]) -> (Vec<Run>, Took) {
 /// Whether somebody arrived, or was right to say that there is no way.
 fn fault(run: &Run, (from, to): (u32, u32), way: bool) -> Option<String> {
     let (goal, height) = node(to);
-    // No way goes through the border of First Bell, though its gate stands open.
-    let way = way && !bell::inside(node(from).0) && !bell::inside(goal);
     let fine = match run.ring.filter(|_| !run.no_way) {
         // A tree may stand on the place.
         Some((at, h)) => {
@@ -229,6 +227,8 @@ fn two_hundred_walks_all_over_the_world_arrive() {
             -3.,
         ),
         (Vec2::new(-121., 154.75), 6.1, Vec2::new(-353.5, -261.), 0.),
+        // Down from the wall of the Old Bell.
+        (Vec2::new(220.25, -79.), 2.407, Vec2::new(47.5, -19.5), 3.1),
         (
             Vec2::new(-382.75, 143.25),
             3.8628,
@@ -254,6 +254,60 @@ fn two_hundred_walks_all_over_the_world_arrive() {
     };
     let (near, far) = (waited(45.), waited(f32::MAX));
     assert!(near <= TAP && far <= 60, "{near} and {far} ticks");
+}
+/// Whoever stands on a wall, a roof or a frame gets down from it and goes on.
+#[test]
+fn one_comes_down_from_every_top_in_the_world() {
+    let s = peopled(&[START]);
+    let state = s.snapshot();
+    let own = Own::new(&state.actors);
+    let land = own.land(state, true);
+    let mut tops: HashMap<u16, Vec<u32>> = HashMap::new();
+    for i in own.edges.keys() {
+        tops.entry(own.coast(*i)).or_default().push(*i);
+    }
+    // The nearest free place some metres on from the landing.
+    let on = |l: u32| {
+        let mut seen = HashSet::from([l]);
+        let mut open = VecDeque::from([l]);
+        while let Some(j) = open.pop_front() {
+            if MAP.at(j).distance(MAP.at(l)) > 5. && !land.blocked(j) {
+                return Some(j);
+            }
+            open.extend(
+                (0..8)
+                    .filter_map(|w| MAP.step(j, w))
+                    .filter(|k| seen.insert(*k)),
+            );
+        }
+        None
+    };
+    let mut all = vec![];
+    for mut edges in tops.into_values() {
+        edges.sort_unstable();
+        // Both ends and the middle of each.
+        for i in [0, edges.len() / 2, edges.len() - 1].map(|k| edges[k]) {
+            let landing = own.down(i, own.main).last().copied();
+            let landing = landing.filter(|l| own.coast(*l) == own.main);
+            all.extend(landing.and_then(on).map(|goal| (i, goal)));
+        }
+    }
+    all.sort_unstable();
+    all.dedup();
+    assert!(all.len() > 1000, "{}", all.len());
+    let (runs, _) = walked(&all);
+    let arrives = |r: &Run| !r.no_way && r.ring.is_some_and(|(at, _)| r.at.distance(at) < 0.12);
+    let bad = runs.iter().zip(&all).filter(|(r, _)| !arrives(r));
+    let bad: Vec<_> = bad
+        .map(|(r, p)| format!("{:?} to {:?}: {r:?}", node(p.0), node(p.1)))
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "{} of {}: {}",
+        bad.len(),
+        all.len(),
+        bad.join("\n")
+    );
 }
 #[test]
 fn all_thirty_crossings_of_the_great_cave_are_walkable() {

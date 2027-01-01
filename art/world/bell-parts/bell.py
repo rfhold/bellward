@@ -12,7 +12,7 @@ def course(x0, x1, y, z, deep, high, size=.95, shift=0., m=('Stone', 'Lit', 'Sto
     while x < x1-.01:
         w = size*R.uniform(.8, 1.2)*(shift if i == 0 and shift else 1.)
         if x1-x-w < size*.4: w = x1-x
-        out.append(Solid.box((w-.025, deep+R.uniform(-.05, .05), high-.02), R.choice(m), (x+w/2, y, z)))
+        out.append(Solid.box((w-.025, deep+R.uniform(-.05, .05), high-.02), tone(R.choice(m), R.uniform(.93, 1.07)), (x+w/2, y, z)))
         x += w; i += 1
     return out
 
@@ -28,10 +28,13 @@ def merlons(x0, x1, y, z, deep, n, high=.5, wide=.62):
     return [Solid.box((step*wide, deep, high), 'Lit' if i % 2 else 'Stone', (x0+(i+.5)*step, y, z)) for i in range(n)]
 
 
+def bellmark(x, y, z, k=1., m='Gilt'):
+    """A small gilt bell, flat against what it hangs on."""
+    rows = ((.30, 0), (.31, .05), (.21, .13), (.17, .3), (.12, .4), (.03, .45))
+    ring8 = lambda r, h: [vec(x+math.cos(a)*r*k, y+math.sin(a)*r*k*.3, z+h*k) for a in (q*math.tau/8 for q in range(8))]
+    return [Solid.loft([ring8(r, h) for r, h in rows], lambda i, q: tone(m, 1.12 if i in (0, 3) else (1., .9)[q % 2]), cap0='Deep', cap1=m), lump(R, (.1*k, .07*k, .1*k), 7, 'Brass').moved(x, y, z-.02*k)]
+
+
 def banner(x, y, z, w=.7, h=1.7):
     """Cloth that hangs from z, seen from -Y, with a gilt bell on it."""
-    P = [vec(x-w/2, y, z), vec(x+w/2, y, z), vec(x+w/2, y, z-h*.82), vec(x, y, z-h), vec(x-w/2, y, z-h*.82)]
-    V = P+[p+vec(0, .05, 0) for p in P]
-    cloth = Solid.mesh(V, [(4, 3, 2, 1, 0), (5, 6, 7, 8, 9)]+[(k, (k+1) % 5, 5+(k+1) % 5, 5+k) for k in range(5)], 'Blue')
-    return [cloth, beam((x-w*.65, y, z+.03), (x+w*.65, y, z+.03), .08, .08, 'Gilt'),
-            Solid.box((w*.36, .04, .3), 'Gilt', (x, y-.03, z-h*.52)), Solid.box((w*.54, .04, .08), 'Gilt', (x, y-.03, z-h*.56))]
+    return drape(R, x, y-.03, z, w, h, 'Blue')+bellmark(x, y-.13, z-h*.6, w*.8)

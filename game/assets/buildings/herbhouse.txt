@@ -20,4 +20,7 @@ storey
   basket 0.4,0.4
   bed-green 3.55,0.7
   chest 3.6,2.6 180
-  rug-green 1.6,2.3
+  rug-green-braid 1.6,2.3
+  herbs -0.1,0.5 -90 2.5
+  herbs -0.1,2.5 -90 2.5
+  herbs 3.5,3.1 0 2.5

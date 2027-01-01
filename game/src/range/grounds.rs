@@ -140,8 +140,6 @@ pub fn forms(base: usize, gear: &Gear) -> [Spell; 3] {
 const DEFAULT: [usize; 5] = [0, 1, 6, 4, 5];
 /// Seconds the line of keys stays after the start.
 const TIP: f32 = 30.;
-/// Seconds a click has to be repeated in to skip the school.
-const SURE: f32 = 6.;
 
 /// What the log says when something is refused.
 pub fn reason(why: Refusal) -> String {
@@ -156,6 +154,7 @@ pub fn reason(why: Refusal) -> String {
         Refusal::PackFull => "Your pack is full".into(),
         Refusal::BookFull => "No room in that book".into(),
         Refusal::Bell(why) => why.text().into(),
+        Refusal::Share => "Leave some for those who come after you".into(),
         Refusal::SelfCast(e) => format!("{} does nothing on yourself", BASES[e]),
         Refusal::Needless(4) => "Your health is already full".into(),
         Refusal::Needless(_) => "You are dry and warm".into(),
@@ -222,7 +221,7 @@ fn valid(slots: &[usize; 5]) -> bool {
 /// Where the settings were before they had a file of their own. `cargo clean` deletes it.
 const OLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/grounds-bases.json");
 /// `$XDG_CONFIG_HOME/bellward/settings.json`, or the same below `~/.config`.
-fn settings_path(set: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+pub fn settings_path(set: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
     let folder = |name| set(name).map(PathBuf::from).filter(|f| f.is_absolute());
     let config = folder("XDG_CONFIG_HOME").or_else(|| Some(folder("HOME")?.join(".config")));
     Some(config?.join("bellward/settings.json"))
@@ -283,7 +282,7 @@ impl Settings {
     }
 }
 /// What a settings file says, or what is wrong with it.
-fn parse(data: &[u8]) -> Result<Value, String> {
+pub fn parse(data: &[u8]) -> Result<Value, String> {
     let blank = data.trim_ascii().is_empty();
     match serde_json::from_slice(if blank { b"{}" } else { data }) {
         Ok(all @ Value::Object(_)) => Ok(all),
@@ -292,7 +291,7 @@ fn parse(data: &[u8]) -> Result<Value, String> {
     }
 }
 /// Write a file in one step. After a crash it is the old or the new one, and never a part.
-fn replace(path: &Path, data: &[u8]) -> std::io::Result<()> {
+pub fn replace(path: &Path, data: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(path.parent().unwrap_or(path))?;
     // A link stays a link.
     let path = path.canonicalize().unwrap_or(path.into());
@@ -394,18 +393,16 @@ pub struct Session {
     /// The cell of the tab Keys that waits for a key.
     pub asks: Option<(Act, usize)>,
     /// Keys and buttons that do nothing until they are let go.
-    off: Vec<Press>,
+    pub off: Vec<Press>,
     /// Shows the test world for timing on the map.
     pub large: bool,
     pub paused: bool,
     /// The window has lost the keyboard. The world goes on, and the player stands still.
-    away: bool,
+    pub away: bool,
     /// What happened, with the age of each line in seconds.
     pub log: Vec<(String, f32)>,
     /// Seconds left for the line of keys at the top.
     pub tip: f32,
-    /// Seconds in which another click skips the school.
-    pub skips: f32,
     pub human: usize,
     pub drill: usize,
     /// The small field of the rule tests and capture scenes, instead of the world.
@@ -455,6 +452,8 @@ pub struct Session {
     /// The walk to the cursor, and whether its key is down.
     pub walk: Walk,
     pub walks: bool,
+    /// The start screen and the fight that somebody picked on it.
+    pub launcher: Option<crate::launcher::Launcher>,
 }
 impl Default for Session {
     fn default() -> Self {
@@ -491,7 +490,6 @@ impl Default for Session {
             away: false,
             log: vec![],
             tip: TIP,
-            skips: 0.,
             human: 0,
             drill: 0,
             field: cfg!(test),
@@ -523,6 +521,7 @@ impl Default for Session {
             leaving: None,
             walk: default(),
             walks: false,
+            launcher: None,
         }
     }
 }
@@ -548,6 +547,7 @@ pub fn start(mut game: ResMut<Game>, mut play: ResMut<Session>, capture: Option<
     g.frame.cam.zoom = 1.;
     // Captures step the world themselves.
     g.playing = capture.is_none();
+    crate::launcher::frame(&play, g);
     if let Ok(spec) = std::env::var("GROUNDS_POSE") {
         let mut parts = spec.split(',');
         let spell = parts.next().unwrap_or("");
@@ -593,7 +593,10 @@ fn body(gear: &Gear, slot: usize) -> usize {
 const FARTHEST: f32 = 0.395;
 impl Session {
     pub fn reset(&mut self, g: &mut Range) {
-        if self.world.is_none() && self.remote.is_none() {
+        if self.launcher.is_some() {
+            crate::launcher::begin(self, g);
+            g.server.choose_human(self.human);
+        } else if self.world.is_none() && self.remote.is_none() {
             g.server = if self.field {
                 Server::grounds(self.seed)
             } else {
@@ -742,7 +745,6 @@ impl Session {
     }
     pub fn age(&mut self, dt: f32) {
         self.tip = (self.tip - dt).max(0.);
-        self.skips = (self.skips - dt).max(0.);
         for (_, age) in &mut self.log {
             *age += dt;
         }
@@ -801,9 +803,9 @@ impl Session {
                 Event::NewCircle(i) => format!("You know the {} circle now", CIRCLES[i].name),
                 Event::Lesson(step) => format!("Done: {}", step.text()),
                 Event::Duel(turn) => turn.text().into(),
-                Event::Rang { souls: 0 } => "The gate is open to you".into(),
+                Event::Rang { souls: 0 } => "The bell brings you down to the village".into(),
                 Event::Rang { souls } => {
-                    format!("The gate is open to you. You carry {souls} soul runes")
+                    format!("The bell brings you down to the village, with {souls} soul runes")
                 }
                 Event::TeleportBroke(to, why) => {
                     format!("Your teleport broke: {}", why.words(to))
@@ -814,8 +816,12 @@ impl Session {
                 Event::Woke(end) => end.words().into(),
                 Event::Teleported { to, by } => {
                     let there = CIRCLES[to].name;
-                    match by.map(|id| bonds::name(g.server.snapshot(), id)) {
+                    match by
+                        .filter(|_| to != teleport::island())
+                        .map(|id| bonds::name(g.server.snapshot(), id))
+                    {
                         Some(who) => format!("{who} took you along to the {there} circle"),
+                        None if to == teleport::island() => "You are back on the island".into(),
                         None => format!("You stand in the {there} circle"),
                     }
                 }
@@ -875,19 +881,7 @@ impl Session {
             north: Lie::new(self.turning, &g.frame.cam).north(),
             animal: f.beast.is_some(),
             teams: self.standing().map_or(0, |r| r.teams.len()),
-            skip: self.skip(s),
         }
-    }
-    /// The button that skips the school. Whoever has learnt everything rings the bell instead.
-    fn skip(&self, s: &Snapshot) -> Option<&'static str> {
-        let play = s.play.as_ref()?;
-        let pupil = s.controlled().pupil?;
-        let may = s.you() == s.local && play.may_skip(s.you(), &s.actors[s.you()]);
-        (may && pupil.left().next().is_some()).then(|| match (self.skips > 0., pupil.first) {
-            (false, _) => layout::SKIP[0],
-            (true, true) => layout::SKIP[1],
-            (true, false) => layout::SKIP[2],
-        })
     }
     /// How the race stands, if there is one.
     pub fn standing(&self) -> Option<&Standing> {
@@ -897,7 +891,7 @@ impl Session {
         (self.world.as_ref()).map_or(self.race.as_ref(), World::standing)
     }
     /// Let go of everything. Inputs still down must be released before they act.
-    fn let_go(&mut self, g: &mut Range) {
+    pub fn let_go(&mut self, g: &mut Range) {
         self.pad = default();
         self.tap = None;
         self.lead = None;
@@ -918,13 +912,13 @@ impl Session {
             g.server.cancel_hand(g.server.snapshot().you());
         }
     }
-    fn pause(&mut self, g: &mut Range) {
+    pub fn pause(&mut self, g: &mut Range) {
         self.let_go(g);
         g.playing = false;
         self.elapsed = 0.;
         self.paused = true;
     }
-    fn resume(&mut self, g: &mut Range) {
+    pub fn resume(&mut self, g: &mut Range) {
         g.playing = true;
         self.paused = false;
     }
@@ -1188,6 +1182,12 @@ impl Session {
                             dark: self.dark_wisp,
                         }])
                     }
+                    Kind::Relic if thing.info().id == items::ISLAND => {
+                        Plan::Do(vec![Choice::Travel {
+                            tablet: thing.item,
+                            party: false,
+                        }])
+                    }
                     Kind::Book | Kind::Bag => Plan::Open(i),
                     Kind::Page => {
                         // The held book first, then the open one, then any.
@@ -1244,6 +1244,15 @@ impl Session {
                         let light = if self.dark_wisp { "Show" } else { "Hide" };
                         add(light, "light on the next flight".into(), Plan::WispLight);
                         self.menu = Some(Menu { at, deeds });
+                    } else if info.id == items::ISLAND {
+                        let back = Choice::Travel {
+                            tablet: item,
+                            party: false,
+                        };
+                        add("Teleport", "to the island".into(), one(back));
+                        self.menu = Some(Menu { at, deeds });
+                    } else if info.id == items::SEAL {
+                        self.tell("It is bound to you");
                     } else {
                         let key = self
                             .keys
@@ -1539,12 +1548,6 @@ impl Session {
             Spot::ZoomIn => self.zoom = self.zoom.saturating_sub(1),
             Spot::ZoomOut => self.zoom = (self.zoom + 1).min(REACH.len() - 1),
             Spot::Tip => self.tip = 0.,
-            Spot::Skip if self.skips > 0. => {
-                self.skips = 0.;
-                self.walk.stop();
-                self.pad.pick = Some(Choice::SkipSchool);
-            }
-            Spot::Skip => self.skips = SURE,
             _ => {}
         }
     }
@@ -1651,6 +1654,8 @@ impl Session {
         } else {
             let mut pads = if let Some(world) = &mut self.world {
                 world.before(&g.server)
+            } else if self.bots.is_empty() && self.launcher.is_some() {
+                vec![pad]
             } else if self.bots.is_empty() {
                 let mut pads = vec![pad, self.rival(g)];
                 self.bots.parrots(state, &mut pads);
@@ -1663,6 +1668,9 @@ impl Session {
                 pads[1] = self.rival(g);
             }
             g.server.play_step(pads);
+            if let Some(l) = &mut self.launcher {
+                l.count(&g.server);
+            }
             if let Some(world) = &mut self.world {
                 world.after(&mut g.server);
                 let notices = std::mem::take(&mut world.notices);
@@ -1783,7 +1791,8 @@ impl Session {
         }
         let new = g.server.snapshot();
         let old = self.before.as_ref();
-        g.shown = old.and_then(|old| new.since(old, self.elapsed / DT));
+        let reach = g.frame.cam.reach();
+        g.shown = old.and_then(|old| new.since_near(old, self.elapsed / DT, reach));
         let shown = g.shown.as_ref().unwrap_or(new);
         g.frame.cam.follow(shown);
         g.frame.cam.update(LIVE, shown);
@@ -1868,7 +1877,9 @@ impl Session {
             || crate::lineup::scene(g, name, t)
             || crate::course::scene(g, name, t)
             || crate::casts::scene(g, name, t)
+            || crate::looks::scene(g, name, t)
             || crate::bouts::scene(self, g, name, t)
+            || crate::launcher::scene(self, g, name, t)
             || crate::worlds::scene(self, g, name, t)
             || crate::deaths::scene(self, g, name, t)
             || crate::company::scene(self, g, name, t)
@@ -1876,6 +1887,7 @@ impl Session {
             || crate::gather::scene(self, g, name, t)
             || crate::crafts::scene(self, g, name, t)
             || crate::beasts::scene(self, g, name, t)
+            || crate::duels::scene(g, name, t)
             || self.stroll(g, name, t)
         {
             return;
@@ -2160,7 +2172,7 @@ fn chest_key(g: &Range) -> bool {
         && play.reachable(me.at, me.lift).is_none()
         && play.bench(me).is_none()
 }
-/// Whether the key for things rings the bell of First Bell here.
+/// Whether the key for things rings the bell of the island here.
 fn bell_key(g: &Range) -> bool {
     let s = g.server.snapshot();
     let (me, play) = (&s.actors[s.you()], s.play.as_ref().unwrap());
@@ -2203,6 +2215,17 @@ pub fn input(
         off: &[],
     };
     p.off = real.down(&p.off);
+    let (real, off) = (
+        Now {
+            off: &p.off.clone(),
+            ..real
+        },
+        time.delta_secs(),
+    );
+    if crate::launcher::input(p, g, &real, (&keys, &mouse), *window, off) {
+        typed.read().for_each(drop);
+        return;
+    }
     if p.trade.is_some() {
         p.age(time.delta_secs());
         if !window.focused || p.away {
@@ -2448,6 +2471,7 @@ pub fn input(
         p.clear();
     }
     if now.just(Act::Again) && p.remote.is_none() {
+        crate::launcher::again(p);
         p.reset(g)
     }
     // They would take a character of a saved world away from its script.
@@ -2456,7 +2480,7 @@ pub fn input(
         p.human = (p.human + 1) % 6;
         g.server.choose_human(p.human)
     }
-    if now.just(Act::Drill) && free {
+    if now.just(Act::Drill) && free && p.launcher.is_none() {
         g.server.cancel_drill();
         p.drill = (p.drill + 1) % DRILLS.len();
         p.drill_start = g.server.snapshot().tick;
@@ -3468,30 +3492,6 @@ mod tests {
         app
     }
     #[test]
-    fn two_clicks_skip_the_school_and_one_does_not() {
-        let mut app = controls();
-        tick(&mut app, &[], &[]);
-        let pupil = bell::Pupil::new(true);
-        let g = &mut app.world_mut().resource_mut::<Game>().into_inner().0;
-        (g.server, g.shown) = (Server::village(), None);
-        let (actors, play) = g.server.stage();
-        actors[0].at = bell::WAKE;
-        play.fighters[0].pupil = Some(pupil);
-        tick(&mut app, &[], &[]);
-        click(&mut app, Spot::Skip, MouseButton::Left);
-        assert!(session(&app).skips > 0. && me(&app).pupil.is_some());
-        // It forgets the first click after a while.
-        session_mut(&mut app).age(SURE);
-        click(&mut app, Spot::Skip, MouseButton::Left);
-        assert!(me(&app).pupil.is_some());
-        click(&mut app, Spot::Skip, MouseButton::Left);
-        assert!(me(&app).pupil.is_none());
-        let at = game(&app).server.snapshot().actors[0].at;
-        assert!(!bell::inside(at), "{at}");
-        let size = Vec2::new(1280., 720.);
-        assert_eq!(session(&app).view(game(&app), size).skip, None);
-    }
-    #[test]
     fn the_pack_wears_stows_uses_and_drops_by_click_list_and_drag() {
         use MouseButton::Left;
         let item = |id| items::index(id);
@@ -4232,16 +4232,24 @@ mod tests {
             let cursor = (uv + Vec2::ONE) * 0.5 * window.size();
             window.set_cursor_position(Some(cursor));
             tick(&mut app, &[Space], &[]);
-            for _ in 0..3 {
+            let struck = |app: &App| {
+                let s = game(app).server.snapshot();
+                s.effects.iter().find(|e| e.kind == Hit(Strike)).copied()
+            };
+            // The hit comes after its warning, which marks the same place.
+            let mut warned = 0;
+            let mut hit = struck(&app);
+            while hit.is_none() && warned < 60 {
+                let s = game(&app).server.snapshot();
+                let hand = s.play.as_ref().unwrap().fighters[0].gesture;
+                let (mark, _, _) = hand.warns().unwrap();
+                assert!(mark.distance(projected) < 0.001);
+                warned += 1;
                 tick(&mut app, if held { &[Space] } else { &[] }, &[]);
+                hit = struck(&app);
             }
-            let hit = game(&app)
-                .server
-                .snapshot()
-                .effects
-                .iter()
-                .find(|e| e.kind == Hit(Strike))
-                .unwrap();
+            let hit = hit.unwrap();
+            assert!(warned > 3);
             assert!(hit.height > 0. && hit.a.distance(projected) < 0.001);
             hit.a
         };

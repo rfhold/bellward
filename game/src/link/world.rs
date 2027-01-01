@@ -235,8 +235,9 @@ impl World {
                 skills: Default::default(),
             });
         }
+        let mut moment = ground_file.moment.take().unwrap_or_else(Moment::new);
+        let moved = folk::move_up(&mut sheets, &mut moment);
         parts.extend(sheets.iter().map(newcomer));
-        let moment = ground_file.moment.take().unwrap_or_else(Moment::new);
         let known: BTreeSet<_> = moment.people.keys().cloned().collect();
         let room = room.unwrap_or(parts.len());
         let (mut server, ages, strange, unknown) =
@@ -307,8 +308,11 @@ impl World {
                     play.fighters[id].outlaw = true;
                     play.fighters[id].reputation = -3;
                 }
-                if !known.contains(&sheet.name) {
+                if !known.contains(&sheet.name) || moved.contains(&sheet.name) {
                     folk.stock(&mut play.fighters[id]);
+                }
+                if folk.role == folk::Role::Guard {
+                    play.seal(id);
                 }
             }
             let brain = Box::new(brain);

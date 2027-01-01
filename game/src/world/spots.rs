@@ -93,6 +93,8 @@ struct Put<'a> {
     /// Every rock is wider, higher and more slanted than its model in its own way.
     shape: Mat3,
     sway: Sway,
+    /// Below ground rocks get the light of the caves.
+    kind: f32,
     tint: &'a dyn Fn(Vec3) -> Vec3,
 }
 
@@ -120,7 +122,7 @@ impl Frame {
                 }
                 pos(how.at, 0.) + v
             });
-            self.face(p, (how.tint)(f.color), 1.);
+            self.face(p, (how.tint)(f.color), how.kind);
             if p.iter().any(|v| v.y > 0.) && self.faces_light(p) {
                 self.shadow(p.map(|v| v.with_y(v.y.max(0.))));
             }
@@ -139,6 +141,7 @@ impl Frame {
             return false;
         };
         let hot = a.heat.clamp(0., 1.);
+        let below = a.lift < -1.75;
         let shake = 0.4 * a.flinch * (a.flinch * 45.).sin();
         let shade = if sort.rock() {
             0.86 + 0.24 * rand(key + 11)
@@ -155,7 +158,10 @@ impl Frame {
                 Mat3::IDENTITY
             },
             sway,
+            kind: if below { 180. } else { 1. },
             tint: &|c| {
+                let grey = Vec3::splat(c.dot(glam::vec3(0.3, 0.55, 0.15)));
+                let c = if below { c.lerp(grey, 0.35) * 0.62 } else { c };
                 (c * shade)
                     .lerp(rgb(0xa7d9dc), a.chill.clamp(0., 1.) * 0.4)
                     .lerp(rgb(0xff5a1c), hot * 0.45)
@@ -163,7 +169,9 @@ impl Frame {
         };
         let still = |v: Vec3| v;
         if sort.rock() {
-            self.skirt(a.at, 1.2, 0.12, key);
+            if !below {
+                self.skirt(a.at, 1.2, 0.12, key);
+            }
             let lump = model["full"][key % model["full"].len()].color * shade;
             for n in 0..key % 4 {
                 let angle = put.turn + (n as f32 + rand(key + n + 21)) * 2.1;
@@ -267,6 +275,7 @@ impl Frame {
             let put = Put {
                 at: p.at,
                 turn,
+                kind: 1.,
                 size: if p.sort.foot().is_some() {
                     1.
                 } else {
@@ -367,7 +376,7 @@ impl Frame {
             v.position[2] += shift.y;
             if v.ink[2] == 146. {
                 // It sways as a whole, not blade by blade.
-                (v.ink[0], v.ink[2]) = (0., 1.);
+                v.ink = [0., 0., 1., 0.];
             }
         }
     }

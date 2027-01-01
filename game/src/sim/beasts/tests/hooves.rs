@@ -141,3 +141,153 @@ fn a_unicorn_kick_throws_a_character_off_their_feet() {
     t.wait(40);
     assert!(t.other().at.distance(at) > 0.8);
 }
+
+/// How long a bull runs, in ticks, while its foe stands at `aside`.
+fn gallops(w: &mut Wild, aside: Vec2) -> usize {
+    let runs = |w: &Wild| w.mob(1).playing(Clip::Charge).is_some();
+    assert!(w.until(400, runs), "it never charges");
+    let mut ticks = 1;
+    while w.mob(1).playing(Clip::Charge).is_some() {
+        // Whoever stood there is out of its way by now.
+        w.seat(0, aside);
+        w.tick();
+        ticks += 1;
+    }
+    ticks
+}
+#[test]
+fn a_wild_bull_runs_as_far_as_its_foe_is_away() {
+    let mut all = vec![];
+    for far in [4., 14.] {
+        let at = vec2(-14., 12.);
+        let mut w = Wild::new(&[at + Vec2::X * far], Beast::Bull, &[at]);
+        w.hurt(0, 1);
+        all.push(gallops(&mut w, vec2(0., -19.)));
+    }
+    assert!(all[1] > all[0] + 30, "{all:?} ticks");
+    // One that somebody leads always runs two strides.
+    let mut t = Led::new(Beast::Bull, &[]);
+    t.seat(1, vec2(-18., -18.), 0.);
+    t.aim = t.me().at + Vec2::X * 14.;
+    t.tap(Button::Right);
+    let mut ticks = 0;
+    for _ in 0..300 {
+        t.tick();
+        ticks += usize::from(t.body().playing(Clip::Charge).is_some());
+    }
+    assert!((60..=68).contains(&ticks), "{ticks} ticks");
+}
+/// A bull that has just run into a tree, its foe behind that, and the place of the tree.
+fn rammed() -> (Wild, Vec2) {
+    let mut s = Server::crowd(5, &[part("One", AT, &[]), part("Two", AT, &[])]);
+    let mut trees = s.snapshot().actors.iter().filter(|a| a.kind == Body::Post);
+    let fits = |a: &&Actor| a.hp > 0. && (1.0..14.).contains(&a.at.y) && a.at.x.abs() < 14.;
+    let tree = trees.find(fits).expect("no tree").at;
+    bare(&mut s, Some(tree));
+    let side = Vec2::X * if tree.x > 0. { -1. } else { 1. };
+    let (actors, play) = s.stage();
+    for (id, at) in [(0, tree + side * 1.6), (1, tree + side * 9.)] {
+        actors[id].at = at;
+        play.fighters[id].previous_at = at;
+    }
+    let mut w = Wild::of(s, 1, Beast::Bull, 1);
+    w.hurt(0, 1);
+    // Its foe has gone behind the tree.
+    gallops(&mut w, tree - side * 3.);
+    (w, tree)
+}
+#[test]
+fn a_bull_that_runs_into_a_tree_stands_dazed() {
+    let (mut w, tree) = rammed();
+    let dazed = w.play().fighters[1].stagger;
+    assert!(w.at(1).distance(tree) < 2.5, "it never got to the tree");
+    assert!(dazed > 90, "dazed for {dazed} ticks");
+    // It does nothing while it is.
+    for _ in 0..90 {
+        w.tick();
+        assert_eq!(w.act(1), None);
+    }
+}
+#[test]
+fn a_dazed_bull_neither_walks_nor_turns_for_two_seconds_and_can_be_hit() {
+    let (mut w, _) = rammed();
+    let bull = |w: &Wild| w.s.snapshot().actors[1];
+    let start = bull(&w);
+    let mut ticks = 0;
+    loop {
+        if ticks == 60 {
+            assert!(bull(&w).hp == start.hp && bull(&w).at.distance(start.at) < 0.06);
+            let mob = w.mob(1);
+            let shown = mob.playing(Clip::Dazed).is_some();
+            assert_eq!(shown, mob.model().has(Clip::Dazed));
+            // Its foe comes round to its flank and strikes.
+            w.arm(0, &["A01"]);
+            w.seat(0, start.at + start.dir.perp() * (start.radius() + 1.));
+            w.pads[0] = Pad {
+                aim: start.at,
+                action: Some(Action::Sword),
+                ..Default::default()
+            };
+        }
+        w.tick();
+        ticks += 1;
+        // In the tick in which it comes to it may strike again.
+        if w.play().fighters[1].stagger == 0 {
+            break;
+        }
+        assert_eq!((w.act(1), bull(&w).dir), (None, start.dir), "tick {ticks}");
+    }
+    assert_eq!(ticks, 120);
+    assert!(bull(&w).hp < start.hp);
+    assert!(w.until(90, |w| w.act(1).is_some()), "it never strikes back");
+}
+#[test]
+fn a_unicorn_blinds_its_foe_and_then_runs_at_them() {
+    let at = vec2(-10., 12.);
+    let mut w = Wild::new(&[at + Vec2::X * 6.], Beast::Unicorn, &[at]);
+    let (mut moves, mut before) = (vec![], None);
+    for _ in 0..1500 {
+        w.tick();
+        let now = w.act(1);
+        if now != before {
+            moves.extend(now);
+        }
+        before = now;
+    }
+    let after = |m: &[&str]| m[0] == "flash" && m[1] == "lance";
+    assert!(moves.windows(2).any(after), "{moves:?}");
+}
+#[test]
+fn a_hit_ends_the_healing_of_a_wild_unicorn() {
+    let at = vec2(-10., 12.);
+    let mut w = Wild::new(&[at + Vec2::X * 9.], Beast::Unicorn, &[at]);
+    let most = whole(Beast::Unicorn);
+    w.stage().0[1].hp = most * 0.4;
+    let heals = |w: &Wild| w.act(1) == Some("heal");
+    let mut healed = false;
+    for _ in 0..3000 {
+        // They keep off.
+        let away = w.at(0) - w.at(1);
+        let near = away.length() < 8.;
+        w.pads[0].movement = if near {
+            Vec2::from_angle(0.8).rotate(away).normalize_or(Vec2::X)
+        } else {
+            Vec2::ZERO
+        };
+        w.tick();
+        healed = heals(&w);
+        if healed {
+            break;
+        }
+    }
+    assert!(healed, "it never heals");
+    let (actors, play) = w.stage();
+    let (me, n) = (actors[1], play.balance.clone());
+    play.fighters[1].jolt(&me, most * 0.02, 10_000, &n);
+    w.tick();
+    assert!(heals(&w), "a scratch stops it");
+    let (_, play) = w.stage();
+    play.fighters[1].jolt(&me, most * 0.05, 10_001, &n);
+    w.tick();
+    assert!(!heals(&w), "it heals on");
+}

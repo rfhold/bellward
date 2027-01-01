@@ -7,6 +7,8 @@ pub mod arena;
 pub mod bonds;
 pub mod brains;
 mod decision;
+#[cfg(feature = "minds")]
+pub mod fights;
 mod orders;
 mod parrots;
 mod sight;

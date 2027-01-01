@@ -2,6 +2,7 @@
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "_kit"))
 from shape import *
+import hand as H
 
 R = random.Random(413)
 colors = {
@@ -10,7 +11,7 @@ colors = {
     'Slate': (61, 68, 86), 'Iron': (45, 48, 60), 'Shade': (31, 32, 44),
     'Pit': (14, 14, 23), 'Gold': (192, 146, 83), 'Bronze': (122, 85, 57),
     'Ivy': (50, 74, 63), 'Fern': (82, 107, 80), 'Clay': (83, 66, 63),
-    'Soil': (63, 53, 55), 'Oak': (91, 47, 47), 'Wine': (114, 54, 48),
+    'Soil': (63, 53, 55), 'Oak': (91, 47, 47), 'Wine': (114, 54, 48), 'leaf turf': (92, 118, 78),
 }
 
 

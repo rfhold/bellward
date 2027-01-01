@@ -1,7 +1,8 @@
 use crate::{
     draw::*,
+    lamps,
     sim::{Effect, Kind::*, Snapshot, Spell::*},
-    spells::beam::{PINK, smooth},
+    spells::beam::smooth,
     spells::held,
 };
 use glam::{Vec2, Vec3, vec3, vec4};
@@ -12,7 +13,6 @@ pub(crate) const FROST: Vec3 = vec3(0.17, 0.71, 1.26);
 const DUST: Vec3 = vec3(0.58, 0.39, 0.19);
 /// Paving lies this high. On the floors of buildings nobody raises dust.
 const PAVED: f32 = 0.06;
-const JADE: Vec3 = vec3(0.015, 1.32, 0.49);
 
 pub(crate) fn stream_contact(v: Effect) -> bool {
     !v.quenched && v.arrived() && (v.direct.is_some() || v.struck.is_some())
@@ -36,6 +36,7 @@ impl Frame {
             return false;
         }
         self.sloped(at, lift);
+        self.by = lamps::NOBODY;
         true
     }
 
@@ -43,6 +44,7 @@ impl Frame {
         if state.play.is_some() {
             for &v in &state.stream_history {
                 if v.kind == Ray(Link) && self.show_cast(v.a, v.lift) {
+                    self.by = v.owner;
                     self.heal_drift(v, state);
                 }
             }
@@ -53,6 +55,7 @@ impl Frame {
             if !self.show_cast(v.a, v.lift) {
                 continue;
             }
+            self.by = v.owner;
             match v.kind {
                 Shot(Orb) => self.along(v, |f| f.orb_wake(v, 0.)),
                 OrbWard | Hit(Orb) if v.power > 0. => self.along(v, |f| f.orb_wake(v, v.age)),
@@ -60,19 +63,32 @@ impl Frame {
             }
         }
         self.fields(state);
+        self.strike_marks(state);
+        self.pushes(state);
+        // Lances that hit at the same moment share their light, so that it never fills the ground.
+        let hits = (state.effects.iter())
+            .filter(|v| v.kind == Hit(Lance) && v.age < 0.15)
+            .count();
+        let share = 1. / (hits.max(1) as f32).sqrt();
         for &v in &state.effects {
             if !self.show_cast(v.a, v.lift) {
                 continue;
             }
+            self.by = v.owner;
             match v.kind {
                 // A held spell shows its weaker waves in its field.
                 Wave(Nova | Burst | Flash | Mend | Revive) if v.wane > 0. => {}
                 Wave(Burst) => self.lightning_burst(v, state),
                 Wave(Vortex) if state.play.is_none() => self.vortex(v),
-                Shot(Lance) | Hit(Lance) => self.lance(v),
+                Shot(Lance) | Hit(Lance) => {
+                    let thrower = state.actors.get(v.owner).map(|a| a.at);
+                    self.lance(v, state.tick, share, thrower);
+                }
                 Wave(Nova) => self.nova(v, state),
-                Wave(Gust) if state.play.is_some() => self.gust_ring(v),
-                Ray(Push) if state.play.is_some() => self.push_front(v),
+                Wave(Gust) if state.play.is_some() => self.gusted(v, state),
+
+                // Drawn by `pushes`, longer than the rules keep it.
+                Ray(Push) if state.play.is_some() => {}
                 Wave(Mend | Revive) if state.play.is_some() => self.heal_wave(v, state),
                 Wave(Flash) => self.frost(v, held::settled(state, v)),
                 Wave(Gust | Mend | Revive) => self.mist_wave(v),
@@ -82,6 +98,7 @@ impl Frame {
                 _ => {}
             }
         }
+        self.rubble(state);
         for (j, p) in state.actors.iter().enumerate() {
             if j < self.posed.len() && !self.posed(j) {
                 continue;
@@ -98,11 +115,8 @@ impl Frame {
                 }
             }
             if p.shock > 0. && p.kind.living() {
-                self.halo(
-                    pos(p.at, self.chest(p.at, 1.03)),
-                    1.6,
-                    vec4(0., 0.58, 1.8, 0.13),
-                );
+                let middle = pos(p.at, self.chest(p.at, p.waist()));
+                self.crawls(middle, p.bulk(), smooth(p.shock * 5.) * 0.9, j * 97 + 5);
             }
             if p.heal > 0. {
                 if state.play.is_some() {
@@ -138,6 +152,7 @@ impl Frame {
             if !self.show_cast(v.a, v.lift) {
                 continue;
             }
+            self.by = v.owner;
             match v.kind {
                 Ward(Dome) if v.born == 0 => continue,
                 Ward(s) => self.shield(v, s, state),
@@ -147,6 +162,7 @@ impl Frame {
         }
         self.arcane(state);
         self.fire(state);
+        self.storm_lights(state);
         for &arc in &state.discharges {
             if !self.show_cast(arc.ray.a, arc.ray.lift) {
                 continue;
@@ -158,8 +174,9 @@ impl Frame {
             if !self.show_cast(v.a, v.lift) {
                 continue;
             }
+            self.by = v.owner;
             match v.kind {
-                Hit(Strike) => self.lightning_strike(v),
+                Hit(Strike) => self.lightning_strike(v, state),
                 Hit(Burst) => self.burst_target(v, state),
                 Shot(Orb) => self.orb(v),
                 OrbLaunch => self.around(v, |f| f.orb_launch(v)),
@@ -181,17 +198,7 @@ impl Frame {
                         );
                     }
                 }
-                Arc => {
-                    for j in 0..5 {
-                        self.filament(
-                            pos(v.a, 0.05),
-                            pos(v.a + circle(1.256 * j as f32) * 1.42, 0.05),
-                            0.035,
-                            j + (self.time * 12.) as usize,
-                            0.85,
-                        )
-                    }
-                }
+                Arc => self.frost_arcs(v),
                 _ => {}
             }
         }
@@ -203,40 +210,6 @@ impl Frame {
         self.surges(state);
         self.beam_afterlight(state);
         self.flourish(state);
-    }
-
-    fn beam_clash(&mut self, v: Effect, healing: bool) {
-        let at = pos(v.a, 1.25);
-        let axis = pos(v.b, 0.);
-        let across = axis.cross(UP);
-        let counter = if healing {
-            JADE
-        } else {
-            vec3(1.35, 0.19, 0.82)
-        };
-        let glow = (PINK + counter) * 0.7;
-        let pulse = 0.91 + 0.09 * (self.time * 14.).sin();
-        self.glow(v.a, v.a, glow, 1.64);
-        self.halo(at, 0.98 * pulse, glow.extend(0.84));
-        self.halo(at, 0.31 * pulse, vec4(3.8, 2.55, 3.08, 0.86));
-        for j in 0..22 {
-            let k = j * 47;
-            let age = (self.time * (1.9 + 1.35 * rand(k)) + rand(k + 7)).fract();
-            let phi = TAU * rand(k + 12) + 0.4 * age;
-            let out = across * phi.cos() + UP * phi.sin();
-            let sign = if j % 2 == 0 { 1. } else { -1. };
-            let tint = if sign > 0. { counter } else { PINK };
-            let travel = age * (1.7 - age) * (0.46 + rand(k + 5) * 0.91);
-            let bent = out + axis * (sign * age * 0.47);
-            let p = at + bent * travel - UP * (0.27 * age * age);
-            let a = (1. - age * age) * pulse;
-            self.flare(
-                p,
-                -bent * (0.11 + 0.16 * (1. - age)),
-                0.016 + 0.018 * a,
-                (tint * 2. + Vec3::splat(0.42)).extend(a),
-            );
-        }
     }
 
     fn vapour(&mut self, v: Effect) {

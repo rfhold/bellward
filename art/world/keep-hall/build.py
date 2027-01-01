@@ -14,34 +14,36 @@ for s in (-1, 1):
 t.add('full/walls', walls)
 RIDGE, EAVE, OUT = 4.75, 1.75, 3.05
 def on(y, up=0.): return RIDGE-(RIDGE-EAVE)*abs(y)/OUT+up
-t.add('full/gables', [Solid.mesh([vec(s*W+x, y, z) for x in (-.1, .1) for y, z in ((-D, H), (D, H), (0, on(0)-.12))], [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], 'Board') for s in (-1, 1)])
+gable = []
+for s in (-1, 1):
+    y = -D
+    while y < D-.05:
+        w = min(R.uniform(.28, .46), D-y); q = R.uniform(.84, 1.14); d = R.uniform(.1, .15); hi = lambda v: on(v)-.1
+        P = [(y+.01, H), (y+w-.01, H), (y+w-.01, hi(y+w-.01))]+([(0, hi(0))] if y < 0 < y+w-.01 else [])+[(y+.01, hi(y+.01))]
+        gable.append(Solid.loft([[vec(s*W+e, a, b) for a, b in P] for e in ((-d, d) if s > 0 else (d, -d))], lambda i, k, q=q: tone('Board', q*.8), tone('Board', q))); y += w
+    gable += [beam((s*(W+.16), -D-.1, H), (s*(W+.16), D+.1, H), .16, .22, 'Knot'), Solid.box((.12, .62, .5), 'glow window', (s*(W+.12), 0, 2.9))]+[beam((s*(W+.19), -.4, z), (s*(W+.19), .4, z), .12, .12, 'Knot') for z in (2.88, 3.42)]+[beam((s*(W+.19), v*.34, 2.85), (s*(W+.19), v*.34, 3.45), .1, .1, 'Knot') for v in (-1, 1)]
+t.add('full/gables', gable)
+E = W+.6
 roof, white = [], []
 for s in (-1, 1):
-    for row in range(4):
-        a, b = OUT*(1-row/4), max(0, OUT*(1-(row+1)/4)-.1)
-        for i in range(8):
-            x0, x1 = -W-.6+(2*W+1.2)*i/8, -W-.6+(2*W+1.2)*(i+1)/8-.02
-            V = [vec(x0, s*a, on(a)), vec(x1, s*a, on(a)), vec(x1, s*b, on(b)), vec(x0, s*b, on(b))]
-            V += [p+vec(0, 0, .2) for p in V]
-            roof.append(Solid.mesh(V, [(0, 1, 2, 3), (7, 6, 5, 4), (1, 0, 4, 5), (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)], R.choice(('Board', 'Hide', 'Board', 'Pelt'))))
-            if R.random() < (.92 if row in (0, 3) else .72):
-                lift, k = R.uniform(.3, .4), R.uniform(.02, .12)
-                V = [vec(x0-.03, s*(a+k), on(a, .16)), vec(x1+.05, s*(a+k), on(a, .16)), vec(x1+.05, s*b, on(b, .16)), vec(x0-.03, s*b, on(b, .16))]
-                V += [p+vec(0, 0, lift-.16) for p in V]
-                white.append(Solid.mesh(V, [(0, 1, 2, 3), (7, 6, 5, 4), (1, 0, 4, 5), (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)], R.choice(('Powder', 'Powder', 'Drift'))))
+    C = ((-E, s*OUT, on(OUT)), (E, s*OUT, on(OUT)), (-E, 0, on(0)), (E, 0, on(0)))
+    roof += shingles(R, C, 'Board', 6, .56, .1)
+    white += [mantle(R, C, .30, 1., .0, .42 if s < 0 else .7, .34), mantle(R, C, .12, .62, .46, .78, .26), mantle(R, C, .55, 1., .40, 1., .36), mantle(R, C, .03, .2, .1, .36, .2)]
+    white += icicles(R, (-E+.3, s*(OUT+.02), on(OUT)+.05), (E-.3, s*(OUT+.02), on(OUT)+.05), 16, .42)
 t.add('full/roof', roof); t.add('full/white', white)
+t.add('full/ridge', [ridge(R, (-E+.1, 0, on(0)+.34), (E-.1, 0, on(0)+.34), .24)])
 ends = []
 for s in (-1, 1):
     x = s*(W+.62)
     for q in (-1, 1): ends.append(beam((x, q*(OUT+.1), EAVE), (x, -q*.55, on(0)+.75), .2, .3, 'Bark'))
-ends.append(tube([(-W-.8, 0, on(0)+.2), (W+.8, 0, on(0)+.2)], [.2, .2], bark, 7, cap='Sap'))
+for s in (-1, 1): ends += beast(R, (s*(W+.62), 0, on(0)+.32), (s, 0, 0), 1.25)
 t.add('full/ends', ends)
-t.add('full/chimney', courses(1.9, 2.9, lambda x: 6., .9, .9, .5, .6))
+t.add('full/chimney', [c for i in range(12) for w in [.98-.03*(i % 2)-.02*(i//4)] for c in stones(R, 2.4-w/2, 2.4+w/2, .95, w*.94, 1.4+i*.38, 1, .52, .38, STONE[i % 4], .02)]+[Solid.box((1.16, 1.12, .16), 'Lit', (2.4, .95, 5.92)), Solid.box((.6, .56, .06), 'Gloom', (2.4, .95, 6.07)), snow(2.05, .7, 6.08, .5, .5, .16)])
 porch = [beam((x, -D-1.5, -.1), (x, -D-1.5, 2.3), .24, .24, 'Bark') for x in (-1.25, 1.25)]
 for s in (-1, 1):
-    porch += [beam((0, -D-.75, 3.35), (s*1.75, -D-.75, 2.1), 1.9, .14, 'Board'), beam((s*.1, -D-.75, 3.5), (s*1.65, -D-.75, 2.36), 1.8, .18, 'Powder'), beam((s*1.85, -D-1.72, 1.98), (-s*.35, -D-1.72, 3.65), .16, .2, 'Bark')]
-t.add('full/porch', porch)
-t.add('full/door', [Solid.box((1.7, .2, 1.95), 'Knot', (0, -D-.16, 0)), Solid.box((1.3, .14, 1.78), 'Plank', (0, -D-.24, 0)), Solid.box((.05, .16, 1.78), 'Gloom', (0, -D-.25, 0))]+[Solid.box((1.3, .07, .1), 'Iron', (0, -D-.33, z)) for z in (.45, 1.3)]+[Solid.box((2.2, .9, .14), 'Lit', (0, -D-.7, -.04))])
+    porch += [*shingles(R, ((s*1.75, -D-1.7, 2.1), (s*1.75, -D+.2, 2.1), (0, -D-1.7, 3.35), (0, -D+.2, 3.35)), 'Board', 4, .45, .08), mantle(R, ((s*1.75, -D-1.62, 2.12), (s*1.75, -D+.2, 2.12), (0, -D-1.62, 3.37), (0, -D+.2, 3.37)), .16, 1., 0, 1., .24), beam((s*1.85, -D-1.72, 1.98), (-s*.35, -D-1.72, 3.65), .16, .2, 'Bark')]
+t.add('full/porch', porch+[ridge(R, (0, -D-1.62, 3.6), (0, -D+.4, 3.6), .15, wide=.45)]+beast(R, (0, -D-1.74, 3.5), (0, -1, 0), .7)+icicles(R, (-1.75, -D-1.6, 2.14), (-1.75, -D, 2.14), 5, .3)+icicles(R, (1.75, -D-1.6, 2.14), (1.75, -D, 2.14), 5, .3))
+t.add('full/door', [Solid.box((1.7, .2, 1.95), 'Knot', (0, -D-.16, 0)), *planks(R, ((-.64, -D-.24, .04), (.64, -D-.24, .04), (-.64, -D-.24, 1.8), (.64, -D-.24, 1.8)), 'Plank', .21, .08), Solid.box((.035, .1, 1.76), 'Gloom', (0, -D-.29, .04))]+[Solid.box((1.24, .07, .1), 'Iron', (0, -D-.35, z)) for z in (.45, 1.4)]+[lump(R, (.12, .1, .2), 7, 'Brass').moved(s*.13, -D-.38, .95) for s in (-1, 1)]+[Solid.box((2.2, .9, .14), 'Lit', (0, -D-.7, -.04))])
 windows = []
 for x in (-3.3, 3.3):
     windows += [Solid.box((1., .16, .74), 'Knot', (x, -D-.18, .98)), Solid.box((.78, .12, .52), 'glow window', (x, -D-.24, 1.09)), Solid.box((.07, .1, .52), 'Knot', (x, -D-.3, 1.09))]

@@ -98,6 +98,91 @@ fn contact_refreshes_incident_and_only_world_pvp_gets_protection() {
 }
 
 #[test]
+fn whoever_carries_the_seal_never_loses_reputation() {
+    let marks = |p: &Play| [0, 1, 2].map(|i| p.fighters[i].reputation);
+    for sealed in [true, false] {
+        let fresh = |marks: [i8; 3]| {
+            let mut p = world();
+            if sealed {
+                p.seal(0);
+                p.seal(0);
+            }
+            for (f, mark) in p.fighters.iter_mut().zip(marks) {
+                f.reputation = mark;
+            }
+            p
+        };
+        // It strikes and kills somebody of good name, and then one more.
+        let mut p = fresh([0, 2, 0]);
+        p.hostile(0, 1, 100., 1.);
+        let struck = marks(&p);
+        p.hostile(0, 1, 90., 90.);
+        let killed = marks(&p);
+        p.hostile(0, 2, 90., 90.);
+        let own = if sealed { [0, 0, 0] } else { [-1, -2, -3] };
+        assert_eq!(struck, [own[0], 2, 0]);
+        assert_eq!(killed, [own[1], 1, 0]);
+        assert_eq!(marks(&p), [own[2], 1, 0]);
+        assert_eq!(p.judgments.len(), 3);
+        assert_eq!(p.judgments[1].attacker, [own[0], own[1]]);
+        assert_eq!(p.judgments[1].victim, [2, 1]);
+        // It dies with a good name, and with a bad one.
+        for (mark, left) in [(2, if sealed { 2 } else { 1 }), (-2, -1), (0, 0)] {
+            let mut p = fresh([mark, -3, 0]);
+            p.hostile(1, 0, 50., 50.);
+            assert_eq!(p.fighters[0].reputation, left);
+            assert_eq!(p.judgments[0].victim, [mark, left]);
+        }
+        // Each red one that it kills still counts, up to three.
+        let mut p = fresh([0, -2, -1]);
+        for (whom, now) in [(1, 1), (2, 2), (1, 3)] {
+            p.hostile(0, whom, 50., 50.);
+            assert_eq!(p.fighters[0].reputation, now);
+        }
+    }
+}
+#[test]
+fn nobody_lets_go_of_the_seal_and_it_is_still_there_after_the_grave() {
+    use crate::sim::{Pad, items::Pick};
+    let seal = items::index(items::SEAL).unwrap();
+    let mut server = Server::crowd(7, &parts());
+    let has = |s: &mut Server, id: usize| s.stage().1.fighters[id].gear.count(seal);
+    server.stage().1.fighters[0].gear.pack = vec![Thing::new(items::index("U05").unwrap()); 28];
+    server.stage().1.seal(0);
+    server.stage().1.seal(0);
+    let f = &server.stage().1.fighters[0];
+    assert_eq!((f.gear.pack.len(), f.gear.count(seal)), (PACK_SLOTS, 1));
+    assert_eq!(f.trade.owed.len(), 1);
+    let place = f.gear.pack.iter().position(|t| t.item == seal).unwrap();
+    for pick in [
+        Pick::DropPack(place),
+        Pick::DropStack(place),
+        Pick::DropSome { place, count: 1 },
+    ] {
+        assert!(server.stage().1.fighters[0].gear.drop_pick(pick).is_none());
+        let pad = Pad {
+            pick: Some(pick),
+            ..Default::default()
+        };
+        server.play_step([pad, Pad::default()]);
+        assert_eq!(has(&mut server, 0), 1, "{pick:?}");
+    }
+    server.stage().0[0].hp = 0.;
+    server.bury(0);
+    let play = server.stage().1;
+    let grave = play.grave_of(0).unwrap();
+    assert_eq!(grave.gear.count(seal), 1);
+    assert!(!crate::sim::ghost::may_take(grave, 1, seal));
+    // The owner still counts as one who has it, and gets no second one.
+    play.incidents.enabled = true;
+    play.seal(0);
+    play.hostile(0, 1, 100., 1.);
+    assert_eq!(play.fighters[0].reputation, 0);
+    assert_eq!(play.grave_of(0).unwrap().gear.count(seal), 1);
+    assert_eq!((has(&mut server, 0), has(&mut server, 1)), (0, 0));
+}
+
+#[test]
 fn only_a_landed_player_blow_starts_an_incident() {
     use crate::sim::{Beast, Pad};
     let mut server = Server::river_with(&parts(), |b| b == Beast::Crab);

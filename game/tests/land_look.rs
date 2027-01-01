@@ -70,6 +70,22 @@ fn report_frame_times() {
     }
 }
 
+/// The game reads a model when it is first seen, so a file it cannot read would stop it far from the start.
+#[test]
+fn every_landmark_can_be_drawn() {
+    use bellward_effects::terrain::{Site, TERRAIN};
+    let mut server = fixed::world();
+    let mut seen = std::collections::HashSet::new();
+    for m in &TERRAIN.landmarks {
+        let Site::Local(id, _) = m.site else { continue };
+        if seen.insert(id) {
+            println!("{}", TERRAIN.models[id].name);
+            stand(&mut server, m.at);
+            look(&server, 1., 0.);
+        }
+    }
+    assert!(seen.len() > 100, "{}", seen.len());
+}
 #[test]
 fn lamps_and_benches_stand_clear_of_houses_and_water() {
     use bellward_effects::{build::land::LAND, terrain::TERRAIN};

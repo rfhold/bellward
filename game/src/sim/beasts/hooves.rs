@@ -14,6 +14,13 @@ use crate::sim::{
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 const FLASH: f32 = 7.;
+/// Metres from which a wild bull charges, and past its foe that it runs on.
+const CHARGES: f32 = 16.;
+const PAST: f32 = 2.5;
+/// Strides of a wild bull after the first one.
+const STRIDES: [f32; 2] = [1., 3.];
+/// Ticks for which it stands dazed once it has run into something hard.
+const RAMMED: u32 = 120;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hoof {
@@ -27,9 +34,10 @@ pub enum Hoof {
 impl Hoof {
     pub(super) fn fits(self, me: &Me, q: &Actor, gap: f32, ahead: f32) -> bool {
         match self {
-            Self::Charge => (3.2..10.).contains(&gap) && ahead > 0.92 && me.sees(q),
+            Self::Charge => (3.2..CHARGES).contains(&gap) && ahead > 0.92 && me.sees(q),
             Self::Flash => gap < FLASH - 0.5 && ahead > -0.2 && me.sees(q),
-            Self::Heal => me.p.hp < me.f.most_health(&me.scene.play.balance) * 0.75,
+            // Only while its foe is some way off, as a hit breaks it.
+            Self::Heal => gap > 5. && me.p.hp < me.f.most_health(&me.scene.play.balance) * 0.75,
             Self::Climb | Self::Burst => false,
         }
     }
@@ -43,11 +51,11 @@ impl Animal {
         )
     }
 
-    // A single press buys two strides. The bull paws the ground first.
+    // A single press buys two strides, and a wild bull more. It paws the ground first.
     pub(super) fn more_strides(&self) -> bool {
         self.act.is_some_and(|a| {
             (self.kind == Beast::Bull && a.clip == Clip::ChargeStart)
-                || self.galloping() && a.rounds == 0
+                || self.galloping() && a.rounds < a.paid.max(1)
         })
     }
 
@@ -63,6 +71,18 @@ impl Animal {
         }
         a.time = 0.;
         true
+    }
+
+    /// While it paws the ground, a wild bull sees how far it has to run.
+    pub(super) fn measures(&mut self, far: f32) {
+        let m = self.model();
+        if self.kind != Beast::Bull {
+            return;
+        }
+        if let Some(a) = (self.act.as_mut()).filter(|a| a.clip == Clip::ChargeStart) {
+            let all = ((far + PAST) / m.stride(Clip::Charge)).ceil();
+            a.paid = (all - 1.).clamp(STRIDES[0], STRIDES[1]) as u32;
+        }
     }
 
     pub(super) fn hoof_speed(&self, p: &Actor, aim: Vec2, solid: Option<&Solid>) -> Option<f32> {
@@ -153,10 +173,35 @@ impl Server {
                 let with = Action::Natural(Natural::Butt);
                 let cue = Cue::new(CueKind::Slash(with), id, p.at, brow).on(p.lift);
                 let damage = might.damage * play.harm(id);
-                let stopped = play.cues.len() + play.blows.len();
+                let wild = Beast::wild(f);
+                let ahead = p.at + p.dir * (p.radius() + 0.35);
+                let wall = (play.land.solid)
+                    .is_some_and(|s| s.room(p.at, p.lift) && !s.room(ahead, p.lift));
+                // A trunk or a rock right in its way. It brushes past one beside it.
+                let wide = p.radius() + 0.35;
+                let all = &self.state.actors;
+                let trunk = land::around(Some(&play.land), all.len(), p.at, p.at, wide + 2.)
+                    .into_iter()
+                    .map(|j| (all[j].at - p.at, &all[j]))
+                    .any(|(to, q)| {
+                        q.kind.rooted()
+                            && q.hp > 0.
+                            && to.dot(p.dir) > 0.
+                            && to.length() < wide + q.radius()
+                            && p.dir.perp_dot(to).abs() < q.radius() + 0.25
+                    });
+                let (cues, blows) = (play.cues.len(), play.blows.len());
                 let met = self.land_blow(id, &p, with, &hit, damage, cue);
                 let play = self.state.play.as_mut().unwrap();
-                if !met.is_empty() || play.cues.len() + play.blows.len() > stopped {
+                let wards = play.blows.len() > blows;
+                let struck = play.cues.len() > cues;
+                if wild && met.is_empty() && !struck && !wards && (wall || trunk) {
+                    // Now is the time to strike at it.
+                    let f = &mut play.fighters[id];
+                    f.beast.as_mut().unwrap().rams(&p, f.depth);
+                    f.stagger = f.stagger.max(RAMMED);
+                    self.state.actors[id].locomotion = Vec2::ZERO;
+                } else if !met.is_empty() || struck || wards {
                     let b = play.fighters[id].beast.as_mut().unwrap();
                     b.act = None;
                     b.rest = 24;

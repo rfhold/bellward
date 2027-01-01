@@ -764,15 +764,16 @@ fn everything_in_the_game_can_be_made_or_found() {
     for good in &b.goods {
         have[usize::from(good.item)] = true;
     }
-    // Only `world give` brings the pendant, and only the bell of First Bell gives soul runes.
-    for name in ["Threefold pendant", "Soul rune"] {
+    // Only `world give` brings the pendant. The bell on the island gives soul runes, and whoever jumps
+    // off it before has its tablet.
+    for name in ["Threefold pendant", "Soul rune", "Island teleport tablet"] {
         have[usize::from(items::named(name).unwrap())] = true;
     }
-    for id in items::RELICS {
+    for id in items::RELICS.into_iter().chain([items::SEAL]) {
         let item = usize::from(items::index(id).unwrap());
         assert!(
             !have[item] && !made(item),
-            "{id} needs the mark of the world"
+            "{id} needs the mark of the world or a place in the watch"
         );
         have[item] = true;
     }

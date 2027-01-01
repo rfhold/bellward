@@ -34,6 +34,7 @@ storey
   stool 7.2,4
   candle 7.3,4.4 0 0.82
   lantern 4,2
+  tackle 2,2.6
   basket 6.7,4.6
   lantern 2.8,5.35
   crate 6.2,5.45 12
@@ -46,7 +47,7 @@ storey
   gate 4,5
   window 1.5,5 6.5,5 0,2.5 8,2.5
   dark 1.5,0 7.5,0
-  roof slate
+  roof shake
   boom 4,5.1 0 2.9
   sack 1.4,1
   sack 1.8,1.1 40
@@ -65,3 +66,4 @@ storey
   sack 7.4,4.5
   crate 0.6,2.9 12
   candle 7.5,2.7 0 0.7
+  vane-ship 4,2.5

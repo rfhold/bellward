@@ -25,6 +25,7 @@ impl Walker {
         let f = &mut play.fighters[0];
         (f.previous_at, f.depth, f.stamina) = (at, depth_at(at, lift), 100.);
         (f.roll, f.dash, f.start_pose, f.recovery) = (0, 0, None, 0);
+        f.leap = None;
         play.cues.clear();
     }
     fn me(&self) -> Actor {
@@ -1050,7 +1051,7 @@ fn what_falls_stays_on_its_floor() {
 
 #[test]
 fn a_blast_cannot_throw_a_body_through_the_cave_ceiling() {
-    for at in [vec2(-225.61, -77.91), vec2(-216.68, -91.66)] {
+    for at in [vec2(-230.60, -77.90), vec2(-216.68, -91.66)] {
         let mut w = Walker::new();
         w.put(at, cave::FLOOR);
         w.0.shove(0, crate::draw::pos(vec2(-520., -280.), 1020.));
@@ -1070,10 +1071,11 @@ fn a_blast_cannot_throw_a_body_through_the_cave_ceiling() {
 }
 #[test]
 fn a_hip_over_the_edge_of_a_passage_keeps_the_body_below() {
-    for (inside, outside) in [
-        (vec2(-127.03, -6.25), vec2(-126.99, -6.25)),
-        (vec2(-245.03, -398.49), vec2(-244.97, -398.49)),
-    ] {
+    for door in [cave::MINE, cave::GREAT[1]] {
+        let from = cave::foot(door) - Vec2::Y * 1.5;
+        let steps = (0..400).map(|i| from + Vec2::X * 0.05 * i as f32);
+        let outside = { steps }.find(|p| !cave::PLAN.under(*p)).unwrap();
+        let inside = outside - Vec2::X * 0.05;
         assert!(cave::PLAN.under(inside) && !cave::PLAN.under(outside));
         let mut w = Walker::new();
         w.put(inside, cave::FLOOR);

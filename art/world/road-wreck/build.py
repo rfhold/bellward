@@ -27,11 +27,12 @@ t.add('full/axle', [beam((s*.95, .5, .12), (s*.95, .5, 1.5), .14, .14, 'Beam') f
 t.add('full/wheels', wheel((-.95, .66, 1.66), .58, 12)+wheel((1.75, -1.15, .09), .58, 6, (3, 4, 5)))
 hoops = [tube([(x, .4, 1.5), (x, -.35, 1.5), (x, -.95, 1.1), (x, -1.02, .5)], [.035]*4, 'Beam', 5) for x in (-1.1, -.2)]
 t.add('full/hoops', hoops)
-sheet = [[vec(x, y, z+dz) for y, z in ((-.3, 1.54), (-.98, 1.14), (-1.08, .5), (-1.5, .1))]+[vec(x, y+.05, z-.05+dz) for y, z in ((-1.5, .1), (-1.08, .5), (-.98, 1.14), (-.3, 1.54))] for x, dz in ((-1.3, 0), (-.8, -.08), (-.35, 0), (-.05, -.12))]
-t.add('full/sheet', [Solid.loft(sheet, 'Cream', cap0='Cream', cap1='Cream')])
+cloth = [[vec(x, y, z+dz) for y, z in ((-.3, 1.54), (-.98, 1.14), (-1.08, .5), (-1.5, .1))]+[vec(x, y+.05, z-.05+dz) for y, z in ((-1.5, .1), (-1.08, .5), (-.98, 1.14), (-.3, 1.54))] for x, dz in ((-1.3, 0), (-.8, -.08), (-.35, 0), (-.05, -.12))]
+t.add('full/sheet', [Solid.loft(cloth, lambda i, k: tone('Cream', (1.05, .92, 1.1)[i]), cap0='Cream', cap1='Cream')])
 load = crate(.75, -.75, .03, .62, .5, .4)+heap(.75, -.75, .1, .4, .3, .17, 'Apple', 9)
 load += [lump(R, (.17, .17, .16), 8, 'Apple').moved(x, y, .07) for x, y in ((.2, -1.3), (.55, -1.6), (1.1, -1.75))]
 load += [lump(R, (.62, .46, .4), 10, 'Straw').moved(-1.75, -.85, .17), lump(R, (.5, .4, .34), 10, 'Rope').moved(-2.05, -.35, .14)]
 load += [tube([(-.75, -1.95, .24), (-.3, -1.85, .26), (.1, -1.76, .24)], [.2, .26, .2], 'Oak', 9, cap='End')]
+t.add('full/turf', tufts(R, [(-1.7, .4), (1.5, .3), (-.3, -1.2), (2.3, -1.), (.9, .9), (-1.2, .9)]))
 t.add('full/load', load)
 t.save()

@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 /// Room for joints in a pose.
 pub const MOST_JOINTS: usize = 32;
 /// Frames a second in the clips, once read.
-const RATE: f32 = 30.;
+pub(super) const RATE: f32 = 30.;
 
 pub const BAT_FILE: &[u8] = include_bytes!("../../../assets/animals/bat.glb");
 pub static BAT: LazyLock<Model> = LazyLock::new(|| Model::read(&Glb::open(BAT_FILE)));
@@ -15,6 +15,7 @@ pub static MODELS: LazyLock<Vec<Model>> = LazyLock::new(|| {
     let all = Beast::ALL.iter();
     all.map(|b| {
         let mut model = Model::read(&Glb::open(b.file()));
+        super::standin::fill(&mut model, *b);
         if let Some(file) = b.tack_file() {
             let tack = Glb::open(file);
             model.pad = tack.json["nodes"]
@@ -61,6 +62,8 @@ clips! {
     Casting Rear Bound Charge ChargeStart Stomp Hop Flash Heal Talk Turn
     Bite Roar Guard Dash Throw Grab RunLoaded Boulder Slam Unearth Wail Pass
     Drink Mist ToBat Change Burst Blink Spray Lay Call Bats CallDead Gaze ThrowIce StoneSkin
+    Dazed Backhand Claw
+    LateStriking LateClaw StabLeft BiteBack Ready SideStep SideStepRight BackStep Turning Dodge Feint
 }
 /// How the body is made. The names of the joints tell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,24 +137,24 @@ impl Pose {
     }
 }
 #[derive(Debug)]
-struct Track {
-    frames: Vec<Pose>,
+pub(super) struct Track {
+    pub(super) frames: Vec<Pose>,
     /// Seconds at which it strikes, takes or calls, and the joint and the place in it that does.
-    hits: Vec<f32>,
-    by: (usize, Vec3),
+    pub(super) hits: Vec<f32>,
+    pub(super) by: (usize, Vec3),
     /// Goes round for as long as the key is down.
-    hold: Option<[f32; 2]>,
+    pub(super) hold: Option<[f32; 2]>,
     /// No foot is on the ground in between.
-    air: [f32; 2],
+    pub(super) air: [f32; 2],
     /// Metres between the ground and the end in the air, below 0 for one under water.
-    rise: f32,
+    pub(super) rise: f32,
     /// Height of the hips at the end that is on the ground.
-    ground: f32,
+    pub(super) ground: f32,
     /// Metres that one round covers.
-    stride: f32,
+    pub(super) stride: f32,
     /// Metres from the middle of the body to the part that strikes, at the first hit. Only if the
     /// file names one.
-    tip: Option<f32>,
+    pub(super) tip: Option<f32>,
 }
 /// Metres that one round of steps covers, and the pace at which it was made.
 #[derive(Clone, Copy, Debug)]
@@ -622,15 +625,23 @@ impl Model {
             model.guess();
         }
         for &c in CLIPS.iter().filter(|c| model.has(**c)).collect::<Vec<_>>() {
-            let track = model.track(c);
-            let Some(&hit) = track.hits.first().filter(|_| track.tip.is_some()) else {
-                continue;
-            };
-            let limbs = model.limbs(&model.sample(c, hit), Vec3::ZERO, Quat::IDENTITY);
-            let far = limbs[track.by.0].point(track.by.1).xz().length();
-            model.tracks[c as usize].as_mut().unwrap().tip = Some(far);
+            model.measure(c);
         }
         model
+    }
+    pub(super) fn put(&mut self, clip: Clip, track: Track) {
+        self.tracks[clip as usize] = Some(track);
+        self.measure(clip);
+    }
+    /// How far from the middle the striking part is at the first hit.
+    fn measure(&mut self, c: Clip) {
+        let track = self.track(c);
+        let Some(&hit) = track.hits.first().filter(|_| track.tip.is_some()) else {
+            return;
+        };
+        let limbs = self.limbs(&self.sample(c, hit), Vec3::ZERO, Quat::IDENTITY);
+        let far = limbs[track.by.0].point(track.by.1).xz().length();
+        self.tracks[c as usize].as_mut().unwrap().tip = Some(far);
     }
     /// For files that do not tell: the head is furthest ahead when a blow lands, and a leap is in the
     /// air as long as no foot is down.

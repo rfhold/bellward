@@ -6,7 +6,8 @@ use crate::sim::{
     items::BELT,
     teleport::{self, CIRCLES, Travel},
 };
-use glam::Vec2;
+use crate::terrain::TERRAIN;
+use glam::{Vec2, Vec3Swizzles};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error, ser::SerializeMap};
 use std::collections::BTreeMap;
 
@@ -47,7 +48,10 @@ pub(super) fn stations(play: &Play, me: Vec2, sees: impl Fn(Vec2, f32) -> bool) 
     if play.land.solid.is_none() {
         return vec![];
     }
+    // No way leads from the island in the sky to those below.
+    let high = TERRAIN.sky(me);
     let mut all: Vec<_> = (BENCHES.iter().enumerate())
+        .filter(|(_, b)| TERRAIN.sky(b.at.xz()) == high)
         .filter_map(|(i, b)| {
             let at = *b.stands.first()?;
             let hot = b.station == Station::Furnace && shown(me, at) && sees(at, b.at.y);
@@ -272,6 +276,7 @@ pub(super) fn words(why: Refusal, n: &Balance) -> Option<String> {
         Refusal::PackFull => "the pack is full".into(),
         Refusal::BookFull => "the book is full".into(),
         Refusal::Bell(why) => why.text().into(),
+        Refusal::Share => "this pupil has had its share of what grows here".into(),
         _ => return None,
     })
 }

@@ -3,7 +3,10 @@
 //! They are things in the building files. Moving such a line moves the station with everything
 //! that belongs to it.
 use super::{WORLD, foot, solid};
-use crate::build::{Recipe, TOWN, crafts::Craft, props::Kind};
+use crate::{
+    build::{Recipe, TOWN, crafts::Craft, props::Kind},
+    terrain::TERRAIN,
+};
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2, vec3};
 use std::sync::LazyLock;
 
@@ -153,7 +156,7 @@ impl Station {
 #[derive(Clone, Debug)]
 pub struct Bench {
     pub station: Station,
-    /// Its building, as an index of `TOWN`, and the storey.
+    /// Its building, as an index of `TOWN` or `SKY`, and the storey.
     pub house: usize,
     pub level: u8,
     /// Grid point of the thing itself, on its floor.
@@ -166,6 +169,28 @@ pub struct Bench {
     pub stands: Vec<Vec2>,
 }
 impl Bench {
+    fn new(station: Station, (house, level): (usize, u8), at: Vec3, turn: f32) -> Self {
+        let mut bench = Self {
+            station,
+            house,
+            level,
+            at,
+            turn,
+            work: Vec3::ZERO,
+            stands: vec![],
+        };
+        bench.work = bench.to_world(station.work());
+        let free = |p: &Vec2| {
+            let ground = WORLD.stand(*p, at.y);
+            (ground - at.y).abs() < 0.3
+                && WORLD.room(*p, ground)
+                && foot::reached(*p, foot::storey_at(*p, ground))
+        };
+        let places = station.sides().iter();
+        let places = places.map(|s| bench.to_world(vec3(s.x, 0., s.y)).xz());
+        bench.stands = places.filter(free).collect();
+        bench
+    }
     /// From metres off the thing, with its front toward +z, to the world.
     pub fn to_world(&self, p: Vec3) -> Vec3 {
         let flat = Vec2::from_angle(-self.turn).rotate(p.xz());
@@ -185,7 +210,10 @@ impl Bench {
     }
 }
 
-/// All of the River road, in the order of the building files.
+/// The `house` of a station that stands in the open on the island in the sky.
+pub const SKY: usize = usize::MAX;
+
+/// All of the River road, in the order of the building files, then those of `assets/land/isle.txt`.
 pub static BENCHES: LazyLock<Vec<Bench>> = LazyLock::new(|| {
     let mut all = vec![];
     for (house, place) in TOWN.iter().enumerate() {
@@ -197,32 +225,20 @@ pub static BENCHES: LazyLock<Vec<Bench>> = LazyLock::new(|| {
                 continue;
             };
             let at = place.site.to_world(part.at.xz());
-            let mut bench = Bench {
-                station,
-                house,
-                level: part.level,
-                at: vec3(at.x, part.at.y, at.y),
-                turn: place.site.turn.to_radians() + part.turn,
-                work: Vec3::ZERO,
-                stands: vec![],
-            };
-            bench.work = bench.to_world(station.work());
-            let lift = bench.at.y;
-            let free = |p: &Vec2| {
-                let ground = WORLD.stand(*p, lift);
-                (ground - lift).abs() < 0.3
-                    && WORLD.room(*p, ground)
-                    && foot::reached(*p, foot::storey_at(*p, ground))
-            };
-            let sides = station.sides().iter();
-            let places = sides.map(|s| bench.to_world(vec3(s.x, 0., s.y)).xz());
-            bench.stands = places.filter(free).collect();
+            let at = vec3(at.x, part.at.y, at.y);
+            let turn = place.site.turn.to_radians() + part.turn;
+            let bench = Bench::new(station, (house, part.level), at, turn);
             // Some domestic hearths have furniture across their fronts.
-            if station == Station::Stove && bench.stands.is_empty() {
-                continue;
+            if station != Station::Stove || !bench.stands.is_empty() {
+                all.push(bench);
             }
-            all.push(bench);
         }
+    }
+    for (slug, at, turn) in TERRAIN.isle.iter().flat_map(|i| &i.stations) {
+        let station = Station::ALL.into_iter().find(|s| s.slug() == slug);
+        let station = station.unwrap_or_else(|| panic!("no station is called {slug}"));
+        let at = vec3(at.x, WORLD.stand(*at, 0.), at.y);
+        all.push(Bench::new(station, (SKY, 0), at, turn.to_radians()));
     }
     all
 });
@@ -234,7 +250,7 @@ mod tests {
     #[test]
     fn every_station_stands_twice_and_can_be_reached() {
         for b in BENCHES.iter() {
-            let label = &TOWN[b.house].label;
+            let label = TOWN.get(b.house).map_or("island", |h| &h.label);
             println!(
                 "{:10} {label:9} storey {} at {:.1} work {:.1} stands {:.1?}",
                 b.station.name(),

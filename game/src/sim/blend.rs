@@ -94,10 +94,19 @@ fn flow(old: Option<&Flow>, new: &mut Flow, t: f32) {
     new.ray.lift = mix(old.ray.lift, new.ray.lift, t);
 }
 
+/// So far outside the picture bodies still move between ticks. It leaves room for tall ones that
+/// reach in, for their shadows, and for a view that rises or sinks behind the player.
+const BEYOND: f32 = 14.;
+
 impl Snapshot {
     /// The state `t` of the way from `old` to this tick. None across a reset.
     /// Whatever blinked or was put somewhere else is shown at its new place at once.
     pub fn since(&self, old: &Snapshot, t: f32) -> Option<Snapshot> {
+        self.since_near(old, t, f32::INFINITY)
+    }
+    /// The same for a picture that shows the ground as far as `reach` from the player. Bodies that
+    /// it cannot show keep the state of this tick, for the way of their limbs costs most of the work.
+    pub fn since_near(&self, old: &Snapshot, t: f32, reach: f32) -> Option<Snapshot> {
         let same = old.tick + 1 == self.tick && old.actors.len() == self.actors.len();
         let (Some(was), Some(play)) = (&old.play, &self.play) else {
             return None;
@@ -109,7 +118,11 @@ impl Snapshot {
         let mut s = self.clone();
         s.lag = 1. - t;
         let shown = s.play.as_mut().unwrap();
+        let seen = self.seen(old, reach);
         for (i, (a, b)) in old.actors.iter().zip(&mut s.actors).enumerate() {
+            if seen.get(i) == Some(&false) {
+                continue;
+            }
             let pair = was.fighters.get(i).zip(play.fighters.get(i));
             let blinked = pair.is_some_and(|(_, f)| {
                 let arrived = |e: &Event| matches!(e, Event::Teleported { .. });
@@ -257,11 +270,52 @@ impl Snapshot {
         }
         Some(s)
     }
+    /// Which bodies a picture this wide may show, or something that hangs on them.
+    fn seen(&self, old: &Snapshot, reach: f32) -> Vec<bool> {
+        let play = self.play.as_ref().unwrap();
+        let me = self.self_of(self.you());
+        let mut seen: Vec<bool> = (play.fighters.iter().zip(&self.actors).enumerate())
+            .map(|(i, (f, a))| {
+                // Something high up stands farther up in the picture.
+                let far = reach + BEYOND + (a.lift - me.lift).abs();
+                let far = far + f.beast.as_ref().map_or(0., |b| b.model().span);
+                let was = old.actors.get(i).unwrap_or(a);
+                a.at.distance(me.at).min(was.at.distance(me.at)) < far
+            })
+            .collect();
+        for i in [self.local, self.you()] {
+            seen[i] = true;
+        }
+        // A spell begins in the hands of its owner and reaches into the picture from there.
+        let rays = (self.effects.iter())
+            .chain(self.stream_history.iter())
+            .chain(self.fire_history.iter().map(|p| &p.ray))
+            .chain(self.discharges.iter().map(|d| &d.ray))
+            .flat_map(|e| [Some(e.owner), e.direct]);
+        let others = (self.flows.iter().map(|f| f.source))
+            .chain(self.grains.iter().map(|g| g.owner))
+            .chain(self.lulls.iter().map(|l| l.owner));
+        for i in rays.flatten().chain(others) {
+            if let Some(seen) = seen.get_mut(i) {
+                *seen = true;
+            }
+        }
+        for (i, f) in play.fighters.iter().enumerate() {
+            // Both or none: a rider with the mount, a healer with the healed.
+            for j in [f.saddle, f.tether.map(|t| t.target)].into_iter().flatten() {
+                if j < seen.len() && (seen[i] || seen[j]) {
+                    (seen[i], seen[j]) = (true, true);
+                }
+            }
+        }
+        seen
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Frame, LIVE};
     use glam::Vec3;
 
     fn step(s: &mut Server, pad: Pad) -> Snapshot {
@@ -443,5 +497,142 @@ mod tests {
                 assert!(n > 40 && worst < 0.08, "{hz} {spell:?} {worst}");
             }
         }
+    }
+
+    /// Bodies in the picture, with room for wings, tails and shadows.
+    fn in_picture(f: &Frame, s: &Snapshot) -> Vec<usize> {
+        let play = s.play.as_ref().unwrap();
+        (0..play.fighters.len())
+            .filter(|&i| {
+                let a = &s.actors[i];
+                let up = (a.lift - f.cam.lift).abs();
+                !stay::empty(a, &play.fighters[i]) && f.shows(a.at, 5. + up, 3.)
+            })
+            .collect()
+    }
+    /// All triangles that reach into the picture, and the limbs of all bodies in it.
+    fn painted(
+        f: &mut Frame,
+        s: &Snapshot,
+    ) -> (Vec<[f32; 11]>, Vec<(usize, Vec<[glam::Mat4; 2]>)>) {
+        f.figures.select(s, s.local, s.you());
+        f.paint(s);
+        let inside = |v: &crate::Vertex| {
+            let p = Vec3::from(v.position).extend(1.);
+            let on = |row: usize| p.dot(glam::Vec4::from(f.uniforms[row])).abs() < 1.;
+            on(0) && on(1)
+        };
+        let all = (f.solid.chunks(3).chain(f.fx.chunks(3))).filter(|t| t.iter().any(inside));
+        let flat = |v: &crate::Vertex| {
+            let mut row = [0.; 11];
+            row[..3].copy_from_slice(&v.position);
+            row[3..7].copy_from_slice(&v.color);
+            row[7..].copy_from_slice(&v.ink);
+            row
+        };
+        let near = in_picture(f, s);
+        let draws = &f.figures.draws;
+        let ends = (draws.iter().skip(1).map(|d| d.first as usize)).chain([f.figures.mats.len()]);
+        let limbs = (draws.iter().zip(ends))
+            .filter_map(|(d, end)| {
+                let who = *f.figures.owners.get(usize::from(d.owner))?;
+                let first = d.first as usize;
+                near.contains(&who)
+                    .then(|| (who, f.figures.mats[first..end.max(first)].to_vec()))
+            })
+            .collect();
+        (all.flatten().map(flat).collect(), limbs)
+    }
+
+    #[test]
+    fn pictures_do_not_show_that_far_bodies_are_not_blended() {
+        let mut s = Server::world();
+        for _ in 0..90 {
+            step(&mut s, Pad::default());
+        }
+        let (mut spared, mut limbs) = (0, 0);
+        // Market, crocodiles, a herd, a cave, and each time from somewhere else at once.
+        for (x, z, lift) in [
+            (47., 3., 0.),
+            (-478., -42., 0.),
+            (95.4, -3.4, 0.),
+            (-215., -107., -4.),
+        ] {
+            let me = &mut s.stage().0[0];
+            (me.at, me.lift, me.hp) = (vec2(x, z), lift, 100.);
+            for k in 0..24 {
+                let pad = Pad {
+                    movement: Vec2::from_angle(k as f32),
+                    sprint: true,
+                    ..Pad::default()
+                };
+                let old = step(&mut s, pad);
+                let new = s.snapshot();
+                let t = (k % 7) as f32 / 7.;
+                let mut frames = [Frame::default(), Frame::default()];
+                // Zoom jumps from near to far and back.
+                let zoom = [1.8, 0.79, 0.395][k % 3];
+                for f in &mut frames {
+                    (f.cam.zoom, f.cam.lift) = (zoom, lift);
+                    f.cam.update(LIVE, new);
+                }
+                let all = new.since(&old, t).unwrap();
+                let some = new.since_near(&old, t, frames[0].cam.reach()).unwrap();
+                for f in &mut frames {
+                    f.cam.follow(&all);
+                    f.cam.update(LIVE, &all);
+                }
+                assert_eq!(in_picture(&frames[0], &all), in_picture(&frames[1], &some));
+                let [a, b] = &mut frames;
+                let (a, b) = (painted(a, &all), painted(b, &some));
+                assert!(a.0 == b.0, "triangles at {x},{z}, step {k}");
+                assert!(a.1 == b.1, "limbs at {x},{z}, step {k}");
+                limbs += a.1.len();
+                let shown = &some.play.as_ref().unwrap().fighters;
+                for (i, f) in shown.iter().enumerate() {
+                    if f.shown.is_none() {
+                        assert_eq!(some.actors[i].at, new.actors[i].at);
+                        spared += 1;
+                    }
+                }
+            }
+        }
+        assert!(limbs > 500 && spared > 20_000, "{limbs} {spared}");
+    }
+
+    #[test]
+    fn whoever_reaches_into_the_picture_is_blended_from_afar() {
+        let mut s = Server::world();
+        for _ in 0..90 {
+            step(&mut s, Pad::default());
+        }
+        let old = step(&mut s, Pad::default());
+        let mut new = s.snapshot().clone();
+        let me = new.actors[0].at;
+        let far: Vec<usize> = (1..new.play.as_ref().unwrap().fighters.len())
+            .filter(|&i| new.actors[i].at.distance(me) > 90.)
+            .filter(|&i| !stay::empty(&new.actors[i], &new.play.as_ref().unwrap().fighters[i]))
+            .collect();
+        let seen = |s: &Snapshot, i: usize| s.seen(&old, 8.)[i];
+        let [caster, rider, healer, healed, other] = far[..5] else {
+            panic!("a world without bodies")
+        };
+        assert!(far.iter().all(|&i| !seen(&new, i)));
+        let mut near = |i: usize, at: Vec2| new.actors[i].at = at;
+        // A mount whose rider the picture shows, and somebody at its edge who is healed from afar.
+        near(rider, me + vec2(3., 0.));
+        near(healed, me + vec2(0., 9.));
+        let ray = Effect::new(Ray(Beam), caster, me, me, 1.);
+        new.effects.push(ray);
+        let play = new.play.as_mut().unwrap();
+        play.fighters[rider].saddle = Some(other);
+        play.fighters[healer].tether = Some(play::Tether {
+            target: healed,
+            lost: 0,
+        });
+        for i in [caster, rider, healer, healed, other] {
+            assert!(seen(&new, i), "{i}");
+        }
+        assert!(far[5..].iter().all(|&i| !seen(&new, i)));
     }
 }

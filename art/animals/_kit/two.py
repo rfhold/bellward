@@ -8,6 +8,7 @@ spot  (out, up, ahead, share): palm at this place of the world      mouth  share
 aim   (out, up, ahead, share): where the thing in the hand points, turns with the chest           wrist  turns of the hand
 foot  way of the foot (out, up, ahead)           toe  (pitch, yaw to the outside); pitch lifts the heel, below 0 the toes
 open  opens the fingers by degrees, for joints Fingers.L and Fingers.R
+shrug (up, ahead) lifts a shoulder by degrees, for joints Shoulder.L and Shoulder.R that carry the upper arms; they also follow the hand by themselves
 both  (share, gap): the left hand holds the thing in the right hand, gap further along it
 In keys and gaits hips, lean, chest, head, foot and toe count from the stance of the Style, all others are plain values."""
 from dataclasses import dataclass, field, replace
@@ -19,11 +20,11 @@ import finish
 import rig
 import upright
 from motion import K, bump, smooth
-from rig import Leg, between, rx, ry, turn
+from rig import Leg, between, rx, ry, rz, turn
 from upright import GRIP, PALM, TALL, arc
 
 SIDE = (('L', '.L', 1), ('R', '.R', -1))
-WIDE = dict(hips=3, lean=3, chest=3, head=3, jaw=1, both=2, hand=3, elbow=3, spot=4, mouth=1, aim=4, wrist=3, open=1, foot=3, toe=2, knee=3)
+WIDE = dict(hips=3, lean=3, chest=3, head=3, jaw=1, both=2, hand=3, elbow=3, spot=4, mouth=1, aim=4, wrist=3, open=1, shrug=2, foot=3, toe=2, knee=3)
 ADD = ('hips', 'lean', 'chest', 'head', 'foot', 'toe')
 AXIS = np.array(GRIP) / np.linalg.norm(GRIP)
 
@@ -67,7 +68,7 @@ class Rig(rig.Rig):
         a, b, c = bones; at = self.at; root = P[a] = P[up] + W[up] @ (at[a] - at[up]); A, B = np.linalg.norm(at[b] - at[a]), np.linalg.norm(at[c] - at[b]); far = np.linalg.norm(goal - root)
         P[b], P[c] = upright.limb(root, goal, pole, A, B); n = unit(np.cross(P[c] - root, pole))
         # both bones share the hinge of the elbow or the knee, also when one of them swings past the pole; against the pole alone it would turn over there
-        line = (lambda d: np.stack([(d := unit(d)), n, np.cross(n, d)], 1)) if up in self.hinged else lambda d: (f := frame(d, pole)) * (1, *[1 if f[:, 1] @ n >= 0 else -1] * 2)   # legs: against the pole, on the side of the hinge
+        line = (lambda d: np.stack([(d := unit(d)), n, np.cross(n, d)], 1)) if up in self.hinged or up.startswith('Shoulder') else lambda d: (f := frame(d, pole)) * (1, *[1 if f[:, 1] @ n >= 0 else -1] * 2)   # legs: against the pole, on the side of the hinge
         W[a] = line(P[b] - root) @ frame(at[b] - at[a], rest).T; W[b] = line(P[c] - P[b]) @ frame(at[c] - at[b], rest).T
         return far - (A + B - .004)
 
@@ -84,13 +85,15 @@ class Rig(rig.Rig):
 
     def armed(self, W, P, q, t, s, m, held):
         """One arm. held: (palm, direction, share) when it grips the thing in the other hand."""
-        flip = np.array([m, 1, 1]); hand = 'Hand' + s; Y = ry(q['chest'][1]); root = P['Chest'] + W['Chest'] @ (self.at['UpperArm' + s] - self.at['Chest']); plain = root + Y @ (np.array(q['hand' + t]) * flip) * self.arm
+        flip = np.array([m, 1, 1]); hand = 'Hand' + s; Y = ry(q['chest'][1]); up = self.parent['UpperArm' + s]
+        if up != 'Chest': self.shoulder(W, P, q, t, s, m, Y)
+        root = P[up] + W[up] @ (self.at['UpperArm' + s] - self.at[up]); plain = root + Y @ (np.array(q['hand' + t]) * flip) * self.arm
         pole = Y @ (np.array(q['elbow' + t]) * flip); w = np.array(q['wrist' + t]) * [1, m, m]; aim = np.array(q['aim' + t]); spot = np.array(q['spot' + t]); mouth = q['mouth' + t][0]; H = np.eye(3); palm = self.palm[t]; pole = self.fixed.get('Elbow' + s, pole); fixed = self.fixed.get(hand); H = H if fixed is None else fixed
         for _ in range(self.rounds):
             p = plain + H @ palm; p = p + (spot[:3] * flip * self.leg - p) * spot[3]
             if mouth: p = p + (P['Head'] + W['Head'] @ self.lips - p) * mouth
             if held: p = p + (held[0] - p) * held[2]
-            p = self.fixed.get('Palm' + s, p); goal = (p - H @ palm); goal[1] = max(goal[1], self.least(t, H)); self.limb(W, P, None, 'Chest', ['UpperArm' + s, 'Forearm' + s, hand], goal, pole, np.array([.35 * m, 0, -1]))
+            p = self.fixed.get('Palm' + s, p); goal = (p - H @ palm); goal[1] = max(goal[1], self.least(t, H)); self.limb(W, P, None, up, ['UpperArm' + s, 'Forearm' + s, hand], goal, pole, np.array([.35 * m, 0, -1]))
             if fixed is not None: continue
             H = W['Forearm' + s] @ turn(*w)
             for d, x in ((Y @ (aim[:3] * flip), aim[3]), (held[1], held[2]) if held else (None, 0)):
@@ -98,6 +101,13 @@ class Rig(rig.Rig):
         if 'Fingers' + s in self.at: W['Fingers' + s] = H @ turn(0, 0, m * q['open' + t][0])
         W[hand] = H; return P[hand] + H @ palm, H @ AXIS
 
+    def shoulder(self, W, P, q, t, s, m, Y):
+        """The shoulder blade goes along with the hand: up with a raised one, ahead with one that reaches. At the stance it lies as modelled."""
+        j = 'Shoulder' + s; flip = np.array([m, 1, 1]); P[j] = P['Chest'] + W['Chest'] @ (self.at[j] - self.at['Chest']); root = P['Chest'] + W['Chest'] @ (self.at['UpperArm' + s] - self.at['Chest']); spot = np.array(q['spot' + t]); hand = np.array(q['hand' + t])
+        hand = hand + (flip * (Y.T @ (spot[:3] * flip * self.leg - root)) / self.arm - hand) * spot[3]; d = hand - self.ease[t]; up, ahead = q['shrug' + t]
+        W[j] = W['Chest'] @ ry(-m * (ahead + 16 * np.tanh(d[2] * .9))) @ rz(m * (up + 24 * np.tanh(d[1] * .75)))
+
+    ease = {}   # hands of the stance, set by Style
     rounds = 5   # of the solver of an arm
     hinged = ('Chest',)   # limbs whose bones share a hinge, by the joint that carries them
     def least(self, t, H): return self.flat   # height of the wrist that keeps the hand out of the ground
@@ -181,13 +191,14 @@ class Style:
     breath: float = 1.
     alert: float = 1.                      # how much it looks about and shifts its weight
     leap: float = .22
+    late: dict = field(default_factory=dict)   # seconds by which channels come after the body, below 0 before it: {'hips': -.03, 'head': .08}. Hits, holds and both ends stay
     eat: str = 'L'                         # hand that eats
     cast: dict = field(default_factory=dict)   # channels of Casting
 
     def __post_init__(self):
         b = dict(hips=(0, -self.low, -self.back), lean=self.lean, chest=self.stoop, head=self.look, jaw=(0,), both=(0, 0))
-        for i, t in enumerate('LR'): b |= {'hand' + t: self.hands[i], 'elbow' + t: self.elbows[i], 'spot' + t: (0, 0, 0, 0), 'mouth' + t: (0,), 'aim' + t: (0, -.57, .82, 0), 'wrist' + t: (0, 0, 0), 'open' + t: (0,), 'foot' + t: (self.feet[i][0], 0, self.feet[i][1]), 'toe' + t: (0, self.toe[i]), 'knee' + t: self.knees[i]}
-        self.base = {k: np.array(v, float) for k, v in (b | self.more).items()}
+        for i, t in enumerate('LR'): b |= {'hand' + t: self.hands[i], 'elbow' + t: self.elbows[i], 'spot' + t: (0, 0, 0, 0), 'mouth' + t: (0,), 'aim' + t: (0, -.57, .82, 0), 'wrist' + t: (0, 0, 0), 'open' + t: (0,), 'shrug' + t: (0, 0), 'foot' + t: (self.feet[i][0], 0, self.feet[i][1]), 'toe' + t: (0, self.toe[i]), 'knee' + t: self.knees[i]}
+        self.base = {k: np.array(v, float) for k, v in (b | self.more).items()}; self.rig.ease = {t: self.base['hand' + t] for t in 'LR'}
 
     def down(self, y): return y - self.rig.high / self.rig.leg + self.low
     """Way of the hips in a key that puts them y leg lengths above the ground."""
@@ -198,6 +209,30 @@ def full(s, q):
     out = {k: v.copy() for k, v in s.base.items()}
     for k, v in q.items(): out[k] = out[k] + v if kind(k) in ADD else np.array(v, float)
     return Pose(out, s.rig)
+
+
+def key(s, h=None, z=0., x=0., lean=None, chest=None, head=None, **q):
+    """One key in plain numbers. h: hips above the ground in legs, z and x: their way ahead and to the left. lean, chest, head: turns against the world, not against the stance."""
+    if h is not None: q['hips'] = (x, s.down(h), z)
+    for c, v in (('lean', lean), ('chest', chest), ('head', head)):
+        if v is not None: q[c] = tuple(np.array((*v, 0, 0)[:3], float) - s.base[c])
+    return q
+
+
+def tramp(s, S, frames, spans, lift, pitch, rows, wide=(1., 1.), out=(0., 0.)):
+    """Entry for a gait with uneven steps, any number in one round of S legs. spans, lift: of each foot, for tread; pitch: (lands, leaves, most in the air) of each foot; wide: share of the stance width that is left, out: how far a foot swings out;
+    rows: {channel: [(place in the round, key)]}, hips, lean, chest and head in the plain numbers of key: (h, z, x) and turns against the world."""
+    from motion import ring_of, tread
+    plain = {c: [(u, key(s, *v)['hips'] if c == 'hips' else key(s, **{c: v})[c] if c in ('lean', 'chest', 'head') else v) for u, v in row] for c, row in rows.items()}; base = s.base
+    def fn(style, t, T):
+        u = t / T; q = {c: np.array(ring_of(u, *row)) for c, row in plain.items()}
+        for i, side in enumerate('LR'):
+            z, y, w, j = tread(u, S, spans[i], lift[i]); a, b, _ = spans[i][j]; land, off, most = pitch[i]; x = 0.
+            if w is None: f = ((u - a) % 1) / (b - a); f = 0. if f > 1.001 else f; p = land * (1 - smooth(f / .25)) + off * smooth((f - .5) / .5)
+            else: p = K(w, (0, off), (.28, most), (.86, land), (1, land)); y = max(y, 1e-5); x = out[i] * sin(pi * w)
+            q['foot' + side] = np.array([base['foot' + side][0] * (wide[i] - 1) + x, y, z - base['foot' + side][2]]); q['toe' + side] = (p, -base['toe' + side][1])
+        return full(s, q)
+    return fn, frames + 1, True, dict(stride=round(S * s.rig.leg, 4), speed=round(S * s.rig.leg * 30 / frames, 3))
 
 
 def flip(keys):
@@ -211,10 +246,12 @@ def flip(keys):
     return [(q[0], flip(q[1])) if isinstance(q[1], dict) else ('R' if q[0] == 'L' else 'L', *q[1:]) for q in keys]
 
 
-def curve(s, c, keys, T, loop):
+def curve(s, c, keys, T, loop, pins=()):
     """(time, value) of one channel through all keys that name it. Before the first and after the last lies the stance."""
     row = [(t, tuple(float(x) for x in np.atleast_1d(q[c]))) for t, q in keys if c in q]; rest = (0.,) * WIDE[kind(c)] if kind(c) in ADD else tuple(s.base[c])
     still = lambda v: (*v[:3], 0.) if kind(c) in ('spot', 'aim') and not rest[3] else rest
+    late = s.late.get(c, s.late.get(kind(c), 0))
+    if late and not loop: row = [(t + late * min(1, min(abs(t - p) for p in (0, T, *pins)) / (2.5 * abs(late))), v) for t, v in row]
     if row[0][0] > 0: row.insert(0, (0., still(row[0][1])))
     if abs(T - row[-1][0]) < .034 and (len(row) < 2 or row[-2][0] < T - .034): row[-1] = T, row[-1][1]  # the clip ends on a whole frame
     if row[-1][0] < T: row.append((T, row[0][1] if loop else still(row[-1][1])))
@@ -228,7 +265,7 @@ def act(s, keys, steps=(), hits=None, by=None, hold=None, shake=(), waves=(), lo
     """A clip from key poses: an entry of the table. keys: [(seconds, {channel: value})]; a key names only the channels that it sets, so that hips, chest and hand can turn at different times.
     steps: [(side, from, to, out, ahead, lift[, yaw])], the foot goes to that place, counted from its stance. hold: [from, to], part that goes round.
     shake: [(channel, size, times a second, from, to)] fades in and out; waves: [(channel, size, rounds, phase)] goes round within hold, or within a loop. end: seconds of the clip."""
-    n = round((end or keys[-1][0]) * 30); T = n / 30; tracks = {c: curve(s, c, keys, T, loop) for c in sorted({c for _, q in keys for c in q})}; hold = [round(round(x * 30) / 30, 4) for x in hold] if hold else None; a, b = hold or (0, T); cache = {}
+    n = round((end or keys[-1][0]) * 30); T = n / 30; tracks = {c: curve(s, c, keys, T, loop, [*(hits or ()), *(hold or ())]) for c in sorted({c for _, q in keys for c in q})}; hold = [round(round(x * 30) / 30, 4) for x in hold] if hold else None; a, b = hold or (0, T); cache = {}
 
     def fn(style, t, _):
         q = {c: np.array([K(t, *((x, v[i]) for x, v in row)) for i in range(WIDE[kind(c)])]) for c, row in tracks.items()}; put = lambda c, v: q.__setitem__(c, q.get(c, np.zeros(WIDE[kind(c)]) if kind(c) in ADD else s.base[c]) + v)
@@ -245,6 +282,23 @@ def act(s, keys, steps=(), hits=None, by=None, hold=None, shake=(), waves=(), lo
         p = full(s, q); p.floor = floor(t) if callable(floor) else floor; return p
     more = {k: v for k, v in dict(hits=[round(h, 4) for h in hits] if hits else None, by=by, hold=hold).items() if v is not None} | more
     return fn, n + 1, loop, more
+
+
+def rest(entry, h):
+    """A hit that lies between two pictures: both show its pose, so that the game meets the very place between them."""
+    fn, n, loop, more = entry; return (lambda st, t, T: fn(st, h if abs(t - h) < .018 else t, T)), n, loop, more
+
+
+def layer(s, entry, **rows):
+    """More on top of a clip: {channel: ((seconds, value), ..)}, 0 before the first and after the last. Feet, hits and places of the hands stay."""
+    fn, n, loop, more = entry
+    def f(st, t, T):
+        p = fn(st, t, T)
+        for c, row in rows.items():
+            v = np.array([K(t, (row[0][0] - .10, 0), *((x, q[i]) for x, q in row), (row[-1][0] + .25, 0)) for i in range(len(row[0][1]))]); p.q[c] = p.q[c] + v
+            if c == 'hips': p.move = p.move + v * s.rig.leg
+        return p
+    return f, n, loop, more
 
 
 def fingers(J, knuckle=(.030, -.045)):
@@ -284,6 +338,53 @@ def going(s, g):
         if g.also: g.also(q, u)
         return full(s, q)
     L = s.rig.leg; return fn, n + 1, True, dict(stride=round(g.stride * L, 4), speed=round(g.stride * L * 30 / n, 3))
+
+
+def paces(s, body, swing, way=(0., 0.), turn=0., lift=(.10, .10), land=(0., 0.), off=(20., 20.), home=((0., 0.), (0., 0.)), high=(20., 20.), front=(0., 0.)):
+    """Feet for a loop that goes aside, back or round on the spot; body: an entry from act with loop=True that moves the rest. way: (to the left, ahead) in legs for a round, turn: degrees to the left for a round.
+    swing: ((from, to), (from, to)), when the left and the right foot are in the air. lift, land, off, high: height, and pitch as a foot lands, leaves and flies (above 0: on its toes). home: (out, ahead) from the stance. front: how far a foot goes round ahead of the other on its way."""
+    fn, n, _, more = body; frames = n - 1; swing = tuple(tuple(round(x * frames) / frames for x in w) for w in swing); S = np.array(way, float)
+    def along(u, a, b):
+        """Place on the way of a round, in shares of it, and the share of the swing."""
+        d = b - a; half = (1 - d) / 2; f = (u - b) % 1; f = 0. if f > 1 - 1e-9 else f
+        if f <= 1 - d + 1e-9: return half - f, None, f / (1 - d)
+        v = (f - (1 - d)) / d; k = -d; return -half * (1 + 2 * v) * (1 - v) ** 2 + k * v * (1 - v) ** 2 + half * v * v * (3 - 2 * v) + k * v * v * (v - 1), v, None
+    def f(style, t, T):
+        q = dict(fn(s, t, T).q); u = t / T
+        for i, (side, _, m) in enumerate(SIDE):
+            x, v, g = along(u, *swing[i]); base = s.base['foot' + side]; at = np.array([m * s.rig.pin[side][0] / s.rig.leg + base[0] + home[i][0], s.rig.pin[side][2] / s.rig.leg + base[2] + home[i][1]]) * [m, 1]
+            yaw = radians(turn * x); to = np.array([at[0] * cos(yaw) + at[1] * sin(yaw), at[1] * cos(yaw) - at[0] * sin(yaw)]) + S * x; go = to - at; y = 0.
+            if v is None: pitch = land[i] * (1 - smooth(g / .22)) + off[i] * smooth((g - .70) / .30)
+            else: y = max(1e-5, lift[i] * sin(pi * v ** .85) ** 1.25); pitch = K(v, (0, off[i]), (.35, high[i]), (.88, land[i]), (1, land[i])); go = go + [0, front[i] * sin(pi * v)]
+            if pitch < 0:  # the foot stands on its heel then, and a turn about the heel is not one about the toes
+                d = (s.rig.pin[side] - s.rig.heel[side])[[0, 2]] / s.rig.leg; w = radians(s.base['toe' + side][1] * m + turn * x); go = go + d - np.array([d[0] * cos(w) + d[1] * sin(w), d[1] * cos(w) - d[0] * sin(w)])
+            q['foot' + side] = np.array([base[0] + home[i][0] + m * go[0], y, base[2] + home[i][1] + go[1]]); q['toe' + side] = np.array([pitch, s.base['toe' + side][1] + m * turn * x])
+        return full_(s, q)
+    way_ = float(np.hypot(*S)) * s.rig.leg
+    return f, n, True, more | dict(stride=round(way_, 4), speed=round(way_ * 30 / frames, 3)) | ({'turn': turn} if turn else {})
+
+
+def full_(s, q):
+    """A pose from whole channels."""
+    return Pose({k: np.array(v, float) for k, v in q.items()}, s.rig)
+
+
+def weight(sway=.10, drop=.06, rise=.02, surge=.02, roll=5., twist=8., turn=9., nod=5., shrug=6., heavy=(1., 1.2), late=.05, arms=.05, level=.6):
+    """also of a Gait for a heavy body, in place of its even waves: the hips go over to the next leg before that lands, give way under the weight as it does, rise slowly and wait on top;
+    chest, head and arms get each jolt later. heavy: the left and the right step. late: share of a round between hips and chest, and again to the head. level: how well the head stays level."""
+    from motion import ring_of
+    wave = lambda u, *row: float(ring_of(u, *row)[0]); a, b = heavy
+    def also(q, u):
+        side = lambda x: wave(x, (.02, .15), (.17, 1), (.36, 1), (.46, .35), (.52, -.15), (.67, -1), (.86, -1), (.96, -.35))          # +1: all on the left leg
+        jolt = lambda x: wave(x, (.0, 0.), (.10, a), (.30, 0), (.499, 0), (.60, b), (.80, 0))                                        # as each foot takes the weight
+        up = lambda x: wave(x, (.0, .1), (.10, -a), (.33, .8), (.41, 1), (.5, .1), (.60, -b), (.83, .8), (.91, 1))
+        h = up(u); q['hips'] = np.array([sway * side(u), q['hips'][1] + (drop * h if h < 0 else rise * h), q['hips'][2] + surge * (1 - jolt(u - .02) * 1.6)])
+        q['lean'] = np.array([q['lean'][0] + .35 * nod * jolt(u - .03), -twist * cos(tau * (u - .03)), roll * side(u - .04)])
+        q['chest'] = np.array([q['chest'][0] + nod * (jolt(u - late) - .35), turn * cos(tau * (u - late - .03)), -.7 * roll * side(u - late - .02)])
+        q['head'] = np.array([q['head'][0] - level * nod * (jolt(u - late) - .35) + .55 * nod * (jolt(u - 2.2 * late) - .35), .25 * turn * cos(tau * (u - 2.5 * late)), .35 * roll * side(u - 2.2 * late)])
+        for t, m in (('L', 1), ('R', -1)):
+            q['hand' + t] = q['hand' + t] - [0, arms * jolt(u - 1.6 * late), 0]; q['shrug' + t] = np.array([-shrug * m * side(u - late) - .5 * shrug * (jolt(u - late) - .3), .6 * shrug * -m * cos(tau * (u - late))])
+    return also
 
 
 # --- blocks for moves; each returns an entry of the table. wind: seconds of the sign, blow: of the blow. Settling scales with Style.slow
@@ -464,9 +565,9 @@ def falling(s, side=1):
                    (.92 * k, f(q | dict(chest=(92 - s.base['chest'][0], 8, 6), handL=(.50, .02, .66), toeL=(100, 8), toeR=(108, 12)))), (1.06 * k, f(dict(chest=(87 - s.base['chest'][0], 8, 6), handR=(.58, -.04, -.44)))), (1.30 * k, f(q))], floor=lambda t: smooth((t / k - .12) / .24))
 
 
-def rising(s, side=1):
-    """Hands under the shoulders, pushes up on its knees, one foot goes ahead, then it stands up."""
-    k = s.slow ** .7; q = lying(s); f = lambda x: x if side > 0 else flip(x); rest = lambda t: s.base['knee' + t]; mid = (s.rig.at['Chest'][1] - s.rig.high + .22 * s.rig.arm) / s.rig.leg; palm = (.34, .09, .30 + mid)
+def rising(s, side=1, q=None):
+    """q: the pose in which it lies, if it is not lying(s). Hands under the shoulders, pushes up on its knees, one foot goes ahead, then it stands up."""
+    k = s.slow ** .7; q = q or lying(s); f = lambda x: x if side > 0 else flip(x); rest = lambda t: s.base['knee' + t]; mid = (s.rig.at['Chest'][1] - s.rig.high + .22 * s.rig.arm) / s.rig.leg; palm = (.34, .09, .30 + mid)
     return act(s, [(0, f(q)), (.10 * k, f(q)), (.38 * k, f(dict(hips=(0, s.down(.18), .16), chest=(80 - s.base['chest'][0], 2, 0), head=(50 - s.base['head'][0], 20, 14), handL=(.40, -.3, .25), handR=(.42, -.3, .15), elbowL=(1, .7, -.6), elbowR=(1, .7, -.6), spotL=(*palm, 1), spotR=(*palm, 1), footL=(.06, 0, -.68), footR=(.04, 0, -.60), jaw=(4,)))),
                    (.68 * k, f(dict(hips=(0, s.down(.50), -.02), lean=(62, 0, 0), chest=(60 - s.base['chest'][0], 0, 0), head=(26, 0, 0), jaw=(8,), elbowL=(1, .2, -.6), elbowR=(1, .2, -.6), spotL=(*palm, 1), spotR=(*palm, 1), footL=(.02, 0, -.46), footR=(.02, 0, -.42), toeL=(74, 0), toeR=(78, 0), kneeL=(.4, -.8, .7), kneeR=(.4, -.8, .7)))),
                    (.82 * k, f(dict(footL=(.05, .13, -.10), toeL=(40, 0), kneeL=(.6, 0, 1)))), (.96 * k, f(dict(hips=(0, s.down(.60), .04), lean=(46, 0, 0), chest=(48 - s.base['chest'][0], 6, 0), head=(16, 0, 0), spotR=(*palm, .9), spotL=(palm[0], .30, palm[2] * .9, 0), handL=(.20, -.70, .56), elbowL=(1, .1, -.4), footL=(.02, 0, .10), toeL=(0, 0)))),
@@ -624,7 +725,7 @@ def hung(s, table, hangs, also=None):
         else:
             if first: q[0] = first
             if name != 'Falling' and first is not None:
-                goal = settle('Standing')[0]
+                goal = settle('Charge' if name == 'ChargeStart' and 'Charge' in table else 'Standing')[0]
                 for i in range(n): f = smooth((i - (m - 9)) / 9); q[i] = {j: between(q[i][j], goal[j], f) for j in q[i]}
             if 'hold' in more:
                 a, b = (round(t * 30) for t in more['hold'])

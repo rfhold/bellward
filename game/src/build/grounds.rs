@@ -11,8 +11,8 @@ use super::{
     resolve::{Cut, Part},
     shape::{area, clip, hull, rectangle},
     yard::{
-        Bank, LOOSE, Mound, Paving, Plant, Rim, SQUARE, SUNK, Treads, WHOLE, across, chance, room,
-        rows, stone_at, within,
+        Bank, FITTED, LOOSE, Mound, Paving, Plant, Rim, SQUARE, SUNK, Treads, WHOLE, across,
+        chance, room, rows, stone_at, within,
     },
 };
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
@@ -66,6 +66,7 @@ pub fn patches(plan: &Plan, to: impl Fn(Vec2) -> Vec2) -> Vec<Patch> {
     let sides = all_sides(plan);
     let mut out: Vec<Patch> = vec![];
     let mut add = |soil, shape: Shape, stray, swell, foot| {
+        let fitted = plan.covers.iter().any(|c| c.fitted && c.shape == shape);
         out.push(Patch {
             soil,
             shape: shape.placed(&to),
@@ -73,6 +74,7 @@ pub fn patches(plan: &Plan, to: impl Fn(Vec2) -> Vec2) -> Vec<Patch> {
             swell,
             fades: [false; 2],
             foot,
+            fitted,
         });
     };
     for c in &plan.covers {
@@ -443,7 +445,13 @@ pub fn pave(patches: &[Patch], solid: &[Vec<Vec2>]) -> Vec<Part> {
             // Only the place in the square counts inside, so full squares are equal.
             let inner = chance(x.rem_euclid(n), z.rem_euclid(n), 5) < 0.07;
             let sunk = inner || (outer && moss < 0.25 + 1.4 * (d + 0.24));
-            let look = if sunk { SUNK } else { WHOLE };
+            let close = patches.iter().any(|q| q.fitted && q.distance(p) < 0.3);
+            let look = match (sunk, close) {
+                (true, false) => SUNK,
+                (false, false) => WHOLE,
+                (true, true) => SUNK + FITTED,
+                (false, true) => WHOLE + FITTED,
+            };
             let often = match d {
                 d if d > -0.3 => 0.30,
                 d if d > -0.9 => 0.07,

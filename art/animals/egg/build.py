@@ -58,6 +58,11 @@ egg.shell('Egg', [level(.0, .150, star=.95), level(.030, .140, star=.12), level(
           {'x': 1}, silk, rough=.007, hold=(0,), caps=(0, .026))
 for a, y, r, out in ((.8, .27, .17, .41), (2.3, .24, .17, .39), (3.8, .28, .16, .44), (5.5, .25, .17, .41)): thread(egg, 'Egg', a, y, r, out)
 
+SKIN, YOLK = color(92, 48, 46), color(140, 88, 74)   # the skin of the queen
+for a, y, r, high in ((.25, .225, .118, .030), (1.55, .315, .098, .028), (2.95, .200, .116, .031), (4.35, .300, .102, .029), (5.35, .175, .096, .026)):  # the young press from inside, as in the body of the queen
+    d = np.array([np.sin(a), 0, np.cos(a) * .94]); hit, n, *_ = tree(egg, 'Egg').ray_cast(Vector(d * .6 + [0, y, 0]), Vector(-d)); p, n = np.array(hit), np.array(n); u = np.cross(n, (0, 1., 0)); u /= np.linalg.norm(u); v = np.cross(n, u); t = np.arange(7) / 7 * 2 * np.pi + a
+    egg.shell('Egg lumps', [np.array([p + (u * np.cos(q) + v * np.sin(q) * 1.16) * r * k + n * h for q in t]) for k, h in ((1.0, -.042), (.80, high * .30), (.44, high * .84))] + [np.array([p + n * high])], {'x': 1}, lambda c, n, i: ((SKIN, YOLK * .88, YOLK)[min(i, 2)], 0), rough=.002)
+
 RIM = (.105, .015, .055, -.055, -.060, -.045, .075, .025, -.060, -.015)
 WIDE = np.array((.80, .98, .90, 1.12, 1.20, 1.10, .84, .96, 1.14, 1.03))
 

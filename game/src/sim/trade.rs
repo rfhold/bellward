@@ -158,6 +158,30 @@ pub fn at_chest(at: Vec2, lift: f32) -> bool {
 
 type ResultOf<T> = Result<T, &'static str>;
 
+/// Whether this one may give these places of its pack away, but for what a lesson has lent.
+fn unlent(f: &Fighter, offer: &[(usize, u16)], but: &[Step]) -> ResultOf<()> {
+    let Some(pupil) = f.pupil else {
+        return Ok(());
+    };
+    let mut rest = f.gear.clone();
+    let mut offer = offer.to_vec();
+    offer.sort_unstable();
+    for (slot, count) in offer.into_iter().rev() {
+        part(&rest.pack, slot, count)?;
+        remove(&mut rest.pack, slot, count);
+    }
+    match pupil.keeps(&f.gear, &rest, but) {
+        Some(_) => Err("Lent to you for a lesson"),
+        None => Ok(()),
+    }
+}
+/// The same for a deal. A teacher takes what is lent for trading.
+fn may_give(f: &Fighter, side: &Side, to: &Fighter) -> ResultOf<()> {
+    let offer: Vec<_> = side.offer.iter().map(|(i, t)| (*i, t.count)).collect();
+    let but: &[Step] = if to.keeper { &[Step::Trade] } else { &[] };
+    unlent(f, &offer, but)
+}
+
 fn part(pack: &[Thing], slot: usize, count: u16) -> ResultOf<Thing> {
     let mut t = pack.get(slot).ok_or("No such slot")?.clone();
     if count == 0 || count > t.count {
@@ -269,7 +293,7 @@ impl Trade {
             "worn":s.worn.map(|w| w.iter().flatten().map(|i| items::ITEMS[usize::from(*i)].id).collect::<Vec<_>>())})
         };
         json!({"revision":self.revision,"note":self.note,"at_chest":at_chest(at, lift),
-            "nearest_chest":CHESTS.iter().min_by(|a, b| a.distance(at).total_cmp(&b.distance(at))).map(|c| json!({"x":c.x,"y":c.y})),
+            "nearest_chest":CHESTS.iter().filter(|c| TERRAIN.sky(**c) == TERRAIN.sky(at)).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at))).map(|c| json!({"x":c.x,"y":c.y})),
             "at_table":duel::at_table(at, lift),"owed":list(&self.owed),
             "chest":list(&self.chest),"pack":list(&gear.pack),
             "deal":self.deal.as_ref().map(|d|json!({"who":d.who,"life":d.life,"name":d.name,
@@ -355,6 +379,9 @@ fn command(s: &mut Snapshot, id: usize, op: Op) -> ResultOf<()> {
         if !at_chest(s.actors[id].at, s.actors[id].lift) || me.trade.deal.is_some() {
             return Err("Close trade and stand at a chest");
         }
+        if matches!(op, Op::Deposit { .. }) {
+            unlent(me, &[(slot, count)], &[Step::Store])?;
+        }
         let (from, to) = if matches!(op, Op::Deposit { .. }) {
             (&mut me.gear.pack, &mut me.trade.chest)
         } else {
@@ -416,6 +443,8 @@ fn command(s: &mut Snapshot, id: usize, op: Op) -> ResultOf<()> {
         if d.mine.offer.is_empty() && d.theirs.offer.is_empty() {
             return Err("Empty trade");
         }
+        may_give(a, &d.mine, b)?;
+        may_give(b, &d.theirs, a)?;
         let left = exchange(&a.gear.pack, &d.mine, &d.theirs, &b.gear.pack)?;
         let right = exchange(&b.gear.pack, &d.theirs, &d.mine, &a.gear.pack)?;
         if d.theirs.confirmed {
@@ -439,6 +468,7 @@ fn command(s: &mut Snapshot, id: usize, op: Op) -> ResultOf<()> {
                 if count > 0 {
                     d.mine.offer.push((slot, part(&a.gear.pack, slot, count)?));
                     d.mine.offer.sort_by_key(|(s, _)| *s);
+                    may_give(a, &d.mine, b)?;
                 }
             }
             Op::Request { item, count } => {
@@ -635,6 +665,19 @@ mod tests {
         let (a, b) = pair(&mut s, 0, 1);
         assert_eq!(b.gear.pack.last().unwrap().rest, 89);
         assert_eq!(a.gear.pack[1].info().id, "T01");
+    }
+    #[test]
+    fn the_seal_of_the_watch_is_neither_dealt_nor_stored_nor_staked() {
+        let mut s = market();
+        let (a, _) = pair(&mut s, 0, 1);
+        a.gear.pack.insert(0, stock(items::SEAL, 1));
+        process(&mut s, &[]);
+        begin(&mut s);
+        let (a, b) = pair(&mut s, 0, 1);
+        let offers = |f: &Fighter| f.trade.deal.as_ref().unwrap().mine.offer.len();
+        assert_eq!((offers(a), offers(b)), (0, 1));
+        assert!(part(&a.gear.pack, 0, 1).is_err());
+        assert_eq!(a.gear.pack[0].info().id, items::SEAL);
     }
     #[test]
     fn revisions_and_atomic_settlement() {

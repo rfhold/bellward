@@ -289,7 +289,7 @@ impl Play {
             }
         }
         let people = a.beast.is_none() && b.beast.is_none();
-        !heals && people && (inside(a.previous_at) || inside(b.previous_at))
+        !self.open_ring && !heals && people && (inside(a.previous_at) || inside(b.previous_at))
     }
     pub fn duels(&self, id: usize) -> bool {
         self.duel.as_ref().is_some_and(|d| d.side(id).is_some())

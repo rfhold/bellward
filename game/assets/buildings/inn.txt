@@ -1,4 +1,4 @@
-# Fieldstone below, timber above, a mud kitchen under straw.
+# Fieldstone below, a timber frame above, a mud kitchen under straw.
 bed mixed stones 0.1,4.15 1.75,4.15 1.75,4.6 0.1,4.6
 bed flowers stones -0.6,1.5 -0.14,1.5 -0.14,3 -0.6,3
 bed herbs stones 6.9,4.15 7.95,4.15 7.95,4.6 6.9,4.6
@@ -15,12 +15,13 @@ storey
   pass 6,2.5
   window 7.5,4 8,2.5
   roof straw
+  lean 1.4
+  flue plain
   stairs plank 1,0 e
   hearth 3.9,0.13
   counter 4.75,1.75 90
   shelf 5.86,1.2 -90
-  barrel 5.6,0.35
-  barrel 5.15,0.35
+  tun 5.35,0.12
   stool 4.3,1.3
   stool 4.3,1.8
   stool 4.3,2.3
@@ -33,10 +34,11 @@ storey
   bench 1.1,2.85
   bench 1.1,3.55
   table 3.7,3.2
+  supper 3.5,3.2 0 0.82
   bench 3.7,2.85
   bench 3.7,3.55
-  candle 3.8,3.2 0 0.82
-  rug 2.5,3.1
+  candle 4.02,3.2 0 0.82
+  rug-red-star 2.5,3.1
   hearth 7,1.13
   table 6.9,3
   cauldron 7.5,2.35
@@ -48,23 +50,27 @@ storey
   barrel 5.15,4.28
   bench 4.5,4.35
   crate -0.35,3.4 20
+  tankard -0.82,4.34 -50
+  firewood 2,-0.16 180
+  firewood 2.95,-0.16 180
   lantern 1.2,5.4
-  banner-red 5,4.14 0 2.8
+  banner-red 3.5,5.1 0 2.9
   ivy 6.35,4.13
 storey
-  room plank hewn 0,0 6,0 6,4 0,4
+  room plank frame 0,0 6,0 6,4 0,4
   wall hewn 0,2 6,2
   wall hewn 2,2 2,4
   wall hewn 4,2 4,4
   deck plank 1,4 4,4 4,5 1,5
   door 2.5,4
   open 0.5,2 3.5,2 4.5,2
-  window 0.5,4 1.5,4 3.5,4 4.5,4 5.5,4 0,2.5 6,3.5
+  window 0.5,4 1.5,4 3.5,4 4.5,4 5.5,4 0,2.5
   dark 5.5,0 0,0.5
-  roof shake
+  roof russet
+  flue pots
   bed-blue 0.42,3.3 180
   chest 1.5,2.3
-  rug-green 1.2,3.2 90
+  rug-green-stripes 1.2,3.2 90
   candle 1.5,2.3 0 0.66
   bed-red 2.62,2.36 90
   table 3.2,3.6

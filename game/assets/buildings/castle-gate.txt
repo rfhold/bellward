@@ -1,0 +1,34 @@
+# The gatehouse: the way in, a room over it, and one tower beside it.
+ground grass
+storey
+  room flag ward 7,16 9,16 9,19 7,19
+  room flag ward 4,16 7,16 7,20 4,20
+  fill ward 9,16 10,16 10,19 9,19
+  gate 8,19 8,16
+  door 7,17.5
+  slit 4,18.5 7,19.5
+  stairs oak 4,18 n
+  armrack 5.8,16.13
+  lantern 6.7,19.6
+  gatearch 8,19.13
+  brazier 6.7,21.3
+  brazier 9.4,20.9
+storey
+  room oak ward 4,16 7,16 7,20 4,20
+  room oak ward 7,16 10,16 10,19 7,19
+  door 4,16.5 7,16.5 10,16.5
+  slit 4,18.5 8.5,19
+  window 8.5,16 9.5,16
+  roof flat
+  stairs oak 6,18 n
+  bunks 5.1,19.87 180
+  winch 8.5,18
+  colors-long 9.5,19.13 0 2.6
+storey
+  room oak ward 4,16 7,16 7,20 4,20
+  door 7,16.5
+  window-lit 4.5,20 6.5,20
+  window 4,18.5 7,18.5 5.5,16
+  roof flat
+  ballista 5.2,18.4
+  colors-long 5.5,20.13 0 2.0

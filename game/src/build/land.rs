@@ -101,6 +101,8 @@ pub struct Cover {
     pub shape: Shape,
     pub edging: Edging,
     pub planting: Planting,
+    /// Its stones stand close, with no soil between them.
+    pub fitted: bool,
 }
 pub(crate) fn to_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     nearest(&[a, b], p).0
@@ -151,6 +153,7 @@ pub struct Patch {
     pub fades: [bool; 2],
     /// Lies along a wall.
     pub foot: bool,
+    pub fitted: bool,
 }
 impl Patch {
     fn bend(&self, p: Vec2) -> Vec2 {
@@ -266,7 +269,7 @@ fn eased(mut points: Vec<Vec2>) -> Vec<Vec2> {
 /// Turns a written place into one or more points in metres.
 pub type Places<'a> = &'a dyn Fn(&str) -> Result<Vec<Vec2>, String>;
 impl Cover {
-    /// `path SOIL WIDTH points`, `yard SOIL points` or `bed PLANTS [EDGING] points`.
+    /// `path SOIL WIDTH points`, `yard SOIL [fitted] points` or `bed PLANTS [EDGING] points`.
     pub fn read(word: &str, rest: &[&str], places: Places) -> Option<Result<Self, String>> {
         let points = |from: usize, least: usize| -> Result<Vec<Vec2>, String> {
             let mut out = vec![];
@@ -283,6 +286,7 @@ impl Cover {
             shape,
             edging: Edging::None,
             planting: Planting::None,
+            fitted: false,
         };
         Some(match word {
             "path" => (|| {
@@ -297,7 +301,12 @@ impl Cover {
                 if matches!(soil, Soil::Steps | Soil::Planks) {
                     return Err("steps and planks need a path".into());
                 }
-                Ok(plain(soil, Shape::Area(points(1, 3)?)))
+                let fitted = get(1)? == "fitted";
+                let shape = Shape::Area(points(1 + usize::from(fitted), 3)?);
+                Ok(Cover {
+                    fitted,
+                    ..plain(soil, shape)
+                })
             })(),
             "bed" => (|| {
                 let planting = named(
@@ -335,6 +344,7 @@ impl Cover {
                     shape: Shape::Area(outline),
                     edging: edging.unwrap_or(Edging::Stones),
                     planting,
+                    fitted: false,
                 })
             })(),
             _ => return None,
@@ -564,12 +574,12 @@ impl Land {
 pub static LAND: LazyLock<Land> = LazyLock::new(|| {
     let low = TOWN
         .iter()
-        .map(|t| t.middle() - t.reach)
+        .map(|t| t.bounds().0)
         .reduce(Vec2::min)
         .unwrap_or_default();
     let high = TOWN
         .iter()
-        .map(|t| t.middle() + t.reach)
+        .map(|t| t.bounds().1)
         .reduce(Vec2::max)
         .unwrap_or_default();
     // A larger village must sample the old roads on the same grid: trees grow by the rim.

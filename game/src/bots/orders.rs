@@ -191,7 +191,7 @@ pub enum Once {
     GiveUp,
     /// Do not give up by itself.
     StayBound,
-    /// Ring the bell of First Bell.
+    /// Ring the bell of the island in the sky.
     RingBell,
 }
 impl Once {
@@ -1194,7 +1194,7 @@ impl Body {
             Target::Who(id) => {
                 let p = view.person(id)?;
                 let flight = match what {
-                    Some(Action::Cast(Strike)) => 0.1,
+                    Some(Action::Cast(Strike)) => view.warning,
                     Some(a) if pace(a) > 0. => p.at.distance(me.at) / pace(a),
                     Some(a) if orders.response == Some(super::Response::Strike) => {
                         a.delay() as f32 * DT

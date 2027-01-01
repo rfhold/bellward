@@ -30,7 +30,7 @@ fn the_mesh_changes_with_the_move() {
     assert_eq!(drawn(&t), [Shape::BareGoblin]);
     assert_eq!(
         Beast::Goblin.look().mesh.indices.len() - Beast::bare_goblin().mesh.indices.len(),
-        64 * 3
+        112 * 3
     );
     t.wait(50);
     assert_eq!(drawn(&t), [Shape::Beast(Beast::Goblin)]);
@@ -67,6 +67,15 @@ pub(super) fn try_it(t: &mut Led, m: &Move, u: Upright, damage: f32) {
             assert!(t.until(150, |t| t.body().free()));
             assert!(!t.body().knife_away());
         }
+        Upright::Arrow => {
+            t.put(at);
+            t.tap(m.button);
+            assert!(t.until(90, |t| !t.play().arrows.is_empty()));
+            assert_eq!(t.other().hp, 100.);
+            assert!(t.until(40, |t| t.other().hp < 100.));
+            assert!((100. - t.other().hp - damage).abs() < 0.01);
+            assert!(t.until(150, |t| t.body().free()));
+        }
         Upright::Wail => {
             t.put(at);
             t.tap(m.button);
@@ -102,7 +111,7 @@ fn a_zombie_rises_once_unless_burned() {
         t.s.stage().0[0].hp = 0.;
         assert_eq!(t.until(240, |t| t.me().hp > 0.), !burn);
         if !burn {
-            assert_eq!(t.me().hp, whole(Beast::Zombie) * 0.5);
+            assert_eq!(t.me().hp, whole(Beast::Zombie) * 0.25);
             t.wait(180);
             t.s.stage().0[0].hp = 0.;
             assert!(!t.until(300, |t| t.me().hp > 0.));
@@ -165,6 +174,36 @@ fn only_pass_crosses_a_wall() {
     }
 }
 
+#[test]
+fn a_ghost_haunts_through_a_wall() {
+    let (p, q) = places::walls(0.85, 1., 0.6)
+        .into_iter()
+        .find(|(p, q)| WORLD.room(*q, 0.) && !WORLD.clear(*p, *q, 0.))
+        .unwrap();
+    let mut t = Led::outside(Beast::Ghost);
+    t.stand(p);
+    t.put(START);
+    t.aim = q;
+    t.tap(Button::One);
+    t.wait(36);
+    assert!(!WORLD.clear(p, t.me().at, 0.), "{p} {q} {}", t.me().at);
+    assert!(WORLD.room(t.me().at, t.me().lift));
+}
+/// The long way through walls is for wild ones.
+#[test]
+fn a_ghost_that_somebody_leads_haunts_no_farther_than_it_passes() {
+    let mut t = Led::new(Beast::Ghost, &[]);
+    t.aim = t.me().at + Vec2::X * 10.;
+    t.seat(1, vec2(-18., -18.), 0.);
+    t.tap(Button::One);
+    let mut most = 0_f32;
+    for _ in 0..60 {
+        let at = t.me().at;
+        t.tick();
+        most = most.max(t.me().at.distance(at));
+    }
+    assert!((3. ..3.6).contains(&most), "{most} m at once");
+}
 #[test]
 fn projectiles_and_wails_stop_at_walls_and_floors() {
     let (p, q) = places::walls(0.85, 1., 0.6)

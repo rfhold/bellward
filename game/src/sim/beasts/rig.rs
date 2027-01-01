@@ -161,11 +161,24 @@ pub(crate) fn rigged(kind: Beast, limbs: &[Limb], way: Vec3) -> Rigged {
     };
     let side = limbs[0].turn * Vec3::X;
     // It tips over to the side it is pushed to: the back goes there and the feet slip away.
-    let over = if way.dot(side) < 0. { -side } else { side } * (m.shoulder / 1.25).sqrt();
+    // The ogre falls on its face, as in its clip.
+    let over = if kind == Beast::Ogre {
+        limbs[0].turn * Vec3::Z
+    } else if way.dot(side) < 0. {
+        -side
+    } else {
+        side
+    } * (m.shoulder / 1.25).sqrt();
     let pieces: Vec<_> = (plan.iter())
         .map(|p| {
             let (a, b) = (at(p.from), at(p.to));
-            let r = (m.girth[m.joint(p.from)] * p.thick).max(0.008);
+            // Its barrel of a chest would rest on its thighs and keep it on its knees.
+            let slim = if (kind, p.from) == (Beast::Ogre, "Chest") {
+                0.65
+            } else {
+                1.
+            };
+            let r = (m.girth[m.joint(p.from)] * p.thick * slim).max(0.008);
             let deep = (a.lerp(b, 0.5).y - limbs[0].at.y) / m.shoulder;
             let mut segments = vec![(a, b, r)];
             if p.from.starts_with("Coxa") && !matches!(kind, Beast::Scorpion | Beast::Crab) {

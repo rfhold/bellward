@@ -23,7 +23,7 @@ for o in s.objects:
 turn = math.radians(90 if a.view == 'side' else a.turn); top = bpy.data.objects.new('top', None); s.collection.objects.link(top); arm.parent = top; top.rotation_euler.z = turn
 high = a.high or arm['height'] * .55
 if a.human:
-    old = set(s.objects); bpy.ops.import_scene.gltf(filepath=str(pathlib.Path(__file__).resolve().parents[4] / 'game/assets/humans/reed-cutter.glb'))
+    old = set(s.objects); bpy.ops.import_scene.gltf(filepath=str(pathlib.Path(__file__).resolve().parents[3] / 'game/assets/humans/reed-cutter.glb'))
     import bmesh
     for o in set(s.objects) - old:
         if o.type == 'ARMATURE': o.location.x = a.human; o.animation_data.action = None; o.data.pose_position = 'REST'; o.rotation_mode = 'XYZ'; o.rotation_euler.z = .5

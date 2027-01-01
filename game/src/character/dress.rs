@@ -1,5 +1,6 @@
 //! What a character shows: body regions, worn gear and whatever the hands or the back hold.
 //! The result is a list of meshes with matrices. Nothing here touches a vertex.
+use super::smith;
 use crate::sim::items::ItemIndex;
 use crate::{
     character::{crafting, picking, strokes},
@@ -41,6 +42,9 @@ pub enum Shape {
         broken: bool,
     },
     BareGoblin,
+    Bowman,
+    /// One of the looks of a mob besides its first, with a bow or without.
+    Kin(Beast, bool, u8),
     WolfShadow,
 }
 /// The high bit distinguishes a ghost from its body in the list of actors.
@@ -394,6 +398,7 @@ impl Frame {
         if !self.shows(a.at, 4., 2.5) {
             return;
         }
+        let joints = &self.carried(i, joints, f, a);
         // A ghost casts no shadow and has its weapons put away.
         let mob = f.beast.as_deref().filter(|b| !b.human_shape());
         let solid = i & GHOST == 0;
@@ -403,8 +408,11 @@ impl Frame {
         };
         let all = models();
         let body = &all.humans[f.human];
-        let down = f.doll.is_some() || f.roll > 0 || f.depth > 1.;
+        // Down on the belly the feet follow the shins, and the face goes with the chest.
+        let falls = f.leap.is_some_and(|l| l.down < 58);
+        let down = f.doll.is_some() || f.roll > 0 || f.depth > 1. || falls;
         let up = f.risen();
+        let joints = &smith::stoop(f.human, joints, if down { 0. } else { up });
         let (face, feet) = f.facing(a);
         let live = f.doll.is_none();
         let act = strokes::act(f, 0.);
@@ -422,11 +430,12 @@ impl Frame {
             &Carriage {
                 down,
                 head: f.doll.as_ref().map(|d| d.head),
-                gaze: (live && f.roll == 0).then(|| {
+                gaze: (live && f.roll == 0 && !falls).then(|| {
                     let tick = (self.time * 60.).round() as u32;
                     let nod = f
                         .shown
                         .map_or_else(|| stance::plan_nod(a, f, tick), |s| s.1);
+                    let up = up * f.leap.map_or(1., |l| 1. - l.prone(a.lift));
                     (face, nod, if down { 0.5 } else { 0.72 } * up)
                 }),
                 feet: (live && !down && up >= 1.).then_some(feet),
@@ -440,6 +449,8 @@ impl Frame {
                 }),
             },
         );
+        // What the hands hold and what hangs on the back keeps its size.
+        let (plain, bones) = (bones, smith::broad(f.human, body, &bones));
         let mats: [_; 30] = std::array::from_fn(|k| [bones[k], Mat4::IDENTITY]);
         let human = f.human as u8;
         let g = &f.gear;
@@ -462,6 +473,11 @@ impl Frame {
             self.figures.add(drawn, owner, &mats);
         }
 
+        let falls = f.leap.filter(|l| l.down < 12);
+        let beat = (self.time * 19.).sin() * 0.10;
+        let aloft = falls.map_or(0., |l| {
+            (l.age as f32 / 20.).min(1.) * (0.85 + beat) * (1. - l.down as f32 / 12.)
+        });
         for slot in items::AMMO..g.worn.len() {
             let (Some(item), Some(state)) = (g.worn[slot], worn_state(slot, g)) else {
                 continue;
@@ -473,7 +489,7 @@ impl Frame {
                 _ => false,
             };
             let bones = if slot == items::CAPE {
-                &drape(body, joints, &bones)
+                &drape(body, joints, &plain, aloft)
             } else {
                 &bones
             };
@@ -499,7 +515,7 @@ impl Frame {
 
         let forward = pos(a.dir, 0.);
         let left = UP.cross(forward);
-        let palms = [16, 10].map(|b| bones[b].transform_point3(body.palms[usize::from(b == 10)]));
+        let palms = [16, 10].map(|b| plain[b].transform_point3(body.palms[usize::from(b == 10)]));
         let own = [(0, items::OFF), (1, items::MAIN)].map(|(side, slot)| (side, g.worn[slot]));
         let tool = (1, f.tool.filter(|_| solid));
         for (n, (side, item)) in own.into_iter().chain([tool]).enumerate() {
@@ -516,7 +532,9 @@ impl Frame {
                 || f.travel.is_some()
                 || f.saddle.is_some()
                 || f.rope.is_some()
-                || f.crafts().is_some_and(aside);
+                || f.crafts().is_some_and(aside)
+                // Nobody lands on what it holds. It changes in the cloud.
+                || f.leap.is_some_and(|l| l.below() && l.off != crate::sim::isle::Off::Bell);
             let how = if solid && !(own && away) {
                 hold(kind, side, f)
             } else {
@@ -556,7 +574,7 @@ impl Frame {
                 floor: -f.depth.min(1.04),
             };
             let index = usize::from(item);
-            let mut mats = held(all, index, f.human, how, &bones, &stance);
+            let mut mats = held(all, index, f.human, how, &plain, &stance);
             let model = &all.items[index];
             if let Some(g) = cast {
                 let tip = mats[0][0].transform_point3(vec3(-0.150, -0.002, 0.806));
@@ -571,7 +589,7 @@ impl Frame {
                 self.line(end, end + UP * 0.06, 0.057, color(0xfff5d5, 1.));
             }
             if how.from.contains("back") {
-                snug(&mut mats, false, model, f, 0, &bones);
+                snug(&mut mats, false, model, f, 0, &plain);
             }
             if kind == Kind::Bow {
                 let [arrow, string] = nocked(f);
@@ -585,7 +603,7 @@ impl Frame {
                         limp: false,
                         tip: None,
                     };
-                    let mats = held(all, usize::from(ammo), f.human, how, &bones, &stance);
+                    let mats = held(all, usize::from(ammo), f.human, how, &plain, &stance);
                     self.wear(owner, f.human, ammo, &mats, false);
                 }
             }
@@ -707,7 +725,8 @@ fn g_kind(f: &Fighter, slot: usize) -> Option<Kind> {
 /// How much of an arm's movement a cape follows. An arm swung back carries it fully.
 const DRAPE: f32 = 0.3;
 /// Joints for a cape: it hangs from the shoulders and gives way to an arm, but is not worn by it.
-fn drape(body: &Human, p: &[Vec3; 17], bones: &[Mat4; BONES]) -> [Mat4; BONES] {
+/// In a fall the wind lifts it by `aloft`.
+fn drape(body: &Human, p: &[Vec3; 17], bones: &[Mat4; BONES], aloft: f32) -> [Mat4; BONES] {
     let mut out = *bones;
     let chest = Quat::from_mat4(&bones[2]);
     for (arm, side) in [(8, -1.), (14, 1.)] {
@@ -717,6 +736,8 @@ fn drape(body: &Human, p: &[Vec3; 17], bones: &[Mat4; BONES]) -> [Mat4; BONES] {
         let soft = hang
             .lerp(now, DRAPE + (1. - DRAPE) * back)
             .normalize_or(hang);
+        let flies = (Vec3::Y + chest * vec3(side * 0.35, 0.2, -0.5)).normalize();
+        let soft = soft.lerp(flies, aloft).normalize_or(hang);
         let rest = chest * (body.rest[arm + 1] - body.rest[arm]).normalize();
         let q = Quat::from_rotation_arc(rest, soft) * chest;
         out[arm] = Mat4::from_rotation_translation(q, p[arm] - q * body.rest[arm]);

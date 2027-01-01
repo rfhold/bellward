@@ -1,0 +1,26 @@
+# The south wall of the castle with the low bastion at its corner, and the short walls that join it to
+# the gatehouse and to the upper ward. All of it is as high as the walk on the walls.
+ground grass
+storey
+  room flag ward 12,15 15,15 16,16 16,17 15,18 13,18 12,17
+  fill ward 10,16 12,16 12,17 10,17
+  fill ward 14,2 15,2 15,15 14,15
+  fill ward 13,0 15,0 15,2 13,2
+  fill ward 11,0 13,0 13,1 11,1
+  none 10,16 10,17
+  none 11,0 11,1
+  door 13.5,15
+  slit 14.5,18 16,16.5
+  roof flat
+  rail 10,16 12,16 12,15 14,15 14,2
+  rail 11,1 13,1
+  rune-table 14,16.5
+  runering 14,16.5
+  lantern 12.8,14.7
+  lantern 13.0,17.2
+storey
+  room oak ward 13,0 15,0 15,2 13,2
+  door 14.5,2 13,0.5
+  bell 14.35,0.6 0
+  window 15,1.5 13.5,0
+  roof slate hip

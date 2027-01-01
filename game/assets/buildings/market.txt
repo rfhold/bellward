@@ -14,3 +14,5 @@ storey
   bench 3.7,1.45
   candle 3.8,1 0 0.82
   candle 1,1 0 0.82
+  pennant-gold 1.1,1
+  pennant-gold 3.9,1

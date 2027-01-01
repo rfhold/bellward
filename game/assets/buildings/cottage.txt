@@ -15,12 +15,13 @@ storey
   table 3.6,2
   bench 3.6,1.65
   bench 3.6,2.35
-  candle 3.7,2 0 0.82
+  candle 3.95,2 0 0.82
+  supper 3.48,2 0 0.82
   shelf 4.4,0.13
   bed-blue 0.45,0.62
   bed-gold 1.2,0.62
   chest 0.4,2
-  rug-red 1,3.4
+  rug-red-checks 1,3.4
   barrel 1.6,4.6
   sack 0.4,4.6
   candle 0.4,2 0 0.66

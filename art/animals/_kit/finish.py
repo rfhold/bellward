@@ -95,7 +95,7 @@ def seams(rig, parts, clips, shoulder):
 
 def build(here, kind, model, rig, table, style, anchors, extras, bare=(), held=()):
     """held: more parts that the floor does not carry."""
-    parts = model.join(rig.names, bare=bare); assert len(rig.names) <= 30
+    parts = model.join(rig.names, bare=bare); assert len(rig.names) <= 32
     clips, poses = pose_all(rig, parts, style, table(style), held); rep = test(rig, parts, clips, poses); seams(rig, parts, clips, extras['shoulder'])
     more = dict(kind=kind) | extras | {c.lower() + '_stride': clips[c][1]['stride'] for c in ('Walking', 'Running')}
     out = pathlib.Path(os.environ.get('ANIMAL_OUT', here)) / f'{kind}.glb'; pack.pack(out, kind, rig, parts, clips, anchors, more)

@@ -13,10 +13,10 @@ Proposed flow: authenticate, select a name and model, preview, then confirm once
 Commit the name, character, creator link and rune debit together. A rejected name or unavailable model consumes nothing.
 An interrupted confirmation must return the original result on retry. Keep passkeys outside world snapshots.
 
-**Supply rule:** only a player's first character gets eight soul runes. It gets them when it rings the great bell of First Bell. Whoever skips the school gets none. There are no other ordinary sources.
+**Supply rule:** only a player's first character gets eight soul runes. It gets them when it rings the bell of the island in the sky. Whoever jumps off gets none before it has come back and rung the bell. There are no other ordinary sources.
 Built: the item (`Z50`), the school and the gift. `world add` and `add-player` give them by default, and `--soul later` marks a second character.
 Not built: the use of a rune to create a character. Players can trade soul runes.
-The next world starts fresh, so nobody in it is from before First Bell. Characters in older worlds get none.
+The next world starts fresh, so nobody in it is from before the school. Characters in older worlds get none.
 Still to decide: account limits, model availability and the cost per creation. A passkey alone does not prove one account per human.
 
 Proposed Souls panel: select a character, observe, inspect activity, manage scripts, attach a mind or switch control.
@@ -81,7 +81,7 @@ At the Oath Ring two people can fight for an ordinary trade. The winner gets bot
 Built: terms and agreement at the steward's table, the ring, the referee, the window, the script verbs and the public result.
 The stakes leave both packs at the start and count as escrow. A saved world keeps each stake with its owner, so a stop of the server returns both.
 A disconnected window has 30 seconds to come back before its character loses.
-Relics cannot be staked. Pupils of First Bell cannot duel.
+Relics cannot be staked. Pupils of the island in the sky cannot duel.
 Not built: duels between teams, and a trade that starts elsewhere and gets its terms there.
 Still to decide: a limit on the value of a stake.
 

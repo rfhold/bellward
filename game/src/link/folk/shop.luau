@@ -1,4 +1,4 @@
--- A shop. The game writes `cfg` above this: name, post, looks, hello, sell, buy, names, coin.
+-- A shop. The game writes `cfg` and lesson.luau above this: name, post, looks, hello, sell, buy, names, coin.
 local POST, LOOKS = place(cfg.post.x, cfg.post.y), place(cfg.looks.x, cfg.looks.y)
 local TRIP = 240 -- seconds between two walks to the chest
 local COIN = cfg.coin
@@ -7,6 +7,10 @@ local greeted, answered = {}, {}
 local trip = 20
 
 local function refused(who)
+	if cfg.school then
+		-- A lesson, not a business.
+		return who and not open(who, "trade")
+	end
 	return not cfg.open and who and (who.reputation or 0) <= SHUT
 end
 local turned = {}
@@ -14,6 +18,10 @@ local function refuse(who)
 	local last = turned[who.name]
 	if not last or view.time - last > 60 then
 		turned[who.name] = view.time
+		if cfg.school then
+			say("One trade is all I teach, " .. who.name .. ".")
+			return
+		end
 		say("Not with that red mark on you, " .. who.name .. ". Only smugglers trade with killers.")
 	end
 end
@@ -106,6 +114,9 @@ local function reckon(d)
 				return nil, "I do not sell " .. (cfg.names[w.id] or "that") .. "."
 			elseif amount(me.trade.pack, w.id) < w.count then
 				return nil, "I have only " .. amount(me.trade.pack, w.id) .. " " .. cfg.names[w.id] .. "."
+			end
+			if cfg.school and w.count > 1 then
+				return nil, "One for each pupil."
 			end
 			due += math.ceil(w.count / r.per) * r.price
 			gives[w.id] = w.count
@@ -232,7 +243,7 @@ local function restock()
 	end
 end
 
-local last, idle
+local seen
 while true do
 	local t = me.trade
 	if me.ghost or not t then
@@ -243,8 +254,8 @@ while true do
 		if who and who.seen then
 			face(who)
 		end
-		if t.revision ~= last then
-			last = t.revision
+		if t.revision ~= seen then
+			seen = t.revision
 			deal(t)
 		end
 		wait(0.25)
@@ -255,6 +266,9 @@ while true do
 		end)
 		if distance(POST) > 0.8 then
 			go_to(POST, { near = 0.4, within = 40 })
+		elseif near and cfg.school then
+			face(near)
+			teach(5)
 		elseif near then
 			face(near)
 			local seen = greeted[near.name]

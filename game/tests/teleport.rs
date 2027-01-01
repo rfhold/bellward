@@ -11,7 +11,7 @@ use bellward_effects::{
         items::{self, Pick, Thing},
         land::depth_at,
         start::START,
-        teleport::{CIRCLES, INSIDE, Why},
+        teleport::{CIRCLES, INSIDE, Why, rings},
     },
     terrain::TERRAIN,
 };
@@ -200,7 +200,7 @@ fn field() -> Vec2 {
             && near(3.)
                 .chain(near(6.))
                 .all(|q| foot::walkable(q) && WORLD.stand(q, 0.) == 0.)
-            && CIRCLES.iter().all(|c| c.at.distance(p) > 20.)
+            && rings().iter().all(|c| c.at.distance(p) > 20.)
     })
     .unwrap()
     .0
@@ -261,7 +261,7 @@ fn each_tablet_brings_its_owner_into_its_circle() {
         (CIRCLES[1].at, 0.05),
         (CIRCLES[3].at + vec2(1.6, 0.4), 0.05),
     ];
-    for to in 0..CIRCLES.len() {
+    for to in 0..rings().len() {
         for (at, lift) in from {
             let mut w = Scene::new(&[person(at, &[tablet(to)], 1)]);
             w.lift(0, at, lift);
@@ -761,7 +761,7 @@ fn walls_and_storeys_part_a_party() {
 /// The stones of a circle are no walls to a party that stands round one.
 #[test]
 fn a_party_round_a_circle_stays_together() {
-    for from in 0..CIRCLES.len() {
+    for from in 0..rings().len() {
         let c = CIRCLES[from].at;
         for i in 0..24 {
             let at = c + Vec2::from_angle(i as f32 * 0.2618) * 3.9;
@@ -784,7 +784,7 @@ fn a_party_round_a_circle_stays_together() {
 #[test]
 fn ten_arrive_at_once_on_free_places() {
     let o = field();
-    for to in 0..CIRCLES.len() {
+    for to in 0..rings().len() {
         let c = CIRCLES[to].at;
         for others in [0, 1, 6, 24] {
             let mut people = vec![person(o, &[tablet(to)], 7)];
@@ -1134,7 +1134,7 @@ fn leave_work(w: &mut Scene, begin: Pad, hold: Pad, busy: impl Fn(&Scene) -> boo
 /// Standing in a circle is enough to know it. It is told once and lasts beyond death.
 #[test]
 fn whoever_has_stood_in_a_circle_knows_it() {
-    for (i, c) in CIRCLES.iter().enumerate() {
+    for (i, c) in rings().iter().enumerate() {
         let mut w = Scene::new(&[mate(c.at + vec2(0., 6.5))]);
         w.change(0, |_, f| f.circles = 0);
         let north = Pad {
@@ -1225,7 +1225,7 @@ fn the_view_leaps_along() {
 /// Seven stones with gaps through which one walks. They stop bodies, spells and arrows.
 #[test]
 fn the_stones_stop_everything_and_the_gaps_nothing() {
-    for c in CIRCLES.iter() {
+    for c in rings().iter() {
         let around = |n: usize| (0..n).map(move |i| Vec2::from_angle(i as f32 / n as f32 * 6.2832));
         let free: Vec<_> = around(720)
             .map(|d| WORLD.room(c.at + d * 3.2, 0.05))

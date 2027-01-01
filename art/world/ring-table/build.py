@@ -4,7 +4,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ring-parts
 from ring import *
 
 t = Thing('ring-table', colors)
-t.add('full/poles', [post(s*1.7, y, h, .07) for s in (-1, 1) for y, h in ((-.1, 2.3), (1.5, 2.75))]+[beam((-1.75, y, h), (1.75, y, h), .1, .1, 'Beam') for y, h in ((-.1, 2.28), (1.5, 2.73))])
+t.add('full/poles', [post(s*1.7, y, h, .07) for s in (-1, 1) for y, h in ((-.1, 2.2), (1.5, 2.66))]+[beam((-1.75, y, h), (1.75, y, h), .1, .1, 'Beam') for y, h in ((-.1, 2.17), (1.5, 2.62))])
 t.add('full/cloth', awning(3.8, -.25, 1.7, 2.3, 2.9, ('Straw', 'Cream', 'Straw', 'Cream', 'Red', 'Cream', 'Straw'), drop=.2))
 t.add('full/table', [Solid.box((2.7, .3, .08), ('Plank', 'Oak')[i % 2], (0, -1.1+i*.31, .84)) for i in range(3)]+[post(s*1.2, y, .84, .07) for s in (-1, 1) for y in (-1.1, -.48)])
 t.add('full/runner', [Solid.box((.72, .97, .02), 'Red', (0, -.79, .925)), Solid.box((.72, .03, .62), 'Red', (0, -1.28, .32)), Solid.box((.72, .035, .07), 'Gilt', (0, -1.285, .36))])

@@ -3,7 +3,7 @@
 use super::*;
 use bellward_effects::terrain::{Area, TERRAIN};
 use bellward_effects::{
-    build::{Cut, Part, Place, RANKS, Recipe, TOWN, plan::Hole, shape, storey_at},
+    build::{Cut, Part, Place, RANKS, Recipe, TOWN, material::Wear, plan::Hole, shape, storey_at},
     sim::{BENCHES, Snapshot, Station},
 };
 use bevy::{
@@ -16,7 +16,7 @@ const HOUSE: Handle<Shader> = uuid_handle!("5e0c1d7a-9f0e-4c0b-8d53-1f6b7c2a4e91
 const FACET: MeshVertexAttribute =
     MeshVertexAttribute::new("Facet", 7719105, VertexFormat::Snorm8x4);
 const COAT: MeshVertexAttribute = MeshVertexAttribute::new("Coat", 7719106, VertexFormat::Unorm8x4);
-const HEAD: usize = 28 * 16;
+const HEAD: usize = bellward_effects::ROWS * 16;
 
 /// Seconds that a building stays open after it last hid the player.
 const STAYS: f32 = 0.5;
@@ -32,7 +32,10 @@ pub struct Masonry {
     #[storage(3, read_only)]
     sky: Handle<ShaderBuffer>,
     #[texture(4)]
+    #[sampler(6)]
     moon: Handle<Image>,
+    #[texture(7)]
+    nearby: Handle<Image>,
     #[texture(5, sample_type = "float", filterable = false)]
     ground: Handle<Image>,
 }
@@ -73,7 +76,7 @@ fn shader() -> String {
         .expect("dusk in ink.wgsl");
     format!(
         "import bevy_pbr::render::mesh_functions::{{get_world_from_local, get_tag}};\n{}\
-         struct Scene {{ row: array<vec4f,28> }}\n\
+         struct Scene {{ row: array<vec4f,44> }}\n\
          @group(3) @binding(0) var<storage, read> scene: Scene;\n{}{}",
         sky::native(),
         &ink[from..to],
@@ -170,6 +173,8 @@ fn used(doors: &[Vec2], floor: f32, state: &Snapshot, open: bool) -> bool {
 struct Built {
     place: &'static Place,
     parts: Vec<Shown>,
+    /// See `Place::drawn`.
+    reach: f32,
     /// Until when it stays open after it hid the player.
     until: f32,
 }
@@ -197,28 +202,27 @@ pub fn setup(
         data: data.clone(),
         sky: sky.data.clone(),
         moon: sky.moon.clone(),
+        nearby: sky.nearby.clone(),
         ground: sky.ground.clone(),
     });
     let start = std::time::Instant::now();
-    let mut stock: HashMap<Recipe, Known> = HashMap::new();
+    let mut stock: HashMap<(Recipe, Wear), Known> = HashMap::new();
     let mut corners = 0;
     let mut used = 0;
-    let mut get = |recipe: &Recipe| {
+    let mut get = |recipe: &Recipe, wear: Wear| {
         used += 1;
-        if let Some(known) = stock.get(recipe) {
+        let key = (recipe.clone(), wear);
+        if let Some(known) = stock.get(&key) {
             return known.clone();
         }
-        let model = recipe.mesh();
+        let model = recipe.mesh_in(wear);
         corners += model.corners.len();
-        let mut space = [Vec3::INFINITY, Vec3::NEG_INFINITY];
-        for p in model.corners.iter().map(|c| Vec3::from(c.position)) {
-            space = [space[0].min(p), space[1].max(p)];
-        }
+        let space = model.space();
         let at = |i: &u32| Vec3::from(model.corners[*i as usize].position);
         let faces = model.indices.as_chunks::<3>().0;
         let faces = faces.iter().map(|t| t.each_ref().map(at)).collect();
         let known = (meshes.add(upload(model)), space, faces);
-        stock.insert(recipe.clone(), known.clone());
+        stock.insert(key, known.clone());
         known
     };
     let mut built = vec![];
@@ -230,18 +234,18 @@ pub fn setup(
             .cloned()
             .enumerate()
             .map(|(k, part)| {
-                let (high, space, faces) = get(&part.recipe);
-                let low = part.low.as_ref().map(|low| get(low).0);
+                let (high, space, faces) = get(&part.recipe, place.house.wear);
+                let low = part.low.as_ref().map(|low| get(low, place.house.wear).0);
                 let at = place.site.to_world(part.at.xz());
                 let turn = place.site.turn.to_radians() + part.turn;
                 let along = (Quat::from_rotation_y(turn) * Vec3::X).xz();
                 let (mut doors, mut ajar) = (vec![], [None, None]);
                 if let Some((recipe, places)) = opened(&part.recipe) {
                     doors = places.iter().map(|x| at + along * *x).collect();
-                    ajar[0] = Some(get(&recipe).0);
+                    ajar[0] = Some(get(&recipe, place.house.wear).0);
                 }
                 if let Some((recipe, _)) = part.low.as_ref().and_then(opened) {
-                    ajar[1] = Some(get(&recipe).0);
+                    ajar[1] = Some(get(&recipe, place.house.wear).0);
                 }
                 let stand = (vec3(at.x, part.at.y, at.y), Quat::from_rotation_y(turn));
                 let entity = commands
@@ -272,10 +276,12 @@ pub fn setup(
                     },
                 }
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let reach = place.drawn(parts.iter().map(|p| p.space));
         built.push(Built {
             place,
             parts,
+            reach,
             until: f32::NEG_INFINITY,
         });
     }
@@ -293,7 +299,7 @@ pub fn setup(
 fn hides(b: &Built, storey: u8, g: &Range, open: bool) -> bool {
     let s = g.server.snapshot();
     let (cam, me) = (&g.frame.cam, *s.self_of(s.you()));
-    let reach = b.place.reach + b.place.tall.max(12.) * 1.5;
+    let reach = b.reach + b.place.tall.max(12.) * 1.5;
     if !b.place.is_building() || b.place.middle().distance_squared(me.at) > reach * reach {
         return false;
     }
@@ -302,6 +308,7 @@ fn hides(b: &Built, storey: u8, g: &Range, open: bool) -> bool {
         .filter(|&from| {
             b.parts
                 .iter()
+                .filter(|p| !matches!(p.part.recipe, Recipe::Prop(kind) if kind.towers() || kind.slim()))
                 .filter(|p| p.part.level > storey || p.part.cut != Cut::Keep)
                 .any(|p| p.covers(from, cam.eye))
         })
@@ -365,7 +372,7 @@ pub fn update(
     for (i, b) in town.built.iter_mut().enumerate() {
         let seen = !g.frame.underground
             && g.frame
-                .shows(b.place.middle(), b.place.reach, b.place.tall.max(12.));
+                .shows(b.place.middle(), b.reach, b.place.tall.max(12.));
         let storey = cut.iter().find(|o| o.0 == i).map(|o| o.1);
         let eye = b.place.site.turned(cam.eye.xz());
         let building = b.place.is_building();
@@ -483,12 +490,19 @@ pub fn update(
     let mut below = *cam;
     let sun = SUN.normalize();
     below.center = centre.xz() - sun.xz() * (cam.lift / sun.y);
-    sky.write(&mut buffers, &below, any, g.frame.time, &all, wide);
+    let outdoors = !g.frame.underground;
+    let glows = glows::rows(
+        centre.xz(),
+        cam.reach(),
+        outdoors,
+        outdoors && !session.field,
+    );
+    sky.write(&mut buffers, &below, any, g.frame.time, &all, wide, &glows);
     if moon.is_active != any {
         moon.is_active = any;
     }
     let mut data: Vec<u8> = Vec::with_capacity(HEAD);
-    data.extend_from_slice(bytemuck::cast_slice(&g.frame.uniforms));
+    data.extend_from_slice(bytemuck::cast_slice(&g.frame.uniforms[..]));
     let _ = buffers.insert(town.data.id(), ShaderBuffer::from(data));
     game.0.frame.cut = cut;
 }

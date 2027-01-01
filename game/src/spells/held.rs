@@ -1,38 +1,47 @@
 //! Held area spells after their first burst: one calm field, and a swell in it for every wave.
-//! Shader kinds 172 and 173; the rest comes from frost, healing and lightning.
+//! Shader kind 191; the rest comes from frost, healing and `burst.rs`.
 use crate::{
     draw::*,
+    plume::Show,
     sim::{
-        BURST_RADIUS, DT, Effect, Kind::Wave, NOVA_RADIUS, Snapshot, Spell::*, memory::Field, rules,
+        BURST_RADIUS, DT, Effect, Kind::Wave, NOVA_RADIUS, NOVA_TRAVEL, Snapshot, Spell::*,
+        memory::Field, rules,
     },
     spells::{
+        balm::breath,
         beam::{PINK, smooth},
         frost,
-        healing::{self, AMBER, BRIGHT, GILT, GLOW, LEAF, SPRING, STRAW, hump},
-        lance::marks,
+        healing::{self, HONEY, LIGHT, hump},
+        nova::Wall,
+        plasma::HOT,
+        storm::cast_seed,
+        veil::Spring,
+        weft::CALM,
     },
 };
 use glam::{Vec2, Vec3, vec4};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
-const BLUE: Vec3 = Vec3::new(0.003, 0.38, 1.45);
 /// Ticks after the first burst at which the field of Frost takes over the ice on the ground.
 const TAKES_OVER: f32 = 45.;
 
 /// A field as one picture shows it.
-struct Hold<'a> {
-    f: &'a Field,
-    at: Vec2,
-    reach: f32,
-    level: usize,
+pub(super) struct Hold<'a> {
+    pub f: &'a Field,
+    pub at: Vec2,
+    pub reach: f32,
+    pub level: usize,
     /// How much of it is there, 0 to 1, and how far it has ended.
-    amount: f32,
-    gone: f32,
+    pub amount: f32,
+    pub gone: f32,
     /// Ticks it has been held.
-    on: f32,
-    seed: usize,
+    pub on: f32,
+    pub seed: usize,
     /// Place and radius of the running swell. Past the reach it dies away.
-    swell: Option<(Vec2, f32)>,
+    pub swell: Option<(Vec2, f32)>,
+    /// The wave itself: place, radius and seconds since it set out.
+    pub wave: Option<(Vec2, f32, f32)>,
+    pub wave_seed: usize,
 }
 
 /// Ticks of the first burst after which the field shows, and how long it takes to come in.
@@ -62,26 +71,101 @@ fn full(f: &Field) -> f32 {
     };
     base * crate::sim::size(f.stack)
 }
+/// All held fields: those this window has seen begin, and those of casters who held theirs already when
+/// it came or when they came into sight.
+fn held(state: &Snapshot) -> Vec<Field> {
+    let Some(play) = &state.play else {
+        return vec![];
+    };
+    let mut all = play.memory.fields.clone();
+    for (id, (f, a)) in play.fighters.iter().zip(&state.actors).enumerate() {
+        let spell = f
+            .sustains()
+            .filter(|s| matches!(s, Nova | Burst | Flash | Mend | Revive));
+        let Some(spell) = spell else { continue };
+        let known = |k: &Field| k.owner == id && k.spell == spell && k.end == 0;
+        let since = f.gesture.age.saturating_sub(f.gesture.due);
+        if all.iter().any(known) || since == 0 {
+            continue;
+        }
+        all.push(Field {
+            owner: id,
+            spell,
+            stack: f.gesture.power,
+            since,
+            end: 0,
+            born: state.tick.saturating_sub(since),
+            at: a.at,
+            lift: a.lift,
+            hits: vec![],
+        });
+    }
+    all
+}
+/// Held fields of Frost: middle, reach and how much is left.
+pub(crate) fn cold_fields(state: &Snapshot) -> Vec<(Vec2, f32, f32)> {
+    let cold = |f: &Field| {
+        let gone = (f.end as f32 * DT / ending(f)).min(1.);
+        let on = f.since.saturating_sub(f.end) as f32;
+        let at =
+            f.at.lerp(state.actors[f.owner].at, smooth((on - TAKES_OVER) / 40.));
+        (at, full(f) * rules::ECHO_SIZE, 1. - smooth(gone))
+    };
+    let all = held(state);
+    let all = all
+        .iter()
+        .filter(|f| f.spell == Flash && f.since - f.end > TAKES_OVER as u32);
+    all.map(cold).collect()
+}
 /// Whether a held field has taken over the ground of this Frost.
 pub(crate) fn settled(state: &Snapshot, v: Effect) -> bool {
-    let fields = state.play.iter().flat_map(|p| &p.memory.fields);
-    fields
+    held(state)
+        .iter()
         .filter(|f| f.spell == Flash && (f.owner, f.born) == (v.owner, v.born))
         .any(|f| (f.since - f.end) as f32 - state.lag > TAKES_OVER)
 }
-/// 1 at a fresh hit, unsteady while it dies.
-fn flicker(age: f32, seed: usize) -> f32 {
+/// How much healing of others lies over this place, 1 for each that covers it whole.
+pub(super) fn shared(state: &Snapshot, owner: usize, at: Vec2, reach: f32, lag: f32) -> f32 {
+    let over =
+        |p: Vec2, r: f32| smooth((0.8 * (r + reach) - p.distance(at)) / (0.8 * r.min(reach)));
+    let mut all: Vec<(usize, f32)> = vec![];
+    for v in state
+        .effects
+        .iter()
+        .filter(|v| v.wane <= 0. && v.owner != owner)
+    {
+        if matches!(v.kind, Wave(Mend | Revive)) {
+            all.push((
+                v.owner,
+                healing::wave_fade(*v) * over(v.a, v.radius().max(0.1)),
+            ));
+        }
+    }
+    let life = |f: &&Field| matches!(f.spell, Mend | Revive) && f.owner != owner;
+    for f in held(state).iter().filter(life) {
+        let end = (f.end as f32 - lag).max(0.);
+        let (from, long) = opening(f);
+        let on = smooth((f.since as f32 - lag - end - from) / long);
+        let left = 1. - smooth((end * DT / ending(f)).min(1.));
+        all.push((f.owner, on * left * over(f.at, full(f) * rules::ECHO_SIZE)));
+    }
+    // The first wave of somebody and what they hold after it are one.
+    all.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
+    all.dedup_by_key(|a| a.0);
+    all.iter().map(|a| a.1).sum()
+}
+pub(super) fn flicker(age: f32, seed: usize) -> f32 {
     let beat = rand(seed + (age / 2.) as usize * 31);
     (1. - age / 17.).max(0.) * (0.35 + 0.65 * beat)
 }
 
 impl Frame {
     pub(crate) fn fields(&mut self, state: &Snapshot) {
-        let Some(play) = &state.play else { return };
-        for f in &play.memory.fields {
+        for f in &held(state) {
             if !self.show_cast(f.at, f.lift) {
                 continue;
             }
+            self.by = f.owner;
             let end = self.ticks(f.end);
             let on = self.ticks(f.since) - end;
             let (from, over) = opening(f);
@@ -96,22 +180,10 @@ impl Frame {
                 .filter(|e| e.kind == Wave(f.spell) && e.owner == f.owner && e.wane > 0.)
                 .max_by_key(|e| e.born);
             let reach = full(f) * rules::ECHO_SIZE;
-            let echo = rules::ECHO_TICKS as f32;
-            let swell = if f.spell == Burst {
-                // Lightning strikes at once, so its swell sets out before and arrives with it.
-                let t = (on + 20.).rem_euclid(echo);
-                (on > 30. && end == 0.).then(|| {
-                    (
-                        state.actors[f.owner].at,
-                        reach * smooth(t / 25.) + ((t - 25.) * 0.045).max(0.),
-                    )
-                })
-            } else {
-                wave.map(|v| {
-                    let late = v.age - if f.spell == Nova { 0.24 } else { 0.62 };
-                    (v.a, v.radius() + late.max(0.) * 2.4)
-                })
-            };
+            let swell = wave.map(|v| {
+                let late = v.age - if f.spell == Nova { 0.24 } else { 0.62 };
+                (v.a, v.radius() + late.max(0.) * 2.4)
+            });
             let hold = Hold {
                 f,
                 at: f.at.lerp(
@@ -125,78 +197,195 @@ impl Frame {
                 on,
                 seed: f.born as usize + f.owner * 193,
                 swell,
+                wave: wave.map(|v| (v.a, v.radius(), v.age)),
+                wave_seed: wave.map_or(0, |v| cast_seed(v.a, v.born)),
             };
             match f.spell {
-                Nova => self.arcane_field(&hold),
-                Burst => self.storm_field(&hold),
+                Nova => self.arcane_field(&hold, state),
+                Burst => self.storm_field(&hold, state),
                 Flash => self.frost_field(&hold),
-                _ => self.life_field(&hold),
+                _ => self.life_field(&hold, state),
             }
         }
     }
 
-    /// The ground of an arcane or lightning field.
-    fn charge(&mut self, h: &Hold, mode: f32, a: f32) {
-        let run = h.swell.map_or(0., |s| s.1);
-        let (p, r) = (pos(h.at, 0.035), h.reach);
-        let c = vec4(r, a, mode, run);
-        let phase = (h.seed % 47) as f32;
-        self.ice_card(172., p, Vec3::X, Vec3::Z, [-r, r], r, 1., c, phase);
-    }
-
-    fn arcane_field(&mut self, h: &Hold) {
+    /// Plasma that wells up at the caster's feet. Bulges are thrown straight out, slow down and are
+    /// sucked back to the body, few and short after a wave, more and farther until the next.
+    fn arcane_field(&mut self, h: &Hold, state: &Snapshot) {
         let (t, r) = (self.time, h.reach);
         let a = h.amount * (1. - smooth(h.gone));
-        self.glow(h.at, h.at, PINK * (0.13 * a), r * 0.95);
-        self.charge(h, 0., a);
+        let echo = rules::ECHO_TICKS as f32;
+        let fill = h.on.rem_euclid(echo) / echo;
+        let press = smooth(fill);
+        // Pressure `ago` seconds before. What has set out keeps the strength it had then.
+        let then = |ago: f32| smooth((h.on - ago / DT).rem_euclid(echo) / echo);
+        let bold = (r / (NOVA_RADIUS * rules::ECHO_SIZE)).sqrt();
+        self.plasma_glow(h.at, h.at, a * (0.12 + 0.22 * press), 0.9);
         let run = h.swell.map_or(-9., |s| s.1);
-        // Slow arcs rise from the ground near the border, lean over and sink back.
-        for i in 0..5 + 2 * h.level {
-            let long = 1.7 + 0.9 * rand(i + 5);
-            let clock = t / long + rand(i * 7 + h.seed);
-            let k = h.seed + i * 131 + clock as usize * 977;
-            let s = clock.fract();
-            let turn = TAU * (i as f32 * 0.618 + 0.3 * rand(k)) + 0.35 * s;
-            let far = r * (0.55 + 0.40 * rand(k + 1).sqrt());
-            let span = (1.5 + 1.3 * rand(k + 2)) / far * if rand(k + 3) < 0.5 { 1. } else { -1. };
-            let high = (0.07 + 0.17 * rand(k + 4)) * (0.6 + 0.4 * hump(s)) * (1. - 0.8 * h.gone);
-            let inward = (rand(k + 5) - 0.3) * 0.7;
-            let near = (-((run - far) / 0.8).powi(2)).exp();
-            let alpha = a * smooth(hump(s) * 1.7) * (0.62 + 0.38 * near);
-            // It lets go of the ground at its tail first.
-            let (tail, head) = (smooth((s - 0.55) / 0.45), smooth(s / 0.35));
-            let path = |u: f32| {
-                let u = tail + (head - tail).max(0.02) * u;
-                let q = far - inward * hump(u);
-                pos(h.at + circle(turn + span * u) * q, 0.05 + high * hump(u))
-            };
-            let wide = 0.13 + 0.08 * rand(k + 6);
-            let c = vec4(1.5, 0., 0., alpha);
-            let eye = self.cam.eye;
-            self.strip(18, c, 173., rand(k + 8) * 40., |u| {
-                let along = path((u + 0.02).min(1.)) - path((u - 0.02).max(0.));
-                let w = eye.cross(along).normalize_or_zero();
-                (path(u), w * wide * (0.35 + 0.65 * hump(u)))
-            });
+        let c = vec4(r, a, fill, run.max(0.));
+        let phase = (h.seed % 47) as f32;
+        let p = pos(h.at, 0.035);
+        self.ice_card(CALM, p, Vec3::X, Vec3::Z, [-r, r], r, 1., c, phase);
+        // Everybody inside stays in sight.
+        self.spare(state, h.at, h.f.lift, r + 0.3, |_| 1.);
+        let heart = pos(h.at, 0.95);
+        let eye = self.cam.eye;
+        // Out fast, slower and slower, then back faster and faster.
+        let way = |u: f32| {
+            if u < 0.48 {
+                1. - (1. - u / 0.48).powi(2)
+            } else {
+                1. - ((u - 0.48) / 0.52).powf(2.2)
+            }
+        };
+        for i in 0..11 + 2 * h.level {
+            let life = 0.62 + 0.42 * rand(i + 61);
+            let clock = t / life + rand(i * 13 + h.seed);
+            let k = h.seed + 7000 + i * 97 + (clock as usize % 512) * 379;
+            let u = clock.fract();
+            let press = then(u * life);
+            if rand(k + 5) > 0.30 + 0.62 * press {
+                continue;
+            }
+            let size = 0.65 + 1.05 * rand(k + 1).powi(2);
+            let axis = circle(TAU * rand(k));
+            let strain = (0.34 + 0.30 * rand(k + 2) + 0.38 * press * size.min(1.)).min(0.97);
+            // A small curl aside, half of them each way.
+            let curl = axis.perp() * (0.16 * (rand(k + 3) - 0.5).signum() * hump(u) * size);
+            let head = (r * strain * way(u)).max(0.05);
+            let show = a * smooth(6. * u) * smooth(3.5 * (1. - u));
+            // What only just leaves the body is still thin, and thin gas does not glow white.
+            let heat = (0.96 + 0.26 * press) * (0.50 + 0.50 * smooth(3.2 * u));
+            let deep = (0.50 + 0.62 * strain) * size.sqrt() * bold;
+            let out = pos(axis, 0.);
+            let x = out - eye * out.dot(eye);
+            let flip = if rand(k + 4) < 0.5 { 1. } else { -1. };
+            let y = eye.cross(x).normalize_or(self.cam.up) * (0.50 * deep * flip);
+            if head > 0.6 * deep {
+                let at = pos(h.at + axis * (head - 0.62 * deep) + curl, 0.32 * bold);
+                let mut p = self.shred(k, at, out, 1., 1., 0.27 + 0.34 * u);
+                p.show = Show::Surge as u8 as f32;
+                (p.x, p.y, p.deep) = (x * deep, y, 0.3);
+                p.heat = (heat + 0.22 - 0.50 * u) * (1. - 0.3 * h.gone);
+                // Near the body the gap for the caster would leave only its hot rim.
+                let clear = smooth((head - 0.70) / 0.55);
+                p.heat *= 0.60 + 0.40 * clear;
+                (p.cover, p.worn) = (0.92 * show * clear, 0.12 + 0.50 * u);
+                (p.hollow, p.open) = (heart, 0.7);
+                self.gas(p);
+            }
+            // The gas behind the head, all on the same line to the body.
+            for j in 0..(2.5 + 2. * size) as usize {
+                let q = k + 11 * (j + 1);
+                let lag = 0.045 * (j + 1) as f32;
+                let d = r * strain * way((u - lag).max(0.)) * (0.82 - 0.19 * j as f32);
+                if d < 0.12 {
+                    continue;
+                }
+                let half = (0.27 + 0.22 * rand(q)) * size.sqrt() * bold;
+                let long = 1. + 0.8 * (out - eye * out.dot(eye)).length();
+                let at = pos(h.at + axis * d + curl * 0.6, 0.20 + 0.22 * rand(q + 1));
+                let mut m = self.shred(q, at, out, half, long, 0.16 + 0.60 * u);
+                m.show = Show::Burst as u8 as f32 + (q % 2) as f32;
+                let clear = smooth((d - 0.55) / 0.55);
+                m.heat = (heat - 0.12 * j as f32 - 0.55 * u) * (0.60 + 0.40 * clear);
+                (m.cover, m.worn, m.deep) = (0.85 * show * clear, 0.15 + 0.55 * u, 0.25);
+                (m.hollow, m.open) = (heart, 0.8);
+                self.gas(m);
+            }
+            if size > 0.8 && show > 0.05 {
+                let p = h.at + axis * head * 0.85;
+                self.plasma_glow(p, p, 0.30 * show * press, 0.75 * bold);
+            }
         }
-        // Sparks climb out of the field, most of them near the border and behind a swell.
-        for i in 0..18 + 9 * h.level {
-            let clock = t / 0.9 + rand(i + 3);
-            let k = h.seed + i * 89 + clock as usize * 613;
-            let q = r * rand(k).powf(0.33) * 0.97;
-            let lit = 0.45 + 0.55 * (-((run - q - 0.3) / 0.9).powi(2)).exp();
-            let p = pos(h.at + circle(TAU * rand(k + 1)) * q, 0.05);
-            self.ember(p, PINK * (a * lit), i + 279, clock.fract() * 0.9, 0.85);
+        // It wells up at the feet.
+        for i in 0..5 {
+            let life = 0.34 + 0.26 * rand(i + 5);
+            let clock = t / life + rand(i * 7 + h.seed);
+            let k = h.seed + i * 131 + (clock as usize % 512) * 977;
+            let u = clock.fract();
+            let press = then(u * life);
+            if rand(k + 6) > 0.40 + 0.60 * press {
+                continue;
+            }
+            let d = 0.16 + (0.18 + 0.30 * press) * way(u);
+            let half = (0.24 + 0.24 * rand(k + 2)) * (0.8 + 0.35 * press);
+            let at = pos(h.at + circle(TAU * rand(k)) * d, 0.16 + 0.24 * hump(u));
+            let mut m = self.mass(Show::Burst, k, at, half, 0.12 + 0.55 * u);
+            m.heat = 0.92 + 0.32 * press - 0.42 * u;
+            m.cover = 0.85 * a * smooth(4. * u) * (1. - smooth(1.9 * u - 0.9));
+            (m.worn, m.deep) = (0.12 + 0.55 * u, 0.2);
+            (m.hollow, m.open) = (heart, 0.65);
+            self.gas(m);
+        }
+        // Rags from farther out that the body draws in, faster the nearer they are.
+        for i in 0..7 + 3 * h.level {
+            let life = 0.42 + 0.30 * rand(i + 31);
+            let clock = t / life + rand(i * 11 + h.seed);
+            let k = h.seed + 4000 + i * 89 + (clock as usize % 512) * 613;
+            let u = clock.fract();
+            if rand(k + 6) > 0.25 + 0.60 * then(u * life) {
+                continue;
+            }
+            let axis = circle(TAU * rand(k));
+            let d = 0.25 + (r * (0.40 + 0.48 * rand(k + 1)) - 0.25) * (1. - u.powf(1.8));
+            let at = pos(h.at + axis * d, 0.14 + 0.45 * rand(k + 2) * u);
+            let half = (0.16 + 0.16 * rand(k + 3)) * bold;
+            let mut p = self.shred(k, at, pos(-axis, 0.15), half, 1.7 + u, 0.30 + 0.50 * u);
+            p.heat = 0.62 + 0.45 * u;
+            p.cover = 0.65 * a * smooth(4. * u) * smooth(5. * (1. - u));
+            p.worn = 0.50 - 0.20 * u;
+            self.gas(p);
+        }
+        // Drops that it spits out, more of them as it fills.
+        for i in 0..8 + 4 * h.level {
+            let life = 0.40 + 0.25 * rand(i + 9);
+            let clock = t / life + rand(i + 3);
+            let k = h.seed + 9000 + i * 89 + (clock as usize % 512) * 613;
+            if rand(k + 2) > 0.10 + 0.75 * then(clock.fract() * life) {
+                continue;
+            }
+            let axis = circle(TAU * rand(k + 1));
+            let from = pos(h.at + axis * 0.25, 0.35);
+            let push = pos(axis * (2.0 + 3.6 * rand(k + 3)), 1.6 + 2.0 * rand(k + 4));
+            let size = (0.014 + 0.020 * rand(k + 5).powi(2)) * a;
+            self.droplet(from, push, clock.fract() * life, life, size);
+        }
+        if press > 0.35
+            && let Some((k, b)) = self.flicker(0, h.seed + 91)
+        {
+            let axis = circle(TAU * rand(k));
+            let to = pos(h.at + axis * (0.55 + 0.45 * rand(k + 2)), 0.10);
+            let from = pos(h.at + axis * 0.22, 0.70);
+            self.snap(from, to, UP * (0.35 * rand(k + 3)), k, 0.65 * a * b);
+        }
+        // What had gathered breaks out.
+        if let Some((at, radius, age)) = h.wave.filter(|w| w.1 > 0.) {
+            self.wall(&Wall {
+                at,
+                radius: radius.min(r),
+                full: r,
+                spent: ((age - NOVA_TRAVEL) / 0.34).clamp(0., 1.),
+                age,
+                power: 0.62 * a,
+                seed: h.seed + (h.on / echo) as usize * 577,
+                cover: &[],
+            });
+            let flash = (1. - age / 0.09).max(0.);
+            self.blush(heart - UP * 0.4, 0.8 * bold, HOT, 0.40 * flash * a);
         }
         for &(side, age) in &h.f.hits {
             let s = flicker(self.ticks(age), h.seed) * a;
-            self.hit_glow(h, side, PINK * 1.3, s);
+            self.hit_glow(h, side, PINK, s);
+            let at = pos(h.at + side * (0.92 * r), 0.35);
+            let (since, out) = (self.ticks(age) * DT, pos(side, 0.));
             for i in 0..9 {
                 let k = h.seed + i * 37;
-                let d = side.rotate(circle((rand(k) - 0.5) * 1.1));
-                let p = pos(h.at + d * r * (0.72 + 0.26 * rand(k + 1)), 0.1);
-                self.ember(p, PINK * 1.4, k, self.ticks(age) * DT, 0.42);
+                let d = pos(side.rotate(circle(2.4 * (rand(k) - 0.5))), 0.);
+                let push = d * (1.5 + 3. * rand(k + 1)) + UP * 2.;
+                self.droplet(at, push, since, 0.38, 0.026);
             }
+            self.puff_after(at + out * 0.05, 0.42, since / 0.28, h.seed + 311);
         }
     }
 
@@ -215,149 +404,20 @@ impl Frame {
         self.glow(p, p, c * (0.35 * s), 1.3);
     }
 
-    fn storm_field(&mut self, h: &Hold) {
-        let (t, r) = (self.time, h.reach);
-        // It goes out in jumps, not in a smooth fade.
-        let dying = if h.gone > 0. {
-            let beat = rand(h.seed + (h.gone * 7.) as usize * 13);
-            (1. - h.gone).powf(0.7) * (0.45 + 0.55 * beat)
-        } else {
-            1.
-        };
-        let a = h.amount * dying;
-        self.glow(h.at, h.at, BLUE * (0.085 * a), r);
-        self.charge(h, 1., a);
-        let run = h.swell.map_or(-9., |s| s.1);
-        let limit = |p: Vec2| h.at + (p - h.at).clamp_length_max(r - 0.04);
-        // Small discharges, some along the border and some between two spots on the ground.
-        for i in 0..15 + 6 * h.level {
-            let period = 0.34 + 0.4 * rand(i * 3 + h.seed);
-            let clock = t / period + rand(i + h.seed);
-            let k = h.seed + i * 173 + clock as usize * 1361;
-            let age = clock.fract() * period;
-            // Now and then the whole field holds its breath.
-            let calm = rand(h.seed + (t * 1.9) as usize * 71) < 0.24;
-            let life = 0.10 + 0.09 * rand(k);
-            if age > life || calm && i % 5 != 0 {
-                continue;
-            }
-            let turn = TAU * rand(k + 1);
-            let border = i % 4 != 3;
-            let (from, to) = if border {
-                let span = (0.5 + 0.9 * rand(k + 2)) / r;
-                let q = r - 0.05 - 0.32 * rand(k + 3).powi(2);
-                (circle(turn) * q, circle(turn + span) * (r - 0.05))
-            } else {
-                let q = circle(turn) * r * (0.35 + 0.55 * rand(k + 2).sqrt());
-                (q, q + circle(TAU * rand(k + 3)) * (0.5 + 0.7 * rand(k + 4)))
-            };
-            let (from, to) = (limit(h.at + from), limit(h.at + to));
-            let middle =
-                limit((from + to) * 0.5 + (from + to - 2. * h.at).normalize_or_zero() * 0.05);
-            let step = (age / DT / 3.) as usize;
-            let alpha = a * (1. - smooth(age / life - 0.35)) * if border { 0.9 } else { 0.7 };
-            let lift = 0.05 + if border { 0.05 } else { 0.18 * rand(k + 5) };
-            let knee = pos(middle, lift);
-            let wide = 0.032 + 0.02 * rand(k + 6);
-            self.filament(pos(from, 0.045), knee, wide, k + step * 7, alpha);
-            self.filament(pos(to, 0.045), knee, wide, k + step * 7 + 3, alpha);
-        }
-        // A few low discharges always creep along the border, each at its own pace and length.
-        for i in 0..4 + 2 * h.level {
-            let period = 0.55 + 0.5 * rand(i * 5 + h.seed + 2);
-            let clock = t / period + rand(i * 3 + h.seed);
-            let k = h.seed + 7000 + i * 211 + clock as usize * 1097;
-            let s = clock.fract();
-            let way = if rand(k + 1) < 0.5 { 1. } else { -1. };
-            let long = (0.9 + 1.5 * rand(k + 2).powf(1.5)) / r;
-            let start = TAU * (i as f32 * 0.618 + 0.45 * rand(k)) + way * long * 0.7 * s;
-            let step = (t / DT / 4.) as usize;
-            let beat = 0.55 + 0.45 * rand(k + step * 17);
-            let alpha = a * smooth(s * 6.) * smooth((1. - s) * 4.) * beat;
-            let at = |j: usize| {
-                let q = r - 0.05 - 0.30 * rand(k + j * 7 + 11);
-                pos(
-                    h.at + circle(start + way * long * j as f32 / 3.) * q,
-                    0.045 + 0.06 * rand(k + j),
-                )
-            };
-            for j in 0..3 {
-                let wide = 0.034 * (1. - 0.2 * j as f32);
-                self.filament(at(j), at(j + 1), wide, k + step * 5 + j, alpha);
-            }
-            // Its light lies on the ground beside it.
-            let c = BLUE.extend(0.30 * alpha);
-            self.weave(8, 137., 3., |u| {
-                let d = pos(circle(start + way * long * u), 0.);
-                (pos(h.at, 0.04) + d * (r - 0.34), d * 0.33, c, u)
-            });
-        }
-        // The swell: short strokes that leap outward together.
-        if run > 0.3 && run < r + 0.35 {
-            let n = 7 + 3 * h.level;
-            let step = (t / DT / 3.) as usize;
-            let force = a * smooth((r + 0.35 - run) / 0.35);
-            for i in 0..n {
-                let k = h.seed + i * 59 + (h.on / 60.) as usize * 401;
-                let d = circle(TAU * (i as f32 + 0.8 * rand(k)) / n as f32);
-                let head = run.min(r - 0.05) * (0.86 + 0.14 * rand(k + 1));
-                let tail = (head - 0.55 - 0.5 * rand(k + 2)).max(0.35);
-                let bent = d.rotate(circle((rand(k + 3) - 0.5) * 0.5));
-                self.filament(
-                    pos(h.at + bent * tail, 0.07),
-                    pos(h.at + d * head, 0.05),
-                    0.05,
-                    k + step * 11,
-                    0.85 * force,
-                );
-            }
-        }
-        for &(side, age) in &h.f.hits {
-            let age = self.ticks(age);
-            let s = flicker(age, h.seed) * a;
-            self.hit_glow(h, side, BLUE * 1.7, s);
-            for i in 0..5 {
-                let k = h.seed + i * 41 + (age / 3.) as usize * 211;
-                let turned = |x: f32| side.rotate(circle((rand(k + x as usize) - 0.5) * 1.2));
-                let from = pos(h.at + turned(1.) * r * 0.7, 0.25);
-                self.filament(from, pos(h.at + turned(7.) * (r - 0.06), 0.05), 0.055, k, s);
-            }
-        }
-    }
-
     fn frost_field(&mut self, h: &Hold) {
         if h.on <= TAKES_OVER {
             return;
         }
-        let whole = full(h.f);
-        // The outer ice melts back to the smaller reach. Then the rest stays as it is.
-        let back = smooth((h.on - 60.) / 45.);
-        let r = whole + (h.reach - whole) * back;
         let left = 1. - h.gone;
-        self.frost_sheet(h.at, r, whole, left, h.seed);
-        if back < 1. {
-            self.frost_rim(h.at, whole, 1., left * (1. - back), h.seed);
-        }
-        self.frost_rim(h.at, h.reach, back, left, h.seed + 5);
+        // The same tongues as the burst. They change a little where the field is carried.
+        let moved = h.at - h.f.at;
+        let m = frost::tongues(h.f.born as usize + h.f.owner * 193) + 0.25 * (moved.x + moved.y);
+        self.frost_floor(h.at, h.reach, left * smooth((h.on - TAKES_OVER) / 30.), m);
         let a = h.amount * (1. - smooth(h.gone));
         let bold = crate::sim::size(h.f.stack).sqrt();
         if let Some((at, run)) = h.swell {
             let late = (run - h.reach).max(0.);
             let force = a * smooth(run / 0.7) * smooth(1. - late / 0.9);
-            let q = run.min(h.reach);
-            // Cold air rolls out low over the ice.
-            for (layer, wide, tall) in [(0., 0.95, 0.07), (1., 0.6, 0.24)] {
-                let wide = (wide * bold).min(0.5 * q);
-                let seed = (h.seed % 61) as f32 + (h.on / 60.).floor() * 3.7;
-                self.strip(72, vec4(run * 0.4, q, layer, force), 167., seed, |u| {
-                    let turn = TAU * u;
-                    let swell =
-                        1. + 0.3 * (turn * 3. + seed).sin() + 0.2 * (turn * 7. - seed).sin();
-                    let d = pos(circle(turn), 0.);
-                    let high = 0.05 + tall * bold * swell * smooth(q);
-                    (pos(at, high) + d * (q - wide), d * wide)
-                });
-            }
             for i in 0..7 + 3 * h.level {
                 let k = h.seed + i * 59 + (h.on / 60.) as usize * 331;
                 let from = h.reach * (0.25 + 0.6 * rand(k));
@@ -368,10 +428,11 @@ impl Frame {
                 let d = circle(TAU * (i as f32 * 0.618 + 0.2 * rand(k + 1)));
                 let size = (0.34 + 0.34 * rand(k + 2)) * bold;
                 let q = (from + 0.6 * s).min(h.reach - size * 0.6);
-                let c = vec4(0.10 + 0.34 * s, 0., marks(k, 0.), 0.34 * a);
-                let p = pos(at + d * q, 0.28 * size) + self.cam.eye * 0.2;
-                let (right, up) = (self.cam.right, self.cam.up);
-                self.ice_card(163., p, right, up, [-1., 1.], 0.8, size, c, 0.);
+                let p = pos(at + d * q, 0.05 + 0.4 * size);
+                let mut p = self.chill(p, self.cam.right * (1.3 * size), 0.75 * size, s, k);
+                p.cover = 0.42 * force * hump(s);
+                p.worn = 0.3 + 0.45 * s;
+                self.gas(p);
             }
         }
         // Breath of cold between two swells.
@@ -382,10 +443,11 @@ impl Frame {
             let q = h.reach * (0.3 + 0.6 * rand(k).sqrt());
             let d = circle(TAU * rand(k + 1) + 0.2 * s);
             let size = 0.3 + 0.3 * rand(k + 2);
-            let c = vec4(0.10 + 0.32 * s, 0., marks(k, 0.), 0.26 * a * hump(s));
-            let p = pos(h.at + d * q, 0.28 * size) + self.cam.eye * 0.2;
-            let (right, up) = (self.cam.right, self.cam.up);
-            self.ice_card(163., p, right, up, [-1., 1.], 0.8, size, c, 0.);
+            let p = pos(h.at + d * q, 0.05 + 0.4 * size);
+            let mut p = self.chill(p, self.cam.right * (1.4 * size), 0.75 * size, s, k);
+            p.cover = 0.28 * a * hump(s);
+            p.worn = 0.3 + 0.45 * s;
+            self.gas(p);
         }
         for &(side, age) in &h.f.hits {
             let age = self.ticks(age);
@@ -414,92 +476,75 @@ impl Frame {
         }
     }
 
-    fn life_field(&mut self, h: &Hold) {
-        let gold = h.f.spell == Revive;
+    /// Silk that goes on flowing over the ground and into whoever is wounded.
+    fn life_field(&mut self, h: &Hold, state: &Snapshot) {
+        let gold = f32::from(u8::from(h.f.spell == Revive));
         // Held Revive raises nobody and only glimmers.
-        let dim = if gold { 0.52 } else { 0.8 };
-        let a = h.amount * dim;
-        let left = 1. - smooth(h.gone);
-        let bold = crate::sim::size(h.f.stack).powf(0.6);
-        let (light, tones) = if gold {
-            (GILT, [STRAW, AMBER, STRAW, AMBER, LEAF.lerp(STRAW, 0.25)])
-        } else {
-            (GLOW, [SPRING, LEAF, SPRING.lerp(BRIGHT, 0.4), LEAF, SPRING])
+        let a = h.amount * (1. - smooth(h.gone)) * (0.92 - 0.40 * gold);
+        let bold = crate::sim::size(h.f.stack).sqrt();
+        let light = LIGHT.lerp(HONEY, gold);
+        let shown = a * (0.14 + 0.05 * breath(self.time, 0.)) * self.dim(h.at).sqrt();
+        self.glow(h.at, h.at, light * shown, 2.2 * bold);
+        let w = Spring {
+            at: h.at,
+            run: h.reach,
+            reach: h.reach,
+            power: a,
+            gold: h.f.spell == Revive,
+            extra: usize::from(h.f.stack.clamp(1, 3)) - 1,
+            shared: shared(state, h.f.owner, h.at, h.reach, state.lag),
+            seed: h.seed,
         };
-        let t = self.time;
-        self.glow(h.at, h.at, light * (0.13 * a * left), 1.5 * bold);
-        let clock = h.on * DT + h.gone;
-        self.charge(h, if gold { 3. } else { 2. }, a * left);
-        let run = h.swell.map_or(-9., |s| s.1);
-        if let Some((at, run)) = h.swell {
-            let force = a * left * smooth(run / 0.8) * smooth(1. - (run - h.reach) / 0.8);
-            let wide = 0.55 * bold;
-            let q = run.min(h.reach);
-            self.weave(72, 137., 2., |u| {
-                let d = pos(circle(TAU * u), 0.);
-                // The swell rises and falls round its length, so it stays a breath and no ring.
-                let part =
-                    0.55 + 0.45 * (TAU * u * 3. + clock).sin() * (TAU * u * 5. - clock).cos();
-                let wide = wide.min(0.5 * q);
-                let p = pos(at, 0.10) + d * (q - wide);
-                (p, d * wide, light.extend(0.24 * force * part), 0.5)
-            });
-        }
-        let n = 5 + 2 * h.level;
-        for i in 0..n {
-            let k = h.seed % 991 + i * 47;
-            let turn =
-                TAU * (i as f32 + 0.85 * rand(k)) / n as f32 + t * (0.20 + 0.10 * rand(k + 8));
-            let span = (0.95 + 0.5 * rand(k + 1)) / bold;
-            let breath = 0.5 + 0.5 * (t * (0.9 + 0.4 * rand(k + 6)) + TAU * rand(k + 7)).sin();
-            let lift = (0.22 + 0.22 * rand(k + 3)) * (0.7 + 0.5 * breath) * bold;
-            let sweep = (0.6 + 0.9 * rand(k + 2)) * bold;
-            let outer = h.reach - 0.24 * bold - 0.22 * rand(k + 5);
-            let near = (-((run - outer) / 0.7).powi(2)).exp();
-            let wide = (0.17 + 0.07 * rand(k + 4)) * bold * (1. + 0.25 * near);
-            let gone = |u: f32| smooth(h.gone * 1.7 - 0.7 * (1. - u));
-            self.breath_ribbon(
-                i as f32 * 1.7,
-                tones[i % 5],
-                |u| {
-                    let q = outer - sweep * (1. - u).powf(1.6);
-                    let high = 0.12 + (0.25 + 0.75 * hump(u)) * lift;
-                    pos(
-                        h.at + circle(turn + u * span) * q,
-                        high - (0.3 + lift) * gone(u),
-                    )
-                },
-                |u| {
-                    let s = gone(u);
-                    let light = 0.40 + 0.22 * breath + 0.30 * near;
-                    (a * light * (1. - s * s), wide * (1. - 0.55 * s))
-                },
-            );
-        }
-        for i in 0..6 + 4 * h.level {
-            let long = 1.5 + 0.9 * rand(i + 2);
-            let clock = t / long + rand(i * 5 + h.seed);
-            let k = h.seed + i * 71 + clock as usize * 337;
-            let s = clock.fract();
-            let q = h.reach * (0.25 + 0.68 * rand(k).sqrt());
-            let turn = TAU * rand(k + 1) + 0.5 * s;
-            let near = (-((run - q - 0.4) / 0.9).powi(2)).exp();
-            let p = pos(h.at + circle(turn) * q, 0.10 + 0.6 * s * bold);
-            let r = 0.045 + 0.03 * rand(k + 3);
-            let light = a * left * hump(s) * (0.55 + 0.45 * near);
-            self.breath_leaf(p, r, turn + 2. * s, tones[i % 5], light);
-        }
+        let guests = self.guests(state, &w, h.f.lift);
+        self.spread(&w, &guests, &[], (0., 0.));
         for &(side, age) in &h.f.hits {
             let age = self.ticks(age);
-            self.hit_glow(h, side, light * 1.2, flicker(age, h.seed) * a * left);
-            for i in 0..7 {
-                let k = h.seed + i * 53;
-                let s = age / 18.;
-                let d = side.rotate(circle((rand(k) - 0.5) * 1.1));
-                let q = h.reach * (0.7 + 0.24 * rand(k + 1)) - 0.5 * s;
-                let p = pos(h.at + d * q, 0.15 + 0.7 * s * rand(k + 2));
-                self.breath_leaf(p, 0.07, PI * s + k as f32, tones[i % 3], a * left * hump(s));
-            }
+            self.hit_glow(h, side, light * 1.2, flicker(age, h.seed) * a);
         }
+    }
+}
+
+/// Whoever comes while a spell is being held sees the same as everybody else.
+#[test]
+fn a_newcomer_sees_the_fields_that_are_held_already() {
+    use crate::{
+        LIVE,
+        sim::{Action::Cast, Pad, Server},
+    };
+    for spell in [Nova, Burst, Flash, Mend, Revive] {
+        let mut s = Server::sandbox(35);
+        let me = s.snapshot().actors[0].at;
+        let mut checked = 0;
+        for t in 0..320 {
+            let pad = Pad {
+                aim: me + Vec2::X,
+                ground: me,
+                power: 1,
+                action: Some(Cast(spell)),
+                ..Pad::default()
+            };
+            s.play_step([pad, Pad::default()]);
+            if t % 9 != 0 {
+                continue;
+            }
+            let paint = |s: &Server| {
+                let mut f = Frame::default();
+                f.cam.update(LIVE, s.snapshot());
+                f.paint(s.snapshot());
+                let gas: Vec<_> = f.plumes.iter().map(|p| (p.at, p.show, p.cover)).collect();
+                let fx: Vec<_> = f.fx.iter().map(|v| (v.position, v.color)).collect();
+                (gas, fx, f.uniforms)
+            };
+            let there = paint(&s);
+            let fields = std::mem::take(&mut s.screen().play.as_mut().unwrap().memory.fields);
+            let new = paint(&s);
+            s.screen().play.as_mut().unwrap().memory.fields = fields;
+            let on = s.snapshot().play.as_ref().unwrap().memory.fields.len();
+            checked += usize::from(on > 0);
+            assert_eq!(there.0.len(), new.0.len(), "{spell:?} at {t}");
+            assert!(there == new, "{spell:?} at {t}");
+        }
+        println!("{spell:?}: {checked} pictures alike");
+        assert!(checked > 15, "{spell:?}: {checked}");
     }
 }

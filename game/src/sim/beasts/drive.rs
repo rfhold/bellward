@@ -1,9 +1,9 @@
 //! What the keys do with a mob, whether its brain, a script or a player presses them.
 use super::{
     Beast, Wing,
-    ground::{open, sky},
+    ground::{Ground, open, sky},
     model::Clip,
-    moves::{Button, JAWS, Way, What},
+    moves::{Button, Way, What},
     pose::{Animal, Place, Press},
 };
 use crate::sim::{
@@ -21,6 +21,11 @@ const SWIMS: f32 = 0.7;
 const DEEP: f32 = 1.7;
 /// Metres to a tree that holds a thread.
 const BOUGH: f32 = 3.;
+/// Seconds of its pace that a hop goes on along the ground.
+const GLIDES: f32 = 0.145;
+
+/// Share of its pace that somebody keeps who goes backwards with their face to a foe.
+const BACKWARDS: f32 = 0.7;
 
 impl Pad {
     /// The key for a mob that is down. Whoever knows only the keys of people has the left one for
@@ -34,6 +39,8 @@ impl Pad {
         })
     }
 }
+/// So many ticks ahead the dragon looks for a wall. She needs the last one to stop.
+const BRAKES: [f32; 5] = [3., 6., 9., 12., 15.];
 fn roofed(at: Vec2, land: &Land) -> bool {
     land.solid.is_some() && !sky(at)
 }
@@ -74,6 +81,7 @@ pub(crate) fn drive(
     land: &Land,
     actors: &[Actor],
 ) -> Command {
+    let wild = super::Beast::wild(f);
     let mut b = f.beast.take().unwrap();
     let (row, m) = (b.kind.row(), b.model());
     let swimmer = m.has(Clip::Swimming);
@@ -84,6 +92,14 @@ pub(crate) fn drive(
         pad.roll = false;
         pad.sprint = false;
         pad.movement *= crate::sim::rules::STAGGER_PACE;
+        if b.dazed {
+            (pad.movement, pad.aim) = (Vec2::ZERO, p.at + p.dir);
+        }
+    } else if b.dazed {
+        b.comes_to();
+    }
+    if b.squares(wild) && pad.movement.length() > 0.1 && b.recovered() {
+        b.steps_out(p, f.depth);
     }
     let (press, eat) = (pad.button(), pad.pickup);
     let fresh = press != b.down.key;
@@ -130,14 +146,21 @@ pub(crate) fn drive(
         told = Some(Refusal::Nowhere(Place::Ground));
     }
     let behind = (pad.aim - p.at).dot(p.dir) < 0.;
-    let ready = b.free() && b.rest == 0 && (!deep || b.place == Place::Sand) && b.next.is_none();
+    // The next blow of a string begins before the last one is over.
+    let links = fresh && b.links();
+    let ready =
+        (links || b.free() && b.rest == 0) && (!deep || b.place == Place::Sand) && b.next.is_none();
     let number = press.and_then(|key| b.kind.on(key, behind, b.place));
+    let number = number.map(|i| if links { b.kind.strings(i) } else { i });
+    let number = number.filter(|i| !links || matches!(row.moves[*i].what, What::Blow(_)));
+    let number = number.filter(|i| f.holds(&row.moves[*i]));
     if let Some(number) = number.filter(|_| ready)
         && b.rests[number] == 0
     {
         let what = row.moves[number].what;
         let jumps = match what {
             What::Leap
+            | What::Hop(_)
             | What::Go(_)
             | What::Boss(super::Boss::Charge | super::Boss::Mist)
             | What::Wing(Wing::Step)
@@ -159,6 +182,9 @@ pub(crate) fn drive(
                     .then_some(Place::Air)
             }
             What::Go(to) => (!leads(to, p, f.depth, land, actors)).then_some(to),
+            What::Blow(_) if b.kind == Beast::Scorpion && row.moves[number].clip == Clip::Dash => {
+                (!leads(Place::Sand, p, f.depth, land, actors)).then_some(Place::Sand)
+            }
             _ => None,
         };
         if matches!(what, What::Wing(Wing::Guard)) && f.broken {
@@ -181,6 +207,8 @@ pub(crate) fn drive(
                     b.next = Some(number);
                 } else if let What::Go(Place::Thread) = what {
                     (b.place, b.eating) = (Place::Thread, false);
+                } else if links {
+                    b.strings(p, f.depth, number);
                 } else {
                     b.start(number, p.lift);
                 }
@@ -218,8 +246,8 @@ pub(crate) fn drive(
     if let Some(act) = b
         .act
         .filter(|a| b.grip.is_some() && a.held && a.clip != Clip::Roll)
-        && (m.hits(act.clip).first()).is_none_or(|hit| act.time > hit + JAWS)
-        && let Some(roll) = row.moves.iter().position(|m| matches!(m.what, What::Roll))
+        && let Some((roll, after)) = b.kind.follows_up().filter(|_| act.clip != Clip::Sting)
+        && (m.hits(act.clip).first()).is_none_or(|hit| act.time > hit + after)
     {
         let cost = n.animal(b.kind).moves[roll].stamina;
         if cost == 0. || f.exert(cost, n) {
@@ -237,6 +265,9 @@ pub(crate) fn drive(
         let [up, down] = m.air(act.clip);
         match now.what {
             What::Hoof(_) => {
+                if wild {
+                    b.measures(pad.aim.distance(p.at));
+                }
                 if let Some(speed) = b.hoof_speed(p, pad.aim, land.solid) {
                     (f.roll_dir, f.enter) = (p.dir, if held { 0. } else { speed * f.ails.pace() });
                 }
@@ -254,6 +285,16 @@ pub(crate) fn drive(
                 let phase = std::f32::consts::PI * act.time / len;
                 f.enter = if held { 0. } else { 3. * phase.sin() / len };
             }
+            What::Hop(far) => {
+                let aloft = (up..down).contains(&act.time) && !held;
+                f.roll_dir = -p.dir;
+                // It slides on a little once its feet are down.
+                f.enter = if aloft {
+                    far / (down - up + GLIDES)
+                } else {
+                    0.
+                };
+            }
             What::Boss(_) if b.boss_rush() => {
                 f.enter = if held {
                     0.
@@ -265,13 +306,17 @@ pub(crate) fn drive(
             }
             What::Blow(blow) if blow.far > 0. => {
                 let hit = m.hits(act.clip)[0].min(down);
+                let steers = blow.runs() && b.settles().is_some_and(|t| act.time < t);
                 if act.time <= up {
                     // It jumps at what it aims at, and is there when it strikes.
                     let to = pad.aim - p.at;
                     let (way, gap) = if blow.way == Way::Round {
                         (to.normalize_or(p.dir), to.length().min(blow.far))
                     } else {
-                        let past = m.tip(act.clip).unwrap_or(m.reach[1]) + blow.reach * 0.5;
+                        // Whoever goes round it drifts off a little while it comes.
+                        let spare = if b.kind.strong() { 0.5 } else { -0.25 };
+                        let past =
+                            m.tip(act.clip).unwrap_or(m.reach[1]) + blow.reach * spare - blow.step;
                         let least = if b.kind == Beast::Owl {
                             0.
                         } else {
@@ -281,15 +326,27 @@ pub(crate) fn drive(
                         (p.dir, gap)
                     };
                     (f.roll_dir, f.enter) = (way, gap / (hit - up));
+                } else if steers {
+                    f.roll_dir = p.dir;
+                    if wild && blow.hunts(b.kind) {
+                        let past = m.tip(act.clip).unwrap_or(m.reach[1]) - blow.step;
+                        let gap = (pad.aim.distance(p.at) - past).max(0.);
+                        let most = blow.far / (hit - up);
+                        f.enter = (gap / (hit - act.time).max(DT)).min(most);
+                    }
                 } else if act.time > hit {
                     f.enter *= 0.8;
                 }
             }
-            What::Blow(blow) if let Some([from, hit]) = b.snaps() => {
-                let past = m.tip(act.clip).unwrap_or(m.reach[1]) + blow.reach * 0.5;
+            What::Blow(blow) if let Some([from, hit]) = b.snaps(wild) => {
+                // Well into its reach, for whoever backs away.
+                let past = m.tip(act.clip).unwrap_or(m.reach[1]) + blow.reach * 0.1;
                 let gap = (pad.aim.distance(p.at) - past).max(0.);
                 let left = (hit - act.time).max(DT);
-                (f.roll_dir, f.enter) = (p.dir, (gap / left).min(blow.step / (hit - from)));
+                (f.roll_dir, f.enter) = (
+                    p.dir,
+                    (gap / left).min(b.stride(wild).unwrap_or(0.) / (hit - from)),
+                );
             }
             // It gathers way while it rises.
             What::Go(Place::Air) => {
@@ -308,6 +365,36 @@ pub(crate) fn drive(
         // What comes down stays over ground on which it can stand.
         let ahead = p.at + f.roll_dir * f.enter * DT * 3.;
         if b.place == Place::Air && land.solid.is_some() && !open(ahead) {
+            f.enter = 0.;
+        }
+        // The dragon stops before a wall and a rock, on her way up and on her way down.
+        if b.kind == super::Beast::Dragon
+            && (b.place == Place::Air || act.clip == Clip::TakeOff)
+            && let Some(s) = land.solid
+        {
+            let lands = |q: Vec2| s.room(q, s.stand(q, b.base));
+            let left = m.hits(act.clip).first().map_or(0., |t| t - act.time);
+            let dives = act.clip == Clip::Dive && left > 0.;
+            if dives {
+                // She goes over what is lower, and comes down on the last place with room.
+                let far = f.roll_dir * f.enter * left;
+                let mut share = (0..=8).rev().map(|i| i as f32 / 8.);
+                f.enter *= share.find(|i| lands(p.at + far * *i)).unwrap_or(1.);
+            }
+            let high = b.base + row.flies.map_or(0., |w| w.height);
+            let fits = |q: Vec2| match act.clip {
+                Clip::TakeOff => s.room(q, p.lift),
+                _ if dives => s.room(q, high),
+                _ => lands(q),
+            };
+            // From full speed she needs more than a metre until she stands.
+            let way = f.roll_dir * f.enter * DT;
+            if fits(p.at) && BRAKES.iter().any(|t| !fits(p.at + way * *t)) {
+                f.enter = 0.;
+            }
+        }
+        // No blow and no mist carries it up the stairs of its own house.
+        if wild && Ground::of(b.kind, land).strays(ahead, p.lift) {
             f.enter = 0.;
         }
     }
@@ -329,8 +416,18 @@ pub(crate) fn drive(
         pad.movement = pad.movement.perp() * side;
     }
     let facing = pad.movement.normalize_or_zero().dot(p.dir);
+    let squares = b.squares(wild);
+    if squares {
+        travel = pad.movement.normalize_or(p.dir);
+    }
     let slowest = if b.place == Place::Air { 0.35 } else { 0. };
-    let mut share = pad.movement.length() * (facing * 1.5 - 0.5).clamp(slowest, 1.);
+    let share = if squares {
+        // Nobody is as quick backwards.
+        BACKWARDS + (1. - BACKWARDS) * (facing + 1.) * 0.5
+    } else {
+        (facing * 1.5 - 0.5).clamp(slowest, 1.)
+    };
+    let mut share = pad.movement.length() * share;
     if !swimmer {
         share *= 1. - 0.54 * (f.depth / m.shoulder).min(1.);
     }

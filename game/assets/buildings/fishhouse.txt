@@ -13,7 +13,8 @@ storey
   table 0.72,1.92
   bench 0.72,1.52
   bench 0.72,2.32
-  candle 0.82,1.92 0 0.82
+  candle 1.12,1.92 0 0.82
+  catch 0.64,1.92 0 0.82
   shelf 2.86,0.7 -90
   barrel 0.4,0.4
   basket 0.4,2.7
@@ -32,3 +33,4 @@ storey
   lantern 1.05,3.35
   crate 5.4,1.4 10
   grass 0,-0.4
+  vane-fish 3.6,1.5

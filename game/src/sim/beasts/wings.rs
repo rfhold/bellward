@@ -31,7 +31,7 @@ impl Animal {
     }
 
     pub(crate) fn claw_up(&self) -> bool {
-        self.kind == Beast::Crab
+        matches!(self.kind, Beast::Crab | Beast::Skeleton)
             && self.act.is_some_and(|a| {
                 a.clip == Clip::Guard
                     && self

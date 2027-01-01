@@ -16,16 +16,8 @@ def planks(x0, x1, z0, z1, y, wide=.3, thick=.1):
 
 def slope(x0, x1, y0, z0, y1, z1, rows=5, long=.8):
     """Shingles from the eaves at y0, z0 up to y1, z1."""
-    out = []
-    for r in range(rows):
-        a, b = r/rows, min(1, (r+1.25)/rows)
-        P = [(y0+(y1-y0)*a, z0+(z1-z0)*a+.1), (y0+(y1-y0)*b, z0+(z1-z0)*b+.04), (y0+(y1-y0)*b, z0+(z1-z0)*b-.05), (y0+(y1-y0)*a, z0+(z1-z0)*a-.02)]
-        n = max(1, round((x1-x0)/long)); w = (x1-x0)/n; s = (r % 2)*.5
-        cuts = [x0]+[x0+(k+s)*w for k in range(0 if s else 1, n) if x0+(k+s)*w > x0+.1]+[x1]
-        for u, v in zip(cuts, cuts[1:]):
-            m = R.choice(SHINGLE)
-            out.append(Solid.loft([[vec(x, y, z) for y, z in P] for x in (u+.01, v-.01)], m, cap0=m, cap1=m))
-    return out
+    C = [vec(x, y, z) for y, z in ((y0, z0), (y1, z1)) for x in (x0, x1)]
+    return H.planks(R, C, 'Board', .9, .05, (0, y0-y1, abs(y1-y0)))+H.shingles(R, [p+UP*.05 for p in C], SHINGLE, rows, .56, .06)
 
 
 def gable(w, d, z, high, over=.35, rows=5):

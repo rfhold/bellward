@@ -1,0 +1,26 @@
+# Every roof covering once over a small house, each on another wall. The rooms show every floor.
+storey
+  room plank frame 0,0 4,0 4,3 0,3
+  room flag rough 6,0 10,0 10,3 6,3
+  room dirt mud 12,0 16,0 16,3 12,3
+  room cobble upright 0,6 4,6 4,9 0,9
+  room flag pale 6,6 10,6 10,9 6,9
+  room plank dress 12,6 16,6 16,9 12,9
+  room dirt weathered 0,12 4,12 4,15 0,15
+  room cobble field 6,12 10,12 10,15 6,15
+  room flag basalt 12,12 16,12 16,15 12,15
+  door 2.5,3 8.5,3 14.5,3 2.5,9 8.5,9 14.5,9 2.5,15 8.5,15 14.5,15
+  window 1.5,3 7.5,3 13.5,3 1.5,9 1.5,15 7.5,15
+  lancet 7.5,9 13.5,9
+  tall 13.5,15
+  roof auto
+  cover shake 0,0
+  cover slate 6,0
+  cover straw 12,0
+  cover board 0,6
+  cover copper 6,6
+  cover violet 12,6
+  cover moss 0,12
+  cover russet 6,12
+  cover raven 12,12
+  brow 14.5,3

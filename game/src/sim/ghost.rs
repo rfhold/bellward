@@ -3,7 +3,6 @@
 //! A body stays the `Actor` it was. The ghost has a place of its own in its `Fighter`, so no
 //! rule of the fight ever finds it.
 use super::{
-    bell,
     items::Gear,
     land::{Land, around, depth},
     motion::{SPRINT, WALK, cadence, steer},
@@ -77,9 +76,8 @@ pub(crate) fn may_take(grave: &Grave, taker: usize, _item: ItemIndex) -> bool {
     grave.owner == taker
 }
 /// Where ghosts without a body begin.
-fn start_place(land: &Land, f: &Fighter) -> Vec2 {
-    let start = f.pupil.map_or(start::START, |_| bell::WAKE);
-    land.solid.map_or(Vec2::ZERO, |_| start)
+fn start_place(land: &Land) -> Vec2 {
+    land.solid.map_or(Vec2::ZERO, |_| start::START)
 }
 /// Metres that a ghost keeps from a cliff, and that it sinks or climbs in a second.
 const SHY: f32 = 0.3;
@@ -225,15 +223,14 @@ const FOOT: f32 = 1.5;
 /// Above every roof.
 const SKY: f32 = 90.;
 
-/// The nearest place where a grave fits: dry, clear of trees, rocks and other graves, and on the
-/// side of the wall of First Bell where its owner may walk.
+/// The nearest place where a grave fits: dry, clear of trees, rocks and other graves, and not on
+/// the island in the sky for whoever died below.
 pub(crate) fn grave_place(
     at: Vec2,
     dir: Vec2,
     actors: &[Actor],
     graves: &[Grave],
     land: &Land,
-    learns: bool,
 ) -> Vec2 {
     let fits = |p: Vec2| {
         let side = dir.perp();
@@ -255,7 +252,7 @@ pub(crate) fn grave_place(
             Some(solid) => open_ground(solid, p, dir),
             None => p.abs().max_element() < 18.5,
         };
-        super::bell::inside(p) == learns
+        TERRAIN.sky(p) == TERRAIN.sky(at)
             && open
             && dry()
             && (around(Some(land), actors.len(), p, p, 4.).into_iter())
@@ -406,20 +403,15 @@ impl Server {
         if play.land.solid.is_some() && TERRAIN.ocean(at) >= FALLS {
             at = TERRAIN.beach(at);
         }
-        let at = grave_place(
-            at,
-            dir,
-            &s.actors,
-            &play.graves,
-            &play.land,
-            play.fighters[id].pupil.is_some(),
-        );
-        let start = start_place(&play.land, &play.fighters[id]);
+        let at = grave_place(at, dir, &s.actors, &play.graves, &play.land);
+        let start = start_place(&play.land);
         let ground = play.land.solid.map_or(0., |s| s.stand(start, 0.));
         let f = &mut play.fighters[id];
         let mut ghost = Ghost::new(&s.actors[id], f, start, false);
         (ghost.me.dir, ghost.me.lift) = (Vec2::Y, ground);
-        let gear = std::mem::take(&mut f.gear);
+        let mut gear = std::mem::take(&mut f.gear);
+        // The tablet of a pupil lies in no grave. Whoever lives again gets it again.
+        gear.pack.retain(|t| t.info().id != items::ISLAND);
         f.reset(at);
         f.ghost = Some(ghost);
         s.actors[id] = Actor {

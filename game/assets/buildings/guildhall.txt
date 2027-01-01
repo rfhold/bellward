@@ -30,7 +30,9 @@ storey
   bench 5.8,2.6
   candle 4.9,2.2 0 0.82
   candle 5.8,2.2 0 0.82
-  rug-blue 3,3.9
+  chandelier 2.3,2.2
+  chandelier 5.3,2.2
+  rug-blue-frames 3,3.9
   drape-blue 5.6,0.15 0 2.75
   drape-gold 3.3,0.15 0 2.75
   pillar 1.6,3.6
@@ -55,7 +57,7 @@ storey
   window 0.5,5 2.5,5 3.5,5 4.5,5 6.5,5 7.5,5 0,2.5 9,1.5 9,3.5
   dark 7.5,0
   roof slate
-  turret 4.5,2.5 0 6
+  clocktower 4.5,2.5
   table 3,2.6
   table 4,2.6
   chair 2.6,2.2
@@ -65,9 +67,9 @@ storey
   chair 2.8,3 180
   chair 3.6,3 180
   chair 4.4,3 180
-  tomes 3,2.6 0 0.82
-  candle 4,2.6 0 0.82
-  rug-blue 3.5,3.9 90
+  seamap 3.42,2.6 0 0.82
+  candle 4.36,2.6 0 0.82
+  rug-blue-frames 3.5,3.9 90
   chest 0.4,3.6 90
   drape-blue 5.4,0.15 0 2.75
   books 6.6,0.14

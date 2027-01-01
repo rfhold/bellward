@@ -79,7 +79,7 @@ impl Eyes {
                 < 1.5
             && (distance < 3. || self.uncovered(at, height))
     }
-    fn uncovered(&self, at: Vec2, lift: f32) -> bool {
+    pub(super) fn uncovered(&self, at: Vec2, lift: f32) -> bool {
         let Some(mine) = self.room else { return true };
         if self.underground != crate::terrain::cave::below(at, lift) {
             return false;

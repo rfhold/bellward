@@ -1,12 +1,19 @@
-//! People of the game itself: shopkeepers, guards, outlaws, and who teaches and keeps the gate in First
-//! Bell. They live in a saved world like everybody else, but no author leads them. A script of the game does, and speaks with written lines, so they cost
-//! nothing to run. Who they are stands in `assets/land/folk.txt`.
-use super::sheet::{self, Folder, Ground, Sheet};
-use crate::sim::{
-    BODIES, Fighter, Numbers, Skill, Skills, bell, foot,
-    items::{self, ITEMS, ItemIndex, Kind, PACK_SLOTS, Thing},
-    start::GROWN,
+//! People of the game itself: shopkeepers, guards, outlaws, and who teaches on the island in the sky.
+//! They live in a saved world like everybody else, but no author leads them. A script of the game
+//! does, and speaks with written lines, so they cost nothing to run. Who they are stands in `assets/land/folk.txt`.
+use super::{
+    moment::Moment,
+    sheet::{self, Folder, Ground, Sheet},
 };
+use crate::sim::{
+    BODIES, Fighter, Numbers, Skill, Skills,
+    bell::{self, Step},
+    foot,
+    items::{self, ITEMS, ItemIndex, Kind, PACK_SLOTS, Thing},
+    rules::START_RUNES,
+    start::{GROWN, START},
+};
+use crate::terrain::TERRAIN;
 use bellward_mind::{Draft, Mind};
 use glam::Vec2;
 use std::{collections::BTreeMap, fmt::Write as _, io, sync::LazyLock};
@@ -46,9 +53,9 @@ pub const COIN: &str = "Z49";
 pub enum Role {
     Shop,
     Guard,
-    /// Tells pupils what to do, and gives them what they lack for it.
+    /// Tells pupils what to do, and shows it.
     Teacher,
-    /// Keeps the gate of First Bell. See `sim::bell`.
+    /// Greets at the open gate of the Old Bell.
     Warden,
     /// Of the Oath Ring.
     Steward,
@@ -78,8 +85,10 @@ pub struct Folk {
     pub buy: Vec<Price>,
     /// Where a guard goes from its own place.
     pub posts: Vec<Vec2>,
-    /// What a teacher says, line by line.
+    /// What a steward says, line by line.
     pub says: Vec<String>,
+    /// What pupils hear, by the word of the step that they have open.
+    pub lessons: Vec<(String, String)>,
     /// What each pupil gets once, how many, and how many a teacher holds.
     pub gifts: Vec<(ItemIndex, u16, u16)>,
     /// Middle and radius of the ring in which a teacher spars, or of the inside of a fort.
@@ -140,6 +149,7 @@ fn read(text: &str) -> Result<Vec<Folk>, String> {
                 buy: vec![],
                 posts: vec![],
                 says: vec![],
+                lessons: vec![],
                 gifts: vec![],
                 ring: None,
                 toll: 0,
@@ -150,6 +160,14 @@ fn read(text: &str) -> Result<Vec<Folk>, String> {
         let folk = all.last_mut().ok_or_else(wrong)?;
         match words[..] {
             ["hello", ..] => folk.hello = line["hello".len()..].trim().into(),
+            ["say", step, _, ..] if folk.schools() => {
+                let known = step == "done" || Step::named(step).is_some();
+                let text = line["say".len()..].trim()[step.len()..].trim();
+                folk.lessons.push((
+                    Some(step).filter(|_| known).ok_or_else(wrong)?.into(),
+                    text.into(),
+                ));
+            }
             ["say", ..] => folk.says.push(line["say".len()..].trim().into()),
             ["gift", id, each, stock] => {
                 let stock = stock.strip_prefix('x').and_then(|n| n.parse().ok());
@@ -233,8 +251,21 @@ impl Folk {
         }
         self.refill(f);
     }
-    /// A teacher has enough for the next pupils, and an outlaw something to lose.
+    /// A teacher has enough to show it to the next pupils, and an outlaw something to lose.
     fn refill(&self, f: &mut Fighter) {
+        if self.role == Role::Teacher {
+            // What it has made goes, and its runes come back.
+            let own = |t: &Thing| self.gifts.iter().any(|g| g.0 == t.item);
+            f.gear.pack.retain(own);
+            for rune in items::RUNES {
+                put(
+                    &mut f.gear.pack,
+                    items::index(rune).unwrap(),
+                    START_RUNES,
+                    PACK_SLOTS,
+                );
+            }
+        }
         for &(item, _, stock) in &self.gifts {
             let less = stock.saturating_sub(count(&f.gear.pack, item));
             let counted = ITEMS[usize::from(item)].kind.counted();
@@ -259,7 +290,14 @@ impl Folk {
             if has >= p.stock {
                 continue;
             }
-            let pieces = p.pieces.min(p.stock - has);
+            let less = p.stock - has;
+            let counted = ITEMS[usize::from(p.item)].kind.counted();
+            if self.schools() && !counted {
+                // Pupils wait for nothing.
+                (0..less).for_each(|_| _ = put(&mut f.gear.pack, p.item, 1, PACK_SLOTS - SPARE));
+                continue;
+            }
+            let pieces = p.pieces.min(less);
             if !put(&mut f.trade.chest, p.item, pieces, PACK_SLOTS) {
                 continue;
             }
@@ -272,13 +310,13 @@ impl Folk {
             }
         }
     }
-    /// Nobody can hurt them, and they hold First Bell. See `sim::bell`.
+    /// Nobody can hurt them. See `sim::bell`.
     pub fn keeper(&self) -> bool {
-        matches!(self.role, Role::Steward | Role::Herald) || self.schools()
+        matches!(self.role, Role::Steward | Role::Herald | Role::Warden) || self.schools()
     }
-    /// Without these nobody could finish First Bell.
-    fn schools(&self) -> bool {
-        matches!(self.role, Role::Teacher | Role::Warden) || bell::inside(self.at)
+    /// They live on the island in the sky. Without these nobody could finish the lessons.
+    pub fn schools(&self) -> bool {
+        TERRAIN.sky(self.at)
     }
     pub fn skills(&self) -> Skills {
         let mut skills = Skills::default();
@@ -347,7 +385,12 @@ impl Folk {
         }
         let _ = writeln!(t, "bow = {}, open = {},", self.archer(), self.open);
         let mut known = BTreeMap::new();
-        let _ = writeln!(t, "says = {{");
+        let school = self.schools();
+        let _ = writeln!(t, "school = {school}, lessons = {{");
+        for (step, line) in &self.lessons {
+            let _ = writeln!(t, "[{step:?}] = {line:?},");
+        }
+        let _ = writeln!(t, "}},\nsays = {{");
         for line in &self.says {
             let _ = writeln!(t, "{line:?},");
         }
@@ -382,6 +425,9 @@ impl Folk {
         if matches!(self.role, Role::Guard | Role::Outlaw) {
             t.push_str(include_str!("folk/fight.luau"));
         }
+        if self.schools() || self.role == Role::Shop {
+            t.push_str(include_str!("folk/lesson.luau"));
+        }
         t.push_str(match self.role {
             Role::Shop => include_str!("folk/shop.luau"),
             Role::Guard => include_str!("folk/guard.luau"),
@@ -399,17 +445,50 @@ impl Folk {
         mind.change(draft, "", 0.);
         mind
     }
+    fn stand(&self) -> Option<Vec2> {
+        let free = |p: Vec2| GROWN.iter().all(|(t, _)| t.distance(p) > 1.);
+        foot::nearest(self.at, free).map(|p| p.0)
+    }
     fn sheet(&self) -> Sheet {
         let kit = self.kit.iter().map(|id| id.to_string()).collect();
         let mut sheet = Sheet::new(&self.name, self.human, kit);
-        let free = |p: Vec2| GROWN.iter().all(|(t, _)| t.distance(p) > 1.);
-        sheet.start = foot::nearest(self.at, free).map(|p| p.0);
+        sheet.start = self.stand();
         sheet.planted = true;
         sheet
     }
 }
 
-/// Whether all of First Bell live in a world, so that a pupil can learn everything there.
+/// People of the island who lived in the Old Bell before move up once, with all they own. Pupils who
+/// have not come into the world yet begin on the island. Returns who moved.
+pub fn move_up(sheets: &mut [Sheet], moment: &mut Moment) -> Vec<String> {
+    let mut moved = vec![];
+    for s in sheets {
+        let below = |p: Option<Vec2>| p.is_none_or(|p| !TERRAIN.sky(p));
+        if let Some(folk) = find(&s.name).filter(|f| s.planted && f.schools()) {
+            if below(s.start) {
+                s.start = folk.stand();
+            }
+            if let Some(body) = moment.people.get_mut(&s.name).filter(|b| below(Some(b.at))) {
+                body.settle(s.start.unwrap_or(folk.at));
+                moved.push(s.name.clone());
+            }
+        } else {
+            if s.school.is_some() && s.start.is_some_and(bell::inside) {
+                s.start = foot::nearest(bell::WAKE, |_| true).map(|p| p.0);
+            } else if s.school.is_none() && !below(s.start) {
+                s.start = Some(START);
+            }
+            // Only teachers and pupils are up there.
+            let body = moment.people.get_mut(&s.name);
+            if let Some(body) = body.filter(|b| b.pupil.is_none() && !below(Some(b.at))) {
+                body.settle(START);
+            }
+        }
+    }
+    moved
+}
+
+/// Whether all teachers live in a world, so that a pupil can learn everything there.
 pub fn teach(sheets: &[Sheet]) -> bool {
     (ALL.iter().filter(|f| f.schools()))
         .all(|f| sheets.iter().any(|s| s.planted && s.name == f.name))

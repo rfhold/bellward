@@ -246,7 +246,8 @@ impl Server {
             let tip = (a.at + step * near).xz();
             let ground = play.land.solid.map_or(0., |solid| {
                 let y = if a.below {
-                    a.at.y.clamp(cave::FLOOR - cave::DROP, cave::FLOOR)
+                    a.at.y
+                        .clamp(cave::FLOOR - cave::DROP, cave::FLOOR + cave::SHELF)
                 } else {
                     (a.at.y + 0.05).max(0.)
                 };

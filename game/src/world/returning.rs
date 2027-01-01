@@ -32,17 +32,16 @@ impl Frame {
         match kind {
             Beast::SpiderQueen if self.underground => {
                 self.level(cave::FLOOR);
-                for path in cave::WAYS {
-                    for edge in path.windows(2) {
-                        let way = (edge[1] - edge[0]).normalize();
-                        let count = (edge[0].distance(edge[1]) / 6.).ceil() as usize;
-                        for i in 0..count {
-                            let at = edge[0].lerp(edge[1], (i as f32 + 0.5) / count as f32);
-                            let p = at + way.perp() * (rand(i + count) - 0.5) * 5.;
-                            if self.shows(p, 3., 2.) {
-                                let size = 0.28 + t * (1.45 + rand(i));
-                                self.egg_web(p, size * 0.6, way, size, 0.3 + t * 0.65);
-                            }
+                for (leg, (a, b, wide, _)) in cave::legs().enumerate() {
+                    let way = (b - a).normalize();
+                    let count = (a.distance(b) / 6.).ceil() as usize;
+                    for i in 0..count {
+                        let salt = leg * 7 + i;
+                        let at = a.lerp(b, (i as f32 + 0.5) / count as f32);
+                        let p = at + way.perp() * (rand(salt + count) - 0.5) * wide * 1.1;
+                        if self.shows(p, 3., 2.) {
+                            let size = 0.28 + t * (1.45 + rand(salt));
+                            self.egg_web(p, size * 0.6, way, size, 0.3 + t * 0.65);
                         }
                     }
                 }
@@ -117,7 +116,14 @@ impl Frame {
             Zombie => {
                 self.grave(at, fade);
                 if c.delayed {
-                    self.ring(pos(at, 0.042), 0.64, 0.13, color(0x341c12, fade * 0.82), 2.);
+                    self.cracked(
+                        at,
+                        1.05,
+                        0.4 + 0.6 * open,
+                        color(0x1c100b, fade * 0.85),
+                        seed,
+                    );
+                    self.trembles(at, 0.8, fade * (0.35 + 0.65 * soon), true, seed + 90);
                 }
             }
             Vampire | Dracula => {
@@ -128,7 +134,9 @@ impl Frame {
                 }
             }
             Troll => {
-                let pulse = (self.time * 34.).sin() * 0.045 * soon;
+                // It shivers in short bouts.
+                let bout = (self.time * 5.).sin().max(0.).sqrt();
+                let pulse = (self.time * 47.).sin() * 0.028 * soon * bout;
                 let apart = born * 1.7 + soon * 0.11;
                 for side in [-1., 1.] {
                     let q = at + c.way.perp() * (side * (0.39 + apart) + pulse);
@@ -138,6 +146,10 @@ impl Frame {
                         seed + usize::from(side > 0.),
                         rgb(0x716f75),
                     );
+                    if soon > 0. && born < 1. {
+                        let on = soon * (1. - born);
+                        self.crumbles(q, 1.45 * fade, on, seed + usize::from(side > 0.) * 7777);
+                    }
                 }
                 if c.wait < 1200 {
                     for i in 0..14 {
@@ -149,16 +161,6 @@ impl Frame {
                             (0.08 + rand(i + 10) * 0.21) * (1. - f) * fade,
                             i,
                             rgb(0x918e88),
-                        );
-                    }
-                    for i in 0..9 {
-                        let dir = circle(i as f32 * 2.4);
-                        let a = pos(at + dir * (0.52 + apart), 1.02 - born * 0.75);
-                        self.line(
-                            a,
-                            a + pos(dir * 0.47, -0.5),
-                            0.025,
-                            color(0xa0e9ff, soon * fade),
                         );
                     }
                 }
@@ -184,90 +186,51 @@ impl Frame {
                     _ if c.delayed && c.wait > 150 => 0x9dced4,
                     _ => 0x453433,
                 };
-                for j in 0..11 {
-                    let d = circle(TAU * j as f32 / 11.);
-                    self.rock(
-                        at + d * r,
-                        r * (0.21 + rand(seed + j) * 0.32) * fade,
-                        seed + j,
-                        rgb(rock),
-                    );
+                for j in 0..9 {
+                    // Unlike stones at unlike places, or they would lie there like a wreath.
+                    let d = circle(TAU * (j as f32 + 0.8 * rand(seed + j + 60)) / 9.);
+                    let big = 0.14 + rand(seed + j).powi(2) * 0.52;
+                    let out = 0.95 + 0.45 * rand(seed + j + 30);
+                    self.rock(at + d * (r * out), r * big * fade, seed + j, rgb(rock));
                 }
                 let hot = kind == Imp && (!c.delayed || soon > 0.);
-                let col = if hot { 0xff6323 } else { 0x2a231f };
-                self.ring(
-                    pos(at, 0.025),
-                    r * 0.51,
-                    r * 0.5,
-                    color(col, 0.92 * fade),
-                    2.,
-                );
+                let (col, rim) = if hot {
+                    (color(0xff7a2c, fade), color(0x7a1c08, 0.9 * fade))
+                } else {
+                    (color(0x0d0a09, 0.95 * fade), color(0x2a231f, 0.9 * fade))
+                };
+                self.torn_hole(at, r * 1.05, col, rim, seed);
                 if hot {
-                    self.glow(at, at, rgb(col) * fade, 1.15);
+                    self.glow(at, at, rgb(0xff6323) * fade, 1.15);
                 }
             }
             Unicorn if c.wait < 600 => {
                 for i in 0..32 {
-                    let q = at + circle(i as f32 * TAU / 32.) * (1.24 + rand(i) * 0.32);
+                    // A patch of flowers as they grow, thicker toward its middle.
+                    let q =
+                        at + circle(i as f32 * 2.4 + rand(i + 50)) * (1.7 * rand(i + 70).powf(0.6));
                     let tip = pos(q, 0.21 + rand(i + 4) * 0.21);
                     self.stick(pos(q, 0.), tip, 0.015, 0.011, rgb(0x687848));
                     let tint = [0xf2b6bd, 0xece1c3, 0x9da5dd][i % 3];
                     for j in 0..5 {
-                        self.mote(
-                            tip + pos(circle(j as f32 * 1.257) * 0.047, 0.02),
-                            0.06,
+                        self.crumb(
+                            tip + pos(circle(j as f32 * 1.257) * 0.055, 0.02),
+                            0.040 * fade,
                             rgb(tint),
-                            fade,
+                            i * 7 + j,
                         );
                     }
                 }
             }
             Crab | Crocodile if c.wait < 120 => {
-                for k in 0..3 {
-                    let t = (self.time * 0.46 + k as f32 / 3.).fract();
-                    self.ring(
-                        pos(at, 0.039),
-                        0.35 + t * 1.94,
-                        0.073 * (1. - t),
-                        color(0xd4e6d8, fade * (1. - t) * 0.7),
-                        2.,
-                    );
-                }
+                self.laps(at, fade, seed);
             }
             _ => {}
         }
         if soon <= 0. || c.age > 109 || kind.arrives_by_air() {
             return;
         }
-        let mist = matches!(kind, Ghost | Vampire | Dracula | Troll);
-        let tint = match kind {
-            Ghost | Troll => 0xa2cfde,
-            Vampire | Dracula => 0x825669,
-            Spider | SpiderQueen => 0xc7c3bb,
-            Imp => 0xff7d2d,
-            Crab | Crocodile => 0xbde0cf,
-            _ => 0xba9d79,
-        };
-        let alpha = soon * (1. - born * 0.9);
-        for i in 0..28 {
-            let t = (self.time * 0.74 + rand(i + seed)).fract();
-            let d = circle(2.4 * i as f32 + t * 0.71);
-            let u = if kind == Ghost { 1. - open * 0.95 } else { t };
-            let p = pos(
-                at + d * (0.11 + u * 1.2),
-                if mist { 1.73 * t } else { t * (1. - t) * 1.54 },
-            );
-            if mist {
-                self.halo(p, 0.49, color(tint, 0.24 * alpha));
-            } else {
-                self.mote(
-                    p,
-                    0.028 + 0.06 * rand(i),
-                    rgb(tint),
-                    0.65 * (1. - t) * alpha,
-                );
-            }
-        }
+        self.heralds(kind, at, soon * (1. - born * 0.9), open, seed);
     }
 
     fn swarm(&mut self, at: Vec2, height: f32, r: f32, count: usize) {

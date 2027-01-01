@@ -16,4 +16,5 @@ soil = [stone(0,0,-.12,1.19,.52,.34,'Moss'),
 for i in range(10):
     soil.append(lump(R,(.32,.39,.17),7,'Clay').moved(R.uniform(-.34,.34),R.uniform(-1.91,-.42),.055))
 t.add('full/earth', soil)
+t.add('full/turf', H.tufts(R, [(-.65, -.1), (.68, .1), (.62, -1.3), (-.62, -1.8), (0, .4)])); t.add('full/moss', H.moss(R, [(.35, -.02, .98, .24), (-.3, -.2, .22, .3)]))
 t.save()

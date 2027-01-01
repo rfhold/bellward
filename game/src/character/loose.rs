@@ -198,7 +198,7 @@ impl Frame {
             let low = play.land.solid.map_or(0., |s| {
                 use crate::terrain::cave;
                 let y = if a.below {
-                    at.y.clamp(cave::FLOOR - cave::DROP, cave::FLOOR)
+                    at.y.clamp(cave::FLOOR - cave::DROP, cave::FLOOR + cave::SHELF)
                 } else {
                     at.y.max(0.)
                 };

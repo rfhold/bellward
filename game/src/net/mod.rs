@@ -17,6 +17,8 @@ mod block;
 mod input;
 mod picture;
 #[cfg(test)]
+mod recoil_tests;
+#[cfg(test)]
 mod tests;
 mod transport;
 mod window;

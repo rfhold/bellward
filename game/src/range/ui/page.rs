@@ -462,7 +462,7 @@ fn advance(c: char, t: Type) -> f32 {
     let i = glyph(c, t.1) * 2;
     f32::from(u16::from_le_bytes([ADVANCE[i], ADVANCE[i + 1]])) / 64. * t.0 / EM
 }
-pub fn project(rows: &[[f32; 4]; 28], size: Vec2, p: Vec3) -> Vec2 {
+pub fn project(rows: &bellward_effects::Rows, size: Vec2, p: Vec3) -> Vec2 {
     let row = |i: usize| Vec4::from_array(rows[i]).dot(p.extend(1.));
     Vec2::new((1. + row(0)) * size.x * 0.5, (1. - row(1)) * size.y * 0.5)
 }

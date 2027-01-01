@@ -9,7 +9,7 @@ use crate::{
         Action, Balance, Beast, DT, Skill, Sort, Spell, foot, ghost,
         items::{self, ALL_PAGES, BELT, ITEMS, Kind, PACK_SLOTS},
         start,
-        teleport::{CIRCLES, Circle},
+        teleport::{Circle, rings},
     },
     terrain::TERRAIN,
 };
@@ -171,6 +171,7 @@ fn facts(n: &Balance) -> Facts {
     f.insert("upkeep", seconds(n.holding.upkeep));
     f.insert("ward", num(n.holding.ward));
     f.insert("strike", seconds(n.holding.strike));
+    f.insert("warning", seconds(n.holding.warning));
     f.insert("spells", spells(n));
     f.insert(
         "pages",
@@ -260,7 +261,7 @@ fn facts(n: &Balance) -> Facts {
     f.insert("endurance", seconds(n.potions.endurance));
     f.insert("effort", num(n.potions.effort * 100.));
     let tablet = |c: &Circle| format!("{} (`{}`)", c.name, ITEMS[usize::from(c.tablet)].id);
-    f.insert("circles", list(CIRCLES.iter(), ", ", tablet));
+    f.insert("circles", list(rings().iter(), ", ", tablet));
     f.insert("cast", seconds(n.teleport.cast));
     f.insert("alone", n.teleport.alone.to_string());
     f.insert("party", n.teleport.party.to_string());
@@ -520,8 +521,8 @@ fn land(f: &mut Facts, n: &Balance) {
         list(bare, "; ", |p| format!("{} {}", short(p.name), at(p.at))),
     );
     let mut spots: BTreeMap<&str, Vec<Vec2>> = BTreeMap::new();
-    // Only pupils reach what grows in First Bell, and their lessons name the places.
-    let open = |p: &Vec2| !crate::sim::bell::inside(*p);
+    // Only pupils reach what grows on the island in the sky, and their lessons name the places.
+    let open = |p: &Vec2| !TERRAIN.sky(*p);
     for (sort, p) in TERRAIN.spots.iter().filter(|(_, p)| open(p)) {
         // One place for all that stand close together.
         let all = spots.entry(sort.slug()).or_default();
@@ -639,8 +640,8 @@ mod tests {
         for (sort, _) in &TERRAIN.spots {
             assert!(gathering.contains(&format!("| `{}` |", sort.slug())));
         }
-        // Whoever rang the bell would stand before the gate for ever.
-        for (_, p) in (TERRAIN.spots.iter()).filter(|(_, p)| crate::sim::bell::inside(*p)) {
+        // No way leads up there.
+        for (_, p) in TERRAIN.spots.iter().filter(|(_, p)| TERRAIN.sky(*p)) {
             assert!(!gathering.contains(&at(*p)), "{p}");
         }
         for p in places::all() {

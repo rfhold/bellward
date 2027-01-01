@@ -8,13 +8,17 @@ use bellward_effects::{
     Range,
     sim::{
         Action, Body, Cue, CueKind, Fighter, Ghost, Numbers, Snapshot,
-        bell::Step,
+        bell::{self, Step},
         ghost::{GRAVE_REACH, HOLD_TICKS},
         items::{self, ITEMS, Kind, RINGS},
         play::Find,
     },
+    terrain::TERRAIN,
 };
-use bevy::math::{Vec2, Vec3};
+use bevy::{
+    input::mouse::MouseButton,
+    math::{Vec2, Vec3},
+};
 
 pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     let s = super::state(g);
@@ -26,6 +30,16 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     if !p.damage_only {
         graves(o, p, g);
         others(o, p, g);
+        if p.launcher.as_ref().is_some_and(|l| l.open) {
+            let (s, size) = (super::state(g), Vec2::new(o.w, o.h));
+            let (me, f) = (&s.actors[0], &s.play.as_ref().unwrap().fighters[0]);
+            let head = f.joints(me, s.tick)[4] + Vec3::Y * (me.lift + 0.42);
+            let at = project(&g.frame.uniforms, size, head);
+            o.rimmed(at.x, at.y, "You", SMALL, CREAM);
+        }
+        if super::launcher::screen_of(o, p) {
+            return;
+        }
         super::talk::paint(o, p, g);
     }
     damage(o, g);
@@ -45,11 +59,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     runes_by_the_player(o, p, g, m);
     prompt(o, p, g, f);
     super::invite::paint(o, p, g);
-    lessons(o, f);
-    if let Some(word) = view.skip {
-        let over = p.hover == Some(Spot::Skip);
-        super::station::button(o, find(&all, Spot::Skip), word, p.skips > 0., over);
-    }
+    lessons(o, &p.keys, s, f);
     let y = talk(o, p, s);
     log(o, p, y);
     map::paint(o, p, g, m);
@@ -63,6 +73,7 @@ pub fn paint(o: &mut Page, p: &Session, g: &Range, m: &Motion) {
     super::shop::paint(o, p, g);
     super::stake::herald(o, g);
     super::stake::paint(o, p, g);
+    super::launcher::over_fight(o, p);
 }
 
 /// Status, health, stamina, and one strip of equal slots.
@@ -507,7 +518,7 @@ fn graves(o: &mut Page, p: &Session, g: &Range) {
     }
 }
 pub fn called<'a>(p: &Session, f: &'a Fighter) -> &'a str {
-    if p.world.is_some() || p.remote.is_some() {
+    if p.world.is_some() || p.remote.is_some() || p.launcher.is_some() {
         f.name.as_str()
     } else {
         HUMANS[f.human]
@@ -577,24 +588,60 @@ fn talk(o: &mut Page, p: &Session, s: &Snapshot) -> f32 {
     y
 }
 
-/// What a pupil of First Bell has still to do, and what is done.
-fn lessons(o: &mut Page, f: &Fighter) {
+/// Larger than the log, for it is the one thing to read here.
+const LESSON: Type = Type(16., false);
+/// The one thing that a pupil on the island has to do now. The first steps go without words.
+fn lessons(o: &mut Page, keys: &Table, s: &Snapshot, f: &Fighter) {
     let Some(pupil) = f.pupil else { return };
-    let line = |i: usize| 24. + i as f32 * 16.;
-    o.rim_text(10., line(0), "First Bell", SMALL, BRASS);
-    let mut at = 1;
-    for step in Step::ALL {
-        let (mark, tone) = if pupil.has(step) {
-            ("+", MUTED)
-        } else {
-            ("-", CREAM)
-        };
-        o.rim_text(10., line(at), mark, SMALL, tone);
-        o.rim_text(20., line(at), step.text(), SMALL, tone);
-        at += 1;
+    if !TERRAIN.sky(s.actors[s.you()].at) || f.leap.is_some() {
+        return;
     }
-    if pupil.left().next().is_none() {
-        o.rim_text(10., line(at), "Now ring the bell", SMALL, BRASS);
+    let (all, left) = (Step::ALL.len(), pupil.left().count());
+    let slow = pupil.idle > bell::SLOW;
+    let mut line = |y: f32, text: &str, size: Type, tone| o.rim_text(10., y, text, size, tone);
+    let Some(step) = pupil.left().next() else {
+        line(24., "The bell", SMALL, BRASS);
+        line(42., "Ring it. It brings you down for good.", LESSON, CREAM);
+        return;
+    };
+    if left == all && !pupil.arrived {
+        if slow {
+            line(24., "Follow the lanterns", LESSON, CREAM);
+        }
+        return;
+    }
+    let count = format!("{}   {} of {all}", step.yard(), all - left + 1);
+    line(24., &count, SMALL, BRASS);
+    line(42., step.text(), LESSON, CREAM);
+    if slow {
+        line(62., &hint(keys, step), SMALL, CREAM);
+    }
+}
+/// With which keys a lesson is done.
+pub fn hint(keys: &Table, step: Step) -> String {
+    // "Left" alone could be an arrow key.
+    let key = |act| match keys.of(act)[0] {
+        Some(Press::Mouse(MouseButton::Left)) => "the left mouse button".into(),
+        Some(Press::Mouse(MouseButton::Right)) => "the right mouse button".into(),
+        _ => keys.name(act).unwrap_or_else(|| "a key you choose".into()),
+    };
+    match step {
+        Step::Gather => format!("Stand by a plant and hold {}", key(Act::Use)),
+        Step::Cook => format!("Stand before the oven and press {}", key(Act::Use)),
+        Step::Craft => format!("Stand at the workbench and press {}", key(Act::Use)),
+        Step::Trade => format!("Stand before Marit and press {}", key(Act::Use)),
+        Step::Store => format!("Stand by the chest and press {}", key(Act::Use)),
+        Step::Block => format!("Wear a shield, face Roderic and hold {}", key(Act::Second)),
+        Step::Roll => format!("Walk and press {}", key(Act::Roll)),
+        Step::Hit => format!(
+            "Roll away from its sword, then strike with {}",
+            key(Act::First)
+        ),
+        Step::Cast => format!(
+            "Choose with {}, then cast at a bowl with {}",
+            keys.several(&ELEMENTS).unwrap_or_default(),
+            key(Act::First)
+        ),
     }
 }
 /// What just happened, newest at the bottom.
@@ -650,6 +697,13 @@ fn banner(o: &mut Page, p: &Session, s: &Snapshot, view: &View) {
     };
     if let Some(why) = &p.disconnected {
         plate(o, o.h * 0.3, &[(None, "Disconnected"), (None, why)]);
+        return;
+    } else if p
+        .launcher
+        .as_ref()
+        .is_some_and(|l| !l.deeds(p.paused).is_empty())
+    {
+        // It has a panel of its own.
         return;
     } else if p.paused {
         // Esc goes on as well, and nobody can take that key away.
@@ -782,7 +836,9 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
         if g.frame.covered(a.at, a.lift) {
             continue;
         }
-        if hp >= most && !aimed || hp <= 0. && !aimed {
+        // In a fight from the start screen one always sees who is on which side.
+        let friend = p.launcher.as_ref().and_then(|l| l.friend(j));
+        if hp >= most && !aimed && friend.is_none() || hp <= 0. && !aimed {
             continue;
         }
         let free = f.ghost.as_ref().filter(|g| !g.bound);
@@ -808,7 +864,8 @@ fn others(o: &mut Page, p: &Session, g: &Range) {
         }
         let r = Rect::new(at.x - 28., at.y - 3., 56., 5.);
         o.fill(r.grow(1.), 0., INK, 0.9);
-        o.meter(r, hp / most, BLOOD);
+        let tone = if friend == Some(true) { PARTY } else { BLOOD };
+        o.meter(r, hp / most, tone);
         if aimed {
             o.rimmed(
                 at.x,

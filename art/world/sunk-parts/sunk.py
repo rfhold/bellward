@@ -10,15 +10,20 @@ def dune(x0, x1, y0, y1, high, peak=.62):
     """Sand blown up from y0 against something at y1. `high` is a number or a function of x. A heap
     runs out at both ends, so that no two of them make a straight bank."""
     f = high if callable(high) else lambda x: high
-    n, rows = max(2, round((x1-x0)/.8)), []
+    n, rows, q = max(3, round((x1-x0)/.5)), [], R.uniform(0, 6)
     for i in range(n+1):
         x = x0+(x1-x0)*i/n
         end = min(1., .18+1.5*min(i, n-i)/n)
-        h = max(.05, f(x)*R.uniform(.86, 1.1)*end)
-        a = y1+(y0-y1)*(.45+.55*end)*R.uniform(.92, 1.06)
-        top = a+(y1-a)*peak
-        rows.append([vec(x, a, -.12), vec(x, a+(top-a)*.5, h*.42), vec(x, top, h), vec(x, y1, h*.86), vec(x, y1, -.12)])
-    return Solid.loft(rows, lambda i, k: ('Dune', 'Crest' if i % 3 else 'Dune', 'Crest', 'Dune', 'Dune')[k % 5], cap0='Dune', cap1='Dune')
+        h = max(.05, f(x)*R.uniform(.93, 1.05)*end)
+        a = y1+(y0-y1)*(.45+.55*end)*R.uniform(.96, 1.04)
+        rows.append([vec(x, a, -.12)]+[vec(x, a+(y1-a)*t, h*k+.035*math.sin(j*2.4+x*1.3+q)*end) for j, (t, k) in enumerate(((.12, .13), (.26, .34), (.42, .64), (peak, .97), (peak+.12, 1.)))]+[vec(x, y1, h*.86), vec(x, y1, -.12)])
+    return Solid.loft(rows, lambda i, k: tone(('Dune', 'Dune', 'Crest', 'Crest', 'Crest', 'Dune', 'Dune', 'Dune')[k], (.9, 1.02, .97, 1.03, 1.05, .95, .9, .9)[k]*(1.02 if i % 2 else .98)), cap0='Dune', cap1='Dune')
+
+
+def stump(x, y, half, rows, turn=(0, 0), z=-.2, high=.5, m=('Stone', 'Stone', 'Lit', 'Dark'), lean=.02):
+    """A block of old courses that sank to one side."""
+    tilt = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(turn[0], 4, 'Y') @ Matrix.Rotation(turn[1], 4, 'X')
+    return [p.turned(tilt) for p in tower(R, (0, 0), half, z, rows, high, .9, m, lean, .42, .06)], tilt
 
 
 def worn(x0, x1, y, high, deep=.9, step=.55):

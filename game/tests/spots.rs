@@ -250,7 +250,10 @@ fn every_spot_is_where_it_belongs() {
             place_beside_at(&s, sort, at, lift).is_some(),
             "nobody gets to {sort:?} at {at}"
         );
-        let others = spots.iter().filter(|o| o.1 != at && o.2 == lift);
+        // On a slope the ones of a group lie at several heights.
+        let others = spots
+            .iter()
+            .filter(|o| o.1 != at && (o.2 - lift).abs() < 1.5);
         let near = others
             .clone()
             .map(|o| o.1.distance(at))

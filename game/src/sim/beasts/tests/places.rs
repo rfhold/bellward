@@ -25,6 +25,13 @@ fn rests(t: &mut Led) -> bool {
     t.tick();
     t.me().at.distance(from) < 0.001
 }
+/// Whoever lives in a house would join in, and comes back after a while.
+fn nobody_home(t: &mut Led) {
+    let lair = |a: &Actor| a.kind == Body::Beast(Beast::Dracula);
+    for a in t.s.stage().0.iter_mut().skip(2).filter(|a| lair(a)) {
+        (a.kind, a.hp) = (Body::Gone, 0.);
+    }
+}
 #[test]
 fn a_scorpion_cannot_dig_through_a_house_floor() {
     let mut t = Led::outside(Beast::Scorpion);
@@ -40,6 +47,7 @@ fn a_thread_goes_straight_up_under_a_floor() {
     let all: Vec<Vec2> = rooms(0).into_iter().filter(|p| !sky(*p)).collect();
     let (mut worst, mut many) = (0f32, 0);
     for &at in all.iter().step_by(7) {
+        nobody_home(&mut t);
         set(&mut t, at, 0., Place::Ground);
         t.s.stage().1.fighters[0].stamina = 100.;
         t.aim = at + t.me().dir * 9.;
@@ -68,6 +76,7 @@ fn whoever_freezes_on_a_thread_falls_straight_down() {
     let mut t = Led::outside(Beast::Spider);
     let (mut worst, mut many) = (0f32, 0);
     for at in rooms(0).into_iter().filter(|p| !sky(*p)).step_by(7) {
+        nobody_home(&mut t);
         set(&mut t, at, 0., Place::Ground);
         (t.aim, t.key) = (at + t.me().dir * 9., None);
         t.s.stage().1.fighters[0].stamina = 100.;
@@ -288,6 +297,7 @@ fn no_breath_goes_through_a_wall() {
     all.retain(|(p, q)| sky(*p) && WORLD.room(*q, 0.));
     let mut many = 0;
     for &(p, q) in all.iter().step_by(3) {
+        nobody_home(&mut t);
         set(&mut t, p, 0., Place::Ground);
         t.seat(1, q, 0.);
         t.s.stage().0[1].hp = 100.;
@@ -327,4 +337,38 @@ fn a_led_mob_comes_back_on_the_ground() {
         "{} m up",
         p.lift
     );
+}
+
+/// A plan that names no lair keeps every animal out and shelters everybody in it. One that does opens
+/// its rooms to those it names and to nobody else.
+#[test]
+fn only_a_lair_lets_its_own_animals_in() {
+    use crate::sim::beasts::ground::Ground;
+    let s = world();
+    let land = &s.snapshot().play.as_ref().unwrap().land;
+    let (mut rooms, mut own) = (0, 0);
+    for t in TOWN.iter().filter(|t| t.is_building()) {
+        let n = (t.reach * 2.) as i32;
+        let cells = (-n..=n).flat_map(|z| (-n..=n).map(move |x| vec2(x as f32, z as f32) * 0.5));
+        for p in cells.map(|by| t.middle() + by) {
+            let there = (0..t.site.plan.storeys.len()).any(|i| t.inside(p, i));
+            if !there {
+                continue;
+            }
+            rooms += 1;
+            for &kind in Beast::ALL.iter() {
+                let ground = Ground::of(kind, land);
+                let lives = t.site.plan.lair.contains(&kind);
+                assert_eq!(ground.shelters(p), !lives, "{} {kind:?} {p}", t.label);
+                if t.inside(p, 0) && !lives {
+                    assert!(!ground.free(p), "{kind:?} goes into {} at {p}", t.label);
+                }
+                own += usize::from(lives && t.inside(p, 0) && ground.free(p));
+            }
+        }
+    }
+    println!("{rooms} places under a roof, {own} open to those who live there");
+    assert!(own > 1500);
+    let lairs = TOWN.iter().filter(|t| !t.site.plan.lair.is_empty());
+    assert_eq!(lairs.map(|t| &*t.label).collect::<Vec<_>>(), ["mansion"]);
 }

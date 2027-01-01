@@ -11,13 +11,14 @@ storey
   stairs plank 0,0 e
   hearth 4,0.2
   counter 4,1.8
-  candle 4.2,1.8 0 1.11
+  candle 4.6,1.8 0 1.11
+  bolts 3.8,1.8 0 1.11
   shelf 3.18,1.2 90
   table 1.3,2.8
   bench 1.3,2.4
   bench 1.3,3.2
   candle 1.4,2.8 0 0.82
-  rug-gold 4,2.7 45
+  rug-gold-star 4,2.7 45
   barrel 0.35,3.6
   lantern 5.55,3.5
   banner-blue 3.5,4.14 0 2.8
@@ -33,8 +34,10 @@ storey
   bed-red 4.5,2.4 180
   chest 1.3,3.5 180
   candle 1.3,3.5 0 0.66
-  rug-red 1.7,2.7
+  rug-red-frames 1.7,2.7
   shelf 3.18,0.8 90
   table 4.1,1.7
   chair 4.1,1.3
   candle 4.1,1.7 0 0.82
+  dormer 1.1,3.2
+  dormer 2.7,3.2

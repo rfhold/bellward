@@ -35,3 +35,4 @@ storey
   bush -0.4,0.6
   grass 9.3,-0.2
   grass -0.3,3.6
+  sawblade 6,3.4

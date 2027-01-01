@@ -683,6 +683,10 @@ fn describe(p: &Session, g: &Range, spot: Spot) -> Option<Note> {
                 return Some(if thing.info().id == items::LANTERN {
                     note.does(&p.keys, Act::Wisp, "fly or land")
                         .say("Right click to change who sees the light")
+                } else if thing.info().id == items::ISLAND {
+                    note.act("Click: teleport to the island")
+                } else if thing.info().id == items::SEAL {
+                    note
                 } else {
                     note.does(&p.keys, Act::Possess, "lead a character or return")
                         .say("Point at a character first")

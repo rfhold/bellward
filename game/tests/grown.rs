@@ -9,7 +9,7 @@ use bellward_effects::{
         Body, Server,
         items::ITEMS,
         start,
-        teleport::{CIRCLES, CLEAR},
+        teleport::{CLEAR, rings},
     },
     terrain::TERRAIN,
 };
@@ -50,6 +50,11 @@ fn world() -> String {
     out
 }
 
+/// The castle grew from 28 x 24 to 40 x 32 metres, toward the open meadow in the east, and two short
+/// paths lead from its postern to the roads. What grew there made room.
+fn under_the_castle(at: glam::Vec2) -> bool {
+    at.cmpgt(vec2(93., -29.)).all() && at.cmplt(vec2(124., 18.)).all()
+}
 /// River road keeps its trees apart from paths and circles. Only two kinds of stone moved.
 #[test]
 fn nothing_moved() {
@@ -67,6 +72,10 @@ fn nothing_moved() {
         })
         .collect();
     assert_eq!(moved.len(), 22);
+    // This one lay on the floor of the old castle, and lies on a floor of the new one.
+    let lay = "good K03 1 83.902954 11.470348 0.1";
+    assert!(!now.lines().any(|l| l == lay));
+    let old = old.replace(&format!("{lay}\n"), "");
     let relocated = |line: &&str| {
         ["spot basalt ", "spot greenstone ", "rock "]
             .iter()
@@ -84,8 +93,9 @@ fn nothing_moved() {
             let [low, high] = TERRAIN.grove;
             at.cmplt(low).any()
                 || at.cmpgt(high).any()
-                || CIRCLES.iter().any(|c| c.at.distance(at) <= CLEAR)
+                || rings().iter().any(|c| c.at.distance(at) <= CLEAR)
                 || TERRAIN.trail(at) < 1.2
+                || under_the_castle(at)
         }
     };
     let (changed, others): (Vec<_>, Vec<_>) = old.lines().partition(relocated);

@@ -58,7 +58,7 @@ fn summoned_models_hatch_and_move_on_their_floor() {
             })
             .collect::<Vec<_>>()
     };
-    for (age, broken, triangles) in [(89, false, 210), (90, true, 288)] {
+    for (age, broken, triangles) in [(89, false, 614), (90, true, 288)] {
         draw(
             Boss::Eggs,
             age,
@@ -117,7 +117,7 @@ fn wild_bosses_reveal_two_buttons_at_a_time() {
                 play.land.crowd = None;
                 actors[1].hp = health;
                 actors[0].hp = 100.;
-                actors[0].at = actors[1].at + actors[1].dir * [1.6, 4., 6.][tick / 240 % 3];
+                actors[0].at = actors[1].at + actors[1].dir * [1.6, 4., 6., -1.6][tick / 240 % 4];
                 play.fighters[0].previous_at = actors[0].at;
                 s.play_step([Pad::default()]);
                 let b = s.snapshot().play.as_ref().unwrap().fighters[1]

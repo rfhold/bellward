@@ -19,7 +19,7 @@ use glam::{Quat, Vec2, Vec3, vec3};
 use std::f32::consts::{PI, TAU};
 
 // Keep a little flex at full reach. The pole points towards the elbow or knee.
-fn limb(root: Vec3, end: Vec3, pole: Vec3, a: f32, b: f32) -> [Vec3; 3] {
+pub(crate) fn limb(root: Vec3, end: Vec3, pole: Vec3, a: f32, b: f32) -> [Vec3; 3] {
     let delta = end - root;
     let axis = delta.normalize_or(Vec3::NEG_Y);
     let span = delta.length().clamp((a - b).abs() + 0.015, a + b - 0.004);
@@ -334,6 +334,12 @@ fn busy_hands(f: &Fighter) -> f32 {
 fn dashing(f: &Fighter) -> f32 {
     let u = f.dash as f32 / DASH_TICKS as f32;
     ease(-0.2, 0.2, u) * (1. - ease(0.62, 1., u)) * f32::from(f.dash > 0)
+}
+/// How far a roll or a dash has the whole body, 0 to 1.
+pub(crate) fn tumbling(f: &Fighter) -> f32 {
+    let roll = f.roll.saturating_sub(1) as f32 / (ROLL_TICKS - 1) as f32;
+    let tuck = ease(0., 0.27, roll) * (1. - ease(0.73, 1., roll));
+    tuck.max(dashing(f))
 }
 /// Room between a carried item and the cloth around the legs.
 fn carry(f: &Fighter, slot: usize) -> Vec3 {
@@ -685,6 +691,9 @@ fn settled(a: &Actor, f: &Fighter, tick: u32) -> Plan {
         foot.y += 0.055 * f.spin;
     }
     p[HIPS].y += 0.02 * f.spin;
+    if let Some(leap) = f.leap {
+        falling(&mut p, leap, a.lift, tick);
+    }
     if f.dash > 0 {
         // Both feet keep off the ground until the landing.
         let u = f.dash as f32 / DASH_TICKS as f32;
@@ -696,6 +705,237 @@ fn settled(a: &Actor, f: &Fighter, tick: u32) -> Plan {
     p
 }
 
+/// The way over the edge, the spread body in the air, and the landing flat on the face.
+fn falling(p: &mut Plan, leap: crate::sim::isle::Leap, lift: f32, tick: u32) {
+    use crate::sim::isle::Off;
+    let time = tick as f32 / 60.;
+    let mut to = |t: f32, hips: Vec3, up: Vec3, arms: [Vec3; 2], feet: [Vec3; 2], nod: f32| {
+        p[HIPS] = p[HIPS].lerp(hips, t);
+        p[UP] = p[UP].normalize().lerp(up, t).normalize_or(Vec3::Y);
+        p[TURN] = p[TURN].lerp(vec3(0., 0., nod), t);
+        for slot in 0..2 {
+            let s = if slot == 0 { 1. } else { -1. };
+            p[WRIST + slot] = p[WRIST + slot].lerp(arms[slot], t);
+            p[POLE + slot] = p[POLE + slot].lerp(vec3(s, -0.5, -0.5), t);
+            p[FOOT + slot] = p[FOOT + slot].lerp(feet[slot], t);
+        }
+    };
+    let both = |v: Vec3| [v, vec3(-v.x, v.y, v.z)];
+    if leap.down > 0 {
+        faceplant(p, leap.down as f32);
+        return;
+    }
+    if leap.off == Off::Bell {
+        // Upright in the light: the arms float beside the body, the toes point down.
+        let t = leap.age as f32;
+        let near = if leap.below() {
+            1. - ease(0.02, 0.16, leap.left(lift))
+        } else {
+            0.
+        };
+        let float = |k: f32| 0.03 * (time * 1.7 + k).sin();
+        let arms = [1., -1.].map(|s| vec3(s * 0.40, -0.06 + float(s), 0.10));
+        let feet = [
+            vec3(0.09, 0.07, -0.04),
+            vec3(-0.10, 0.15 + float(4.), -0.13),
+        ];
+        let up = vec3(0.05 * (time * 0.9).sin(), 1., -0.10);
+        let look = -0.45 + 0.75 * ease(110., 190., t);
+        let on = ease(8., 46., t) * (1. - near);
+        to(on, vec3(0., 0.97, 0.), up, arms, feet, look);
+        return;
+    }
+    let t = leap.age as f32;
+    let beat = |k: f32| (time * 11. + k).sin() * 0.045 + (time * 7.3 + 2. * k).cos() * 0.035;
+    match leap.off {
+        Off::Run => {
+            // Off one foot, the other knee high, both arms up.
+            let arms = [vec3(0.26, 0.46, 0.10), vec3(-0.30, 0.42, 0.02)];
+            let feet = [vec3(0.10, 0.56, 0.44), vec3(-0.10, 0.22, -0.52)];
+            to(
+                ease(0., 7., t),
+                vec3(0., 0.95, 0.),
+                vec3(0., 0.97, 0.20),
+                arms,
+                feet,
+                -0.1,
+            );
+        }
+        Off::Tip => {
+            // The arms go round and find nothing.
+            let round = |s: f32| {
+                let (y, z) = (t * 0.42 + s).sin_cos();
+                vec3(s * 0.34, 0.14 + 0.34 * y, 0.34 * z)
+            };
+            let feet = [
+                vec3(0.10, 0.10, 0.06),
+                vec3(-0.11, 0.10 + 0.012 * t.min(20.), -0.12),
+            ];
+            let lean = 0.5 * ease(2., 22., t);
+            let up = vec3(0., 1. - lean * 0.4, 0.15 + lean);
+            to(
+                ease(0., 6., t),
+                vec3(0., 0.90, 0.10 * lean),
+                up,
+                [round(1.), round(-1.)],
+                feet,
+                0.35,
+            );
+        }
+        Off::Roll | Off::Thrown | Off::Bell => {}
+    }
+    let (from, end) = tumble(leap.off);
+    let tuck = ease(from - 4., from + 14., t) * (1. - ease(end - 20., end, t));
+    let ball = [vec3(0.17, 0.60, 0.34), vec3(-0.15, 0.52, 0.30)];
+    let arms = both(vec3(0.20, -0.36, 0.14));
+    to(
+        tuck,
+        vec3(0., 0.92, 0.),
+        vec3(0., 0.62, 0.78),
+        arms,
+        ball,
+        0.5,
+    );
+    // It catches itself and lies on the air.
+    let near = leap.prone(lift);
+    let flat = ease(end - 14., end + 8., t);
+    let arms = [1., -1.].map(|s| vec3(s * 0.42, 0.22 + beat(s), 0.18 - 0.3 * beat(-s)));
+    let feet = [1., -1.].map(|s| vec3(s * 0.29, 1.12 + 1.4 * beat(s + 3.), -0.64));
+    to(
+        flat,
+        vec3(0., 0.92, 0.),
+        vec3(0., 0.22, 0.97),
+        arms,
+        feet,
+        -0.45,
+    );
+    if leap.below() {
+        // Out of the cloud head first, then arms and legs brake and fight the wind.
+        let left = leap.left(lift);
+        let dive = ease(0.55, 0.85, left);
+        let arms = [1., -1.].map(|s| vec3(s * 0.24, -0.34 + beat(s), -0.24));
+        let feet = [1., -1.].map(|s| vec3(s * 0.12, 1.42 + beat(s + 3.), -0.52));
+        let up = vec3(0.10 * (time * 5.).sin(), -0.42, 0.90);
+        to(dive, vec3(0., 0.92, 0.), up, arms, feet, -0.6);
+        let fight = ease(0.62, 0.5, left);
+        let arms = [1., -1.].map(|s| {
+            let (y, z) = (time * 13. + s * 1.3).sin_cos();
+            vec3(s * 0.43, 0.08 + 0.22 * y, 0.10 + 0.24 * z)
+        });
+        let feet = [1., -1.].map(|s| {
+            let kick = (time * 11. + s * 1.6).sin();
+            vec3(s * 0.21, 0.84 + 0.20 * kick, -0.46 + 0.24 * kick)
+        });
+        let up = vec3(0.16 * (time * 6.).sin(), 0.42, 0.90);
+        to(fight, vec3(0., 0.92, 0.), up, arms, feet, -0.1);
+    }
+    // Arms and legs still row when the ground comes.
+    if near > 0. {
+        let was = *p;
+        faceplant(p, 0.);
+        for (q, was) in p.iter_mut().zip(was) {
+            *q = was.lerp(*q, near);
+        }
+    }
+}
+/// One moment on the ground: hips, direction of the torso, hands and feet in the frame of the body, nod.
+struct Lying(f32, Vec3, Vec3, [Vec3; 2], [Vec3; 2]);
+/// Flat on the face, the legs a moment later. It lies there, draws in its hands, pushes itself up over
+/// one knee, stands and shakes its head. `t` counts ticks since the thud.
+fn faceplant(p: &mut Plan, t: f32) {
+    let live = *p;
+    let both = |x: f32, y: f32, z: f32| [vec3(x, y, z), vec3(-x, y, z)];
+    let ahead = [vec3(0.36, 0.07, 1.02), vec3(-0.27, 0.07, 1.08)];
+    let spread = [vec3(0.22, 0.15, -0.74), vec3(-0.17, 0.15, -0.76)];
+    let keys = [
+        // The thud: belly and face are down, the shins still up.
+        Lying(
+            0.,
+            vec3(0., 0.17, 0.),
+            vec3(0., -0.01, 1.),
+            ahead,
+            both(0.20, 0.72, -0.44),
+        ),
+        Lying(
+            3.,
+            vec3(0., 0.16, 0.),
+            vec3(0., 0., 1.),
+            ahead,
+            both(0.20, 0.78, -0.36),
+        ),
+        // A tiny bounce, and the legs flop down.
+        Lying(
+            8.,
+            vec3(0., 0.225, 0.02),
+            vec3(0., -0.03, 1.),
+            ahead,
+            both(0.20, 0.50, -0.62),
+        ),
+        Lying(13., vec3(0., 0.17, 0.02), vec3(0., 0., 1.), ahead, spread),
+        Lying(
+            16.,
+            vec3(0., 0.17, 0.02),
+            vec3(0., 0., 1.),
+            ahead,
+            spread.map(|v| v + Vec3::Y * 0.06),
+        ),
+        Lying(19., vec3(0., 0.17, 0.02), vec3(0., 0., 1.), ahead, spread),
+        Lying(30., vec3(0., 0.17, 0.02), vec3(0., 0., 1.), ahead, spread),
+        // Hands beside the shoulders, chest up.
+        Lying(
+            39.,
+            vec3(0., 0.17, 0.),
+            vec3(0., 0.10, 1.),
+            both(0.40, 0.07, 0.40),
+            spread,
+        ),
+        Lying(
+            49.,
+            vec3(0., 0.34, -0.10),
+            vec3(0., 0.50, 0.86),
+            both(0.30, 0.07, 0.46),
+            both(0.14, 0.14, -0.50),
+        ),
+        Lying(
+            59.,
+            vec3(0., 0.52, -0.05),
+            vec3(0., 0.74, 0.67),
+            [vec3(0.20, 0.44, 0.34), vec3(-0.24, 0.10, 0.44)],
+            [vec3(0.13, 0.06, 0.16), vec3(-0.13, 0.14, -0.36)],
+        ),
+    ];
+    let next = keys.iter().position(|k| k.0 > t).unwrap_or(keys.len());
+    let from = &keys[next.max(1) - 1];
+    let to = &keys[next.min(keys.len() - 1)];
+    let u = ease(from.0, to.0.max(from.0 + 1.), t);
+    p[HIPS] = from.1.lerp(to.1, u);
+    p[UP] = from.2.lerp(to.2, u);
+    p[TURN] = Vec3::ZERO;
+    for slot in 0..2 {
+        let s = if slot == 0 { 1. } else { -1. };
+        p[WRIST + slot] = from.3[slot].lerp(to.3[slot], u) - shoulder(p, slot);
+        p[POLE + slot] = vec3(s, 0.1, -0.8);
+        p[FOOT + slot] = from.4[slot].lerp(to.4[slot], u);
+    }
+    let stands = ease(59., 72., t);
+    for (q, live) in p.iter_mut().zip(live) {
+        *q = q.lerp(live, stands);
+    }
+    // A little shaken.
+    let dazed = ease(70., 80., t) * (1. - ease(90., 104., t));
+    p[TURN] += vec3(0.16 * ((t - 72.) * 0.55).sin(), 0., 0.34) * dazed;
+    p[HIPS].x += 0.02 * ((t - 70.) * 0.2).sin() * dazed;
+    p[UP] += vec3(0.05 * ((t - 70.) * 0.2).sin(), 0., 0.12) * dazed;
+}
+/// Ticks from which to which the body goes head over heels.
+fn tumble(off: crate::sim::isle::Off) -> (f32, f32) {
+    use crate::sim::isle::Off;
+    match off {
+        Off::Run => (20., 60.),
+        Off::Tip => (14., 66.),
+        Off::Roll | Off::Thrown | Off::Bell => (0., 52.),
+    }
+}
 /// Pitch of the head, positive down.
 pub(crate) fn plan_nod(a: &Actor, f: &Fighter, tick: u32) -> f32 {
     settled(a, f, tick)[TURN].z
@@ -707,6 +947,7 @@ pub fn pose(actor: &Actor, body: &Fighter, tick: u32) -> [Vec3; 17] {
     let p = settled(actor, body, tick);
     let hips = p[HIPS];
     let up = p[UP].normalize();
+    let prone = body.leap.map_or(0., |l| l.prone(actor.lift));
     let swim = ease(1.04, 1.42, body.depth);
     let roll = if body.roll == 0 {
         0.
@@ -745,14 +986,19 @@ pub fn pose(actor: &Actor, body: &Fighter, tick: u32) -> [Vec3; 17] {
     joints[2] = waist(&p);
     joints[1] = hips + (joints[2] - hips).normalize() * 0.03;
     joints[3] = joints[2] + up.lerp(Vec3::Z, tuck * 0.75).normalize() * 0.29;
-    joints[4] = joints[3] + vec3(0., 0.06 - tuck * 0.09, 0.02 + tuck * 0.04);
+    let neck = vec3(0., 0.06 - tuck * 0.09, 0.02 + tuck * 0.04);
+    joints[4] = joints[3] + neck.lerp(up * 0.063, prone);
     for slot in 0..2 {
         let s = if slot == 0 { 1. } else { -1. };
         let leg = if slot == 0 { 11 } else { 5 };
         let arm = leg + 3;
         let thigh = hips + turned(vec3(s * 0.08, 0., 0.), p[TURN].y);
         let knee = turned(
-            vec3(s * 0.15, 0.2 - swim, 1.),
+            vec3(
+                s * (0.15 + 0.2 * prone),
+                0.2 - swim - 1.2 * prone,
+                1. - 0.9 * prone,
+            ),
             (p[TURN].y + body.feet[slot]) * 0.5,
         );
         let foot = p[FOOT + slot];
@@ -794,6 +1040,26 @@ pub fn pose(actor: &Actor, body: &Fighter, tick: u32) -> [Vec3; 17] {
         }
         for joint in &mut joints {
             *joint += vec3(hips.x, pivot.y + (height - pivot.y) * tuck, hips.z);
+        }
+    }
+    if let Some(leap) = body.leap.filter(|l| l.down == 0) {
+        let (from, end) = tumble(leap.off);
+        let share = ease(from, end, leap.age as f32);
+        // Whoever is thrown goes over backward.
+        let side = if leap.way.dot(forward) < 0. { -1. } else { 1. };
+        let turn = Quat::from_rotation_x(side * TAU * share);
+        let pivot = hips + vec3(0., 0.10, 0.10);
+        for joint in &mut joints {
+            *joint = pivot + turn * (*joint - pivot);
+        }
+    }
+    if prone > 0. && body.leap.is_some_and(|l| l.down > 0) {
+        // A long body lies along the slope.
+        let ground = |d: Vec2| crate::sim::WORLD.stand(actor.at + d, actor.lift);
+        let slope = |d: Vec2| (0.5 * (ground(d) - ground(-d)) / d.length()).clamp(-0.5, 0.5);
+        let (along, aside) = (slope(forward * 0.7), slope(left * 0.3));
+        for joint in &mut joints {
+            joint.y += prone * (along * joint.z + aside * joint.x);
         }
     }
     joints.map(|p| {

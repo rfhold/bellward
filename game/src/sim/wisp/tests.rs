@@ -217,3 +217,30 @@ fn a_wisp_can_lead_a_body_too() {
     w.wait(30);
     assert!(w.p(0).at.x > light.x + 5.);
 }
+
+#[test]
+fn no_light_comes_up_to_the_island_in_the_sky_or_down_from_it() {
+    use crate::terrain::TERRAIN;
+    let isle = TERRAIN.isle.as_ref().unwrap();
+    let middle = (isle.low + isle.high) / 2.;
+    for (from, way) in [
+        (vec2(middle.x, isle.high.y + 6.), -Vec2::Y),
+        (vec2(isle.low.x - 6., middle.y), Vec2::X),
+        (crate::sim::bell::WAKE, Vec2::X),
+        (crate::sim::bell::WAKE, Vec2::Y),
+    ] {
+        let mut w = Scene::river(&[part(start::START, &[])]);
+        w.wish(0, LIGHT);
+        w.body(0).0.at = from;
+        let high = TERRAIN.sky(from);
+        for _ in 0..1200 {
+            w.s.play_step([Pad {
+                movement: way,
+                aim: from + way * 500.,
+                ..Default::default()
+            }]);
+            assert_eq!(TERRAIN.sky(w.p(0).at), high, "{from} {way}: {}", w.p(0).at);
+        }
+        assert!(w.f(0).wisp.is_some() && w.p(0).at.distance(from) > 2.);
+    }
+}

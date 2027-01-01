@@ -1,0 +1,17 @@
+{
+ "id": "Z51",
+ "name": "Watch seal",
+ "triangles": 258,
+ "size_m": [
+  0.1025,
+  0.0266,
+  0.105
+ ],
+ "origin": "bottom centre; front toward -Y, up +Z (Blender)",
+ "slot": "Pack",
+ "parts": [
+  "Z51 Stone"
+ ],
+ "attach": null,
+ "picture": "A golden watchtower with its gate, cut into a rune stone. Only guards have it."
+}

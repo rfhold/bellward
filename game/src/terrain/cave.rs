@@ -4,6 +4,8 @@ use crate::build::STOREY;
 use glam::{IVec2, Vec2, ivec2, vec2};
 use std::sync::LazyLock;
 
+mod shape;
+
 pub const FLOOR: f32 = -STOREY;
 pub const CEILING: f32 = -0.26;
 pub const PITCH: f32 = 0.5;
@@ -30,52 +32,28 @@ pub const SMALL: [Vec2; 4] = [
     vec2(206., -172.),
     vec2(-150., -352.),
 ];
-pub const WAYS: &[&[Vec2]] = &[
-    &[
-        vec2(-132., -12.),
-        vec2(-165., -60.),
-        vec2(-215., -105.),
-        vec2(-262., -150.),
-        HALL,
-    ],
-    &[
-        HALL,
-        vec2(-300., -262.),
-        vec2(-262., -330.),
-        vec2(-250., -372.),
-    ],
-    &[
-        HALL,
-        vec2(-385., -212.),
-        vec2(-452., -222.),
-        vec2(-505., -236.),
-    ],
-    &[
-        HALL,
-        vec2(-352., -120.),
-        vec2(-415., -60.),
-        vec2(-452., -8.),
-    ],
-    &[
-        vec2(-215., -105.),
-        vec2(-238., -40.),
-        vec2(-262., 30.),
-        vec2(-276., 84.),
-    ],
-    &[vec2(-276., 84.), vec2(-300., 92.), vec2(-326., 112.)],
-];
+/// The middles of the great rooms, and about how far each reaches.
 pub const HALLS: &[(Vec2, f32)] = &[
-    (HALL, 30.),
-    (vec2(-215., -105.), 15.),
-    (vec2(-250., -372.), 22.),
-    (vec2(-505., -236.), 15.),
-    (vec2(-452., -8.), 15.),
-    (vec2(-276., 84.), 14.),
-    (vec2(-385., -212.), 12.),
+    (HALL, 22.),
+    (vec2(-215., -105.), 13.),
+    (vec2(-250., -372.), 20.),
+    (vec2(-505., -236.), 18.),
+    (vec2(-450., -26.), 15.),
+    (vec2(-276., 84.), 13.),
+    (vec2(-385., -212.), 14.),
     (vec2(-262., 30.), 10.),
     (GATE, 19.),
-    (vec2(-326., 112.), 11.),
+    (vec2(-326., 112.), 12.),
 ];
+/// The legs of all passages: both ends, and half the width at each.
+pub fn legs() -> impl Iterator<Item = (Vec2, Vec2, f32, f32)> {
+    shape::WAYS.iter().flat_map(|way| {
+        way.windows(2).map(|w| {
+            let [[ax, az, ar], [bx, bz, br]] = [w[0], w[1]];
+            (vec2(ax, az), vec2(bx, bz), ar, br)
+        })
+    })
+}
 /// The middle of the bridge at Deepgate. A gorge crosses the way under it.
 pub const GATE: Vec2 = vec2(-420., -217.);
 /// Half the length and half the width of that bridge.
@@ -111,15 +89,34 @@ pub fn drop(p: Vec2) -> f32 {
     }
     DROP * (along / FLIGHT).clamp(0., 1.)
 }
+/// Is this square with sides of `size` metres one even floor, without water?
+pub fn even(middle: Vec2, size: f32) -> bool {
+    let corner = |i: i32| (vec2((i % 5) as f32, (i / 5) as f32) / 4. - 0.5) * size;
+    middle.distance(POOL) > 9.
+        && middle.distance(GATE) > 24.
+        && (0..25).all(|i| shelf(middle + corner(i)) == 0.)
+}
 pub fn on_bridge(p: Vec2) -> bool {
     (p - GATE).abs().cmple(BRIDGE).all()
+}
+/// The highest shelf over the common floor of the caves.
+pub const SHELF: f32 = 0.7;
+/// How far a shelf lifts the floor here. Whoever walks steps over its edges.
+pub fn shelf(p: Vec2) -> f32 {
+    PLAN.shelf(cell(p))
+}
+/// The raised floors: how many steps of 0.35 m they have, and their corners.
+pub fn shelves() -> impl Iterator<Item = (usize, Vec<Vec2>)> {
+    let steps = |high: f32| if high > 0.5 { 2 } else { 1 };
+    let all = shape::SHELVES.iter();
+    all.map(move |(high, line)| (steps(*high), line.iter().map(|c| Vec2::from(*c)).collect()))
 }
 /// The floor for somebody whose feet get up to `y`: over the gorge the bridge, or what is under it.
 pub fn ground(p: Vec2, y: f32) -> f32 {
     if y > FLOOR - 0.6 && on_bridge(p) {
         FLOOR
     } else {
-        FLOOR - drop(p)
+        FLOOR - drop(p) + shelf(p)
     }
 }
 /// Metres from the shore of the lake in the gorge, more than zero in the water.
@@ -140,62 +137,44 @@ pub fn depth_at(p: Vec2, lift: f32) -> f32 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
     Burrow,
+    /// The smugglers' cave at the sea.
+    Cove,
     Mine,
+    /// The fork below the volcanic shaft.
+    Cinder,
     Ember,
     Web,
+    Pool,
     Deep,
     Ice,
-    Crypt,
+    /// Trodden snow over dark rock.
+    Snow,
+    Yard,
+    Quarry,
+    River,
     Fungus,
+    /// Where goblins live.
+    Camp,
+    /// The sinkhole, which has sun.
+    Sink,
     Tomb,
 }
-/// The nearest of these places decides.
-pub const LOOKS: &[(Vec2, Look)] = &[
-    (vec2(-132., -20.), Look::Mine),
-    (vec2(-165., -60.), Look::Mine),
-    (vec2(-205., -98.), Look::Mine),
-    (vec2(-246., -136.), Look::Ember),
-    (vec2(-268., -156.), Look::Ember),
-    (HALL, Look::Web),
-    (vec2(-310., -225.), Look::Web),
-    (vec2(-300., -262.), Look::Web),
-    (vec2(-345., -138.), Look::Web),
-    (POOL, Look::Deep),
-    (GATE, Look::Deep),
-    (vec2(-268., -318.), Look::Ice),
-    (vec2(-250., -372.), Look::Ice),
-    (vec2(-150., -367.), Look::Ice),
-    (vec2(-462., -224.), Look::Crypt),
-    (vec2(-505., -236.), Look::Crypt),
-    (vec2(-395., -78.), Look::Fungus),
-    (vec2(-452., -8.), Look::Fungus),
-    (vec2(-240., -36.), Look::Tomb),
-    (vec2(-262., 30.), Look::Tomb),
-    (vec2(-276., 84.), Look::Tomb),
-    (vec2(-326., 112.), Look::Tomb),
-    (SUNKEN, Look::Tomb),
-    (vec2(62., -183.), Look::Burrow),
-    (vec2(206., -187.), Look::Burrow),
-    (vec2(-118., 143.), Look::Burrow),
-];
 /// The looks at a place with their shares, for one goes over into the next.
 pub fn looks(p: Vec2) -> impl Iterator<Item = (Look, f32)> {
-    let far = LOOKS.iter().map(|(at, _)| at.distance(p));
-    let near = far.fold(f32::MAX, f32::min);
-    let share = move |at: Vec2| (1. - (at.distance(p) - near) / 9.).max(0.);
-    let all: f32 = LOOKS.iter().map(|(at, _)| share(*at)).sum();
-    let shares = LOOKS
-        .iter()
-        .map(move |(at, look)| (*look, share(*at) / all));
+    let far = move |at: &[f32; 2]| Vec2::from(*at).distance(p);
+    let near = shape::LOOKS.iter().map(|(at, _)| far(at));
+    let near = near.fold(f32::MAX, f32::min);
+    let share = move |at: &[f32; 2]| (1. - (far(at) - near) / 9.).max(0.);
+    let all: f32 = shape::LOOKS.iter().map(|(at, _)| share(at)).sum();
+    let shares = shape::LOOKS.iter();
+    let shares = shares.map(move |(at, look)| (*look, share(at) / all));
     shares.filter(|(_, share)| *share > 0.)
 }
+/// The nearest of the known places decides.
 pub fn look(p: Vec2) -> Look {
-    let far = |a: &&(Vec2, Look)| a.0.distance_squared(p);
-    LOOKS
-        .iter()
-        .min_by(|a, b| far(a).total_cmp(&far(b)))
-        .unwrap()
-        .1
+    let far = |at: &[f32; 2]| Vec2::from(*at).distance_squared(p);
+    let near = |a: &&([f32; 2], Look), b: &&([f32; 2], Look)| far(&a.0).total_cmp(&far(&b.0));
+    shape::LOOKS.iter().min_by(near).unwrap().1
 }
 
 pub fn mouths() -> impl Iterator<Item = Vec2> {
@@ -243,7 +222,8 @@ pub fn middle(c: IVec2) -> Vec2 {
     (c.as_vec2() + 0.5) * PITCH
 }
 pub struct Plan {
-    open: Vec<bool>,
+    /// Nothing is rock. One is floor, and more is a shelf in steps of 0.35 m.
+    open: Vec<u8>,
     /// Opposite corners of horizontal strips. Each is either floor or the first row of rock.
     pub ground: Vec<(Vec2, Vec2)>,
     pub walls: Vec<(Vec2, Vec2)>,
@@ -252,75 +232,119 @@ pub struct Plan {
 }
 impl Plan {
     pub fn contains(&self, c: IVec2) -> bool {
-        c.cmpge(LOW).all() && c.cmplt(LOW + SIZE).all() && self.open[index(c)]
+        c.cmpge(LOW).all() && c.cmplt(LOW + SIZE).all() && self.open[index(c)] > 0
+    }
+    fn shelf(&self, c: IVec2) -> f32 {
+        if !self.contains(c) {
+            return 0.;
+        }
+        (self.open[index(c)] - 1) as f32 * 0.35
     }
     pub fn under(&self, at: Vec2) -> bool {
         self.contains(cell(at))
     }
 }
+/// How uneven the edge of the rock is.
+fn rough(p: Vec2) -> f32 {
+    wave(p * 0.25, 130) * 0.8 + wave(p * 0.8, 90) * 0.21
+}
+/// Metres to the nearest side, more than zero inside these corners.
+fn inside(p: Vec2, corners: &[[f32; 2]]) -> f32 {
+    let (mut near, mut odd) = (f32::MAX, false);
+    let mut a = Vec2::from(corners[corners.len() - 1]);
+    for &b in corners {
+        let b = Vec2::from(b);
+        near = near.min(to_segment(p, a, b).0);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            odd = !odd;
+        }
+        a = b;
+    }
+    if odd { near } else { -near }
+}
+fn cells(lo: Vec2, hi: Vec2) -> impl Iterator<Item = (usize, Vec2)> {
+    let (lo, hi) = (cell(lo - 1.1), cell(hi + 1.1));
+    assert!(lo.cmpge(LOW).all() && hi.cmplt(LOW + SIZE).all());
+    (lo.y..=hi.y)
+        .flat_map(move |z| (lo.x..=hi.x).map(move |x| (index(ivec2(x, z)), middle(ivec2(x, z)))))
+}
+fn around(corners: &[[f32; 2]]) -> impl Iterator<Item = (usize, Vec2)> {
+    let all = || corners.iter().map(|c| Vec2::from(*c));
+    let lo = all().fold(Vec2::MAX, Vec2::min);
+    cells(lo, all().fold(Vec2::MIN, Vec2::max))
+}
 pub static PLAN: LazyLock<Plan> = LazyLock::new(|| {
+    let mut open = vec![0u8; (SIZE.x * SIZE.y) as usize];
+    let mut cut = |a: Vec2, b: Vec2, ra: f32, rb: f32, k: f32| {
+        let r = ra.max(rb);
+        for (i, p) in cells(a.min(b) - r, a.max(b) + r) {
+            let (far, t) = if a == b {
+                (p.distance(a), 0.)
+            } else {
+                to_segment(p, a, b)
+            };
+            if far < ra + (rb - ra) * t + rough(p) * k {
+                open[i] = 1;
+            }
+        }
+    };
+    for (a, b, ra, rb) in legs() {
+        cut(a, b, ra, rb, 0.4);
+    }
+    for door in mouths() {
+        let toe = foot(door) - Vec2::Y * 1.5;
+        cut(toe, toe, 3.6, 3.6, 0.3);
+        cut(foot(door), top(door), 2.6, 2.6, 0.3);
+    }
+    for (_, k, corners) in shape::ROOMS {
+        for (i, p) in around(corners) {
+            if inside(p, corners) + rough(p) * k > 0. {
+                open[i] = 1;
+            }
+        }
+    }
+    for corners in shape::PILLARS {
+        for (i, p) in around(corners) {
+            if inside(p, corners) + rough(p) * 0.25 > 0. {
+                open[i] = 0;
+            }
+        }
+    }
+    for (high, corners) in shape::SHELVES {
+        for (i, p) in around(corners) {
+            let far = inside(p, corners);
+            if open[i] > 0 && far > 0. {
+                open[i] = if *high > 0.5 && far > 0.9 { 3 } else { 2 };
+            }
+        }
+    }
     let mut plan = Plan {
-        open: vec![false; (SIZE.x * SIZE.y) as usize],
+        open,
         ground: vec![],
         walls: vec![],
         rims: vec![],
     };
-    let mut cut = |a: Vec2, b: Vec2, r: f32| {
-        let lo = cell(a.min(b) - r - 1.);
-        let hi = cell(a.max(b) + r + 1.);
-        assert!(lo.cmpge(LOW).all() && hi.cmplt(LOW + SIZE).all());
-        for z in lo.y..=hi.y {
-            for x in lo.x..=hi.x {
-                let at = ivec2(x, z);
-                let p = middle(at);
-                let d = if a == b {
-                    p.distance(a)
-                } else {
-                    to_segment(p, a, b).0
-                };
-                if d < r + wave(p * 0.25, 130) * 0.8 + wave(p * 0.8, 90) * 0.21 {
-                    plan.open[index(at)] = true;
-                }
-            }
-        }
-    };
-    for way in WAYS {
-        for w in way.windows(2) {
-            cut(w[0], w[1], 4.5);
-        }
-    }
-    for &(at, r) in HALLS {
-        cut(at, at, r);
-    }
-    // The Troll and the crypt face away from the hall beneath them.
-    for (door, hall) in GREAT.into_iter().zip([
-        vec2(-132., -12.),
-        HALLS[2].0,
-        HALLS[3].0,
-        HALLS[4].0,
-        HALLS[5].0,
-        HALLS[1].0,
-        HALLS[9].0,
-    ]) {
-        cut(foot(door) - Vec2::Y * 3., hall, 5.5);
-    }
-    for door in SMALL {
-        let room = door - Vec2::Y * 15.;
-        cut(foot(door), room, 4.3);
-        cut(room, room, 11.5);
-    }
-    for door in mouths() {
-        cut(foot(door), top(door), 4.);
-    }
     let neighbors = [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y];
+    // The rough edge leaves a hole here and there that nobody can reach.
+    let mut joined = vec![false; plan.open.len()];
+    let mut next: Vec<IVec2> = mouths().map(|m| cell(foot(m))).collect();
+    while let Some(c) = next.pop() {
+        if plan.contains(c) && !std::mem::replace(&mut joined[index(c)], true) {
+            next.extend(neighbors.map(|by| c + by));
+        }
+    }
+    for (open, joined) in plan.open.iter_mut().zip(joined) {
+        *open *= u8::from(joined);
+    }
     for z in LOW.y..(LOW + SIZE).y {
         let (mut previous, mut start) = (0, LOW.x);
         for x in LOW.x..=(LOW + SIZE).x {
             let c = ivec2(x, z);
+            // One strip of ground has one height.
             let kind = if plan.contains(c) {
-                1
+                plan.open[index(c)] + 1
             } else if neighbors.iter().any(|by| plan.contains(c + by)) {
-                2
+                1
             } else {
                 0
             };
@@ -332,9 +356,9 @@ pub static PLAN: LazyLock<Plan> = LazyLock::new(|| {
                 vec2(x as f32, (z + 1) as f32) * PITCH,
             );
             match previous {
-                1 => plan.ground.push(run),
-                2 => plan.walls.push(run),
-                _ => {}
+                0 => {}
+                1 => plan.walls.push(run),
+                _ => plan.ground.push(run),
             }
             (previous, start) = (kind, x);
         }
@@ -359,12 +383,8 @@ mod tests {
     use std::collections::{HashSet, VecDeque};
     #[test]
     fn the_ways_join_and_the_four_burrows_stand_alone() {
-        let length = WAYS
-            .iter()
-            .flat_map(|w| w.windows(2))
-            .map(|w| w[0].distance(w[1]))
-            .sum::<f32>();
-        assert_eq!(length.round(), 1134.);
+        let length: f32 = legs().map(|(a, b, ..)| a.distance(b)).sum();
+        assert!((1290. ..1310.).contains(&length), "{length}");
         let mut all = HashSet::new();
         for door in [MINE].into_iter().chain(SMALL) {
             let mut queue = VecDeque::from([cell(foot(door))]);
@@ -379,7 +399,7 @@ mod tests {
             }
             assert!(GREAT.iter().all(|d| all.contains(&cell(foot(*d)))));
         }
-        assert_eq!(all.len(), PLAN.open.iter().filter(|v| **v).count());
+        assert_eq!(all.len(), PLAN.open.iter().filter(|v| **v > 0).count());
         println!(
             "{length:.1} m of passages, {} square metres underground",
             all.len() as f32 * PITCH * PITCH

@@ -36,7 +36,7 @@ storey
   bed-red 3.7,3.2 180
   chest 4.6,0.45
   candle 4.6,0.45 0 0.66
-  rug-red 4.1,1.9
+  rug-red-stripes 4.1,1.9
   table 1.6,2.7
   bench 1.6,2.3
   bench 1.6,3.1

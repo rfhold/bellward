@@ -1,11 +1,27 @@
 """Shared builders for things that stand in the world. Metres, Z up, front toward -Y."""
-import bpy, bmesh, math, pathlib, random
+import bpy, bmesh, math, pathlib, random, sys
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 WORLD = pathlib.Path(__file__).resolve().parents[1]
 UP = Vector((0, 0, 1))
 rad = math.radians
+
+# Buildings and what people made. Their boxes have worn edges, and every part its own tone. Rocks, plants, homes of animals,
+# caves and the Cinder Waste keep their plain shapes.
+MADE = ('fort', 'keep', 'watch', 'north', 'town', 'bell', 'ring', 'trap', 'sand', 'cove', 'still', 'haunted', 'sunk', 'ember', 'road')
+MADE_TOO = ('tomb', 'caravan', 'hills-awning', 'hills-spit', 'hills-stakes', 'tundra-hut', 'tundra-sledge', 'tundra-rack', 'meadows-cart', 'meadows-fence',
+            'meadows-rick', 'meadows-press', 'swamp-hut', 'swamp-weir', 'beach-wreck', 'beach-cask')
+NATURE = ('cove-stack', 'haunted-hollow', 'road-ribs')
+_file = next((pathlib.Path(b).parent.name for a, b in zip(sys.argv, sys.argv[1:]) if a in ('-P', '--python')), '')
+WORN = _file not in NATURE and (_file in MADE_TOO or _file.partition('-')[0] in MADE)
+
+
+def tone(m, k):
+    """The material m, lighter or darker. Glowing, swaying and hollow parts keep their color."""
+    if m.startswith(('glow', 'leaf', 'Rune')) or m in ('Depth', 'Gloom') or m.endswith('fresh'): return m
+    base, _, old = m.partition('*')
+    return f'{base}*{round(float(old or 1) * k / .04) * .04:.2f}'
 
 
 def vec(*a): return Vector(a)
@@ -29,6 +45,16 @@ class Solid:
     @staticmethod
     def box(size, m, at=(0, 0, 0)):
         """Bottom centre at `at`."""
+        x, y, z = size[0] / 2, size[1] / 2, size[2]
+        c = min(min(size) * .24, .05)
+        if WORN and c > .011 and tone(m, 1) != m:
+            rows = [[vec(a * (x - d), b * (y - d), h) + Vector(at) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for h, d in ((0, 0), (z - c, 0), (z, c))]
+            return Solid.loft(rows, lambda i, k: tone(m, 1.2) if i else m, m, tone(m, 1.06))
+        return Solid.cube(size, m, at)
+
+    @staticmethod
+    def cube(size, m, at=(0, 0, 0)):
+        """A box with sharp edges."""
         x, y, z = size[0] / 2, size[1] / 2, size[2]
         V = [vec(a * x, b * y, c * z) + Vector(at) for c in (0, 1) for b in (-1, 1) for a in (-1, 1)]
         return Solid.mesh(V, [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)], m)
@@ -105,7 +131,8 @@ class Solid:
             bm, names = self.welded(w); t = BVHTree.FromBMesh(bm); fs = bm.faces; fs.ensure_lookup_table()
             if all(e.is_manifold for e in bm.edges) and all(f.calc_area() > 1e-8 for f in fs) and not any(i < j and not set(fs[i].verts) & set(fs[j].verts) for i, j in t.overlap(t)): return bm, names
             bm.free()
-        raise SystemExit('Error: unsound solid')
+        P = self.points(); mid = sum(P, Vector()) / len(P); size = [max(p[i] for p in P) - min(p[i] for p in P) for i in range(3)]
+        raise SystemExit(f'Error: unsound solid of {self.faces[0][1]} at {tuple(round(v, 2) for v in mid)}, size {tuple(round(v, 2) for v in size)}, {len(self.faces)} faces')
 
     def welded(self, weld):
         V, F, names = [], [], []
@@ -128,6 +155,13 @@ class Solid:
         return bm, names
 
 
+def hand(s):
+    """Each part has its own tone, and what lies at the ground is darker."""
+    P = s.points(); mid = sum(P, Vector()) / len(P)
+    k = .93 + .14 * (math.sin(mid.x * 12.9 + mid.y * 78.2 + mid.z * 37.7) * 43758.5 % 1)
+    return Solid([(P, tone(m, k * (.86 if max(p.z for p in P) < .34 else 1))) for P, m in s.faces])
+
+
 class Thing:
     """One GLB. `colors` maps material names to sRGB 0..255."""
     def __init__(self, name, colors):
@@ -143,16 +177,17 @@ class Thing:
 
     def mat(self, n):
         if n not in self.mats:
+            base, _, k = n.partition('*')
             m = self.mats[n] = bpy.data.materials.new(n); m.use_nodes = True
             b = m.node_tree.nodes['Principled BSDF'].inputs
-            b['Base Color'].default_value = m.diffuse_color = linear(self.colors[n])
+            b['Base Color'].default_value = m.diffuse_color = linear([min(c * float(k or 1), 254) for c in self.colors[base]])
             b['Roughness'].default_value = .9; b['Metallic'].default_value = 0; b['Specular IOR Level'].default_value = .2
         return self.mats[n]
 
     def add(self, node, solids, weld=.006):
         """Solids that touch go to separate nodes `node`, `node 2`, ... so each stays a clean mesh."""
         groups = []
-        for s in solids:
+        for s in map(hand, solids) if WORN else solids:
             bm, names = s.bmesh(weld); tree = BVHTree.FromBMesh(bm)
             for g in groups:
                 if not any(tree.overlap(t) for t in g[1]): break
@@ -212,7 +247,7 @@ def blade(base, along, out, length, width, m, wide=.4, fold=.3):
 
 def lump(rnd, size, cuts=14, m='rock', worn=(.86, 1.02)):
     """Uneven rounded body with broad facets, middle at the origin."""
-    a, b, c = (v / 2 for v in size); s = Solid.box((a * 2.1, b * 2.1, c * 2.1), m, (0, 0, -c * 1.05))
+    a, b, c = (v / 2 for v in size); s = Solid.cube((a * 2.1, b * 2.1, c * 2.1), m, (0, 0, -c * 1.05))
     for i in range(cuts):
         h = 1 - 2 * (i + .5) / cuts; t = i * 2.39996 + rnd.uniform(-.4, .4); q = math.sqrt(1 - h * h)
         s = s.clip(vec(math.cos(t) * q / a, math.sin(t) * q / b, h / c), rnd.uniform(*worn), m)
@@ -236,4 +271,6 @@ def beam(a, b, wide, high, m, up=UP, cut=.18, rnd=None, end=None, sag=0.):
     c = min(wide, high) * cut; w, h = wide / 2, high / 2; j = (lambda: rnd.uniform(-.09, .09)) if rnd else lambda: 0
     P = [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)]
     rows = [(a, 1), (a.lerp(b, .5) - y * sag, 1), (b, 1)] if rnd else [(a, 1), (b, 1)]
-    return Solid.loft([[p + x * u * (1 + k) + y * v * (1 + q) for u, v in P] for p, _ in rows for k, q in [(j(), j())]], m, end)
+    name = m
+    if WORN and tone(m, 1) != m: name = lambda i, k: tone(m, (.8, .88, 1., 1.2, 1.08, 1.2, .96, .88)[k])   # Worn edges catch the light.
+    return Solid.loft([[p + x * u * (1 + k) + y * v * (1 + q) for u, v in P] for p, _ in rows for k, q in [(j(), j())]], name, end or (m if name is not m else None))

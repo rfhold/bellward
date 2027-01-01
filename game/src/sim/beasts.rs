@@ -8,6 +8,7 @@
 pub(crate) mod boss;
 pub use boss::Boss;
 mod drive;
+mod duel;
 mod fight;
 mod glb;
 mod ground;
@@ -20,12 +21,13 @@ mod moves;
 mod pose;
 mod returning;
 mod rig;
+mod standin;
 mod upright;
 mod wings;
 pub(crate) use drive::{drive, wield};
 pub use glb::{Glb, Json};
 pub use ground::Haunt;
-pub(crate) use ground::glide;
+pub(crate) use ground::{back_down, glide};
 pub use herds::{HERDS, Herd};
 #[cfg(feature = "minds")]
 pub(crate) use herds::{carried, lose, lost};
@@ -36,6 +38,7 @@ pub(crate) use model::{Limb, middle};
 pub(crate) use moves::yields;
 pub use moves::{Blow, Button, Cry, Move, Shout, Way, What};
 pub(crate) use pose::Bones;
+pub(crate) use pose::yaw;
 pub use pose::{Animal, Doing, Place};
 pub use returning::Coming;
 pub(crate) use rig::rigged;
@@ -55,6 +58,8 @@ pub struct Row {
     pub name: &'static str,
     /// Metres a second at ease, on the trot and at a run.
     pub paces: [f32; 3],
+    /// The same for one that nobody leads, if it is another.
+    pub wild: Option<[f32; 3]>,
     /// How fast it turns, in radians a second.
     pub turn: f32,
     /// Metres at which it sees somebody, and hears somebody who runs.
@@ -121,6 +126,7 @@ pub struct Flight {
 const PLAIN: Row = Row {
     name: "",
     paces: [1., 2., 3.],
+    wild: None,
     turn: 4.,
     sight: 16.,
     hearing: 10.,
@@ -234,9 +240,18 @@ kinds! {
             blow(Button::Right, "pounce", Clip::Pounce, Blow {
                 reach: 0.4,
                 push: 5.5,
-                far: 5.,
+                far: 6.5,
                 ..BLOW
             }),
+            blow(Button::One, "grab", Clip::Lunge, Blow {
+                reach: 0.35,
+                cos: 0.8,
+                push: 0.3,
+                step: 0.5,
+                grips: true,
+                ..BLOW
+            }),
+            Move::new(Button::One, "tear", Clip::Roll, What::Roll),
             Move::new(Button::Space, "howl", Clip::Howl, What::Cry(Cry::Call, 60.)),
         ],
         ..PLAIN
@@ -283,6 +298,12 @@ kinds! {
         moves: &[
             snap(Bite, 1., 0.7),
             Move::new(Button::Right, "web", Clip::Web, What::Web),
+            blow(Button::One, "leap", Clip::Pounce, Blow {
+                reach: 0.4,
+                push: 2.5,
+                far: 5.,
+                ..BLOW
+            }),
             Move::new(Button::Space, "climb", Clip::Climb, What::Go(Place::Thread)),
             blow(Button::Space, "drop", Clip::Drop, Blow {
                 with: Slam,
@@ -341,30 +362,59 @@ kinds! {
                 ..BLOW
             }),
             Move::new(Button::One, "dive", Clip::Dive, What::Go(Place::Under)),
+            blow(Button::Two, "surge", Clip::Pounce, Blow { reach: 0.4, push: 3., far: 11., step: 0.9, grips: true, ..BLOW }),
         ],
         ..PLAIN
     }
     Skeleton "skeleton" {
-        paces: [1.1, 2.4, 3.9],
+        paces: [1.1, 2.6, 6.2],
         turn: 7.,
         sight: 18.,
         hearing: 10.,
-        gathers: 3.,
+        gathers: 1.8,
         temper: Temper::Fierce(Fierce {
-            near: 8.,
-            far: 14.,
+            near: 9.,
+            far: 24.,
             turns: 2,
             ring: 3.5,
-            pause: [0.4, 1.2],
+            pause: [0.3, 1.1],
             darts: false,
             roams: 0.1,
             later: [&[], &[]],
         }),
         haunt: Haunt::Prowl,
         moves: &[
-            Move::new(Button::Left, "sword", Clip::Striking, What::Arm(Action::Sword)),
-            Move::new(Button::Left, "bow", Clip::Striking, What::Arm(Action::Bow)),
-            Move::new(Button::Right, "block", Clip::Striking, What::Arm(Action::Block)),
+            blow(Button::Left, "sword", Clip::Striking, Blow {
+                with: Stab,
+                reach: 0.35,
+                cos: 0.35,
+                push: 2.5,
+                step: 0.5,
+                ..BLOW
+            })
+            .needs(Action::Sword),
+            blow(Button::One, "overhead blow", Clip::Stomp, Blow {
+                with: Stab,
+                reach: 0.35,
+                cos: 0.75,
+                push: 4.,
+                step: 2.3,
+                ..BLOW
+            })
+            .needs(Action::Sword),
+            blow(Button::Two, "shield bash", Clip::Dash, Blow {
+                with: Butt,
+                reach: 0.15,
+                cos: 0.6,
+                push: 6.5,
+                step: 0.3,
+                ..BLOW
+            })
+            .needs(Action::Block),
+            Move::new(Button::Right, "bow", Clip::Throw, What::Upright(Upright::Arrow))
+                .needs(Action::Bow),
+            Move::new(Button::Space, "block", Clip::Guard, What::Wing(Wing::Guard))
+                .needs(Action::Block),
         ],
         ..PLAIN
     }
@@ -391,7 +441,7 @@ kinds! {
         }),
         haunt: Haunt::Prowl,
         moves: &[
-            head("bite", Bite, 0.7, 7.),
+            blow(Button::Left, "bite", Clip::Striking, Blow { with: Bite, reach: 0.7, push: 7., step: 1.8, ..BLOW }),
             Move::new(Button::Right, "breath", Clip::Breath, What::Breath(Spell::Fire)),
             Move::new(Button::Space, "take off", Clip::TakeOff, What::Go(Place::Air)),
             blow(Button::Space, "land", Clip::Landing, Blow {
@@ -464,6 +514,7 @@ kinds! {
                 with: Pincers,
                 push: 0.,
                 step: 0.4,
+                grips: true,
                 ..BLOW
             }),
             blow(Button::Right, "sting", Clip::Sting, Blow {
@@ -474,6 +525,7 @@ kinds! {
             Move::new(Button::Space, "dig", Clip::Dig, What::Go(Place::Sand)),
             Move::new(Button::Space, "emerge", Clip::Emerge, What::Go(Place::Ground))
                 .when(Place::Sand),
+            blow(Button::One, "sand run", Clip::Dash, Blow { with: Pincers, reach: 0.4, push: 0., far: 14., step: 0.5, grips: true, ..BLOW }),
         ],
         ..PLAIN
     }
@@ -508,6 +560,7 @@ kinds! {
     }
     Bull "bull" {
         paces: [1., 2.4, 4.5],
+        wild: Some([1., 2.6, 5.]),
         temper: Temper::Calm,
         moves: &[
             head("butt", Butt, 0.5, 6.),
@@ -530,8 +583,8 @@ kinds! {
     Unicorn "unicorn" {
         paces: [1.55, 3.6, 9.3],
         temper: Temper::Fierce(Fierce {
-            near: 9., far: 32., turns: 1, ring: 4., pause: [0.3, 0.7],
-            darts: false, roams: 0.1, later: [&[], &[]],
+            near: 9., far: 32., turns: 1, ring: 7.5, pause: [0.5, 1.],
+            darts: true, roams: 0.1, later: [&[], &[]],
         }),
         moves: &[
             head("ram", Butt, 0.45, 7.),
@@ -539,6 +592,9 @@ kinds! {
             Move::new(Button::Space, "heal", Clip::Heal, What::Hoof(Hoof::Heal)),
             blow(Button::One, "kick", Clip::Kick, Blow {
                 with: Kick, way: Way::Rear, reach: 0.55, push: 10., ..BLOW
+            }),
+            blow(Button::Two, "lance", Clip::Dash, Blow {
+                with: Butt, reach: 0.45, push: 8., far: 14., step: 0.5, ..BLOW
             }),
         ],
         ..PLAIN
@@ -612,64 +668,85 @@ kinds! {
             }),
             blow(Button::Right, "bite", Clip::Bite, Blow { step: 0.75, ..BLOW }),
             Move::new(Button::Space, "roar", Clip::Roar, What::Wing(Wing::Roar)),
+            // Narrow, for it bites and must touch: 23 degrees to each side.
+            blow(Button::One, "charge", Clip::Dash, Blow { with: Butt, reach: 0.06, cos: 0.92, push: 8., far: 10., step: 0.6, ..BLOW }),
         ],
         ..PLAIN
     }
     Crab "crab" {
         paces: [0.64, 0.95, 2.],
+        wild: Some([0.64, 1.6, 5.]),
         turn: 8.,
         temper: Temper::Calm,
         moves: &[
             head("pinch", Pincers, 0.4, 0.3),
             Move::new(Button::Right, "guard", Clip::Guard, What::Wing(Wing::Guard)),
             Move::new(Button::Space, "side step", Clip::Dash, What::Wing(Wing::Step)),
+            blow(Button::One, "snap rush", Clip::Pounce, Blow {
+                with: Pincers, reach: 0.4, push: 0.5, far: 7.5, step: 0.4, ..BLOW
+            }),
         ],
         ..PLAIN
     }
     Goblin "goblin" {
         paces: [0.85, 1.25, 2.9],
+        wild: Some([0.85, 1.9, 4.4]),
         turn: 7.,
-        temper: Temper::Thief,
-        shy: 3.,
+        temper: Temper::Fierce(Fierce {
+            near: 7.,
+            far: 24.,
+            turns: 1,
+            ring: 5.,
+            pause: [0.4, 1.1],
+            darts: true,
+            roams: 0.25,
+            later: [&[], &[]],
+        }),
         moves: &[
             head("stab", Stab, 0.4, 1.),
             Move::new(Button::Right, "throw knife", Clip::Throw, What::Upright(Upright::Knife)),
             Move::new(Button::Space, "grab", Clip::Grab, What::Take),
+            blow(Button::One, "leaping stab", Clip::Pounce, Blow { with: Stab, reach: 0.4, push: 2., far: 3.5, ..BLOW }),
+            Move::new(Button::Two, "hop back", Clip::Hop, What::Hop(2.2)),
         ],
         ..PLAIN
     }
     Ogre "ogre" {
-        paces: [0.92, 1.3, 2.5], turn: 2.8,
+        paces: [0.88, 1.5, 2.9], turn: 3.,
         temper: upright::hunter(16., 32., false), haunt: Haunt::Prowl,
         moves: &[
             head("club", Club, 0.55, 7.),
             Move::new(Button::Right, "throw boulder", Clip::Boulder, What::Upright(Upright::Boulder)),
             blow(Button::Space, "ground slam", Clip::Slam, Blow { with: Slam, way: Way::Round, reach: 3.8, cos: ROUND, push: 8., sweep: true, ..BLOW }),
+            blow(Button::One, "shoulder rush", Clip::Dash, Blow { with: Butt, reach: 0.8, cos: 0.2, push: 9., far: 8., step: 0.6, ..BLOW }),
         ],
         ..PLAIN
     }
     Zombie "zombie" {
-        paces: [0.85, 1.1, 1.95], turn: 3., gathers: 3.,
+        paces: [0.85, 1.1, 1.95], turn: 3., gathers: 1.8,
         temper: upright::hunter(16., 28., false), haunt: Haunt::Prowl,
         moves: &[
             head("claw", Claw, 0.45, 1.),
             blow(Button::Right, "grab", Clip::Grab, Blow { with: Grab, reach: 0.45, push: 0., ..BLOW }),
+            blow(Button::One, "fall at the legs", Clip::Lunge, Blow { with: Grab, reach: 0.4, push: 0., far: 2.4, ..BLOW }),
+            blow(Button::Two, "burrow", Clip::Dash, Blow { with: Grab, reach: 0.5, cos: 0.2, push: 0., far: 12., step: 0.5, ..BLOW }),
         ],
         ..PLAIN
     }
     Ghost "ghost" {
-        paces: [1.1, 1.6, 3.6],
-        temper: upright::hunter(8., 14., false), haunt: Haunt::Prowl,
+        paces: [1.1, 1.6, 3.6], wild: Some([1.1, 1.8, 4.6]),
+        temper: upright::alone(8., 26.), haunt: Haunt::Prowl,
         moves: &[
             head("cold touch", ColdTouch, 0.45, 0.),
             Move::new(Button::Right, "wail", Clip::Wail, What::Upright(Upright::Wail)),
             Move::new(Button::Space, "pass", Clip::Pass, What::Upright(Upright::Pass)),
+            blow(Button::One, "haunt", Clip::Dash, Blow { with: ColdTouch, reach: 0.45, push: 0., step: 2.4, ..BLOW }),
         ],
         ..PLAIN
     }
     Vampire "vampire" {
-        paces: [1.2, 1.8, 3.9], turn: 6.,
-        temper: upright::hunter(14., 36., false), haunt: Haunt::Prowl,
+        paces: [1.2, 1.8, 3.9], wild: Some([1.2, 1.8, 4.9]), turn: 6.,
+        temper: upright::duellist(14., 36.), haunt: Haunt::Prowl,
         flies: Some(Flight { height: 4., pace: 6., climb: 4., turn: 4. }),
         moves: &[
             head("claw", Claw, 0.5, 1.5),
@@ -677,12 +754,13 @@ kinds! {
             Move::new(Button::Space, "mist", Clip::Mist, What::Upright(Upright::Mist)),
             Move::new(Button::One, "bat", Clip::ToBat, What::Go(Place::Air)),
             Move::new(Button::One, "land", Clip::Landing, What::Go(Place::Ground)).when(Place::Air),
+            blow(Button::Two, "swoop", Clip::Dash, Blow { with: Claw, reach: 0.5, push: 1.5, far: 14., step: 0.5, ..BLOW }),
         ],
         ..PLAIN
     }
     Werewolf "werewolf" {
         paces: [1.3, 1.9, 8.15], turn: 6.,
-        temper: upright::hunter(9., 38., true), haunt: Haunt::Prowl,
+        temper: upright::pack(9., 38.), haunt: Haunt::Prowl,
         moves: &[
             blow(Button::Left, "claws", Clip::Striking, Blow { with: Claw, reach: 0.5, push: 0.4, step: 0.5, ..BLOW }),
             blow(Button::Right, "leap", Clip::Pounce, Blow { with: Claw, reach: 0.45, push: 4., far: 6., ..BLOW }),
@@ -707,7 +785,7 @@ kinds! {
         temper: boss::temper(&["climb", "drop", "poison spray"], &["eggs", "call the brood"]),
         haunt: Haunt::Prowl,
         moves: &[
-            head("leg stab", Sting, 0.65, 4.),
+            blow(Button::Left, "leg stab", Clip::Striking, Blow { with: Sting, reach: 0.65, push: 4., step: 1.8, ..BLOW }),
             boss::skill(Button::Right, "field of webs", Clip::Web, Boss::Field),
             Move::new(Button::Space, "climb", Clip::Climb, What::Go(Place::Thread)),
             blow(Button::Space, "drop", Clip::Drop, Blow {
@@ -721,30 +799,38 @@ kinds! {
     }
     Dracula "dracula" {
         paces: [1.1, 1.6, 3.2],
+        wild: Some([1.2, 2.6, 6.]),
         temper: boss::temper(&["bats", "mist"], &["call the dead", "gaze"]),
         haunt: Haunt::Prowl,
         moves: &[
-            head("claw", Sting, 0.65, 2.),
+            blow(Button::Left, "claw", Clip::Striking, Blow { with: Sting, reach: 0.65, push: 2., step: 3.2, ..BLOW }),
             boss::skill(Button::Right, "drink", Clip::Drink, Boss::Drink),
             boss::skill(Button::Space, "bats", Clip::Bats, Boss::Bats),
             boss::skill(Button::One, "mist", Clip::Mist, Boss::Mist),
             boss::skill(Button::Two, "call the dead", Clip::CallDead, Boss::Dead),
             boss::skill(Button::Three, "gaze", Clip::Gaze, Boss::Gaze),
+            // Left again, right after a claw.
+            blow(Button::Left, "second claw", Clip::Claw, Blow { with: Sting, reach: 0.65, push: 2., step: 2.4, ..BLOW }),
         ],
         ..PLAIN
     }
     Troll "troll" {
         paces: [1.1, 1.6, 3.1],
-        turn: 2.5,
+        wild: Some([1.2, 2.3, 5.2]),
+        turn: 1.3,
         temper: boss::temper(&["ground slam", "roar"], &["charge", "stone skin"]),
         haunt: Haunt::Prowl,
         moves: &[
-            head("club", Slam, 0.7, 9.),
+            blow(Button::Left, "club", Clip::Striking, Blow { with: Slam, reach: 0.7, push: 9., step: 1.4, ..BLOW }),
             boss::skill(Button::Right, "throw ice", Clip::ThrowIce, Boss::Ice),
             boss::skill(Button::Space, "ground slam", Clip::Slam, Boss::Slam),
             boss::skill(Button::One, "roar", Clip::Roar, Boss::Roar),
             boss::skill(Button::Two, "charge", Clip::ChargeStart, Boss::Charge),
             boss::skill(Button::Three, "stone skin", Clip::StoneSkin, Boss::Stone),
+            // Left at somebody behind him.
+            blow(Button::Left, "backhand", Clip::Backhand, Blow {
+                with: Slam, reach: 0.7, cos: 0.2, push: 8., ..BLOW
+            }),
         ],
         ..PLAIN
     }
@@ -755,6 +841,16 @@ impl Beast {
     }
     pub fn name(self) -> &'static str {
         self.row().name
+    }
+    pub(crate) fn fierce(self) -> Option<&'static Fierce> {
+        match &self.row().temper {
+            Temper::Fierce(how) => Some(how),
+            _ => None,
+        }
+    }
+    /// One that is there for a whole party, with rules of its own.
+    pub(crate) fn strong(self) -> bool {
+        self.fierce().is_some_and(|how| !how.later[0].is_empty())
     }
     /// The ground on which it lives.
     pub fn haunt(self) -> Haunt {
@@ -768,6 +864,8 @@ impl Beast {
         &model::MODELS[self as usize]
     }
     /// The file its model comes from, for the mesh.
+    // Otherwise the program holds the models once for each place that asks.
+    #[inline(never)]
     pub fn file(self) -> &'static [u8] {
         FILES[self as usize]
     }

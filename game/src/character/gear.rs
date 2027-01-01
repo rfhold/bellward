@@ -7,6 +7,7 @@ use glam::Vec3;
 
 impl Frame {
     pub(crate) fn equipment(&mut self, i: usize, j: &[Vec3; 17], f: &Fighter, a: &Actor) {
+        let j = &self.carried(i, j, f, a);
         let forward = pos(a.dir, 0.);
         let left = UP.cross(forward);
         let palms = [16, 10].map(|idx| j[idx] + (j[idx] - j[idx - 1]).normalize_or_zero() * 0.105);

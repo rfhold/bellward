@@ -1,107 +1,88 @@
-//! Fire: rolling masses lit from within, in lantern amber and clay, that cool to thin plum smoke.
-//! Every mass is built from soft lobes of different sizes. `fire.rs` reads the snapshot.
-use crate::{draw::*, sim::size as grow, spells::beam::smooth, spells::fire::*};
-use glam::{Vec2, Vec3, vec3, vec4};
+//! Fire: burning gas that rolls, cools and turns to smoke, and the sparks and scorch it leaves.
+//! `fire.rs` reads the snapshot, this file places the pieces and the graphics card shades them.
+use crate::{
+    draw::*,
+    plume::{Plume, SMOKE, Show},
+    sim::size as grow,
+    spells::beam::smooth,
+    spells::fire::*,
+};
+use glam::{FloatExt, Vec2, Vec3, vec3, vec4};
 use std::f32::consts::TAU;
 
-const FLOW: f32 = 100.;
-const LOBE: f32 = 101.;
-pub(crate) const TATTER: f32 = 102.;
 const STAIN: f32 = 104.;
-const TONGUE: f32 = 108.;
-const BLAST: f32 = 109.;
-const COLUMN: f32 = 110.;
 
 /// How strongly a burning character's cloth takes the fire colour.
 pub const FIRE_TINT: f32 = 0.4;
 /// How bright broken molten stone glows.
 pub(crate) const FIRE_ORE: f32 = 0.3;
 
-/// Plum soot, deep red, orange, amber, cream. Matches `tones` in ink.wgsl.
-const TONES: [Vec3; 5] = [
-    vec3(0.060, 0.040, 0.050),
-    vec3(0.50, 0.045, 0.011),
-    vec3(1.12, 0.215, 0.021),
-    vec3(1.56, 0.62, 0.066),
-    vec3(2.10, 1.50, 0.66),
-];
-/// Tone by heat, 0 (soot) to 4 (cream).
-fn tone(t: f32) -> Vec3 {
-    let t = t.clamp(0., 3.999);
-    let i = t as usize;
-    TONES[i].lerp(TONES[i + 1], smooth((t.fract() - 0.11) / 0.78))
-}
-
-/// One station along a stream.
-struct Rib {
-    at: Vec3,
-    r: f32,
-    heat: f32,
-    solid: f32,
-    along: f32,
-}
-
-/// One rolling body of fire. It cools through the tones and then tears apart.
-struct Lobe {
-    at: Vec3,
-    /// The way it rolls and streaks.
-    out: Vec3,
-    r: f32,
-    /// 0 smoke to 4 cream.
-    heat: f32,
-    /// 0 whole to 1 gone.
-    worn: f32,
-    key: usize,
-}
+/// Seconds until the smoke and the scorched ground of a blast are gone.
+pub(crate) const HEAVY_SMOKE: f32 = 1.9;
+const LIGHT_SMOKE: f32 = 1.1;
+pub(crate) const SCORCH: f32 = 6.;
+/// Light of a flash and of steady fire.
+const FLASH: Vec3 = vec3(1.0, 0.58, 0.26);
+const EMBER: Vec3 = vec3(1.0, 0.27, 0.035);
 
 impl Frame {
-    fn lobe(&mut self, l: &Lobe) {
-        if l.r < 0.02 || l.worn >= 1. {
-            return;
+    /// A piece that faces the camera.
+    pub(crate) fn billow(&self, show: Show, key: usize, at: Vec3, half: f32, age: f32) -> Plume {
+        let flip = if rand(key + 77) < 0.5 { -1. } else { 1. };
+        let (x, y) = (self.cam.right * (half * flip), self.cam.up * half);
+        Plume {
+            seed: rand(key + 78),
+            ..Plume::new(show, key, at, x, y, age)
         }
+    }
+    /// Burning gas that flies along `way`. `long` stretches it.
+    pub(crate) fn jet(
+        &self,
+        key: usize,
+        at: Vec3,
+        way: Vec3,
+        half: f32,
+        long: f32,
+        age: f32,
+    ) -> Plume {
         let eye = self.cam.eye;
-        let flat_out = l.out - eye * l.out.dot(eye);
-        // A lobe that rolls toward the camera has no clear direction, so lean on the sky.
-        let x = (flat_out + self.cam.up * 0.15).normalize_or(self.cam.up);
+        let x = (way - eye * way.dot(eye)).normalize_or(self.cam.right);
         let y = eye.cross(x);
-        // Sky side in the lobe's own frame, for the hot rim.
-        let sky = (self.cam.up * 0.8 - self.cam.right * 0.35 + x * 0.6).normalize();
-        let c = vec4(l.heat, l.r, l.worn.max(0.), sky.dot(y).atan2(sky.dot(x)));
-        let r = l.r * 1.4;
-        self.card(l.at, x * r, y * r, c, LOBE, rand(l.key) * 60.);
-    }
-    fn flow(&mut self, n: usize, speed: f32, rib: impl Fn(f32) -> Rib) {
-        let mut prev = None;
-        for i in 0..=n {
-            let u = i as f32 / n as f32;
-            let (a, b) = (rib((u - 0.02).max(0.)), rib((u + 0.02).min(1.)));
-            let v = rib(u);
-            let w = v.r.max(0.004);
-            let side = self.across(b.at - a.at) * w;
-            let c = vec4(v.heat, w, speed, v.solid.clamp(0., 1.));
-            // World distance across keeps streaks straight where the width changes.
-            let l = Vertex::new(v.at - side, c, FLOW, u, -w, v.along);
-            let r = Vertex::new(v.at + side, c, FLOW, u, w, v.along);
-            if let Some((p, q)) = prev {
-                self.fx.extend([p, q, l, q, r, l]);
-            }
-            prev = Some((l, r));
+        // The sheet is lit from above, so its upper side stays up.
+        let y = if y.dot(self.cam.up) < 0. { -y } else { y };
+        let wide = half / long.sqrt();
+        Plume {
+            seed: rand(key + 78),
+            ..Plume::new(Show::Gust, key, at, x * (half * long), y * wide, age)
         }
     }
-    /// A torn wisp that streams from a round root.
-    fn tatter(&mut self, root: Vec3, lean: Vec3, r: f32, heat: f32, key: usize) {
-        if r > 0.015 {
-            let c = vec4(heat, r, 2.4 + 1.6 * rand(key), lean.length());
-            let w = self.across(lean) * r;
-            self.card(
-                root + lean * 0.5,
-                lean * 0.5,
-                w,
-                c,
-                TATTER,
-                rand(key + 1) * 40.,
-            );
-        }
+    fn shine(&mut self, at: Vec3, r: f32, color: Vec3, power: f32) {
+        let mut p = Plume::new(Show::Shine, 0, at, self.cam.right * r, self.cam.up * r, 0.);
+        (p.heat, p.tint, p.deep) = (power, color, 0.5 * r);
+        self.gas(p);
+    }
+    /// Hot air over a fire.
+    pub(super) fn shimmer(&mut self, at: Vec3, r: f32, power: f32, key: usize) {
+        let mut p = self.billow(Show::Shimmer, key, at, r, 0.);
+        (p.cover, p.deep) = (power, 0.2);
+        self.gas(p);
+    }
+    /// A glowing drop with its head at `p`.
+    pub(crate) fn hot_drop(&mut self, p: Vec3, v: Vec3, size: f32, heat: f32, left: f32) {
+        let eye = self.cam.eye;
+        let v = v - eye * v.dot(eye);
+        let way = v.normalize_or(self.cam.up);
+        let long = (v.length() * 0.016).clamp(size * 1.3, 0.34);
+        let mut s = Plume::new(
+            Show::Spark,
+            0,
+            p - way * (long * 0.8),
+            way * long,
+            eye.cross(way) * size,
+            0.,
+        );
+        (s.heat, s.cover, s.deep) = (heat, left, 0.06);
+        self.gas(s);
     }
     /// Path shared by every spark: thrown, dragged, and resting where it lands.
     pub(crate) fn thrown(from: Vec3, v: Vec3, age: f32, rest: f32) -> (Vec3, bool) {
@@ -111,25 +92,22 @@ impl Frame {
         p.y = p.y.max(rest);
         (p, landed)
     }
-    /// A small flat diamond instead of a white streak.
-    pub(crate) fn fleck(&mut self, p: Vec3, dir: Vec3, size: f32, heat: f32) {
-        if size < 0.003 {
-            return;
-        }
-        let d = (dir - self.cam.eye * dir.dot(self.cam.eye)).normalize_or(self.cam.up);
-        let n = self.cam.eye.cross(d) * size;
-        let c = tone(heat).extend(1.);
-        self.tri([p - d * size * 1.7, p + n, p + d * size * 1.7], c);
-        self.tri([p - d * size * 1.7, p - n, p + d * size * 1.7], c);
-    }
     pub(crate) fn spark(&mut self, from: Vec3, v: Vec3, age: f32, life: f32, size: f32) {
         let t = age / life;
         if (0. ..1.).contains(&t) {
-            let (p, _) = Self::thrown(from, v, age, 0.03);
-            self.fleck(p, v - UP * (9.2 * age), size * (1. - t * t), 3.4 - 1.9 * t);
+            let (p, landed) = Self::thrown(from, v, age, 0.03);
+            let now = v * (-2.6 * age).exp() - UP * (9.2 * age);
+            let now = if landed { Vec3::ZERO } else { now };
+            self.hot_drop(
+                p,
+                now,
+                size * (1. - 0.6 * t),
+                1.55 - 1.05 * t,
+                1. - t.powi(4),
+            );
         }
     }
-    /// Flat painted soot on the ground. It has no cracks and no texture.
+    /// Soot on the ground, with embers in its middle while `glow` lasts.
     pub(crate) fn stain(&mut self, p: Vec3, r: f32, glow: f32, alpha: f32) {
         if alpha > 0.005 {
             let c = vec4(glow, r, rand((p.x * 91.) as usize) * 40., alpha);
@@ -137,15 +115,7 @@ impl Frame {
         }
     }
 
-    /// Light inside a mass, so its middle glows through the painted surface.
-    fn heart(&mut self, p: Vec3, r: f32, power: f32) {
-        if power > 0.01 && r > 0.01 {
-            self.clear_halo(p, r * 2.4, vec4(1.9, 0.55, 0.04, 0.3 * power));
-            self.halo(p, r, vec4(2.5, 1.6, 0.55, 0.42 * power));
-        }
-    }
-
-    /// Spill light in the lanterns' amber. `c.x` carries the strength.
+    /// Light of fire on what is around it. `c.x` carries the strength.
     pub(crate) fn fire_glow(&mut self, a: Vec2, b: Vec2, c: Vec3, r: f32) {
         self.glow(a, b, vec3(1.05, 0.285, 0.036) * (c.x / 1.49), r);
     }
@@ -211,236 +181,232 @@ impl Frame {
             self.singed(b.at + d * far, d, grow * 1.2, 1. - smooth(b.t * 1.8), k);
         }
     }
-    fn gather(&mut self, p: Vec3, r: f32, size: f32) {
-        for j in 0..7 {
-            let k = j * 19 + 3;
-            let u = (self.time * 2.2 + rand(k)).fract();
-            let a = rand(k + 1) * TAU;
-            let d = self.cam.right * a.cos() + self.cam.up * a.sin();
-            let fade = smooth(u * 3.) * smooth((1. - u) * 4.);
-            self.fleck(p + d * r * (2.8 - 2.2 * u), d, size * fade, 2.2 + u);
+
+    /// A burning ball: gas that keeps bursting outward from a white middle.
+    fn core(&mut self, at: Vec3, r: f32, heat: f32, key: usize) {
+        if r < 0.01 {
+            return;
         }
+        let beat = self.time * 3.1 + rand(key);
+        for j in 0..2 {
+            let beat = beat + 0.5 * j as f32;
+            let u = beat.fract();
+            let k = key + (beat as usize % 64) * 7 + j;
+            // One run fades in while the other tears off, so there is no seam in time.
+            let live = smooth(u * 3.) * smooth((1. - u) * 3.);
+            let half = r * (2.7 - 0.5 * u);
+            let mut p = self.billow(Show::Boom, k, at + self.cam.up * (0.2 * half), half, 0.);
+            p.age = 0.13 + 0.17 * u;
+            (p.heat, p.cover, p.deep) = (1.05 * heat, live, 1.6 * r);
+            self.gas(p);
+        }
+        self.shine(at, r * 0.9, FLASH, 0.7 * heat);
+        self.shine(at, r * 3.6, EMBER, 0.34 * heat);
     }
 
-    /// The shot leaving the hand: a short spray that the ball outruns.
+    /// The shot leaving the hand: a short burst that the ball outruns.
     fn launch(&mut self, b: &Ball) {
-        let t = b.flight / if b.heavy { 3. } else { 2.2 };
+        let t = b.flight / if b.heavy { 3.6 } else { 2.6 };
         if t >= 1. {
             return;
         }
         let from = b.at - b.dir * b.flight;
         let n = self.across(b.dir);
-        let s = b.radius * (1. - smooth(t)) * smooth(t * 6. + 0.3);
-        for i in 0..if b.heavy { 9 } else { 6 } {
+        for i in 0..if b.heavy { 5 } else { 3 } {
             let k = i * 23 + 71;
-            let sign = if i % 2 == 0 { 1. } else { -1. };
-            let d = b.dir * (0.5 + rand(k)) + n * (sign * (0.25 + 0.75 * rand(k + 1)));
-            let root = from + d * (b.radius * (0.5 + 2.4 * t));
-            let size = s * (0.22 + 0.2 * rand(k + 3));
-            let lean = d.normalize() * (size * (3. + 2. * rand(k + 2)));
-            self.tatter(root, lean, size * 1.6, 3.7 - 2.2 * t, k);
+            let s = i as f32 - if b.heavy { 2. } else { 1. };
+            let d = b.dir + n * (s * 0.32);
+            let at = from + d * (b.radius * (0.4 + 2.2 * t.sqrt())) + UP * (0.25 * t);
+            let half = b.radius * (0.7 + 0.9 * t);
+            let mut p = self.jet(k, at, d, half, 1.2, 0.2 + 0.78 * t);
+            (p.cover, p.worn) = (1. - smooth((t - 0.4) / 0.6), 0.2 + 0.7 * t);
+            self.gas(p);
         }
-        for i in 0..8 {
+        for i in 0..14 {
             let k = i * 31 + 5;
-            let v = b.dir * (3. + 5. * rand(k)) + n * ((rand(k + 1) - 0.5) * 7.) + UP * rand(k + 2);
-            self.spark(from, v, b.flight / 15., 0.3, 0.026);
+            let v = b.dir * (3. + 7. * rand(k)) + n * ((rand(k + 1) - 0.5) * 8.) + UP * rand(k + 2);
+            self.spark(from, v, b.flight / 15., 0.4, 0.024);
         }
     }
 
-    /// A stream is a crowd of separate flames. Each one spreads, rises, tears and burns out alone.
+    /// A stream is a crowd of puffs. Each flies, swells, rises, cools and turns to smoke alone.
     pub(crate) fn blaze_stream(&mut self, flames: &[Flame]) {
         self.singe_stream(flames);
         for f in flames {
-            if f.spent > 0. {
-                self.burn_out(f);
-            } else {
-                self.flame(f);
-            }
+            self.flame(f);
         }
     }
     fn flame(&mut self, f: &Flame) {
         let k = f.key;
+        let order = k / 97;
         let far = f.run / 8.85;
         let side = self.across(f.dir);
         let full = f.full();
-        if full > 0.05 {
-            self.body(f, full * (1. - (0.75 - 0.2 * f.bond()) * f.swing), 0.);
-            self.tongues(f, full, 0.);
-            // Now and then a larger mass rolls along with the tongues.
-            if rand(k + 33) < 0.36 {
-                let s = (rand(k + 1) - 0.5) * 1.1;
-                let r = f.wide * (0.45 + 0.5 * rand(k + 2)) * smooth((f.run - 0.4) / 1.6);
-                self.lobe(&Lobe {
-                    at: f.at + side * (s * f.wide) + UP * (0.5 * far * far * rand(k)),
-                    out: f.dir + side * (0.5 * s) + UP * (0.6 * far),
-                    r: r * full * (1. - 0.35 * f.swing),
-                    heat: 3.4 - 1.7 * far - 0.8 * rand(k + 4),
-                    worn: 0.12 + 0.2 * rand(k + 5) + 0.4 * smooth((far - 0.3) / 0.7),
-                    key: k,
-                });
-            }
-        }
-        // The hot root is one thin jet of overlapping strokes.
-        if f.run < 2.8 {
-            let thin = 1. - smooth((f.run - 1.) / 1.8);
-            let r = (0.075 + 0.05 * f.run) * thin * grow(f.power).sqrt();
-            self.tatter(f.at, -f.dir * (f.run + 0.1).min(1.1), r, 3.95, k + 9);
-        }
-        if k / 97 % 2 == 0 {
-            let s = (rand(k + 40) - 0.5) * 3.4;
-            let p = f.at + side * (s * f.wide) + UP * (1.1 * far * far * rand(k + 41));
-            let size = 0.013 + 0.013 * rand(k + 42);
-            self.fleck(p, f.dir + side * (0.4 * s), size, 3.1 - far);
-        }
-    }
-    /// The tongues of one portion. They stretch along its flight, lift and end in a point.
-    /// `t` is the time since it burned out.
-    fn tongues(&mut self, f: &Flame, full: f32, t: f32) {
-        let far = f.run / 8.85;
-        let side = self.across(f.dir);
+        let t = f.spent;
+        // Most of it is gone at the end of its reach. Every third puff goes on as smoke, or
+        // the fire would seem to burn where it does not.
+        let last = if order.is_multiple_of(4) { 0.42 } else { 0.09 };
+        let u = t / (last * (0.8 + 0.3 * rand(k + 6)));
         let slow = (1. - (-5.5 * t).exp()) / 5.5;
-        let scale = grow(f.power).sqrt();
-        let n = 2 + usize::from(f.power > 1);
-        // Two and three runes hold together in a sweep: broader tongues, one more to the next portion.
-        let bond = f.bond() * f.swing;
-        for j in 0..n + 1 + usize::from(bond > 0.1) {
-            let q = f.key + 500 + 17 * j;
-            // The last one is a thin lick that breaks away to the side, far out only.
-            let stray = j == n;
-            if stray && (far < 0.3 || rand(q + 9) > 0.8) {
+        let s =
+            (rand(k + 1) - 0.5) * smooth(f.run / 2.5) * (1. - 0.45 * smooth((far - 0.38) / 0.5));
+        let lift = 0.2 * far * far * rand(k + 2) + (0.5 + 0.7 * rand(k + 7)) * t * (1. + 3. * t);
+        let at = f.at
+            + side * (s * f.wide * (1. + 0.4 * u))
+            + UP * lift
+            + f.dir * ((0.4 + 0.8 * rand(k + 8)) * slow);
+        // The gas ends where the rules end, so the last puffs are short and hang back.
+        let end = smooth((far - 0.38) / 0.5);
+        if full > 0.05 && u < 1. {
+            let near = 1. - smooth(f.run / 2.6);
+            // Neighbours share their vigor, so bulges travel along the stream.
+            let mid = smooth(f.run / 1.8) * (1. - smooth((far - 0.45) / 0.35));
+            let bulge = 1. + mid * (0.25 + 0.9 * (f.vigor - 0.5));
+            let half = (0.17 + f.wide * (1.3 + 0.9 * rand(k + 3).powi(2)))
+                * bulge
+                * (0.7 + 0.3 * full)
+                * (1. - 0.6 * end);
+            // Young gas fills only the front of its card. Pulled back, it leaves the palm itself.
+            let back = 0.24 * (1. - smooth(f.run / 1.5));
+            let at = at - f.dir * (0.8 * half * end + back);
+            let way = f.dir + UP * (0.12 * far + 0.45 * u.min(1.)) + side * (0.3 * s);
+            let age = 0.04 + (0.42 + 0.26 * rand(k + 4)) * far.powf(0.8) + 0.5 * u;
+            let mut p = self.jet(
+                k,
+                at,
+                way,
+                half * (1. - 0.55 * smooth(u)),
+                1.15 + 1.1 * near,
+                age,
+            );
+            // Some puffs burn poorly, so dark gas rolls between the bright.
+            let dark = 0.6 * smooth((rand(k + 5) - 0.5) / 0.3) * smooth((far - 0.15) / 0.3);
+            p.heat = (1.08 + 0.35 * near - dark) * (1. - 0.8 * smooth(u * 2.6));
+            p.cover = (0.95 - 0.2 * far)
+                * full
+                * (1. - 0.5 * smooth(u * 3.))
+                * (1. - smooth((u - 0.3) / 0.7));
+            p.worn = 0.12 + 0.25 * far + 0.6 * u;
+            p.deep = 0.35 * f.wide;
+            self.gas(p);
+            // The hottest gas runs in torn pieces near the middle and is used up halfway.
+            let core = (1. - smooth((f.run - 0.6) / 3.4)) * (1. - smooth(u * 4.));
+            if core > 0.02 && rand(k + 32) < 0.65 {
+                let half = 0.10 + f.wide * (0.45 + 0.5 * rand(k + 33));
+                let off = side * (0.9 * f.wide * (rand(k + 34) - 0.5));
+                let way = f.dir + side * (0.35 * (rand(k + 35) - 0.5));
+                let mut c = self.jet(
+                    k + 31,
+                    f.at + off - f.dir * back,
+                    way,
+                    half,
+                    1.7,
+                    0.06 + 0.5 * far,
+                );
+                (c.heat, c.cover) = (1.5, 0.8 * core * full);
+                c.worn = 0.15 + 0.5 * far;
+                c.deep = 0.8 * f.wide + 0.1;
+                self.gas(c);
+            }
+            // A swung stream opens like a fan. More gas fills the way to the next portion.
+            if f.swing > 0.1 {
+                p.at += f.tail * 0.45 + UP * (0.2 * far);
+                p.cover *= f.swing;
+                p.age = (p.age + 0.06).min(1.);
+                p.seed = rand(k + 79);
+                self.gas(p);
+            }
+        }
+        if f.run < 1.6 {
+            let r = (0.10 + 0.10 * f.run) * grow(f.power).sqrt();
+            self.shine(f.at, r * 1.7, FLASH, 0.35 * (1. - smooth(f.run / 1.6)));
+        }
+        if order % 5 == 0 && u < 1. {
+            self.shimmer(
+                at + UP * (0.5 * f.wide),
+                f.wide * 1.7,
+                0.7 * (1. - u) * full,
+                k,
+            );
+        }
+        // Sparks ride along and fly on after the gas is spent.
+        for j in 0..1 + usize::from(f.power > 2) {
+            let q = k + 900 + 13 * j;
+            if rand(q + 6) < 0.35 {
                 continue;
             }
-            let u = t / (0.16 + 0.34 * rand(q + 6));
-            if u >= 1. {
-                continue;
+            let s = (rand(q + 3) - 0.5) * 2.6;
+            let from = f.at + side * (s * f.wide) + UP * (0.8 * far * far * rand(q + 7));
+            let v = f.dir * (3. + 5. * rand(q)) + side * (1.3 * s) + UP * (1. + 3. * rand(q + 2));
+            let size = 0.018 + 0.022 * rand(q + 5).powi(2);
+            if t > 0. {
+                self.spark(from, v, t, 0.35 + 0.45 * rand(q + 4), size);
+            } else {
+                self.hot_drop(from, f.dir * 13. + side * s, size, 1.55 - 0.2 * far, 1.);
             }
-            let long = rand(q + 2);
-            let mut s = (rand(q) - 0.5) * (1.7 + 1.1 * smooth((far - 0.25) / 0.4));
-            let mut w = f.wide * (0.30 + 0.42 * rand(q + 1)) * (1. - 0.3 * s.abs());
-            let mut run = (0.9 + 2.5 * long * long) * (0.55 + 0.75 * far) * (0.6 + 0.8 * f.vigor);
-            let mut heat = 3.75 - 1.75 * far - 0.9 * rand(q + 4);
-            if stray {
-                s = (1.15 + 0.75 * rand(q + 7)) * if rand(q + 8) < 0.5 { -1. } else { 1. };
-                w = f.wide * (0.13 + 0.15 * rand(q + 1));
-                run = 0.55 + 0.9 * long;
-                heat -= 0.7;
-            }
-            let link = j > n;
-            if link {
-                w = f.wide * (0.42 + 0.3 * rand(q + 1)) * bond;
-            }
-            w = (0.03 + w * (1. + 0.6 * bond)) * (0.55 + 0.45 * full) * (1. - 0.5 * u);
-            run *= scale * (0.4 + 0.6 * full);
-            let back = (0.55 * run).min(f.run + 0.1);
-            let lift = run * (0.06 + 0.42 * far) * rand(q + 5) + 0.6 * far * far * rand(q + 3);
-            let base = f.at + side * (s * f.wide) - f.dir * back
-                + f.dir * ((3. + 4. * rand(q + 7)) * slow)
-                + UP * (0.25 * lift + (0.6 + 1.1 * rand(q + 3)) * t);
-            // Spent fire loses its way forward and curls up.
-            let reach = f.dir * ((back + 0.45 * run) * (1. - 0.55 * u))
-                + side * (0.13 * s * run)
-                + UP * (lift + 0.5 * run * u);
-            let bend =
-                f.dir * (0.55 * reach.dot(f.dir)) + side * ((rand(q + 10) - 0.5) * 0.3 * run);
-            let worn = (0.15 * rand(q + 11) + 0.35 * far * far + 0.75 * u).min(1.);
-            let mut arc = [base, base + bend, base + reach];
-            // In a swing most tongues start back along the stream and peel off along their flight.
-            if !stray && rand(q + 12) < 0.72 {
-                let mid = f.at + side * (s * f.wide);
-                arc[0] = arc[0].lerp(mid + f.tail * (0.6 + rand(q + 13)), f.swing);
-                arc[1] = arc[1].lerp(mid + UP * (0.3 * lift), f.swing);
-            }
-            if link {
-                let mid = f.at + side * (0.5 * s * f.wide);
-                let on = 0.35 + 0.3 * rand(q + 14);
-                arc[0] = mid + f.tail * (on + 0.75);
-                arc[1] = mid + f.tail * on + UP * (0.2 * lift);
-            }
-            self.tongue_of(&arc, w, heat - 1.5 * u, worn, q);
         }
     }
-    /// One long flame along a bent line, broad near its root and pointed at its end.
-    fn tongue_of(&mut self, arc: &[Vec3; 3], r: f32, heat: f32, worn: f32, key: usize) {
-        if r < 0.012 || worn >= 1. {
+
+    /// What a portion of a stream leaves behind in the air: smoke that climbs and curls, and
+    /// tongues that rise from the back of the fire. It stays there while the stream flies on.
+    pub(crate) fn blaze_shed(&mut self, s: &Shed) {
+        let k = s.key + 300;
+        let smoke = s.order.is_multiple_of(3);
+        let life = if smoke { 0.7 } else { 0.24 + 0.2 * rand(k) };
+        let u = s.age / life;
+        if u >= 1. {
             return;
         }
-        let [a, b, c] = *arc;
-        let long = a.distance(b) + b.distance(c);
-        let eye = self.cam.eye;
-        let sky = self.cam.right;
-        let c4 = vec4(heat, r, long, worn);
-        self.strip(6, c4, TONGUE, rand(key) * 40., |u| {
-            let p = a.lerp(b, u).lerp(b.lerp(c, u), u);
-            let way = (b - a).lerp(c - b, u);
-            (p, eye.cross(way).normalize_or(sky) * r)
-        });
-    }
-    /// The streaked body of one portion, blunt ahead and torn behind. Held still, neighbours
-    /// overlap into one fire. Swung, they part.
-    fn body(&mut self, f: &Flame, live: f32, up: f32) {
-        let far = f.run / 8.85;
-        let k = f.key;
-        let long = (1.25 + 0.75 * rand(k + 60)) * (0.7 + 0.6 * far) * grow(f.power).sqrt();
-        let back = (long * 0.68).min(f.run + 0.05);
-        let ahead = long * 0.32;
-        let side = self.across(f.dir) * (0.42 * f.wide * (rand(k + 61) - 0.5));
-        let rise = UP * (0.35 * far * far * rand(k + 62) + up);
-        let wide = (0.05 + f.wide * (0.95 + 0.3 * rand(k + 63))) * (0.6 + 0.4 * live);
-        self.flow(9, 5., |u| {
-            let d = -back + (back + ahead) * u;
-            let shape = smooth(u / 0.62) * smooth((1. - u) / 0.3).sqrt();
-            Rib {
-                at: f.at + f.dir * d + side + rise * (0.4 + 0.6 * u),
-                r: wide * (0.25 + 0.75 * shape),
-                heat: (1.3 - 0.8 * far) * live + 0.12 * rand(k + 64) - 0.35 * (1. - shape),
-                solid: (0.25 + 0.75 * shape)
-                    * smooth(u * 5.)
-                    * smooth((1. - u) * 6.)
-                    * (1. - 0.45 * smooth((far - 0.45) / 0.55))
-                    * live,
-                along: d * 1.3 + rand(k + 65) * 40.,
+        if s.order % 3 == 2 {
+            // The lower edge tears too.
+            let side = self.across(s.dir);
+            let down = if side.dot(self.cam.up) > 0. {
+                -side
+            } else {
+                side
+            };
+            let u = s.age / (0.16 + 0.12 * rand(k));
+            if u >= 1. {
+                return;
             }
-        });
-    }
-    /// The last of a portion in open air: it slows, lifts, tears to embers and a little smoke.
-    fn burn_out(&mut self, f: &Flame) {
-        let k = f.key;
-        let side = self.across(f.dir);
-        let t = f.spent;
-        let slow = (1. - (-5.5 * t).exp()) / 5.5;
-        let full = f.full();
-        if full > 0.05 {
-            self.body(
-                f,
-                full * (1. - (0.75 - 0.2 * f.bond()) * f.swing) * (1. - smooth(t / 0.16)),
-                1.2 * t,
-            );
-            self.tongues(f, full, t);
-            let u = t / (0.38 + 0.3 * rand(k + 6));
-            if u < 1. && rand(k + 33) < 0.36 {
-                let s = (rand(k + 1) - 0.5) * 1.1;
-                self.lobe(&Lobe {
-                    at: f.at
-                        + side * (s * f.wide * (1. + 0.5 * u))
-                        + UP * (0.5 * rand(k) + (0.7 + 1.1 * rand(k + 7)) * t)
-                        + f.dir * ((3. + 3. * rand(k + 8)) * slow),
-                    out: f.dir + side * (0.5 * s) + UP * (0.7 + u),
-                    r: f.wide * (0.45 + 0.5 * rand(k + 2)) * (1. - 0.35 * f.swing) * (1. + 0.3 * u),
-                    heat: 1.7 - 0.6 * rand(k + 4) - 2.6 * u,
-                    worn: 0.4 + 0.15 * rand(k + 5) + 0.45 * smooth(u),
-                    key: k,
-                });
-            }
+            let at = s.from
+                + s.dir * (1.3 * s.age)
+                + down * (0.75 * s.wide + 0.25 * u)
+                + UP * (0.5 * u * u);
+            let way = s.dir + down * (0.35 + 0.5 * rand(k + 1));
+            let half = (0.09 + s.wide * (0.5 + 0.4 * rand(k + 2))) * (1. - 0.75 * smooth(u));
+            let mut p = self.jet(k, at, way, half, 1.5, 0.2 + 0.6 * u);
+            p.cover = smooth(u * 5.) * (1. - smooth((u - 0.3) / 0.7));
+            (p.heat, p.worn, p.deep) = (1.05, 0.2 + 0.6 * u, 0.2 * s.wide);
+            self.gas(p);
+            return;
         }
-        for j in 0..2 + usize::from(f.power > 2) {
-            let q = k + 900 + 13 * j;
-            let v = f.dir * (1. + 2.5 * rand(q))
-                + side * ((rand(q + 1) - 0.5) * 3.)
-                + UP * (1.2 + 2.4 * rand(q + 2));
-            let from = f.at + side * ((rand(q + 3) - 0.5) * 2. * f.wide);
-            let size = 0.013 + 0.013 * rand(q + 5);
-            self.spark(from, v, t, 0.35 + 0.35 * rand(q + 4), size);
-        }
+        let side = self.across(s.dir) * (rand(k + 1) - 0.5);
+        let drift = s.dir * ((1. - (-5. * s.age).exp()) * (0.7 + 0.6 * rand(k + 2)));
+        let live = smooth(u * 5.) * (1. - smooth((u - 0.4) / 0.6));
+        let mut p = if smoke {
+            let at = s.from
+                + drift
+                + side * (1.1 * s.wide + 0.5 * u)
+                + UP * (0.7 * s.wide + (1.1 + 0.8 * rand(k + 3)) * u);
+            let half = 0.22 + s.wide * (0.8 + 1.1 * u);
+            let mut p = self.jet(k, at, UP + s.dir * 0.8, half, 1.1, 0.56 + 0.4 * u);
+            (p.heat, p.cover) = (0.35, 0.5 * live);
+            p
+        } else {
+            let at = s.from
+                + drift
+                + side * (1.2 * s.wide)
+                + UP * (0.5 * s.wide + 0.6 * u + 0.8 * u * u);
+            let half = (0.13 + s.wide) * (1. - 0.6 * smooth(u));
+            let way = UP * (0.6 + 0.6 * u) + s.dir * (1.1 - 0.6 * u);
+            let mut p = self.jet(k, at, way, half, 1.35, 0.2 + 0.6 * u);
+            (p.heat, p.cover) = (1.1, live);
+            p
+        };
+        p.worn = 0.15 + 0.6 * u;
+        p.deep = if smoke { -0.5 } else { -0.1 } * s.wide;
+        self.gas(p);
     }
 
     /// Fire stopped by a body, ward or rock splits round it and climbs.
@@ -450,9 +416,49 @@ impl Frame {
             .rev()
             .find(|h| h.target.is_some() && h.surface.is_none())
         {
-            let a = 0.5 * (1. - smooth((hit.age - 0.2) / 0.4));
+            let a = 0.6 * (1. - smooth((hit.age - 0.2) / 0.4));
             let r = 1.05 * grow(hit.power);
-            self.stain(hit.at + hit.dir * 0.1, r, 1. - smooth(hit.age * 3.), a);
+            self.stain(hit.at + hit.dir * 0.1, r, 1. - smooth(hit.age * 2.), a);
+            self.shimmer(hit.at + UP * 0.9, 1.3, 0.8 * a, hit.key);
+        }
+        // A small pale heart marks where the stream strikes.
+        if let Some(hit) = landings.last() {
+            let on = 1. - smooth((hit.age - 0.02) / 0.1);
+            let out = hit.surface.map_or(-hit.dir, |n| pos(n, 0.));
+            // The first touch is the brightest, then it pulses unevenly at about half of that.
+            let first = landings.iter().map(|h| h.age).fold(0., f32::max);
+            let peak = 1. - smooth((first - 0.05) / 0.06);
+            let i = (self.time * 8.) as usize;
+            let pulse = rand(i % 512).lerp(rand((i + 1) % 512), smooth((self.time * 8.).fract()));
+            let power = on * (0.45 + 0.4 * pulse).lerp(1.15, peak);
+            let r = (0.17 + 0.05 * pulse + 0.1 * peak) * grow(hit.power).sqrt();
+            let across = pos(flat(hit.dir).perp(), 0.);
+            // Torn pieces slide off over the body, so no round shape stands there.
+            for j in 0..3 {
+                let beat = self.time * (5.5 + 1.3 * j as f32) + 0.37 * j as f32;
+                let u = beat.fract();
+                let k = 41 + (beat as usize % 64) * 7 + j;
+                let slide = across * (2. * rand(k) - 1.) + UP * (1.3 * rand(k + 1) - 0.4);
+                let at = hit.at + out * 0.05 + slide * (r * (0.2 + 1.1 * u));
+                let way = slide - out * 0.25;
+                let mut p = self.jet(
+                    k,
+                    at,
+                    way,
+                    r * (1.1 + 0.6 * rand(k + 2)),
+                    1.25,
+                    0.1 + 0.4 * u,
+                );
+                (p.heat, p.deep, p.worn) = (1.55 + 0.3 * pulse.max(peak), 0.45, 0.25 + 0.3 * u);
+                p.cover = 0.9 * power.min(1.) * smooth(u * 3.) * smooth((1. - u) * 2.);
+                self.gas(p);
+            }
+            self.shine(
+                hit.at + out * 0.1,
+                r * (2.2 + 1.3 * peak),
+                FLASH,
+                0.8 * power,
+            );
         }
         for l in landings {
             let k = l.key;
@@ -460,18 +466,17 @@ impl Frame {
             let out = l.surface.map_or(-l.dir, |n| pos(n, 0.));
             let across = pos(flat(l.dir).perp(), 0.);
             if !l.order.is_multiple_of(3) {
-                let v = out * (1. + 2. * rand(k + 19))
-                    + across * ((rand(k + 20) - 0.5) * 6.)
-                    + UP * (0.6 + 3.4 * rand(k + 21));
-                self.spark(
-                    l.at + out * 0.1,
-                    v,
-                    l.age,
-                    0.55,
-                    0.012 + 0.014 * rand(k + 22),
-                );
+                let v = out * (1. + 3. * rand(k + 19))
+                    + across * ((rand(k + 20) - 0.5) * 8.)
+                    + UP * (0.6 + 4.4 * rand(k + 21));
+                let size = 0.018 + 0.02 * rand(k + 22);
+                self.spark(l.at + out * 0.1, v, l.age, 0.6, size);
             }
-            let t = l.age / (0.36 + 0.24 * rand(k + 1));
+            if let Some((middle, wide, true)) = l.target.filter(|_| l.surface.is_none()) {
+                self.engulf(l, middle, wide);
+                continue;
+            }
+            let t = l.age / (0.42 + 0.26 * rand(k + 1));
             if t >= 1. {
                 continue;
             }
@@ -481,127 +486,125 @@ impl Frame {
             let ease = 1. - (1. - t) * (1. - t);
             let at = l.at
                 + out * 0.18
-                + side * ((0.14 + 0.42 * ease) * scale)
-                + UP * ((0.75 * t - 0.35 * rand(k + 3)) * scale);
-            let live = smooth(t * 5. + 0.2);
-            // Spent fire in open air has nothing to pile against, so it only frays.
-            let open = l.target.is_none() && l.surface.is_none();
-            if open || l.order % 3 == 1 {
-                let lean = (UP * (0.4 + 0.5 * rand(k + 4)) + side * 0.5) * scale;
-                let r = (0.09 + 0.11 * rand(k + 5)) * live * (1. - smooth((t - 0.3) / 0.7)) * scale;
-                self.tatter(at, lean, r, 3.7 - 3.2 * t, k);
-            } else {
-                self.lobe(&Lobe {
-                    at,
-                    out: side + UP * 0.8 + out * 0.4,
-                    r: (0.15 + 0.25 * rand(k + 5).powi(2)) * live * (0.7 + 0.5 * ease) * scale,
-                    heat: 3.8 - 3.4 * t - 0.5 * rand(k + 6),
-                    worn: smooth((t - 0.12) / 0.75),
-                    key: k,
-                });
+                + side * ((0.12 + 0.62 * ease) * scale)
+                + UP * ((0.95 * t - 0.35 * rand(k + 3)) * scale);
+            let half = (0.34 + 0.3 * rand(k + 5)) * (0.55 + 0.75 * ease) * scale;
+            let way = side + UP * (0.5 + 0.9 * t) + out * 0.4;
+            let mut p = self.jet(k, at, way, half, 1.15, 0.08 + 0.84 * t);
+            p.heat = 1.45 - 0.4 * rand(k + 6);
+            p.cover = 0.85 * smooth(t * 6. + 0.2) * (1. - smooth((t - 0.5) / 0.5));
+            p.worn = 0.15 + 0.6 * t;
+            p.deep = 0.15;
+            self.gas(p);
+        }
+    }
+
+    /// Fire on a body: it splits where it strikes, runs round both sides and climbs behind the
+    /// shoulders, so that head and weapon stand before it.
+    fn engulf(&mut self, l: &Landing, middle: Vec3, wide: f32) {
+        let k = l.key;
+        let scale = grow(l.power).sqrt();
+        let out = pos(flat(-l.dir), 0.);
+        if l.order.is_multiple_of(4) {
+            // Dark smoke climbs above it.
+            let u = l.age / 0.68;
+            if u < 1. {
+                let lean = pos(circle(rand(k + 9) * TAU), 0.) * (0.25 * u);
+                let at = middle - out * 0.25 + lean + UP * (0.75 + 1.5 * u) * scale;
+                let half = (0.5 + 0.22 * rand(k + 5) + 0.4 * u) * scale;
+                let mut p = self.jet(k, at, UP - out * 0.35, half, 1.15, 0.6 + 0.36 * u);
+                (p.heat, p.lit) = (0.35, 0.6);
+                p.cover = 0.85 * smooth(u * 4.) * (1. - smooth((u - 0.45) / 0.55));
+                (p.worn, p.deep) = (0.15 + 0.55 * u, -0.35);
+                self.gas(p);
+            }
+            return;
+        }
+        let t = l.age / (0.34 + 0.24 * rand(k + 1));
+        if t >= 1. {
+            return;
+        }
+        let ease = 1. - (1. - t) * (1. - t);
+        let sign = if l.order.is_multiple_of(2) { 1. } else { -1. };
+        let turn = sign * (0.25 + (1.5 + 1.1 * rand(k + 2)) * ease);
+        let d = pos(Vec2::from_angle(turn).rotate(flat(out)), 0.);
+        let near = d.dot(self.cam.eye) > 0.;
+        // What passes before the body stays low. The rest climbs.
+        let climb = if near { 0.15 } else { 1.25 };
+        let low = if near { 0.25 } else { 0. };
+        let at = middle
+            + d * (wide + 0.05 + 0.12 * rand(k + 6))
+            + UP * ((0.5 * rand(k + 3) - 0.45 - low + climb * t * t) * scale);
+        let half = (0.25 + 0.2 * rand(k + 5)) * (0.65 + 0.6 * ease) * scale;
+        let along = pos(flat(d).perp() * sign, 0.);
+        let way = along * (1. - 0.7 * t) + UP * (0.35 + climb * t);
+        let mut p = self.jet(k, at, way, half, 1.25, 0.08 + 0.8 * t);
+        p.heat = 1.4 - 0.35 * rand(k + 6);
+        p.cover =
+            if near { 0.7 } else { 0.95 } * smooth(t * 6. + 0.2) * (1. - smooth((t - 0.5) / 0.5));
+        (p.worn, p.deep) = (0.15 + 0.6 * t, 0.12);
+        if near {
+            // Chest and cloak stay clear. The fire keeps to the outline and the feet.
+            (p.hollow, p.open) = (middle + UP * 0.25, wide + 0.3);
+        }
+        self.gas(p);
+    }
+
+    /// Fire and sparks drawn to `p` from `wide` around it, never across the face behind `away`.
+    fn drawn_in(&mut self, p: Vec3, away: Vec2, wide: f32, on: f32, n: usize, key: usize) {
+        for j in 0..n {
+            let beat = self.time * (0.9 + 0.7 * rand(key + j * 19)) + rand(key + j * 19 + 1);
+            let k = key + (beat as usize % 256) * 67 + j * 19 + 5;
+            let u = beat.fract();
+            let d = circle((rand(k) - 0.5) * 4.1).rotate(away);
+            let far = wide * (0.7 + 0.5 * rand(k + 1));
+            let low = (p.y - far * (0.2 + 0.8 * rand(k + 2))).max(0.06);
+            let from = pos(flat(p) + d * far, low);
+            let swirl = pos(d.perp(), 0.) * (far * (0.4 + 0.5 * rand(k + 3)));
+            let mid = from.lerp(p, 0.45) + swirl;
+            let path = |v: f32| from.lerp(mid, v).lerp(mid.lerp(p, v), v);
+            let v = u.powf(1.5);
+            let live = smooth(u * 4.) * smooth((1. - u) * 6.) * on;
+            // A thread of embers follows the first along its bend.
+            for i in 0..if j % 3 == 0 { 7 } else { 1 } {
+                let v = v - 0.035 * i as f32;
+                if v <= 0. {
+                    break;
+                }
+                let thin = 1. - i as f32 / 8.;
+                let size = (0.016 + 0.016 * rand(k + 4)) * (0.5 + 0.5 * thin);
+                let (at, next) = (path(v), path(v + 0.03));
+                let speed = (next - at) * 26.;
+                self.hot_drop(at, speed, size, (0.7 + 0.8 * u) * thin, live * thin);
             }
         }
     }
 
-    /// A charge draws fire in from the ground and the air around it to a small core at the hands.
+    /// A charge draws fire in from the ground and the air around it to a ball at the hands.
     /// `away` points from the caster to the hands, so nothing burns across face or arms.
     pub(crate) fn blaze_charge(&mut self, p: Vec3, r: f32, q: f32, power: u8, away: Vec2) {
-        let time = self.time;
         let on = smooth(q * 6.);
         let level = f32::from(power - 1);
-        let core = r * 0.36 * on;
-        let p = p + pos(away, 0.) * (0.1 + 0.9 * core) - UP * 0.14;
+        let core = r * 0.52 * on;
+        let p = p + pos(away, 0.) * (0.1 + 0.9 * core) - UP * 0.1;
         let wide = (0.75 + 1.05 * q.sqrt()) * (1. + 0.22 * level);
         self.stain(pos(flat(p), 0.), wide * 0.95, 0.9 * q, 0.4 * on);
-        // Strands of fire run over the ground and climb into the hands. Each wells up and dies away.
-        for j in 0..6 + 3 * usize::from(power) {
-            let beat = time * (0.55 + 0.4 * rand(j * 37 + 3)) + rand(j * 37 + 4);
-            let k = (beat as usize % 256) * 59 + j * 37 + 900;
-            let u = beat.fract();
-            let live = smooth(u * 3.5) * smooth((1. - u) * 2.5) * on;
-            let turn = ((j as f32 + rand(k)) / (6. + 3. * f32::from(power)) - 0.5) * 3.7;
-            let d = circle(turn).rotate(away);
-            let far = wide * (0.65 + 0.6 * rand(k + 1));
-            let hand = if rand(k + 2) < 0.5 { 1. } else { -1. };
-            let bend = pos(d.perp(), 0.) * (hand * far * (0.25 + 0.4 * rand(k + 3)));
-            let from = pos(flat(p) + d * far, 0.1);
-            let mid = pos(flat(p) + d * (0.4 * far), 0.22) + bend;
-            let thick = (0.07 + 0.09 * rand(k + 4)) * (0.6 + 0.75 * q) * (1. + 0.16 * level);
-            // The far end lets go of the ground before the strand is swallowed.
-            let gone = 0.75 * smooth((u - 0.45) / 0.55);
-            self.flow(12, 3.4 + 1.5 * q, |v| {
-                let w = gone + (1. - gone) * v;
-                let sway =
-                    pos(d.perp(), 0.) * (0.07 * (time * 6. + w * 7. + rand(k + 5) * TAU).sin());
-                let at = from.lerp(mid, w).lerp(mid.lerp(p, w), w) + sway * (w * (1. - w) * 4.);
-                Rib {
-                    at,
-                    r: thick * (1.5 - 0.95 * w) * smooth(v * 3. + 0.12) * (0.4 + 0.6 * live),
-                    heat: 0.35 + 0.95 * w - 0.3 * rand(k + 6),
-                    solid: live * smooth(v * 2.2) * (0.6 + 0.36 * w),
-                    along: far * 1.6 * w + rand(k + 7) * 40.,
-                }
-            });
-        }
-        // A few loose tongues are dragged along and thins out as the core swallows it.
-        for j in 0..3 + 2 * usize::from(power) {
-            let beat = time * (0.6 + 0.45 * rand(j * 19 + 3)) * (1. + 0.4 * q) + rand(j * 19 + 4);
-            let k = (beat as usize % 256) * 67 + j * 19 + 5;
-            let u = beat.fract();
-            let turn = (rand(k) - 0.5) * 4.1;
-            let d = circle(turn).rotate(away);
-            let far = wide * (0.7 + 0.5 * rand(k + 1));
-            let low = if rand(k + 2) < 0.65 {
-                0.04
-            } else {
-                0.3 + 0.9 * rand(k + 3)
-            };
-            let from = pos(flat(p) + d * far, low);
-            let swirl = pos(d.perp(), 0.) * (far * (0.35 + 0.4 * rand(k + 4)));
-            let mid = from.lerp(p, 0.45) + swirl - UP * (0.3 * (p.y - low));
-            let path = |v: f32| from.lerp(mid, v).lerp(mid.lerp(p, v), v);
-            let head = u.powf(1.3);
-            let tail = (head - 0.3 - 0.45 * rand(k + 5)).max(0.);
-            let live = smooth(u * 4.) * smooth((1. - u) * 5.) * on;
-            self.tongue_of(
-                &[path(head), path((tail + head) * 0.5), path(tail)],
-                (0.05 + 0.09 * rand(k + 6).powi(2)) * (0.65 + 0.7 * q) * (1. + 0.18 * level) * live,
-                2.3 + 1.5 * head - 0.7 * rand(k + 7),
-                0.15 + 0.2 * (1. - live),
-                k,
-            );
-        }
-        // Short tongues lick up from the core, leaning away from the face.
-        for j in 0..5 + usize::from(power) {
-            let beat = time * (2.1 + 1.4 * rand(j * 23 + 7)) + rand(j * 23 + 8);
-            let k = (beat as usize % 256) * 71 + j * 23 + 11;
-            let u = beat.fract();
-            let s = rand(k) * 2. - 1.;
-            let side = pos(away.perp(), 0.) * s;
-            let long = core * (1.1 + 1.5 * rand(k + 1).powi(2));
-            let root = p + side * (0.6 * core) - UP * (core * (0.5 - 0.7 * u));
-            let lean = UP * long + pos(away, 0.) * (0.7 * long) + side * (0.3 * long);
-            let bow = side * ((rand(k + 2) - 0.5) * long);
-            self.tongue_of(
-                &[root, root + lean * 0.5 + bow, root + lean],
-                core * (0.24 + 0.26 * rand(k + 3)) * smooth(u * 5.) * smooth((1. - u) * 2.2),
-                3.5 - 1.6 * u,
-                0.3 * u,
-                k,
-            );
-        }
-        self.lobe(&Lobe {
-            at: p,
-            out: UP,
-            r: core * 0.85,
-            heat: 2.7 + 0.8 * q,
-            worn: 0.08,
-            key: 5,
-        });
-        self.heart(p, core * 0.8, on * (0.35 + 0.4 * q));
-        self.gather(p, wide * 0.4, 0.022 * on);
+        let n = 9 + 6 * usize::from(power) + (9. * q) as usize;
+        self.drawn_in(p, away, wide, on, n, 900);
+        self.lick(p - UP * (0.3 * core), core * 2.3, 0.85 * on, 0.15, 31);
+        self.core(p, core, 0.95 + 0.3 * q, 5);
+        self.shimmer(p + UP * (1.6 * core), 0.4 + 1.4 * core, 0.5 * on, 3);
     }
-    /// A Bolt before it flies. At `q` 1 its core has the size and heat `comet` starts with.
+    /// A flame that stands on `root`, about as high as 1.6 `half`.
+    pub(crate) fn lick(&mut self, root: Vec3, half: f32, cover: f32, deep: f32, key: usize) {
+        let at = root + self.cam.up * (0.78 * half);
+        // The run has no end, so each flame enters it somewhere else and has its own pace.
+        let age = (self.time * (0.62 + 0.3 * rand(key + 3)) + rand(key + 4)).fract();
+        let mut p = self.billow(Show::Lick, key, at, half, age);
+        (p.cover, p.deep) = (cover, deep);
+        self.gas(p);
+    }
+    /// A Bolt before it flies. At `q` 1 its core has the size and heat of the shot.
     pub(crate) fn blaze_hand(
         &mut self,
         p: Vec3,
@@ -611,164 +614,70 @@ impl Frame {
         away: Vec2,
         key: usize,
     ) {
-        let time = self.time;
         let level = f32::from(power - 1);
         let on = smooth(q * 7.);
-        let bulk = r * (1.15 + 0.1 * level);
-        let core = bulk * 0.76 * on * (0.22 + 0.50 * q + 0.28 * smooth((q - 0.6) / 0.4));
-        // Each level shows its size early in the cast, and all end at the size of the shot.
-        let small = f32::from(power == 1);
-        let early = [0.6, 0.85, 0.8][usize::from(power.clamp(1, 3)) - 1];
-        let fade = 1. - smooth((q - 0.35) / 0.65);
-        // The tongues of the higher levels stay short, away from the face.
-        let lick = core * (1. + 0.6 * small * fade);
-        let core = core * (1. + early * fade);
-        let wide = (0.42 + 0.36 * q) * (1. + 0.42 * level + 0.15 * small);
-        // Strands are drawn in from around the hand and swallowed.
-        for j in 0..3 + 3 * usize::from(power) {
-            let beat = time * (1.0 + 0.6 * rand(key + j * 19)) + rand(key + j * 19 + 1);
-            let k = key + (beat as usize % 256) * 67 + j * 19 + 5;
-            let u = beat.fract();
-            // Never across the face: from the front, the sides and below.
-            let turn = (rand(k) - 0.5) * 4.;
-            let d = circle(turn).rotate(away);
-            let far = wide * (0.65 + 0.55 * rand(k + 1));
-            let drop = UP * (-0.55 + 0.75 * rand(k + 2)) * far;
-            let from = p + pos(d, 0.) * far + drop;
-            let swirl = pos(d.perp(), 0.) * (far * (0.45 + 0.4 * rand(k + 3))) + UP * (0.15 * far);
-            let mid = from.lerp(p, 0.45) + swirl;
-            let path = |v: f32| from.lerp(mid, v).lerp(mid.lerp(p, v), v);
-            let head = u.powf(1.25);
-            let tail = (head - 0.35 - 0.4 * rand(k + 4)).max(0.);
-            let live = smooth(u * 4.) * smooth((1. - u) * 5.) * on;
-            self.tongue_of(
-                &[path(head), path((tail + head) * 0.5), path(tail)],
-                (0.034 + 0.05 * rand(k + 5))
-                    * (0.65 + 0.6 * q)
-                    * (1. + 0.4 * level + 0.3 * small)
-                    * live,
-                2.4 + 1.4 * head - 0.6 * rand(k + 6),
-                0.12 + 0.25 * (1. - live),
-                k,
-            );
-        }
-        // Short tongues lick up and back from the core. They draw in just before it leaves.
+        let core = r * 0.8 * on * (0.42 + 0.58 * q);
+        let wide = (0.42 + 0.36 * q) * (1. + 0.42 * level);
+        self.drawn_in(p, away, wide, on, 5 + 4 * usize::from(power), key);
         let calm = 1. - 0.7 * smooth((q - 0.86) / 0.14);
-        for j in 0..4 + usize::from(power) {
-            let beat = time * (2.3 + 1.5 * rand(j * 23 + 7)) + rand(j * 23 + 8);
-            let k = key + (beat as usize % 256) * 71 + j * 23 + 11;
-            let u = beat.fract();
-            let s = rand(k) * 2. - 1.;
-            let side = pos(away.perp(), 0.) * s;
-            let long = lick * (1.4 + 1.9 * rand(k + 1).powi(2)) * calm;
-            let root = p + side * (0.65 * core) - UP * (core * (0.4 - 0.6 * u));
-            let lean = UP * long - pos(away, 0.) * (0.45 * long) + side * (0.35 * long);
-            let bow = side * ((rand(k + 2) - 0.5) * long);
-            self.tongue_of(
-                &[root, root + lean * 0.5 + bow, root + lean],
-                core * (0.26 + 0.28 * rand(k + 3)) * smooth(u * 5.) * smooth((1. - u) * 2.2),
-                3.7 - 1.6 * u,
-                0.3 * u,
-                k,
-            );
-        }
-        for j in 0..2 {
-            let s = j as f32 - 0.5;
-            let sway = (time * 21. + 2. * j as f32).sin() * 0.12;
-            let side = pos(away.perp(), 0.) * ((0.35 * s + sway) * core);
-            self.lobe(&Lobe {
-                at: p + side,
-                out: UP.lerp(pos(away, 0.), q),
-                r: core * (1. - 0.18 * j as f32),
-                heat: 2.9 + 0.85 * q,
-                worn: 0.05,
-                key: 5 + j,
-            });
-        }
-        self.heart(
-            p,
-            core * 0.99,
-            on * (0.35 + 0.55 * q + 0.3 * small * (1. - q)),
-        );
-        for j in 0..2 + 3 * usize::from(power) {
-            let k = key + j * 31 + 400;
-            let u = (time * (1.5 + rand(k)) + rand(k + 1)).fract();
-            let a = rand(k + 2) * TAU + 3. * u;
-            let d = self.cam.right * a.cos() + self.cam.up * a.sin();
-            let size = 0.019 * on * smooth(u * 3.) * smooth((1. - u) * 4.);
-            self.fleck(
-                p + d * (wide * (1. - 0.85 * u)),
-                d,
-                size * (1. + 0.25 * level),
-                2.2 + u,
-            );
-        }
+        self.lick(p - UP * (0.3 * core), core * 2.4, 0.8 * on * calm, 0.1, key);
+        self.core(p, core, 1. + 0.2 * q, 5);
     }
     /// A Bolt that never left: it falls apart into sparks and a little smoke.
     pub(crate) fn blaze_drop(&mut self, p: Vec3, r: f32, q: f32, age: f32, key: usize) {
-        let core = r * (0.25 + 0.5 * q);
-        for j in 0..7 {
+        let core = r * (0.4 + 0.5 * q);
+        for j in 0..5 {
             let k = key + j * 37;
-            let u = age / (0.13 + 0.12 * rand(k));
+            let u = age / (0.4 + 0.25 * rand(k));
             if u >= 1. {
                 continue;
             }
             let a = rand(k + 1) * TAU;
             let d = self.cam.right * a.cos() + self.cam.up * a.sin();
-            let at = p + d * (core * (0.35 + 1.5 * u)) - UP * (0.9 * age * age);
-            self.lobe(&Lobe {
+            let at = p + d * (core * (0.3 + 1.1 * u.sqrt())) + UP * (0.45 * u);
+            let mut g = self.jet(
+                k,
                 at,
-                out: d,
-                r: core * (0.55 + 0.35 * rand(k + 2)) * (1. - 0.45 * u),
-                heat: 3.3 - 2.6 * u,
-                worn: 0.15 + 0.8 * u,
-                key: k,
-            });
+                d + UP * u,
+                core * (1.1 + 1.1 * u),
+                1.1,
+                0.25 + 0.75 * u,
+            );
+            (g.cover, g.worn) = (1. - smooth(u), 0.2 + 0.7 * u);
+            self.gas(g);
         }
         for j in 0..8 + (14. * q) as usize {
             let k = key + j * 29 + 600;
-            let a = rand(k) * TAU;
-            let v = pos(circle(a), 0.) * (0.5 + 1.7 * rand(k + 1)) + UP * (0.2 + 1.6 * rand(k + 2));
-            self.spark(
-                p,
-                v,
-                age,
-                0.3 + 0.35 * rand(k + 3),
-                0.017 + 0.012 * rand(k + 4),
-            );
-        }
-        for j in 0..3 {
-            let k = key + j * 41 + 900;
-            let u = (age - 0.05) / 0.5;
-            if (0. ..1.).contains(&u) {
-                self.lobe(&Lobe {
-                    at: p + UP * (0.55 * u) + self.cam.right * (0.3 * (rand(k) - 0.5) * (1. + u)),
-                    out: UP,
-                    r: core * (0.9 + 1.1 * u),
-                    heat: 0.1,
-                    worn: 0.2 + 0.8 * u,
-                    key: k,
-                });
-            }
+            let d = circle(rand(k) * TAU);
+            let v = pos(d, 0.) * (0.5 + 1.9 * rand(k + 1)) + UP * (0.2 + 1.8 * rand(k + 2));
+            let size = 0.014 + 0.012 * rand(k + 4);
+            self.spark(p, v, age, 0.3 + 0.4 * rand(k + 3), size);
         }
     }
     pub(crate) fn blaze_ball(&mut self, b: &Ball) {
         self.singe_shot(b);
         self.launch(b);
-        let reach = if b.heavy { 3.4 } else { 2.6 } * (0.55 + 0.45 * f32::from(b.power));
-        self.comet(b.at, b.dir, b.radius, b.flight, reach, 1., b.power);
+        let reach = if b.heavy { 4.6 } else { 3. } * (0.55 + 0.45 * f32::from(b.power));
+        // Young fire keeps clear of the arms that threw it.
+        let ahead = b.dir * (0.3 * (1. - smooth(b.flight / 2.)));
+        self.comet(b.at + ahead, b.dir, b.radius, b.flight, reach, 1.);
         let n = self.across(b.dir);
-        for j in 0..if b.heavy { 9 } else { 5 } * usize::from(b.power) {
+        for j in 0..if b.heavy { 16 } else { 8 } * usize::from(b.power) {
             let k = j * 29 + 5;
-            let u = (self.time * 2.4 + rand(k)).fract();
-            let v = -b.dir * 3. + n * ((rand(k + 1) - 0.5) * 5.) + UP * (1.5 * rand(k + 2));
-            let size = 0.028 * smooth(b.flight);
-            self.spark(b.at - b.dir * b.radius, v, u * 0.42, 0.45, size);
+            let u = (self.time * 1.9 + rand(k)).fract();
+            let v = b.dir * (4. * rand(k + 3) - 1.)
+                + n * ((rand(k + 1) - 0.5) * 5.)
+                + UP * (1.8 * rand(k + 2));
+            // It stays where it came loose while the ball flies on.
+            let back = (u * 0.5 * 15.).min(b.flight);
+            let size = (0.02 + 0.022 * rand(k + 4)) * smooth(b.flight);
+            self.spark(b.at - b.dir * back, v, u * 0.5, 0.52, size);
         }
     }
 
-    /// A flying shot: a small hot core, tongues torn back from it, and pieces left on its path.
-    fn comet(
+    /// A flying shot: a ball of burning gas and what tears off it, which stays on its path,
+    /// cools, lifts and turns to smoke.
+    pub(crate) fn comet(
         &mut self,
         at: Vec3,
         dir: Vec3,
@@ -776,98 +685,51 @@ impl Frame {
         flight: f32,
         reach: f32,
         keep: f32,
-        power: u8,
     ) {
         let side = self.across(dir);
-        let time = self.time;
-        // Each level adds a thicker, longer tail, a larger core and more loose pieces.
-        let level = f32::from(power - 1);
-        let large = smooth((r - 0.42) / 0.3);
-        let bulk = r * (1. - 0.18 * large) * (1.15 + 0.1 * level);
-        // Slots are fixed to the path, so a piece stays where it came loose, lifts and burns out.
-        let gap = (0.42 * r + 0.07) / (1. + 0.5 * level);
+        let gap = 0.38 * r + 0.07;
         let first = (flight / gap) as i64;
         for i in (first - (reach / gap) as i64 - 1).max(0)..=first {
             let k = i as usize % 512 * 29 + 7;
             let back = flight - i as f32 * gap;
-            let u = back / ((reach + gap) * (0.45 + 0.55 * rand(k + 4)));
-            if u >= 1. || rand(k + 5) < 0.25 {
+            let u = back / ((reach + gap) * (0.6 + 0.4 * rand(k + 4)));
+            if u >= 1. {
                 continue;
             }
             let s = rand(k) * 2. - 1.;
-            let big = rand(k + 1).powi(2);
-            let long = r * (1.2 + 2.6 * rand(k + 2)) * (1. - 0.4 * u);
-            let root = at - dir * (back - 0.3 * long)
-                + side * (s * bulk * (0.55 + 0.6 * u))
-                + UP * (0.45 * u * u * (0.4 + rand(k + 3)));
-            let lean = -dir * long + side * (s * 0.35 * long) + UP * (0.55 * u * long);
-            let bend = -dir * (0.5 * long) + side * ((rand(k + 6) - 0.5) * 0.5 * long);
-            self.tongue_of(
-                &[root, root + bend, root + lean],
-                bulk * (0.26 + 0.5 * big) * smooth(back / r) * keep,
-                3.5 - 2.7 * u - 0.5 * rand(k + 7),
-                (0.12 + 0.85 * u * u).max(1. - keep),
+            // It still flies along for a moment.
+            let drag = 0.35 * reach * (1. - (-2.2 * u).exp());
+            let p = at - dir * (back - drag)
+                + side * (s * r * (0.35 + 0.7 * u))
+                + UP * (u * u * (0.3 + 0.6 * rand(k + 3)));
+            let half = r * (1.55 + 0.8 * rand(k + 1)) * (1. - 0.2 * u);
+            let mut g = self.jet(
                 k,
+                p,
+                dir + UP * (0.5 * u),
+                half,
+                1.35,
+                0.2 + 0.78 * u.sqrt(),
             );
+            g.heat = 1.2 - 0.35 * rand(k + 2);
+            g.cover = keep * smooth(back / r + 0.2) * (1. - smooth((u - 0.35) / 0.65));
+            g.worn = 0.1 + 0.75 * u;
+            g.deep = 0.3 * r;
+            self.gas(g);
+            if i % 4 == 0 {
+                self.shimmer(p, half, 0.5 * (1. - u) * keep, k);
+            }
         }
-        // Tongues lick back from the core. Each lives briefly and none is like the next.
-        let room = smooth(flight / (3. * r));
-        for j in 0..8 + 3 * usize::from(power) {
-            let beat = time * (2.6 + 1.7 * rand(j * 23 + 7)) + rand(j * 23 + 8);
-            let k = (beat as usize % 256) * 71 + j * 23 + 11;
-            let u = beat.fract();
-            let s = rand(k) * 2. - 1.;
-            let long = r
-                * (2.2 + 0.5 * level + (3.9 + 0.9 * level) * rand(k + 1).powi(2))
-                * (0.35 + 0.65 * room)
-                * (0.3 + 0.7 * keep);
-            let root = at
-                + dir * (r * (0.55 - 0.5 * s.abs() - 0.9 * u))
-                + side * (s * bulk * (0.55 + 0.25 * u));
-            // Nothing trails back past the place it was thrown from.
-            let long = long.min(0.4 * r + 0.95 * flight);
-            let bow = side * ((rand(k + 2) - 0.5) * 0.45 * long);
-            let lean = -dir * long + side * (s * 0.22 * long) + UP * (0.22 * long * u);
-            self.tongue_of(
-                &[root, root + lean * 0.5 + bow, root + lean],
-                bulk * (0.26 + 0.34 * rand(k + 3)) * smooth(u * 5.) * smooth((1. - u) * 2.2) * keep,
-                3.9 - 0.7 * large - 1.5 * u - 0.7 * s.abs(),
-                0.25 * u,
-                k,
-            );
-        }
-        for j in 0..2 {
-            let s = j as f32 - 0.5;
-            let sway = (time * 21. + 2. * j as f32).sin() * 0.12;
-            self.lobe(&Lobe {
-                at: at - dir * (0.22 * r * j as f32) + side * ((0.35 * s + sway) * r),
-                out: dir,
-                r: bulk * (0.76 - 0.14 * j as f32) * keep,
-                heat: 3.75 - 1.05 * large,
-                worn: 0.05,
-                key: 5 + j,
-            });
-        }
-        self.heart(
-            at,
-            bulk * (0.75 - 0.35 * large),
-            (0.9 - 0.35 * large) * keep,
-        );
+        self.core(at, r * (1.05 + 0.1 * keep) * keep, 1.2, 5);
     }
 
-    /// A blast: a few masses in one body, long tongues, then smoke and embers.
-    /// Inferno is larger and slower, rises into a leaning column and comes apart from below.
+    /// A blast: a white flash, a ball of gas that rolls up and turns to smoke, fire that
+    /// shoots out over the ground, a pressure wave, thrown embers and scorched ground.
     pub(crate) fn blaze_burst(&mut self, b: &Burst) {
-        let (r, t) = (b.reach, b.t);
+        let (r, age) = (b.reach, b.age);
         let power = usize::from(b.power - 1);
-        let ease = 1. - (-b.t * if b.heavy { 5. } else { 7. }).exp();
-        let warded = b.normal.is_some();
-        let base = if warded {
-            b.at
-        } else {
-            pos(flat(b.at), 0.2 * r)
-        };
-        let start = pos(flat(b.at), if warded { b.at.y } else { 1.1 });
+        let last = if b.heavy { HEAVY_SMOKE } else { LIGHT_SMOKE };
+        let ground = pos(flat(b.at), 0.);
         // Fire never crosses a ward that stopped the shot.
         let outward = |mut d: Vec2| {
             if let Some(n) = b.normal {
@@ -875,230 +737,264 @@ impl Frame {
             }
             d
         };
+        let ward = b.normal.map(|n| pos(n, 0.));
+        let ease = 1. - (-9. * age).exp();
         self.singe_blast(b);
-        if !warded {
-            let mark = smooth(t * 7.) * (1. - smooth((t - 0.5) / 0.48));
-            self.stain(b.at, r, 1. - smooth(t * 1.9), 0.62 * mark);
-        }
-        if b.heavy && !warded {
+        if ward.is_none() {
+            let gone = 1. - smooth((age - 0.45 * SCORCH) / (0.55 * SCORCH));
+            let mark = smooth(age * 9.) * gone;
+            self.stain(b.at, r, 0.6 * (1. - smooth(age * 1.3)), 0.85 * mark);
             // Patches of ground glow and cool each at its own pace.
-            for i in 0..9 + 2 * power {
+            for i in 0..if b.heavy { 9 + 2 * power } else { 3 } {
                 let k = b.key + i * 47 + 23;
                 let d = circle(i as f32 * 2.4 + rand(k)) * (r * (0.12 + 0.62 * rand(k + 1)));
-                let cool = 1. - smooth(t * (0.8 + 1.5 * rand(k + 2)));
-                let a = smooth(t * 6. - 0.4) * (1. - smooth((t - 0.55 - 0.25 * rand(k + 4)) / 0.2));
+                let cool = 1. - smooth(age * (0.4 + 0.7 * rand(k + 2)));
                 let size = r * (0.12 + 0.24 * rand(k + 3).powi(2));
-                self.stain(pos(flat(b.at) + d, 0.), size, cool, 0.7 * a);
+                let cool = cool * (0.25 + 0.75 * rand(k + 4).powi(2));
+                self.stain(ground + pos(d, 0.), size, cool, 0.6 * mark);
             }
         }
-        let climb = if b.heavy { 1.5 } else { 0.75 };
-        // Thin smoke climbs out of the places where the fire tore first.
-        for i in 0..if b.heavy {
-            11 + 3 * power
-        } else {
-            6 + 2 * power
-        } {
+        if age > last {
+            return;
+        }
+        // Fast through the fire, then slowly through the smoke.
+        let picture = |age: f32, last: f32| {
+            let age = age.max(0.);
+            0.03 + 0.62 * (1. - (-age / 0.15).exp()) + 0.35 * (age / last).min(1.)
+        };
+        // A short punch may hide who was hit. Then the gas opens round them, wider and wider.
+        let hollow = pos(b.struck, 0.85);
+        // Once it is thin enough to see through, the smoke may close again.
+        let open = r * (0.95 * smooth((age - 0.03) / 0.17) - 0.75 * smooth((age - 0.24) / 0.3));
+        // Fire turns to thin smoke within half a second.
+        let thin = 1. - 0.62 * smooth((age - 0.12) / 0.2);
+        // The middle, then smaller ones that go off a moment later beside it.
+        for i in 0..if b.heavy { 5 } else { 2 } {
             let k = b.key + i * 61 + 9;
-            let late = 0.2 + 0.22 * rand(k + 5);
-            let u = (t - late) / (1. - late);
-            if u <= 0. {
+            let late = if i == 0 { 0. } else { 0.008 * i as f32 };
+            let own = if i == 0 {
+                last
+            } else {
+                last * (0.3 + 0.4 * rand(k))
+            };
+            if age < late || age - late >= own {
                 continue;
             }
-            let d = pos(outward(circle(i as f32 * 2.4 + rand(k))), 0.) * (0.25 + 0.5 * rand(k + 1));
-            self.lobe(&Lobe {
-                at: base + d * r + UP * (r * (0.25 + 0.3 * rand(k + 2) + climb * u)),
-                out: UP + d * 0.5,
-                r: r * (0.2 + 0.24 * rand(k + 4)) * smooth(u * 4.) * (1. + 0.5 * u),
-                heat: 0.45 - 1.2 * u,
-                worn: 0.08 + 0.88 * smooth((u - 0.25) / 0.75),
-                key: k,
-            });
+            let u = (age - late) / own;
+            let a = picture(age - late, own);
+            let mut half = r / 0.7 * (1. + 0.3 * (-12. * age).exp());
+            let mut at = ground;
+            if i > 0 {
+                half *= 0.36 + 0.32 * rand(k + 1).powi(2);
+                let d = outward(circle(i as f32 * 2.1 + rand(b.key) * TAU));
+                at += pos(d, 0.) * (r * (0.24 + 0.24 * rand(k + 2)));
+            }
+            if let Some(n) = ward {
+                half *= 0.6;
+                at = b.at + n * (0.3 * r) - UP * (0.4 * half);
+            }
+            at += UP * (0.6 * half + 0.5 * r * u.powf(0.8));
+            let mut p = self.billow(Show::Boom, k, at, half, a);
+            p.heat =
+                (0.95 + 0.75 * (-15. * age).exp()) * (1. - 0.78 * smooth((age - 0.075) / 0.22));
+            p.cover = thin * (1. - smooth((u - 0.4) / 0.6));
+            p.worn = 0.05 + 0.3 * smooth((age - 0.08) / 0.3) + 0.45 * u * u;
+            p.lit = 1. - 0.75 * smooth((age - 0.12) / 0.25);
+            p.deep = 0.3 * r;
+            (p.hollow, p.open) = (hollow, open);
+            self.gas(p);
         }
-        // Tongues reach out of the body, bend upward and break off. Lengths differ widely.
-        let n = if b.heavy { 14 } else { 9 } + 4 * power;
-        // Heavy tongues are long and thin for their size, so none ends as a chip.
-        let (short, slim) = if b.heavy { (0.46, 0.72) } else { (0.32, 1.) };
+        // Fire runs out over the ground to the real edge of the blast.
+        let n = if b.heavy { 11 } else { 7 } + 2 * power;
         for i in 0..n {
             let k = b.key + i * 41;
-            let late = 0.02 + 0.2 * rand(k + 1);
-            let u = (t - late) / (0.34 + 0.3 * rand(k + 2));
-            if !(0. ..1.).contains(&u) {
+            let t = age / (0.2 + 0.24 * rand(k + 2)) / if b.heavy { 1.2 } else { 1. };
+            if t >= 1. {
                 continue;
             }
-            let high = 0.9 * rand(k + 3).powi(2);
-            let turn = (i as f32 + 0.8 * rand(k)) * TAU / n as f32;
-            let d = pos(outward(circle(turn)) * (1. - 0.5 * high), high);
-            let long = r * (short + 0.55 * rand(k + 4).powi(2)) * smooth(u * 4.) * (1. - 0.35 * u);
-            // The tip ends at the real edge of the blast.
-            let tip = r * (0.72 + 0.28 * rand(k + 5)) * (0.55 + 0.45 * smooth(u * 2.5));
-            let rise = UP * (r * (0.05 + 0.4 * u * u));
-            let end = base + d * tip + rise + UP * (0.45 * long * u);
-            let root = base + d * (tip - long).max(0.1 * r) + rise;
-            let mid = root.lerp(end, 0.5) + self.across(d) * ((rand(k + 6) - 0.5) * 0.4 * long);
-            self.tongue_of(
-                &[
-                    start.lerp(root, ease),
-                    start.lerp(mid, ease),
-                    start.lerp(end, ease),
-                ],
-                r * slim * (0.07 + 0.11 * rand(k + 7)) * (1. - 0.4 * u),
-                3.3 - 2.5 * u - 0.6 * rand(k + 8),
-                0.1 + 0.8 * u * u,
-                k,
+            let d = pos(
+                outward(circle((i as f32 + 0.8 * rand(k)) * TAU / n as f32)),
+                0.,
             );
+            let half = r * (0.18 + 0.26 * rand(k + 4)) * (0.45 + 0.55 * ease);
+            let far = r * (0.12 + (0.34 + 0.34 * rand(k + 5)) * ease);
+            let high = ward.map_or(0.5 * half, |_| b.at.y) + 0.2 * r * t * t;
+            let at = pos(flat(b.at), high) + d * far;
+            let mut p = self.jet(k, at, d + UP * (0.5 * t), half, 1.3, 0.1 + 0.85 * t.sqrt());
+            p.heat =
+                (1.12 - 0.3 * rand(k + 6) - 0.4 * smooth(age / 0.1)) * (1. - 0.8 * smooth(t * 1.3));
+            p.lit = 1. - t;
+            p.cover = 1. - smooth((t - 0.4) / 0.6);
+            p.worn = 0.12 + 0.75 * t;
+            p.deep = 0.25 * half;
+            (p.hollow, p.open) = (hollow, 0.8 * open);
+            self.gas(p);
         }
-        // One card holds the whole body, so its masses merge instead of covering each other.
-        let (right, eye) = (self.cam.right, self.cam.eye);
-        let bearing = |d: Vec3| (-d.dot(eye)).atan2(d.dot(right));
-        let ward = b.normal.map_or(9., |n| bearing(pos(n, 0.)));
-        let c = vec4(t, r, ward, bearing(b.dir));
-        let at = base + self.cam.eye * (0.6 * r);
-        let (x, seed) = (self.cam.right * (r * 1.6), rand(b.key) * 40.);
-        if b.heavy {
-            let up = self.cam.up * r;
-            self.card(at + up * 0.55, x, up * 2.1, c, COLUMN, seed);
-        } else {
-            self.card(at, x, self.cam.up * (r * 1.6), c, BLAST, seed);
+        // Low smoke creeps out over the scorched ground, so the cloud above has a foot.
+        for i in 0..if b.heavy && ward.is_none() { 8 } else { 0 } {
+            let k = b.key + i * 37 + 5000;
+            let u = age / (last * (0.45 + 0.4 * rand(k)));
+            if u >= 1. {
+                continue;
+            }
+            let d = pos(circle((i as f32 + rand(k + 1)) * TAU / 8.), 0.);
+            let far = r * (0.25 + (0.35 + 0.3 * rand(k + 2)) * u.sqrt());
+            let half = r * (0.2 + 0.16 * rand(k + 3)) * (0.7 + 0.5 * u);
+            let at = ground + d * far + UP * (0.3 * half + 0.25 * r * u * u);
+            let mut p = self.jet(k, at, d + UP * (0.3 + 0.5 * u), half, 1.4, 0.62 + 0.36 * u);
+            (p.heat, p.lit) = (0.3, 0.3);
+            p.cover = 0.5 * smooth((age - 0.1) / 0.2) * (1. - smooth(u));
+            p.worn = 0.25 + 0.6 * u;
+            p.deep = 0.4 * half;
+            self.gas(p);
         }
-        let glow = 1. - smooth((t - 0.04) / 0.08);
-        self.heart(
-            start.lerp(base + UP * (0.25 * r), ease),
-            r * if b.heavy { 0.2 } else { 0.3 },
-            0.6 * glow,
-        );
-        // The head carries into the blast, so contact never drops a frame of fire.
-        let left = 1. - smooth(b.age / 0.07);
-        if left > 0.02 && b.flight > 0.3 {
-            let reach = 2.6 * (0.55 + 0.45 * f32::from(b.power));
-            self.comet(start, b.dir, b.head(), b.flight, reach, left, b.power);
-        }
-        // Burning pieces thrown clear. They tumble, trail and go out where they land.
-        for i in 0..if b.heavy { 6 } else { 2 } + 3 * power {
+        // Burning pieces thrown clear, each with its own trail of smoke.
+        for i in 0..if b.heavy { 5 } else { 2 } + 2 * power {
             let k = b.key + i * 83 + 17;
-            let u = t * (1.1 + 0.7 * rand(k + 5)) - 0.05;
-            if !(0. ..1.).contains(&u) {
-                continue;
-            }
+            let pace = 1.3 + 0.7 * rand(k + 5);
             let d = pos(outward(circle(i as f32 * 2.4 + 2. * rand(k))), 0.);
-            let tall = r * (0.35 + 0.65 * rand(k + 1));
+            let tall = r * (0.45 + 0.6 * rand(k + 1));
             let path = |u: f32| {
-                pos(flat(b.at), 0.1) + d * (r * (0.3 + 0.66 * u)) + UP * (tall * 4. * u * (1. - u))
+                ground + d * (r * (0.2 + 0.95 * u)) + UP * (0.1 + tall * 4. * u * (1. - u))
             };
-            let tail = 0.1 + 0.16 * rand(k + 3);
-            self.tongue_of(
-                &[
-                    path(u),
-                    path((u - 0.5 * tail).max(0.)),
-                    path((u - tail).max(-0.1)),
-                ],
-                r * slim * slim * (0.025 + 0.035 * rand(k + 2)) * smooth(u * 8.),
-                3.6 - 2.4 * u,
-                0.1 + 0.85 * smooth((u - 0.5) / 0.5),
-                k,
-            );
+            for j in 0..9 {
+                // Trail pieces are set down along the path and stay there.
+                let set = j as f32 * 0.09;
+                let since = age - set / pace;
+                let u = since / 0.3;
+                if !(0. ..1.).contains(&u) {
+                    continue;
+                }
+                let at = path(set) + UP * (0.25 * u * u);
+                let way = path(set + 0.05) - path(set);
+                let half = r * (0.04 + 0.05 * rand(k + j * 3)) * (0.7 + 1.1 * u);
+                let mut p = self.jet(k + j * 5, at, way, half, 1.5, 0.25 + 0.75 * u.sqrt());
+                p.heat = 0.95 - 0.7 * smooth(u * 3.5);
+                (p.cover, p.worn, p.lit) = (0.7 * (1. - smooth(u)), 0.25 + 0.65 * u, 0.4);
+                (p.hollow, p.open) = (hollow, 0.8 * open);
+                self.gas(p);
+            }
+            let u = age * pace;
+            if u < 1. {
+                let v = (path(u + 0.02) - path(u)) * (50. * pace);
+                self.hot_drop(path(u), v, 0.045 * grow(b.power), 1.6 - 0.8 * u, 1.);
+            }
         }
-        for j in 0..if b.heavy { 18 } else { 8 } * (power + 1) {
+        // The head carries into the blast, so contact never drops a frame of fire.
+        let left = 1. - smooth(age / 0.07);
+        if left > 0.02 && b.flight > 0.3 {
+            let start = pos(flat(b.at), if ward.is_some() { b.at.y } else { 1.1 });
+            let reach = 2.6 * (0.55 + 0.45 * f32::from(b.power));
+            self.comet(start, b.dir, b.head(), b.flight, reach, left);
+        }
+        let middle = ward.map_or(ground + UP * (0.55 * r), |n| b.at + n * 0.2);
+        let flash = 1. - smooth(age / 0.075);
+        self.shine(middle, r * (1. + 4. * age), FLASH, 1.5 * flash);
+        self.shine(middle, r * 1.5, EMBER, 0.32 * (1. - smooth(age / 0.3)));
+        let wave = age / if b.heavy { 0.3 } else { 0.2 };
+        if wave < 1. && ward.is_none() {
+            let wide = r * (0.5 + 1.7 * (1. - (1. - wave) * (1. - wave)));
+            let at = ground + UP * 0.1;
+            let mut p = Plume::new(Show::Shock, 0, at, Vec3::X * wide, Vec3::Z * wide, 0.);
+            (p.cover, p.deep) = ((1. - wave) * if b.heavy { 1. } else { 0.6 }, 1.);
+            self.gas(p);
+        }
+        let hot = smooth(age * 8.) * (1. - smooth((age - 0.15) / 0.8));
+        self.shimmer(
+            middle + UP * (r * (0.5 + 0.5 * age)),
+            r * 1.25,
+            0.4 * hot,
+            b.key,
+        );
+        for j in 0..if b.heavy { 34 } else { 15 } * (power + 1) {
             let k = b.key + j * 31 + 11;
             let d = outward(circle(rand(k) * TAU));
-            let v = pos(d * (r * (0.7 + 2.6 * rand(k + 1))), 2.2 + 4.2 * rand(k + 2)) + b.dir * 0.6;
-            let s = 0.034 * (0.7 + 0.6 * rand(k + 3)) * smooth(b.age * 9. - 0.3);
-            self.spark(
-                b.at,
-                v,
-                b.age,
-                if b.heavy { 0.82 } else { 0.47 } * (0.65 + 0.35 * rand(k + 4)),
-                s,
-            );
+            let fast = rand(k + 1);
+            let up = 1.6 + 6.4 * rand(k + 2);
+            let v = pos(d * (r * (0.9 + 4.2 * fast * fast)), up) + b.dir * 0.6;
+            let life = if b.heavy { 1.15 } else { 0.62 } * (0.4 + 0.6 * rand(k + 4));
+            let size = 0.024 + 0.034 * rand(k + 3).powi(3);
+            self.spark(middle, v, age, life, size);
         }
     }
 
-    pub(crate) fn blaze_character(&mut self, licks: &[Lick], heat: f32, trail: Vec3, power: u8) {
+    pub(crate) fn blaze_character(
+        &mut self,
+        licks: &[Lick],
+        chest: Vec3,
+        heat: f32,
+        trail: Vec3,
+        power: u8,
+    ) {
         let s = heat.sqrt();
-        let extra = usize::from(power - 1);
-        let taller = 1. + 0.16 * extra as f32;
-        for l in licks {
-            for j in 0..4 + extra {
-                let k = l.key + j * 7;
-                let beat = 0.65 + 0.35 * (self.time * (6.5 + 3. * rand(k)) + rand(k) * TAU).sin();
-                let aside = self.cam.right * ((rand(k + 1) - 0.5) * 0.2);
-                let root = l.root + self.cam.eye * 0.14 - UP * 0.06 + aside;
-                let tall = l.length * taller * (0.8 + 0.9 * rand(k + 2)) * beat * s;
-                let lean = (UP + l.out * 0.25 + trail * 0.25) * tall;
-                self.tatter(
-                    root,
-                    lean,
-                    (0.085 + 0.06 * rand(k + 3)) * s,
-                    3.6 - 0.8 * rand(k + 4),
-                    k,
-                );
+        let taller = 1. + 0.16 * f32::from(power - 1);
+        for (i, l) in licks.iter().enumerate() {
+            let k = l.key;
+            let half = l.length * taller * (0.75 + 0.45 * rand(k + 2)) * s;
+            let root = l.root + self.cam.eye * 0.14 - UP * 0.08;
+            let at = root + self.cam.up * (0.78 * half) + trail * (0.12 * half);
+            let age = (self.time * (0.9 + 0.4 * rand(k + 3)) + rand(k + 4)).fract();
+            let mut p = self.billow(Show::Lick, k, at, half, age);
+            // Movement drags the tops along and leaves the roots on the body.
+            p.y += trail * (0.16 * half);
+            // It licks round the character and leaves the chest clear.
+            (p.hollow, p.open) = (chest, 0.42 * taller);
+            (p.heat, p.cover, p.worn, p.deep) = (1.1, 0.88 * s.min(1.), 0.3, 0.1);
+            self.gas(p);
+            if i % 4 == 0 {
+                self.shimmer(at + UP * 0.3, half * 1.2, 0.5 * s, k);
             }
-            let u = (self.time * 1.7 + rand(l.key + 9)).fract();
-            let v = l.out * 1.1 + UP * 1.8 + trail * 0.3;
-            self.spark(l.root, v, u * 0.5, 0.5, 0.02 * s * smooth(u * 5.));
+            for j in 0..2 {
+                let u = (self.time * 1.3 + rand(k + 9 + j)).fract();
+                let v = l.out * 1.3 + UP * 2.6 + trail * 0.3;
+                self.spark(l.root, v, u * 0.7, 0.7, 0.014 * s * smooth(u * 5.));
+            }
         }
     }
 
     pub(crate) fn blaze_pine(&mut self, low: Vec3, peak: Vec3, key: usize, heat: f32, flame: f32) {
         let time = self.time;
         let grow = heat.sqrt() * (0.4 + 0.6 * flame.sqrt());
-        for i in 0..14 {
+        // Dark smoke climbs from the top.
+        for i in 0..6 {
             let k = key + i * 53 + 200;
-            let u = (time * 0.4 + i as f32 / 14. + 0.1 * rand(k)).fract();
+            let u = (time * 0.4 + i as f32 / 6. + 0.1 * rand(k)).fract();
             let side = self.cam.right * ((rand(k + 1) - 0.5) * (0.4 + 1.1 * u));
-            self.lobe(&Lobe {
-                at: peak + UP * (0.1 + 1.7 * u) + side,
-                out: UP + side * 0.4,
-                r: (0.12 + 0.2 * rand(k + 2).powi(2)) * grow * smooth(u * 5.),
-                heat: 2.6 - 4.6 * u,
-                worn: smooth((u - 0.35) / 0.6),
-                key: k,
-            });
+            let at = peak + UP * (0.1 + 2.1 * u) + side;
+            let half = (0.4 + 0.75 * u) * grow;
+            let mut p = self.jet(k, at, UP + side * 0.4, half, 1.1, 0.5 + 0.5 * u);
+            p.cover = 0.8 * smooth(u * 5.) * (1. - smooth((u - 0.4) / 0.6));
+            (p.worn, p.tint) = (0.2 + 0.6 * u, SMOKE * 0.6);
+            self.gas(p);
         }
-        for i in 0..26 {
+        for i in 0..12 {
             let k = key + i * 31 + 7;
-            let u = (i as f32 + rand(k)) / 26.;
+            let u = (i as f32 + rand(k)) / 12.;
             let wide = (1. - 0.75 * u) * (0.35 + 0.65 * flame);
             let out = self.cam.right * ((rand(k + 1) * 2. - 1.) * wide);
             let root = low.lerp(peak, u) + out + self.cam.eye * (0.8 * rand(k + 2) - 0.1);
-            let beat = 0.75 + 0.25 * (time * (6. + 3. * rand(k)) + rand(k + 3) * TAU).sin();
-            if i % 4 == 0 {
-                let r = (0.13 + 0.14 * rand(k + 5)) * grow * (0.8 + 0.2 * beat);
-                self.lobe(&Lobe {
-                    at: root,
-                    out: UP + out * 0.3,
-                    r,
-                    heat: 3.3 - 0.6 * rand(k + 6),
-                    worn: 0.2,
-                    key: k,
-                });
+            let half = (0.6 + 0.45 * rand(k + 4)) * grow;
+            self.lick(root, half, 0.95, 0.3, k);
+            for j in 0..2 {
+                let u = (time * 0.7 + rand(k + j)).fract();
+                self.spark(root, out + UP * 2.8, u * 0.9, 0.9, 0.016 * grow);
             }
-            let lean = UP * ((0.45 + 0.75 * rand(k + 4)) * grow * beat) + out * 0.2;
-            self.tatter(
-                root,
-                lean,
-                (0.09 + 0.12 * rand(k + 5)) * grow,
-                3.7 - 0.9 * rand(k + 6),
-                k,
-            );
-            let u = (time * 0.7 + rand(k)).fract();
-            self.spark(root, out + UP * 2.4, u * 0.8, 0.8, 0.018 * grow);
         }
+        self.shimmer(peak + UP * 0.7, 1.4 * grow, 0.8 * grow, key);
     }
 
-    /// Hot stone. Whole facets take the tint, so the rock keeps its planes.
+    /// Stone that fire struck: soot round the place, with a dull glow in its middle.
     pub(crate) fn blaze_stone(&mut self, first: usize, at: Vec3, hot: f32) {
-        for f in self.solid[first..].as_chunks_mut::<3>().0 {
-            if f[0].ink[2] != 1. {
+        for v in &mut self.solid[first..] {
+            if v.ink[2] != 1. {
                 continue;
             }
-            let mid = f.iter().map(|v| Vec3::from_array(v.position)).sum::<Vec3>() / 3.;
-            let near = 1. - smooth(mid.distance(at) / 1.35);
-            let c = rgb(0xd9541f) * (0.8 * hot * near);
-            for v in f {
-                for (a, b) in v.color.iter_mut().zip(c.to_array()) {
-                    *a += b;
-                }
+            let near = 1. - smooth(Vec3::from_array(v.position).distance(at) / 1.5);
+            let soot = 1. - 0.62 * hot * near;
+            for (a, dark) in v.color.iter_mut().zip([1., 0.94, 0.88]) {
+                *a *= soot * (1. - (1. - dark) * near);
             }
         }
+        self.shine(at, 0.75, EMBER, 0.5 * hot);
     }
 }

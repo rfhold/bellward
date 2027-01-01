@@ -7,6 +7,7 @@ use crate::{
     sim::{
         BENCHES, Balance, Mishap, Numbers, Recipe, Skill, Station,
         items::{BELT, ITEMS, element},
+        stations::SKY,
     },
 };
 use serde_json::{Value, json};
@@ -103,7 +104,9 @@ pub fn book(text: &str) -> Option<Value> {
 
 /// Where a kind of station stands.
 fn houses(station: Station) -> String {
-    let all = BENCHES.iter().filter(|b| b.station == station);
+    let all = BENCHES
+        .iter()
+        .filter(|b| b.station == station && b.house != SKY);
     let all: Vec<_> = all
         .map(|b| {
             let label = &TOWN[b.house].label;

@@ -1,12 +1,12 @@
 -- A guard. The game writes `cfg` above this: name, posts, looks, hello, guards, folk.
 -- It steps in only against whoever it saw strike first. A red mark alone is no reason.
-local FORGET = 20 -- seconds after which a blow no longer counts
 local greeted = {}
 
 local function fresh(b)
 	return b and view.time - b.last < FORGET
 end
 local function against(who, line)
+	wanted[who.name] = view.time
 	if not foe then
 		foe = who.name
 		say(line)
@@ -27,10 +27,12 @@ local function saw(by, victim)
 		return
 	end
 	-- Whoever hits back is not the one who began.
-	local other = blows[victim.name]
-	if fresh(other) and other.on == by.name then
+	local before = hits[victim.name] and hits[victim.name][by.name]
+	if before and view.time - before < FORGET then
 		return
 	end
+	hits[by.name] = hits[by.name] or {}
+	hits[by.name][victim.name] = view.time
 	local b = blows[by.name]
 	if not fresh(b) or b.on ~= victim.name then
 		b = { on = victim.name, first = view.time, last = view.time }
@@ -53,8 +55,9 @@ on("other_hurt", function(e) saw(e.by, e.who) end)
 on("said", function(e)
 	-- Only the watch can call the watch.
 	if e.word == "attack" and e.by and cfg.guards[e.by.name] and e.who and not e.who.animal
-		and not foe and not cfg.guards[e.who.name] and distance(home, e.who) < LEASH then
-		foe = e.who.name
+		and not cfg.guards[e.who.name] and distance(home, e.who) < LEASH then
+		wanted[e.who.name] = view.time
+		foe = foe or e.who.name
 	end
 end)
 

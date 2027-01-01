@@ -1,0 +1,8 @@
+# The north wall of the castle and the west wall up to the gatehouse. Both are solid; one walks on top.
+ground grass
+storey
+  fill ward 0,10 1,10 1,15 2,15 2,16 4,16 4,17 1,17 0,16
+  none 0,10 1,10
+  none 4,16 4,17
+  roof flat
+  rail 1,10 1,15 2,15 2,16 4,16

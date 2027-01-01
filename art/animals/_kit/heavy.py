@@ -146,8 +146,8 @@ def boulder(s, half, size, wind=None, blow=.14, by='Hands', ahead=.80, lift=.95,
     return act(s, keys, [('L', w - .02, h - .01, .02, step, .08), ('L', h + .55 * k, h + .90 * k, 0, 0, .06)], hits=[h], by=by, **more)
 
 
-def fists(s, half, wind=None, blow=None, by='Crash', ahead=1.12, up=.09, high=.72, stay=.22, aim=None, deep=1., **more):
-    """Both fists from over the head to the ground; the body falls after them and stays there. half: metres between a fist and the middle."""
+def fists(s, half, wind=None, blow=None, by='Crash', ahead=1.12, up=.09, high=.72, stay=.22, aim=None, deep=1., tall=False, **more):
+    """Both fists from over the head to the ground; the body falls after them and stays there. half: metres between a fist and the middle. tall: the arms go up at once and the whole body stretches on its toes."""
     r = s.rig; w, h, k = times(s, wind, blow); b = h - w; t = h + stay * k; x = half / r.leg; A = r.arm; side = (r.at['UpperArm.L'][0] - half) / A; over = lambda up, z: (x, (r.at['UpperArm.L'][1] + up * A) / r.leg, z * A / r.leg, 1)
     keys = [(w * .28, dict(hips=(0, -.15, .02), lean=(10, 0, 0), chest=(16, 0, 0), head=(4, 0, 0))), (w * .84, dict(hips=(0, .0, -.08), lean=(-9, 0, 0), chest=(-22, 0, 0), head=(4, 0, 0), jaw=(18,))), (w, dict(hips=(0, .0, -.10), lean=(-10, 0, 0), chest=(-25, 0, 0))), (h - b * .42, dict(hips=(0, -.12, .04), chest=(12, 0, 0))),
             (h, dict(hips=(0, -.40 * deep, .12), lean=(38, 0, 0), chest=(56, 0, 0), head=(26, 0, 0), jaw=(24,))), (h + .09 * k, dict(hips=(0, -.44 * deep, .13), lean=(41, 0, 0), chest=(61, 0, 0), head=(22, 0, 0))), (t, dict(hips=(0, -.42 * deep, .11), lean=(39, 0, 0), chest=(58, 0, 0), head=(10, 0, 0), jaw=(8,))),
@@ -155,6 +155,8 @@ def fists(s, half, wind=None, blow=None, by='Crash', ahead=1.12, up=.09, high=.7
     for q in 'LR':
         for i, v in ((0, {'hand': (.24, -.55, .45), 'elbow': (1, -.2, -.5)}), (1, {'hand': (-side, high, .10), 'elbow': (1, 0, .6), 'toe': (10, 0), 'open': (0,), 'spot': over(high, -.12)}), (2, {'hand': (-side, high, .02), 'elbow': (1, 0, .6), 'spot': over(high - .02, -.32), 'toe': (12, 0)}), (3, {'hand': (-side, high * .85, .58), 'spot': over(.22, 1.40)}),
                      (4, {'hand': (-side, -.60, .70), 'elbow': (1, .1, -.2), 'spot': (x, up, ahead, 1), 'toe': (0, 0), 'open': (0,)}), (6, {'spot': (x, up, ahead, 1)}), (7, {'hand': (.16, -.78, .36), 'elbow': (.8, 0, -.8), 'spot': (x * 1.3, up + .3, ahead * .8, 0)})): keys[i][1].update({a + q: c for a, c in v.items()})
+    if tall:
+        for q, v in zip(keys, (dict(hips=(0, .02, -.02), lean=(-4, 0, 0), chest=(-10, 0, 0), head=(-4, 0, 0), handL=(.34, .10, .62), handR=(.34, .10, .62), elbowL=(1, 0, .1), elbowR=(1, 0, .1), toeL=(8, 0), toeR=(8, 0)), dict(hips=(0, .08, -.04), lean=(-14, 0, 0), chest=(-30, 0, 0), head=(-6, 0, 0), jaw=(30,), toeL=(26, 0), toeR=(26, 0)), dict(hips=(0, .09, -.05), lean=(-15, 0, 0), chest=(-33, 0, 0), toeL=(28, 0), toeR=(28, 0)))): q[1].update(v)
     if aim: [q.update(aimR=(*aim, 1)) for _, q in keys[:-1]]
     return act(s, keys, hits=[h], by=by, **more)
 

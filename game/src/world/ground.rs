@@ -6,7 +6,10 @@ use crate::{
     build::land::LAND,
     draw::*,
     sim::{Body, Snapshot, items, land::depth, stay},
-    spells::beam::smooth,
+    spells::{
+        beam::smooth,
+        gale::{Settling, settling},
+    },
     terrain::{Area, Haunt, TERRAIN, Within},
     world::water::{Lot, Plot},
 };
@@ -26,13 +29,25 @@ pub(crate) struct World {
     /// How areas meet at whole metres. See `Frame::blend`.
     pub(crate) blend: HashMap<(i32, i32), Option<f32>>,
     pub(crate) tiles: HashMap<(i32, i32), crate::world::kept::Tile>,
+    pub(crate) heights: crate::world::kept::Heights,
+    /// Floor and rock of the caves by tile: the floor under -1, rock by the direction of the eye.
+    pub(crate) cave: HashMap<(i32, i32, i32), crate::world::kept::Patch>,
     /// Cliffs, bridges, fences and the like, by their place in `features::PLACES`.
     pub(crate) built: HashMap<usize, crate::world::kept::Patch>,
+    /// The island in the sky and its loose rocks.
+    pub(crate) isle: Vec<crate::world::kept::Patch>,
+    /// The clouds round it that are on the graphics card, and how far past the picture a bank is built.
+    pub(crate) banks: crate::world::isle::Banks,
+    pub(crate) slack: f32,
     pub(crate) boats: Vec<Vec<Vertex>>,
     pub(crate) pond: Option<crate::world::kept::Patch>,
     pub(crate) stands: HashMap<usize, crate::world::wild::Stand>,
     pub(crate) shapes: crate::world::wild::Shapes,
     pub(crate) snow: crate::world::weather::Snow,
+    /// Webs that lie still, as they were last built.
+    pub(crate) sheets: Vec<crate::world::silk::Sheet>,
+    /// What camels spat, and where it ended.
+    pub(crate) spat: Vec<crate::world::spit::Spat>,
     /// Shadows of loose items by catalog index and place.
     #[cfg(feature = "native")]
     pub(crate) items: HashMap<(crate::sim::items::ItemIndex, [u32; 3]), Vec<Vertex>>,
@@ -60,18 +75,41 @@ pub(crate) fn wind(state: &Snapshot, at: Vec2) -> Vec2 {
     state.airflow(at)
         + crate::spells::healing::breeze(state, at)
         + crate::spells::air::draft(state, at)
+        + crate::spells::gale::pressed(state, at)
+        + crate::spells::gale::own_draft(state, at)
+}
+/// A piece of a plant, seen from its root, bent by a wind. It turns round the root and keeps its length.
+/// `lean` is how far its corner moves in a full wind. Repeated in kept.wgsl.
+fn bowed(p: Vec3, wind: Vec2, lean: f32) -> Vec3 {
+    let force = wind.length();
+    // A wind can be so weak that its length is zero though it is not.
+    if force < 1e-5 {
+        return p;
+    }
+    let way = wind / force;
+    let (along, long) = (flat(p).dot(way), flat(p).dot(way).hypot(p.y));
+    if long < 1e-4 {
+        return p;
+    }
+    let share = (0.55 + 0.45 * lean / long).min(1.);
+    let bent = share * (1. - (-1.7 * force).exp());
+    let old = along.atan2(p.y);
+    // Most of it turns as a whole, or broad leaves grow thin.
+    let new = (old + (1.35 - 0.45 * old) * bent).min(1.48f32.max(old));
+    p + pos(way * (long * new.sin() - along), long * new.cos() - p.y)
 }
 /// Circles round all places where `wind` is more than a breath.
-pub(crate) fn windy(state: &Snapshot) -> Vec<(Vec2, f32)> {
+pub(crate) fn windy(state: &Snapshot, past: &Settling) -> Vec<(Vec2, f32)> {
     use crate::sim::{Kind::*, Spell::*};
-    let effects = state.effects.iter().filter_map(|e| match e.kind {
-        Wave(Vortex) => Some((e.a, e.radius())),
+    let past = past.iter().filter(|p| p.0 < state.tick).map(|p| &p.1);
+    let effects = (state.effects.iter().chain(past)).filter_map(|e| match e.kind {
+        Wave(Vortex) => Some((e.a, e.radius() + 0.5)),
         Wave(Gust) => Some((e.a, e.radius() + 1.7)),
         Wave(Mend | Revive) => Some((e.a, e.radius() + 1.3)),
         Ray(Link) => Some((e.b, 2.2 * e.size().max(1.))),
         Ray(Push) => {
             let long = e.a.distance(e.b) + 0.4;
-            let wide = (0.46 + 0.17 * long) * e.size();
+            let wide = (0.46 + 0.17 * long) * e.size() * crate::spells::gale::ASIDE;
             Some(((e.a + e.b) / 2., long / 2. + 0.2 + wide))
         }
         _ => None,
@@ -79,6 +117,14 @@ pub(crate) fn windy(state: &Snapshot) -> Vec<(Vec2, f32)> {
     let lulls = state.lulls.iter();
     effects
         .chain(lulls.map(|l| (l.at, crate::spells::air::reach(l))))
+        .chain(
+            (state.play.iter().flat_map(|p| &p.cues)).filter_map(|c| match c.kind {
+                crate::sim::CueKind::Own(5, level) => {
+                    Some((c.at, crate::spells::gale::own_far(level) + 0.5))
+                }
+                _ => None,
+            }),
+        )
         .collect()
 }
 
@@ -93,7 +139,6 @@ pub(crate) struct Palette {
     pub leaf: [u32; 4],
     pub petal: u32,
     pub stone: u32,
-    pub ripple: u32,
     /// Height and density of the haze sheet.
     pub haze: (f32, f32),
 }
@@ -106,7 +151,6 @@ pub(crate) static PALETTE: Palette = Palette {
     leaf: [0xa86a3c, 0x8a4c35, 0x7a6650, 0x5c3b34],
     petal: 0xf0d3c0,
     stone: 0x857f8c,
-    ripple: 0xb9c6ff,
     haze: (0.45, 0.17),
 };
 
@@ -220,6 +264,12 @@ impl Frame {
                 .push(Vertex::new(p[i], c[i].extend(1.), 146., lean[i], 0., 0.));
         }
     }
+    /// Leaves since `first` grow this far from the middle of their plant. They bend round that place.
+    fn rooted(&mut self, first: usize, off: Vec2) {
+        for v in &mut self.solid[first..] {
+            (v.ink[1], v.ink[3]) = (off.x, off.y);
+        }
+    }
     /// A leaf folded along its spine: one lit side, one shaded side.
     pub(crate) fn frond(&mut self, [root, mid, tip]: [Vec3; 3], width: f32, c: Vec3, lean: f32) {
         let w = (tip - root).cross(UP).normalize_or(Vec3::X) * width;
@@ -301,6 +351,7 @@ impl Frame {
     pub(crate) fn blades(&mut self, at: Vec2, size: f32, count: usize, key: usize, shade: Vec3) {
         let look = &PALETTE;
         for j in 0..count {
+            let first = self.solid.len();
             let k = key + j * 19;
             let d = pos(circle(j as f32 * 2.4 + rand(k)), 0.);
             let root = pos(at, -0.005) + d * size * 0.34 * rand(k + 5);
@@ -313,6 +364,7 @@ impl Frame {
             let bend = [0., 0.36 * length, 1.12 * length];
             self.sheet([root, mid - w, tip], [c * 0.30, c * 0.64, c * 0.82], bend);
             self.sheet([root, mid + w, tip], [c * 0.34, c, c * 1.22], bend);
+            self.rooted(first, flat(root) - at);
         }
     }
     pub(crate) fn fern(&mut self, at: Vec2, size: f32, key: usize) {
@@ -348,6 +400,7 @@ impl Frame {
             rgb(PALETTE.petal)
         };
         for n in 0..6 {
+            let first = self.solid.len();
             let k = key + n * 9;
             let root = at + circle(n as f32 * 2.4) * 0.30 * rand(k).sqrt();
             let tall = (0.14 + 0.14 * rand(k + 1)) * if meadow { 1.85 } else { 1. };
@@ -368,6 +421,7 @@ impl Frame {
                     [bend; 3],
                 );
             }
+            self.rooted(first, root - at);
         }
     }
     /// Keep what `paint` draws as one plant.
@@ -426,7 +480,11 @@ impl Frame {
     /// Bend plants in the wind and leave out any that would cover an item.
     pub(crate) fn grow(&mut self, state: &Snapshot, sprigs: &[Sprig]) {
         let Some(play) = &state.play else { return };
-        let still = state.effects.is_empty() && state.lulls.is_empty();
+        let wails = crate::world::breath::wails(state);
+        let still = state.effects.is_empty()
+            && state.lulls.is_empty()
+            && wails.is_empty()
+            && self.settling.is_empty();
         let wide = self.world.wide;
         for s in sprigs {
             if play.items.iter().any(|l| s.under(l.at)) {
@@ -435,11 +493,13 @@ impl Frame {
             let wind = if still || s.wind == 0. {
                 Vec2::ZERO
             } else {
-                wind(state, s.at)
+                let past = settling(&self.settling, state.tick, state.lag, s.at);
+                let chill = crate::world::breath::chill(&wails, s.at);
+                (wind(state, s.at) + past + chill) * s.wind
             };
             let sway = (self.time * 1.7 + s.at.x + s.at.y * 1.7).sin() * 0.10;
-            let mut shift = wind * 1.5 + Vec2::X * sway;
-            let mut low = 1. - 0.6 * wind.length().min(1.);
+            let mut shift = Vec2::X * sway;
+            let mut low = 1.;
             // Plants of the open world give way to whoever walks through them.
             if wide && s.wind > 0. {
                 let people = play.fighters.iter().zip(&state.actors);
@@ -455,14 +515,27 @@ impl Frame {
                     }
                 }
             }
+            let ice = crate::spells::frost::iced(&self.kept.frost, s.at);
+            let ice = ice * (0.35 + 0.65 * s.wind);
             self.solid.extend(s.solid.iter().map(|v| {
                 let mut v = *v;
                 if v.ink[2] == 146. {
+                    if ice > 0. {
+                        let up = ((v.position[1] - s.rise) * 2.6).clamp(0., 1.);
+                        let c = glam::Vec4::from(v.color);
+                        let pale = vec3(0.56, 0.62, 0.50).extend(c.w);
+                        v.color = c.lerp(pale, ice * (0.10 + 0.72 * up)).to_array();
+                    }
                     v.position[0] += shift.x * v.ink[0];
                     v.position[2] += shift.y * v.ink[0];
                     let high = v.position[1] - s.rise;
                     if high > 0. {
-                        v.position[1] = s.rise + high * low;
+                        v.position[1] = s.rise + high * low * (1. - 0.13 * ice);
+                    }
+                    if wind != Vec2::ZERO {
+                        let root = pos(s.at + vec2(v.ink[1], v.ink[3]), s.rise);
+                        let p = root + bowed(Vec3::from(v.position) - root, wind, v.ink[0]);
+                        v.position = p.to_array();
                     }
                 }
                 v
@@ -796,4 +869,15 @@ fn nothing_grows_on_the_item_rows_the_start_or_an_item() {
         }
     }
     assert!(count[0] > 50 && count[1] > 300, "{count:?}");
+}
+
+/// The wind of a heal fades out so far that its length is zero though it is not. Grass stays where it is.
+#[test]
+fn a_wind_too_weak_to_measure_leaves_plants_alone() {
+    let p = vec3(0.1, 0.4, 0.05);
+    for force in [1e-45, 1e-30, 1e-20, 1e-6, 1e-3, 1.] {
+        let bent = bowed(p, vec2(force, -force), 0.3);
+        assert!(bent.is_finite(), "{force}: {bent}");
+        assert!(force > 1e-3 || bent.distance(p) < 3e-3, "{force}: {bent}");
+    }
 }

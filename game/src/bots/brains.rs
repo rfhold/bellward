@@ -73,6 +73,8 @@ struct Wits {
     /// Where a foe was seen last.
     trace: Option<Vec2>,
     trace_until: Option<f32>,
+    /// In the world: where it lost the foe, and how many places it has tried since.
+    lost: Option<Lost>,
     called: Option<(usize, f32)>,
     help: Option<(Vec2, f32)>,
     /// Somebody of neither side who hurt me.
@@ -85,10 +87,23 @@ struct Wits {
     /// No new attack before this.
     breath: f32,
 }
+#[derive(Clone, Copy)]
+struct Lost {
+    at: Vec2,
+    height: f32,
+    tries: u32,
+}
+/// Farther off than this it gives a lost foe up, and does not answer a call.
+const GONE: f32 = 80.;
+/// Each look goes this much farther out, up to so many times. Then it starts again.
+const WIDER: f32 = 3.;
+const LOOKS: u32 = 6;
 /// Health at which a brain backs off and looks after itself.
 const LOW: f32 = 45.;
 /// Seconds between two casts of Life on itself.
 const REST: f32 = 1.5;
+/// Sprint in m/s, for leaving the mark of a Strike.
+const RUN: f32 = 7.15;
 
 impl Wits {
     fn listen(&mut self, view: &View) {
@@ -130,6 +145,9 @@ impl Wits {
             }
         }
         self.trace = foe.map(|p| p.at).or(self.trace);
+        if let Some(p) = foe {
+            self.loses(p.at, p.height);
+        }
         foe
     }
     /// Go round a foe, now this way and now that.
@@ -223,6 +241,22 @@ impl Wits {
                 }
                 // My own beam stops theirs. Otherwise a guard throws it back.
                 orders.casting() != Some(Beam) && ward(orders, v.owner, 0.8)
+            }
+            Shape::Ring if v.what == Action::Cast(Strike) => {
+                let need = v.size + 0.5 - v.at.distance(me.at);
+                let out = free_way(view, away, away.perp());
+                if need / RUN + 0.12 < meets {
+                    orders.let_go();
+                    orders.way(out, true);
+                    true
+                } else if me.can_roll {
+                    orders.let_go();
+                    orders.roll(out);
+                    true
+                } else {
+                    orders.way(out, true);
+                    ward(orders, v.owner, meets + 0.1)
+                }
             }
             Shape::Ring => {
                 if v.size - v.at.distance(me.at) > 1. && meets > 0.08 {
@@ -319,9 +353,58 @@ impl Wits {
             self.breath = self.breath.max(view.time + tactics::pause(me));
         }
     }
+    fn loses(&mut self, at: Vec2, height: f32) {
+        let tries = 0;
+        self.lost = Some(Lost { at, height, tries });
+    }
+    /// In the world: round where it lost the foe, farther out each time and back in between.
+    /// Or to a friend who fights. False if it knows of no such place.
+    fn looks_round(&mut self, view: &View, orders: &mut Orders) -> bool {
+        let me = &view.me;
+        let Some(walls) = view.walls.0 else {
+            return false;
+        };
+        let far = |p: &Person| p.at.distance(me.at);
+        let friend = (self.sides.allies(view).filter(|p| fights(p)))
+            .min_by(|a, b| far(a).total_cmp(&far(b)));
+        if let Some(p) = friend {
+            self.loses(p.at, p.height);
+        }
+        // Its own eyes count more than a call, until it has looked everywhere.
+        let fresh = self.lost.is_some_and(|l| l.tries < 2 * LOOKS);
+        if let Some((at, _)) = self.help.filter(|_| !fresh) {
+            self.loses(at, me.height);
+        }
+        if self.lost.is_some_and(|l| l.at.distance(me.at) > GONE) {
+            (self.lost, self.trace) = (None, None);
+        }
+        let Some(lost) = &mut self.lost else {
+            return false;
+        };
+        let goal = |l: &Lost| {
+            // Each time in another direction, also once it starts again.
+            let look = l.tries / 2;
+            let way = Vec2::from_angle(look as f32 * 2.4 + me.id as f32);
+            let round = way * WIDER * (look % LOOKS + 2) as f32;
+            l.at + if l.tries % 2 == 1 { round } else { Vec2::ZERO }
+        };
+        let stuck = (view.events.iter()).any(|e| matches!(e, Event::NoWay { .. }));
+        // Somebody in the air is looked for below.
+        let ground = walls.stand(lost.at, lost.height);
+        let to = view.dry_on(goal(lost), ground);
+        if stuck || to.distance(me.at) < 1.5 {
+            lost.tries += 1;
+        }
+        let to = view.dry_on(goal(lost), ground);
+        orders.go_up(to, walls.stand(to, ground), 1., me.stamina > 40.);
+        true
+    }
     /// Where to go when nobody is in sight.
     fn search(&mut self, view: &View, orders: &mut Orders) {
         orders.let_go();
+        if self.looks_round(view, orders) {
+            return;
+        }
         let call = self.help.map(|h| h.0);
         let middle = view.middle();
         let goal = call.or(self.trace).unwrap_or(view.dry(middle));
@@ -335,6 +418,11 @@ impl Wits {
         orders.go(view.dry(goal), 1., view.me.stamina > 40.);
     }
 }
+/// Whether somebody is seen to attack.
+fn fights(p: &Person) -> bool {
+    let helps = |a| matches!(a, Action::Cast(Shield | Wall | Dome | Mend | Link | Revive));
+    !p.down && (p.doing.as_ref()).is_some_and(|d| d.action != Action::Block && !helps(d.action))
+}
 /// Whether a guard covers somebody toward me.
 fn shielded(view: &View, p: &Person) -> bool {
     let guards = |w: &&super::Ward| w.owner == p.id && w.spell == Shield;
@@ -345,7 +433,9 @@ fn shielded(view: &View, p: &Person) -> bool {
 fn sensible(view: &View, sides: &Sides, foe: &Person, spell: Spell, predict: bool) -> bool {
     let me = &view.me;
     let speed = pace(Action::Cast(spell));
-    let flight = if speed > 0. {
+    let flight = if spell == Strike {
+        view.warning
+    } else if speed > 0. {
         foe.at.distance(me.at) / speed
     } else {
         0.1
@@ -609,7 +699,11 @@ impl Brain for Healer {
         let friend = (w.sides.allies(view))
             .filter(|p| p.ghost != Some(Haunt::Free))
             .min_by(|a, b| a.health.total_cmp(&b.health));
-        let Some(friend) = friend else {
+        // In the world two who have lost the foe do not just stay together.
+        let needed = |p: &&Person| {
+            view.walls.0.is_none() || foe.is_some() || p.down || p.health < MEND || fights(p)
+        };
+        let Some(friend) = friend.filter(needed) else {
             match foe {
                 Some(foe) if w.help.is_none() => {
                     orders.circle(foe.id, 6., 8.5, w.weave(view, dice));

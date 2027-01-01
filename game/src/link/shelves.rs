@@ -40,7 +40,7 @@ pub(super) fn does(spell: Spell) -> &'static str {
         Chain => "Held lightning that jumps from one body to the next, whoever they are.",
         Burst => "A ring of lightning around you.",
         Strike => {
-            "Lightning from the sky on a place. It lands at once: a dome or a guard stops it, looking and rolling is too late."
+            "Lightning from the sky on a place. Its mark shows for a moment where it will fall: leave it, or meet it with a dome or a guard."
         }
         Shield => {
             "A held shield in front of you that throws back rays and balls. You stand while you hold it."
@@ -282,7 +282,7 @@ pub fn look() -> Value {
     }));
     me["properties"]["trade"] = json!({"type":"object","description":"Private pack, chest, at_chest, revision, note and current deal. Use trade in a script."});
     me["properties"]["reputation"] = json!({"type":"integer","minimum":-3,"maximum":3});
-    me["properties"]["to_learn"] = json!({"type":"array","items":{"type":"string"},"description":"What you still have to do in First Bell before you can ring its bell. Missing once you have rung it"});
+    me["properties"]["to_learn"] = json!({"type":"array","items":{"type":"string"},"description":"What you still have to do on the island in the sky before you can ring its bell. Missing once you have rung it"});
     for (name, field) in [
         ("saddle", &int),
         ("rope", &int),
@@ -297,7 +297,7 @@ pub fn look() -> Value {
         "lag": { "type": "number", "description": "Everything but me is seen this many seconds late" },
         "me": me,
         "others": list(object(json!({
-            "id": int, "life": int, "reputation": int, "pupil": yes, "name": text, "friend": yes, "party": yes,
+            "id": int, "life": int, "reputation": int, "pupil": yes, "to_learn": { "type": "array", "items": text, "description": "What a pupil still has to do" }, "name": text, "friend": yes, "party": yes,
             "at": place, "speed": place, "facing": place,
             "health": num, "down": yes, "doing": doing, "weapons": weapons,
             "rolling": yes, "chilled": yes, "frozen": yes, "ghost": ghost,

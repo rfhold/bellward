@@ -69,7 +69,7 @@ HIDDEN = ('Dig', 'Emerge')
 def build(here, kind, model, rig, table, style, anchors, extras, held=()):
     """finish.build for clips that travel to the side and for clips that end below the ground."""
     import json, os, pathlib
-    parts = model.join(rig.names); assert len(rig.names) <= 30
+    parts = model.join(rig.names); assert len(rig.names) <= 32
     clips, poses = finish.pose_all(rig, parts, style, table(style), held); turned = {k: (sideways(f, rig) if more.get('side') and more.get('loop') else f, more) for k, (f, more) in clips.items()}
     rep = finish.test(rig, parts, turned, poses); finish.seams(rig, parts, {k: q for k, q in turned.items() if k not in HIDDEN}, extras['shoulder'])
     body = lambda k, i: np.concatenate([finish.skin(rig, p, *clips[k][0][i]) for p in parts.values()]); far = lambda a, b: round(float(np.linalg.norm(a - b, axis=1).max()) * 1000, 2)

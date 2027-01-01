@@ -16,4 +16,5 @@ t.add('full/flags', flag(-3.2, -.98, 3.1, .85, 2.)+flag(3.2, -.98, 3.1, .85, 2.)
 t.add('full/lanterns', [q for s in (-1, 1) for q in [beam((s*1.9, -1., 3.6), (s*1.9, -1.35, 3.6), .06, .06, 'Iron')]+lantern(s*1.9, -1.32, 2.95, .8)])
 t.add('full/bell', [beam((0, 0, 5.8), (0, 0, 5.4), .06, .06, 'Iron'), Solid.loft([ring(0, 0, z, r, 10) for z, r in ((4.82, .36), (4.92, .29), (5.2, .22), (5.4, .1))], 'Bronze', cap0='Iron', cap1='Bronze')])
 t.add('full/ivy', list(ivy(3.5, -.92, 2.4, 8)))
+t.add('full/turf', H.tufts(R, [(-3.9, -1.), (-2.6, -1.05), (2.7, 1.), (4., .6), (3.2, -1.1)])); 
 t.save()

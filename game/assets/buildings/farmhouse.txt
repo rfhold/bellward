@@ -16,20 +16,21 @@ storey
   table 2.6,1.9
   bench 2.6,1.5
   bench 2.6,2.3
-  candle 2.5,1.9 0 0.82
+  candle 2.26,1.9 0 0.82
+  supper 2.74,1.9 0 0.82
   counter 0.9,0.5
   shelf 2.1,0.14
   barrel 0.35,1.1
   sack 4.6,0.4
   sack 4.4,0.6 40
   basket 1.7,0.5
-  rug-gold 4.1,2.2
+  rug-gold-stripes 4.1,2.2
   bed-red 7.55,0.75
   bed-blue 6.8,0.75
   bed-green 7.55,2.9 180
   chest 5.9,0.4
   candle 5.9,0.4 0 0.66
-  rug-red 6.6,2.4
+  rug-red-checks 6.6,2.4
   shelf 5.14,2.9 90
   bench 3.95,3.35
   well -0.9,5
@@ -42,3 +43,4 @@ storey
   lantern 4.65,3.6
   trough -1,3.3 80
   ivy 5.1,4.13
+  vane-cock 4,1.5

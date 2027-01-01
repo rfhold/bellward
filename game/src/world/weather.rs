@@ -1,4 +1,5 @@
 use crate::{
+    build::TOWN,
     draw::*,
     sim::{Actor, Snapshot},
     terrain::{Area, Site, TERRAIN},
@@ -8,6 +9,22 @@ use std::{collections::VecDeque, sync::LazyLock};
 
 const SPRING: Vec2 = vec2(-96., -365.);
 const RAPIDS: Vec2 = vec2(-74., -202.);
+/// The fog keeps away from the mansion and its garden: how much of it is left there, and the metres
+/// from the middle at which it begins to thicken and is whole again.
+const CLEARING: (f32, f32, f32) = (0.22, 26., 48.);
+/// The middle of that clearing, before the front of the house.
+static MANOR: LazyLock<Option<Vec2>> = LazyLock::new(|| {
+    let place = TOWN.iter().find(|p| p.label == "mansion")?;
+    Some(place.middle() + place.site.to_world(Vec2::Y * 12.) - place.site.to_world(Vec2::ZERO))
+});
+/// The part of the forest fog that is left here.
+fn thinned(p: Vec2) -> f32 {
+    let (least, near, far) = CLEARING;
+    MANOR.map_or(1., |at| {
+        let t = ((at.distance(p) - near) / (far - near)).clamp(0., 1.);
+        least + (1. - least) * t * t * (3. - 2. * t)
+    })
+}
 const LASTS: u32 = 90 * 60;
 const LIMIT: usize = 2048;
 
@@ -81,6 +98,16 @@ static VENTS: LazyLock<Vec<(Vec2, f32)>> = LazyLock::new(|| {
         })
         .collect()
 });
+/// Where sand falls through the roof of a tomb.
+pub(super) static SANDS: LazyLock<Vec<(Vec2, f32)>> = LazyLock::new(|| {
+    let fall = |m: &crate::terrain::Landmark| {
+        let crate::terrain::Site::Local(id, _) = m.site else {
+            return None;
+        };
+        (TERRAIN.models[id].name == "cave-sand").then_some((m.at, m.size))
+    };
+    TERRAIN.buried.iter().filter_map(fall).collect()
+});
 impl Frame {
     pub(crate) fn weather(&mut self, s: &Snapshot) {
         let center = self.cam.center;
@@ -150,7 +177,11 @@ impl Frame {
                                 Area::Haunted => vec3(0.14, 0.18, 0.28),
                                 _ => glam::Vec3::ZERO,
                             };
-                            let density = if mist == glam::Vec3::ZERO { 0f32 } else { 0.30 };
+                            let density = if mist == glam::Vec3::ZERO {
+                                0f32
+                            } else {
+                                0.30 * thinned(p)
+                            };
                             v.color = mist
                                 .lerp(vec3(0.34, 0.46, 0.63), edge)
                                 .extend(density.max(edge * 0.68))
@@ -191,6 +222,48 @@ impl Frame {
                     0.19,
                 );
             }
+        }
+    }
+    /// Sand that runs in from the roof as a wide soft veil, with dust where it strikes.
+    pub(super) fn sand(&mut self, at: Vec2, size: f32) {
+        let floor = crate::terrain::cave::FLOOR;
+        const HIGH: f32 = 7.;
+        for i in 0..44 {
+            let strand = i % 11;
+            let age = (self.time * (0.62 + 0.1 * rand(strand + 3)) + i as f32 / 44. * 4. + rand(i))
+                .rem_euclid(1.);
+            // It falls faster and spreads.
+            let y = HIGH * (1. - age * age) + 1.7;
+            let side = (strand as f32 / 10. - 0.5) * (1.05 + 0.75 * age);
+            let sway = 0.06 * (self.time * 1.3 + strand as f32).sin();
+            let p = pos(at, floor + y * size) + self.cam.right * (side + sway) * size;
+            let thin = 1. - (side.abs() / 0.95).powi(2);
+            let alpha = 0.30 * thin * (age * 7.).min(1.) * ((HIGH - y + 1.7) * 0.5).min(1.);
+            self.card(
+                p,
+                self.cam.right * 0.30 * size,
+                self.cam.up * (0.55 + 0.9 * age) * size,
+                rgb(0xf0b878).extend(alpha),
+                178.,
+                rand(i + 5) + strand as f32,
+            );
+        }
+        for i in 0..14 {
+            let age = (self.time * 0.34 + i as f32 / 14.).rem_euclid(1.);
+            let way = circle(i as f32 * 2.4 + rand(i) * 2.);
+            let p = pos(
+                at + way * (0.35 + 2.1 * age.sqrt()) * size,
+                floor + (1.75 - 1.1 * age.sqrt() + 0.5 * age) * size,
+            );
+            let r = (0.35 + 1.0 * age) * size;
+            self.card(
+                p,
+                self.cam.right * r,
+                self.cam.up * r * 0.7,
+                rgb(0xe0b27c).extend(0.42 * (1. - age) * (age * 8.).min(1.)),
+                178.,
+                rand(i + 90) + age * 0.3,
+            );
         }
     }
     fn plume(&mut self, at: Vec2, size: f32, base: f32, tint: u32, opacity: f32) {

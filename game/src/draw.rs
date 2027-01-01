@@ -1,5 +1,6 @@
 use crate::{
     build::{STOREY, TOWN},
+    lamps::{self, Lamp, Rows},
     sim::{GUARD_BASE, GUARD_HEIGHT, Kind, Snapshot, Spell, WARD_FLOOR, level},
 };
 use bytemuck::{Pod, Zeroable};
@@ -73,6 +74,10 @@ pub struct Camera {
     pub lift: f32,
     pub seen: f32,
     pub was: Vec2,
+    /// How far the own body is drawn toward the eye in a fall, and how much larger.
+    pub near: [f32; 2],
+    /// Metres beside the player at which a film looks.
+    pub aside: Vec2,
 }
 impl Default for Camera {
     fn default() -> Self {
@@ -88,6 +93,8 @@ impl Default for Camera {
             lift: 0.,
             seen: 0.,
             was: Vec2::ZERO,
+            near: [0., 1.],
+            aside: Vec2::ZERO,
         }
     }
 }
@@ -97,7 +104,16 @@ const FOLLOW: f32 = 9.;
 const LEAP: f32 = 60.;
 impl Camera {
     pub fn update(&mut self, scene: usize, state: &Snapshot) {
-        let horiz = circle(self.yaw - if scene == 9 { 0.12 } else { 0. });
+        // Whoever falls from the island in the sky is seen from where nothing hides it.
+        let you = state.you();
+        let leap = (state.play.as_ref()).and_then(|p| Some((p.fighters.get(you)?.leap?, you)));
+        #[cfg(feature = "native")]
+        let swing = leap.map_or(0., |(l, _)| {
+            crate::world::isle::swing(&l, state.lag, self.yaw)
+        });
+        #[cfg(not(feature = "native"))]
+        let swing = 0.;
+        let horiz = circle(self.yaw + swing - if scene == 9 { 0.12 } else { 0. });
         self.right = pos(horiz, 0.);
         self.eye = pos(horiz.perp() * 0.66913, 0.74314).normalize();
         self.up = self.eye.cross(self.right);
@@ -137,9 +153,17 @@ impl Camera {
             self.yaw.sin().abs() * 3.
         };
         self.width = (w as f32).max((h + orbit) * self.ratio) / self.zoom;
+        self.near = [0., 1.];
+        #[cfg(feature = "native")]
+        if let Some((l, id)) = leap {
+            let view = crate::world::isle::view(&l, state.lag, state.actors[id].lift, self.width);
+            (self.width, self.lift) = (view.width, view.lift);
+            self.near = [view.push, view.grow];
+        }
         self.center = match scene {
             _ if state.play.is_some() => {
-                state.self_of(state.you()).at - flat(self.eye) * (self.lift / self.eye.y)
+                state.self_of(state.you()).at + self.aside
+                    - flat(self.eye) * (self.lift / self.eye.y)
             }
             crate::LIVE => state.actors[0].at * 0.64,
             9 => flat(self.eye) * 0.83,
@@ -161,7 +185,12 @@ impl Camera {
             _ => Vec2::ZERO,
         };
         if let Some(play) = &state.play {
-            let p = state.self_of(state.you());
+            let p = state.self_of(you);
+            if let Some((l, _)) = leap.filter(|(l, _)| l.down > 1 && l.down < 10) {
+                let t = (l.down as f32 - 1. - state.lag).max(0.);
+                // One short dull nudge.
+                self.center.y += 0.05 * (t * 1.4).cos() * (1. - t / 9.).powi(2);
+            }
             if p.lift < -1.75 {
                 for b in play.fighters.iter().filter_map(|f| f.beast.as_ref()) {
                     if b.kind == crate::sim::Beast::Troll
@@ -179,6 +208,11 @@ impl Camera {
             }
         }
     }
+    /// How far the ground in a corner of the picture lies from its middle.
+    pub fn reach(&self) -> f32 {
+        let half = self.width * 0.5;
+        half.hypot(half / self.ratio / flat(self.up).length())
+    }
     /// Lets the view rise and sink with the player. Call it once for each picture.
     pub fn follow(&mut self, state: &Snapshot) {
         let now = (state.tick as f32 - state.lag) / 60.;
@@ -191,6 +225,10 @@ impl Camera {
         } else {
             self.lift += gap * (1. - (-FOLLOW * dt).exp());
         }
+    }
+    /// The place that the view follows, whatever its height.
+    pub fn spot(&self) -> Vec2 {
+        self.center + flat(self.eye) * (self.lift / self.eye.y)
     }
     /// The place at this height above ground 0 that lies under the cursor.
     pub fn mouse(&self, uv: Vec2, height: f32) -> Vec2 {
@@ -260,17 +298,51 @@ impl Camera {
 pub struct Frame {
     pub solid: Vec<Vertex>,
     pub fx: Vec<Vertex>,
-    pub uniforms: [[f32; 4]; 28],
+    /// Gas, sparks and hot air for the effects pass.
+    pub plumes: Vec<crate::plume::Plume>,
+    /// People inside a blast: middle and how far its gas opens round them.
+    pub spared: Vec<Vec4>,
+    /// Blasts whose smoke and scorched ground outlive their effect.
+    pub(crate) ashes: Vec<crate::spells::fire::Ash>,
+    /// The wind that takes hold of each body's cloth: its force, and where the body stands.
+    pub gusts: Vec<[f32; 4]>,
+    /// The wind that somebody lets run over themselves. It stays apart from `gusts`.
+    pub whirls: Vec<[f32; 2]>,
+    /// Sand that a scorpion has turned over: whose run, when, where, and how strongly.
+    pub(crate) furrows: Vec<(usize, u32, glam::Vec2, f32)>,
+    /// Short even brightening of a struck body in its own colors, on top of the one in the snapshot.
+    pub flash: Vec<f32>,
+    /// Pushes whose leaves still fly.
+    pub(crate) gales: Vec<crate::spells::gale::Past>,
+    pub(crate) turf: crate::spells::gale::Turf,
+    /// Broken ice that still lies about.
+    pub(crate) rubble: Vec<crate::spells::crystal::Rubble>,
+    pub(crate) bitten: Vec<crate::spells::crystal::Bitten>,
+    /// Frost of a breath that a shield stopped: when it came and where, a place on the shield, and its front.
+    /// Blows that somebody took, and what flew in the picture before.
+    pub(crate) landed: Vec<crate::spells::blow::Landed>,
+    pub(crate) flown: Vec<crate::spells::blow::Flown>,
+    /// Where in `fx` the land and its water end.
+    pub(crate) under: usize,
+    pub(crate) lee: Vec<(u32, [glam::Vec2; 3])>,
+    pub(crate) settling: crate::spells::gale::Settling,
+    pub uniforms: Rows,
     pub cam: Camera,
     pub time: f32,
     /// How far this picture lies before its tick, 0 to 1.
     pub(crate) lag: f32,
-    lights: usize,
+    /// All lights of this picture. The shader gets the ones that `lamps::share` picks.
+    lamps: Vec<Lamp>,
+    /// The caster of each light, and of the lights to come. `NOBODY` if it is not known.
+    whose: Vec<usize>,
+    pub(crate) by: usize,
+    /// How many of them, from the first, belong to the world and not to a spell.
+    pub(crate) steady: usize,
     /// Height of the floor that the current thing stands on, and where its pieces begin.
     pub(crate) base: f32,
     /// Where the base height was measured, for what follows the slope of a hill from there.
     pub(crate) slope: Option<Vec2>,
-    raised: [usize; 4],
+    raised: [usize; 6],
     /// The building that the player is in, by its place in `TOWN`, and the storey.
     pub open: Option<(usize, u8)>,
     pub underground: bool,
@@ -289,6 +361,8 @@ pub struct Frame {
     pub(crate) hands: Vec<[Vec3; 2]>,
     pub(crate) posed: Vec<bool>,
     pub character_light: Vec<[f32; 4]>,
+    /// How much healing goes into each body, and 1 if it is gold. Below 0 nothing does.
+    pub soothed: Vec<[f32; 2]>,
     /// Who gets a circle in the next picture, and whether it is the one of the party.
     #[cfg(feature = "native")]
     pub company: Vec<(usize, bool)>,
@@ -301,6 +375,12 @@ pub struct Frame {
     /// Characters and items, drawn from their own meshes.
     #[cfg(feature = "native")]
     pub figures: crate::dress::Figures,
+    /// How the animals in view carry themselves, from one picture to the next.
+    #[cfg(feature = "native")]
+    pub(crate) bearings: crate::character::beast::Bearings,
+    /// Where the ground broke under the dead that somebody called.
+    #[cfg(feature = "native")]
+    pub(crate) graves: Vec<crate::world::silk::Grave>,
 }
 /// Whoever stands higher than this is above the storey.
 fn ceiling(storey: u8) -> f32 {
@@ -320,14 +400,23 @@ impl Frame {
         seconds + self.lag / 60.
     }
     pub fn paint(&mut self, state: &Snapshot) {
+        let bent = state.recoiled();
+        let state = bent.as_ref().unwrap_or(state);
+        let jarred = state.jarred();
+        let state = jarred.as_ref().unwrap_or(state);
         self.solid.clear();
         self.fx.clear();
+        self.plumes.clear();
+        self.spared.clear();
         self.keep_people(state);
         #[cfg(feature = "native")]
         self.figures.clear();
-        self.lights = 0;
-        (self.base, self.slope, self.raised) = (0., None, [0; 4]);
+        self.lamps.clear();
+        self.by = lamps::NOBODY;
+        (self.base, self.slope, self.raised) = (0., None, [0; 6]);
         self.enter(state);
+        #[cfg(feature = "native")]
+        self.bearings.heed(state, self.cam.center);
         self.bulk = 1.;
         self.hands.clear();
         self.hands.resize(state.actors.len(), [Vec3::ZERO; 2]);
@@ -336,20 +425,36 @@ impl Frame {
             self.posed.resize(play.fighters.len(), false);
         }
         self.character_light.clear();
+        self.soothed.clear();
+        self.gusts.clear();
+        self.whirls.clear();
+        self.flash.clear();
+        self.flash.resize(state.actors.len(), 0.);
+        self.gusts.resize(state.actors.len(), [0.; 4]);
+        self.whirls.resize(state.actors.len(), [0.; 2]);
+        self.soothed.resize(state.actors.len(), [-1., 0.]);
         (self.character_light).resize(state.actors.len(), [0.; 4]);
         self.lag = state.lag;
         self.time = (state.tick as f32 - state.lag) / 60.;
         self.arcane_study = state.arcane_study;
         self.grounds = state.play.is_some();
         let cam = self.cam;
-        let center = pos(cam.center, 0.8);
+        let (x, y) = self.jolt(state).into();
+        let center = pos(cam.center, 0.8) + cam.right * x + cam.up * y;
         // Depths count from the player. High on a tower they leave room for the ground far below.
         let high = cam.lift / cam.eye.y;
         let high = high.min(10.).max(high - 15.);
+        // Under the island in the sky there is more to see.
+        let above = crate::terrain::TERRAIN.sky(cam.spot());
+        let deep = if above {
+            0.0125
+        } else {
+            0.02f32.min(1.04 / cam.width)
+        };
         for (i, (dir, s, off)) in [
             (cam.right, 2. / cam.width, 0.),
             (cam.up, 2. * cam.ratio / cam.width, 0.),
-            (cam.eye, 0.02, 0.5 - high * 0.02),
+            (cam.eye, deep, 0.5 - high * deep),
         ]
         .into_iter()
         .enumerate()
@@ -357,6 +462,7 @@ impl Frame {
             self.uniforms[i] = (dir * s).extend(off - center.dot(dir) * s).to_array();
         }
         self.field(state);
+        self.steady = self.lamps.len();
         if let Some(play) = &state.play {
             for (id, f) in play.fighters.iter().enumerate() {
                 let Some(r) = f.rope.filter(|_| self.posed(id)) else {
@@ -389,11 +495,29 @@ impl Frame {
         }
         self.magic(state);
         self.level(0.);
+        // Frozen ground lies under everything else, also under the ice on those who stand on it.
+        let ground = |v: &Vertex| matches!(v.ink[2], 166. | 197. | 198.);
+        let from = self.under.min(self.fx.len());
+        if self.fx[from..].iter().any(ground) {
+            // The wide crusts first, then the small patches on them.
+            let layer = |v: &Vertex| match ground(v) {
+                true if v.ink[2] == 198. && v.color[2] <= 1.5 => 1,
+                true => 0,
+                false => 2,
+            };
+            self.fx[from..].sort_by_key(layer);
+        }
+        self.share_silk();
+        lamps::level(&mut self.lamps[self.steady..], &self.whose[self.steady..]);
         self.beacon(state);
+        let shown = lamps::share(&self.lamps, self.steady, self.light_limit(), &cam);
+        for (i, [span, light]) in shown.iter().enumerate() {
+            (self.uniforms[4 + i * 2], self.uniforms[5 + i * 2]) = (*span, *light);
+        }
         self.uniforms[3] = [
             self.time,
             (self.time * 12.).floor() / 12.,
-            self.lights as f32,
+            shown.len() as f32,
             if self.underground {
                 3.
             } else if state.play.is_some() {
@@ -472,8 +596,10 @@ impl Frame {
     /// The same for what reaches far from `at`, where the floor has this height. It keeps to the
     /// ground of a hill.
     pub(crate) fn sloped(&mut self, at: Vec2, lift: f32) {
-        let mut hills = crate::terrain::TERRAIN.hills.iter();
-        let near = lift > -0.2 && hills.any(|h| h.at.distance(at) < h.foot + 32.);
+        let land = &crate::terrain::TERRAIN;
+        let near = lift > -0.2
+            && (land.hills.iter().any(|h| h.at.distance(at) < h.foot + 32.)
+                || land.pit.as_ref().is_some_and(|b| b.near(at, 32.)));
         self.rebase(lift, (self.world.wide && near).then_some(at));
     }
     /// How far this floor lies above the one that things are drawn on now.
@@ -488,36 +614,74 @@ impl Frame {
         if lift == self.base && slope == self.slope {
             return;
         }
-        let [solid, fx, _mats, lights] = self.raised;
+        let [solid, fx, _mats, lights, plumes, spared] = self.raised;
         let mut cut = self.open.iter().chain(&self.cut);
         if cut.any(|&(_, s)| self.base > ceiling(s)) {
             self.solid = self.uncovered(&self.solid, solid);
             self.fx = self.uncovered(&self.fx, fx);
-            let light = 4 + lights * 2;
-            if self.lights > lights
-                && self.covered(
-                    vec2(self.uniforms[light][0], self.uniforms[light][1]),
-                    self.base,
-                )
-            {
-                self.lights = lights;
+            let late = self.plumes.split_off(plumes);
+            let left = late
+                .into_iter()
+                .filter(|p| !self.covered(flat(p.at), self.base));
+            let left: Vec<_> = left.collect();
+            self.plumes.extend(left);
+            let first = self.lamps.get(lights).map(|l| vec2(l[0][0], l[0][1]));
+            if first.is_some_and(|at| self.covered(at, self.base)) {
+                self.lamps.truncate(lights);
             }
         }
         if self.base != 0. || self.slope.is_some() {
-            let (base, slope) = (self.base, self.slope);
-            let rise = |x: f32, z: f32| match slope {
-                Some(at) => crate::terrain::TERRAIN.follow(at, base, vec2(x, z)),
-                None => base,
-            };
+            // As `Terrain::follow`, but what is the same for every corner is asked once.
+            let land = &crate::terrain::TERRAIN;
+            let base = self.base;
+            let over = (self.slope.filter(|_| base >= -0.2)).map(|at| land.over(at, base));
+            let rise = |x: f32, z: f32| over.map_or(base, |over| over + land.hill(vec2(x, z)));
             for v in self.solid[solid..].iter_mut().chain(&mut self.fx[fx..]) {
                 v.position[1] += rise(v.position[0], v.position[2]);
+            }
+            for p in &mut self.plumes[plumes..] {
+                if p.wired() {
+                    // Every joint rises by itself, so that neighbours still meet on a slope.
+                    let up = |d: Vec3| rise(p.at.x + d.x, p.at.z + d.z);
+                    let (a, b, y, tint) = (up(-p.x), up(p.x), up(p.y), up(p.tint));
+                    let middle = 0.5 * (a + b);
+                    p.at.y += middle;
+                    p.x.y += 0.5 * (b - a);
+                    p.y.y += y - middle;
+                    p.tint.y += tint - middle;
+                    continue;
+                }
+                if p.woven() {
+                    let up = |x: f32, y: f32| {
+                        let q = p.at + p.x * x + p.y * y + p.hollow * (x * y);
+                        rise(q.x, q.z)
+                    };
+                    let (a, b, c, d) = (up(-1., -1.), up(1., -1.), up(-1., 1.), up(1., 1.));
+                    p.at.y += 0.25 * (a + b + c + d);
+                    p.x.y += 0.25 * (b + d - a - c);
+                    p.y.y += 0.25 * (c + d - a - b);
+                    p.hollow.y += 0.25 * (a + d - b - c);
+                    continue;
+                }
+                p.at.y += rise(p.at.x, p.at.z);
+                p.hollow.y += rise(p.hollow.x, p.hollow.z);
+            }
+            for p in &mut self.spared[spared..] {
+                p.y += rise(p.x, p.z);
             }
             #[cfg(feature = "native")]
             for m in &mut self.figures.mats[_mats..] {
                 m[0].w_axis.y += rise(m[0].w_axis.x, m[0].w_axis.z);
             }
         }
-        self.raised = [self.solid.len(), self.fx.len(), 0, self.lights];
+        self.raised = [
+            self.solid.len(),
+            self.fx.len(),
+            0,
+            self.lamps.len(),
+            self.plumes.len(),
+            self.spared.len(),
+        ];
         #[cfg(feature = "native")]
         {
             self.raised[2] = self.figures.mats.len();
@@ -533,13 +697,16 @@ impl Frame {
         self.base > 0.03 || self.depth(at) > 0.
     }
     pub fn glow(&mut self, a: Vec2, b: Vec2, c: Vec3, r: f32) {
-        if self.lights == self.light_limit() || r <= 0. {
-            return;
+        if r > 0. {
+            let span = [a.x, a.y, b.x, b.y];
+            self.lamp([span, c.extend(r).to_array()]);
         }
-        let i = 4 + self.lights * 2;
-        self.uniforms[i] = [a.x, a.y, b.x, b.y];
-        self.uniforms[i + 1] = c.extend(r).to_array();
-        self.lights += 1;
+    }
+    fn lamp(&mut self, l: Lamp) {
+        // Lights may have been taken back since the last one.
+        self.whose.truncate(self.lamps.len());
+        self.whose.push(self.by);
+        self.lamps.push(l);
     }
     /// Tone of a plane. In the training grounds the shader lights every plane instead.
     pub(crate) fn sun(&self, n: Vec3) -> f32 {
@@ -557,11 +724,11 @@ impl Frame {
     }
     /// Forget the lights added since `mark`.
     pub(crate) fn rewind(&mut self, lights: usize) {
-        self.lights = lights;
+        self.lamps.truncate(lights);
     }
     /// Remember where the next effect starts, for `swell`.
     pub(crate) fn mark(&self) -> (usize, usize) {
-        (self.fx.len(), self.lights)
+        (self.fx.len(), self.lamps.len())
     }
     /// Widen everything drawn since the mark around the line from `a` to `b`.
     /// Pass the same point twice to grow evenly around it.
@@ -581,8 +748,8 @@ impl Frame {
         self.widen_lights(lights, s);
     }
     pub(crate) fn widen_lights(&mut self, since: usize, s: f32) {
-        for i in since..self.lights {
-            self.uniforms[5 + i * 2][3] *= s;
+        for l in &mut self.lamps[since..] {
+            l[1][3] *= s;
         }
     }
     /// A halo pulled toward the camera until the ground no longer slices it.
@@ -590,18 +757,23 @@ impl Frame {
         let lift = ((r * self.cam.up.y - p.y) / self.cam.eye.y).max(0.);
         self.halo(p + self.cam.eye * lift, r, c);
     }
+    #[cfg(test)]
+    pub(crate) fn casters(&self) -> &[usize] {
+        &self.whose[self.steady..self.whose.len().min(self.lamps.len())]
+    }
+    #[cfg(test)]
+    pub(crate) fn every_lamp(&self) -> &[Lamp] {
+        &self.lamps
+    }
     fn light_limit(&self) -> usize {
-        if self.grounds { 12 } else { 8 }
+        if self.grounds { lamps::MOST } else { 8 }
     }
     pub(crate) fn wave_light(&mut self, center: Vec2, radius: f32, color: Vec3) {
         // A negative width distinguishes a ring from a segment in the light buffer.
-        if self.lights == self.light_limit() || radius <= 0. {
-            return;
+        if radius > 0. {
+            let span = [center.x, center.y, radius, 0.];
+            self.lamp([span, color.extend(-1.55).to_array()]);
         }
-        let i = 4 + self.lights * 2;
-        self.uniforms[i] = [center.x, center.y, radius, 0.];
-        self.uniforms[i + 1] = color.extend(-1.55).to_array();
-        self.lights += 1;
     }
     pub fn face(&mut self, p: [Vec3; 3], c: Vec3, k: f32) {
         self.solid

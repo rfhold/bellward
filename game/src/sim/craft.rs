@@ -166,10 +166,12 @@ fn log() -> ItemIndex {
 impl Fighter {
     /// What of a recipe is missing in the pack.
     pub fn missing(&self, r: &Recipe) -> Option<(ItemIndex, u16)> {
-        r.needs
-            .iter()
-            .copied()
-            .find(|(item, n)| self.gear.count(*item) < *n)
+        r.needs.iter().copied().find(|(item, n)| {
+            // Lent for another lesson, it is no material.
+            let making = [super::bell::Step::Cook, super::bell::Step::Craft];
+            let lent = self.pupil.map_or(0, |p| p.lent(*item, &making));
+            self.gear.count(*item).saturating_sub(lent) < *n
+        })
     }
     /// Whether their work at a station needs empty hands.
     pub(super) fn bare(&self) -> bool {

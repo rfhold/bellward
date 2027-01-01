@@ -21,8 +21,12 @@ pub(super) fn exercise(mut t: Led, which: Wing, key: Button) {
     let from = t.me().at;
     match which {
         Wing::Guard => {
+            let kind = t.me().kind.beast().unwrap();
             let loss = |guard: bool, side: f32| {
-                let mut t = Led::possessed(Beast::Crab, &["A01"]);
+                let mut t = Led::possessed(kind, &["A01"]);
+                if kind == Beast::Skeleton {
+                    super::keys::arm(&mut t.s, &["A01", "H01"]);
+                }
                 t.put(from + Vec2::X * 1.25 * side);
                 t.key = guard.then_some(key);
                 t.wait(25);
@@ -34,7 +38,7 @@ pub(super) fn exercise(mut t: Led, which: Wing, key: Button) {
                     ..Default::default()
                 };
                 t.wait(40);
-                whole(Beast::Crab) - t.me().hp
+                whole(kind) - t.me().hp
             };
             assert!(loss(false, 1.) > 5.);
             assert_eq!(loss(true, 1.), 0.);

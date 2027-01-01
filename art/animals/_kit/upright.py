@@ -49,17 +49,17 @@ def rod(path, sizes, n=5, up=(0, 0, 1), outline=None, carry=True):
     return out
 
 
-def sheet(m, part, grid, weights, paint, thick=.003, loop=False, rough=0.):
-    """Thin cloth or skin from rows of corners, closed along its rim. thick: half of it, one number or one for each row.
+def sheet(m, part, grid, weights, paint, thick=.003, loop=False, rough=0., alike=False):
+    """Thin cloth or skin from rows of corners, closed along its rim. alike: both sides are cut along the same corners, so that the inner one does not come through where a pose pulls the cloth askew. thick: half of it, one number or one for each row.
     weights: one dict, or rows of them. loop: the last column meets the first. paint gets the row."""
     g = np.array(grid, float); g += m.rng.uniform(-rough, rough, g.shape); a, b = g.shape[:2]; at = lambda i, j: g[min(max(i, 0), a - 1), j % b if loop else min(max(j, 0), b - 1)]
     n = np.array([[np.cross(at(i + 1, j) - at(i - 1, j), at(i, j + 1) - at(i, j - 1)) for j in range(b)] for i in range(a)]); n /= np.linalg.norm(n, axis=2, keepdims=True); h = np.broadcast_to(np.array(thick, float).reshape(-1, 1, 1), (a, 1, 1))
     v = np.concatenate([(g + n * h).reshape(-1, 3), (g - n * h).reshape(-1, 3)]); w = [weights if isinstance(weights, dict) else weights[i][j] for i in range(a) for j in range(b)] * 2; f, level = [], []; k = lambda i, j, back=0: i * b + j % b + back * a * b
-    def quad(p, q, r, s, i):
-        flat = np.cross(v[r] - v[p], v[s] - v[q]) @ ((v[p] + v[r]) - (v[q] + v[s])) >= 0; f.extend([[p, q, r], [p, r, s]] if flat else [[p, q, s], [q, r, s]]); level.extend([(i, len(f) // 2)] * 2)
+    def quad(p, q, r, s, i, inner=False):
+        flat = (np.cross(v[r] - v[p], v[s] - v[q]) @ ((v[p] + v[r]) - (v[q] + v[s])) >= 0) != (alike and inner); f.extend([[p, q, r], [p, r, s]] if flat else [[p, q, s], [q, r, s]]); level.extend([(i, len(f) // 2)] * 2)
     wide = b if loop else b - 1
     for i in range(a - 1):
-        for j in range(wide): quad(k(i, j), k(i + 1, j), k(i + 1, j + 1), k(i, j + 1), i); quad(k(i, j, 1), k(i, j + 1, 1), k(i + 1, j + 1, 1), k(i + 1, j, 1), i)
+        for j in range(wide): quad(k(i, j), k(i + 1, j), k(i + 1, j + 1), k(i, j + 1), i); quad(k(i, j, 1), k(i, j + 1, 1), k(i + 1, j + 1, 1), k(i + 1, j, 1), i, True)
         if not loop: quad(k(i, 0), k(i, 0, 1), k(i + 1, 0, 1), k(i + 1, 0), i); quad(k(i, b - 1), k(i + 1, b - 1), k(i + 1, b - 1, 1), k(i, b - 1, 1), i)
     for j in range(wide): quad(k(0, j), k(0, j + 1), k(0, j + 1, 1), k(0, j, 1), 0); quad(k(a - 1, j), k(a - 1, j, 1), k(a - 1, j + 1, 1), k(a - 1, j + 1), a - 2)
     m.add(part, v, f, w, level, paint)

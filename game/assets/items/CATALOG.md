@@ -166,6 +166,7 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | S09 | Swamp teleport tablet | Binding |
 | S10 | Tundra teleport tablet | Binding |
 | S11 | Forest edge teleport tablet | Binding |
+| S12 | Island teleport tablet | Binding |
 | S90 | Possession tablet | Binding |
 | S91 | Wisp lantern | Binding |
 | T01 | Health potion | Consumable |
@@ -299,3 +300,4 @@ Written by `tools/bring_in_models.py`. Rules and numbers are in `src/sim/items.r
 | Z48 | Nightshade | Material |
 | Z49 | Old World Coin | Pack |
 | Z50 | Soul rune | Pack |
+| Z51 | Watch seal | Pack |

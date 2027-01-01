@@ -225,7 +225,9 @@ fn a_shopkeeper_fetches_new_goods_from_the_chest() {
     folk::plant(&folder, 200).unwrap();
     drop(folder);
     let (mut world, mut server) = open("Stock");
-    let shops: Vec<_> = (folk::ALL.iter().filter(|f| f.role == Role::Shop)).collect();
+    // The shop on the island in the sky has its goods at once, see `link::folk`.
+    let shops = folk::ALL.iter().filter(|f| f.role == Role::Shop);
+    let shops: Vec<_> = shops.filter(|f| !f.schools()).collect();
     for shop in &shops {
         let i = id(&server, &shop.name);
         let f = &mut server.stage().1.fighters[i];
@@ -473,6 +475,211 @@ fn a_taken_fort_gives_up_its_goods_and_is_held_again_later() {
         assert_eq!(armed, 1, "{}", f.name);
     }
     world.try_close(&server).unwrap();
+}
+
+/// Two enemies side by side do not cover each other.
+#[test]
+fn outlaws_bring_down_two_enemies_who_stand_close_together() {
+    if !alone("outlaws_bring_down_two_enemies_who_stand_close_together") {
+        return;
+    }
+    // Here two raiders once stood for ever among outlaws who did not strike.
+    let middle = Vec2::new(89.74, -278.38);
+    let kit = ["A05", "H05", "J05", "K05", "L05", "M05"];
+    for archers in [false, true] {
+        let guests = [0.7_f32, 0.7 + std::f32::consts::PI]
+            .map(|turn| middle + Vec2::from_angle(turn) * 0.41)
+            .into_iter()
+            .zip(["Thorn", "Reed"])
+            .map(|(at, name)| (name, at, &kit[..], "wait(9999)"));
+        let (mut world, mut server) = fort(&format!("Pair{archers}"), &guests.collect::<Vec<_>>());
+        for (i, name) in ["Ragna", "Skadi"].into_iter().enumerate() {
+            if !archers {
+                let archer = id(&server, name);
+                server.stage().0[archer].at = Vec2::new(50.6, 2.4 + i as f32);
+            }
+        }
+        let both = |s: &Server| health(s, "Thorn") <= 0. && health(s, "Reed") <= 0.;
+        let done = run(&mut world, &mut server, 30, both);
+        let left = ["Thorn", "Reed"].map(|n| health(&server, n));
+        assert!(done, "archers {archers}: {left:?} are left");
+        world.try_close(&server).unwrap();
+    }
+}
+/// Who has paid, and who stands outside, each beside an enemy.
+#[test]
+fn outlaws_spare_whoever_gave_no_reason_beside_an_enemy() {
+    if !alone("outlaws_spare_whoever_gave_no_reason_beside_an_enemy") {
+        return;
+    }
+    let middle = Vec2::new(91.6, -280.4);
+    let script = (TRAVELER.replace("PAY", folk::COIN)).replace("72, -299", "91.6, -280.4");
+    let gate = Vec2::new(0.757, 0.653);
+    let kit = ["A05", "H05", "J05", "K05", "L05", "M05"];
+    let (mut world, mut server) = fort(
+        "Beside",
+        &[
+            ("Ivy", Vec2::new(109.5, -254.), &[folk::COIN; 2], &script),
+            ("Reed", Vec2::new(111., -259.), &[], "wait(9999)"),
+            ("Thorn", Vec2::new(112., -250.), &kit, "wait(9999)"),
+        ],
+    );
+    let there = |s: &Server| s.snapshot().actors[id(s, "Ivy")].at.distance(middle) < 2.5;
+    assert!(run(&mut world, &mut server, 120, there));
+    // Whoever still walks may walk into a blade.
+    run(&mut world, &mut server, 3, |_| false);
+    let [ivy, thorn] = ["Ivy", "Thorn"].map(|n| id(&server, n));
+    let by_ivy = server.snapshot().actors[ivy].at + Vec2::X;
+    server.stage().0[thorn].at = by_ivy;
+    let down = |s: &Server| health(s, "Thorn") <= 0.;
+    let fell = run(&mut world, &mut server, 30, down);
+    assert!(fell, "beside Ivy {} is left", health(&server, "Thorn"));
+    assert_eq!(health(&server, "Ivy"), 100.);
+
+    let (mut world, mut server) = {
+        world.try_close(&server).unwrap();
+        let guests = [
+            ("Reed", middle + gate * 12.3, &[][..], "wait(9999)"),
+            ("Thorn", middle + gate * 10.9, &kit[..], "wait(9999)"),
+        ];
+        fort("Outside", &guests)
+    };
+    let fell = run(&mut world, &mut server, 30, down);
+    assert!(fell, "beside Reed {} is left", health(&server, "Thorn"));
+    assert_eq!(health(&server, "Reed"), 100.);
+    world.try_close(&server).unwrap();
+}
+
+const STRIKER: &str = r#"
+while not me.ghost do
+  local p = person("PREY")
+  if p and p.seen and not p.down and distance(p) < 2.2 then strike(p) end
+  wait(0.4)
+end
+wait(9999)
+"#;
+fn watch() -> impl Iterator<Item = &'static folk::Folk> {
+    folk::ALL.iter().filter(|f| f.role == Role::Guard)
+}
+#[test]
+fn guards_bring_down_two_attackers_who_stand_close_together() {
+    if !alone("guards_bring_down_two_attackers_who_stand_close_together") {
+        return;
+    }
+    let post = folk::find("Aldous").unwrap();
+    let script = STRIKER.replace("PREY", "Aldous");
+    let middle = post.at + Vec2::X;
+    let kit = ["B01", "H05", "J05", "K05", "L05", "M05"];
+    for mark in [0, 2] {
+        let guests = [
+            ("Thorn", middle + Vec2::Y * 0.41, &kit[..], script.as_str()),
+            ("Birch", middle - Vec2::Y * 0.41, &kit[..], script.as_str()),
+        ];
+        let (mut world, mut server) = fort(&format!("Two{mark}"), &guests);
+        for name in ["Thorn", "Birch"] {
+            let i = id(&server, name);
+            server.stage().1.fighters[i].reputation = mark;
+        }
+        let marks = |s: &Server| {
+            watch()
+                .map(|f| (reputation(s, &f.name), &f.name))
+                .collect::<Vec<_>>()
+        };
+        let before = marks(&server);
+        let both = |s: &Server| health(s, "Thorn") <= 0. && health(s, "Birch") <= 0.;
+        let done = run(&mut world, &mut server, 30, both);
+        let left = ["Thorn", "Birch"].map(|n| health(&server, n));
+        for (old, new) in before
+            .iter()
+            .zip(marks(&server))
+            .filter(|(a, b)| a.0 != b.0)
+        {
+            println!(
+                "MARKS attackers at {mark}: {} {} to {}",
+                new.1, old.0, new.0
+            );
+        }
+        println!("MARKS attackers at {mark}: {left:?} are left");
+        for (old, name) in &before {
+            let now = reputation(&server, name);
+            assert!(now >= *old, "attackers at {mark}: {name} {old} to {now}");
+        }
+        assert!(done, "attackers at {mark}: {left:?} are left");
+        world.try_close(&server).unwrap();
+    }
+}
+/// Side by side in front of a guard each of them stands in the way of the blow at the other.
+#[test]
+fn a_guard_strikes_at_two_attackers_side_by_side() {
+    if !alone("a_guard_strikes_at_two_attackers_side_by_side") {
+        return;
+    }
+    let far = folk::find("Aldous").unwrap().at + Vec2::X * 4.;
+    let script = STRIKER.replace("PREY", "Aldous");
+    let kit = ["B01", "H05", "J05", "K05", "L05", "M05"];
+    let guests = [
+        ("Thorn", far, &kit[..], script.as_str()),
+        ("Birch", far + Vec2::X * 2., &kit[..], script.as_str()),
+    ];
+    let (mut world, mut server) = fort("Side", &guests);
+    run(&mut world, &mut server, 2, |_| false);
+    let [guard, thorn, birch] = ["Aldous", "Thorn", "Birch"].map(|n| id(&server, n));
+    let at = server.snapshot().actors[guard].at;
+    let out = (far - at).normalize();
+    for (who, side) in [(thorn, 0.38), (birch, -0.38)] {
+        server.stage().0[who].at = at + out + out.perp() * side;
+    }
+    let one = |s: &Server| health(s, "Thorn") <= 0. || health(s, "Birch") <= 0.;
+    let fell = run(&mut world, &mut server, 30, one);
+    let left = ["Thorn", "Birch"].map(|n| health(&server, n));
+    assert!(fell, "{left:?} are left");
+    world.try_close(&server).unwrap();
+}
+/// Saved before there was a seal: one guard has a full pack, one lies in its grave.
+#[test]
+fn guards_of_an_older_world_get_one_seal_each_and_keep_it() {
+    if !alone("guards_of_an_older_world_get_one_seal_each_and_keep_it") {
+        return;
+    }
+    let seal = items::index(items::SEAL).unwrap();
+    let guests = [("Reed", Vec2::new(111., -259.), &[][..], "wait(9999)")];
+    let (mut world, mut server) = fort("Older", &guests);
+    let names: Vec<_> = watch().map(|f| f.name.as_str()).collect();
+    let (full, dead) = (id(&server, names[0]), id(&server, names[1]));
+    let (actors, play) = server.stage();
+    for f in &mut play.fighters {
+        f.gear.pack.retain(|t| t.item != seal);
+    }
+    let log = items::Thing::new(items::index("U05").unwrap());
+    play.fighters[full].gear.pack = vec![log; items::PACK_SLOTS];
+    actors[dead].hp = 0.;
+    let grave = |s: &Server, i: usize| {
+        let play = s.snapshot().play.as_ref().unwrap();
+        play.graves.iter().any(|g| g.owner == i)
+    };
+    assert!(run(&mut world, &mut server, 120, |s| grave(s, dead)));
+    world.try_close(&server).unwrap();
+    for round in 0..3 {
+        let (mut world, mut server) = open("Older");
+        run(&mut world, &mut server, 2, |_| false);
+        if round == 2 {
+            let risen = |s: &Server| s.snapshot().actors[dead].hp > 0.;
+            assert!(run(&mut world, &mut server, 600, risen));
+        }
+        assert_eq!(grave(&server, dead), round < 2);
+        let play = server.snapshot().play.as_ref().unwrap();
+        for (i, f) in play.fighters.iter().enumerate() {
+            let guard = names.contains(&f.name.as_str());
+            let hope = u16::from(guard && !grave(&server, i));
+            assert_eq!(f.gear.count(seal), hope, "{} in round {round}", f.name);
+            assert!(f.gear.pack.len() <= items::PACK_SLOTS);
+        }
+        let f = &play.fighters[id(&server, names[0])];
+        let logs = f.gear.pack.iter().chain(&f.trade.owed);
+        let logs = logs.filter(|t| t.info().id == "U05").count();
+        assert_eq!(logs, items::PACK_SLOTS, "round {round}");
+        world.try_close(&server).unwrap();
+    }
 }
 
 /// Whoever comes in by either way is hunted, and whoever stays away is not.

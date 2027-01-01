@@ -1,6 +1,6 @@
 // RGB is linear HDR. The fourth ink component offsets individual strokes.
 struct Scene {
-    row: array<vec4f, 28>,
+    row: array<vec4f, 44>,
 }
 @group(3) @binding(0) var<uniform> scene: Scene;
 
@@ -31,7 +31,13 @@ fn landscape_vertex(clip:vec4f, p:vec3f, c:vec4f, ink:vec4f) -> Surface {
     return face;
 }
 @vertex
-fn vertex(@location(0) p: vec3f, @location(1) c: vec4f, @location(2) ink: vec4f) -> Surface {
+fn vertex(@location(0) number: u32) -> Surface {
+    // What lies past the last corner falls together to nothing.
+    if number>=strokes.count {return Surface(vec4f(0.,0.,0.,1.),vec3f(0.),vec4f(0.),vec4f(0.),vec4f(0.),vec4f(0.));}
+    let i=number*11u;
+    let p = vec3f(strokes.at[i],strokes.at[i+1u],strokes.at[i+2u]);
+    let c = vec4f(strokes.at[i+3u],strokes.at[i+4u],strokes.at[i+5u],strokes.at[i+6u]);
+    let ink = vec4f(strokes.at[i+7u],strokes.at[i+8u],strokes.at[i+9u],strokes.at[i+10u]);
     let v = vec4f(p, 1.);
     let clip = vec4f(dot(scene.row[0], v), dot(scene.row[1], v), dot(scene.row[2], v), 1.);
     var color = c;
@@ -39,6 +45,9 @@ fn vertex(@location(0) p: vec3f, @location(1) c: vec4f, @location(2) ink: vec4f)
     if i32(ink.z+0.5)==114 { color = vec4f(c.rgb*(vec3f(0.33,0.40,0.52)+lamplight(p)*0.95), c.a); }
     return landscape_vertex(clip, p, color, ink);
 }
+// See strokes.rs.
+struct Strokes { count: u32, at: array<f32>, }
+@group(3) @binding(8) var<storage, read> strokes: Strokes;
 
 fn spill(p: vec3f) -> vec3f {
     var sum = vec3f(0.);
@@ -266,25 +275,36 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
             albedo=mix(albedo,snow*crust*(1.-0.25*mud),north.y*(1.-0.48*max(0.,skin.x)));
         }
         albedo=mix(albedo,albedo*vec3f(0.46,0.39,0.87)+vec3f(0.012,0.016,0.037),north.z);
+        var pan=0.;
         if north.w>0. {
-            let ash=mix(vec3f(0.064,0.043,0.048),vec3f(0.158,0.122,0.128),streak);
-            let crack=pebble(q*0.61+0.15*brush(q*1.3));
-            albedo=mix(albedo,ash*(0.56+0.42*crack.x+chip*0.35),north.w);
-            let hot=smoothstep(0.53,0.72,brush(q*0.21+5.)+0.13*chip);
-            let vein=1.-smoothstep(0.,0.26,crack.x);
-            fissure=vec3f(1.03,0.14,0.016)*north.w*hot*(0.09+vein*0.76)*(1.-dug);
+            // Cold ash outside, soot on the rim, warm ash and hot seams on the floor of the pit.
             let basin=distance(p.xz,vec2f(-225.,-150.));
-            let ring=1.-smoothstep(2.,16.,abs(basin-62.+4.*chip));
-            albedo*=1.-north.w*(0.37*ring+0.27*(1.-smoothstep(28.,53.,basin)));
+            let drift=brush(q*0.13+21.);
+            // Soot was blown out over the rim in tongues, longer in some directions than in others.
+            let out=(p.xz-vec2f(-225.,-150.))/max(basin,1.);
+            let near_=basin+7.*(drift-0.5)+2.*chip-20.*smoothstep(0.44,0.72,brush(out*4.3+8.))*smoothstep(30.,42.,basin);
+            let field=smoothstep(0.40,0.62,brush(q*0.055+31.)+0.10*streak);
+            let cold=mix(vec3f(0.120,0.116,0.143),vec3f(0.162,0.156,0.187),streak)*mix(vec3f(0.80,0.78,0.84),vec3f(1.18,1.14,1.08),field);
+            let soot=mix(vec3f(0.050,0.036,0.041),vec3f(0.080,0.057,0.058),streak);
+            let bed=mix(vec3f(0.30,0.170,0.112),vec3f(0.42,0.256,0.168),streak);
+            // Round the floor the walls end the warm ground. In the gap it runs out by itself.
+            pan=(1.-smoothstep(23.,35.,basin+11.*(brush(q*0.19+3.)-0.5)+3.*chip))*(1.-smoothstep(0.1,0.7,p.y));
+            let crack=pebble(q*0.37+0.15*brush(q*1.3));
+            let ash=mix(mix(soot,cold,smoothstep(31.,49.,near_)),bed,pan);
+            albedo=mix(albedo,ash*(0.80+0.14*crack.x+chip*0.30),north.w);
+            let heat=pan*smoothstep(12.5,20.5,near_+13.*(brush(q*0.17+5.)-0.5))*(1.-smoothstep(22.,29.,near_));
+            let vein=1.-smoothstep(0.,0.24,crack.x);
+            fissure=vec3f(1.03,0.14,0.016)*north.w*(heat*(0.05+vein*0.80)+0.16*smoothstep(16.5,21.5,basin)*(1.-smoothstep(21.5,27.,near_))*pan)*(1.-dug);
             if skin.x > -3. {
-                let current=p.xz*vec2f(0.65,1.55)-scene.row[3].x*vec2f(0.26,0.052);
+                let current=p.xz*vec2f(0.62,0.92)-scene.row[3].x*vec2f(0.26,0.052);
                 let stone=pebble(current+0.28*brush(current*1.6));
-                let flame=brush(current*1.4)+0.24*chip;
+                let flame=0.66*brush(current*0.8)+0.34*brush(current*2.1+4.)+0.10*chip;
                 let edge=skin.x+0.52*chip+0.18*flame;
-                let flow=mix(vec3f(0.82,0.07,0.008),vec3f(2.9,0.67,0.032),smoothstep(0.14,0.96,flame));
+                let white=smoothstep(1.7,3.0,skin.x)*smoothstep(0.46,0.62,flame);
+                let flow=mix(mix(vec3f(0.60,0.045,0.007),vec3f(1.45,0.29,0.020),smoothstep(0.34,0.66,flame)),vec3f(2.1,0.80,0.10),white);
                 let crust=stone.x*smoothstep(0.19,0.33,stone.y)*smoothstep(0.21,0.30,stone.z);
                 let light=flow*(1.-0.94*crust)*smoothstep(-0.08,0.24,edge);
-                fissure+=north.w*(light+vec3f(0.48,0.054,0.006)*smoothstep(-2.6,1.5,edge));
+                fissure+=north.w*(light+vec3f(0.24,0.027,0.004)*smoothstep(-2.4,1.0,edge));
             }
         }
         let path=smoothstep(0.07,0.89,-skin.y+0.35*chip);
@@ -300,6 +320,7 @@ fn earth(p:vec3f, normal:vec3f, shade:f32, dirt:f32, ember:vec3f, px:f32) -> vec
         var track=mix(CLAY,vec3f(0.58,0.34,0.20),0.48);
         track=mix(track,vec3f(0.36,0.42,0.55),north.y);
         track=mix(track,vec3f(0.155,0.115,0.103),north.x+north.z+north.w);
+        track=mix(track,vec3f(0.41,0.245,0.158),pan);
         albedo=mix(albedo,track*(0.89+rise*0.21+0.13*chip),path);
         fissure*=1.-path;
     }
@@ -393,9 +414,15 @@ fn solid_of(p:vec3f, base:vec3f, normal:vec3f, mat:f32, light:vec3f) -> vec3f {
     let rooted=0.50+0.50*smoothstep(-0.02,0.55,select(p.y,1.,p.y<-0.03));
     let warm=max(0.35,0.5+0.5*dot(normal,eye));
     var glow=pool(light);
-    if mat>0. {glow=mix(glow,vec3f(0.86,0.87,0.76)*dot(glow,vec3f(0.36,0.52,0.12)),0.82*cold);}
+    // Stone takes little hue from a lamp. Open fire is stronger than its grey.
+    let blaze=smoothstep(9.,18.,light.r/max(light.b,0.001));
+    if mat>0. {glow=mix(glow,vec3f(0.86,0.87,0.76)*dot(glow,vec3f(0.36,0.52,0.12)),0.82*cold*(1.-0.75*blaze));}
     var moon=KEY*tone*shaft*1.05+fill;
     if mat>0. {moon=mix(moon,vec3f(0.86,0.95,1.16)*dot(moon,vec3f(0.3,0.5,0.2)),0.62*cold);}
+    // In firelight the blue of dusk is lost, or stone turns pink.
+    let dazed=blaze*saturate(max(glow.r,0.));
+    moon*=mix(vec3f(1.),vec3f(0.60,0.42,0.22),dazed);
+    glow*=1./(1.+0.55*blaze*max(glow.r-0.5,0.));
     return (albedo*moon+KEY*edge*0.16*shaft)*rooted
         +glow*(0.026+albedo*1.4)*warm+hot*0.9;
 }
@@ -406,7 +433,9 @@ fn blade_of(p:vec3f, base:vec3f, light:vec3f) -> vec3f {
 }
 fn vista(p:vec3f, base:vec3f, kind:i32, mat:f32, normal:vec3f) -> vec3f {
     let px=2.4/(length(scene.row[0].xyz)*1280.);
-    let ember=spill(p)+hearth(p);
+    var ember=spill(p)+hearth(p);
+    let flat_on=kind==0 || kind==14 || kind==140 || kind==145 || kind==146;
+    ember+=windows(p,select(normal,vec3f(0.,1.,0.),flat_on));
     var col=vec3f(0.);
     var shade=1.;
     if kind==0 || kind==140 || kind==145 {shade=mix(0.20,1.,cover(p,0.08));}
@@ -428,9 +457,205 @@ fn vista(p:vec3f, base:vec3f, kind:i32, mat:f32, normal:vec3f) -> vec3f {
     } else if kind==146 {
         col=blade_of(p,base,ember);
     } else {
-        col=solid_of(p,base,normal,mat,ember);
+        // Lava keeps its red on cold stone, which greys the light of lamps.
+        let own=min(base,vec3f(1.));
+        col=solid_of(p,base,normal,mat,ember)+molten(p,normal)*mix(own,vec3f(dot(own,vec3f(0.3,0.5,0.2))),0.5)*6.;
     }
+    if kind==0 || kind==140 || kind==145 {col*=nestled(p,select(vec3f(0.,1.,0.),normalize(normal),normal.y>0.3));}
     return distance_of(col,p,ember);
+}
+
+// What bodies do to the water and lava they are in, see `ripples` in pond.rs. Kinds: 205 water, 206 lava,
+// 207 a place to fish, 208 thrown water. `at` is metres ahead and aside of the middle of the body, `c` its speed, its radius,
+// half its length (less than 0: how far a person swims), and how much water is here. The torn shapes are tied to the ground, so they stay behind.
+fn hurry(speed:f32) -> f32 { return smoothstep(0.25,2.,speed); }
+// Metres from the skin of a body with round ends.
+fn beside(at:vec2f, c:vec4f) -> f32 {
+    return length(at-vec2f(clamp(at.x,-c.z,c.z),0.))-c.y;
+}
+// Flat strokes with pointed ends, like the light on calm water: one in each cell of `size` metres, with a
+// life of its own. They thin out where `much` is less. How far inside of one, and its luck.
+fn strokes_at(q:vec2f, size:vec2f, much:f32, time:f32, seed:f32) -> vec2f {
+    let row=floor(q.y/size.y);
+    let shift=grain(vec2f(row,seed+5.))*0.9;
+    let cell=vec2f(floor(q.x/size.x+shift),row);
+    let luck=vec2f(grain(cell+seed),grain(cell+seed+37.));
+    let l=(vec2f(q.x/size.x+shift,q.y/size.y)-cell-0.5)*size;
+    let long=size.x*(0.30+0.18*luck.x);
+    let u=l.x/long+0.25*(luck.y-0.5);
+    let bent=l.y-size.y*(0.30*(luck.y-0.5)+0.24*(luck.x-0.5)*u*2.);
+    let life=0.62+0.38*sin(time*(0.7+0.6*luck.y)+luck.x*40.);
+    let thick=size.y*0.27*much*life*(0.55+0.75*luck.y)*max(1.-u*u,0.);
+    return vec2f(thick-abs(bent),luck.x);
+}
+fn stroke(q:vec2f, size:vec2f, much:f32, share:f32, time:f32, seed:f32, px:f32) -> f32 {
+    let one=strokes_at(q,size,much,time,seed);
+    return smoothstep(-px*0.4,px*0.6+0.003,one.x)*step(one.y,share)*step(0.05,much);
+}
+// The arms of a wake: strokes like those of the river, one in each cell, that lie still on the water, grow
+// while an arm passes over them and shrink again. `r` is the radius and `size` half the length of the
+// body, `far` how far the arms go behind its front, `way` where it moves.
+fn arms(q:vec2f, at:vec2f, r:f32, size:f32, far:f32, way:vec2f, px:f32) -> f32 {
+    let room=0.40*sqrt(clamp(size/0.35,0.8,4.));
+    let here=floor(q/room);
+    let left=vec2f(-way.y,way.x);
+    var most=0.;
+    for(var i=0;i<9;i++) {
+        let cell=here+vec2f(f32(i%3)-1.,f32(i/3)-1.);
+        let luck=grains(cell+7.);
+        if luck.w>0.88 {continue;}
+        var to=q-(cell+0.5+0.5*(luck.xy-0.5))*room;
+        // Its middle, in metres ahead and aside of the body.
+        let l=at-vec2f(dot(to,way),dot(to,left));
+        let past=size+0.16-l.x;
+        let old=past/far;
+        if past<0.55*size || old>1. {continue;}
+        let arm=sqrt(0.62*r*past+0.115*past*past);
+        let apart=arm-abs(l.y);
+        let near=1.-smoothstep(0.30,0.46,abs(apart)/room);
+        // The arm carries it outward, so that all of them together show its line.
+        to-=left*sign(l.y)*apart*0.8;
+        // Flat like the river's and only tilted a little, or two arms that meet make a cross.
+        let along=normalize(left*sign(l.y)*(0.31*r+0.115*past)-way*arm);
+        let d=normalize(vec2f(select(-1.,1.,along.x>0.),0.)*4.5+along);
+        let u=dot(to,d)/(room*(0.34+0.20*luck.x));
+        let v=dot(to,vec2f(-d.y,d.x));
+        let grow=near*(1.-old)*smoothstep(0.55,0.90,past/size);
+        let thick=(0.017+0.016*luck.y)*sqrt(clamp(size/0.35,1.,2.5)*grow)*max(1.-u*u,0.);
+        most=max(most,smoothstep(-px*0.4,px*0.6+0.004,thick-abs(v))*min(grow*1.7,1.)*step(0.03,grow));
+    }
+    return most;
+}
+// The bow wave of a swimmer: a thin torn line, open behind. `past` is metres behind its front.
+fn bow(q:vec2f, aside:f32, past:f32, r:f32, far:f32, px:f32) -> f32 {
+    let sway=brush(q*1.5)-0.5;
+    let behind=past+0.10*sway;
+    let old=saturate(behind/far);
+    let b=max(behind,0.);
+    let stray=(brush(q*0.95)-0.5)*1.5+(brush(q*2.6)-0.5)*0.5;
+    let side=max(abs(aside+0.30*sway*old)+stray*old*(0.25+0.35*r),0.);
+    // Metres from the crest, less than 0 between the arms.
+    let away=(side*side-0.62*r*behind-0.115*b*b)/max(length(vec2f(2.*side,0.62*r+0.23*b)),0.05);
+    // It gets thin before it tears, so the pieces have pointed ends.
+    let whole=smoothstep(0.14+0.50*old,0.44+0.50*old,brush(q*1.45));
+    let thick=(0.022+0.055*r)*(0.55+0.9*brush(q*4.3))*(1.-old*old)*whole*1.35;
+    let line=band(away,thick*0.22,thick*0.30+px+0.004);
+    return line*(0.62-0.40*old)*smoothstep(0.002,0.012,thick)*step(0.,behind+0.1);
+}
+fn wake(p:vec3f, at:vec2f, body:vec4f, angle:f32, time:f32) -> vec4f {
+    let swims=max(-body.z,0.);
+    let c=vec4f(body.xy,max(body.z,0.),body.w);
+    let q=p.xz;
+    let px=2.4/(length(scene.row[0].xyz)*1280.);
+    let go=hurry(c.x);
+    let big=c.y+c.z;
+    let off=beside(at,c);
+    // Standing: a few strokes lap at the skin.
+    var foam=stroke(q,vec2f(0.60,0.21),smoothstep(0.30,0.05,off),0.50,time,3.,px)*(1.-go)*0.50;
+    let far=2.*big+go*(1.6+1.1*big);
+    let past=big+0.16-at.x;
+    if go>0.01 {
+        let strokes=arms(q,at,c.y,big,far,vec2f(cos(angle),sin(angle)),px)*0.60*(1.-swims);
+        foam=max(foam,go*max(strokes,bow(q,at.y,past,c.y,far,px)*swims));
+    }
+    // The water is darker where the body has gone and against its skin.
+    let b=max(past,0.);
+    let away=(at.y*at.y-0.62*c.y*past-0.115*b*b)/max(length(vec2f(2.*at.y,0.62*c.y+0.23*b)),0.05);
+    let trod=0.22*go*smoothstep(0.10,-0.40,away)*(1.-saturate(past/far));
+    let dark=max(trod,0.20*(1.-smoothstep(-0.05,0.20,off+0.25*(brush(q*2.1)-0.5))));
+    let ember=spill(p)+hearth(p);
+    let light=FOAM*(0.60+0.22*go)+ember*1.2;
+    let deep=DEEP*(KEY+FILL)+ember*0.05;
+    let alpha=1.-(1.-foam)*(1.-dark);
+    let col=(light*foam+deep*dark*(1.-foam))/max(alpha,0.001);
+    return vec4f(distance_of(col,p,vec3f(0.)),alpha*c.a);
+}
+// Water thrown up, see `splash` in pond.rs: a jet, clear and with light at its tip. x runs from its foot
+// to its tip, y across it from -1 to 1. `t` is its age from 0 to 1, -1 for a drop, -2 for a flat stroke.
+fn thrown(p:vec3f, x:f32, y:f32, t:f32, much:f32, seed:f32) -> vec4f {
+    let ember=spill(p)+hearth(p);
+    if t< -1.5 {
+        let u=2.*x-1.;
+        let edge=1.-u*u-abs(y);
+        return vec4f(distance_of(FOAM*1.25+ember*1.2,p,vec3f(0.)),smoothstep(0.,fwidth(y)*1.2+0.02,edge)*much);
+    }
+    let flash=1.+1.6*step(0.,t)*(1.-smoothstep(0.25,0.75,t));
+    let light=(FOAM*1.05+ember*1.1)*flash;
+    let clear=(mix(DEEP,FOAM,0.52)+ember*0.5)*flash;
+    if t<0. {
+        let rim=smoothstep(0.25,0.85,abs(y+0.35));
+        return vec4f(distance_of(mix(clear,light,0.35+0.65*rim),p,vec3f(0.)),much*mix(0.55,0.85,rim));
+    }
+    // Both sides are torn, each in its own way.
+    let torn=mix(brush(vec2f(x*2.7+seed,3.)),brush(vec2f(x*2.7-seed,9.)),smoothstep(-0.3,0.3,y));
+    let hole=brush(vec2f(y*1.2+seed,x*2.6-seed))+0.22-0.95*smoothstep(0.30,1.,t)*(1.-0.5*x);
+    let edge=min(0.42+0.62*torn-abs(y),hole*0.9);
+    let soft=fwidth(edge)+0.02;
+    // The light catches its tip and hardly its foot, or it looks like a splinter of glass.
+    let rim=(1.-smoothstep(0.02,0.36,edge))*smoothstep(0.15,0.85,x+0.5);
+    let foot=smoothstep(0.,0.22,x);
+    return vec4f(distance_of(mix(clear,light,rim),p,vec3f(0.)),
+        smoothstep(0.,soft,edge)*foot*much*mix(0.76,0.84,rim));
+}
+// The crust of the lava gives way round the legs of a body. The melt shows, a little brighter, and two or
+// three loose pieces of the crust drift apart.
+fn broken(p:vec3f, at:vec2f, c:vec4f, seed:f32, time:f32) -> vec4f {
+    let q=p.xz;
+    let go=hurry(c.x);
+    let big=c.y+c.z;
+    // An animal stands on two pairs of legs.
+    let legs=length(vec2f(abs(at.x)-0.8*c.z,at.y))-c.y;
+    let rough=brush(q*1.7+seed+time*0.03)-0.5;
+    let past=big-at.x;
+    let old=saturate(past/(2.*big+go*(0.8+1.1*big)));
+    let path=go*smoothstep(0.25,-0.15,abs(at.y)-c.y+0.7*rough)*smoothstep(0.,0.3,past)*(1.-old);
+    let open=max(1.-smoothstep(-0.15,0.50,legs+0.9*rough),path*0.8);
+    // Colors of the stream, see the ground.
+    let current=q*vec2f(0.65,1.55)-time*vec2f(0.26,0.052);
+    let flame=smoothstep(0.10,0.80,brush(current*1.4));
+    let melt=mix(vec3f(1.5,0.22,0.014),vec3f(3.1,0.86,0.05),flame);
+    var loose=0.;
+    // Under people and small animals the melt alone is enough.
+    let count=select(0,3,big>0.7);
+    for(var i=0;i<count;i++) {
+        let luck=grains(vec2f(f32(i)*7.+3.,floor(seed*9.)));
+        let life=fract(time*0.09+luck.x);
+        let turn=6.283*(f32(i)+0.7*luck.y)/f32(count)+seed;
+        let d=vec2f(cos(turn),sin(turn));
+        let l=at-vec2f(d.x*(c.z+c.y),d.y*c.y)-d*(0.08+0.40*life);
+        let tilt=luck.z*3.;
+        let m=vec2f(l.x*cos(tilt)+l.y*sin(tilt),l.y*cos(tilt)-l.x*sin(tilt));
+        let r=length(m/vec2f(0.30+0.12*luck.w,0.17+0.07*luck.x))+1.5*(brush(l*4.+seed+f32(i)*5.)-0.5);
+        loose=max(loose,(1.-smoothstep(0.75,1.05,r))*smoothstep(0.,0.2,life)*smoothstep(1.,0.7,life));
+    }
+    loose*=1.-go;
+    let col=mix(melt,vec3f(0.55,0.085,0.022),loose);
+    return vec4f(col,max(open*0.72,loose*0.90)*c.a);
+}
+// Something stirs below a place to fish, and the water over it is never quiet.
+fn boil(p:vec3f, at:vec2f, hot:bool, seed:f32, time:f32) -> vec4f {
+    let px=2.4/(length(scene.row[0].xyz)*1280.);
+    let t=time*select(1.,0.45,hot);
+    let r=length(at)+0.30*(brush(at*2.1+seed+t*0.2)-0.5);
+    // Strokes burst up in the middle, run outward and thin out.
+    let size=vec2f(0.84,0.29)*select(1.,1.3,hot);
+    let much=smoothstep(0.98,0.30,r);
+    let one=strokes_at(at+vec2f(0.,0.14),size,much*1.09,t*2.6,seed);
+    let two=strokes_at(at.xy*vec2f(1.,1.15)+vec2f(0.31,0.),size*vec2f(0.8,0.9),much*(0.55+0.45*sin(t*1.9+seed)),t*3.3,seed+9.);
+    let inside=max(select(-1.,one.x,one.y<0.80),select(-1.,two.x,two.y<0.6));
+    let rim=step(0.05,much);
+    let foam=smoothstep(-px*0.4,px*0.6+0.003,inside)*rim;
+    let core=smoothstep(0.014,0.022+px*0.5,inside)*rim;
+    let swell=1.-smoothstep(0.35,0.90,r);
+    if hot {
+        // Bright against a dark skin, or nobody finds it on the bright stream.
+        let col=mix(vec3f(0.13,0.022,0.014),mix(vec3f(3.0,0.80,0.05),vec3f(5.0,3.2,0.75),core),foam);
+        return vec4f(col,max(foam,swell*0.78));
+    }
+    let ember=spill(p)+hearth(p);
+    let light=mix(vec3f(0.27,0.42,0.62),vec3f(0.62,0.84,0.98),core)+ember*0.8;
+    let alpha=1.-(1.-foam*0.88)*(1.-swell*0.42);
+    return vec4f(mix(DEEP*0.8+ember*0.05,light,foam*0.88/max(alpha,0.001)),alpha);
 }
 
 // The surface: a bright shoreline and one moonlit road over clear water. Alpha stays low elsewhere.
@@ -718,94 +943,6 @@ fn air(k:i32, p:vec3f, x:f32, y:f32, c:vec4f, offset:f32) -> vec4f {
     return vec4f(c.rgb*light*(0.62+0.42*rib+0.62*lip*smoothstep(0.35,0.6,n)),c.a*press*dense*side);
 }
 
-fn laser(x:f32, y:f32, t:f32, alpha:f32) -> vec4f {
-    let trail = x*14.-t*12.;
-    let pulse = pow(0.5+0.5*cos(x*4.2-t*11.2),5.);
-    let cut = abs(y)*(1.+0.028*sin(trail*2.7)+0.034*cos(trail*3.3));
-    let core = band(cut,0.087+pulse*0.02,0.122+pulse*0.021);
-    let rose = vec3f(2.14,0.001,0.61);
-    var col = mix(rose,vec3f(2.75,1.36,2.1),core);
-    var opacity = max(band(cut,0.123,0.183+0.055*pulse),
-                      0.38*band(cut,0.075,0.52)+0.061*band(cut,0.13,1.));
-    let envelope = pow(max(0.,4.*x*(1.-x)),0.65);
-    for(var i=0;i<2;i++){
-        let j=f32(i);
-        let phase=trail*0.84+0.33*sin(trail*1.26+2.8*t)+j*3.17+0.28*sin(x*9.+t*3.+j);
-        let z=cos(phase);
-        let ribbon=(0.45*sin(phase)+0.042*sin(phase*3.5+2.*t))*envelope;
-        let width=0.022+envelope*(0.079+0.024*sin(trail*1.12+2.*j));
-        let d=(y-ribbon)/width;
-        let mask=band(d,0.63,1.14)*smoothstep(0.,0.3,envelope);
-        let shade=mix(vec3f(0.066,0.001,0.24),vec3f(0.45,0.002,0.57),smoothstep(-0.9,0.5,d));
-        let edge=vec3f(1.2,0.06,0.52)*band(d-0.48,0.05,0.29);
-        let front=mix(1.-opacity,0.96,smoothstep(-0.52,0.4,z));
-        let split=band(d+0.32+0.17*sin(trail*2.5),0.05,0.22);
-        col=mix(col,shade*(1.-split*0.65)+edge,mask*front);
-        opacity=max(opacity,mask);
-    }
-    let end=band(y,0.1,0.32)+smoothstep(0.,0.055,min(x,1.-x));
-    return vec4f(col,alpha*opacity*saturate(end));
-}
-
-fn orb(x:f32,y:f32,reach:f32,t:f32)->vec4f {
-    // World units behind the nose and across the flight path.
-    let d=mix(reach,-0.47,x);
-    let v=y*0.68;
-    let lead=length(vec2f((d-0.53)*0.55,v));
-    let wake=smoothstep(0.16,1.6,d);
-    let ripple=vec2f((d-t*9.4)*2.1,v*21.+1.4*sin(d*2.+t*14.));
-    let drag=brush(ripple)+0.47*brush(ripple*2.36)-0.76;
-    let r=v+0.056*drag*wake;
-    let edge=abs(r)-0.287-wake*(0.035+0.028*sin(9.*d-t*24.));
-    let split=abs(r+0.037*sin(t*17.+d*3.));
-    let extent=1.36+1.01*smoothstep(0.,0.21,split)+drag*0.71+0.16*sin(v*52.+t*28.);
-    let fork=max(edge+(d-0.64)*0.046,d*0.27-extent*0.27);
-    let shape=select(fork,lead-0.287,d<0.53);
-    let skin=band(max(0.,shape),0.,0.018);
-    let gleam=band(max(0.,shape),0.,0.093);
-    let burn=1.-smoothstep(-0.123,-0.036,shape+0.128*wake+0.077*drag);
-    let streak=band(r+0.071+0.053*sin(2.7*d+t*9.),0.003,0.027)*wake;
-    let shreds=0.36*band(d-1.22,0.12,0.96)*smoothstep(0.05,0.51,drag);
-    let plasma=mix(vec3f(1.75,0.001,0.33),vec3f(3.21,1.77,2.39),burn)+vec3f(0.62,0.49,0.68)*(streak+shreds);
-    let light=skin*0.81+gleam*0.19;
-    let rim=length(vec2f(d-0.49,v))-0.647;
-    let bow=band(rim,0.002,0.014)*band(v,0.11,0.57)*band(d+0.19,0.03,0.52);
-    let haze=band(rim,0.012,0.091)*band(v,0.08,0.54)*band(d+0.2,0.005,0.51);
-    let glow=band(max(0.,shape),0.02,0.26)*0.25;
-    let col=mix(plasma,vec3f(1.83,1.31,2.),bow);
-    return vec4f(col,saturate(max(glow,light)+bow*0.83+haze*0.29)*smoothstep(0.,0.086,x));
-}
-
-fn nova(a:f32, h:f32, t:f32, c:vec4f) -> vec4f {
-    let spoke = vec2f(cos(a),sin(a));
-    let radial = h*3.6-9.*t;
-    let grainy = brush(spoke*23.+radial)+0.47*brush(spoke*78.+radial*1.5)-0.71;
-    let streak = brush(spoke*45.+h*1.72)-0.5;
-    let across = 0.76*sin(9.*a+h*0.58+c.y*1.4)+streak*0.51+grainy*0.2;
-    let along = h + 0.071*grainy + 0.051*sin(32.*a+radial) - 0.018*c.x;
-    let plasma = orb(along, across, 3.14+0.43*c.z, t+c.y*0.27);
-    let tear = smoothstep(0.01,0.21,c.a-0.42+grainy*0.46+streak*0.67);
-    let gaps = smoothstep(0.32,0.73,brush(spoke*5.1+0.45*h)+0.14*c.x+0.08*streak);
-    let wake = smoothstep(0.26,0.79,h+grainy*0.22+streak*0.32);
-    let core = mix(vec3f(0.84,0.001,0.49),plasma.rgb,wake*0.83);
-    return vec4f(core,plasma.a*c.a*tear*(0.12+0.88*wake)*(0.09+0.91*gaps));
-}
-fn shock(uv:vec2f,t:f32,alpha:f32) -> vec4f {
-    let r=length(uv)*1.44;
-    let spoke=uv/max(length(uv),0.0001);
-    let ray=brush(spoke*24.+r*1.4)+0.52*brush(spoke*95.+r);
-    let drag=brush(uv*13.-spoke*t*11.);
-    let cut=r-1.+0.046*(ray-0.74)+0.029*(drag-0.5);
-    let hot=band(cut,0.002,0.009)*smoothstep(0.82,1.16,ray);
-    let red=band(cut,0.02,0.084);
-    let rim=band(cut,0.026,0.27);
-    let pulse=band(r-0.72-0.08*drag,0.005,0.081)*ray;
-    let slashes=band(r-0.62,0.,0.58)*smoothstep(0.71,1.36,ray+0.29*drag);
-    let rose=vec3f(1.75,0.002,0.47);
-    let col=rose*(0.2*red+0.21*rim+0.17*pulse+0.93*slashes)+vec3f(3.,1.27,1.96)*hot;
-    let mask=max(max(red*0.72,0.61*rim),max(0.42*pulse,0.84*slashes));
-    return vec4f(col,mask*alpha*smoothstep(0.,0.26,alpha+ray*0.34-0.35));
-}
 // Cell boundaries on the rock remain fixed while the heat spreads.
 fn faults(p:vec2f) -> f32 {
     var d=vec2f(5.);
@@ -821,60 +958,227 @@ fn faults(p:vec2f) -> f32 {
     return sqrt(d.y)-sqrt(d.x);
 }
 
-fn ward(p:vec3f, local:vec2f, k:i32, contact:vec4f, pulse:f32, time:f32) -> vec4f {
-    let burning=pulse>=2.;
-    let age=select(pulse,pulse-2.,burning);
-    let dome=k==33;
-    let wall=k==32;
-    let radius=select(length(local),max(abs(local.x),local.y),k==9);
-    let edge=select(radius,max(abs(local.x*2.-1.),abs(local.y)),wall);
-    let base=select(radius*radius,1.-(local.y+1.)*0.5,wall);
-    let paper=select(local*select(2.45,4.4,dome),local*vec2f(7.7,1.82),wall);
-    let dist=length(p-contact.xyz);
-    let heat=select(0.,band(age,0.099,0.39),age>=0.);
-    if k==9 && age<0. {
-        let rim=smoothstep(0.48,0.96,radius);
-        let glint=smoothstep(0.3,0.87,local.y+0.15*sin(time*1.8+local.x*4.));
-        let bevel=band(local.y-0.89,0.,0.021)*(0.13+glint);
-        let sweep=local.x+0.36*local.y+0.16*base-0.09*sin(time*1.2);
-        let gloss=band(sweep+0.29,0.058,0.085)+0.62*band(sweep+0.14,0.,0.026);
-        let tint=vec3f(1.22,0.38,0.008)+vec3f(0.94,0.67,0.17)*(rim+glint+gloss*0.48);
-        let opacity=0.046+0.104*rim+0.29*bevel+0.11*glint+0.092*gloss+0.12*band(local.y,0.,0.28);
-        return vec4f(tint,opacity*contact.a);
+// Broad uneven planes, as in glass cut by hand: which way the plane here tips, -0.5 to 0.5.
+fn planes(p:vec3f) -> vec3f {
+    let c=floor(p-0.5);
+    var best=9.;
+    var which=c;
+    for(var i=0;i<8;i++) {
+        let g=c+vec3f(f32(i&1),f32((i>>1)&1),f32(i>>2));
+        let o=vec3f(hash3(g+3.7),hash3(g+19.1),hash3(g+41.3));
+        let d=g+0.15+0.7*o-p;
+        let l=dot(d,d);
+        if l<best {best=l; which=g;}
     }
-    let force=heat*band(dist,0.02,2.24);
-    let clock=vec2f(time*0.21,-time*0.42);
-    let flow=brush(paper*1.32+clock)-0.5;
-    let wash=brush(paper*3.6-clock*1.56);
-    let crest=dist-0.12-7.8*age+0.4*flow+0.14*wash;
-    let front=heat*(band(crest,0.,0.19)+0.43*band(crest+0.64,0.,0.13));
-    let wind=paper+vec2f(flow*0.46,flow*0.27)+front*0.21;
-    let st=vec2f(wind.x-wind.y*0.44,wind.y+wind.x*0.25);
-    let cell=floor(st);
-    let f=fract(st);
-    let cut=step(1.,f.x+f.y);
-    let facet=grain(cell+cut*22.);
-    let shards=pow(facet,3.)*(0.51+0.49*sin(time*2.7+facet*27.));
-    let seam=faults(wind*1.15+clock*0.28+vec2f(flow,wash-0.5)*0.29);
-    let filament=band(seam,0.,0.047)*(0.26+0.74*wash);
-    let film=band(seam,0.,0.26);
-    let edgeHeat=smoothstep(0.71,1.04,edge+flow*0.1);
-    let root=pow(saturate(base),6.)*select(0.67,1.22,wall);
-    let bright=0.33*shards+0.19*film+0.68*edgeHeat+root+force*0.93+front;
-    let vein=filament*(0.41+0.55*base+1.11*force)+band(crest,0.,0.033)*heat;
-    let core=vec3f(1.55,0.39,0.005)*(0.39+bright)+vec3f(1.77,1.18,0.14)*(vein+front*0.28);
-    let tint=mix(core,vec3f(3.4,1.93,0.67),force*band(dist,0.04,0.52));
-    let shade=select(1.,0.34+0.26*edgeHeat,dome);
-    let facets=select(0.18,0.48,wall)*shards;
-    let opacity=shade*(0.044+facets+0.061*film+0.126*edgeHeat+0.21*root+select(0.51,0.19,wall)*vein)+0.23*force+0.31*front;
-    if burning {
-        let flicker=brush(paper*2.4+vec2f(0.,-time*2.7));
-        let hot=band(dist+0.24*flow,0.32,1.95)*(0.84+0.16*flicker);
-        let line=band(seam,0.006,0.079)*hot;
-        let char=mix(tint,vec3f(1.31,0.106,0.003),hot*0.81);
-        return vec4f(char+vec3f(2.9,1.77,0.28)*line,saturate(opacity+hot*0.27+line)*contact.a);
+    return vec3f(hash3(which+57.),hash3(which+83.),hash3(which+101.))-0.5;
+}
+
+// Shields are hard light with thickness: 9 Guard, 32 Wall, 33 Dome, 35 cut faces, 29 splinters.
+// c.rgb is the way out of the surface, longer where a blow stirs the light in it. c.a is how much of
+// it is there. q is a place that moves with the shield, front the metres since it grew past here.
+fn glass(p:vec3f, q:vec2f, k:i32, c:vec4f, front:f32, time:f32) -> vec4f {
+    let eye=normalize(scene.row[2].xyz);
+    let long=max(length(c.rgb),0.001);
+    let stir=max(long-1.,0.);
+    // A flat Wall must not lie on a plane of the noise, where rounding tears it.
+    let at=vec3f(q.x,p.y,q.y+0.37);
+    // It grows with a ragged hot edge, and goes in pieces.
+    var there=1.;
+    var hot=0.;
+    if front<1.6 {
+        let f=front-0.30*brush(at.xz*3.1+at.y*2.3);
+        if f<0. {discard;}
+        hot=exp2(-f*5.5);
     }
-    return vec4f(tint,saturate(opacity)*contact.a);
+    if c.a<0.999 {
+        let n=turb(at*2.1+3.);
+        let hold=smoothstep(n-0.09,n+0.09,c.a*1.30-0.18);
+        if hold<0.01 {discard;}
+        there=hold*smoothstep(0.,0.25,c.a);
+        hot+=1.6*hold*(1.-hold)*(1.-c.a);
+    }
+    let broad=cloud(at*1.15+5.);
+    let wave=vec3f(cloud(at*1.9+11.),cloud(at*2.3+23.),broad)-0.5;
+    // Seen along its length a Wall would press every pattern into stripes.
+    var plain=1.;
+    if k==32 {plain=smoothstep(0.16,0.72,abs(dot(c.rgb/long,eye)));}
+    var tip=vec3f(0.);
+    if k==33 {tip=planes(at*0.95+0.35*wave);}
+    if k==9 {tip=planes(at*1.7+0.35*wave);}
+    if k==32 {tip=planes(at*vec3f(0.85,0.62,0.85)+0.35*wave);}
+    tip*=plain;
+    var n=normalize(c.rgb/long+0.16*wave*plain+0.46*tip);
+    let face=tip.x+tip.z;
+    if dot(n,eye)<0. {n=-n;}
+    let front_on=dot(n,eye);
+    let far=dot(c.rgb,eye)<0.;
+    // The longer the way through it, the more of its light the eye gathers.
+    var h=0.17;
+    if k==32 {h=0.20;}
+    if k==33 {h=0.050+0.20*exp2(-p.y*2.2);}
+    if k==35 {h=0.26;}
+    if k==29 {h=0.20;}
+    h*=mix(1.,0.45+1.1*broad,plain)*(1.+0.7*tip.x);
+    let through=1.-exp(-1.9*h/max(front_on,select(0.20,0.62,k==32)));
+    let slant=pow(1.-front_on,3.);
+    // Slow streaks at two depths, so they shift against each other.
+    let a=at-eye*0.10;
+    let b=at-eye*0.42;
+    let tight=select(1.,0.55,k!=9);
+    let near=turb(vec3f(a.x*2.2,a.y*0.90-time*0.050,a.z*2.2)*tight);
+    let deep=turb(vec3f(b.x*1.3,b.y*0.60+time*0.035,b.z*1.3)*tight+17.);
+    let streak=(smoothstep(0.42,0.85,near)+0.7*smoothstep(0.42,0.80,deep))*(0.5+0.5*tight)*(0.15+0.85*plain);
+    // The night sky lies in the planes that face up and away, never in front of whoever stands inside.
+    let gleam=saturate(dot(n,normalize(vec3f(-0.62,0.76,-0.18))));
+    let moon=(pow(gleam,34.)*0.55+pow(gleam,7.)*0.10)*select(1.,0.30,far);
+    let lamp=lamplight(p+n*0.7);
+    let amber=vec3f(1.05,0.36,0.030);
+    let honey=vec3f(1.55,0.86,0.24);
+    var light=amber*(0.10+0.22*streak+0.16*(tip.y+0.5))*through;
+    // Uneven along the edge: here thick and bright, there almost nothing.
+    let uneven=smoothstep(0.26,0.74,broad);
+    light+=honey*slant*through*(0.04+0.62*uneven*uneven)*(1.+1.5*face);
+    // Light gathers in slow folds deep inside, with dark amber between them.
+    let fold=1.-abs(2.*deep-1.);
+    // Fewer of them in the Dome, whose people stand behind it.
+    let folds=pow(fold,7.)*smoothstep(0.35,0.65,near)*(0.25+0.75*plain)*select(1.,0.45,k==33);
+    let shade=(1.-smoothstep(0.34,0.58,deep))*(0.35+0.65*plain);
+    light+=honey*folds*(0.10+0.55*through);
+    light*=1.-0.42*shade;
+    light+=vec3f(0.62,0.40,0.20)*max(face,0.)*(0.05+0.20*through);
+    light+=vec3f(1.00,0.84,0.62)*moon*(0.45+0.55*near);
+    light+=lamp*vec3f(1.,0.72,0.36)*(0.10*through+0.30*slant);
+    // Stirred light is amber first and white only where the blow itself runs.
+    // Planes and streaks break the wave up, so it never runs as a clean circle.
+    var torn=saturate(0.10+1.5*smoothstep(0.30,0.68,near)+1.1*tip.z);
+    if stir>0.05 && k!=9 {
+        // Wide surfaces need finer tears, or a blow is a smooth egg of light.
+        let fine=turb(at*vec3f(2.9,2.3,2.9)+31.);
+        torn=saturate(0.06+0.40*torn+1.25*smoothstep(0.44,0.66,fine))*(0.45+0.75*smoothstep(0.30,0.62,near));
+    }
+    let struck=2.4*(1.-exp(-0.42*stir*torn));
+    light+=amber*struck*0.55+vec3f(2.6,1.65,0.62)*smoothstep(0.55,2.1,struck)*struck;
+    var cover=0.36*through+0.16*slant*through+0.07*streak*through+0.30*moon+0.10*abs(face);
+    cover+=(0.16*shade+0.12*folds)*(0.3+through);
+    cover+=0.42*smoothstep(0.1,1.8,struck);
+    light+=mix(vec3f(1.7,0.55,0.05),vec3f(3.4,2.4,1.1),saturate(hot))*hot*0.75;
+    cover+=0.7*saturate(hot);
+    light*=select(1.,0.72,far)*select(1.,0.74,k==33);
+    if k==29 {
+        // Pieces are clear, and flash as they turn.
+        let flash=pow(gleam,9.);
+        cover=cover*0.62+0.5*flash;
+        light+=vec3f(2.3,1.7,0.95)*flash;
+    }
+    cover=saturate(cover);
+    return vec4f(light/max(cover,0.02),cover*there);
+}
+
+// Light that has gone through a shield lies round its foot in uneven bright threads.
+// Wall (32), Dome (33) and the cut faces of a Wall (30): clear amber. Whoever stands behind it keeps their
+// colors. Its weight lies at the foot, at the ends and where one looks along it.
+fn clear_amber(p:vec3f, q:vec2f, k:i32, c:vec4f, front:f32, time:f32) -> vec4f {
+    let eye=normalize(scene.row[2].xyz);
+    let long=max(length(c.rgb),0.001);
+    let stir=max(long-1.,0.);
+    let wall=k!=33;
+    // On a Wall q.y is the way to its nearer end.
+    let at=vec3f(q.x,p.y,select(q.y,0.,wall)+0.37);
+    var there=1.;
+    var hot=0.;
+    if front<1.6 {
+        let f=front-0.30*brush(at.xz*3.1+at.y*2.3);
+        if f<0. {discard;}
+        hot=exp2(-f*5.5);
+    }
+    if c.a<0.999 {
+        let n=turb(at*2.1+3.);
+        let hold=smoothstep(n-0.09,n+0.09,c.a*1.30-0.18);
+        if hold<0.01 {discard;}
+        there=hold*smoothstep(0.,0.25,c.a);
+        hot+=1.6*hold*(1.-hold)*(1.-c.a);
+    }
+    let broad=cloud(at*1.15+5.);
+    let wave=vec3f(cloud(at*1.9+11.),cloud(at*2.3+23.),broad)-0.5;
+    let smooth_out=c.rgb/long;
+    let far=dot(smooth_out,eye)<0.;
+    // A few large planes.
+    let tip=planes(select(at*0.78,at*vec3f(0.55,0.40,0.55),wall)+0.12*wave);
+    var n=normalize(smooth_out+0.06*wave+0.42*tip);
+    if dot(n,eye)<0. {n=-n;}
+    let along=1.-abs(dot(smooth_out,eye));
+    let gleam=saturate(dot(n,normalize(vec3f(-0.62,0.76,-0.18))));
+    let lamp=lamplight(p+n*0.7);
+    let deep=vec3f(0.34,0.115,0.012);
+    let honey=vec3f(1.30,0.66,0.15);
+    let low=exp2(-p.y*select(1.7,1.25,wall));
+    let uneven=smoothstep(0.38,0.62,broad);
+    // Each plane holds its own share of light: some full, some almost none.
+    let share=smoothstep(-0.30,0.42,tip.z)*(0.35+0.65*uneven);
+    // What it holds back of the picture behind, and its own light.
+    var body=select(0.022,0.085,wall)+low*(0.07+0.42*share);
+    var light=mix(honey*0.42,deep,0.25+0.45*low)*body+honey*low*low*share*0.16;
+    if k==32 {
+        let end=exp2(-max(q.y,0.)*3.2)*(0.25+0.75*uneven);
+        body+=0.20*end;
+        light+=deep*0.20*end+honey*0.07*end*end;
+        // A few long reflections, sharp on one side.
+        let s=at.x*0.62-at.y*0.50+0.08*wave.x+0.10*tip.x+dot(eye,smooth_out)*0.4;
+        let lane=brush(vec2f(s*2.1+7.3,2.7));
+        let streak=smoothstep(0.52,0.545,lane)*(1.-0.92*smoothstep(0.545,0.635,lane));
+        let shine=streak*smoothstep(0.02,1.3,p.y)*(0.30+0.70*uneven)*select(1.,0.30,far);
+        light+=vec3f(1.05,0.70,0.33)*0.19*shine+lamp*vec3f(1.,0.66,0.30)*0.16*shine;
+        body+=0.05*shine;
+    }
+    if k==33 {
+        // Bright here and gone there, by whole planes, so that no even rim closes round it.
+        let rim=smoothstep(0.25,0.95,along);
+        light+=honey*rim*rim*0.52*share*share+deep*rim*0.16*share;
+        body+=rim*(0.015+0.34*share*share);
+        // Moon and lanterns stand in a few planes, with sharp borders.
+        let pick=smoothstep(0.10,0.13,tip.y)*select(1.,0.25,far);
+        let grade=saturate(0.5+0.9*tip.x+0.8*wave.y);
+        light+=vec3f(0.95,0.76,0.50)*pick*pow(gleam,7.)*0.24*grade;
+        light+=lamp*vec3f(1.,0.62,0.26)*pick*0.20*smoothstep(0.15,0.7,along);
+        body+=0.07*pick*pow(gleam,5.);
+    }
+    if k==30 {
+        // Cut glass gathers its light at the edges.
+        // Bright for a stretch, then almost clear.
+        let run=smoothstep(0.40,0.64,brush(vec2f(at.x*1.5+3.1,at.y*1.9+8.)));
+        let nick=0.65+0.7*smoothstep(0.35,0.65,brush(vec2f(at.x*6.5,at.y*6.5+4.)));
+        light=honey*(0.05+0.55*run*run)*nick*(1.-0.35*low)+deep*0.24;
+        body=0.17+0.30*run+0.10*low;
+    }
+    light+=vec3f(1.00,0.88,0.70)*pow(gleam,60.)*0.75*select(1.,0.25,far);
+    // A blow shows as before.
+    if stir>0.02 {
+        let a=at-eye*0.10;
+        let near=turb(vec3f(a.x*2.2,a.y*0.90-time*0.050,a.z*2.2)*0.55);
+        let old=planes(select(at*0.95,at*vec3f(0.85,0.62,0.85),wall)+0.35*wave);
+        var torn=saturate(0.10+1.5*smoothstep(0.30,0.68,near)+1.1*old.z);
+        let fine=turb(at*vec3f(2.9,2.3,2.9)+31.);
+        let finer=saturate(0.06+0.40*torn+1.25*smoothstep(0.44,0.66,fine))*(0.45+0.75*smoothstep(0.30,0.62,near));
+        torn=mix(torn,finer,smoothstep(0.02,0.08,stir));
+        let struck=2.4*(1.-exp(-0.42*stir*torn));
+        light+=vec3f(1.05,0.36,0.030)*struck*0.55*smoothstep(0.12,0.75,struck)+vec3f(2.6,1.65,0.62)*smoothstep(0.55,2.1,struck)*struck;
+        // Its last light only glows. If it covered as well, it would drift there as brown smoke.
+        body+=0.42*smoothstep(0.55,1.9,struck);
+    }
+    light+=mix(vec3f(1.7,0.55,0.05),vec3f(3.4,2.4,1.1),saturate(hot))*hot*0.75;
+    body+=0.7*saturate(hot);
+    light*=select(1.,0.72,far);
+    let cover=saturate(body);
+    return vec4f(light/max(cover,0.02),cover*there);
+}
+fn caustic(p:vec3f, y:f32, c:vec4f, time:f32) -> vec4f {
+    let q=p.xz*1.7+0.7*vec2f(brush(p.xz*1.3+time*0.10),brush(p.xz*1.3+31.-time*0.08));
+    let m=1.-abs(2.*brush(q*1.3+time*0.09)-1.);
+    let n=1.-abs(2.*brush(q*2.4-time*0.07+9.)-1.);
+    let thread=pow(m,5.)*0.8+pow(n,6.)*0.6+0.10;
+    let broad=smoothstep(0.30,0.72,brush(p.xz*0.75+3.));
+    let soft=pow(max(1.-abs(y),0.),2.2);
+    return vec4f(c.rgb,c.a*soft*(0.30+0.55*thread)*(0.12+0.88*broad));
 }
 
 fn discharge(p:vec3f, x:f32, y:f32, width:f32, seed:f32, power:f32, aa:f32) -> vec4f {
@@ -1045,89 +1349,125 @@ fn breath(k:i32,x:f32,y:f32,c:vec4f,offset:f32,time:f32) -> vec4f {
     return vec4f(col,c.a*saturate(body*tear*(0.42+0.76*s.y)));
 }
 
-// Held Nova and Burst. The ground inside a field: c is its reach, its strength, the spell
-// (0 arcane, 1 lightning, 2 Mend, 3 Revive) and how far the swell has run. Past the reach a swell dies away.
-fn charged(q:vec2f,c:vec4f,seed:f32,time:f32) -> vec4f {
+// Where a Strike will fall. c: true radius, strength, and how much of the warning has run, 0 to 1.
+// Cracks gather along the edge at once and close in on the middle until the bolt falls. A dark
+// band under them keeps the edge readable on snow and sand.
+// The branched mark that a stroke burns into the ground. c: reach, heat 1 to 0, alpha in a.
+// Soft light on the ground under Mend and Revive. The cloth above it carries the folds, this shows the reach.
+// q in metres. c: how far it has come, strength, gold.
+fn spring_light(q:vec2f,c:vec4f,seed:f32,time:f32) -> vec4f {
     let d=length(q);
     if d>c.r { return vec4f(0.); }
-    let e=c.r-d;
     let dir=q/max(d,0.001);
-    let slow=time*0.32;
-    let warp=vec2f(brush(q*0.9+vec2f(slow,seed)),brush(q*0.9+vec2f(seed+17.,-slow)))-0.5;
-    let front=c.a-d;
-    let roll=smoothstep(0.,0.22,front)*exp2(-front*1.5)*smoothstep(0.,0.6,c.a)*(1.-smoothstep(0.,1.1,c.a-c.r));
-    let near=exp2(-e*1.7);
-    // Some places are strong and some nearly open, and they wander.
-    let part=smoothstep(0.22,0.66,brush(dir*c.r*0.9+vec2f(seed*3.+slow*0.7,4.-slow)));
-    if c.b<0.5 {
-        // Brushed strokes of plasma run out to the border and end there at slightly different
-        // lengths, like the last light of the burst.
-        let ray=brush(dir*c.r*4.6+vec2f(d*0.45,seed+slow*0.9));
-        let hairs=brush(dir*c.r*15.+vec2f(seed,d*0.9-slow*1.4));
-        let stroke=smoothstep(0.50,0.86,ray+0.55*(hairs-0.5));
-        let tip=0.02+0.19*brush(dir*c.r*3.7+vec2f(seed-slow,7.));
-        let long=0.30+1.15*pow(brush(dir*c.r*2.1+vec2f(slow*1.2,seed)),2.);
-        let along=(e-tip)/long;
-        let body=smoothstep(0.,0.10,along)*pow(saturate(1.-along),1.6);
-        // Fainter shreds drift over the ground inside.
-        let a=q*1.1+warp*2.4;
-        let v=abs(brush(a+vec2f(0.,slow*1.3))+0.45*brush(a*2.3-slow)-0.72);
-        let shred=(1.-smoothstep(0.02,0.15,v+0.10*hairs))*smoothstep(0.42,0.75,brush(q*0.8+vec2f(seed,slow*1.6)));
-        let wash=near*(0.4+0.6*part)*(0.5+0.5*ray)*smoothstep(0.,0.16,e-0.6*tip);
-        let edge=body*stroke*(0.30+0.70*part);
-        let light=saturate(edge*0.95+shred*(0.10+0.16*near+0.50*roll)+roll*(0.10+0.42*stroke)+wash*0.17);
-        let heat=saturate(edge*edge*(0.35+0.9*hairs)+0.55*roll*stroke*hairs);
-        let rose=mix(vec3f(0.30,0.002,0.46),vec3f(1.50,0.006,0.50),saturate(edge+0.8*roll*stroke+0.35*near));
-        return vec4f(mix(rose,vec3f(2.7,1.15,1.95),heat),c.g*light);
-    }
-    if c.b>1.5 {
-        // Breath of life: broad petals that lean into a slow turn, over a faint wash.
-        let gold=c.b>2.5;
-        let lean=slow*0.6+0.42*e;
-        let turned=vec2f(dir.x*cos(lean)-dir.y*sin(lean),dir.x*sin(lean)+dir.y*cos(lean));
-        let petal=brush(turned*(2.2+0.9*c.r)+vec2f(seed,slow*0.8));
-        let fine=brush(turned*c.r*6.+vec2f(seed+e*1.3,3.-slow));
-        let tip=0.02+0.18*brush(dir*c.r*1.9+vec2f(seed-slow,7.));
-        let long=0.35+1.25*petal*petal;
-        let along=(e-tip)/long;
-        let body=smoothstep(0.,0.16,along)*pow(saturate(1.-along),1.4);
-        let edge=body*smoothstep(0.22,0.72,petal+0.28*(fine-0.5));
-        let wash=near*smoothstep(0.,0.25,e-0.7*tip)*(0.5+0.5*warp.x+0.5*part);
-        let deep=select(vec3f(0.022,0.260,0.120),vec3f(0.36,0.17,0.040),gold);
-        let base=select(vec3f(0.070,0.550,0.235),vec3f(0.82,0.40,0.070),gold);
-        let pale=select(vec3f(0.250,0.900,0.420),vec3f(1.00,0.72,0.28),gold);
-        let tone=0.65*edge+0.30*fine+0.35*roll;
-        let col=mix(mix(deep,base,smoothstep(0.18,0.45,tone)),pale,smoothstep(0.50,0.85,tone)*0.8);
-        return vec4f(col,c.g*saturate(edge*0.66+wash*0.20+roll*(0.12+0.24*petal)));
-    }
-    // Charge in the ground: short cracks of light that jump, never all at once.
-    let beat=floor(time*11.);
-    let seam=faults(q*1.25+warp*0.5+seed);
-    let crack=(1.-smoothstep(0.012,0.040,seam))*smoothstep(0.50,0.68,brush(q*2.3+seed+0.3*beat));
-    let lit=smoothstep(0.60,0.80,brush(q*1.05+vec2f(beat*1.7,beat*0.9)));
-    let jump=smoothstep(0.50,0.74,brush(dir*c.r*1.6+vec2f(beat*2.3,seed)));
-    let hem=0.02+0.16*brush(dir*c.r*4.+vec2f(seed,beat*0.37));
-    let wash=exp2(-e*2.6)*smoothstep(0.,0.14,e-hem)*(0.35+0.65*part);
-    let pull=0.10+0.95*near*near+0.8*roll;
-    let light=saturate(crack*(0.26+0.9*max(lit,jump*near))*pull*smoothstep(0.,0.05,e-0.5*hem)+wash*(0.15+0.10*jump)+roll*0.10);
-    let col=mix(vec3f(0.020,0.16,1.05),vec3f(1.6,2.7,4.0),saturate(crack*max(lit,jump)*pull));
-    return vec4f(col,c.g*smoothstep(0.,0.03,e)*light);
+    // It thins out toward its reach, more in some places than in others, and never ends at a line.
+    let shore=0.55*smoothstep(0.28,0.75,brush(dir*c.r*0.55+seed*1.7))+0.35*brush(q*2.0+seed);
+    let e=c.r-d-shore*min(1.,0.3*c.r);
+    let inside=smoothstep(0.,0.55,e);
+    let warp=vec2f(brush(q*0.70+seed),brush(q.yx*0.70+seed+9.))-0.5;
+    let mist=smoothstep(0.30,0.75,brush(q*0.75+warp*1.2+vec2f(seed,time*0.10)));
+    let near=exp2(-max(e,0.)*1.6);
+    let light=inside*(0.10+0.16*mist+0.34*near*(0.35+0.65*mist));
+    let base=mix(vec3f(0.070,0.420,0.170),vec3f(0.640,0.420,0.120),c.b);
+    let pale=mix(vec3f(0.360,0.740,0.270),vec3f(0.980,0.740,0.300),c.b);
+    return vec4f(mix(base,pale,smoothstep(0.15,0.55,light)),c.g*light);
 }
-// A slow strand of arcane plasma: hot heart, rose skin and a violet fold that crosses it.
-fn strand(x:f32,y:f32,c:vec4f,seed:f32,time:f32) -> vec4f {
-    let run=x*c.r;
-    let drag=brush(vec2f(run*3.1-time*1.1,seed+y*1.2))-0.5;
-    let fine=brush(vec2f(run*9.-time*2.3,seed*3.+y*4.))-0.5;
-    let v=y+0.42*drag+0.12*fine;
-    let ends=smoothstep(0.,0.22,min(x,1.-x));
-    let heart=1.-smoothstep(0.05,0.17,abs(v));
-    let skin=1.-smoothstep(0.17,0.42,abs(v)+0.10*fine);
-    let fold=v-0.34*sin(run*2.6-time*1.7+seed);
-    let shade=band(fold,0.05,0.15)*skin;
-    let glow=exp2(-6.*v*v)*(1.-y*y)*(1.-y*y);
-    var col=mix(vec3f(1.55,0.004,0.55),vec3f(3.0,1.5,2.3),heart);
-    col=mix(col,vec3f(0.30,0.004,0.52),0.75*shade);
-    return vec4f(col,c.a*ends*max(max(skin*0.92,heart),glow*0.30));
+
+// Air that the wings of a dragon drive over the ground, x metres from her and w across one tongue of it. c is how far
+// its front has come, how strong it is, water, and how bare the ground is. 7 to 10 are mist, 11 the sheen on grass.
+fn driven(p:vec3f,x:f32,w:f32,c:vec4f,seed:f32,loose:f32) -> vec4f {
+    let m=w*(0.35+0.27*x);
+    let broad=brush(vec2f(x*0.55+seed,m*0.8+seed));
+    let small=brush(vec2f(x*1.5+seed,m*1.9));
+    // It runs a little slower than its front, so it rolls and tears on its way.
+    let along=x-0.86*c.r;
+    let bent=vec2f(brush(vec2f(along*0.6+seed,m*0.9)),brush(vec2f(along*0.5+seed+7.,m*1.1+4.)))-0.5;
+    let q=vec2f(along,m)+vec2f(0.6,0.45)*bent;
+    // Parts of the front hang far back. It is never a line across.
+    let hang=brush(vec2f(m*1.05+seed*1.7,c.r*0.35+seed));
+    let back=c.r-x-0.55*w*w-1.5*hang*hang-0.9*brush(q*vec2f(0.5,3.0)+seed);
+    // Long along its way and narrow across it, or the gaps close to loops.
+    let torn=0.55*brush(q*vec2f(0.30,1.5)+seed)+0.45*brush(q*vec2f(0.62,3.6)+seed*1.3);
+    // The weaker it gets, the more it falls apart.
+    let cut=0.33-0.10*saturate(c.g);
+    let shred=smoothstep(cut,cut+0.44,torn);
+    let sides=1.-smoothstep(0.40,1.05,abs(w)+0.50*(broad-0.5)+0.30*(small-0.5));
+    let mist=smoothstep(0.,1.1,back)*exp(-max(back,0.)*0.34)*shred*sides*saturate(c.g);
+    if loose>10.5 {
+        // Blades that lie down show their pale side. This multiplies what is there, see `swept`.
+        let press=smoothstep(0.,0.9,back)*exp(-max(back,0.)*0.50)*(0.55+0.60*torn)*sides*saturate(c.g);
+        return vec4f(0.,0.,0.,-0.80*press*(1.-c.a));
+    }
+    var tint=vec3f(0.60,0.64,0.64);
+    if loose>7.5 { tint=vec3f(0.70,0.61,0.56); }
+    if loose>8.5 { tint=vec3f(0.92,0.96,1.06); }
+    if loose>9.5 { tint=vec3f(0.98,0.88,0.82); }
+    let light=moonlight(1.0,1.)+lamplight(p)*0.6;
+    let ground=smoothstep(0.,0.10,p.y);
+    return vec4f(tint*(0.40+0.60*light)*(0.86+0.28*torn),saturate(0.74*mist*ground*mix(0.25,1.,c.a)));
+}
+// Ground under the front of a Push. x is metres along its way, w goes from -1 to 1 across it. c: seconds since it
+// was let go, strength, share of water, share of path. The hundreds of the seed: 1 is snow, 2 is sand, and
+// 4 more is mist over bare ground; its last share says how bare.
+fn swept(p:vec3f,x:f32,w:f32,c:vec4f,offset:f32) -> vec4f {
+    let seed=offset%100.;
+    let loose=floor(offset/100.);
+    if loose>6.5 { return driven(p,x,w,c,seed,loose); }
+    let m=w*(0.46+0.17*x);
+    let broad=brush(vec2f(x*0.9+seed,m*1.1+seed));
+    let small=brush(vec2f(x*2.3+seed,m*2.6));
+    // The front hangs back at its sides and here and there. It is never one line.
+    let since=c.r-x/29.-0.010*w*w-0.016*broad-0.008*small;
+    // Mist has a front of its own. This line through it would be the rim of a pane.
+    if since<=0.&&loose<3.5 { return vec4f(0.); }
+    let edge=(1.-smoothstep(0.65,1.10,abs(w)+0.35*(broad-0.5)+0.30*(small-0.5)))*(1.-smoothstep(0.85,1.18,abs(w)))*smoothstep(0.05,0.60,x*(0.55+0.9*small))*c.g;
+    let light=moonlight(1.0,1.)+lamplight(p)*1.1;
+    let film=smoothstep(0.30,0.80,0.6*brush(vec2f(x*1.3-since*6.,m*1.8+seed+5.))+0.4*brush(vec2f(x*2.4-since*9.,m*3.4+seed)));
+    if loose>3.5 {
+        // It runs along with the front. `back` is how many metres it lies behind that.
+        let along=x-23.*c.r;
+        // The farther it comes, the more it falls apart, or it gathers to a cloud.
+        let wane=smoothstep(2.6,6.5,x);
+        let bent=vec2f(brush(vec2f(along*0.9+seed,m*1.3)),brush(vec2f(along*0.8+seed+7.,m*1.5+4.)))-0.5;
+        let q=vec2f(along,m)+vec2f(0.9,0.55)*bent;
+        // Some places hang far back, so the front is never a line, and what is behind it thins out unevenly.
+        let hang=brush(vec2f(m*1.5+seed*1.7,c.r*5.+seed));
+        // Each shred ends at its own distance, and its end is torn.
+        let own=smoothstep(0.30,0.70,brush(vec2f(m*3.1+seed*2.3+1.2*bent.y,along*0.35+seed)));
+        let back=29.*c.r-x-0.20*w*w-(0.75+1.5*wane)*hang*hang-0.95*own-0.55*brush(q*vec2f(2.6,7.)+seed);
+        let torn=0.62*brush(q*vec2f(0.95,2.3)+seed)+0.38*brush(q*vec2f(2.1,5.2)+seed*1.3);
+        let wisp=(1.-0.45*wane)*smoothstep(0.40+0.08*wane,0.72+0.04*wane,torn+0.10*smoothstep(0.9,0.1,back));
+        let mist=smoothstep(0.,0.60+0.7*wane,back)*exp(-max(back,0.)*mix(2.6,1.15,hang))*wisp;
+        let sides=1.-smoothstep(0.45,1.02,abs(w)+0.55*(broad-0.5)+0.25*(small-0.5));
+        var tint=vec3f(0.52,0.62,0.68)*(0.35+0.65*light);
+        if loose>4.5 { tint=select(vec3f(0.92,0.96,1.06),vec3f(0.98,0.88,0.82),loose>5.5)*(0.30+0.70*light); }
+        return vec4f(tint,saturate(mix(0.68,0.80,step(4.5,loose))*c.g*sides*mist*c.a*(1.-0.75*c.b)*smoothstep(0.30,1.10,x)));
+    }
+    if c.b>0.02 {
+        // Water is ruffled: dark, with its light on the backs of small waves that run crosswise.
+        let sway=brush(vec2f(x*1.6+seed,m*2.6-since*2.))-0.5;
+        let ripple=x*8.5-since*15.+3.4*sway+1.6*(brush(vec2f(x*4.,m*5.))-0.5);
+        let ruffle=0.62*brush(vec2f(ripple,m*2.1+1.7*sway+seed))+0.38*brush(vec2f(ripple*2.3+4.,m*4.7+3.*sway));
+        let back=smoothstep(0.56,0.76,ruffle);
+        let wet=smoothstep(0.,0.03,since)*exp(-since*3.2)*(0.92-0.12*back);
+        return vec4f(mix(vec3f(0.006,0.012,0.034),vec3f(0.070,0.105,0.170)*(1.+1.8*exp(-since*16.)),back*exp(-since*2.))*(0.4+light),saturate(edge*wet*c.b));
+    }
+    if loose>0.5 {
+        // Snow and sand are pale already: the front lights them up for a moment and leaves torn shade behind it.
+        let veil=edge*(0.35+0.65*film)*smoothstep(0.,0.02,since)*exp(-since*22.);
+        let combed=0.6*brush(vec2f(x*0.8+seed,m*4.6+seed*1.3))+0.4*brush(vec2f(x*2.1,m*9.+seed));
+        let furrow=edge*smoothstep(0.42,0.66,combed)*smoothstep(0.006,0.020,since)*(1.-smoothstep(0.03,0.11,since));
+        return vec4f(0.,0.,0.,0.30*furrow-select(0.45,0.80,loose>1.5)*veil);
+    }
+    // Turf lies down and shows the pale side of its blades. A negative alpha without a color multiplies what is
+    // painted there, so all of it stays to be seen. Clay and stone do not change.
+    let tuft=0.6*brush(p.xz*4.)+0.4*brush(p.zx*13.+7.);
+    // The farther it runs, the more its front tears, or it is a drawn arc.
+    let far=0.35+0.65*smoothstep(1.2,4.2,x);
+    let ragged=since-far*(0.060*smoothstep(0.30,0.72,brush(vec2f(x*0.5+seed*1.3,m*2.4+seed)))+0.018*tuft);
+    let pale=smoothstep(0.,0.010+0.040*far,ragged)*exp(-max(ragged,0.)*46.)*(0.70+0.60*tuft)*(1.-0.35*far);
+    let shade=0.22*smoothstep(0.030,0.060,ragged);
+    let change=(0.72*pale-shade)*(1.-smoothstep(0.060,0.12,since));
+    return vec4f(0.,0.,0.,-change*edge*(1.-c.a));
 }
 
 // What ties a ghost to its body: one thin pale line with light running slowly along it.
@@ -1144,40 +1484,34 @@ fn tether(x:f32,y:f32,c:vec4f,seed:f32,time:f32) -> vec4f {
     return vec4f(col,c.a*ends*max(skin*0.55,heart*(0.55+0.45*pulse)));
 }
 
-// A weak spot in a shield: thinned and dark, with cracks that glow while it closes.
-// c is the force of the hit, how far it has healed and how bright the shield is.
-fn worn(q:vec2f,c:vec4f,seed:f32) -> vec4f {
-    let d=length(q)+0.30*(brush(q*2.6+seed)-0.5);
-    let r=(0.34+0.50*c.r)*(1.-smoothstep(0.10,1.,c.g));
-    let hole=(1.-smoothstep(r-0.22,r+0.02,d))*smoothstep(0.,0.12,r);
-    let seam=faults(q*2.3+seed);
-    let crack=(1.-smoothstep(0.012,0.075,seam))*(1.-smoothstep(r*0.9,r+0.26,d))*smoothstep(0.,0.10,r);
-    let lip=band(d-r,0.015,0.085)*smoothstep(0.,0.15,r)*(0.45+0.55*brush(q*5.+seed));
-    let heat=saturate(crack*(1.2-c.g)+lip*0.55);
-    let col=mix(vec3f(0.13,0.028,0.012),mix(vec3f(1.50,0.36,0.01),vec3f(3.2,1.75,0.55),heat*(1.-c.g)),saturate(heat*1.6));
-    let edge=1.-smoothstep(0.84,1.,max(abs(q.x),abs(q.y))/(0.62+0.38*c.r));
-    return vec4f(col,c.a*edge*saturate(hole*(0.30+0.28*c.r)*(1.-0.6*c.g)+heat*0.80));
-}
-// The orb before it flies: the round head of `orb`, mirrored.
-fn ball(q:vec2f,c:vec4f,t:f32) -> vec4f {
-    let d=0.53-abs(q.x)/0.55;
-    let head=orb((3.-d)/3.47,q.y/0.68,3.,t);
-    let edge=1.-smoothstep(0.80,1.,max(abs(q.x)/0.52,abs(q.y)/0.64));
-    // Matter still winds up in it: rose and violet folds turn round a small hot heart, which
-    // fills the orb by the time it leaves. c.r is how far it has come.
-    let p=vec2f(q.x,q.y);
-    let r=length(p);
-    let turn=t*3.1-r*9.;
-    let w=vec2f(p.x*cos(turn)-p.y*sin(turn),p.x*sin(turn)+p.y*cos(turn));
-    let fold=brush(w*7.5+3.)+0.4*brush(w*17.)-0.7;
-    let open=smoothstep(0.05+0.13*c.r,0.12+0.17*c.r,r+0.10*fold);
-    let skin=mix(vec3f(0.42,0.002,0.50),vec3f(1.75,0.010,0.52),smoothstep(-0.18,0.16,fold));
-    let line=band(fold-0.05,0.015,0.07)*vec3f(1.1,0.75,0.85);
-    let col=mix(head.rgb,skin+line,open*(1.-0.35*c.r)*step(r,0.40));
-    return vec4f(col,head.a*c.a*edge);
+// Where a blow landed on a shield. c is its force, how far it has healed, whether something still
+// pours on it, and how much of the shield is there. White at first, then honey, then dark red.
+fn scar(q:vec2f,c:vec4f,seed:f32) -> vec4f {
+    let way=q/max(length(q),0.001);
+    let ragged=brush(way*2.3+seed)-0.5;
+    let d=length(q)*(1.+0.55*ragged)+0.10*(brush(q*7.+seed)-0.5);
+    let left=1.-c.g;
+    let size=(0.20+0.12*c.r)*(0.30+0.70*left);
+    // A hard blow burns whiter, but not longer.
+    let heat=min(c.r,0.8)*mix(exp2(-c.g*(3.5+9.*c.r)),1.,c.b);
+    // Shell-shaped chips and a few short splits, only here.
+    let shell=abs(fract(d*5.2/(0.5+c.r)+0.6*ragged)-0.5)*2.;
+    let chips=smoothstep(0.80,0.97,shell)*smoothstep(0.35,0.62,brush(q*5.3+seed+7.));
+    let split=1.-smoothstep(0.015,0.075,faults(q*2.4+0.35*way+seed));
+    let within_=1.-smoothstep(size*0.9,size*(1.5+0.9*left)+0.03,d);
+    let crack=(0.60*chips+split)*within_*left;
+    let pit=1.-smoothstep(size*0.35,size,d);
+    let glow=1.-smoothstep(0.,size*2.6,d);
+    let t=saturate(pit*(0.25+1.0*heat)+0.35*crack+glow*glow*heat*0.8);
+    var col=mix(vec3f(0.20,0.022,0.004),vec3f(1.25,0.33,0.018),smoothstep(0.10,0.40,t));
+    col=mix(col,vec3f(2.3,1.25,0.28),smoothstep(0.38,0.68,t));
+    col=mix(col,vec3f(4.6,3.9,2.7),smoothstep(0.70,1.,t));
+    let cover=saturate(pit*(0.30*left+0.8*heat)+crack*(0.30+0.6*left)+glow*glow*0.7*heat);
+    return vec4f(col,c.a*cover*(1.-smoothstep(0.86,1.,max(abs(q.x),abs(q.y))/1.15)));
 }
 
-// Fire, kinds 100-104. `tones` matches `tone` in blaze.rs.
+// Kinds 102, a torn wisp, and 104, scorched ground. Fire itself is in plume.wgsl.
+// Only the fire of an imp is still here, 101 and 108.
 fn hash3(p:vec3f) -> f32 {
     var q=fract(p*vec3f(0.1031,0.1030,0.0973));
     q+=dot(q,q.zyx+31.32);
@@ -1208,88 +1542,10 @@ fn tones(t:f32) -> vec3f {
     col=mix(col,vec3f(1.56,0.62,0.066),smoothstep(2.5-w,2.5+w,t));
     return mix(col,vec3f(2.10,1.50,0.66),smoothstep(3.5-w,3.5+w,t));
 }
-// The whole body of a blast in one card: a few masses melted together and torn by gaps.
-// c is progress, reach in metres, the angle of a ward's normal (9 without a ward) and of the flight.
-// `tones` without the steps, so heat runs on evenly inside a mass.
-fn embers(t:f32) -> vec3f {
-    var col=mix(vec3f(0.060,0.040,0.050),vec3f(0.40,0.040,0.012),saturate(t));
-    col=mix(col,vec3f(1.05,0.190,0.020),smoothstep(0.7,2.1,t));
-    col=mix(col,vec3f(1.52,0.52,0.052),smoothstep(1.6,3.2,t));
-    return mix(col,vec3f(2.05,1.36,0.52),smoothstep(2.9,4.,t));
-}
-// `heavy` rises into a leaning column that comes apart from below.
-fn blast(uv:vec2f,c:vec4f,seed:f32,heavy:bool) -> vec4f {
-    let t=c.r;
-    let q=select(uv*1.6,uv*vec2f(1.6,2.1)+vec2f(0.,0.55),heavy);
-    let e=1.-exp(select(-7.,-5.,heavy)*t);
-    let lean=select(-0.30,0.30,fract(seed)>0.5);
-    let far=length(q);
-    let way=q/max(far,0.001);
-    let warded=c.b<8.;
-    let wall=vec2f(cos(c.b),sin(c.b));
-    // The paint swells with the fire and streams outward and up.
-    let fine=(1.5+0.35*c.g)*mix(1.7,1.,e);
-    let flow=q*fine-vec2f(0.,1.5*t);
-    let n=turb(vec3f(flow,seed+1.3*t))-0.5;
-    let m=turb(vec3f(flow.yx*1.9+n*2.2,seed*1.7-1.8*t))-0.5;
-    let lick=turb(vec3f(way*2.6,far*0.8-1.7*e+seed))-0.5;
-    let w=q+vec2f(n,m)*0.62;
-    var sum=0.;
-    let count=select(6,9,heavy);
-    for(var i=0;i<count;i++){
-        let j=f32(i);
-        let a=vec3f(grain(vec2f(j,seed*13.)),grain(vec2f(j+9.,seed*17.)),grain(vec2f(j+21.,seed*7.)));
-        let turn=j*2.399+a.x*1.1+seed;
-        var g=vec2f(cos(turn),sin(turn));
-        if warded { g-=wall*min(dot(wall,g),0.)*2.; }
-        let big=select(0.17+0.15*a.y,0.46+0.08*a.y,i<2);
-        let out=select(0.52+0.22*a.y,0.16+0.14*a.y,i<2)*e;
-        var mid=vec2f(g.x,g.y*0.74)*out+vec2f(0.,0.42*a.z*e+t*t*(0.25+0.6*a.z));
-        if heavy {
-            let up=(0.25+0.75*a.z)*(0.50*e+0.85*t);
-            mid=vec2f(g.x,g.y*0.74)*out*(1.-0.45*a.z*t)+vec2f(lean*up*up,up-0.12);
-        }
-        sum+=exp(-7.*(length(w-mid)-big*(0.45+0.65*e)));
-    }
-    var body=min(log(sum+0.00001)/7.,0.5);
-    if warded { body-=1.4*smoothstep(0.02,-0.30,dot(q-vec2f(0.,0.12),wall)+0.4*n); }
-    // Every place cools and tears at its own time, so nothing fades as a whole.
-    let local=t+0.75*n+0.30*m+select(0.,0.55*t*smoothstep(0.75,-0.35,q.y+0.6*n),heavy);
-    let worn=smoothstep(0.24,1.12,local);
-    // Dark streaks run outward with the fire.
-    let bent=normalize(q+0.55*vec2f(m,n)+vec2f(0.001,0.24));
-    let streak=(turb(vec3f(bent*(1.9+0.3*c.g)+n*1.3,far*1.7-2.3*e-t+seed*2.3))-0.5)*smoothstep(0.12,0.65,far);
-    let gap=smoothstep(0.02,0.26,-0.9*m-0.6*n-0.02+0.20*worn);
-    var h=body+0.55*n+0.30*m+1.3*lick*smoothstep(0.25,0.9,far)*e+0.10*smoothstep(1.9,1.3,c.g)-0.95*worn-0.34*gap*smoothstep(0.08,0.4,t);
-    // It opens round whoever it struck, just past the contact.
-    let who=(q*c.g-vec2f(0.5*cos(c.a),0.37*sin(c.a)+0.6-0.13*c.g))/vec2f(0.50,0.80);
-    h-=select(1.,0.,warded)*0.62*smoothstep(1.7,0.2,length(who)+3.*n)*smoothstep(0.10,0.28,t);
-    // Hot and deep in the middle of a mass, darker toward its edge.
-    let deep=1.-exp(-3.4*max(h,0.));
-    let hot=1.25+2.3*deep-3.1*max(local-0.10,0.)+3.8*m+2.4*n+2.6*streak-1.9*gap;
-    let hit=smoothstep(0.10,0.03,t)*smoothstep(select(0.50,0.34,heavy),0.05,far+0.5*m);
-    let heat=clamp(hot+select(2.2,1.5,heavy)*hit,0.,3.9);
-    let ash=smoothstep(-0.25,0.3,n+m+0.35*q.y);
-    let live=smoothstep(0.2,1.7,heat);
-    let col=mix(embers(heat),vec3f(0.118,0.088,0.106),ash*smoothstep(1.0,0.25,heat));
-    let thick=mix(0.60-0.35*t,0.96,live);
-    return vec4f(col,smoothstep(0.,mix(0.50,0.24,live),h)*thick*smoothstep(1.,0.86,max(abs(uv.x),abs(uv.y))));
-}
 fn fire(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,texel:f32) -> vec4f {
     let uv=vec2f(x*2.-1.,y);
-    if k==100 {
-        // A stream: long streaks that bend round broad rolls.
-        let q=y/c.g;
-        let a=offset-time*c.b;
-        let body=1.-q*q;
-        let n=turb(vec3f(a*0.8+0.5*q*q,q*(0.8+0.5*c.g),0.7*sqrt(max(body,0.))+time*0.35))-0.5;
-        let streak=turb(vec3f(a*0.62+n*1.5+3.,q*(2.2+1.9*c.g)+n*2.4,time*0.8+0.13*offset))-0.5;
-        let h=body*1.05+n*1.3+streak*0.9-0.2-(1.-c.a)*1.3-0.5*smoothstep(0.1,-0.7,c.r);
-        let t=0.85+2.4*(c.r+body*0.85-1.08)+n*2.3+streak*3.9;
-        return vec4f(tones(min(t,3.7)),0.96*(1.-exp(-3.4*max(h,0.)))*smoothstep(0.,0.22,body)*smoothstep(0.,0.4,p.y));
-    }
     if k==101 {
-        // A rolling mass: c is heat, radius, wear and the way to its lit side.
+        // A rolling mass, only for the imp, see world/blows.rs: c is heat, radius, wear and the way to its lit side.
         let q=uv*1.4;
         let r=length(q);
         if r>1.38 {return vec4f(0.);}
@@ -1314,17 +1570,8 @@ fn fire(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,texel:f32) -> vec4
         // Large masses thin out toward the ground instead of ending in a straight cut.
         return vec4f(col,smoothstep(0.,0.1+0.5*c.g,p.y)*thick*smoothstep(0.,mix(0.6,0.44,live),h)*smoothstep(1.38,1.15,r));
     }
-    if k==102 {
-        // A torn wisp: c is heat, half width, speed, length.
-        let a=x*c.a/max(c.g,0.02)*0.5-time*c.b;
-        let n=turb(vec3f(a*0.8+offset,y*1.5,offset*1.3))*0.6+turb(vec3f(a*1.5,y*4.6+offset,offset))*0.4-0.5;
-        let w=2.1*sqrt(x)*pow(max(1.-x,0.),0.6)*0.72;
-        let h=w-abs(y+0.36*x*sin(x*4.6-time*7.+offset))+n*(0.4+2.*x)-0.45*x*x;
-        let t=min(c.r-1.3*x+n*1.8,1.05+2.5*h+n*1.4);
-        return vec4f(tones(t),0.9*smoothstep(0.,0.5,h)*(1.-0.45*x)*smoothstep(0.,0.06,w)*smoothstep(1.,0.75,abs(y)));
-    }
     if k==108 {
-        // A long tongue, root to tip: c is heat, half width, length, wear.
+        // A long tongue, only for the imp, root to tip: c is heat, half width, length, wear.
         let a=x*c.b;
         let run=time*(2.2+0.12*offset)+offset;
         let n=turb(vec3f(a*1.15-run,y*(0.55+1.1*c.g)+offset,time*0.5+offset))-0.5;
@@ -1337,18 +1584,29 @@ fn fire(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,texel:f32) -> vec4
         let t=c.r-1.15*x+1.2*(w-v)-0.35+n*2.2+streak*2.4-1.1*rent;
         return vec4f(tones(clamp(t,0.7,3.9)),0.95*smoothstep(0.,0.30,h)*(1.-0.55*rent*x)*smoothstep(1.,0.86,abs(y)));
     }
+    if k==102 {
+        // A torn wisp: c is heat, half width, speed, length.
+        let a=x*c.a/max(c.g,0.02)*0.5-time*c.b;
+        let n=turb(vec3f(a*0.8+offset,y*1.5,offset*1.3))*0.6+turb(vec3f(a*1.5,y*4.6+offset,offset))*0.4-0.5;
+        let w=2.1*sqrt(x)*pow(max(1.-x,0.),0.6)*0.72;
+        let h=w-abs(y+0.36*x*sin(x*4.6-time*7.+offset))+n*(0.4+2.*x)-0.45*x*x;
+        let t=min(c.r-1.3*x+n*1.8,1.05+2.5*h+n*1.4);
+        return vec4f(tones(t),0.9*smoothstep(0.,0.5,h)*(1.-0.45*x)*smoothstep(0.,0.06,w)*smoothstep(1.,0.75,abs(y)));
+    }
     // Soot feathers into the ground around it.
     let st=p.xz*1.3+vec2f(c.b*0.3,c.b*0.17);
     let r=length(uv)+(brush(st)-0.5)*0.4;
     let soft=1.-smoothstep(0.3,0.95,r);
     let near=1.-smoothstep(0.1,0.62,r);
-    let col=mix(vec3f(0.032,0.020,0.020),vec3f(0.44,0.060,0.009),near*saturate(c.r)*0.8);
+    // Embers lie in crumbs and cracks, not as a round glow.
+    let crumbs=smoothstep(0.42,0.80,0.6*brush(p.xz*9.)+0.4*brush(p.zx*21.+7.));
+    let col=mix(vec3f(0.032,0.020,0.020),vec3f(0.62,0.090,0.012),near*saturate(c.r)*crumbs);
     return vec4f(col,c.a*(0.5*soft+0.3*near)*smoothstep(1.,0.9,length(uv)));
 }
 // Painted ice, kinds 160-168: matte painted ice, lit like the boulders.
 // Cards carry metres in ink.xy; solids are traced per pixel in that space.
 // 160 spear, 161 wake, 162 chunk, 163 frost puff, 164 leg ice, 165 frost on the ground,
-// 166 settled Frost, 167 front of the Frost burst, 168 ice on a frozen body.
+// 166 settled Frost of a held field, drawn by `rimed`, 167 front of the Frost burst, 168 ice on a frozen body.
 // c.r is a length, c.g the roll, c.b seed plus crack.
 const SPEAR=0.142;                       // half width at the swell
 // Shade, middle and lit tone.
@@ -1514,51 +1772,6 @@ fn pieces(at:vec2f,few:f32,small:f32,big:f32) -> vec4f {
     let h=saturate(0.5+0.5*(b-a)/0.12);
     return vec4f(mix(b,a,h)-0.12*h*(1.-h),best);
 }
-// Settled frost on land: rime that thins out into grass and earth, with worn pieces of ice in it.
-// c is how far it has grown, how much is left, and the full reach.
-fn hoar(p:vec3f,q:vec2f,c:vec4f,seed:f32) -> vec4f {
-    let d=length(q);
-    let g=askew(p.xz)+seed*vec2f(1.7,3.1);
-    let out=d/c.a;
-    let broad=brush(g*0.85);
-    let mid=brush(g*2.3+5.);
-    // It lies thick toward the reach, and in single patches near the caster.
-    let fresh=1.-smoothstep(0.1,1.5,c.r-d);
-    let gone=1.-c.g;
-    let thick=mix(0.27,0.57,smoothstep(0.12,0.66,out))+0.16*fresh+0.10*(1.-smoothstep(0.15,0.5,c.r-d))-1.05*gone*(0.55+0.45*out);
-    let edge=smoothstep(0.,0.20,c.r-d+0.05-0.17*brush(g*1.9+3.));
-    // How many pieces lie here follows the broad drift alone. Finer paint would bite into their sides.
-    let few=saturate(0.50+2.4*(thick-1.05*(0.44*broad+0.18)));
-    // Open ground: no piece, and no rime whatever the finer paint says.
-    if edge<=0. || (few<=0. && thick-1.05*(0.56*broad+0.27*mid-0.10)<=-0.02) { return vec4f(0.); }
-    let fine=brush(g*6.7+broad);
-    // Blades of grass and grit hold it longer.
-    let blade=brush(vec2f(p.x*15.+1.2*mid,p.z*4.2));
-    let rough=0.56*broad+0.27*mid+0.08*fine+0.09*blade;
-    let lies=thick-1.05*(rough-0.10);
-    let rime=smoothstep(-0.02,0.30,lies)*edge;
-    // Only a little wear: more of it bends the sides of a piece into waves.
-    let worn=vec2f(mid-0.5,broad-0.5)*0.07+vec2f(fine-0.5,mid-fine)*0.035;
-    var ice=pieces(g*0.72+worn,few*0.95,0.26,0.78);
-    var wide=1.39;
-    if ice.x<0. {
-        let crumbs=pieces(g*1.75+worn*1.6+31.,few*0.62,0.10,0.60);
-        if crumbs.x*0.571>ice.x*1.39 { ice=crumbs; wide=0.571; }
-    }
-    let inside=ice.x*wide;
-    let slab=smoothstep(0.,0.035+0.03*fine,inside)*edge;
-    if max(rime,slab)<0.004 { return vec4f(0.); }
-    // A piece is lit across its top, worn dull in places, and carries hoar along its edge.
-    let lean=dot(ice.zw,vec2f(0.45,-0.75))*wide;
-    var tone=0.45+0.13*ice.y+0.13*(mid-0.5)+0.13*(fine-0.5)+0.24*lean;
-    tone+=0.10*(1.-smoothstep(0.02,0.16,inside))*smoothstep(0.35,0.65,mid+0.4*(fine-0.5));
-    // Rime is pale where it is thick, and lets the ground through where it thins out.
-    let dust=0.42+0.12*(mid-0.5)+0.18*(fine-0.5)+0.18*(blade-0.5)+0.14*smoothstep(0.05,0.4,lies);
-    let shade=smoothstep(-0.05,0.,inside)*(1.-slab);
-    let col=painted(mix(dust-0.05*shade,tone,slab),p);
-    let cover=mix(rime*(0.34+0.36*smoothstep(0.3,0.7,0.45*fine+0.55*blade)),0.80,slab*0.98);
-    return vec4f(distance_of(col,p,vec3f(0.)),cover);
-}
 
 fn ice(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,map:vec4f,slip:mat2x3f) -> vec4f {
     let alpha=c.a;
@@ -1608,88 +1821,6 @@ fn ice(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,map:vec4f,slip:mat2
         return vec4f(distance_of(col,p,vec3f(0.)),alpha*body*mix(0.62,0.80,smoothstep(0.45,0.6,fine)));
     }
 
-    if k==166 {
-        // Settled frost: broad flat plates, each in one of three tones. c is how far it has grown,
-        // how much is left, and the full reach.
-        let q=vec2f(x,y);
-        let d=length(q);
-        if d>c.r+0.05 { return vec4f(0.); }
-        // The pond closes over with a few large plates.
-        if tarn(p.xz)>=1. { return hoar(p,q,c,seed); }
-        let cell=2.5;
-        let shift=seed*vec2f(1.7,3.1);
-        // The plates belong to the ground, so a field that moves only uncovers others.
-        let hub=askew(p.xz-q)/cell+shift;
-        let at=askew(q)/cell+hub;
-        let corner=floor(at);
-        // A slow wander, so that edges look cut by hand.
-        let hand=brush(at*2.6+7.)-0.5;
-        var sum=0.;
-        var top=0.;
-        var now=0.;
-        var was=0.;
-        var tone=0.;
-        // Find the nearest plate first. Only the few about as near can show.
-        var near=9.;
-        var plates: array<vec4f,9>;
-        for (var i=0;i<9;i++) {
-            let id=corner+vec2f(f32(i%3)-1.,f32(i/3)-1.);
-            let four=grains(id);
-            let middle=id+0.15+0.70*four.xy;
-            let g=four.z;
-            let far=length(middle-at)+0.10*hand*(g-0.5);
-            let out=length(middle-hub)*cell/c.a;
-            plates[i]=vec4f(middle,g,far);
-            near=min(near,far);
-        }
-        for (var i=0;i<9;i++) {
-            let far=plates[i].w;
-            if far>near+0.115 { continue; }
-            let id=corner+vec2f(f32(i%3)-1.,f32(i/3)-1.);
-            let middle=plates[i].xy;
-            let to=middle-at;
-            let g=plates[i].z;
-            let out=length(middle-hub)*cell/c.a;
-            let a=6.283*fract(g*41.3);
-            let u=vec2f(to.x*cos(a)+to.y*sin(a),to.y*cos(a)-to.x*sin(a));
-            // An uneven outline with blunt corners, so that no two pieces look alike.
-            let s=vec4f(0.80,0.80,0.80,0.80)+vec4f(0.75,0.75,0.75,0.75)*vec4f(g,fract(g*7.1),fract(g*13.7),fract(g*23.3));
-            let e=max(vec4f(u.x*s.x,dot(u,vec2f(0.21,0.98))*s.y,dot(u,vec2f(-0.88,0.47))*s.z,dot(u,vec2f(-0.66,-0.75))*s.w),vec4f(0.));
-            let f=max(dot(u,vec2f(0.45,-0.89)),0.);
-            let e4=e*e*e*e;
-            let side=pow(dot(e4,e4)+pow(f,8.),0.125)+0.16*hand;
-            // Each plate grows from its middle when the front comes by and shrinks back to it,
-            // the outer ones first.
-            let grown=1.4*(c.r-out*c.a)/cell+0.35;
-            let order=0.45*fract(g*73.9)+0.55*(1.-min(out,1.));
-            let left=1.35*(1.75*c.g-0.75*(1.-order));
-            let own=min(left,1.35);
-            // The change is gradual, so that no plate blinks while the field moves.
-            let shut=smoothstep(0.,0.08,1.05-g);
-            let rest=mix(min(own,1.5-1.1*max(c.r-out*c.a-0.45,0.)/cell),own,shut);
-            let lies=smoothstep(0.,0.13,rest-side);
-            let w=exp2(-52.*far);
-            let m=smoothstep(0.,0.07,grown-side);
-            sum+=w;
-            top=max(top,w);
-            was+=w*m;
-            now+=w*m*lies;
-            tone+=w*(0.32+0.155*floor(3.*fract(g*57.1))+0.11*dot(to,vec2f(cos(a),sin(a))));
-        }
-        let ice=smoothstep(0.35,0.65,now/sum);
-        let wet=smoothstep(0.35,0.65,was/sum)*(1.-ice)*0.42*smoothstep(0.,0.45,c.g);
-        tone=tone/sum;
-        let a=0.76;
-        tone=0.42+0.45*(tone-0.49);
-        // Dark seams between the plates, and a broad pale sheen.
-        tone-=0.16*smoothstep(0.72,0.52,top/sum);
-        tone+=0.12*smoothstep(0.45,0.75,sin(1.1*(at.x+0.6*at.y)));
-        let edge=smoothstep(0.,0.12,c.r-d+0.05-0.30*brush(at*1.7+3.));
-        let cover=(ice*a+wet)*edge;
-        if cover<0.002 { return vec4f(0.); }
-        let col=mix(vec3f(0.006,0.013,0.026),painted(tone,p),ice*a/max(ice*a+wet,0.0001));
-        return vec4f(distance_of(col,p,vec3f(0.)),cover);
-    }
     if k==167 {
         // Cold air rolling out. x runs round the ring, y from its tail (-1) to its front (1).
         // c is age, radius and layer.
@@ -1869,6 +2000,413 @@ fn ice(k:i32,p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,time:f32,map:vec4f,slip:mat2
     return vec4f(distance_of(col,p,vec3f(0.)),a*alpha);
 }
 
+// Kinds 188 and 191: arcane matter on the ground. White only in the thinnest heart, a magenta body below the bloom
+// threshold and a deep violet edge. See src/spells/weft.rs.
+const DUSKY=vec3f(0.115,0.004,0.330);
+const ROSE=vec3f(0.900,0.006,0.385);
+const PALE=vec3f(2.500,1.350,2.150);
+// c.r is how far it has cooled, 0 to 1. y runs from the inside to the front.
+// A hewn body of ice. x is the distance to the nearest edge of the face in metres, y the hoar on it, c the
+// place in the body and how much it hides. Its inside is dark and clear, with cracks and bubbles behind the face.
+fn crystal(p:vec3f,x:f32,hoar:f32,c:vec4f,offset:f32,flat_:vec3f,px:f32,slip:mat2x3f,inner:mat2x3f,rise:vec2f) -> vec4f {
+    let eye=normalize(scene.row[2].xyz);
+    let n=flat_*select(-1.,1.,dot(flat_,eye)>0.);
+    let seed=floor(offset);
+    let crack=fract(offset);
+    // The ice of a lance is deep and dark, with a cloud inside.
+    // 4 more marks a crystal of Frost: pale, white at its foot, dark only far inside.
+    // 6 more marks clear ice that lies on something: one sees through it.
+    let clear=step(5.,hoar);
+    let pale_=step(3.,hoar)*(1.-clear);
+    let deep=step(1.5,hoar)*(1.-pale_)*(1.-clear);
+    // Every 2 more make it bluer and thicker, up to 8.
+    let blue=clear*floor((hoar-6.)*0.5)*0.25;
+    let y=hoar-2.*deep-4.*pale_-(6.+8.*blue)*clear;
+    // The way into the body, in its own directions.
+    let e1=normalize(slip[0]);
+    let f1=normalize(inner[0]);
+    let e3=normalize(cross(slip[0],slip[1]));
+    let f3=normalize(cross(inner[0],inner[1]));
+    let to=f1*dot(eye,e1)+cross(f3,f1)*dot(eye,cross(e3,e1))+f3*dot(eye,e3);
+    let q=c.rgb+seed*vec3f(1.7,3.1,0.9);
+    let lamp=lamps(p);
+    let sun=normalize(SUN);
+    let faces=max(dot(n,sun),0.);
+    let steep=1.-abs(dot(n,eye));
+    // Two sheets of cracks at different depths, and a cloudy heart.
+    var veil=0.;
+    // Clear ice never shows them, a lance only at its point.
+    let sheets=select(3,0,clear>0.5 || (deep>0.5 && y>=-0.02));
+    for (var i=0;i<sheets;i++) {
+        let d=0.025+0.045*f32(i);
+        let at=q-to*d;
+        let sheet=abs(cloud(at*vec3f(2.6,6.,6.)+f32(i)*7.)-0.5);
+        veil+=(1.-smoothstep(0.,0.022+0.05*crack,sheet))*smoothstep(0.52,0.74,cloud(at*4.+17.+f32(i)))*(0.62-0.14*f32(i));
+    }
+    let heart=smoothstep(0.36,0.74,turb((q-to*0.06)*vec3f(3.,5.,5.)));
+    let cell=(q-to*0.05)*26.;
+    let id=floor(cell);
+    let bubble=(1.-smoothstep(0.10,0.24,length(fract(cell)-0.5)))*step(0.90,hash3(id));
+    var split=0.;
+    if deep+clear<0.5 {
+        split=(1.-smoothstep(0.,0.05,abs(cloud(q*vec3f(9.,13.,13.)+3.)-0.5)))*smoothstep(0.50,0.66,cloud(q*5.+31.))*smoothstep(0.,0.5,crack);
+    }
+    // Deep and dark where one looks straight in, pale where the light stands on a face.
+    let high=smoothstep(0.55,1.,faces);
+    let grain_=cloud(q*23.)-0.5;
+    let tone=0.02+0.15*faces+0.20*high+0.20*heart+0.10*veil+0.12*bubble+0.24*split+0.08*steep*steep+0.14*grain_;
+    var col=tinted(tone,lamp);
+    if deep>0.5 {
+        // Each face is light or dark as it stands to the moon. The cloud lies deep behind it.
+        let lit_=smoothstep(0.38,0.90,faces);
+        // Two breaks go through a piece, each on its own way and a little bent. Nothing in it repeats.
+        var broken=0.;
+        if crack>0.2 {
+            let odds=vec4f(hash3(vec3f(seed,1.7,4.1)),hash3(vec3f(seed,9.2,2.6)),hash3(vec3f(seed,5.3,7.9)),hash3(vec3f(seed,3.8,6.4)));
+            let one_=normalize(vec3f(0.55+odds.x,1.5*odds.y-0.75,1.5*odds.z-0.75));
+            let two_=normalize(vec3f(0.7*odds.z-0.35,odds.x-0.5,odds.w-0.45)+vec3f(0.,0.02,0.02));
+            let first_=dot(c.rgb-vec3f(0.14+0.34*odds.w,0.,0.),one_);
+            let second_=dot(c.rgb-vec3f(0.25,0.,0.),two_);
+            // They bend by 0.105 at most.
+            if min(abs(first_),abs(second_))<0.12 {
+                let bend_=0.16*(cloud(q*3.3+5.)-0.5)+0.05*(cloud(q*11.)-0.5);
+                let gap_=min(abs(first_+bend_),abs(second_-bend_)+0.02*odds.y);
+                broken=(1.-smoothstep(0.003,0.011,gap_))*smoothstep(0.40,0.56,cloud(q*3.1+41.))*smoothstep(0.2,0.7,crack);
+            }
+        }
+        let mist=smoothstep(0.40,0.74,turb((q-to*0.17)*vec3f(1.5,2.6,2.6)));
+        var ice=mix(vec3f(0.022,0.060,0.135),vec3f(0.14,0.29,0.44),lit_);
+        ice=mix(ice,vec3f(0.36,0.57,0.71),0.80*smoothstep(0.82,1.,faces));
+        ice=mix(ice,vec3f(0.20,0.34,0.46),0.45*mist*smoothstep(0.015,0.09,x));
+        ice+=vec3f(0.26,0.36,0.42)*broken+0.025*grain_;
+        col=ice*lamp.a+lamp.rgb*(0.016+0.72*ice);
+    }
+    if pale_>0.5 {
+        let depth=smoothstep(0.03,0.11,x)*(1.-0.75*heart)*(1.-0.6*high);
+        var ice=mix(vec3f(0.20,0.37,0.54),vec3f(0.40,0.60,0.74),saturate(0.75*faces+0.35*high));
+        ice=mix(ice,vec3f(0.48,0.65,0.75),0.55*heart);
+        ice=mix(ice,vec3f(0.07,0.17,0.32),0.62*depth);
+        ice+=vec3f(0.12,0.17,0.19)*(0.6*veil+0.5*bubble+0.5*split)+0.06*grain_;
+        // Its thin end lets the light through.
+        ice=mix(ice,vec3f(0.56,0.76,0.88),0.70*(1.-smoothstep(0.14,0.42,y)));
+        col=ice*lamp.a+lamp.rgb/(1.+0.9*max(lamp.r,max(lamp.g,lamp.b)))*(0.016+0.72*ice);
+    }
+    if clear>0.5 {
+        let lit_=smoothstep(0.30,0.88,faces);
+        var ice=mix(vec3f(0.060,0.165,0.285),vec3f(0.155,0.345,0.500),lit_);
+        ice=mix(ice,vec3f(0.33,0.56,0.70),0.70*smoothstep(0.80,1.,faces));
+        // A cloud deep inside, and light that gathers along the sides as in thick glass.
+        ice=mix(ice,vec3f(0.24,0.42,0.55),0.40*heart*smoothstep(0.01,0.06,x));
+        ice*=mix(vec3f(1.),vec3f(0.34,0.66,1.02),blue);
+        ice+=vec3f(0.10,0.17,0.21)*exp2(-x*55.)*(0.35+0.65*lit_)+0.02*grain_;
+        let planes=abs(fract(vec2f(dot(q,vec3f(4.1,2.3,-1.4)),dot(q,vec3f(-2.2,3.9,2.6))))-0.5);
+        ice+=vec3f(0.24,0.33,0.38)*(1.-smoothstep(0.005,0.018,min(planes.x,planes.y)/5.))*smoothstep(0.1,0.6,crack);
+        col=ice*lamp.a+lamp.rgb/(1.+0.9*max(lamp.r,max(lamp.g,lamp.b)))*(0.016+0.72*ice);
+    }
+    // The point of a lance is thin and clear.
+    let point_=deep*smoothstep(0.02,0.36,-y);
+    let point_ice=vec3f(0.34,0.54,0.68)*(0.55+0.60*faces+0.25*veil);
+    col=mix(col,point_ice*lamp.a+lamp.rgb*(0.016+0.72*point_ice),0.85*point_);
+    // Edges are chipped and catch the light.
+    let wear=0.55+0.9*brush(q.xy*7.+q.z*5.);
+    let line=max(0.008*wear,(0.6+0.45*deep)*px);
+    let up=dot(rise/max(length(rise),0.000001),vec2f(-0.30,0.95));
+    let edge=(1.-smoothstep(line*0.55,line*1.5,x))*smoothstep(-0.35,0.75,up);
+    // On a lance only some edges that run along the shaft are lit.
+    let along=vec2f(inner[0].x,inner[1].x);
+    let across_=abs(dot(rise/max(length(rise),0.000001),along/max(length(along),0.000001)));
+    let few=mix(1.,(1.-0.92*smoothstep(0.30,0.70,across_))*(0.10+0.90*smoothstep(0.50,0.62,cloud(vec3f(q.x*2.2,q.y*5.,q.z*5.)+13.))),deep);
+    // A soft light runs in from such an edge, as in thick glass.
+    let inner_=exp2(-x*38.)*smoothstep(-0.2,0.9,up);
+    let sheen=pow(max(dot(n,normalize(eye+sun)),0.),26.);
+    col+=(vec3f(0.62,0.86,1.02)*(edge*few*mix(mix(0.27*(0.10+0.90*faces),0.40*(0.55+0.45*faces),deep),0.42,pale_)*smoothstep(0.35,0.70,wear-0.25+0.15*pale_))+vec3f(0.10,0.24,0.36)*(0.20-0.14*deep)*inner_+vec3f(0.70,0.90,1.05)*0.13*sheen)*lamp.a+lamp.rgb*(0.40*edge*few+0.20*sheen+0.20*heart*faces);
+    // Hoar grows from the root, grainy, never as an even veil.
+    let grit=0.65*cloud(q*8.)+0.35*cloud(q*29.);
+    let rime=smoothstep(0.66-0.75*y,1.02-0.75*y,grit+0.12*n.y)*step(0.01,y)*mix(1.,1.-smoothstep(0.03,0.16,c.x),deep);
+    col=mix(col,tinted(0.66+0.35*faces+0.25*(grit-0.5),lamp),0.85*rime);
+    // A sliver seen from its side has no measure.
+    let sum=dot(col,vec3f(1.));
+    col=select(tinted(0.3,lamp),col*min(1.,2.5/max(sum,0.001)),sum<9.);
+    // Thick clear ice hides more where one looks along it and where the light stands on it.
+    let through=0.60+0.22*smoothstep(0.55,1.,faces)+0.14*heart+0.16*blue;
+    let cover=c.a*mix(mix(0.95,through,clear),1.,max(edge*mix(1.,0.75,clear),rime));
+    return vec4f(distance_of(col,p,vec3f(0.)),cover);
+}
+// A strong lance: clear at its edges and its point, deep blue inside, with a cloud and a few cracks in it.
+// `thin` runs to 1 at the point, 2 more marks the far side, which one sees through the near one.
+fn spar(p:vec3f,x:f32,thin_:f32,c:vec4f,offset:f32,flat_:vec3f,px:f32,slip:mat2x3f,inner:mat2x3f,rise:vec2f) -> vec4f {
+    let eye=normalize(scene.row[2].xyz);
+    let n=flat_*select(-1.,1.,dot(flat_,eye)>0.);
+    let far=step(1.5,thin_);
+    let thin=saturate(thin_-2.*far);
+    let crack=fract(offset);
+    let e1=normalize(slip[0]);
+    let f1=normalize(inner[0]);
+    let e3=normalize(cross(slip[0],slip[1]));
+    let f3=normalize(cross(inner[0],inner[1]));
+    let to=f1*dot(eye,e1)+cross(f3,f1)*dot(eye,cross(e3,e1))+f3*dot(eye,e3);
+    let q=c.rgb+floor(offset)*vec3f(1.7,3.1,0.9);
+    let lamp=lamps(p);
+    let sun=normalize(SUN);
+    let faces=max(dot(n,sun),0.);
+    let steep=1.-abs(dot(n,eye));
+    let lit_=smoothstep(0.25,0.90,faces);
+    let wear=0.55+0.9*brush(q.xy*7.+q.z*5.);
+    let line=max(0.006*wear,0.85*px);
+    let up=dot(rise/max(length(rise),0.000001),vec2f(-0.30,0.95));
+    let rim=1.-smoothstep(line*0.5,line*1.5,x);
+    if far>0.5 {
+        var ice=mix(vec3f(0.018,0.060,0.135),vec3f(0.10,0.24,0.38),lit_);
+        ice=mix(ice,vec3f(0.22,0.40,0.52),0.5*thin)+vec3f(0.06,0.11,0.15)*rim;
+        let col=ice*lamp.a+lamp.rgb/(1.+0.9*max(lamp.r,max(lamp.g,lamp.b)))*(0.016+0.72*ice);
+        return vec4f(distance_of(col,p,vec3f(0.)),c.a*(0.72-0.42*thin));
+    }
+    let mist=smoothstep(0.38,0.72,turb((q-to*0.10)*vec3f(1.9,5.,5.)));
+    var veil=0.;
+    for (var i=0;i<2;i++) {
+        let at=q-to*(0.03+0.06*f32(i));
+        let sheet=abs(cloud(at*vec3f(2.3,5.,5.)+f32(i)*7.+3.)-0.5);
+        veil+=(1.-smoothstep(0.004,0.020+0.03*crack,sheet))*smoothstep(0.54-0.12*crack,0.70,cloud(at*3.+17.+f32(i)*5.))*(0.8-0.3*f32(i));
+    }
+    // In the middle of the body one looks into the deep, along its outline through thin ice. No face has a rim of its own.
+    let round_=abs(dot(c.gb,to.yz))/max(length(c.gb)*length(to.yz),0.00001);
+    let heart=smoothstep(0.16,0.72,round_+0.26*(mist-0.5))*(1.-0.85*thin);
+    // Some faces throw the sky back, others let one look in.
+    let turned_=smoothstep(0.05,0.75,dot(n,vec3f(0.72,0.38,-0.58)));
+    var ice=mix(vec3f(0.060,0.165,0.290),vec3f(0.190,0.390,0.540),lit_);
+    ice=mix(ice,mix(vec3f(0.008,0.038,0.115),vec3f(0.030,0.120,0.265),lit_),0.94*heart);
+    ice=mix(ice,vec3f(0.23,0.43,0.57),0.58*turned_*(1.-0.62*heart));
+    ice=mix(ice,vec3f(0.38,0.61,0.75),0.60*smoothstep(0.93,0.995,faces));
+    ice=mix(ice,vec3f(0.25,0.42,0.54),0.38*mist*mist*(1.-0.6*thin));
+    ice=mix(ice,vec3f(0.33,0.54,0.67)*(0.65+0.5*faces),0.62*thin);
+    ice+=vec3f(0.16,0.25,0.31)*min(veil,1.)+0.03*(cloud(q*23.)-0.5);
+    // Light gathers behind an edge, and only some edges catch it.
+    let few=smoothstep(0.52,0.66,cloud(q*vec3f(2.4,6.,6.)+13.));
+    ice+=vec3f(0.05,0.10,0.13)*exp2(-x*60.)*few*(0.30+0.70*lit_);
+    let edge=rim*smoothstep(-0.35,0.75,up)*few;
+    let sheen=pow(max(dot(n,normalize(eye+sun)),0.),30.);
+    var col=ice*lamp.a+lamp.rgb/(1.+0.9*max(lamp.r,max(lamp.g,lamp.b)))*(0.016+0.72*ice);
+    col+=vec3f(0.62,0.86,1.02)*(0.46*edge+0.14*sheen)*lamp.a+lamp.rgb*(0.30*edge+0.15*sheen);
+    let sum=dot(col,vec3f(1.));
+    col=select(tinted(0.3,lamp),col*min(1.,2.5/max(sum,0.001)),sum<9.);
+    let body=0.50+0.44*heart+0.08*mist+0.08*turned_-0.22*thin+0.04*steep;
+    return vec4f(distance_of(col,p,vec3f(0.)),c.a*clamp(max(body,0.95*edge),0.,0.97));
+}
+// Plates between cracks: how far the next crack is, and a number of the plate.
+fn plates(q:vec2f) -> vec2f {
+    let id=floor(q);
+    var one=9.;
+    var two=9.;
+    var own=0.;
+    for (var k=0;k<9;k++) {
+        let o=id+vec2f(f32(k%3)-1.,f32(k/3)-1.);
+        let h=grains(o);
+        let d=length(o+0.1+0.8*h.xy-q);
+        if d<one { two=one; one=d; own=h.z; } else { two=min(two,d); }
+    }
+    return vec2f(two-one,own);
+}
+// Where the thick ice of a crust runs out from its middle. `m` is a number of the crust. `tongue` in
+// spells/frost.rs is the same from 0.42 to 0.64.
+fn tongue(way:vec2f,m:f32) -> f32 {
+    let s=vec2f(m,3.7)+1.55*way;
+    return 0.74*brush(s)+0.26*brush(s*2.3+11.);
+}
+// A few long cracks in a sheet of ice. Each starts wide, wanders, sends out one branch and runs out. None closes a
+// cell with others: every one lies in a field of its own.
+fn fissures(at:vec2f) -> f32 {
+    var all=0.;
+    for (var n=0;n<2;n++) {
+        let m=f32(n);
+        let way=select(vec2f(0.951,0.309),vec2f(-0.407,0.914),n==1);
+        let q=vec2f(dot(at,way),dot(at,vec2f(-way.y,way.x)))+m*vec2f(7.3,3.9);
+        let size=vec2f(4.6,2.9);
+        let id=floor(q/size);
+        let h=grains(id+m*31.);
+        let g=grains(id+m*17.+5.);
+        if h.z<0.30+0.25*m { continue; }
+        let l=(fract(q/size)-0.5)*size*vec2f(select(-1.,1.,g.x>0.5),1.);
+        let row=id.y*7.3+id.x*3.1;
+        let start=-2.1+0.5*h.x;
+        let long=2.3+1.6*g.y;
+        let lean=0.30*(h.y-0.5);
+        let u=(l.x-start)/long;
+        if u>0. && u<1. {
+            let y=lean*l.x+0.9*(brush(vec2f(l.x*0.8,row))-0.5)+0.16*(brush(vec2f(l.x*4.3,row+9.))-0.5);
+            let w=0.026*pow(1.-u,0.8)*(0.25+1.5*brush(vec2f(l.x*2.7,row+3.)));
+            all=max(all,(1.-smoothstep(0.5*w,w+0.007,abs(l.y-y)))*(1.-smoothstep(0.75,1.,u)));
+        }
+        let fork=start+long*(0.25+0.35*g.z);
+        let root=vec2f(fork,lean*fork+0.9*(brush(vec2f(fork*0.8,row))-0.5)+0.16*(brush(vec2f(fork*4.3,row+9.))-0.5));
+        let turn=(0.55+0.45*h.x)*select(-1.,1.,root.y<0.);
+        let d=l-root;
+        let t=(d.x*cos(turn)+d.y*sin(turn))/(0.6+0.5*g.x);
+        if t>0. && t<1. {
+            let off=-d.x*sin(turn)+d.y*cos(turn)+0.22*t*(brush(vec2f(t*3.1,row+21.))-0.5);
+            let w=0.013*(1.-t)*(0.4+1.2*brush(vec2f(t*5.,row+13.)));
+            all=max(all,0.8*(1.-smoothstep(0.5*w,w+0.006,abs(off)))*(1.-smoothstep(0.6,1.,t)));
+        }
+    }
+    return all;
+}
+// The ground itself has frozen. Thick pale ice lies round the middle and runs out in a few broad tongues.
+// Between them lies thin rime, and the ground shows through. All grain is bound to the place. q is the way from
+// the middle, c how far it has come, how much is left, the full reach and the number for its tongues.
+fn rimed(p:vec3f,q:vec2f,c:vec4f,offset:f32) -> vec4f {
+    let d=length(q);
+    if d>c.r*1.19 || c.g<=0.01 { return vec4f(0.); }
+    let snow=step(99.,offset)*step(offset,199.);
+    let at=askew(p.xz);
+    let warp=vec2f(brush(at*0.9),brush(at.yx*0.9+7.))-0.5;
+    let jag_=vec2f(brush(at*3.1+warp),brush(at.yx*2.3+19.));
+    let broad_one=smoothstep(1.5,3.,c.b);
+    // Its sides wander, so none of them runs straight out from the middle.
+    let bent=warp*min(0.9*d,0.42*c.b)+(jag_-0.5)*min(0.55*d,0.95)*broad_one;
+    let way=normalize(q+bent+vec2f(0.0001,0.));
+    let raw=tongue(way,c.a);
+    let bold=mix(0.25+0.6*brush(at*2.1+c.a),smoothstep(0.42,0.64,raw),broad_one);
+    let jag=0.6*jag_.x+0.4*brush(at*9.);
+    // Who is hit by a wide one stands on frost: its edge only ever runs ahead of c.r. Small ones hit nobody
+    // and may be more ragged.
+    let ahead=mix(clamp(0.55*bold+0.75*jag-0.62,-0.45,0.17),0.015+0.115*bold+0.045*jag,broad_one);
+    let e=c.r*(1.+ahead)-d;
+    if e<=0. { return vec4f(0.); }
+    let grit=0.55*brush(at*11.)+0.45*brush(at*27.+3.);
+    let broad=0.62*brush(at*0.8+11.+warp)+0.38*brush(at*2.3+warp*2.);
+    // Thin places thaw first.
+    let gone=max(1.-c.g,0.);
+    // Under somebody frozen on a wide crust it is thick and dark.
+    let dark_=saturate(c.g-1.)*(1.-broad_one);
+    let film=(0.16+0.46*smoothstep(0.30,0.66,0.45*jag+0.55*broad))*(0.45+1.1*grit);
+    // How thick it is. From full ice to bare rime it takes 0.3 to 0.8 m, and only here and there less.
+    let wide_=mix(0.40,0.95,smoothstep(0.25,0.60,brush(at*0.65+51.)));
+    let inside=mix((bold-0.45)*0.9,(raw-0.50)*0.85*max(d,0.5),broad_one);
+    let near=(0.30*c.b-d)*mix(0.6,1.,broad_one)+0.55*(broad-0.5);
+    let thick=saturate(0.5+max(inside,near)/wide_)*(0.30+0.70*smoothstep(0.,min(wide_,0.3*c.b),e))+0.30*(broad-0.5);
+    var col=vec3f(0.17,0.27,0.37);
+    var body=0.;
+    var hard=0.;
+    if thick>0.02 {
+        // Plates as wide as a foot and facets as wide as a thumb. Each holds out to a thickness of its own, so the
+        // ice ends in pieces and gaps.
+        let big=plates(at*2.9+0.9*warp+0.14*jag_);
+        let facet=plates(at*7.5+1.5*warp);
+        hard=0.5*(facet.y-0.5)+0.35*(grit-0.5);
+        let holds=thick+0.52*(big.y-0.5)+0.36*(facet.y-0.5)+0.14*(grit-0.5)-0.10*(1.-smoothstep(0.,0.16,big.x))*(1.-thick);
+        body=smoothstep(0.42,0.50,holds);
+        // White where it is thick and full of air, grey and glassy elsewhere. Never one white area.
+        let air=smoothstep(0.34,0.72,0.50*broad+0.30*jag_.y+0.34*(big.y-0.5)+0.16*thick);
+        let clear_=smoothstep(0.52,0.78,brush(at*1.15+40.+warp))*(1.-0.6*air);
+        var ice=mix(vec3f(0.155,0.255,0.355),vec3f(0.265,0.385,0.485),smoothstep(0.30,0.95,thick));
+        ice=mix(ice,vec3f(0.385,0.520,0.610),air*smoothstep(0.45,1.,thick));
+        ice=mix(ice,vec3f(0.095,0.195,0.315),0.60*clear_);
+        // Slopes catch the moon.
+        let sun=normalize(vec2f(SUN.x,SUN.z))*0.15;
+        let slope=(brush(at*1.9+warp)-brush((at+sun)*1.9+warp))*1.5+0.20*(big.y-0.5);
+        ice*=1.+0.9*max(slope,0.)+0.45*min(slope,0.)+0.30*hard-0.10*(1.-smoothstep(0.,0.10,facet.x))*smoothstep(0.40,0.70,jag_.y);
+        // The broken rim of a plate is lit, and short cracks run between some of them.
+        let here=smoothstep(0.60,0.74,brush(at*1.6+60.))*smoothstep(0.55,0.85,thick);
+        let dark=(1.-smoothstep(0.,0.012,big.x/2.9-0.004*grit+0.05*(1.-here)));
+        ice*=1.+0.22*(1.-smoothstep(0.50,0.62,holds));
+        ice=mix(ice,vec3f(0.08,0.17,0.28),0.5*dark);
+        col=mix(col,ice,body);
+    }
+    let stays=smoothstep(0.,0.25,0.5*saturate(thick)+0.5*(0.55*brush(at*3.3+29.)+0.45*grit)+0.26-1.35*gone);
+    let rim=smoothstep(0.,mix(0.22,0.07,body),e-0.06*grit-0.22*max(-hard,0.));
+    // Thin plates let the ground through.
+    var cover=mix(mix(film,film*1.25,snow),0.72+0.25*smoothstep(0.35,0.85,thick),body)*rim*stays;
+    // Water closes over with one clear dark sheet: a few long cracks, white only at its rim and at the bank.
+    let deep_=saturate((offset-100.*floor(offset/100.))/40.);
+    let sheet=smoothstep(0.16,0.42,deep_+0.30*(jag-0.5))*broad_one;
+    if cover<=0.004 && sheet<=0. { return vec4f(0.); }
+    if broad_one<1. {
+        // A small one is a thin glaze that runs out into the ground.
+        let soft=smoothstep(0.,0.62*c.b,e-0.10*(grit-0.5)*c.b);
+        cover=max(cover,0.95*dark_*rim*stays);
+        cover*=mix(mix(0.62,0.92,dark_)*mix(soft,sqrt(soft),dark_),1.,broad_one);
+        col=mix(mix(col,mix(vec3f(0.075,0.180,0.290),vec3f(0.030,0.100,0.215),dark_),0.80+0.12*dark_),col,broad_one);
+    }
+    // On snow it is the clear blue ice that one sees.
+    col=mix(col,vec3f(0.16,0.33,0.50)*(0.75+0.9*dot(col,vec3f(0.5))),snow*0.62*(0.5+0.5*body));
+    if sheet>0. {
+        let split=fissures(at);
+        let hem=(1.-smoothstep(0.05,0.50,e+0.5*(grit-0.5)))*smoothstep(0.30,0.60,0.5*grit+0.5*jag_.y);
+        let bank=(1.-smoothstep(0.30,0.75,deep_+0.5*(grit-0.5)));
+        let white=saturate(0.75*hem+0.70*bank);
+        var clear_=mix(vec3f(0.030,0.095,0.185),vec3f(0.060,0.165,0.275),smoothstep(0.30,0.70,broad)+0.25*(brush(at*0.55+17.)-0.5));
+        clear_=mix(clear_,vec3f(0.30,0.44,0.53),max(0.75*split,0.85*white));
+        let left_=smoothstep(0.,0.3,1.-1.25*gone+0.35*(jag_.x-0.5));
+        let over=(0.60+0.10*broad+0.25*max(split,white))*smoothstep(0.,0.05,e)*left_;
+        col=mix(col,clear_,sheet);
+        cover=mix(cover,over,sheet);
+        if cover<=0.004 { return vec4f(0.); }
+    }
+    col*=1.+0.16*(grit-0.5);
+    let lamp=lamps(p);
+    // Close to a lantern it gets warm, but plates and cracks stay visible.
+    let warm=lamp.rgb/(1.+0.55*max(lamp.r,max(lamp.g,lamp.b)));
+    col=col*lamp.a+warm*(0.016+0.72*col);
+    return vec4f(distance_of(col,p,vec3f(0.)),cover);
+}
+// A branch of frost that runs ahead over the ground. x runs along it and y across, in metres. c is how far it
+// has grown, its length, half the width of its card, and how much is left.
+fn fern(p:vec3f,x:f32,y:f32,c:vec4f,offset:f32,px:f32) -> vec4f {
+    if c.a<=0.01 || x>c.r { return vec4f(0.); }
+    let at=askew(p.xz);
+    let grit=brush(at*17.+offset);
+    let mott=brush(at*5.1+offset);
+    let t=saturate(x/c.g);
+    let off=abs(y+0.16*c.b*(brush(vec2f(x*9.,offset))-0.5));
+    let half=c.b*(0.24*(1.-t)+0.04)*(0.25+1.5*grit)*smoothstep(0.,0.07,c.r-x);
+    let core=1.-smoothstep(half*0.6,half+max(0.008,px),off);
+    let haze=(1.-smoothstep(0.1,0.95,off/c.b))*smoothstep(0.30,0.80,0.6*mott+0.5*grit)*(1.-0.6*t);
+    let ends=smoothstep(0.,0.08,c.g-x);
+    let cover=max(0.92*core*smoothstep(0.22,0.52,0.5*mott+0.5*grit),0.55*haze)*ends*c.a;
+    if cover<0.004 { return vec4f(0.); }
+    return vec4f(distance_of(painted(0.42+0.26*core+0.34*(grit-0.5),p),p,vec3f(0.)),min(cover,0.95));
+}
+fn lip(x:f32,y:f32,c:vec4f,seed:f32,time:f32) -> vec4f {
+    // The ground where the front runs. x is the angle, c.b the radius, c.g how much of a surge lies
+    // over it. It breaks into patches everywhere, but no wide stretch of the front stays dark.
+    let q=0.5+0.5*y;
+    let dir=vec2f(cos(x),sin(x))*c.b;
+    let patchy=brush(dir*1.55+seed)*0.55+0.45*brush(dir*4.1+vec2f(-seed,q*3.));
+    let torn=smoothstep(0.24,0.56,patchy);
+    let hem=0.97-0.30*brush(dir*2.4+vec2f(seed+5.,0.));
+    let edge=smoothstep(hem+0.05,hem-0.14,q);
+    let grain=smoothstep(0.15,0.80,brush(dir*4.6+vec2f(seed,q*6.)));
+    let light=torn*pow(q,1.9)*edge*(0.45+0.85*patchy)*(0.75+0.95*grain)*(1.-0.55*c.r)*(1.-0.25*c.g);
+    let col=mix(mix(DUSKY*1.5,ROSE,smoothstep(0.12,0.55,light)),PALE*0.55,smoothstep(0.70,1.15,light)*(1.-c.r));
+    return vec4f(col,c.a*saturate(1.15*light));
+}
+// c is its reach, its strength, how full it is and where the swell is.
+fn calm(q:vec2f,c:vec4f,seed:f32,time:f32) -> vec4f {
+    // The ground round a caster who holds Nova. Dark by itself: small patches light up and go out where
+    // they are, at the feet and here and there along the true border. No fill and no outline.
+    let d=length(q);
+    let e=c.r-d;
+    if e<0. { return vec4f(0.); }
+    let beat=time*1.5+seed;
+    let k=floor(beat);
+    let f=smoothstep(0.,1.,fract(beat));
+    let broad=mix(brush(q*1.15+vec2f(k*3.7,k*1.9)),brush(q*1.15+vec2f(k*3.7+3.7,k*1.9+1.9)),f);
+    let fine=brush(q*3.7+vec2f(seed,2.*seed)+1.4*broad);
+    let grain=smoothstep(0.25,0.85,brush(q*5.2+seed+0.8*fine));
+    // Each patch keeps its own distance from the border, so they never join into a line.
+    let hem=0.10+0.42*fine;
+    let border=exp2(-9.*(e-hem)*(e-hem))*smoothstep(0.,0.12,e)*smoothstep(0.44,0.78,broad);
+    let foot=exp2(-2.6*d)*smoothstep(0.40,0.70,fine)*(0.25+0.75*c.b);
+    let front=c.a-d;
+    let swell=smoothstep(0.,0.2,front)*exp2(-front*3.4)*smoothstep(0.,0.6,c.a)*(1.-smoothstep(0.,0.6,c.a-c.r))*smoothstep(0.46,0.66,0.45*broad+0.55*fine);
+    // Glowing seams between dark crumbs of earth, not a smooth stain.
+    let bend=q*4.3+1.6*vec2f(fine,broad);
+    let seam=pow(1.-abs(2.*brush(bend+seed)-1.),3.);
+    let hair=pow(1.-abs(2.*brush(bend*2.3+seed+7.)-1.),6.);
+    let light=(0.95*border*(0.50+0.50*c.b)+0.80*foot+0.70*swell)*(0.26+0.34*grain+(0.42*seam+0.40*hair)*grain);
+    let col=mix(DUSKY*1.7,ROSE*0.75,smoothstep(0.26,0.90,light));
+    return vec4f(col,c.g*0.80*smoothstep(0.04,1.,light));
+}
+
 @fragment
 fn fragment(v: Surface) -> @location(0) vec4f {
     let c = v.color;
@@ -1885,8 +2423,14 @@ fn fragment(v: Surface) -> @location(0) vec4f {
     let texel=length(dpdx(p));
     let map=vec4f(dpdx(v.ink.xy),dpdy(v.ink.xy));
     let slip=mat2x3f(dpdx(p),dpdy(p));
+    let dpdx_c=dpdx(c.rgb);
+    let dpdy_c=dpdy(c.rgb);
     south=v.south;
     north=v.north;
+    if k==205 {return wake(p,vec2f(x,y),c,offset,time);}
+    if k==206 {return broken(p,vec2f(x,y),c,offset,time);}
+    if k==207 {return boil(p,vec2f(x,y),c.r>0.5,offset,time);}
+    if k==208 {return thrown(p,x,y,c.r,c.a,offset);}
     if k>=179 && k<=184 {
         let q=askew(p.xz);
         let lamp=spill(p);
@@ -1927,7 +2471,7 @@ fn fragment(v: Surface) -> @location(0) vec4f {
         let ground=mix(vec3f(0.032,0.028,0.049),vec3f(0.11,0.094,0.119),0.42*wash+0.30*riven.y+0.28*fleck);
         let grit=mix(1.,0.54+scatter.y,smoothstep(0.42,0.81,wash));
         let dim=ground*c.rgb*(0.80+0.20*vein)*grit;
-        return vec4f(dim*(vec3f(0.24,0.23,0.39)+1.88*lamp)+0.025*lamp,1.);
+        return vec4f((dim*(vec3f(0.24,0.23,0.39)+1.88*lamp)+0.025*lamp)*nestled(p,vec3f(0.,1.,0.)),select(1.,2.,k==179 && abs(normal.y)>0.6));
     }
     if k==14 && p.y < -1.8 && scene.row[3].w>2.5 {
         return vec4f(vec3f(0.008,0.007,0.014)+spill(p)*0.024,1.);
@@ -1952,16 +2496,20 @@ fn fragment(v: Surface) -> @location(0) vec4f {
         if k==148 {k=140;} else if k==149 {k=0;} else if k==150 {k=14;} else {k=145;}
     }
     if k==105 || k==106 || k==107 { return rime(k,p,vec2f(x*2.-1.,y),c,offset,time); }
+    if k==166 || k==198 { return rimed(p,vec2f(x,y),c,offset); }
     if k >= 160 && k <= 168 { return ice(k,p,x,y,c,offset,time,map,slip); }
-    if k==172 { return charged(vec2f(x,y),c,offset,time); }
-    if k==173 { return strand(x,y,c,offset,time); }
-    if k==174 { return worn(vec2f(x,y),c,offset); }
+    if k==196 { return crystal(p,x,y,c,offset,normal,texel,slip,mat2x3f(dpdx_c,dpdy_c),vec2f(map.x,map.z)); }
+    if k==199 { return spar(p,x,y,c,offset,normal,texel,slip,mat2x3f(dpdx_c,dpdy_c),vec2f(map.x,map.z)); }
+    if k==197 { return fern(p,x,y,c,offset,texel); }
+    if k==188 { return lip(x,y,c,offset,time); }
+    if k==191 { return calm(vec2f(x,y),c,offset,time); }
+    if k==194 { return spring_light(vec2f(x,y),c,offset,time); }
+    if k==195 { return swept(p,x,y,c,offset); }
+    if k==174 { return scar(vec2f(x,y),c,offset); }
     if k==176 { return tether(x,y,c,offset,time); }
-    if k==175 { return ball(vec2f(x,y),c,offset); }
     if k==170 || k==171 { return breath(k,x,y,c,offset,time); }
-    if k==109 || k==110 { return blast(vec2f(x*2.-1.,y),c,offset,k==110); }
     if k>=111 && k<=114 { return air(k,p,x,y,c,offset); }
-    if (k >= 100 && k <= 104) || k==108 { return fire(k,p,x,y,c,offset,time,texel); }
+    if k==101 || k==102 || k==104 || k==108 { return fire(k,p,x,y,c,offset,time,texel); }
     let beat = scene.row[3].y;
     let uv = vec2f(x*2.-1., y);
     let r = length(uv);
@@ -1976,57 +2524,16 @@ fn fragment(v: Surface) -> @location(0) vec4f {
             return vec4f(vista(p,c.rgb,1,x,normal),1.);
         }
         if (k==0 || k==14) && p.y>-0.004 && tarn(p.xz)<1. {discard;}
-        return vec4f(vista(p,c.rgb,k,x,normal),1.);
+        // 2 marks open ground, the only thing that a wind may bend, see `bend` in plume.wgsl. The screen shows 1.
+        let ground=(k==0 || k==14 || k==140 || k==145) && abs(normal.y)>0.6;
+        return vec4f(vista(p,c.rgb,k,x,normal),select(1.,2.,ground));
     }
     if k==121 || k==129 || k==132 || k==134 || k==137 { return breath(k,x,y,c,offset,time); }
-    if k == 24 {
-        if scene.row[3].w>1.5 {
-            let wind=vec2f(x*8.-offset*5.,y*4.);
-            let turbulence=brush(wind)*0.62+brush(wind*2.9)*0.29+brush(wind*7.2)*0.09;
-            let dist=abs(y+(turbulence-0.5)*0.093);
-            if c.r>9.5 {
-                // Runes build a solid pink body around the core instead of loose haze.
-                let flow=vec2f(x*9.-offset*7.,y*3.1);
-                let warp=brush(flow)-0.5;
-                let wisp=0.6*brush(vec2f(x*6.-offset*6.+1.3*warp,y*8.5+2.6*warp))+0.4*brush(vec2f(x*17.-offset*11.,y*19.+3.4*warp));
-                let edge=dist+0.075*warp+0.05*(wisp-0.5);
-                let core=band(edge,0.022,0.062);
-                let body=band(edge,0.165,0.235);
-                let groove=band(abs(y)-0.145-0.055*sin(x*19.-offset*23.+5.*warp),0.004,0.03);
-                let mist=band(edge,0.15,0.55)*smoothstep(0.3,0.75,wisp);
-                let rose=mix(vec3f(0.95,0.004,0.3),vec3f(1.5,0.045,0.55),smoothstep(0.35,0.7,wisp));
-                let hot=mix(rose+vec3f(0.7,0.3,0.5)*groove*body,vec3f(3.91,2.18,2.68),core);
-                return vec4f(hot,c.a*saturate(core+0.9*body+0.38*mist+0.07*band(dist,0.1,0.95)));
-            }
-            let heart=band(dist,0.038,0.081+aa*0.39);
-            let flare=band(dist,0.056,0.16+0.071*turbulence);
-            let gas=band(dist,0.07,0.74)*smoothstep(0.31,0.84,turbulence);
-            let color=mix(vec3f(1.53,0.032,0.36),vec3f(3.91,2.18,2.68),heart);
-            return vec4f(color,c.a*saturate(heart+0.69*flare+0.53*gas+0.086*band(dist,0.1,0.95)));
-        }
-        return laser(x,y,offset,c.a);
-    }
     if k == 31 {
         let chip = abs(uv.x + uv.y*0.34*sin(offset)) + abs(uv.y)*0.79;
         let core = 1.-smoothstep(0.095,0.32,chip);
         let glow = 0.29*(1.-smoothstep(0.05,1.,r));
         return vec4f(c.rgb*1.96+vec3f(0.57,0.21,0.36)*core,c.a*max(core,glow));
-    }
-    if k == 28 { return nova(x,y,offset,c); }
-    if k == 29 { return shock(uv,offset,c.a); }
-    if k == 30 {
-        let plasma = orb(x,y,c.r,offset);
-        return vec4f(plasma.rgb,plasma.a*c.a);
-    }
-    if k == 27 {
-        let flow=uv*vec2f(3.7,6.8)/(0.37+r);
-        let jets=flow+vec2f(offset*0.83,offset*1.37)+uv*brush(uv*6.-offset*3.);
-        let churn=brush(jets)+0.49*brush(jets*2.9+offset*1.4)+0.2*brush(jets*5.1);
-        let edge=r+(churn-0.84)*min(r*1.52,0.49);
-        let plasma=band(edge,0.06,0.57);
-        let core=band(edge,0.025,0.24)*band(r,0.14,0.39);
-        let hot=c.rgb*(1.23+1.17*plasma)+vec3f(1.85,1.49,1.44)*core;
-        return vec4f(hot,c.a*band(r,0.46,1.)*(plasma*0.83+0.17*band(edge,0.2,0.84)));
     }
     if k == 26 {
         let flow=uv*vec2f(2.7,2.1)+vec2f(offset,-time*0.73);
@@ -2177,25 +2684,13 @@ fn fragment(v: Surface) -> @location(0) vec4f {
         let heat = c.r + n*0.37 - r*0.55 - y*0.24;
         return vec4f(furnace(heat),c.a*band(r,0.59,1.)*smoothstep(0.02,0.36,density));
     }
-    if k == 9 || k == 32 || k == 33 {
-        return ward(p,v.ink.xy,k,c,offset,time);
+    if k == 30 || k == 32 || k == 33 {
+        return clear_amber(p,v.ink.xy,k,c,offset,time);
     }
-    if k == 34 {
-        let drag = brush(vec2f(6.*x-offset,y*3.2));
-        let wind = 0.27*sin(x*6.6+offset)+0.18*(drag-0.52);
-        let h = y+wind;
-        let cut = band(h,0.01,0.11)+0.54*band(h-0.45,0.,0.054);
-        let glass = band(h,0.,0.75)*(0.32+drag*0.31);
-        let color = c.rgb+vec3f(1.26,0.93,0.36)*cut;
-        return vec4f(color,c.a*saturate(glass+cut)*smoothstep(0.,0.31,x)*band(x,0.84,1.));
+    if k == 9 || k == 35 || k == 29 {
+        return glass(p,v.ink.xy,k,c,offset,time);
     }
-    if k == 35 {
-        let nib=0.15+0.1*sin(x*24.-time*4.)+0.068*sin(x*37.+time*5.);
-        let whitehot=band(y,nib*0.44,nib+0.19);
-        let gold=band(y,0.15,0.96);
-        let tint=mix(vec3f(2.6,0.74,0.003),c.rgb,whitehot);
-        return vec4f(tint,c.a*max(whitehot,0.65*gold));
-    }
+    if k == 34 { return caustic(p,y,c,time); }
     if k == 10 {
         let wind = sin(14.*x+offset-time*6.7);
         let h = y + 0.29*wind*(1.-y*y);
@@ -2257,14 +2752,6 @@ fn fragment(v: Surface) -> @location(0) vec4f {
         let lines = max(0.,cos(22.*angle+1.2*sin(7.*angle)+0.54*cos(15.*angle)));
         let h = pow(lines,9.)*0.58+0.22*pow(lines,2.)+0.16*pow(abs(cos(35.*angle)),8.);
         return vec4f(c.rgb*(1.66+print*0.14),c.a*(h+band(r,0.,0.42))*band(r,0.37,1.));
-    }
-    if k == 19 {
-        if c.g > 0. {
-            let neck=smoothstep(0.,0.62,x);
-            let tail=orb(x,y/mix(1.,0.16+0.84*neck,c.g),c.r,offset);
-            return vec4f(tail.rgb,tail.a*mix(1.,smoothstep(0.02,0.3,x),c.g));
-        }
-        return orb(x,y,c.r,offset);
     }
     return c;
 }

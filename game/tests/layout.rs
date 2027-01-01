@@ -44,7 +44,9 @@ fn everything_has_room() {
                 .flat_map(|p| other.iter().map(move |q| p.distance(*q)))
                 .fold(f32::MAX, f32::min);
             let wet = WET.contains(&a.label.as_str()) && WET.contains(&b.label.as_str());
-            if gap < ALLEY && !(wet && gap > 2.) {
+            // The plans of the castle stand edge to edge.
+            let one = [a, b].iter().all(|p| p.label.starts_with("castle"));
+            if gap < ALLEY && !one && !(wet && gap > 2.) {
                 wrong.push(format!("{} and {}: {gap:.1} m", a.label, b.label));
             }
         }
@@ -86,8 +88,8 @@ fn everything_has_room() {
                 if let Some((p, _)) = hit.first() {
                     let much = hit.len();
                     wrong.push(format!(
-                        "a path hits {} near {p:.1} ({much}) half {wide} {:?}",
-                        a.label, patch.soil
+                        "a path hits {} near {p:.1} ({much}) half {wide} {:?} from {:.0} to {:.0}",
+                        a.label, patch.soil, ends[0], ends[1]
                     ));
                 }
             }

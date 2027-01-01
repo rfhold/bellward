@@ -1,0 +1,26 @@
+# What stands in the outer yard, well away from its walls: a smithy, a well and a fire. The stable is no
+# more than a roof that leans on the terrace.
+ground dirt
+yard cobbles fitted 1,10 14,10 14,15 12,15 12,16 2,16 2,15 1,15
+yard dirt 11,1 13,1 13,2 14,2 14,10 11,10
+storey
+  room flag field 10,12 12,12 12,14 10,14
+  none 12,12 12,14
+  none 10,14 12,14
+  roof shake
+  # Its mouth looks out under the roof, where the usual view sees the fire.
+  furnace 10.62,12.95 90
+  anvil 9.6,14.65 -30
+  well 1.95,12.5
+  campfire 7.8,13.2
+  stall-gold 8.25,10.6
+  leanto 11.155,2.5 90
+  leanto 11.155,4.5 90
+  hurdle 11.7,3.5 0
+  trough 12.0,2.5 90
+  hay 11.7,4.7 20
+  cart 3.1,13.5 25
+  hay 1.75,14.2 80
+  barrel 10.33,12.35
+  lantern 11.75,13.6
+  crate 2.6,14.75 15

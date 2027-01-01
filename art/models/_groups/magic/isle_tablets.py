@@ -1,4 +1,4 @@
-"""Tablets of the island, S06 to S11: the stone of magic.py, with sigils from isle_circles.txt and rims of their own."""
+"""Tablets of the island, S06 to S12: the stone of magic.py, with sigils from isle_circles.txt and rims of their own."""
 import math, pathlib
 import magic
 from shapes import NAMES, SIGIL, STONE
@@ -35,6 +35,7 @@ RIM = {
  'S09': ('S02', False, .97, [(2, 82, 12, 7), (77, 26, 8, 2.6)]),
  'S10': ('S05', True, 1.08, [(20, 4, 12, 5)]),
  'S11': ('S01', False, .97, [(88, 60, 10, 4), (30, 1.5, 9, 3.6)]),
+ 'S12': ('S04', False, 1.02, [(4, 78, 11, 5), (70, 3, 9, 3.4)]),
 }
 
 def tablet(tag):

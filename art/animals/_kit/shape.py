@@ -46,6 +46,8 @@ def side(name, s):
 
 
 class Model:
+    tones = (.90, .96, 1., 1.05)   # how much the planes of a part differ in light
+
     def __init__(self, seed):
         self.rng = np.random.default_rng(seed); self.parts = {}
 
@@ -93,7 +95,7 @@ class Model:
         v = np.array(v); f = np.array(f)
         if np.einsum('ij,ij->', v[f[:, 0]], np.cross(v[f[:, 1]], v[f[:, 2]])) < 0: f = f[:, ::-1]
         c = v[f].mean(1); n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]); n /= np.linalg.norm(n, axis=1, keepdims=True)
-        shade = {p: self.rng.choice([.90, .96, 1., 1.05]) for p in sorted({p for _, p in level})}
+        shade = {p: self.rng.choice(self.tones) for p in sorted({p for _, p in level})}
         col = []
         for i in range(len(f)):
             rgb, tint = paint(c[i], n[i], level[i][0]); col.append([*(np.array(rgb) * shade[level[i][1]] * self.rng.choice([.98, 1.02])), tint])

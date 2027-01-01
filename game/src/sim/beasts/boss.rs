@@ -1,7 +1,9 @@
+#[cfg(feature = "minds")]
+use super::duel;
 use super::{Animal, Beast, Button, Clip, Fierce, Move, Temper, What, mind::Me};
 use crate::sim::{
     Actor, DT, Kind, Server,
-    ails::Bout,
+    ails::{Ail, Bout},
     play::{Action, Cue, CueKind, Fighter, Melee, Natural, Play, Touch},
     solid::reaches,
     trace::Via,
@@ -10,7 +12,7 @@ use crate::sim::{
 };
 use glam::{Vec2, Vec3Swizzles};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Boss {
     Field,
     Spray,
@@ -27,6 +29,9 @@ pub enum Boss {
     Charge,
     Stone,
 }
+
+/// Metres between the skins up to which somebody is around it, for its script.
+const AROUND: f32 = 5.;
 
 pub(super) const fn skill(key: Button, name: &'static str, clip: Clip, skill: Boss) -> Move {
     Move::new(key, name, clip, What::Boss(skill))
@@ -72,6 +77,9 @@ impl Boss {
         ))
     }
 
+    pub(super) fn strikes(self) -> bool {
+        self.strike().is_some()
+    }
     pub(super) fn fits(self, gap: f32, ahead: f32, held: bool) -> bool {
         match self {
             Self::Charge => (3. ..6.5).contains(&gap) && ahead > 0.85,
@@ -144,14 +152,17 @@ fn recover(play: &mut Play, id: usize, p: &mut Actor, amount: f32) {
     }
 }
 
-#[derive(Clone, Debug)]
+/// A window gets no `life` and no `damage`: only the world moves helpers and lets them bite.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Summon {
     pub owner: usize,
+    #[serde(skip)]
     life: u32,
     pub at: Vec2,
     pub lift: f32,
     pub kind: Boss,
     pub age: u32,
+    #[serde(skip)]
     damage: f32,
 }
 
@@ -269,6 +280,31 @@ impl Server {
                 }
             }
         }
+        // Nobody hangs in one web of a queen after the other. Her next one tears.
+        for id in 0..play.fighters.len() {
+            let queen = play.fighters[id].beast.as_ref();
+            if queen.is_none_or(|b| b.kind != Beast::SpiderQueen) {
+                continue;
+            }
+            let mut freed = std::mem::take(&mut play.fighters[id].beast.as_mut().unwrap().freed);
+            freed.iter_mut().for_each(|f| f.1 -= 1);
+            freed.retain(|f| f.1 > 0);
+            for (j, f) in play.fighters.iter().enumerate() {
+                if f.ails.get(Ail::Hold).is_some_and(|h| h.by == id) {
+                    freed.retain(|f| f.0 != j);
+                    freed.push((j, super::duel::FREED));
+                }
+            }
+            let near = |w: &Web| {
+                freed.iter().any(|&(j, _)| {
+                    let q = &s.actors[j];
+                    q.closest(w.at).distance(w.at) < webs::WIDE + q.radius() + 0.3
+                })
+            };
+            play.webs
+                .retain(|w| w.owner != id || w.spit.is_some() || !near(w));
+            play.fighters[id].beast.as_mut().unwrap().freed = freed;
+        }
         let mut helpers = std::mem::take(&mut play.summons);
         helpers.retain_mut(|h| {
             let id = h.owner;
@@ -348,6 +384,9 @@ pub(crate) struct Controllers {
     brains: std::sync::Mutex<std::collections::HashMap<usize, Brain>>,
 }
 
+/// The script does not work, so somebody else has to choose.
+pub(super) struct Broken;
+
 #[cfg(feature = "minds")]
 pub(super) struct Brain {
     source: String,
@@ -362,14 +401,24 @@ impl Brain {
             mind: bellward_mind::Mind::new(id as u64 + 1),
         }
     }
+    #[cfg(test)]
     pub(super) fn choose(
         &mut self,
         source: &str,
         now: f64,
         view: &serde_json::Value,
     ) -> Option<Button> {
+        self.decide(source, now, view).ok().flatten()
+    }
+    /// The same. A script that works may also press nothing.
+    pub(super) fn decide(
+        &mut self,
+        source: &str,
+        now: f64,
+        view: &serde_json::Value,
+    ) -> Result<Option<Button>, Broken> {
         if self.source != source {
-            let draft = bellward_mind::Draft::new(source).ok()?;
+            let draft = bellward_mind::Draft::new(source).map_err(|_| Broken)?;
             self.mind.change(draft, "boss", now);
             self.source = source.to_owned();
         }
@@ -377,27 +426,31 @@ impl Brain {
             .mind
             .think::<_, (), crate::bots::Change>(now, view, &[]);
         if thought.guard || !thought.failures.is_empty() {
-            return None;
+            return Err(Broken);
         }
-        thought.orders?.raw?.press
+        Ok(thought.orders.and_then(|o| o.raw?.press))
     }
 }
 
 impl Controllers {
+    pub(super) fn pick(&self, me: &Me, choices: &[usize]) -> Option<usize> {
+        self.asks(me, choices).ok().flatten()
+    }
     #[cfg(not(feature = "minds"))]
-    pub(super) fn pick(&self, _: &Me, _: &[usize]) -> Option<usize> {
-        None
+    pub(super) fn asks(&self, _: &Me, _: &[usize]) -> Result<Option<usize>, Broken> {
+        Err(Broken)
     }
 
+    /// What the script of this one presses. Nothing if it wants to come closer first.
     #[cfg(feature = "minds")]
-    pub(super) fn pick(&self, me: &Me, choices: &[usize]) -> Option<usize> {
+    pub(super) fn asks(&self, me: &Me, choices: &[usize]) -> Result<Option<usize>, Broken> {
         let kind = me.b.kind;
         let source = match kind {
             Beast::Dragon => include_str!("../../../assets/bosses/dragon.luau"),
             Beast::Dracula => include_str!("../../../assets/bosses/dracula.luau"),
             Beast::Troll => include_str!("../../../assets/bosses/troll.luau"),
             Beast::SpiderQueen => include_str!("../../../assets/bosses/spiderqueen.luau"),
-            _ => return None,
+            _ => return Err(Broken),
         };
         let path = format!("assets/bosses/{}.luau", kind.name().to_ascii_lowercase());
         let edit = [path.clone(), format!("game/{path}")]
@@ -423,17 +476,30 @@ impl Controllers {
             3
         };
         let moves: Vec<_> = choices.iter().map(|&i| me.row.moves[i].name).collect();
+        // What it could see of its foe a moment ago, see `Duel::seen`.
+        let fight = me.b.mind.as_ref().map(|m| (m.fight.duel, m.prey()));
+        let (seen, done) = fight.map_or((0, 0), |(d, _)| (d.seen(), d.done));
+        let far = fight.and_then(|(_, foe)| {
+            let q = &me.scene.s.actors[foe?];
+            Some(q.at.distance(me.p.at) - q.radius() - me.p.radius())
+        });
+        let above = fight.and_then(|(_, foe)| Some(me.below(&me.scene.s.actors[foe?])));
+        let is = |bit: u16| seen & bit != 0;
+        let foe = serde_json::json!({
+            "far":far.unwrap_or(0.),"behind":is(duel::BEHIND),"casting":is(duel::CASTS),
+            "healing":is(duel::HEALS),"blocking":is(duel::BLOCKS),"rolling":is(duel::ROLLS),
+            "swung":is(duel::SWUNG),"tired":is(duel::TIRED),"standing":is(duel::STANDS),
+            "above":above.unwrap_or(false),
+        });
         let view = serde_json::json!({"time":now,"lag":0,"me":{
             "at":{"x":me.p.at.x,"y":me.p.at.y},"facing":{"x":me.p.dir.x,"y":me.p.dir.y},
             "health":hp,"most_health":most,"stamina":me.f.stamina,"animal":kind.name(),
-            "available":moves,"phase":phase,"belt":{},"skills":{},"runes":{},"most_runes":{}
+            "available":moves,"phase":phase,"foe":foe,"close":me.crowd(),"around":me.around(AROUND),"string":done,"belt":{},"skills":{},"runes":{},"most_runes":{}
         }});
-        let mut brains = self.brains.lock().ok()?;
+        let mut brains = self.brains.lock().map_err(|_| Broken)?;
         let brain = brains.entry(me.id).or_insert_with(|| Brain::new(me.id));
-        let button = brain.choose(edit.as_deref().unwrap_or(source), now, &view)?;
-        choices
-            .iter()
-            .copied()
-            .find(|&i| me.row.moves[i].button == button)
+        let button = brain.decide(edit.as_deref().unwrap_or(source), now, &view)?;
+        let is = |i: &usize| Some(me.row.moves[*i].button) == button;
+        Ok(choices.iter().copied().find(is))
     }
 }

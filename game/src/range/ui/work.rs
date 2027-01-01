@@ -7,7 +7,7 @@ use bellward_effects::{
     sim::{
         BENCHES, Fighter, Making, Refusal, Sort, Spot, Station, bell,
         items::ITEMS,
-        teleport::{CIRCLES, Travel},
+        teleport::{self, CIRCLES, Travel},
         trade,
     },
 };
@@ -57,7 +57,7 @@ pub fn label(o: &mut Page, p: &Session, g: &Range, f: &Fighter) {
         let at = project(
             &g.frame.uniforms,
             Vec2::new(o.w, o.h),
-            Vec3::new(bell::BELL.x, 2.6, bell::BELL.y),
+            Vec3::new(bell::BELL.x, 3.4, bell::BELL.y),
         );
         let key = p.keys.name(Act::Use).unwrap_or_else(|| "Use".into());
         let text = match pupil.left().count() {
@@ -253,7 +253,11 @@ pub fn progress(o: &mut Page, g: &Range, f: &Fighter) {
 pub fn travel(o: &mut Page, g: &Range, t: &Travel) {
     let s = super::state(g);
     let (me, circle) = (&s.actors[s.you()], &CIRCLES[t.to]);
-    let mut name = format!("To the {} circle", circle.name);
+    let mut name = if t.to == teleport::island() {
+        "To the island".into()
+    } else {
+        format!("To the {} circle", circle.name)
+    };
     if t.party {
         let all = s.play.as_ref().unwrap().company(s.you(), &s.actors);
         let names: Vec<_> = all.iter().map(|&j| bonds::name(s, j)).collect();

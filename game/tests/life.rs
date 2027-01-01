@@ -988,6 +988,10 @@ fn count(m: &Moment) -> BTreeMap<String, u32> {
     }
     all
 }
+/// The child of the next test writes this once its world is open.
+fn opened() -> PathBuf {
+    PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("opened")
+}
 /// `LIFE_KILLS=N` for more.
 #[test]
 fn a_kill_while_things_change_hands_doubles_nothing() {
@@ -1013,6 +1017,7 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
             w.close(&s);
             let m: Moment = serde_json::from_value(world_file()["moment"].clone()).unwrap();
             first = Some(count(&m));
+            last = serde_json::to_value(&m).unwrap();
             worlds += 1;
         }
         let changed = || {
@@ -1024,6 +1029,7 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
                 .unwrap()
         };
         let before = changed();
+        let _ = std::fs::remove_file(opened());
         let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", NAME])
             .env("LIFE_RUN", i.to_string())
@@ -1031,7 +1037,17 @@ fn a_kill_while_things_change_hands_doubles_nothing() {
             .stderr(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        // The land takes a while to begin.
+        // The land takes a while to begin, on busy cores much longer than a save.
+        let began = Instant::now();
+        while !opened().exists() {
+            let ended = child.try_wait().unwrap();
+            if ended.is_some() || began.elapsed().as_secs() >= 120 {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("the world did not open before kill {i}: {ended:?}");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let began = Instant::now();
         while changed() == before && began.elapsed().as_secs() < 20 {
             std::thread::sleep(Duration::from_millis(5));
@@ -1072,6 +1088,7 @@ const RUN: u32 = 9000;
 /// As fast as it goes, until somebody kills it.
 fn hand_things_around() {
     let (mut w, mut s) = open(false);
+    std::fs::write(opened(), "").unwrap();
     let mut n = std::env::var("LIFE_RUN").unwrap().parse::<u32>().unwrap() * 7919;
     for tick in 0..RUN {
         n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
